@@ -1,7 +1,7 @@
 /**
  * "A new version is ready" with Reload (epic #131, part 2; decision 524). The notice floats at
- * the foot of the screen until the owner reloads or closes it; the new version also takes over
- * by itself the next time the app is opened.
+ * the foot of the screen until the owner reloads or closes it. A version found before the owner
+ * has used the screen takes over by itself (decision 601), so the notice shows only mid-use.
  */
 import { useState } from "react";
 import { Icon } from "./Icon";
@@ -26,22 +26,5 @@ export function UpdateNotice() {
         <Icon name="close" size={16} />
       </button>
     </div>
-  );
-}
-
-/** The same, as a line of the build information. */
-export function UpdateLine() {
-  const update = useUpdate();
-  if (!update) return null;
-  return (
-    <>
-      <dt>Update</dt>
-      <dd>
-        A new version is ready.{" "}
-        <button type="button" onClick={update.reload}>
-          Reload
-        </button>
-      </dd>
-    </>
   );
 }

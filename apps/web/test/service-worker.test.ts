@@ -168,6 +168,8 @@ describe("the service worker", () => {
     await page.evaluate(() => {
       (window as unknown as { untouched: boolean }).untouched = true;
     });
+    // The owner is using the screen: a new version waits for them (decision 601).
+    await page.keyboard.press("Shift");
     served = "b";
     await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.update()));
     await page.getByText("A new version is ready.").waitFor();
@@ -189,6 +191,27 @@ describe("the service worker", () => {
         "bbbbbbb",
     );
     expect(await commitOf(page)).toBe("bbbbbbb");
+    await context.close();
+  });
+
+  it("takes over at the next load when a new version waits, with no notice (decision 601)", async () => {
+    const { context, page } = await visit();
+    await page.keyboard.press("Shift");
+    served = "b";
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.update()));
+    await page.getByText("A new version is ready.").waitFor();
+    // The owner reloads the page instead of pressing Reload: a browser reload alone used to
+    // keep the old version and the notice for ever.
+    await page.reload();
+    await page.waitForFunction(
+      () =>
+        document.querySelector('meta[name="library-commit"]')?.getAttribute("content") ===
+        "bbbbbbb",
+      undefined,
+      { timeout: 20_000 },
+    );
+    await page.getByText("Dana").first().waitFor();
+    expect(await page.getByText("A new version is ready.").count()).toBe(0);
     await context.close();
   });
 

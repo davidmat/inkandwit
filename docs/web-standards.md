@@ -1,6 +1,6 @@
 # Modern web standards
 
-Last updated: 11/12/2026
+Last updated: 13/12/2026
 
 The analysis and the specification for the epic "Modern web standards (PWA and more)" ([#131](https://github.com/davidmat/library/issues/131), decision 380). The build is six pull requests, each with its own issue (see "How to build it"); "Built so far" says which are on `main`. The rest of the page is the specification, written before the build.
 
@@ -112,7 +112,7 @@ A service worker keeps the app's own files (the shell: HTML, scripts, styles, fo
 - The service worker is the web app's own source file (`apps/web/src/sw.ts`), built by Vite, with the list of build files and their hashes written into it at build time.
 - Every build file is kept ahead of use, except files over 500 KB (PDF.js), which are kept at first use. This also ends the failure after a deploy: an open tab has every file of its own version.
 - A navigation is answered with the kept `index.html`. Requests for the API and for other sites pass through untouched in this part.
-- A new version is fetched in the background and waits. The app then shows "A new version is ready" with a Reload button, next to the build information that exists; it takes over by itself the next time the app is opened. It never swaps under an open screen.
+- A new version is fetched in the background and waits. Found as the app starts, before the owner has touched the page, it takes over at once (decision 601). Found later, the app shows "A new version is ready" with a Reload button; it never swaps under a screen being used.
 - There is a way back: built with `VITE_SERVICE_WORKER=off`, the service worker's file removes itself and its caches, so one deploy turns the feature off for every device.
 - It is not registered in `vite dev`, in the screens harness or in the existing tests.
 
@@ -235,7 +235,7 @@ Part 1, installable app:
 Part 2, service worker:
 
 - After one visit, the built app reloads with the network off and shows the shell.
-- With a new build served, the open app shows "A new version is ready", and Reload brings the new commit; an open screen is never swapped by itself.
+- With a new build served, the open app shows "A new version is ready", and Reload brings the new commit; an open screen is never swapped by itself. A reload of the page while a new version waits brings it, without the notice (decision 601).
 - An app opened before a new build still opens a screen it had not loaded.
 - A build with `VITE_SERVICE_WORKER=off` unregisters the service worker and deletes its caches on the next visit.
 - The service worker is absent from `vite dev`, the harness and the existing tests, and the accessibility test still passes.

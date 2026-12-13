@@ -1,8 +1,10 @@
 /**
  * Registers the service worker and tells the app when a new version waits (epic #131, part 2;
  * decision 524). Only a production build registers it (`main.tsx`); `vite dev`, the screens
- * harness and the tests never do. A new version never takes over an open screen: the app shows
- * "A new version is ready", and Reload hands over and reloads.
+ * harness and the tests never do. A new version found while the app is starting, before the
+ * owner has touched it, takes over at once (decision 601): a browser reload alone never hands
+ * over, as the old page and the new one overlap. Once the owner is using a screen, a new version
+ * never swaps it: the app shows "A new version is ready", and Reload hands over and reloads.
  */
 import { useEffect, useState } from "react";
 
@@ -44,13 +46,21 @@ export async function registerServiceWorker(): Promise<void> {
   if (!("serviceWorker" in navigator)) return;
   const container = navigator.serviceWorker;
   let reloading = false;
-  const offer = (worker: ServiceWorker) =>
-    set({
-      reload: () => {
-        reloading = true;
-        worker.postMessage({ type: "skip-waiting" });
-      },
-    });
+  // Until the owner presses a key or touches the page, nothing on it is theirs to lose.
+  let used = false;
+  const markUsed = () => {
+    used = true;
+  };
+  for (const type of ["pointerdown", "keydown"])
+    window.addEventListener(type, markUsed, { capture: true, once: true });
+  const offer = (worker: ServiceWorker) => {
+    const reload = () => {
+      reloading = true;
+      worker.postMessage({ type: "skip-waiting" });
+    };
+    if (!used) reload();
+    else set({ reload });
+  };
   // Reload only when this window asked for the new version, never by itself.
   container.addEventListener("controllerchange", () => {
     if (reloading) location.reload();
@@ -70,7 +80,15 @@ export async function registerServiceWorker(): Promise<void> {
 
   // Ask at every start, as the browser's own check after a navigation can wait a day; a build
   // with the service worker off is found the same way.
-  const check = () => void registration.update().catch(() => {});
+  // A version already waiting is looked at again after each check: at a reload the browser can
+  // report it only once the page has started.
+  const check = () =>
+    void registration
+      .update()
+      .catch(() => {})
+      .then(() => {
+        if (registration.waiting && container.controller) offer(registration.waiting);
+      });
   setTimeout(check, START_CHECK_MS);
   setInterval(check, UPDATE_CHECK_MS);
   document.addEventListener("visibilitychange", () => {

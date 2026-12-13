@@ -1,31 +1,19 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApi } from "./api";
-import { BuildInfo } from "./BuildInfo";
+import { ApiCommitMark } from "./BuildInfo";
 
 afterEach(cleanup);
 
-describe("BuildInfo", () => {
-  it("shows the web commit and the commit reported by the API", async () => {
+describe("ApiCommitMark", () => {
+  it("marks the page with the API's commit for the deploy check, and shows nothing (decision 601)", async () => {
     const fetchMock = vi.fn(async (_request: Request) =>
       Response.json({ status: "ok", commit: "abc1234", environment: "staging" }),
     );
     const api = createApi("https://api.example.test", undefined, fetchMock);
-
-    render(<BuildInfo api={api} webCommit="def5678" />);
-
-    expect(screen.getByTestId("web-commit").textContent).toBe("def5678");
-    expect((await screen.findByText("abc1234 (staging)")).textContent).toBe("abc1234 (staging)");
+    const { container } = render(<ApiCommitMark api={api} />);
+    await vi.waitFor(() => expect(document.documentElement.dataset.apiCommit).toBe("abc1234"));
+    expect(container.textContent).toBe("");
     expect(fetchMock.mock.calls[0]?.[0].url).toBe("https://api.example.test/health");
-  });
-
-  it("says so when the API cannot be reached", async () => {
-    const api = createApi("https://api.example.test", undefined, async () => {
-      throw new TypeError("network");
-    });
-
-    render(<BuildInfo api={api} webCommit="def5678" />);
-
-    expect(await screen.findByText("API unreachable")).toBeTruthy();
   });
 });
