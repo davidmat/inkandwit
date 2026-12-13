@@ -185,7 +185,7 @@ describe("Membership", () => {
     api.updateMembership = vi.fn(async () => current);
     render(<MembershipPage api={api} />);
     const section = await screen.findByRole("group", { name: "Publicist" });
-    // The build commits are on the admin page only (decision 600).
+    // No screen shows the build commits (decisions 600 and 601).
     expect(screen.queryByText("About this build")).toBeNull();
     expect(screen.queryByTestId("api-commit")).toBeNull();
     fireEvent.click(within(section).getByLabelText("LinkedIn post"));
