@@ -168,8 +168,9 @@ describe("the service worker", () => {
     await page.evaluate(() => {
       (window as unknown as { untouched: boolean }).untouched = true;
     });
-    // The owner is using the screen: a new version waits for them (decision 601).
-    await page.keyboard.press("Shift");
+    // The app has started and the screen is open, even untouched: a new version found now waits
+    // for the owner (decision 601).
+    await page.waitForTimeout(3_000);
     served = "b";
     await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.update()));
     await page.getByText("A new version is ready.").waitFor();

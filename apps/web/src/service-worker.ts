@@ -46,13 +46,14 @@ export async function registerServiceWorker(): Promise<void> {
   if (!("serviceWorker" in navigator)) return;
   const container = navigator.serviceWorker;
   let reloading = false;
-  // Until the owner presses a key or touches the page, nothing on it is theirs to lose.
+  // While the app starts, until the owner presses a key, touches the page or turns its wheel,
+  // nothing on it is theirs to lose. The start ends with the first update check.
   let used = false;
   const markUsed = () => {
     used = true;
   };
-  for (const type of ["pointerdown", "keydown"])
-    window.addEventListener(type, markUsed, { capture: true, once: true });
+  for (const type of ["pointerdown", "keydown", "wheel", "touchstart"])
+    window.addEventListener(type, markUsed, { capture: true, once: true, passive: true });
   const offer = (worker: ServiceWorker) => {
     const reload = () => {
       reloading = true;
@@ -83,16 +84,16 @@ export async function registerServiceWorker(): Promise<void> {
   // A version already waiting is looked at again after each check: at a reload the browser can
   // report it only once the page has started.
   const check = () =>
-    void registration
+    registration
       .update()
       .catch(() => {})
       .then(() => {
         if (registration.waiting && container.controller) offer(registration.waiting);
       });
-  setTimeout(check, START_CHECK_MS);
-  setInterval(check, UPDATE_CHECK_MS);
+  setTimeout(() => void check().then(markUsed), START_CHECK_MS);
+  setInterval(() => void check(), UPDATE_CHECK_MS);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") check();
+    if (document.visibilityState === "visible") void check();
   });
 }
 
