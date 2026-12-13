@@ -209,7 +209,24 @@ describe("the service worker", () => {
         document.querySelector('meta[name="library-commit"]')?.getAttribute("content") ===
         "bbbbbbb",
       undefined,
-      { timeout: 20_000 },
+      { timeout: 30_000 },
+    );
+    await page.getByText("Dana").first().waitFor();
+    expect(await page.getByText("A new version is ready.").count()).toBe(0);
+    await context.close();
+  });
+
+  it("brings a version deployed since the last visit as the app opens, untouched (decision 601)", async () => {
+    const { context, page } = await visit();
+    // A deploy happened while the app was closed; the owner opens it and does nothing.
+    served = "b";
+    await page.reload();
+    await page.waitForFunction(
+      () =>
+        document.querySelector('meta[name="library-commit"]')?.getAttribute("content") ===
+        "bbbbbbb",
+      undefined,
+      { timeout: 30_000 },
     );
     await page.getByText("Dana").first().waitFor();
     expect(await page.getByText("A new version is ready.").count()).toBe(0);
@@ -243,7 +260,7 @@ describe("the service worker", () => {
         document.querySelector('meta[name="library-commit"]')?.getAttribute("content") ===
         "bbbbbbb",
       undefined,
-      { timeout: 20_000 },
+      { timeout: 30_000 },
     );
     expect(await commitOf(page)).toBe("aaaaaaa");
     await context.close();

@@ -90,10 +90,32 @@ export async function registerServiceWorker(): Promise<void> {
       .then(() => {
         if (registration.waiting && container.controller) offer(registration.waiting);
       });
-  setTimeout(() => void check().then(markUsed), START_CHECK_MS);
+  // The start ends once the first check's new version, if any, has finished installing.
+  setTimeout(
+    () =>
+      void check()
+        .then(() => installed(registration.installing))
+        .then(markUsed),
+    START_CHECK_MS,
+  );
   setInterval(() => void check(), UPDATE_CHECK_MS);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") void check();
+  });
+}
+
+/**
+ * Resolves once a worker that is installing has installed or failed (after the app's own
+ * `statechange` listener has offered it), or after 30 seconds.
+ */
+function installed(worker: ServiceWorker | null): Promise<void> {
+  return new Promise((resolve) => {
+    if (worker?.state !== "installing") return resolve();
+    const done = () => setTimeout(resolve, 0);
+    worker.addEventListener("statechange", () => {
+      if (worker.state !== "installing") done();
+    });
+    setTimeout(resolve, 30_000);
   });
 }
 
