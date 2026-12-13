@@ -95,7 +95,11 @@ export async function registerServiceWorker(): Promise<void> {
     () =>
       void check()
         .then(() => installed(registration.installing))
-        .then(markUsed),
+        .then(() => {
+          markUsed();
+          // Read by the browser tests, which wait for the start to end instead of sleeping.
+          document.documentElement.dataset.appStarted = "";
+        }),
     START_CHECK_MS,
   );
   setInterval(() => void check(), UPDATE_CHECK_MS);

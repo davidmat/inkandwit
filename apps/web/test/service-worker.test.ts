@@ -170,7 +170,7 @@ describe("the service worker", () => {
     });
     // The app has started and the screen is open, even untouched: a new version found now waits
     // for the owner (decision 601).
-    await page.waitForTimeout(3_000);
+    await page.waitForFunction(() => "appStarted" in document.documentElement.dataset);
     served = "b";
     await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.update()));
     await page.getByText("A new version is ready.").waitFor();
@@ -241,7 +241,15 @@ describe("the service worker", () => {
     await page.getByText("A new version is ready.").waitFor();
     // The app comes to the front again, which checks for a new version once more.
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-    await page.waitForTimeout(3_000);
+    // A check done after that one ends with the new version still waiting, not taking over.
+    expect(
+      await page.evaluate(async () => {
+        const registration = await navigator.serviceWorker.getRegistration();
+        await registration?.update();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        return registration?.waiting?.state;
+      }),
+    ).toBe("installed");
     expect(await commitOf(page)).toBe("aaaaaaa");
     expect(await page.getByText("A new version is ready.").count()).toBe(1);
     await context.close();
