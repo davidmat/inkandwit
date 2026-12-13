@@ -233,6 +233,18 @@ describe("the service worker", () => {
     await context.close();
   });
 
+  it("leaves a window opened with a file on its version, as a reload would lose the file", async () => {
+    const { context, page } = await visit();
+    served = "b";
+    // "Open with" opens the app at the file handler's address; the file comes once, by the
+    // launch queue.
+    await page.goto(`${origin}/share?open=file`);
+    await page.waitForFunction(() => "appStarted" in document.documentElement.dataset);
+    expect(await commitOf(page)).toBe("aaaaaaa");
+    await page.getByText("A new version is ready.").waitFor();
+    await context.close();
+  });
+
   it("never swaps a screen in use, even at a later check (decision 601)", async () => {
     const { context, page } = await visit();
     await page.keyboard.press("Shift");

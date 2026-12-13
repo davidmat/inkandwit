@@ -48,7 +48,9 @@ export async function registerServiceWorker(): Promise<void> {
   let reloading = false;
   // While the app starts, until the owner presses a key, touches the page or turns its wheel,
   // nothing on it is theirs to lose. The start ends with the first update check.
-  let used = false;
+  // A window opened with a file ("Open with") counts as in use from the start: the browser hands
+  // the file over once, through the launch queue, and a reload would lose it.
+  let used = new URLSearchParams(location.search).get("open") === "file";
   const markUsed = () => {
     used = true;
   };
