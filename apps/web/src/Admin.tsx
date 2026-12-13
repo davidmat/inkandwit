@@ -17,7 +17,6 @@ import type {
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type { Api } from "./api";
 import { BackgroundJobs } from "./BackgroundJobs";
-import { config } from "./config";
 import { Failure, Loading, PageHeader } from "./Layout";
 
 /** What each workload is called on the page and what it does, in the product's words. */
