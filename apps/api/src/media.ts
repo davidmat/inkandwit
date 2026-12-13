@@ -115,6 +115,8 @@ export interface TranscriptResult {
   /** The media file the transcript is of, when there is one (played in the web app). */
   mediaKey: string | null;
   mediaUrl: string | null;
+  /** Lines may be missing: the video model's JSON broke part way and the rest was kept (#215). */
+  partial?: boolean;
 }
 
 export interface MediaDeps {
@@ -240,8 +242,20 @@ export async function transcriptFor(
     throw new StageSkipped("the item is marked do not process and the platform has no captions");
   const youtube = youtubeUrl(item);
   if (youtube) {
-    const { cues, language } = await watchTranscript(models, youtube, "essential");
-    return { cues, source: "watch", language, mediaKey: null, mediaUrl: null };
+    const { cues, language, partial } = await watchTranscript(models, youtube, "essential");
+    // Kept, though lines may be missing: the video model's JSON broke part way (decision 611).
+    if (partial)
+      console.warn(
+        `watch transcript of item ${item.id} is partial: its JSON broke, ${cues.length} cues kept`,
+      );
+    return {
+      cues,
+      source: "watch",
+      language,
+      mediaKey: null,
+      mediaUrl: null,
+      ...(partial ? { partial } : {}),
+    };
   }
   let key: string;
   let mediaUrl: string | null = null;
@@ -398,7 +412,13 @@ export async function transcribeItem(
   const userId = library.userId;
   await env.SNAPSHOTS.put(
     transcriptKey(userId, itemId),
-    JSON.stringify({ cues: result.cues, source: result.source, language: result.language }),
+    JSON.stringify({
+      cues: result.cues,
+      source: result.source,
+      language: result.language,
+      // Stored so that #215 can show it and redo the stage (decision 611).
+      ...(result.partial ? { partial: true } : {}),
+    }),
     { httpMetadata: { contentType: "application/json" } },
   );
   const blocks: Block[] = [
@@ -444,7 +464,13 @@ export async function visualPassItem(
   if (item.doNotProcess) throw new StageSkipped("the item is marked do not process");
   let scenes: VisualScene[];
   try {
-    scenes = await visualPass(models, url, requested ? "standard" : "optional");
+    const pass = await visualPass(models, url, requested ? "standard" : "optional");
+    scenes = pass.scenes;
+    // Kept, though scenes may be missing: the video model's JSON broke part way (decision 611).
+    if (pass.partial)
+      console.warn(
+        `visual pass of item ${itemId} is partial: its JSON broke, ${scenes.length} scenes kept`,
+      );
   } catch (error) {
     if (error instanceof BudgetRefused) throw new StageSkipped(error.message);
     throw error;

@@ -1,10 +1,32 @@
 # Modern web standards
 
-Last updated: 10/12/2026
+Last updated: 11/12/2026
 
-The analysis and the specification for the epic "Modern web standards (PWA and more)" ([#131](https://github.com/davidmat/library/issues/131), decision 380). Nothing on this page is built yet, apart from what "What the web app has today" lists. The build comes after milestone 18, in six pull requests, each with its own issue (see "How to build it").
+The analysis and the specification for the epic "Modern web standards (PWA and more)" ([#131](https://github.com/davidmat/library/issues/131), decision 380). The build is six pull requests, each with its own issue (see "How to build it"); "Built so far" says which are on `main`. The rest of the page is the specification, written before the build.
 
-The owner asked on 09/12/2026 for the web app to adopt modern web standards, "PWA etc.", after an analysis. This page is that analysis: what each standard would give the Library, where it works today, what it costs on Cloudflare Workers, and a recommendation. The scope and the acceptance criteria were decided under the owner's standing instruction to decide on his own (decisions 480 to 493); they are a proposal, each marked "Proposed" in `docs/decisions.md`, and no part of the build starts before the owner has confirmed or changed them.
+The owner asked on 09/12/2026 for the web app to adopt modern web standards, "PWA etc.", after an analysis. This page is that analysis: what each standard would give the Library, where it works today, what it costs on Cloudflare Workers, and a recommendation. The scope and the acceptance criteria were written under the owner's standing instruction to decide on his own, and he confirmed them on 10/12/2026 (decisions 480 to 493).
+
+## Built so far
+
+- Part 1, installable app ([#168](https://github.com/davidmat/library/issues/168), decisions 520 to 522): the manifest written at build time (`apps/web/manifest.ts`, "Ink & Wit staging" on staging), its shortcuts with `/share` opening the Add dialog, screenshots from the screens harness, `launch_handler`, a `theme-color` per colour scheme, Membership's "This device", the safe areas, and the cross-fade between screens.
+- Part 2, service worker and app shell ([#169](https://github.com/davidmat/library/issues/169), decision 524): `apps/web/src/sw.ts`, built by the project's own Vite plugin (`apps/web/sw-plugin.ts`) instead of `vite-plugin-pwa`; the app opens without a network, a new version waits behind "A new version is ready", and the repository variable `SERVICE_WORKER=off` is the way back.
+- Part 3, offline reading ([#170](https://github.com/davidmat/library/issues/170), decision 525): API reads, PDF and EPUB files and pictures on reader screens kept per user (`apps/web/src/offline-rules.ts`: an allow-list of the routes kept, where the analysis below had a list of those never kept), the Reading shelf kept ahead, "Offline" in the shell, the offline state in the screens harness, and "Offline copies" with "Remove offline copies" in "This device". An item's side panels are not kept ahead.
+- Part 4, changes made offline ([#171](https://github.com/davidmat/library/issues/171), decision 526): the API's `Idempotency-Key` on the outbox's routes (`apps/api/src/idempotency.ts`, table `idempotency_keys`), the outbox in IndexedDB sent by the app and, with Background Sync, by the service worker, waiting highlights and notes marked in the reader, "1 change could not be applied", and the question at sign-out.
+- Part 5, sharing and files ([#172](https://github.com/davidmat/library/issues/172), decision 527): the manifest's `share_target` and `file_handlers`, `/share` filled from what was shared, a PDF or EPUB opened with the installed app uploaded, "Share" on an item and on a draft, and the iPhone Shortcut below.
+- Part 6, push and badge ([#173](https://github.com/davidmat/library/issues/173), decision 528): the API sends pushes itself (`apps/api/src/web-push.ts`, `apps/api/src/push.ts`, the cron step `push`, the secret `VAPID_KEY` made by provisioning), "Notifications" in "This device" with the devices that receive them, the service worker showing a push and opening the Bulletin, and the app badge. The account's "At most one push notification a day" stays the switch for all devices; each browser is turned on in "This device".
+
+## The iPhone Shortcut: "Save to Library"
+
+Safari has no share target, so on the iPhone a Shortcut puts the Library in the share sheet. It opens the Add dialog with the link filled in; nothing is saved until Save is pressed. Make it once, in the Shortcuts app:
+
+1. Open Shortcuts and tap + to make a new shortcut. Name it "Save to Library".
+2. Tap the shortcut's information button (ⓘ), turn on "Show in Share Sheet", and under "Share Sheet Types" keep only URLs and Safari web pages.
+3. Add the action "URL Encode" and set its input to "Shortcut Input".
+4. Add the action "Text" and type `https://members.inkandwit.app/share?url=`, then insert the variable "URL Encoded Text" right after the `=`.
+5. Add the action "Open URLs" with "Text" as its input.
+6. In Safari (or any app with a link), tap Share, then "Save to Library", then Save in the Library.
+
+For staging, use `https://members.stage.inkandwit.app/share?url=` in step 4. A Shortcut made before the move to `inkandwit.app` (decisions 574 and 575, no redirects) must be edited once to the new address. The link opens in Safari, or in the installed app where iOS hands it over; both end in the same dialog. Which one it is on the owner's phone is part of the acceptance round's checks.
 
 ## The short version
 
@@ -30,12 +52,12 @@ What the owner gets at the end: the Library installed on the Mac's Dock and the 
 
 What the web cannot give on Apple devices: a place in the iOS share sheet. Safari has no Web Share Target. An Apple Shortcut that opens the app's share address is the closest a web app gets (see "Sharing in"), and it is the strongest remaining reason for a native app ([#58](https://github.com/davidmat/library/issues/58)).
 
-## What the web app has today
+## What the web app had before the build
 
-Checked on `main` on 09/12/2026.
+Checked on `main` on 09/12/2026, before the build started. What each part has changed since is under "Built so far".
 
-- The web app is a static single-page app, served as Workers static assets by a Worker with no script (`apps/web/wrangler.jsonc`). The API is another origin on the same site (`api.library.davidmat.com`), called with the session cookie.
-- A manifest exists (`apps/web/public/manifest.webmanifest`): name, start address, `display: standalone`, colours and the three icons that `scripts/icons.ts` draws (decision 350). It has no `id`, `scope`, description, shortcuts or screenshots.
+- The web app is a static single-page app, served as Workers static assets by a Worker with no script (`apps/web/wrangler.jsonc`). The API is another origin on the same site (`api.inkandwit.app`), called with the session cookie.
+- A manifest existed (`apps/web/public/manifest.webmanifest`): name, start address, `display: standalone`, colours and the three icons that `scripts/icons.ts` draws (decision 350). It had no `id`, `scope`, description, shortcuts or screenshots. Part 1 replaced it with one written at build time (`apps/web/manifest.ts`).
 - There is no service worker. With no network the app does not open, and nothing is kept on the device.
 - After a deploy, a tab that was open before it can fail to open a screen it has not loaded yet: the screens are split into files named by their content, and the old files are gone from the server.
 - Links navigate inside the app and load a screen's code when pointed at (decision 411).
@@ -75,7 +97,7 @@ Three facts about Safari shape the design:
 
 ### Manifest and installing: adopt
 
-The manifest is completed: a stable `id`, `scope`, a description, `shortcuts` (Add, Search, Chat, Periodicals), `screenshots` for Chrome's install dialog (drawn by the screens harness), and `launch_handler` so that a shortcut, a share or a file opens in the window that is already there. Staging's manifest is named "Library staging", so two installed apps can be told apart: the web app is already built once per environment (the deploy passes `VITE_API_URL`), so the build writes the manifest from a new build variable for the name, and the web Worker stays without a script. `id`, `scope` and every address in the manifest are paths, so they hold on either origin. The browser bar's colour follows the theme (a `theme-color` per colour scheme).
+The manifest is completed: a stable `id`, `scope`, a description, `shortcuts` (Add, Search, Chat, Periodicals), `screenshots` for Chrome's install dialog (drawn by the screens harness), and `launch_handler` so that a shortcut, a share or a file opens in the window that is already there. Staging's manifest is named "Ink & Wit staging", so two installed apps can be told apart: the web app is already built once per environment (the deploy passes `VITE_API_URL`), so the build writes the manifest from a new build variable for the name, and the web Worker stays without a script. `id`, `scope` and every address in the manifest are paths, so they hold on either origin. The browser bar's colour follows the theme (a `theme-color` per colour scheme).
 
 Membership gets a section "This device". It offers "Install" where the browser lets a page ask (Chrome and Edge, `beforeinstallprompt`), and says in one line how to do it where it does not (Safari: Share, then Add to Dock or Add to Home Screen). The app never shows an install banner on its own.
 
@@ -139,7 +161,7 @@ The manifest gets a `share_target` that sends the title, text and address to `/s
 
 Files are not taken through the share target: they need `POST` and the service worker in the request's path, for a gain on Android only. File handling covers the desktop.
 
-This works on Android and ChromeOS only. For the iPhone, part 5 adds to this page the steps for an Apple Shortcut, "Save to Library", that takes a link from the share sheet and opens `/share?url=...`. It costs nothing beyond `/share`. Whether it opens the installed app or Safari is checked on the owner's phone during the build; both end in the same dialog.
+This works on Android and ChromeOS only. For the iPhone, part 5 adds to this page the steps for an Apple Shortcut, "Save to Ink & Wit", that takes a link from the share sheet and opens `/share?url=...`. It costs nothing beyond `/share`. Whether it opens the installed app or Safari is checked on the owner's phone during the build; both end in the same dialog.
 
 A shared link is saved by the server's own fetch, so it has the limits of decision 466 on sites with bot walls. The Chrome extension stays the way to save what the owner sees.
 
@@ -204,7 +226,7 @@ Each part's issue repeats its own. A criterion is met by an automated test, or b
 Part 1, installable app:
 
 - The manifest has `id`, `scope`, a description, four shortcuts that each open their screen, screenshots drawn by the screens harness, and `launch_handler`; a test checks every address and file it names.
-- A build for staging writes a manifest named "Library staging", and one for production "Library" (test of the build).
+- A build for staging writes a manifest named "Ink & Wit staging", and one for production "Ink & Wit" (test of the build).
 - Membership has "This device", with "Install" where the browser offers it and the one-line instruction elsewhere; no screen shows an install prompt by itself.
 - Opened as a standalone window, every screen can be left with the app's own controls (the harness's screens are walked in standalone mode), and the phone layout keeps clear of the safe areas.
 - A change of screen cross-fades, and does not under "reduce motion" or in the harness.

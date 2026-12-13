@@ -1,4 +1,4 @@
-# gitleaks configuration for the Secret scan workflow (decision 238): the default rules, with three
+# gitleaks configuration for the Secret scan workflow (decision 238): the default rules, with four
 # allowances, all for values that are public by design.
 [extend]
 useDefault = true
@@ -15,3 +15,9 @@ paths = ['''^feed-corpus/[^/]+/(source\.(xml|json)|expected\.json)$''']
 description = "The Chrome extension's public key, which fixes its ID"
 regexTarget = "line"
 regexes = ['''^\s*"key": "MIIB''']
+
+[[allowlists]]
+description = "RFC 8291's published example keys, used by the Web Push test (decision 528)"
+condition = "AND"
+paths = ['''^apps/api/test/push\.test\.ts$''']
+regexes = ['''BTBZMqHH6r4Tts7J_aSIgg|q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94|yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw''']

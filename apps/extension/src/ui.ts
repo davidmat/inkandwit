@@ -105,7 +105,7 @@ export class PageUi {
     onCollections: (ids: string[]) => Promise<void>;
     onCreateCollection: (name: string) => Promise<Collection>;
     onNote: (body: string) => Promise<void>;
-    /** The item in the web app, linked as "Open in Library". */
+    /** The item in the web app, linked as "Open in Ink & Wit". */
     openHref?: string;
   }): void {
     this.mount();
@@ -204,7 +204,7 @@ export class PageUi {
               this.el(
                 "a",
                 { href: options.openHref, target: "_blank", rel: "noopener" },
-                "Open in Library",
+                "Open in Ink & Wit",
               ),
             ]
           : []),

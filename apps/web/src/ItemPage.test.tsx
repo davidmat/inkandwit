@@ -559,7 +559,7 @@ describe("shelf moves in the reader", () => {
       within(actions)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["Done", "Archive", "", "Keep as reference", "Delete"]);
+    ).toEqual(["Done", "Archive", "", "Keep as reference", "Share", "Delete"]);
     expect(within(actions).getByRole("link", { name: "Open original" })).toBeTruthy();
     fireEvent.keyDown(document, { key: "Escape" });
     await act(async () => {

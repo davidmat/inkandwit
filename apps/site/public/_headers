@@ -1,0 +1,15 @@
+# Response headers for the landing page (Workers static assets). The pages have no scripts and
+# load nothing from another origin, so the policy allows only this origin's styles, fonts and images.
+/*
+  Content-Security-Policy: default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: interest-cohort=()
+
+# Built files carry a content hash in their name, so they never change.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Staging is for checking a deploy, not for search engines.
+https://stage.inkandwit.app/*
+  X-Robots-Tag: noindex

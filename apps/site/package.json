@@ -1,0 +1,27 @@
+{
+  "name": "@library/site",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The public landing page at inkandwit.app (issue #198): static pages served by Workers static assets. No library data, no API.",
+  "scripts": {
+    "dev": "vite --port 5175",
+    "build": "vite build",
+    "preview": "wrangler dev --port 5176",
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "5.3.0",
+    "@fontsource/spectral": "5.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "axe-core": "^4.14.1",
+    "playwright": "^1.65.2",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.1"
+  }
+}

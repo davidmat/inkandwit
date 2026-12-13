@@ -28,7 +28,10 @@ describe("a recall card", () => {
     expect(within(view).queryByRole("button", { name: "I remembered" })).toBeNull();
 
     fireEvent.click(within(view).getByRole("button", { name: "Show the answer" }));
-    expect(within(view).getByLabelText("Answer").textContent).toBe(card.answer);
+    // The answer is the owner's highlight, shown as it is marked in the reader (decision 510).
+    const answer = within(view).getByLabelText("Answer");
+    expect(answer.querySelector("mark")?.textContent).toBe(card.answer);
+    expect(answer.textContent).toContain("Your highlight");
     fireEvent.click(within(view).getByRole("button", { name: "I remembered" }));
     await waitFor(() => expect(actOnCard).toHaveBeenCalledWith(card.id, "remembered"));
   });

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
 import { libraryChanged } from "./events";
@@ -115,7 +115,9 @@ describe("Shell", () => {
     expect(screen.queryByRole("navigation")).toBeNull();
     expect(screen.queryByText("Page")).toBeNull();
     expect(screen.getByRole("button", { name: "Sign in with a passkey" })).toBeTruthy();
-    expect(screen.getByTestId("api-commit")).toBeTruthy(); // the deploy check reads it here
+    expect(screen.queryByTestId("api-commit")).toBeNull(); // no commits on the page (decision 600)
+    // The deploy check reads the API's commit from the root element instead.
+    await waitFor(() => expect(document.documentElement.dataset.apiCommit).toBe("abc"));
   });
 
   it("opens Add with n, but not while typing", async () => {

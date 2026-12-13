@@ -10,6 +10,11 @@
 @import "@fontsource/spectral/600.css";
 
 :root {
+  /* The phone's safe areas (notch, home indicator), with viewport-fit=cover (epic #131). */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
   --paper: #f7f3ea;
   --paper-raised: #ffffff;
   --ink: #1f3fb0;
@@ -410,12 +415,9 @@ div.cards > .card,
 
 .wordmark {
   color: var(--on-plate);
-  font-size: 30px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1;
+  display: block;
+  height: 28px;
   text-decoration: none;
-  text-shadow: var(--overprint-x) var(--overprint-y) 0 var(--pink);
 }
 
 .sidebar-actions {
@@ -629,8 +631,8 @@ a.nav-group:hover {
     color: var(--on-plate);
     display: flex;
     gap: 8px;
-    height: 56px;
-    padding: 0 12px 0 16px;
+    height: calc(56px + var(--safe-top));
+    padding: var(--safe-top) calc(12px + var(--safe-right)) 0 calc(16px + var(--safe-left));
     position: sticky;
     top: 0;
     z-index: 10;
@@ -638,7 +640,11 @@ a.nav-group:hover {
 
   .topbar .wordmark {
     flex: 1;
-    font-size: 24px;
+    height: 22px;
+  }
+
+  .topbar .wordmark .wordmark-drawing {
+    display: inline-block;
   }
 
   .topbar .icon-button {
@@ -667,6 +673,12 @@ a.nav-group:hover {
     transform: none;
   }
 
+  .sidebar {
+    padding: calc(22px + var(--safe-top)) 14px calc(16px + var(--safe-bottom))
+      calc(14px + var(--safe-left));
+    scroll-padding-bottom: calc(16px + var(--safe-bottom));
+  }
+
   .sidebar-head .drawer-close {
     display: inline-flex;
   }
@@ -689,7 +701,8 @@ a.nav-group:hover {
     bottom: 0;
     display: flex;
     left: 0;
-    padding: 6px 4px calc(8px + env(safe-area-inset-bottom));
+    padding: 6px calc(4px + var(--safe-right)) calc(8px + var(--safe-bottom))
+      calc(4px + var(--safe-left));
     position: fixed;
     right: 0;
     z-index: 20;
@@ -731,13 +744,41 @@ a.nav-group:hover {
   }
 
   .content {
-    padding: 20px 16px 110px;
+    padding: 20px calc(16px + var(--safe-right)) calc(110px + var(--safe-bottom))
+      calc(16px + var(--safe-left));
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .sidebar {
     transition: none;
+  }
+}
+
+/*
+ * A change of screen cross-fades the main pane in 150 ms (decision 522): during a transition of
+ * type "screen" only .content is captured, so the sidebar and the bars stay put. The name is set
+ * only during the transition, so .content is not a stacking context the rest of the time.
+ */
+html:active-view-transition-type(screen) {
+  view-transition-name: none;
+}
+
+html:active-view-transition-type(screen) .content {
+  view-transition-name: content;
+}
+
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 150ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }
 
@@ -828,7 +869,7 @@ a.nav-group:hover {
 
 /* The reader's "Moved to …" notice with Undo floats at the bottom, in sight while reading. */
 .floating.moved-notice {
-  bottom: 1.5rem;
+  bottom: calc(1.5rem + var(--safe-bottom));
   margin: 0;
   padding: 0.5rem 0.9rem;
 }
@@ -1489,6 +1530,55 @@ textarea.draft-body {
   gap: 4px;
 }
 
+/* "Offline" beside the wordmark while the network is away (epic #131, part 3). */
+.offline-badge {
+  background: var(--pink);
+  border: 2px solid #10163a;
+  border-radius: var(--radius-pill);
+  color: #10163a;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 10px;
+  white-space: nowrap;
+}
+
+.sidebar-head .offline-badge {
+  margin-left: 8px;
+  margin-right: auto;
+}
+
+/* "A new version is ready" (epic #131): a quiet card at the foot of the screen, above the tab bar. */
+.update-notice {
+  align-items: center;
+  background: var(--paper-raised);
+  border: 2px solid var(--ink-line);
+  border-radius: var(--radius-card);
+  bottom: calc(20px + var(--safe-bottom));
+  box-shadow: var(--offset);
+  display: flex;
+  gap: 10px;
+  padding: 8px 8px 8px 16px;
+  position: fixed;
+  right: calc(20px + var(--safe-right));
+  z-index: 45;
+}
+
+.update-notice span {
+  font-weight: 600;
+}
+
+@media (max-width: 800px) {
+  .update-notice {
+    bottom: calc(76px + var(--safe-bottom));
+    left: calc(12px + var(--safe-left));
+    right: calc(12px + var(--safe-right));
+  }
+
+  .update-notice span {
+    flex: 1;
+  }
+}
+
 /* Drag and drop: a full-page overlay while something savable is dragged over the page. */
 
 .drop-overlay {
@@ -1515,9 +1605,9 @@ textarea.draft-body {
 }
 
 .drop-result {
-  bottom: 20px;
+  bottom: calc(20px + var(--safe-bottom));
   position: fixed;
-  right: 20px;
+  right: calc(20px + var(--safe-right));
   z-index: 40;
 }
 
@@ -1802,14 +1892,73 @@ button.link {
   font-size: 13px;
 }
 
-.chat-working {
-  color: var(--ink-muted);
-  font-size: 14px;
+/* A recall card's answer is the owner's highlight, marked as it is in the reader (decision 510). */
+.recall-answer {
+  margin: 10px 0;
 }
 
-.chat-working ul {
-  margin: 4px 0;
+.recall-answer figcaption {
+  color: var(--ink-muted);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.recall-answer blockquote {
+  font-family: var(--font-reading);
+  font-size: 18px;
+  line-height: 1.6;
+  margin: 4px 0 0;
+}
+
+.recall-answer mark {
+  background: var(--mark);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  color: var(--mark-ink);
+  padding: 1px 3px;
+}
+
+/* While the Librarian works: what it did so far, then the answer as it is written, then a status. */
+.chat-steps {
+  color: var(--ink-muted);
+  font-size: 14px;
+  margin: 4px 0 8px;
   padding-left: 18px;
+}
+
+.chat-working {
+  align-items: center;
+  color: var(--ink-muted);
+  display: flex;
+  font-size: 14px;
+  gap: 8px;
+  margin: 4px 0 0;
+}
+
+.chat-working-dot {
+  animation: chat-working 1.2s ease-in-out infinite;
+  background: var(--pink);
+  border-radius: 50%;
+  height: 8px;
+  width: 8px;
+}
+
+@keyframes chat-working {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-working-dot {
+    animation: none;
+  }
+}
+
+/* The end of the conversation clears the composer, which stays at the bottom of the screen. */
+.chat-end {
+  scroll-margin-bottom: 140px;
 }
 
 .chat-outside {
@@ -1906,7 +2055,7 @@ button.link {
 }
 
 .skip-link:focus {
-  top: 12px;
+  top: calc(12px + var(--safe-top));
 }
 
 .content:focus {
@@ -2038,7 +2187,8 @@ button.link {
   flex-direction: column;
   justify-content: center;
   min-height: 100vh;
-  padding: 24px 16px;
+  padding: calc(24px + var(--safe-top)) calc(16px + var(--safe-right))
+    calc(24px + var(--safe-bottom)) calc(16px + var(--safe-left));
 }
 
 .welcome-card {
@@ -2051,13 +2201,51 @@ button.link {
   width: 100%;
 }
 
-.welcome-mark {
-  font-size: 56px;
-  font-weight: 800;
-  letter-spacing: -0.04em;
-  line-height: 1;
-  margin: 0 0 18px;
-  text-shadow: var(--overprint-x) var(--overprint-y) 0 var(--pink);
+/* The full lockup on the signed-out card (docs/brand.md, decision 581). */
+.lockup {
+  margin: 0 0 22px;
+  text-align: center;
+}
+
+.lockup-small {
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.lockup-name {
+  line-height: 0;
+  margin: 14px 0 12px;
+}
+
+.lockup-name .wordmark-drawing {
+  height: 52px;
+  margin: 0 auto;
+  max-width: 100%;
+}
+
+.lockup-rule {
+  border: 0;
+  border-top: 2px solid var(--ink-line);
+  margin: 0 auto 10px;
+  width: 50%;
+}
+
+.lockup-tagline {
+  font-family: var(--font-reading);
+  font-size: 18px;
+  font-style: italic;
+  margin: 0 0 10px;
+}
+
+/* The drawn wordmark: its width follows the height it is given. */
+.wordmark-drawing {
+  display: block;
+  height: 100%;
+  width: auto;
 }
 
 .welcome-line {
@@ -2076,23 +2264,6 @@ button.large {
   justify-content: center;
   min-height: 48px;
   width: 100%;
-}
-
-.welcome-build {
-  color: var(--on-plate-muted);
-  font-size: 11px;
-  margin-top: 16px;
-}
-
-.welcome-build dl {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  margin: 0;
-}
-
-.welcome-build dd {
-  margin: 0 8px 0 0;
 }
 
 /* The Library (milestone 15, decision 300): quiet rows with the primary move on hover or focus,
@@ -2377,9 +2548,66 @@ input.title-input {
   text-transform: uppercase;
 }
 
-.rail-section ul:not(.rail-links):not(.rail-list) {
+.rail-section ul:not(.rail-links):not(.rail-list):not(.summary-points) {
   margin: 8px 0;
   padding-left: 18px;
+}
+
+/* An item's summary (decision 550): a one-line gist, tight points, and a small "For you" line. */
+.rail-summary .summary-gist {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.summary-points {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.summary-points > li {
+  line-height: 1.4;
+  padding-left: 16px;
+  position: relative;
+}
+
+.summary-points > li::before {
+  background: var(--pink);
+  border-radius: 1px;
+  content: "";
+  height: 7px;
+  left: 0;
+  position: absolute;
+  top: 0.5em;
+  width: 7px;
+}
+
+.summary-why {
+  color: var(--ink-muted);
+  font-size: 13px;
+  line-height: 1.4;
+  margin: 12px 0 0;
+}
+
+.summary-why-label {
+  border: 1px solid var(--ink-line);
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  margin-right: 4px;
+  padding: 1px 7px;
+  text-transform: uppercase;
+  vertical-align: 1px;
 }
 
 .rail-section h3 {
@@ -2501,7 +2729,7 @@ input.title-input {
 
 @media (max-width: 800px) {
   .reader-bar {
-    top: 56px;
+    top: calc(56px + var(--safe-top));
   }
 }
 
@@ -2646,6 +2874,10 @@ button.quiet-action {
 
   .chat-compose {
     bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+
+  .chat-end {
+    scroll-margin-bottom: calc(204px + env(safe-area-inset-bottom));
   }
 }
 
@@ -3449,6 +3681,130 @@ button.small {
   min-width: 0;
 }
 
+/* What the Librarian knows about you, and the Librarian's runs (decision 510): a label column, the
+   text with its details under it, and the row's quiet actions or figure on the right. */
+.memory-rows,
+.run-rows {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.memory-row,
+.run-row {
+  align-items: baseline;
+  border-bottom: 1px solid var(--hairline);
+  display: grid;
+  gap: 4px 16px;
+  grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+  padding: 10px 0;
+}
+
+.run-row {
+  grid-template-columns: 9.5rem minmax(0, 1fr) auto;
+}
+
+.memory-text,
+.run-when {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.memory-text small,
+.run-when small {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+.memory-row.past .memory-text {
+  color: var(--ink-muted);
+}
+
+.memory-actions {
+  display: flex;
+  gap: 14px;
+  white-space: nowrap;
+}
+
+.memory-edit {
+  grid-column: 2 / -1;
+  margin-top: 0;
+}
+
+.run-when .chip {
+  align-self: flex-start;
+}
+
+.run-figures-caption {
+  color: var(--ink-muted);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  margin: 12px 0 0;
+  text-transform: uppercase;
+}
+
+.run-figures {
+  align-items: start;
+  display: grid;
+  gap: 12px 20px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 6px 0 4px;
+}
+
+.run-figures div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+}
+
+.run-figures dt {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+
+.run-figures dd {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  margin: 0;
+}
+
+/* An add form in settings keeps its field and buttons together on one line where they fit. */
+.settings-add input:not([type="checkbox"], [type="radio"], [type="date"]) {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+@media (max-width: 800px) {
+  .memory-row,
+  .run-row {
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+  }
+
+  .run-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .run-row .card-kind {
+    grid-column: 1 / -1;
+  }
+
+  .run-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .memory-actions {
+    grid-column: 2;
+  }
+
+  /* Sections reached from the contents list clear the top bar, which stays at the top. */
+  .settings-page .settings-section {
+    scroll-margin-top: 72px;
+  }
+}
+
 .interest-weight {
   font-variant-numeric: tabular-nums;
   font-weight: 700;
@@ -3756,4 +4112,44 @@ kbd {
 .job-row > button {
   flex: 0 0 auto;
   min-width: 7.5rem;
+}
+
+/* Changes made offline (epic #131 part 4, decision 484): waiting to be sent, and refused. */
+
+.content .reader mark.reader-highlight[data-highlight^="waiting-"],
+.pdf-highlight[data-highlight^="waiting-"] {
+  outline: 2px dashed var(--ink-line);
+  outline-offset: 1px;
+}
+
+.waiting-label {
+  color: var(--ink-muted);
+  font-size: 0.85em;
+  font-style: italic;
+  margin: 4px 0;
+}
+
+.update-notice.outbox-notice {
+  align-items: flex-start;
+  bottom: calc(84px + var(--safe-bottom));
+  max-width: 420px;
+}
+
+.outbox-notice ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+@media (max-width: 800px) {
+  .update-notice.outbox-notice {
+    bottom: calc(140px + var(--safe-bottom));
+    max-width: none;
+  }
 }

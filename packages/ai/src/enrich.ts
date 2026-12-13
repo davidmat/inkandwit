@@ -13,6 +13,12 @@ import thresholds from "./thresholds.json" with { type: "json" };
 export const TEXT_LIMIT = 24_000;
 /** Characters of the item's text the decision model sees beside the summary. */
 export const DECIDE_TEXT_LIMIT = 4_000;
+/** Length limits the summarise prompt asks for, in words (decision 550). */
+export const SUMMARY_WORDS = 30;
+export const KEY_POINT_WORDS = 14;
+export const WHY_WORDS = 25;
+/** Key points kept from a reply that gave more than asked. */
+export const MAX_KEY_POINTS = 5;
 
 export interface EnrichInput {
   url: string;
@@ -35,13 +41,20 @@ export interface OwnerContext {
 
 export const Renditions = z.object({
   summary: z.string().min(1),
-  keyPoints: z.array(z.string().min(1)).min(1).max(10),
+  keyPoints: z
+    .array(z.string().min(1))
+    .min(1)
+    .max(10)
+    .transform((points) => points.slice(0, MAX_KEY_POINTS)),
   whyItMatters: z.string().min(1),
   language: z.string().min(2).max(12),
   tags: z.array(z.string().min(1).max(60)).max(12),
   topics: z.array(z.string().min(1).max(80)).max(4),
 });
 export type Renditions = z.infer<typeof Renditions>;
+
+/** The renditions' lists, which a model may write as one repeated key per item (#205). */
+export const RENDITION_LISTS = ["keyPoints", "tags", "topics"] as const;
 
 export function summariseMessages(item: EnrichInput, owner: OwnerContext): ChatMessage[] {
   const context = [
@@ -57,9 +70,11 @@ export function summariseMessages(item: EnrichInput, owner: OwnerContext): ChatM
       role: "system",
       content: [
         "You write renditions of an item saved to a personal library.",
-        "Write summary, keyPoints and whyItMatters in the item's own language (do not translate).",
-        "summary: two to four sentences. keyPoints: three to seven short points, each one sentence.",
-        'whyItMatters: one or two sentences addressed to the owner ("you") on why this item is worth their time, grounded in their Topics and highlights when given; otherwise in what the item offers.',
+        "Write summary, keyPoints and whyItMatters in English, whatever the item's language (translate if needed).",
+        "Be brief: the owner scans these at a glance. No filler, no throat-clearing, no 'this article explains'; state the point itself.",
+        `summary: the gist in one sentence of at most ${SUMMARY_WORDS} words.`,
+        `keyPoints: three to five points, each a short line of at most ${KEY_POINT_WORDS} words; fragments are fine, no full stop needed.`,
+        `whyItMatters: one sentence of at most ${WHY_WORDS} words addressed to the owner ("you") on why this item is worth their time, grounded in their Topics and highlights when given; otherwise in what the item offers.`,
         "language: the item's language as a BCP 47 code.",
         "tags: three to eight lowercase English keywords (technologies, techniques, named concepts); topics: one to three broader English subject areas in title case.",
         "Reply with one JSON object only with the keys summary, keyPoints, whyItMatters, language, tags, topics.",

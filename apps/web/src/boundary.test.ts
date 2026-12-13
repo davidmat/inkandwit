@@ -1,7 +1,8 @@
 // @vitest-environment node
 /**
  * The web app talks to the API only through the generated client (decision 204): no imports of
- * the API's code, and no network calls of its own outside `api.ts`, which wraps the client.
+ * the API's code, and no network calls of its own outside `api.ts`, which wraps the client. The
+ * service worker (`sw.ts`) answers the app's own requests and makes none of its own.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -41,7 +42,8 @@ describe("the web app's boundary", () => {
 
   it("calls the API only through the generated client in api.ts", () => {
     const offenders = files
-      .filter((file) => relative(root, file) !== "api.ts")
+      // The service worker only passes on requests the app made (decision 524).
+      .filter((file) => !["api.ts", "sw.ts"].includes(relative(root, file)))
       .filter((file) => NETWORK.test(readFileSync(file, "utf8")))
       .map((file) => relative(root, file));
     expect(offenders).toEqual([]);

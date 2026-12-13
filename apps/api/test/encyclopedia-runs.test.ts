@@ -68,7 +68,7 @@ async function concept(userId: string, title: string, body: string) {
   const result = await new EncyclopediaActions(env.DB, userId).createPage({
     kind: "concept",
     title,
-    summary: `What the library says about ${title.toLowerCase()}.`,
+    summary: `An overview of ${title.toLowerCase()}.`,
     body,
     reason: "test",
   });
@@ -134,7 +134,7 @@ describe("the compile run", () => {
               kind: "concept",
               title: "Link rot",
               summary: "Links that stop working.",
-              body: "The owner highlighted that “half of all links cited in court opinions stop working” [highlight:@highlight(court opinions)]. Archiving a snapshot keeps the original text [item:@item(Link rot)].",
+              body: "By one count, “half of all links cited in court opinions stop working” [highlight:@highlight(court opinions)]. Archiving a snapshot keeps the original text [item:@item(Link rot)].",
               reason: "The owner's highlight and the article",
               parents: [
                 {
@@ -157,6 +157,9 @@ describe("the compile run", () => {
     expect(requests[0]).toMatch(/\[highlight:[^\]]+\] the owner's highlight, weight 1/);
     expect(requests[0]).toContain("Link rot and archiving");
     expect(requests[0]).not.toContain("Backpressure");
+    // The prompt carries the house style (decision 560).
+    expect(requests[0]).toContain("House style for every page");
+    expect(requests[0]).not.toContain("Say so when a page rests only on unread sources");
     // The uncited sentence was refused, with the reason.
     expect(requests[1]).toContain("cite nothing");
 
@@ -807,7 +810,7 @@ describe("moves the owner asks for in a comment", () => {
     const concept = await new EncyclopediaActions(env.DB, id).createPage({
       kind: "concept",
       title: "Keeping things",
-      summary: "What the library says about keeping things.",
+      summary: "An overview of keeping things.",
       body: `Saving an article keeps it for later reading [item:${itemId}].`,
       reason: "test",
     });
@@ -834,7 +837,7 @@ describe("moves the owner asks for in a comment", () => {
             arguments: {
               pageId,
               heading: "Corrections",
-              text: `This page now notes the correction the comment asked for [item:${itemId}].`,
+              text: `Saved copies can be corrected after the fact [item:${itemId}].`,
               reason: "The comment pointed out a missing correction.",
             },
           },

@@ -1,5 +1,6 @@
 import type { Note } from "@library/schema";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { isWaiting } from "./outbox";
 
 /** Adds, edits and removes one note. */
 export function NoteEditor({
@@ -39,6 +40,7 @@ export function NoteEditor({
     return (
       <div className="note-actions">
         {note && <p className="note-body">{note.body}</p>}
+        {note && isWaiting(note.id) ? <p className="waiting-label">Waiting to be sent</p> : null}
         <button type="button" onClick={() => setEditing(true)}>
           {note ? "Edit note" : label}
         </button>

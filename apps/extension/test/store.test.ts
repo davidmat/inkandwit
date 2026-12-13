@@ -12,8 +12,8 @@ const manifestOf = async (dir: string) =>
   JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as Record<string, unknown>;
 
 const options = {
-  apiUrl: "https://api.library.davidmat.com",
-  webUrl: "https://library.davidmat.com",
+  apiUrl: "https://api.inkandwit.app",
+  webUrl: "https://members.inkandwit.app",
 };
 
 describe("the store build", () => {
@@ -25,7 +25,7 @@ describe("the store build", () => {
     expect(manifest.version).toMatch(/^\d+\.\d+\.\d+\.181$/);
     expect(manifest.version_name).toBe(`${manifest.version as string} (abc1234)`);
     const background = await readFile(join(outdir, "background.js"), "utf8");
-    expect(background).toContain("https://api.library.davidmat.com");
+    expect(background).toContain("https://api.inkandwit.app");
   });
 
   it("keeps the key in the unpacked build, so its ID stays the one the API knows", async () => {

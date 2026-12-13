@@ -8,6 +8,7 @@ import type {
   Block,
   Card,
   ChatMessage,
+  ChatSent,
   Collection,
   ConnectorInfo,
   Draft,
@@ -29,10 +30,12 @@ import type {
   Page,
   PageSummary,
   Pitch,
+  PushDevice,
   SearchResult,
   Source,
   UsageSummary,
 } from "@library/schema";
+import { WEBMCP_AGENT_NAME } from "@library/schema";
 
 /** The clock the screens are drawn at (the harness fixes the browser's clock to it). */
 export const NOW = Date.parse("2026-12-09T09:00:00Z");
@@ -350,14 +353,13 @@ export const NOTES: Note[] = [
 export const ENRICHMENT: ItemEnrichment = {
   itemId: "a1",
   summary:
-    "Sutton's essay argues that methods which scale with computation beat hand-built knowledge. The revisit asks which parts of today's agent scaffolding are temporary.",
+    "Methods that scale with computation beat hand-built knowledge, and today's agent scaffolding may be next.",
   keyPoints: [
-    "Search and learning are the two methods that keep scaling with computation.",
-    "Building in how we think we think does not work in the long run.",
-    "Agent scaffolding is a new form of the domain knowledge the essay warned about.",
+    "Search and learning keep scaling with compute",
+    "Building in how we think fails long term",
+    "Agent scaffolding is the new domain knowledge",
   ],
-  whyItMatters:
-    "You highlighted three pieces on agent design this week; this one questions how much of that design will last.",
+  whyItMatters: "Questions how much of the agent design you highlighted this week will last.",
   tags: [
     { id: "tg1", name: "scaling" },
     { id: "tg2", name: "agents" },
@@ -780,7 +782,47 @@ export const CHAT: ChatMessage[] = [
     steps: ["Archived “Ten predictions for the browser in 2027”"],
     createdAt: NOW - HOUR + 20_000,
   }),
+  msg({
+    id: "m5",
+    author: "assistant",
+    authorName: WEBMCP_AGENT_NAME,
+    body: "Which of the owner's sources argue for keeping agent tools small?",
+    createdAt: NOW - 30 * 60_000,
+  }),
+  msg({
+    id: "m6",
+    author: "librarian",
+    replyTo: "m5",
+    body: "Your note on Sutton's revisit reads it as a case for small, replaceable tools [highlight:h2].",
+    citations: [
+      {
+        type: "highlight",
+        id: "h2",
+        itemId: "a1",
+        title: "The bitter lesson, revisited",
+        quote: QUOTE_2,
+      },
+    ],
+    steps: ["Searched the library for “small agent tools”"],
+    createdAt: NOW - 30 * 60_000 + 15_000,
+  }),
 ];
+
+/** What Send gives in the screen harness: the owner's message and an answer being written. */
+export function chatSent(body: string): ChatSent {
+  return {
+    message: msg({ id: "m7", author: "owner", body, createdAt: NOW }),
+    answer: msg({
+      id: "m8",
+      author: "librarian",
+      replyTo: "m7",
+      status: "answering",
+      body: "Your talk at the urban forestry meetup in Ghent is on",
+      steps: ["Read what you told me about yourself", "Searched the library for “Ghent talk”"],
+      createdAt: NOW + 2_000,
+    }),
+  };
+}
 
 export const SOURCES: Source[] = [
   {
@@ -1214,6 +1256,46 @@ export const LIBRARIAN_RUNS: LibrarianRunList = {
       churn: null,
       contradictions: 0,
     },
+    {
+      id: "run3",
+      kind: "upkeep",
+      status: "done",
+      model: "anthropic/claude-sonnet-5.5",
+      startedAt: RUN_AT - 5 * 3_600_000,
+      finishedAt: RUN_AT - 5 * 3_600_000 + 120_000,
+      modelCalls: 4,
+      inputUnits: 28_000,
+      outputUnits: 1_900,
+      costEur: 0.031,
+      items: 0,
+      revisions: 2,
+      pages: 2,
+      sentences: 14,
+      support: 1,
+      unsupported: 0,
+      churn: 0.06,
+      contradictions: 0,
+    },
+    {
+      id: "run4",
+      kind: "insights",
+      status: "failed",
+      model: "anthropic/claude-sonnet-5.5",
+      startedAt: RUN_AT - 26 * 3_600_000,
+      finishedAt: RUN_AT - 26 * 3_600_000 + 40_000,
+      modelCalls: 1,
+      inputUnits: 12_000,
+      outputUnits: 0,
+      costEur: 0.012,
+      items: 0,
+      revisions: 0,
+      pages: 0,
+      sentences: 0,
+      support: null,
+      unsupported: 0,
+      churn: null,
+      contradictions: 0,
+    },
   ],
   last30Days: {
     runs: 48,
@@ -1519,4 +1601,25 @@ export const JOBS: JobState[] = [
     },
   },
   { job: "bulletin", last: null, active: null },
+  { job: "summaries", last: null, active: null },
+];
+
+/** Devices that receive Bulletin notifications (decision 528). */
+export const PUSH_DEVICES: PushDevice[] = [
+  {
+    id: "push-1",
+    name: "Safari on iPhone",
+    timeZone: "Europe/Brussels",
+    endpoint: "https://web.push.apple.com/demo-iphone",
+    createdAt: Date.UTC(2026, 11, 11, 9),
+    lastPushAt: Date.UTC(2026, 11, 11, 10),
+  },
+  {
+    id: "push-2",
+    name: "Chrome on Mac",
+    timeZone: "Europe/Brussels",
+    endpoint: "https://fcm.googleapis.com/fcm/send/demo-mac",
+    createdAt: Date.UTC(2026, 11, 10, 18),
+    lastPushAt: null,
+  },
 ];

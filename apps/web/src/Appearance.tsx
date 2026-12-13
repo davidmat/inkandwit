@@ -32,6 +32,16 @@ export function applyAppearance(choice: AppearanceChoice) {
   }
   if (choice === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = choice;
+  // The browser bar's colour follows (index.html's theme-color, one per colour scheme).
+  for (const meta of document.querySelectorAll<HTMLMetaElement>("meta[data-theme-color]")) {
+    const scheme = meta.dataset.themeColor;
+    meta.media =
+      choice === "system"
+        ? `(prefers-color-scheme: ${scheme})`
+        : scheme === choice
+          ? "all"
+          : "not all";
+  }
 }
 
 export function AppearanceSetting() {

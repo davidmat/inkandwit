@@ -103,12 +103,12 @@ describe("saving", () => {
 
     const card = ui(page).locator(".confirmation");
     await expect.poll(() => card.isVisible()).toBe(true);
-    await expect.poll(() => card.textContent()).toContain("Saved to Library");
+    await expect.poll(() => card.textContent()).toContain("Saved to Ink & Wit");
     const chips = card.locator("button.chip");
     expect(await chips.allTextContents()).toEqual(["Reading group", "Work"]);
-    expect(await card.getByRole("link", { name: "Open in Library" }).getAttribute("href")).toMatch(
-      new RegExp(`/items/${itemId}$`),
-    );
+    expect(
+      await card.getByRole("link", { name: "Open in Ink & Wit" }).getAttribute("href"),
+    ).toMatch(new RegExp(`/items/${itemId}$`));
 
     // Picking a chip, making a new Collection and writing a note keep the card open.
     await chips.filter({ hasText: "Work" }).click();
@@ -335,7 +335,7 @@ describe("highlights on the live page", () => {
 describe("capturing an image on a live page (milestone 14)", () => {
   const CHART = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#1f3fb0"/></svg>`;
 
-  /** Runs the context menu's "Capture image to Library" on an image of the page. */
+  /** Runs the context menu's "Capture image to Ink & Wit" on an image of the page. */
   function captureImage(page: Page, src: string): Promise<boolean> {
     return session.worker.evaluate(
       async ({ url, src }) => {
@@ -380,7 +380,7 @@ describe("capturing an image on a live page (milestone 14)", () => {
     });
     await expect
       .poll(() => ui(page).locator(".message").textContent())
-      .toContain("Image captured to Library");
+      .toContain("Image captured to Ink & Wit");
 
     // A second capture on the same page does not save it again.
     expect(await captureImage(page, `${api.url}/static/chart.svg`)).toBe(true);

@@ -1,6 +1,6 @@
 name: Roll back
 
-# Puts the web app, the MCP Worker and the API of one environment back on the version each ran
+# Puts the web app, the MCP Worker, the API and the landing page of one environment back on the version each ran
 # before its latest deploy, with `wrangler rollback`. Run it by hand from the Actions tab when a
 # deploy went out broken; then fix forward with a pull request, whose merge deploys as usual.
 #
@@ -55,12 +55,22 @@ jobs:
             node scripts/retry.ts pnpm --dir apps/api exec wrangler rollback \
               --name "library-$worker-$ENVIRONMENT" --cwd "$RUNNER_TEMP" --yes --message "$REASON"
           done
+      # The landing page depends on nothing, so it goes last and on its own: until its second
+      # deploy it has no earlier version, and that refusal must not turn the run red. Any failure
+      # still shows as a failed step, and the next step prints the commit the page serves.
+      - name: Roll back the landing page
+        continue-on-error: true
+        run: |
+          node scripts/retry.ts pnpm --dir apps/api exec wrangler rollback \
+            --name "library-site-$ENVIRONMENT" --cwd "$RUNNER_TEMP" --yes --message "$REASON"
       - name: Show what each Worker reports now
         run: |
           case "$ENVIRONMENT" in
-            production) api=https://api.library.davidmat.com; mcp=https://mcp.library.davidmat.com ;;
-            *) api=https://api.library.stage.davidmat.com; mcp=https://mcp.library.stage.davidmat.com ;;
+            production) api=https://api.inkandwit.app; mcp=https://mcp.inkandwit.app; site=https://inkandwit.app ;;
+            *) api=https://api.stage.inkandwit.app; mcp=https://mcp.stage.inkandwit.app; site=https://stage.inkandwit.app ;;
           esac
           for url in "$api/health" "$mcp/health"; do
             echo "$url: $(curl -fsS --retry 5 --retry-delay 5 "$url")" | tee -a "$GITHUB_STEP_SUMMARY"
           done
+          commit=$(curl -fsS --retry 5 --retry-delay 5 "$site" | grep -o 'name="library-commit" content="[^"]*"' | cut -d'"' -f4)
+          echo "$site: landing page at commit $commit" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -1,12 +1,12 @@
 # Connect an assistant
 
-Assistants such as Claude and ChatGPT reach the library through its MCP server, the Library connector. An Agent Skill teaches them to use it well.
+Assistants such as Claude and ChatGPT reach the library through its MCP server, the Ink & Wit connector. An Agent Skill teaches them to use it well.
 
 ## The connector
 
-Add a custom connector with the address `https://mcp.library.davidmat.com/mcp` (staging: `https://mcp.library.stage.davidmat.com/mcp`) and sign in with your Library account. The connector can search and read the library, its Encyclopedia, the Bulletin and Periodicals, and it can save, tag, highlight, annotate, add to Collections, comment on pages, accept Acquisitions, subscribe and save entries. It cannot archive, mark Done, unsubscribe, dismiss or delete anything (decision 172). Every change it makes is in the activity log, under the assistant's name, and can be undone.
+Add a custom connector with the address `https://mcp.inkandwit.app/mcp` (staging: `https://mcp.stage.inkandwit.app/mcp`) and sign in with your Ink & Wit account. The connector can search and read the library, its Encyclopedia, the Bulletin and Periodicals, and it can save, tag, highlight, annotate, add to Collections, comment on pages, accept Acquisitions, subscribe and save entries. It cannot archive, mark Done, unsubscribe, dismiss or delete anything (decision 172). Every change it makes is in the activity log, under the assistant's name, and can be undone.
 
-## The Library skill
+## The Ink & Wit skill
 
 The skill is the folder [`skills/library`](https://github.com/davidmat/library/tree/main/skills/library) in the repository: a `SKILL.md` in the [Agent Skills](https://agentskills.io/specification) format (decision 326). It tells an assistant to answer from the Encyclopedia and your highlights before its own summary, to keep what the library holds apart from what it adds, to quote passages exactly when it highlights, to reuse your tags and Collections, and to say plainly what only you can do in the app.
 

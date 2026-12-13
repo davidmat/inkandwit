@@ -5,5 +5,14 @@
     "jsx": "react-jsx",
     "types": ["vite/client"]
   },
-  "include": ["src", "test", "screens", "vite.config.ts", "vitest.config.ts"]
+  "include": [
+    "src",
+    "test",
+    "screens",
+    "manifest.ts",
+    "sw-plugin.ts",
+    "vite.config.ts",
+    "vitest.config.ts"
+  ],
+  "exclude": ["src/sw.ts"]
 }

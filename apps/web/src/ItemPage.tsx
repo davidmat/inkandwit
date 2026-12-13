@@ -1,4 +1,6 @@
 import { contentText, formatTime, ReaderView, type Selector } from "@library/reader";
+import { OUTBOX_SENT } from "./outbox";
+import { shareOut } from "./share";
 import "@library/reader/reader.css";
 import type { CreateCapture, Highlight, Item, ItemContent, Note } from "@library/schema";
 import { youtubeVideoId } from "@library/schema/urls";
@@ -79,6 +81,8 @@ export function ItemPage({
   const [content, setContent] = useState<ItemContent | null>(null);
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
+  // What "Share" did, said to a screen reader: the link was copied where there is no share sheet.
+  const [shared, setShared] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selector | null>(null);
   const [active, setActive] = useState<string | null>(null);
@@ -247,6 +251,20 @@ export function ItemPage({
     const root = articleRef.current;
     if (root && itemType && itemUrl) hideVideoPoster(root, { type: itemType, url: itemUrl });
   }, [itemType, itemUrl, content, viewReady]);
+
+  // Changes made offline were sent: the highlights and notes take their real ids (decision 484).
+  useEffect(() => {
+    const reload = () =>
+      void api.listHighlights(itemId).then(
+        (annotations) => {
+          setHighlights(annotations.highlights);
+          setNotes(annotations.notes);
+        },
+        () => {},
+      );
+    window.addEventListener(OUTBOX_SENT, reload);
+    return () => window.removeEventListener(OUTBOX_SENT, reload);
+  }, [api, itemId]);
 
   // Images the owner captured are marked in the content.
   // biome-ignore lint/correctness/useExhaustiveDependencies: viewReady is when the view exists
@@ -826,6 +844,21 @@ export function ItemPage({
                 Open original
               </a>
             ) : null}
+            {canOpenOriginal ? (
+              <button
+                type="button"
+                onClick={() => {
+                  // Cleared first, so a second copy is said again and no old line stays by an error.
+                  setShared(null);
+                  void shareOut({ title: item.title ?? item.url, url: item.url }).then(
+                    (done) => setShared(done === "copied" ? "Link copied." : null),
+                    fail,
+                  );
+                }}
+              >
+                Share
+              </button>
+            ) : null}
             <button type="button" className="danger" onClick={() => void removeItem()}>
               Delete
             </button>
@@ -833,6 +866,11 @@ export function ItemPage({
         )}
       </nav>
       {error && <p role="alert">{error}</p>}
+      {shared ? (
+        <p className="visually-hidden" role="status">
+          {shared}
+        </p>
+      ) : null}
       {deleted ? (
         <p className="undo-notice" role="status">
           <span>Deleted “{item.title ?? item.url}”.</span>

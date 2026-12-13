@@ -20,10 +20,11 @@ jobs:
     uses: ./.github/workflows/deploy-environment.yml
     with:
       environment: staging
-      api-url: https://api.library.stage.davidmat.com
-      web-url: https://library.stage.davidmat.com
-      mcp-url: https://mcp.library.stage.davidmat.com
-      bench-url: https://bench.library.stage.davidmat.com
+      api-url: https://api.stage.inkandwit.app
+      web-url: https://members.stage.inkandwit.app
+      mcp-url: https://mcp.stage.inkandwit.app
+      bench-url: https://bench.stage.inkandwit.app
+      site-url: https://stage.inkandwit.app
     secrets: inherit
 
   # Runs only when staging deployed and its /health check reported this commit.
@@ -32,10 +33,11 @@ jobs:
     uses: ./.github/workflows/deploy-environment.yml
     with:
       environment: production
-      api-url: https://api.library.davidmat.com
-      web-url: https://library.davidmat.com
-      mcp-url: https://mcp.library.davidmat.com
-      bench-url: https://bench.library.davidmat.com
+      api-url: https://api.inkandwit.app
+      web-url: https://members.inkandwit.app
+      mcp-url: https://mcp.inkandwit.app
+      bench-url: https://bench.inkandwit.app
+      site-url: https://inkandwit.app
     secrets: inherit
 
   # After production: uploads the extension to the Chrome Web Store when it changed (decision 502).

@@ -24,6 +24,10 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The runner's Microsoft package source can fail apt-get update (403 on 11/12/2026), which
+      # stops Playwright's --with-deps install; nothing here needs it, so it is dropped first.
+      - name: Drop the runner's Microsoft package source
+        run: (grep -rl packages.microsoft.com /etc/apt/sources.list.d || true) | xargs -r sudo rm -f
       - run: pnpm --filter @library/scripts exec playwright install --with-deps chromium
       - run: node scripts/capture-corpus.ts
       - run: node scripts/capture-feeds.ts

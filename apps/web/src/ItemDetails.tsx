@@ -64,19 +64,19 @@ export function ItemDetails({
       {error && <p role="alert">{error}</p>}
       {pending && <p className="muted">Summarising and organising…</p>}
       {enrichment?.summary && (
-        <section aria-label="Summary" className="rail-section">
+        <section aria-label="Summary" className="rail-section rail-summary">
           <h2 className="rail-heading">Summary</h2>
-          <p>{enrichment.summary}</p>
+          <p className="summary-gist">{enrichment.summary}</p>
           {enrichment.keyPoints.length > 0 && (
-            <ul aria-label="Key points">
+            <ul aria-label="Key points" className="summary-points">
               {enrichment.keyPoints.map((point) => (
                 <li key={point}>{point}</li>
               ))}
             </ul>
           )}
           {enrichment.whyItMatters && (
-            <p>
-              <strong>Why this matters to you:</strong> {enrichment.whyItMatters}
+            <p className="summary-why">
+              <span className="summary-why-label">For you</span> {enrichment.whyItMatters}
             </p>
           )}
         </section>

@@ -1,4 +1,5 @@
-import { createApi } from "./api";
+import { createApi, network } from "./api";
+import { withOutbox } from "./outbox-api";
 
 /** Build-time configuration, injected by the deploy pipeline through Vite environment variables. */
 export const config = {
@@ -6,6 +7,11 @@ export const config = {
   commit: import.meta.env.VITE_COMMIT ?? "local",
   /** Chrome's WebMCP origin-trial token for this environment's web host, when it has one. */
   webmcpTrialToken: import.meta.env.VITE_WEBMCP_TRIAL_TOKEN,
+  /** Screens cross-fade (decision 522); the screens harness turns it off. */
+  viewTransitions: true,
+  /** The service worker (decision 524); `VITE_SERVICE_WORKER=off` builds one that removes itself. */
+  serviceWorker: import.meta.env.VITE_SERVICE_WORKER !== "off",
 };
 
-export const api = createApi(config.apiUrl);
+/** The API, with the changes the outbox keeps going through it (decision 484). */
+export const api = withOutbox(createApi(config.apiUrl), { api: config.apiUrl, send: network });

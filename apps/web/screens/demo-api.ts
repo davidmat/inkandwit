@@ -2,22 +2,29 @@
  * An `Api` that answers from the fixtures, for drawing every screen without a server.
  * The screen's state comes from `localStorage["screens.state"]`:
  * `ready` (the default), `empty`, `loading` (page data never arrives), `error` (page data fails)
- * or `signed-out`. The account and its Collections always load, so the shell is drawn.
+ * `signed-out` or `offline` (no network, and page data not kept on the device, as the service
+ * worker answers then). The account and its Collections always load, so the shell is drawn.
  */
 import type { Item, Shelf } from "@library/schema";
 import { type Api, ApiError } from "../src/api";
+import { OFFLINE_MESSAGE } from "../src/offline-rules";
 import * as F from "./fixtures";
 
-type State = "ready" | "empty" | "loading" | "error" | "signed-out";
+type State = "ready" | "empty" | "loading" | "error" | "signed-out" | "offline";
 const state = (localStorage.getItem("screens.state") ?? "ready") as State;
 
 const never = <T>() => new Promise<T>(() => {});
-const fail = () => Promise.reject(new ApiError(500, "The server did not answer. Try again."));
+const fail = () =>
+  Promise.reject(
+    state === "offline"
+      ? new ApiError(503, OFFLINE_MESSAGE)
+      : new ApiError(500, "The server did not answer. Try again."),
+  );
 
 /** Page data: the fixture, or the state's stand-in for it. */
 function data<T>(ready: T, empty: T): Promise<T> {
   if (state === "loading") return never();
-  if (state === "error") return fail();
+  if (state === "error" || state === "offline") return fail();
   return Promise.resolve(state === "empty" ? empty : ready);
 }
 
@@ -101,7 +108,12 @@ export const demoApi: Api = {
   deleteItem: () => ok(undefined),
   restoreItem: (id) => ok(found(id)),
   deleteItemPermanently: () => ok(undefined),
-  getItem: (id) => (state === "loading" ? never() : state === "error" ? fail() : ok(found(id))),
+  getItem: (id) =>
+    state === "loading"
+      ? never()
+      : state === "error" || state === "offline"
+        ? fail()
+        : ok(found(id)),
   getContent: (id) =>
     ok({
       itemId: id,
@@ -200,6 +212,11 @@ export const demoApi: Api = {
   addMemory: () => fail(),
   updateMemory: () => fail(),
   deleteMemory: () => fail(),
+  pushKey: () => ok({ publicKey: "BDemoKeyForTheScreensHarnessOnly" }),
+  pushDevices: () => data({ devices: F.PUSH_DEVICES }, { devices: [] }),
+  addPushDevice: () => fail(),
+  removePushDevice: () => fail(),
+  testPushDevice: () => ok({ delivered: true, status: 201 }),
   connectors: () => ok({ connectors: F.CONNECTORS }),
   sources: () => data({ sources: F.SOURCES }, { sources: [] }),
   subscribe: () => fail(),
@@ -279,8 +296,9 @@ export const demoApi: Api = {
   actOnCard: () => fail(),
   dismissCard: () => fail(),
   chat: () => data({ messages: F.CHAT, keepDays: 7 }, { messages: [], keepDays: 7 }),
-  sendChat: () => fail(),
-  followAnswer: () => fail(),
+  sendChat: (body) => ok(F.chatSent(body)),
+  // An answer being written stays as it is: the screen shows the Librarian at work.
+  followAnswer: () => never(),
   saveAnswer: () => fail(),
   aiSettings: () => data(F.AI_SETTINGS, F.AI_SETTINGS),
   setAiSetting: () => fail(),

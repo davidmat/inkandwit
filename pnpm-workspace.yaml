@@ -7,3 +7,9 @@ packages:
 onlyBuiltDependencies:
   - esbuild
   - workerd
+
+# Dependabot alerts (#76, decision 612): VitePress 1.6 asks for Vite 5 and the Markdown math
+# extension for an older KaTeX; neither line has a fixed release, so the fixed ones are used.
+overrides:
+  vite@5: ^6.4.6
+  micromark-extension-math>katex: ^0.19.1

@@ -1,8 +1,8 @@
-# Design system: Library Riso
+# Design system: Ink & Wit Riso
 
-Last updated: 09/12/2026
+Last updated: 11/12/2026
 
-The owner chose the Riso direction on 08/12/2026 from twelve explored directions (decision 194). This file is the summary that code follows. The full reference, with component previews, is the "Library Riso" design system artifact: https://claude.ai/artifact/SpG3TBodJ34fF2eXDkbB36. The exploration canvas is https://claude.ai/artifact/7TWS41y5WEX7obFqS86srv.
+The owner chose the Riso direction on 08/12/2026 from twelve explored directions (decision 194). This file is the summary that code follows. The brand that sits above it (the name, voice, wordmark, the meaning of the two inks and the print rules) is in [brand.md](brand.md). The full reference, with component previews, is the "Ink & Wit Riso" design system artifact (first published as "Library Riso"): https://claude.ai/artifact/SpG3TBodJ34fF2eXDkbB36. The exploration canvas is https://claude.ai/artifact/7TWS41y5WEX7obFqS86srv.
 
 Milestone 15, Design, redesigns the whole app end to end (decision 233). Its review of every screen and the design that replaces it are in `docs/design-review.md`; the designs are drawn on the "Library design" canvas, https://claude.ai/artifact/XvnCF81E4hUbxXo1hG9Tso, from the screen harness (`pnpm --filter @library/web screens`, decision 293).
 
@@ -11,6 +11,7 @@ Tokens are in `docs/design/riso-tokens.json`, the source of truth for both the w
 ## Principles
 
 - Two inks on paper: the `ink` blue and the `pink` second ink on `paper`. Other colours appear only as states (`danger`, `success`) or inside the content.
+- The inks mean something (decision 582): blue is the published text, what the owner collects; pink is their own reading, such as highlights, notes and the Add button; where the two overprint is understanding, such as the Encyclopedia and the misregistered page title.
 - Pink is a fill, never text (2.1:1 on paper). Text on pink uses `on-pink`, the dark navy in both themes, so a pink button's label passes 4.5:1 at any size (decision 306).
 - Contrast is tested: `apps/web/test/a11y.test.ts` runs axe over every screen of the screen harness, phone and desktop, light and dark, every state, and fails on any WCAG 2.1 AA finding (decision 306).
 - Depth comes from hard offset shadows (`offset`, `offset-selected`) and 2px `ink-line` borders. No blur, gradients or translucency.
@@ -23,9 +24,13 @@ Tokens are in `docs/design/riso-tokens.json`, the source of truth for both the w
 
 Follows the system setting by default. Light and Dark can be forced in Membership; on the web the choice is kept per browser (decision 195). Every token has a light and a dark value. The web app's styles are in `apps/web/src/riso.css`; change a token in `docs/design/riso-tokens.json` first, then mirror it there.
 
+## Wordmark
+
+"ink & wit" in lowercase Spectral ExtraBold, drawn as outlines so no font ships for it, with the `pink` ink misregistered behind the front ink (decision 581). `scripts/wordmark.ts` draws it and writes `apps/web/src/wordmark-path.ts`, `docs/design/wordmark.svg` and `docs/design/wordmark-plate.svg`; `Wordmark.tsx` renders it in the web app. The sidebar and the top bar use it in one ink, the signed-out card shows the full lockup (descriptor, wordmark, rule, tagline, motto), and the membership card's front carries it with its pink. Change the drawing in the script and run `pnpm --filter @library/scripts wordmark`. Sizes, lockups and misuse are in [brand.md](brand.md).
+
 ## Mark
 
-Three book spines, the last one leaning, in `on-plate` white on a rounded `plate` tile, with the `pink` ink misregistered behind them; from 128 pixels up the tile carries the halftone (decision 350). It has no letters, so it does not depend on the app's name. `scripts/icons.ts` draws it and writes every icon file: the web app's favicon, Apple touch icon and manifest icons in `apps/web/public/`, and the extension's in `apps/extension/icons/`. Change the drawing there and run `pnpm --filter @library/scripts icons`.
+Three book spines, the last one leaning, in `on-plate` white on a rounded `plate` tile, with the `pink` ink misregistered behind them; from 128 pixels up the tile carries the halftone (decision 350). It has no letters, so it does not depend on the app's name, and it carried over unchanged when the app became Ink & Wit. `scripts/icons.ts` draws it and writes every icon file: the web app's favicon, Apple touch icon and manifest icons in `apps/web/public/`, and the extension's in `apps/extension/icons/`. Change the drawing there and run `pnpm --filter @library/scripts icons`.
 
 ## Membership card
 
@@ -45,7 +50,7 @@ Both web fonts are under the SIL Open Font License and are bundled in the Apple 
 |---|---|
 | Web, desktop | `plate` sidebar with halftone dots, in the spec's groups (Read, Know, Librarian, Write) with counts, Add and Search at the top and the account menu at the bottom (decision 296); Library list with the Up next rail beside it; reader with a sticky toolbar and the item's details in a right rail (decision 301) |
 | Web, mobile | Top bar with search and Add; tab bar of Library, Periodicals, Encyclopedia, Librarian and More; reader with its toolbar at the top (back, Done, Archive, Details, More) and the details after the text (decision 301) |
-| Web, signed out | No shell: a welcome card on the plate with the wordmark and one form (decision 297) |
+| Web, signed out | No shell: a welcome card on the plate with the full lockup and one form (decisions 297, 581) |
 | iOS | Large title, system search field, tab bar on `paper-raised` (Library, Periodicals, Encyclopedia, Librarian, Desk) with the current tab on a pink pill; reader toolbar (Aa, highlight, ask the Librarian, Done); Done and Archive are swipes on Library rows |
 | macOS | Source list on `plate`, unified toolbar, list and reader |
 

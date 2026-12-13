@@ -4,11 +4,24 @@
  * the API, which decides the shelf.
  */
 import type { Api } from "./api";
+import { isWaiting } from "./outbox";
 
 /** Every http(s) link in a pasted or dropped text, each once, in order. */
 export function linksIn(text: string): string[] {
   const found = text.match(/https?:\/\/[^\s<>"'`]+/g) ?? [];
   return [...new Set(found.map((link) => link.replace(/[),.;:!?\]]+$/, "")))];
+}
+
+/**
+ * What a share to `/share` fills the Add dialog with (decision 487): the links in its address,
+ * else in its text (Android apps often put the link there), else its title and text.
+ */
+export function sharedText(search: URLSearchParams): string {
+  const url = search.get("url") ?? "";
+  const text = search.get("text") ?? "";
+  const links = linksIn(`${url}\n${text}`);
+  if (links.length) return links.join("\n");
+  return [search.get("title") ?? "", text].filter((part) => part.trim()).join("\n");
 }
 
 /** Files the API takes: PDF and EPUB. */
@@ -74,7 +87,13 @@ export function canSave(data: DataTransfer | null): boolean {
 export function describe(outcome: SaveOutcome): string {
   const parts: string[] = [];
   const n = outcome.saved.length;
-  if (n)
+  // Saved offline: kept in the outbox until the network returns (decision 484).
+  const waiting = outcome.saved.filter(isWaiting).length;
+  if (n && waiting === n)
+    parts.push(
+      `${n === 1 ? "The link is" : `${n} links are`} kept on this device and will be saved when you are online.`,
+    );
+  else if (n)
     parts.push(
       outcome.reference === 0
         ? `Saved ${n} item${n === 1 ? "" : "s"}.`

@@ -136,6 +136,7 @@ import {
   PitchList,
   PublishDraft,
 } from "./publicist";
+import { NewPushDevice, PushDevice, PushDeviceList, PushKey, PushTest } from "./push";
 import {
   WebMcpAsk,
   WebMcpComment,
@@ -1167,6 +1168,44 @@ export const CONTRACT: Operation[] = [
     admin: true,
     status: 202,
     response: JobRun,
+  }),
+  // Push notifications for the Bulletin (decisions 489 and 490)
+  op({
+    id: "pushKey",
+    method: "get",
+    path: "/push/key",
+    summary: "The key a browser subscribes to pushes with",
+    response: PushKey,
+  }),
+  op({
+    id: "pushDevices",
+    method: "get",
+    path: "/push/devices",
+    summary: "The devices that receive pushes",
+    response: PushDeviceList,
+  }),
+  op({
+    id: "addPushDevice",
+    method: "post",
+    path: "/push/devices",
+    summary: "Stores this browser's push subscription (again, if it is known)",
+    body: NewPushDevice,
+    status: 201,
+    response: PushDevice,
+  }),
+  op({
+    id: "removePushDevice",
+    method: "delete",
+    path: "/push/devices/{id}",
+    summary: "Stops pushes to a device",
+    response: null,
+  }),
+  op({
+    id: "testPushDevice",
+    method: "post",
+    path: "/push/devices/{id}/test",
+    summary: "Sends a test notification to a device now",
+    response: PushTest,
   }),
 ];
 

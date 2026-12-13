@@ -21,11 +21,10 @@ import {
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { AppearanceSetting } from "./Appearance";
 import type { Api } from "./api";
-import { BuildInfo } from "./BuildInfo";
-import { config } from "./config";
 import { Failure, Loading, PageHeader } from "./Layout";
 import { MembershipCardSection } from "./MembershipCard";
 import { ReadingSetting } from "./Reading";
+import { ThisDeviceSection } from "./ThisDevice";
 
 const lines = (text: string) =>
   text
@@ -46,6 +45,26 @@ const RUN_LABEL: Record<string, string> = {
   grounding: "Pitch check",
   draft: "Draft",
 };
+
+const RUN_DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const MEMORY_DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
+
+/** A memory's day, as written in the list ("20 Jan 2027"); stored as an ISO day. */
+const memoryDay = (day: string) => MEMORY_DATE.format(new Date(`${day}T00:00:00Z`));
+
+/**
+ * A memory as the owner reads it: the Librarian writes "the owner" for "I" (decision 325), and the
+ * list speaks to the owner where it is safe (decision 510): a memory that opens with "The owner
+ * is", "was" or "has", and the possessive anywhere. Any other "the owner" stays, rather than risk a
+ * wrong word ("the owner lives", "told the owner is late").
+ */
+export function spoken(body: string): string {
+  return body
+    .replace(/^The owner (is|was|has)\b/, (_, verb: string) =>
+      verb === "is" ? "You are" : verb === "was" ? "You were" : "You have",
+    )
+    .replace(/\b(T|t)he owner's\b/g, (_, t: string) => (t === "T" ? "Your" : "your"));
+}
 
 const percent = (n: number | null) => (n === null ? "–" : `${Math.round(n * 100)}%`);
 const euros = (n: number) =>
@@ -76,29 +95,64 @@ function LibrarianRunsSection({ api }: { api: Api }) {
       </p>
       {error ? <p role="alert">{error}</p> : null}
       {sum ? (
-        <p>
-          Last 30 days: {sum.runs} run{sum.runs === 1 ? "" : "s"}, {euros(sum.costEur)}
-          {sum.costPerItemEur !== null ? `, ${euros(sum.costPerItemEur)} per article` : ""}
-          {sum.support !== null ? `, ${percent(sum.support)} supported by its sources` : ""}
-          {sum.unsupported ? ` (${sum.unsupported} sentences to check)` : ""}.
-        </p>
+        <>
+          <p className="run-figures-caption" id="librarian-runs-30">
+            The last 30 days
+          </p>
+          <dl className="run-figures" aria-labelledby="librarian-runs-30">
+            <div>
+              <dt>Runs</dt>
+              <dd>{sum.runs}</dd>
+            </div>
+            <div>
+              <dt>Cost</dt>
+              <dd>{euros(sum.costEur)}</dd>
+            </div>
+            {sum.costPerItemEur !== null ? (
+              <div>
+                <dt>Per article</dt>
+                <dd>{euros(sum.costPerItemEur)}</dd>
+              </div>
+            ) : null}
+            {sum.support !== null ? (
+              <div>
+                <dt>
+                  Supported by its sources
+                  {sum.unsupported
+                    ? `, ${sum.unsupported} sentence${sum.unsupported === 1 ? "" : "s"} to check`
+                    : ""}
+                </dt>
+                <dd>{percent(sum.support)}</dd>
+              </div>
+            ) : null}
+          </dl>
+        </>
       ) : null}
       {list?.runs.length === 0 ? <p className="muted">No runs yet.</p> : null}
       {list && list.runs.length > 0 ? (
-        <ul className="interest-rows">
-          {list.runs.slice(0, 10).map((r) => (
-            <li key={r.id} className="interest-row">
-              <span className="card-kind">{RUN_LABEL[r.kind] ?? r.kind}</span>
-              <span className="grow">
-                {new Date(r.finishedAt).toLocaleString()}
-                {r.status !== "done" ? ` · ${r.status}` : ""}
-                {r.revisions ? ` · ${r.revisions} revision${r.revisions === 1 ? "" : "s"}` : ""}
-                {r.support !== null ? ` · ${percent(r.support)} supported` : ""}
-                {r.churn !== null ? ` · ${percent(r.churn)} rewritten` : ""}
-              </span>
-              <span className="interest-weight">{euros(r.costEur)}</span>
-            </li>
-          ))}
+        <ul className="run-rows" aria-label="Latest runs">
+          {list.runs.slice(0, 10).map((r) => {
+            const details = [
+              r.revisions ? `${r.revisions} revision${r.revisions === 1 ? "" : "s"}` : null,
+              r.support !== null ? `${percent(r.support)} supported` : null,
+              r.churn !== null ? `${percent(r.churn)} rewritten` : null,
+            ].filter(Boolean);
+            return (
+              <li key={r.id} className="run-row">
+                <span className="card-kind">{RUN_LABEL[r.kind] ?? r.kind}</span>
+                <span className="run-when">
+                  <time dateTime={new Date(r.finishedAt).toISOString()}>
+                    {RUN_DATE.format(r.finishedAt)}
+                  </time>
+                  {r.status !== "done" ? (
+                    <span className="chip">{r.status === "failed" ? "Failed" : r.status}</span>
+                  ) : null}
+                  {details.length ? <small className="muted">{details.join(" · ")}</small> : null}
+                </span>
+                <span className="interest-weight">{euros(r.costEur)}</span>
+              </li>
+            );
+          })}
         </ul>
       ) : null}
     </section>
@@ -154,10 +208,17 @@ function OwnerMemorySection({ api }: { api: Api }) {
     setBody("");
     setOnDate("");
   }
+  const today = new Date().toISOString().slice(0, 10);
   const when = (m: OwnerMemory) =>
-    m.onDate ? (m.kind === "task" ? ` · due ${m.onDate}` : ` · ${m.onDate}`) : "";
+    m.onDate
+      ? m.kind === "task"
+        ? m.state === "current" && m.onDate < today
+          ? `Overdue since ${memoryDay(m.onDate)}`
+          : `Due ${memoryDay(m.onDate)}`
+        : memoryDay(m.onDate)
+      : null;
   const status = (m: OwnerMemory) =>
-    m.state === "done" ? " · done" : m.state === "superseded" ? " · replaced" : "";
+    m.state === "done" ? "Done" : m.state === "superseded" ? "Replaced" : null;
   return (
     <section aria-labelledby="owner-memory" id="owner-memory-section" className="settings-section">
       <h2 id="owner-memory">What the Librarian knows about you</h2>
@@ -171,91 +232,101 @@ function OwnerMemorySection({ api }: { api: Api }) {
       {error ? <p role="alert">{error}</p> : null}
       {memories?.length === 0 ? <p className="muted">Nothing kept yet.</p> : null}
       {memories && memories.length > 0 ? (
-        <ul className="interest-rows">
-          {memories.map((m) => (
-            <li
-              key={m.id}
-              aria-label={`${MEMORY_LABEL[m.kind]}: ${m.body}`}
-              className="interest-row"
-            >
-              <span className="card-kind">{MEMORY_LABEL[m.kind]}</span>
-              {editing?.id === m.id ? (
-                <form
-                  className="inline-form grow"
-                  aria-label={`Correct: ${m.body}`}
-                  onSubmit={(e) => void correct(e, m)}
-                >
-                  <input
-                    aria-label="Corrected wording"
-                    value={editing.body}
-                    maxLength={500}
-                    onChange={(e) => setEditing({ ...editing, body: e.target.value })}
-                  />
-                  {m.kind !== "fact" ? (
+        <ul className="memory-rows">
+          {memories.map((m) => {
+            const meta = [status(m), when(m), m.quote ? `You said “${m.quote}”` : null].filter(
+              Boolean,
+            );
+            return (
+              <li
+                key={m.id}
+                aria-label={`${MEMORY_LABEL[m.kind]}: ${spoken(m.body)}`}
+                className={m.state === "current" ? "memory-row" : "memory-row past"}
+              >
+                <span className="card-kind">{MEMORY_LABEL[m.kind]}</span>
+                {editing?.id === m.id ? (
+                  <form
+                    className="inline-form settings-add memory-edit"
+                    aria-label={`Correct: ${spoken(m.body)}`}
+                    onSubmit={(e) => void correct(e, m)}
+                  >
                     <input
-                      type="date"
-                      aria-label={m.kind === "task" ? "Corrected due date" : "Corrected date"}
-                      value={editing.onDate}
-                      onChange={(e) => setEditing({ ...editing, onDate: e.target.value })}
+                      aria-label="Corrected wording"
+                      value={editing.body}
+                      maxLength={500}
+                      onChange={(e) => setEditing({ ...editing, body: e.target.value })}
                     />
-                  ) : null}
-                  <button type="submit" className="small">
-                    Save
-                  </button>
-                  <button type="button" className="quiet-action" onClick={() => setEditing(null)}>
-                    Cancel
-                  </button>
-                </form>
-              ) : (
-                <span className={m.state === "current" ? "grow" : "grow muted"}>
-                  {m.body}
-                  <small className="muted">
-                    {when(m)}
-                    {status(m)}
-                    {m.quote ? ` · you said “${m.quote}”` : ""}
-                  </small>
-                </span>
-              )}
-              <span className="interest-actions">
-                {m.state !== "superseded" && editing?.id !== m.id ? (
-                  <button
-                    type="button"
-                    className="quiet-action"
-                    aria-label={`Correct: ${m.body}`}
-                    onClick={() => setEditing({ id: m.id, body: m.body, onDate: m.onDate ?? "" })}
-                  >
-                    Correct
-                  </button>
-                ) : null}
-                {m.kind === "task" && m.state !== "superseded" ? (
-                  <button
-                    type="button"
-                    className="small"
-                    onClick={() =>
-                      void act(() =>
-                        api.updateMemory(m.id, {
-                          state: m.state === "done" ? "current" : "done",
-                        }),
-                      )
-                    }
-                  >
-                    {m.state === "done" ? "Not done" : "Done"}
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  className="quiet-action"
-                  aria-label={`Forget: ${m.body}`}
-                  onClick={() => void act(() => api.deleteMemory(m.id))}
-                >
-                  Forget
-                </button>
-              </span>
-            </li>
-          ))}
+                    {m.kind !== "fact" ? (
+                      <input
+                        type="date"
+                        aria-label={m.kind === "task" ? "Corrected due date" : "Corrected date"}
+                        value={editing.onDate}
+                        onChange={(e) => setEditing({ ...editing, onDate: e.target.value })}
+                      />
+                    ) : null}
+                    <button type="submit" className="small">
+                      Save
+                    </button>
+                    <button type="button" className="quiet-action" onClick={() => setEditing(null)}>
+                      Cancel
+                    </button>
+                  </form>
+                ) : (
+                  <span className="memory-text">
+                    {spoken(m.body)}
+                    {meta.length ? <small>{meta.join(" · ")}</small> : null}
+                  </span>
+                )}
+                {editing?.id === m.id ? null : (
+                  <span className="memory-actions">
+                    {m.kind === "task" && m.state !== "superseded" ? (
+                      <button
+                        type="button"
+                        className="quiet-action"
+                        aria-label={`${m.state === "done" ? "Not done" : "Done"}: ${spoken(m.body)}`}
+                        onClick={() =>
+                          void act(() =>
+                            api.updateMemory(m.id, {
+                              state: m.state === "done" ? "current" : "done",
+                            }),
+                          )
+                        }
+                      >
+                        {m.state === "done" ? "Not done" : "Done"}
+                      </button>
+                    ) : null}
+                    {m.state !== "superseded" ? (
+                      <button
+                        type="button"
+                        className="quiet-action"
+                        aria-label={`Correct: ${spoken(m.body)}`}
+                        onClick={() =>
+                          setEditing({ id: m.id, body: m.body, onDate: m.onDate ?? "" })
+                        }
+                      >
+                        Correct
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="quiet-action"
+                      aria-label={`Forget: ${spoken(m.body)}`}
+                      onClick={() => void act(() => api.deleteMemory(m.id))}
+                    >
+                      Forget
+                    </button>
+                  </span>
+                )}
+              </li>
+            );
+          })}
         </ul>
       ) : null}
-      <form onSubmit={(e) => void add(e)} className="inline-form" aria-label="Tell the Librarian">
+      <form
+        onSubmit={(e) => void add(e)}
+        className="inline-form settings-add"
+        aria-label="Tell the Librarian"
+      >
         <select
           aria-label="Kind of memory"
           value={kind}
@@ -372,7 +443,7 @@ function InterestProfileSection({ api }: { api: Api }) {
       ) : null}
       <form
         onSubmit={(e) => void add(e, 1)}
-        className="inline-form"
+        className="inline-form settings-add"
         aria-label="Correct an interest"
       >
         <select
@@ -451,8 +522,8 @@ const SECTIONS: [string, string][] = [
   ["owner-memory-section", "About you"],
   ["interest-profile-section", "Interest profile"],
   ["librarian-runs-section", "The Librarian's runs"],
+  ["this-device-section", "This device"],
   ["shortcuts-section", "Keyboard shortcuts"],
-  ["about-build-section", "About this build"],
 ];
 
 /** Membership settings, notes and the interest profile. */
@@ -761,6 +832,7 @@ export function MembershipPage({ api }: { api: Api }) {
           <OwnerMemorySection api={api} />
           <InterestProfileSection api={api} />
           <LibrarianRunsSection api={api} />
+          <ThisDeviceSection api={api} pushOn={push} />
           <section aria-labelledby="shortcuts" id="shortcuts-section" className="settings-section">
             <h2 id="shortcuts">Keyboard shortcuts</h2>
             <p className="muted">
@@ -769,14 +841,6 @@ export function MembershipPage({ api }: { api: Api }) {
             <ShortcutList shortcuts={SHORTCUTS} />
             <h3>In Periodicals</h3>
             <ShortcutList shortcuts={PERIODICALS_SHORTCUTS} />
-          </section>
-          <section
-            aria-labelledby="about-build"
-            id="about-build-section"
-            className="settings-section"
-          >
-            <h2 id="about-build">About this build</h2>
-            <BuildInfo api={api} webCommit={config.commit} />
           </section>
         </div>
       </div>

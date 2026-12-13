@@ -102,6 +102,7 @@ import { Encyclopedia } from "./encyclopedia/pages";
 import { itemEnrichment } from "./enrichment";
 import { entryContent } from "./entry-content";
 import { Highlights } from "./highlights";
+import { idempotency } from "./idempotency";
 import { handleQueue, type JobMessage, runScheduledJobs } from "./jobs";
 import { Knowledge } from "./knowledge";
 import { Ledger } from "./ledger";
@@ -119,6 +120,7 @@ import {
   sendTranscribe,
 } from "./pipeline";
 import { WritingDesk } from "./publicist";
+import { push } from "./push";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
 import { search } from "./search";
@@ -126,7 +128,14 @@ import { webmcp } from "./webmcp";
 
 const app = new Hono<AppEnv>();
 
-app.use("*", (c, next) => cors({ origin: c.env.WEB_ORIGIN, credentials: true })(c, next));
+app.use("*", (c, next) =>
+  cors({
+    origin: c.env.WEB_ORIGIN,
+    credentials: true,
+    // The outbox waits as long as a repeat of a running change is told to (decision 485).
+    exposeHeaders: ["Retry-After", "Idempotent-Replayed"],
+  })(c, next),
+);
 app.use("*", sameOrigin);
 
 app.get("/health", (c) => {
@@ -173,6 +182,7 @@ const STREAM_POLL_MS = 500;
 
 const api = new Hono<AppEnv>();
 api.use("*", requireUser);
+api.use("*", idempotency);
 
 api.get("/me", async (c) => {
   const user = await c.env.DB.prepare("SELECT id, name, admin FROM users WHERE id = ?")
@@ -1386,6 +1396,7 @@ api.get("/changes", async (c) => {
 });
 
 api.route("/admin", admin);
+api.route("/push", push);
 api.route("/webmcp", webmcp);
 app.route("/", api);
 

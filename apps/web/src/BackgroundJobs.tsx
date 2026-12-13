@@ -57,6 +57,24 @@ export const JOBS: Record<
       pruned: ["message removed", "messages removed"],
     },
   },
+  summaries: {
+    name: "Summaries",
+    does: "Rewrites the summaries an older prompt wrote, a dozen items at a time, as a short English gist and key points. Tags, Topics and triage stay as they are. Stops at the monthly AI budget.",
+    counts: {
+      rewritten: ["summary rewritten", "summaries rewritten"],
+      left: ["still to rewrite", "still to rewrite"],
+      failed: ["rewrite failed", "rewrites failed"],
+      refused: ["account at its AI budget", "accounts at their AI budget"],
+    },
+  },
+  push: {
+    name: "Push notifications",
+    does: "Sends each member with pushes on at most one a day, for a Bulletin card newer than the last one, never between 22:00 and 08:00 on the device's clock. Removes devices the push service no longer knows.",
+    counts: {
+      sent: ["push sent", "pushes sent"],
+      gone: ["device removed", "devices removed"],
+    },
+  },
 };
 
 const time = (at: number) =>

@@ -8,12 +8,12 @@
     "staging": {
       "name": "library-web-staging",
       "workers_dev": false,
-      "routes": [{ "pattern": "library.stage.davidmat.com", "custom_domain": true }]
+      "routes": [{ "pattern": "members.stage.inkandwit.app", "custom_domain": true }]
     },
     "production": {
       "name": "library-web-production",
       "workers_dev": false,
-      "routes": [{ "pattern": "library.davidmat.com", "custom_domain": true }]
+      "routes": [{ "pattern": "members.inkandwit.app", "custom_domain": true }]
     }
   }
 }

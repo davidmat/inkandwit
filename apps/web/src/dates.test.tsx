@@ -6,10 +6,8 @@ import { asOfText, pageParts } from "./Encyclopedia";
 afterEach(cleanup);
 
 describe("dated sources", () => {
-  it("names a published day plainly, and says when a day is the saved or written one", () => {
-    const published = asOfText({ day: "2021-05-04", basis: "published" });
-    expect(published).toMatch(/2021/);
-    expect(published).not.toMatch(/saved|written/);
+  it("says whether a day is the published, saved or written one (decision 510)", () => {
+    expect(asOfText({ day: "2021-05-04", basis: "published" })).toMatch(/^published .*2021/);
     expect(asOfText({ day: "2026-11-20", basis: "saved" })).toMatch(/^saved .*2026/);
     expect(asOfText({ day: "2026-12-02", basis: "written" })).toMatch(/^written .*2026/);
   });
@@ -31,8 +29,8 @@ describe("dated sources", () => {
       ],
     });
     render(<div>{sources}</div>);
-    expect(screen.getByRole("region", { name: "Sources" }).textContent).toContain(
-      asOfText({ day: "2021-05-04", basis: "published" }),
-    );
+    const list = screen.getByRole("region", { name: "Sources" }).textContent;
+    expect(list).toContain(asOfText({ day: "2021-05-04", basis: "published" }));
+    expect(list).toContain("· Done ·");
   });
 });

@@ -10,6 +10,7 @@ import type { MembershipCard as Card } from "@library/schema";
 import { useEffect, useRef, useState } from "react";
 import type { Api } from "./api";
 import "./membership-card.css";
+import { Wordmark } from "./Wordmark";
 
 /** Codabar, the barcode library cards have used for decades: 4 bars and 3 spaces, 1 is wide. */
 const CODABAR: Record<string, string> = {
@@ -208,7 +209,7 @@ function Front({ card }: { card: Card }) {
             <Spines className="mc-mark-pink" />
             <Spines className="mc-mark-white" />
           </span>
-          <span className="mc-brand">Library</span>
+          <Wordmark misregistered className="mc-brand" />
           <span className="mc-kind">Membership card</span>
         </header>
         <p className="mc-name">{card.name}</p>
@@ -259,6 +260,7 @@ function Back({ card }: { card: Card }) {
           <li>Borrowing privileges: unlimited.</li>
           <li>Late fees: none, ever.</li>
           <li>Admits the bearer to every shelf, the Encyclopedia and the Librarian's desk.</li>
+          <li>Understanding is not transferable.</li>
         </ul>
         <div className="mc-sticker" aria-hidden="true">
           <Spines />

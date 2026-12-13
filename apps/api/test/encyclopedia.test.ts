@@ -16,8 +16,14 @@ import {
 import { beforeEach, describe, expect, it } from "vitest";
 import { dueForCompile } from "../src/agent/schedule";
 import { EncyclopediaActions } from "../src/encyclopedia/actions";
+import { compilePrompt, planCompile } from "../src/encyclopedia/compile";
 import { evidenceWeight } from "../src/encyclopedia/pages";
-import { SETTLE_MS } from "../src/encyclopedia/pending";
+import {
+  giveBackUnfinishedStyle,
+  pendingStatements,
+  SETTLE_MS,
+  takePending,
+} from "../src/encyclopedia/pending";
 import {
   checkBody,
   MAX_PAGE_CHARS,
@@ -65,7 +71,7 @@ async function concept(userId: string, title: string, body: string, kind = "conc
   const result = await new EncyclopediaActions(env.DB, userId).createPage({
     kind,
     title,
-    summary: `What the library says about ${title.toLowerCase()}.`,
+    summary: `An overview of ${title.toLowerCase()}.`,
     body,
     reason: "test",
   });
@@ -164,6 +170,7 @@ describe("what a body may say", () => {
   it("accepts cited English sentences with word-for-word quotes", () => {
     const body = `Links decay quickly over the years [item:a]. The source puts it plainly: “Archiving keeps the original text” [highlight:h].`;
     expect(checkBody(body, sources)).toEqual({
+      aboutLibrary: [],
       uncited: [],
       unknown: [],
       misquoted: [],
@@ -196,6 +203,53 @@ describe("what a body may say", () => {
     );
   });
 
+  it("refuses sentences and headings about the library, the owner or reading state (decision 561)", () => {
+    const body = [
+      "## Harness engineering (unread)",
+      "The owner highlighted a sentence on trust [highlight:h].",
+      "A saved post covers link rot [item:a].",
+      "It is known only from key points [item:a].",
+      "The second report is still unread [item:a].",
+      "Links decay quickly over the years [item:a].",
+      "The author writes “Archiving keeps the original text” [highlight:h].",
+    ].join("\n\n");
+    expect(checkBody(body, sources).aboutLibrary).toEqual([
+      "Harness engineering (unread)",
+      "The owner highlighted a sentence on trust [highlight:h].",
+      "A saved post covers link rot [item:a].",
+      "It is known only from key points [item:a].",
+      "The second report is still unread [item:a].",
+    ]);
+    // The title and summary are held to it too.
+    expect(
+      checkBody("Links decay [item:a].", sources, {
+        heading: "Link rot\n\nWhat the library holds on link rot.",
+      }).aboutLibrary,
+    ).toEqual(["What the library holds on link rot."]);
+    // The curly apostrophe counts; words that only sound alike in other subjects pass.
+    expect(
+      checkBody("## Careers (owner’s highlights)\n\nSkills matter [item:a].", sources).aboutLibrary,
+    ).toEqual(["Careers (owner’s highlights)"]);
+    expect(
+      checkBody(
+        "Mail clients show a count of unread messages [item:a]. Gmail shows unread items in bold, Pocket opens a saved article offline, a task moves to (Done) once closed, and nothing about the wiki says this page is final [item:a]. In the editor the syntax was highlighted, a saved page loads offline, and readers are reading and writing more [item:a]. The unread count badge sits on the icon, and an unread flag marks one unread message [item:a]. A talk opens with its key points [item:a]. The functions in the library are pure, and the library contains a retry helper [item:a]. Only the owner of the contract may upgrade it, and the owner's equity grows [item:a].",
+        sources,
+      ).aboutLibrary,
+    ).toEqual([]);
+    // A quote may say anything; source pages are written from their item and not checked.
+    expect(
+      checkBody("The archivist says “the owner keeps every copy safe” [item:a].", sources)
+        .aboutLibrary,
+    ).toEqual([]);
+    expect(checkBody(body, sources, { style: false }).aboutLibrary).toEqual([]);
+    // An edit is not refused for sentences it did not write.
+    const before = "## Old\n\nThe owner highlighted a sentence on trust [highlight:h].";
+    expect(
+      checkBody(`${before}\n\n## New\n\nLinks decay quickly [item:a].`, sources, { before })
+        .aboutLibrary,
+    ).toEqual([]);
+  });
+
   it("rewrites one section and leaves the others exactly as they were", () => {
     const body =
       "Lead sentence [item:a].\n\n## History\nOld history [item:a].\n\n## Practice\nKeep this   exactly [item:a].";
@@ -204,6 +258,20 @@ describe("what a body may say", () => {
     expect(next).not.toContain("Old history");
     expect(next).toContain("Keep this   exactly [item:a].");
     expect(next.startsWith("Lead sentence [item:a].")).toBe(true);
+  });
+
+  it("renames a section in place, so a heading is not left behind under a second one", () => {
+    const body =
+      "Lead [item:a].\n\n## Harness engineering (unread)\nOld text [item:a].\n\n## Last\nKept [item:a].";
+    const next = replaceSection(
+      body,
+      "Harness engineering (unread)",
+      "New text [item:a].",
+      "Harness engineering",
+    );
+    expect(next).toContain("## Harness engineering\n\nNew text [item:a].");
+    expect(next).not.toContain("(unread)");
+    expect(next.indexOf("## Harness engineering")).toBeLessThan(next.indexOf("## Last"));
   });
 
   it("drops what rests only on a withdrawn source", () => {
@@ -548,5 +616,191 @@ describe("reading the Encyclopedia", () => {
       reason: "test",
     });
     expect(refused).toMatchObject({ error: expect.stringContaining(`note:${noteId}`) });
+  });
+});
+
+describe("pages written before the house style (decision 563)", () => {
+  it("are marked for a rewrite of their own, and the compile is told why and how", async () => {
+    const { id: userId, cookie } = await createUser();
+    const itemId = await saveAndProcess(
+      cookie,
+      "https://example.com/style",
+      article("Link rot", ["Half of all links stop working within a decade."]),
+    );
+    const created = await new EncyclopediaActions(env.DB, userId).createPage({
+      kind: "concept",
+      title: "Link rot",
+      summary: "Links that stop working.",
+      body: `Links stop working within a decade [item:${itemId}].`,
+      reason: "test",
+    });
+    if ("error" in created) throw new Error(created.error);
+    await env.DB.prepare("UPDATE encyclopedia_pending SET taken_at = 1 WHERE user_id = ?")
+      .bind(userId)
+      .run();
+    await env.DB.batch(pendingStatements(env.DB, userId, "page", created.pageId, "style", 0));
+    // Renaming needs a section that is there, and never the lead.
+    const actions = new EncyclopediaActions(env.DB, userId);
+    // A heading written before the house style (the check would refuse it now).
+    await env.DB.prepare("UPDATE pages SET body = ? WHERE id = ?")
+      .bind(
+        `Links stop working within a decade [item:${itemId}].\n\n## History (unread)\n\nLinks stop working [item:${itemId}].`,
+        created.pageId,
+      )
+      .run();
+    expect(
+      await actions.writeSection({
+        pageId: created.pageId,
+        heading: "Histroy (unread)",
+        rename: "History",
+        text: `Links stop working [item:${itemId}].`,
+        reason: "test",
+      }),
+    ).toEqual({ error: "no section headed “Histroy (unread)” to rename" });
+    expect(
+      await actions.writeSection({
+        pageId: created.pageId,
+        heading: "",
+        rename: "Intro",
+        text: `Links stop working [item:${itemId}].`,
+        reason: "test",
+      }),
+    ).toEqual({ error: "the lead has no heading to rename" });
+    await env.DB.prepare("UPDATE pages SET body = body || ? WHERE id = ?")
+      .bind(`\n\n## Background\n\nLinks rot [item:${itemId}].`, created.pageId)
+      .run();
+    expect(
+      await actions.writeSection({
+        pageId: created.pageId,
+        heading: "History (unread)",
+        rename: "Background",
+        text: `Links stop working [item:${itemId}].`,
+        reason: "test",
+      }),
+    ).toEqual({
+      error:
+        "a section is already headed “Background”: fold one into the other and remove it (empty text) first",
+    });
+    const renamed = await actions.writeSection({
+      pageId: created.pageId,
+      heading: "History (unread)",
+      rename: "History",
+      text: `Links decay within a decade [item:${itemId}].`,
+      reason: "test",
+    });
+    expect(renamed).toMatchObject({ ok: true });
+    const body = (await actions.pages.row(created.pageId))?.body ?? "";
+    expect(body).toContain("## History\n\nLinks decay");
+    expect(body).not.toContain("(unread)");
+
+    // A later mark on the page does not take away its house-style rewrite.
+    await env.DB.batch(pendingStatements(env.DB, userId, "page", created.pageId, "comment", 1));
+    const plan = await planCompile(env.DB, userId);
+    expect(plan.rewrite).toEqual([created.pageId]);
+    expect(plan.rewriteReasons[created.pageId]).toBe("style");
+    const prompt = compilePrompt(plan);
+    expect(prompt).toContain("rewrite this whole page: it was written before the house style");
+    expect(prompt).toContain("never about the library");
+  });
+
+  it("come back after a run that left the page talking about the library", async () => {
+    const { id: userId, cookie } = await createUser();
+    const itemId = await saveAndProcess(
+      cookie,
+      "https://example.com/style-left",
+      article("Link rot", ["Half of all links stop working within a decade."]),
+    );
+    const created = await new EncyclopediaActions(env.DB, userId).createPage({
+      kind: "concept",
+      title: "Link decay",
+      summary: "Links that stop working.",
+      body: `Links stop working within a decade [item:${itemId}].`,
+      reason: "test",
+    });
+    if ("error" in created) throw new Error(created.error);
+    await env.DB.prepare("UPDATE pages SET body = ? WHERE id = ?")
+      .bind(
+        `Links stop working [item:${itemId}].\n\n## History (unread)\n\nLinks rot [item:${itemId}].`,
+        created.pageId,
+      )
+      .run();
+    await env.DB.batch(pendingStatements(env.DB, userId, "page", created.pageId, "style", 0));
+    const mark = await env.DB.prepare(
+      "SELECT id FROM encyclopedia_pending WHERE user_id = ? AND reason = 'style'",
+    )
+      .bind(userId)
+      .first<{ id: string }>();
+    const id = mark?.id ?? "";
+    const state = () =>
+      env.DB.prepare("SELECT taken_at, given_back, reason FROM encyclopedia_pending WHERE id = ?")
+        .bind(id)
+        .first<{ taken_at: number | null; given_back: number; reason: string }>();
+    await takePending(env.DB, userId, [id], 100);
+    expect(await giveBackUnfinishedStyle(env.DB, userId, [id], 100)).toEqual([created.pageId]);
+    expect(await state()).toEqual({ taken_at: null, given_back: 1, reason: "style" });
+    // New material on the page while a run has the mark does not take the house style away.
+    await takePending(env.DB, userId, [id], 150);
+    await env.DB.batch(pendingStatements(env.DB, userId, "page", created.pageId, "comment", 160));
+    expect(await state()).toEqual({ taken_at: null, given_back: 0, reason: "style" });
+    // A page the run did not revise is not done, even when the check sees nothing.
+    await env.DB.prepare("UPDATE pages SET body = ?, generated_at = 50 WHERE id = ?")
+      .bind(
+        `Links stop working [item:${itemId}].\n\n## History\n\nLinks rot [item:${itemId}].`,
+        created.pageId,
+      )
+      .run();
+    await takePending(env.DB, userId, [id], 170);
+    expect(await giveBackUnfinishedStyle(env.DB, userId, [id], 170)).toEqual([created.pageId]);
+    expect(await state()).toEqual({ taken_at: null, given_back: 1, reason: "style" });
+    // Revised by the run and in the house style: the mark stays taken.
+    await env.DB.prepare("UPDATE pages SET generated_at = 250 WHERE id = ?")
+      .bind(created.pageId)
+      .run();
+    await takePending(env.DB, userId, [id], 200);
+    expect(await giveBackUnfinishedStyle(env.DB, userId, [id], 200)).toEqual([]);
+    // Done: the mark stays taken and is an ordinary one from now on.
+    expect(await state()).toEqual({ taken_at: 200, given_back: 1, reason: "restyled" });
+  });
+
+  it("leave answers saved from Chat as the owner asked and Chat answered", async () => {
+    const { id: userId, cookie } = await createUser();
+    const itemId = await saveAndProcess(
+      cookie,
+      "https://example.com/style-answer",
+      article("Link rot", ["Half of all links stop working within a decade."]),
+    );
+    const saved = await new EncyclopediaActions(env.DB, userId).createPage({
+      kind: "answer",
+      title: "What does the library say about link rot?",
+      summary: "Links stop working.",
+      body: `The sources in the library say links stop working within a decade [item:${itemId}].`,
+      reason: "test",
+    });
+    expect(saved).toMatchObject({ pageId: expect.any(String) });
+  });
+
+  it("take a few rewrites per run, so new items still get through", async () => {
+    const { id: userId } = await createUser();
+    for (const n of [1, 2, 3])
+      await env.DB.batch(pendingStatements(env.DB, userId, "page", `style-page-${n}`, "style", 0));
+    for (const n of [1, 2, 3, 4, 5, 6])
+      await env.DB.batch(pendingStatements(env.DB, userId, "item", `new-item-${n}`, "item", n));
+    const plan = await planCompile(env.DB, userId);
+    const { results } = await env.DB.prepare(
+      `SELECT id, target_id FROM encyclopedia_pending WHERE user_id = ?`,
+    )
+      .bind(userId)
+      .all<{ id: string; target_id: string }>();
+    const taken = results
+      .filter((r) => plan.pendingIds.includes(r.id))
+      .map((r) => r.target_id)
+      .sort();
+    expect(taken.filter((id) => id.startsWith("new-item"))).toEqual([
+      "new-item-1",
+      "new-item-2",
+      "new-item-3",
+      "new-item-4",
+    ]);
+    expect(taken.filter((id) => id.startsWith("style-page"))).toHaveLength(2);
   });
 });

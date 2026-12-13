@@ -202,9 +202,12 @@ export function CardView({
         </ul>
       ) : null}
       {shown.kind === "recall" && shown.answer && !hidden ? (
-        <blockquote className="recall-answer" aria-label="Answer">
-          {shown.answer}
-        </blockquote>
+        <figure className="recall-answer" aria-label="Answer">
+          <figcaption>Your highlight</figcaption>
+          <blockquote>
+            <mark>{shown.answer}</mark>
+          </blockquote>
+        </figure>
       ) : null}
       {hidden ? null : <Refs refs={shown.refs} />}
       {onBoard ? (
@@ -481,7 +484,9 @@ function Message({
       ? "You"
       : message.author === "librarian"
         ? "Librarian"
-        : `${message.authorName ?? "An assistant"} (connected assistant)`;
+        : message.authorName === WEBMCP_AGENT_NAME
+          ? `${WEBMCP_AGENT_NAME} (WebMCP)`
+          : `${message.authorName ?? "An assistant"} (connected assistant)`;
   const save = () => run(async () => onChange((await api.saveAnswer(message.id)).message));
   const working = message.status === "pending" || message.status === "answering";
   const body = useRevealed(message.body, working);
@@ -496,24 +501,25 @@ function Message({
           <q>{message.subject.body.slice(0, 160)}</q>
         </p>
       ) : null}
-      {working ? (
-        <div role="status" className="chat-working">
-          {message.steps.length ? (
-            <ul>
-              {message.steps.map((step, i) => (
-                // Steps only grow, so their position is their identity.
-                // biome-ignore lint/suspicious/noArrayIndexKey: an append-only list.
-                <li key={i}>{step}</li>
-              ))}
-            </ul>
-          ) : null}
-          <span>{message.body ? "Writing…" : "Thinking…"}</span>
-        </div>
+      {working && message.steps.length ? (
+        <ul className="chat-steps" aria-label="What the Librarian did">
+          {message.steps.map((step, i) => (
+            // Steps only grow, so their position is their identity.
+            // biome-ignore lint/suspicious/noArrayIndexKey: an append-only list.
+            <li key={i}>{step}</li>
+          ))}
+        </ul>
       ) : null}
       {body ? (
         <div aria-busy={working || undefined}>
           <ChatText className="prose chat-text" text={plain(body)} />
         </div>
+      ) : null}
+      {working ? (
+        <p role="status" className="chat-working">
+          <span className="chat-working-dot" aria-hidden="true" />
+          {message.body ? "Writing…" : "Thinking…"}
+        </p>
       ) : null}
       {message.status === "failed" && !message.body ? (
         <p role="alert">The Librarian could not answer. Try again.</p>
@@ -593,6 +599,31 @@ export function ChatPage({ api, cardId }: { api: Api; cardId?: string | undefine
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: "end" });
   }, [messages?.length]);
+  // While an answer is written, the page follows it, unless the owner scrolled up to read. The
+  // effect depends on whether an answer is being written, not on each update to it, so where the
+  // owner scrolled to is kept across updates (`atEnd`).
+  const writing =
+    messages?.some((m) => m.status === "pending" || m.status === "answering") ?? false;
+  const atEnd = useRef(true);
+  useEffect(() => {
+    if (!writing || typeof ResizeObserver === "undefined") return;
+    const list = end.current?.previousElementSibling;
+    if (!list) return;
+    atEnd.current = true;
+    const onScroll = () => {
+      atEnd.current =
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 160;
+    };
+    const observer = new ResizeObserver(() => {
+      if (atEnd.current) end.current?.scrollIntoView?.({ block: "end" });
+    });
+    observer.observe(list);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [writing]);
   async function send(event: FormEvent) {
     event.preventDefault();
     const body = draft.trim();
@@ -633,7 +664,7 @@ export function ChatPage({ api, cardId }: { api: Api; cardId?: string | undefine
           <Message key={m.id} message={m} api={api} onChange={put} />
         ))}
       </ol>
-      <div ref={end} />
+      <div ref={end} className="chat-end" />
       <form className="chat-compose" onSubmit={send}>
         {subject ? (
           <p className="chat-subject">

@@ -9,11 +9,19 @@ import type { Collection, Me } from "@library/schema";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { AddDialog } from "./AddDialog";
 import type { Api } from "./api";
-import { BuildInfo } from "./BuildInfo";
+import { ApiCommitMark } from "./BuildInfo";
+import { sharedText } from "./capture";
 import { CHANGED } from "./events";
 import { SignIn } from "./Home";
 import { Icon, type IconName } from "./Icon";
 import { Failure } from "./Layout";
+import { onLaunchedFiles } from "./launch";
+import { OutboxNotice, SignOutCheck, useOutbox, useWaitingCount } from "./OutboxNotice";
+import { removeOfflineCopies, useKeepReadingShelf, useOnline } from "./offline";
+import { discard } from "./outbox";
+import { currentSubscription, leaveThisDevice, setBadge } from "./push";
+import { UpdateNotice } from "./UpdateNotice";
+import { Lockup, Wordmark } from "./Wordmark";
 
 type Place = { href: string; label: string; icon: IconName; count?: keyof Counts };
 type Counts = { reading: number; unread: number; cards: number };
@@ -66,12 +74,30 @@ function typing(event: KeyboardEvent) {
 
 function AccountMenu({ api, me, path }: { api: Api; me: Me; path: string }) {
   const [open, setOpen] = useState(false);
+  const [ask, setAsk] = useState(false);
+  const online = useOnline();
+  const waitingCount = useWaitingCount(api, me.id);
+  async function signOut(discardWaiting = false) {
+    if (discardWaiting) await discard(me.id).catch(() => {});
+    // While still signed in, so the device can be removed from the account.
+    await leaveThisDevice(api, await currentSubscription().catch(() => null)).catch(() => {});
+    await api.signOut();
+    // The service worker removes them too; this covers a browser without one.
+    await removeOfflineCopies().catch(() => {});
+    window.location.assign("/");
+  }
+  async function sendThenSignOut() {
+    await api.outbox?.send();
+    if (((await api.outbox?.waitingCount()) ?? 0) === 0) await signOut();
+  }
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: closes when the page changes.
   useEffect(() => setOpen(false), [path]);
   useEffect(() => {
     if (!open) return;
+    // At the foot of a phone's menu, the opened account menu is scrolled into sight.
+    root.current?.scrollIntoView?.({ block: "nearest" });
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       setOpen(false);
@@ -81,14 +107,25 @@ function AccountMenu({ api, me, path }: { api: Api; me: Me; path: string }) {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     };
     document.addEventListener("keydown", onKey);
-    document.addEventListener("mousedown", onClick);
+    // On click, not on press: closing the menu moves what is under the pointer in a phone's menu,
+    // and the press would then land on something else.
+    document.addEventListener("click", onClick);
     return () => {
       document.removeEventListener("keydown", onKey);
-      document.removeEventListener("mousedown", onClick);
+      document.removeEventListener("click", onClick);
     };
   }, [open]);
   return (
     <div className="account" ref={root}>
+      {ask && waitingCount > 0 ? (
+        <SignOutCheck
+          count={waitingCount}
+          online={online}
+          onSend={() => void sendThenSignOut()}
+          onStay={() => setAsk(false)}
+          onDiscard={() => void signOut(true)}
+        />
+      ) : null}
       {/* One panel: open, the menu and the button share a surface, so it reads as popping out. */}
       <div className="account-panel" data-open={open}>
         {open ? (
@@ -110,9 +147,10 @@ function AccountMenu({ api, me, path }: { api: Api; me: Me; path: string }) {
             <button
               type="button"
               className="nav"
-              onClick={async () => {
-                await api.signOut();
-                window.location.assign("/");
+              onClick={() => {
+                // Changes waiting to be sent are never thrown away without asking (decision 484).
+                if (waitingCount > 0) setAsk(true);
+                else void signOut();
               }}
             >
               Sign out
@@ -189,15 +227,15 @@ function useCounts(api: Api, me: Me | null | undefined): Partial<Counts> {
 export function Shell({
   api,
   path,
+  search = "",
   children,
-  commit = "local",
   navigate = (to) => window.location.assign(to),
 }: {
   api: Api;
   path: string;
+  /** The address's query (`?url=...` on `/share`), so a second share while on `/share` is read. */
+  search?: string;
   children: ReactNode;
-  /** The web app's commit, shown with the API's under the welcome screen (the deploy check reads it). */
-  commit?: string;
   /** Goes to a page inside the app without reloading it (the router's navigate). */
   navigate?: (to: string) => void;
 }) {
@@ -208,6 +246,19 @@ export function Shell({
   const [saving, setSaving] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const counts = useCounts(api, me);
+  // The app badge is the number of new Bulletin cards (decision 528).
+  useEffect(() => {
+    if (counts.cards !== undefined) setBadge(counts.cards);
+  }, [counts.cards]);
+  const online = useOnline();
+  useKeepReadingShelf(api, me?.id ?? null);
+  useOutbox(api, me?.id ?? null);
+  // Shown in the phone's top bar and the sidebar; said once, by the status line in the content.
+  const offlineBadge = online ? null : (
+    <span className="offline-badge" aria-hidden="true">
+      Offline
+    </span>
+  );
 
   useEffect(() => {
     const load = () =>
@@ -235,6 +286,48 @@ export function Shell({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: closes when the page changes.
   useEffect(() => setDrawer(false), [path]);
+
+  // `/share` is Add as an address (the app's "Add" shortcut and its share target): it opens the
+  // Add dialog with what was shared filled in, and saves nothing until Save (decision 487).
+  const [addInitial, setAddInitial] = useState<{ text?: string; files?: File[]; save?: boolean }>(
+    {},
+  );
+  const [addKey, setAddKey] = useState(0);
+  const addOpen = useRef(false);
+  addOpen.current = saving;
+  useEffect(() => {
+    if (!me || path !== "/share") return;
+    const params = new URLSearchParams(search);
+    // Opened to open a file: the launch queue opens the dialog with it.
+    if (params.get("open") === "file") return;
+    // A new share replaces what the dialog holds: it is the owner's latest act.
+    setAddInitial({ text: sharedText(params) });
+    setAddKey((k) => k + 1);
+    setSaving(true);
+  }, [me, path, search]);
+  // Files the installed app was asked to open (PDF, EPUB): uploaded as if dropped (decision 488).
+  // Files opened while the Add dialog is open wait until it closes, so neither what is typed in
+  // it nor its answer for earlier files is lost.
+  const launched = useRef<File[][]>([]);
+  const openFiles = useCallback((files: File[]) => {
+    setAddInitial({ files, save: true });
+    setAddKey((k) => k + 1);
+    setSaving(true);
+  }, []);
+  useEffect(() => {
+    if (!me) return;
+    return onLaunchedFiles((files) => {
+      if (addOpen.current) launched.current.push(files);
+      else openFiles(files);
+    });
+  }, [me, openFiles]);
+  const closeAdd = () => {
+    const next = launched.current.shift();
+    if (next) return openFiles(next);
+    setSaving(false);
+    setAddInitial({});
+    if (window.location.pathname === "/share") navigate("/");
+  };
 
   const openSearch = useCallback(() => {
     if (window.location.pathname === "/search") {
@@ -264,9 +357,7 @@ export function Shell({
     return (
       <main className="welcome">
         <div className="welcome-card">
-          <p className="welcome-mark" aria-hidden="true">
-            Library
-          </p>
+          <Lockup />
           <Failure
             message={`The library could not be reached: ${meError}`}
             onRetry={() => {
@@ -275,6 +366,7 @@ export function Shell({
             }}
           />
         </div>
+        <UpdateNotice />
       </main>
     );
   }
@@ -287,14 +379,11 @@ export function Shell({
     return (
       <main className="welcome">
         <div className="welcome-card">
-          <p className="welcome-mark" aria-hidden="true">
-            Library
-          </p>
+          <Lockup />
           {path === "/" || path.startsWith("/register") ? children : <SignIn api={api} />}
         </div>
-        <footer className="welcome-build">
-          <BuildInfo api={api} webCommit={commit} />
-        </footer>
+        <ApiCommitMark api={api} />
+        <UpdateNotice />
       </main>
     );
   }
@@ -316,8 +405,9 @@ export function Shell({
       </a>
       <header className="topbar">
         <a className="wordmark" href="/">
-          Library
+          <Wordmark />
         </a>
+        {offlineBadge}
         <a className="icon-button" href="/search" aria-label="Search">
           <Icon name="search" />
         </a>
@@ -334,8 +424,9 @@ export function Shell({
       <nav className="sidebar" aria-label="Sections">
         <div className="sidebar-head">
           <a className="wordmark" href="/">
-            Library
+            <Wordmark />
           </a>
+          {offlineBadge}
           <button
             type="button"
             className="icon-button drawer-close"
@@ -417,9 +508,18 @@ export function Shell({
       />
 
       <main className="content" id="content" tabIndex={-1}>
+        {online ? null : (
+          <p className="visually-hidden" role="status">
+            Offline: what is kept on this device can be read.
+          </p>
+        )}
         {children}
       </main>
-      {saving && me ? <AddDialog api={api} onClose={() => setSaving(false)} /> : null}
+      {saving && me ? (
+        <AddDialog key={addKey} api={api} onClose={closeAdd} initial={addInitial} />
+      ) : null}
+      <UpdateNotice />
+      <OutboxNotice api={api} user={me?.id ?? null} />
 
       <nav className="tabbar" aria-label="Main">
         {TABS.map((tab) => (

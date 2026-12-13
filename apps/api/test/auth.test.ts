@@ -52,6 +52,40 @@ describe("passkeys", () => {
     expect((await call("/items", { cookie })).status).toBe(401);
   });
 
+  it("keeps the session cookie to its own host (decision 577)", async () => {
+    const registered = await register(new SoftwareAuthenticator(WEB_ORIGIN), await createInvite());
+    const set = registered.headers.get("Set-Cookie") ?? "";
+    expect(set).toMatch(/^__Host-session=/);
+    expect(set).toMatch(/Path=\//);
+    expect(set).toMatch(/Secure/);
+    expect(set).not.toMatch(/Domain=/i);
+  });
+
+  it("adds a passkey to the account a passkey link names (decision 578)", async () => {
+    const owner = await createUser("Owner");
+    const before = await env.DB.prepare("SELECT COUNT(*) AS n FROM users").first<{ n: number }>();
+    const authenticator = new SoftwareAuthenticator(WEB_ORIGIN);
+    const added = await register(authenticator, await createInvite(undefined, owner.id), "Other");
+    expect(added.status).toBe(200);
+    expect(await added.json()).toEqual({ id: owner.id, name: "Owner" });
+    const after = await env.DB.prepare("SELECT COUNT(*) AS n FROM users").first<{ n: number }>();
+    expect(after?.n).toBe(before?.n);
+
+    const signedIn = await signIn(authenticator);
+    expect(await signedIn.json()).toEqual({ id: owner.id, name: "Owner" });
+    const me = await call("/me", { cookie: cookieFrom(signedIn) });
+    expect(await me.json()).toMatchObject({ id: owner.id, name: "Owner" });
+  });
+
+  it("refuses a passkey link for a deleted account", async () => {
+    const gone = await createUser("Gone");
+    await env.DB.prepare("UPDATE users SET deleted_at = ? WHERE id = ?")
+      .bind(Date.now(), gone.id)
+      .run();
+    const link = await createInvite(undefined, gone.id);
+    expect((await register(new SoftwareAuthenticator(WEB_ORIGIN), link)).status).toBe(403);
+  });
+
   it("refuses registration without a valid invite", async () => {
     const authenticator = new SoftwareAuthenticator(WEB_ORIGIN);
     expect((await register(authenticator, "not-an-invite")).status).toBe(403);
@@ -130,7 +164,7 @@ describe("passkeys", () => {
 
   it("requires a session for library data", async () => {
     expect((await call("/items")).status).toBe(401);
-    expect((await call("/items", { cookie: "library_session=forged" })).status).toBe(401);
+    expect((await call("/items", { cookie: "__Host-session=forged" })).status).toBe(401);
     expect((await call("/changes?cursor=0")).status).toBe(401);
   });
 

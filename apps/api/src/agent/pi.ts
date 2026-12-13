@@ -35,7 +35,7 @@ import { Chat } from "../chat";
 import { Comments } from "../encyclopedia/comments";
 import { compilePrompt, planCompile, planUpkeep, upkeepPrompt } from "../encyclopedia/compile";
 import { Encyclopedia } from "../encyclopedia/pages";
-import { givePendingBack, takePending } from "../encyclopedia/pending";
+import { giveBackUnfinishedStyle, givePendingBack, takePending } from "../encyclopedia/pending";
 import { scoreRun } from "../encyclopedia/scores";
 import { Highlights } from "../highlights";
 import { Ledger } from "../ledger";
@@ -556,8 +556,13 @@ export class Librarian extends DurableObject<Env> {
       )
       .toArray()[0];
     if (!row || row.scored_at || row.kind !== "compile" || !row.pending) return;
-    if (status === "done" && !row.cut_off) return;
     const { ids, at } = JSON.parse(row.pending) as { ids: string[]; at: number };
+    if (status === "done" && !row.cut_off) {
+      // A house-style rewrite that left the page talking about the library comes back.
+      const pages = await giveBackUnfinishedStyle(this.hostEnv().DB, this.userId(), ids, at);
+      if (pages.length) console.warn("house-style rewrites left unfinished", { runId, pages });
+      return;
+    }
     const result = await givePendingBack(this.hostEnv().DB, this.userId(), ids, at);
     console.warn("a compile run gave its material back", {
       runId,

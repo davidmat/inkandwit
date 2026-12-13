@@ -1,0 +1,637 @@
+# Brand guide: Ink & Wit
+
+Last updated: 11/12/2026
+
+This is the identity, brand and visual guide for Ink & Wit, the app that was called Library until 11/12/2026 (decisions 570 and 580). It says how the name is written, what it means, how the app speaks, and how the wordmark, the two inks and the Riso print style are used in the app and outside it.
+
+The guide builds on the Riso design system in [design-system.md](design-system.md) and its tokens in `docs/design/riso-tokens.json`. It adds no colour values. Where this guide names a colour, it names a token.
+
+This guide is the standard for the name. A surface that still shows the old name is brought to this guide; it is not a second accepted style. The app is at `members.inkandwit.app` and the landing page at `inkandwit.app` (decisions 573 and 590).
+
+## The identity in brief
+
+| Element | Text |
+|---|---|
+| Name | Ink & Wit |
+| Descriptor | An independent reading society |
+| Tagline | Read widely. Think for yourself. |
+| Motto | Sapere aude |
+| Motto line | Est. 2026 · Sapere aude |
+| Founding manifesto | Don't outsource understanding. |
+| Domain | `inkandwit.app` |
+
+"Sapere aude" is Latin for "dare to know". Kant made it the motto of the Enlightenment: have the courage to use your own understanding. It is always set with "Est. 2026" in front of it and a middle dot between the two.
+
+## The story
+
+Ink & Wit is a personal knowledge library. The name holds the whole idea in three parts.
+
+| Part | Meaning | Ink |
+|---|---|---|
+| Ink | The published world of ideas: everything written, filmed and recorded that you collect | Blue |
+| Wit | Your own reasoning, curiosity and understanding: what you make of what you read | Pink |
+| & | The relationship between the two. The Librarian helps it along and never replaces it | Neither |
+| Overprint | Understanding: where your reading sits on the published text | Blue over pink |
+
+Wit is used in its older sense, as in "keep your wits about you": the faculty of thinking and understanding. Cleverness and jokes are a later meaning and not the one meant here.
+
+The two-ink Riso style came before the name. The name gives it a functional meaning (decision 582): blue is what the world printed, pink is what you did with it, and the place where they overlap is the point of the product.
+
+### Positioning
+
+- Ink & Wit is a personal knowledge library, not an AI productivity tool.
+- AI is the mechanism, not the identity. That is why the domain is `.app` and not `.ai`, and why no surface leads with a model, a sparkle or the word "AI".
+- It presents itself as a small independent cultural institution, a reading society with one member's card, and not as a software company. It should look equally natural on a risograph magazine cover, a library membership card and a browser extension.
+- It is a place to belong to and to cultivate understanding in. Storing things is the means.
+- The manifesto, "Don't outsource understanding", is a promise about how the product behaves. The Librarian files, compiles, cites and suggests. The owner reads, decides and concludes. The product spec states the same thing as rules: the owner's words outweigh the model's, and every sentence on a generated page cites its source ([product-spec.md](product-spec.md)).
+
+### What the brand is not
+
+| Not this | Because |
+|---|---|
+| A "second brain" | The brain in question is the member's first one |
+| An assistant that reads for you | It helps you read more widely and remember what you thought |
+| A productivity system | Nothing is measured in tasks, streaks or output |
+| A startup | It is established, in the motto's sense, and in no hurry |
+| Nostalgia | The print style is a working design language, not a costume |
+
+## The name
+
+### Spelling
+
+The name is **Ink & Wit**: two capitalised words with an ampersand between them and one space on each side of it.
+
+| Context | Write | Notes |
+|---|---|---|
+| Any prose, UI text, title or listing | Ink & Wit | The only form in running text |
+| The wordmark | ink & wit | Lowercase belongs to the drawn wordmark only |
+| Domain, URL, handle, hashtag | inkandwit | The ampersand cannot appear in these |
+| File name, slug, identifier | `ink-and-wit` or `inkandwit` | Follow the convention of the place |
+| A plain-text field that rejects "&" | Ink and Wit | Only when the field truly cannot hold an ampersand |
+| Speech | "ink and wit" | |
+| Staging | Ink & Wit staging | Lowercase "staging", no brackets or hyphen |
+| Possessive | Ink & Wit's | "Ink & Wit's reader", not "Ink's & Wit's" |
+| Grammar | Singular | "Ink & Wit is", never "are" |
+| Alphabetical lists | Under I | |
+
+Rules:
+
+- Keep the name on one line. Use non-breaking spaces around the ampersand where the medium allows.
+- Do not put "the" in front of it: "save to Ink & Wit", not "save to the Ink & Wit".
+- Do not translate it, and do not swap the ampersand for a plus sign, "n" or "+".
+- In code that renders HTML or XML, escape the ampersand in the source. The reader must still see "&".
+- Use the name as a name, not as a verb or a common noun. Nobody "inks" an article.
+
+### Never
+
+| Wrong | Why |
+|---|---|
+| InkWit, Inkwit, Ink Wit | The ampersand is a third of the meaning |
+| Ink&Wit | The spaces are part of the name |
+| I&W, IW, I & W | No abbreviations, in any context |
+| Ink + Wit, Ink 'n' Wit | The ampersand is not decoration |
+| Ink and Wit, in prose | Reserved for fields that cannot hold "&" |
+| ink & wit, in prose | Lowercase is the wordmark, not a spelling |
+| INK & WIT, in prose | Capitals appear only where a whole line is set in spaced capitals |
+| Ink & Wit AI, Ink & Wit App | The name takes no suffix |
+
+### The app and its Library
+
+Only the app's name changed. The section that holds the shelves is still the Library.
+
+| Word | Means | Example |
+|---|---|---|
+| Ink & Wit | The app, the society, the brand | "Open Ink & Wit" |
+| Library | The section with the shelves Reading, Reference, Stacks and All | "It is on the Reading shelf in the Library" |
+| library, lowercase | Everything a member has saved, as a common noun | "Search your library" |
+
+Package and code names stay as they are: `@library/*`, the `library` MCP server identifier, the repository name and the binding names are internal and are not part of the brand.
+
+## Voice and tone
+
+Ink & Wit speaks like a good librarian at a small independent library: well read, exact, dry, and on the reader's side. It assumes an intelligent adult who does not need to be sold to.
+
+### Principles
+
+- **Plain first.** Core actions use plain words: Save, Add, Done, Archive, Delete. The library analogy is for places and for what the agent roles do.
+- **Say what happened and what can be done.** One sentence each. An error names the cause when it is known and offers the next move.
+- **The reader does the thinking.** Copy never claims the app understands, knows or decides for the member. It reports, cites and suggests.
+- **Dry, not cute.** A little wit is welcome in an empty state or on the membership card. It is never in an error, a confirmation or anything destructive.
+- **Calm.** No exclamation marks, no urgency, no streaks, no guilt about unread items.
+- **Honest about machines.** When a model wrote something, it says where the claim comes from. It does not pretend to be a person and it does not perform being a robot.
+
+### Style
+
+- Sentence case everywhere, except proper names of sections (Library, Encyclopedia, Bulletin) and the spaced capitals of the descriptor and the motto line.
+- Address the reader as "you". "Member" appears on the membership card and in brand writing. "User" and "owner" are for technical docs.
+- Buttons are verbs: Save, Add, Try again, Mark done.
+- Numbers as digits. Dates as DD/MM/YYYY in the docs.
+- British-neutral spelling: colour, organise, catalogue.
+- No emoji in the product. No sparkles for anything a model did.
+- No em dashes. Use a full stop, a comma or a colon.
+
+### Examples
+
+Interface copy:
+
+| Do | Don't |
+|---|---|
+| Saved to Reading. | Success! Your article has been saved to your library! |
+| 24 items, about 6 hours | You've got a lot to catch up on! |
+| Move to Stacks | Archive this content |
+| A new version is ready. Reload | Exciting update available! Click here to get the latest features |
+| Search your library | Ask AI anything |
+
+Empty states. One line on what the page is for, then its first action:
+
+| Do | Don't |
+|---|---|
+| Nothing on the Reading shelf. Add a link, or save a page with the extension. | Your reading list is empty! Start your knowledge journey today. |
+| No highlights yet. Select a passage while you read and it is kept here. | Looks like you haven't highlighted anything. Highlighting boosts retention by up to 80%! |
+| The Encyclopedia starts with the first thing you save. | No AI-generated pages yet. |
+| No pitches. The Publicist writes when you have read and highlighted enough to say something. | Nothing to see here. |
+
+Errors:
+
+| Do | Don't |
+|---|---|
+| This page could not be read: the site asked for a sign-in. Open original | Oops! Something went wrong. |
+| You are offline, and this is not kept on this device. | Network error (ERR_FAILED). |
+| That link is not a feed. Paste the address of an RSS, Atom or JSON feed. | Invalid input. |
+| The Librarian has reached this month's budget. New saves are still filed; pages are written again on the 1st. | AI quota exceeded. Upgrade to continue. |
+
+The Librarian. It reports what it did and why, cites what it rests on, and leaves the conclusion to the reader:
+
+| Do | Don't |
+|---|---|
+| Two of your sources disagree on this. Kleppmann (2019) says X; the 2024 follow-up says Y. Both are on the page with their dates. | I've analysed your sources and the correct answer is Y. |
+| Moved 3 items to the Stacks: untouched for 30 days. Undo | I tidied up your library for you. |
+| Nothing in your library covers this. From outside the library: ... | As an AI language model, I don't have access to that. |
+| Suggested because you highlighted the passage on CRDT merge rules last week. | You might also like these trending articles. |
+| I could not find a source for that claim, so I left it off the page. | Great question! Let me think about that. |
+
+Notifications. At most one push a day, off by default, and only for something specific:
+
+| Do | Don't |
+|---|---|
+| The Librarian found a contradiction between two things you read on local-first sync. | You have 5 new insights waiting! |
+| An article you archived in March answers a question you asked yesterday. | We miss you. Come back and read. |
+
+A notification's title is the app's name as the system shows it, so the text does not repeat "Ink & Wit".
+
+## Vocabulary
+
+Brand vocabulary is the app's vocabulary. The names in [product-spec.md](product-spec.md) are the source of truth, and this table maps generic terms to them (decision 582).
+
+| Generic term | Our term | Avoid |
+|---|---|---|
+| The product | Ink & Wit | "the platform", "the tool", "the app" in brand copy |
+| The user | you; member on the card and in brand writing | "user" in the interface |
+| Saved content | the Library, and "your library" for what it holds | "content", "bookmarks", "read-it-later list" |
+| A saved thing | item | "document", "resource", "bookmark" |
+| Inbox, to-read list | the Reading shelf | "Queue" (retired), "inbox", "backlog" |
+| Tools and repos kept for use | the Reference shelf | "favourites", "pinned" |
+| Archive, as a place | the Stacks | "the archive", "trash" |
+| To archive | Archive | "dismiss", "hide" |
+| Finished | Done | "completed", "read" as a status |
+| Recommended next reads | Up next | "For you", "smart queue" |
+| Personal wiki, knowledge base | the Encyclopedia | "wiki", "second brain", "knowledge graph", "notes" |
+| A wiki article | page | "concept page" (retired), "note", "doc" |
+| AI assistant | the Librarian | "the AI", "assistant", "copilot", "bot", "agent" in the interface |
+| AI chat | Chat, with the Librarian | "Ask AI", "AI chat" |
+| Feed, discovery, notifications | the Bulletin, and a card on it | "feed", "inbox", "insights" as a section name |
+| Suggested content | Acquisitions | "recommendations for you", "discover" |
+| RSS, subscriptions | Periodicals | "RSS" as a section name, "feeds" as a section name |
+| A feed's post | entry | "article" before it is saved, "post" |
+| Annotation | highlight and note | "annotation", "clip" |
+| Screenshot, clip of media | capture | "screenshot", "snip" |
+| Folder, tag list | Collection | "folder", "board", "playlist" |
+| Writing, drafts | the Writing desk | "The Writing Desk", "editor", "studio" |
+| Writing prompts | the Publicist's pitches | "content ideas", "prompts" |
+| Account, settings | Membership | "Account", "Settings", "Profile" |
+| The profile card | the membership card | "profile", "badge" |
+| History, audit log | Activity | "history", "audit log" |
+| Trash | Deleted | "bin", "trash" |
+| Browser extension action | Save to Ink & Wit | "Clip", "Capture page", "Send to" |
+| Cached copy | snapshot | "cache", "backup" |
+
+Notes on the naming study. The owner's naming study of 11/12/2026 proposed a vocabulary that differs from the app in a few places. The app's names win:
+
+| The study says | The app uses | Status |
+|---|---|---|
+| The Library, The Encyclopedia, The Librarian, The Bulletin | Library, Encyclopedia, Librarian, Bulletin as labels; "the Library" and so on in sentences | The article is never part of the name, so it is lowercase in a sentence |
+| The Writing Desk | Writing desk | Lowercase "d", as in the product spec |
+| Membership Card, for the account | Membership is the section; the membership card is the card at the top of it | Both exist, with different meanings |
+| Home: Ink & Wit | There is no Home screen; the Library is the first screen | "Ink & Wit" names the app, not a screen |
+| Discovery: The Bulletin | The Bulletin is the board of cards; suggested content is Acquisitions | |
+| Weekly digest: The Sunday Edition | Nothing | An idea only. The app has no digest, and the product spec says there is no scheduled briefing. It would need its own decision before it is built or named in the app |
+
+## The wordmark
+
+The wordmark is the name set in lowercase bold serif, "ink & wit", printed in blue with the pink ink misregistered behind it (decision 581). It is the direction shown in the owner's naming study.
+
+### Construction
+
+| Part | Specification |
+|---|---|
+| Text | ink & wit, all lowercase, on one line, normal word spaces around the ampersand |
+| Typeface | Spectral ExtraBold (weight 800), roman |
+| Tracking | Tight: about -0.02em, set by eye so the three parts read as one word shape |
+| Front ink | `ink` on `paper`; `on-plate` on `plate` |
+| Back ink | `pink`, a full copy of the wordmark shifted right and down |
+| Shift | In the ratio of `overprint-x` to `overprint-y` (3 to 2). About 6% of the x-height across and 4% down, and never less than 1 pixel |
+| Order | Pink is printed first and blue on top. The pink shows only as a sliver to the right of and below each letter |
+
+Why Spectral. The typeface is a recommendation, and it is the one already in the system: Spectral is the reading face, so the name is set in the type the member reads in. It is under the SIL Open Font License, its ExtraBold has the weight the misregistration needs to stay legible, and its ampersand is a traditional, readable form that holds the centre of the mark. Using it adds no dependency. The alternative considered is Fraunces (also OFL), which has more character and a softer, more playful ampersand; it would add a third typeface for one word.
+
+The wordmark is drawn once, with the letters converted to outlines, by `scripts/wordmark.ts` (`pnpm --filter @library/scripts wordmark`). No font file ships for it, and no page builds it from live text plus a shadow. The script writes the outline for the web app's `Wordmark` component (`apps/web/src/wordmark-path.ts`) and two files for everything else: `docs/design/wordmark.svg` (blue on paper) and `docs/design/wordmark-plate.svg` (white on the plate).
+
+![The wordmark: ink & wit in blue, with the pink ink misregistered behind it](./design/wordmark.svg)
+
+The lowercase is a property of the drawing. It does not license writing the name in lowercase anywhere else.
+
+### Lockups
+
+| Lockup | What it contains | Use it for |
+|---|---|---|
+| Full lockup | Descriptor in spaced capitals, the wordmark, a short rule, the tagline in italic, the motto line in spaced capitals, all centred inside a thin frame | The landing page, the sign-in card, the social card, the cover of anything printed, the top of a store listing image |
+| Wordmark | The wordmark alone | The sidebar header, the top bar, the docs site, the front of the membership card (with its pink), any place under about 240 pixels wide |
+| App mark | The three book spines on the plate tile, with no letters | Icons: favicon, home screen, Dock, extension toolbar, notification icon, avatar |
+| Mark and wordmark | The app mark to the left of the wordmark, centred on its x-height | A store listing header or a footer, when both the icon and the name are needed in one row |
+
+The full lockup, from top to bottom:
+
+| Line | Text | Type |
+|---|---|---|
+| 1 | AN INDEPENDENT READING SOCIETY | Bricolage Grotesque, weight 600, capitals, tracking about 0.3em, `ink-muted` |
+| 2 | ink & wit | The wordmark |
+| 3 | A rule | 1px to 2px in `ink-line`, about half the width of the wordmark |
+| 4 | Read widely. Think for yourself. | Spectral italic, `ink` |
+| 5 | EST. 2026 · SAPERE AUDE | As line 1 |
+
+The frame is a 1px to 2px `ink-line` border with square corners in print and `radius-card` in the app. Where the lockup fills a card that already has that border, such as the sign-in card, the card's border is the frame and no second frame is drawn inside it.
+
+The app mark is described in [design-system.md](design-system.md). It has no letters on purpose, so it survived the rename unchanged and must stay letterless: do not add "i&w", an ampersand or an initial to it. An ampersand alone is not a logo for Ink & Wit either.
+
+### Choosing
+
+- If the name must be read, use the wordmark.
+- If the space is square or under 48 pixels, use the app mark.
+- Use the full lockup once per surface, at the point of arrival. It is a title page, not a header.
+- Never show the full lockup and the wordmark on the same screen.
+
+### Clear space and size
+
+| Rule | Value |
+|---|---|
+| Clear space around the wordmark | The height of the letter "i" in the wordmark, on every side |
+| Clear space around the full lockup | The frame is the clear space; keep one "i" height outside the frame |
+| Clear space around the app mark | A quarter of the tile's width |
+| Wordmark, minimum on screen | 16 pixels of x-height (about 96 pixels wide) with the pink |
+| Wordmark, small | From 10 to 16 pixels of x-height: one ink, no pink |
+| Wordmark, below that | Use the app mark |
+| Wordmark, minimum in print | 25 mm wide with the pink; 15 mm in one ink |
+| Full lockup, minimum | 240 pixels or 60 mm wide. Below that the spaced capitals stop being readable |
+| App mark, minimum | 16 pixels. The halftone appears from 128 pixels up |
+
+### Colour versions
+
+| Ground | Front ink | Back ink |
+|---|---|---|
+| `paper` or `paper-raised`, light | `ink` | `pink` |
+| `paper` or `paper-raised`, dark | `ink` (cream in the dark theme) | `pink` |
+| `plate` | `on-plate` | `pink` |
+| `pink` field | `on-pink` | None: one ink only |
+| One-colour print | The single ink | None |
+
+### Misuse
+
+- Do not set the wordmark in capitals or title case.
+- Do not set it in Bricolage Grotesque, in italic, or in any other face once the drawn file exists.
+- Do not put pink in front, and do not print the wordmark in pink alone: pink is never text.
+- Do not move the pink up or to the left, and do not increase the shift for effect. It is a printing error of a couple of pixels, not a drop shadow.
+- Do not blur, fade or soften the pink, and do not add a real shadow, a glow, a gradient or an outline.
+- Do not recolour either ink, and do not add a third.
+- Do not stack it on two lines, and do not replace or enlarge the ampersand.
+- Do not stretch, rotate, tilt or animate the letters. The membership card is the only place where the shift moves.
+- Do not place it on a photograph, a halftone image or a busy ground. Give it flat `paper`, `paper-raised` or `plate`.
+- Do not use the wordmark inside a sentence in place of the name.
+- Do not rebuild the lockup with a different order, a different tagline or without its frame.
+
+## Colour
+
+The palette is two inks on paper. The values, with their light and dark variants and measured contrast, are in `docs/design/riso-tokens.json`; this section says what they mean and how much of each to use.
+
+### The two inks
+
+| Ink | Stands for | Tokens | Where it appears |
+|---|---|---|---|
+| Blue | Ink: the published world, the text as printed | `ink`, `ink-reading`, `ink-muted`, `ink-line`, `plate` | All text, borders, hard shadows, the sidebar and other plate surfaces |
+| Pink | Wit: the member's own reading and their own move | `pink`, `mark`, `offset-selected` | Highlights, the primary button, the selected chip, the shadow of the current card, the ghost behind a title |
+| Paper | The page both are printed on | `paper`, `paper-raised` | Backgrounds, cards, inputs |
+| Overprint | Understanding | No token: it is the result of printing blue over pink | The wordmark, page titles, duotone images |
+
+The meaning is functional (decision 582). A highlight is the clearest case: the `mark` fill under a passage is the member's wit laid over the published ink. The same reasoning explains the rest. Pink marks what is the member's (a highlight, a selection) or the one thing they are invited to do (the primary action). Blue carries everything the sources and the system say.
+
+The Librarian has no ink of its own. It is the ampersand: it works between the two inks and never gets a third colour, a gradient or a glow to mark "AI" text. What the Librarian writes is printed in blue like any other text, with its citations.
+
+In the dark theme the roles hold and the values change: `paper` becomes the midnight stock, `ink` becomes the cream of the paper, and `pink` stays the same. Speak of "the blue ink" in brand writing and use the token names in design and code.
+
+### Proportions
+
+| Share of a screen or page | What |
+|---|---|
+| About two thirds | Paper |
+| About a quarter | Blue: text, lines and at most one plate surface |
+| A twentieth to a tenth | Pink |
+
+Pink is scarce on purpose. A screen has one pink focal point besides any highlights in the text. If two things on a screen are pink fills, one of them is wrong. A cover, a poster or a social card may reverse the balance and flood a plate or a pink field, since it has one job.
+
+### Contrast rules
+
+- Text is `ink`, `ink-reading` or `ink-muted` on `paper` and `paper-raised`. `ink-muted` is for metadata only.
+- Pink is a fill, never text and never a thin line that carries meaning: it measures 2.1:1 on paper.
+- Text and icons on a pink fill use `on-pink`, the dark navy, in both themes.
+- Text on `plate` uses `on-plate`, and `on-plate-muted` for counts.
+- Text on a highlight uses `mark-ink`.
+- `danger` and `success` are states, not brand colours. They never appear in a lockup, an illustration or a printed piece.
+- No other colour is added for a campaign, a season or a section. Colour inside saved content (images, code highlighting) is the content's own.
+- Every screen is tested against WCAG 2.1 AA in CI, as [design-system.md](design-system.md) describes. A brand application that is not a tested screen is checked by hand to the same level.
+
+## Type
+
+| Face | Token | Role in the brand |
+|---|---|---|
+| Bricolage Grotesque | `display` | The loud voice: titles, buttons, navigation, and the spaced capitals of the descriptor and the motto line |
+| Spectral | `reading` | The quiet voice: everything read at length, the tagline in italic, and the wordmark in ExtraBold |
+| System font | `system` | Native controls on Apple platforms, so accessibility sizes work |
+
+Rules:
+
+- The sizes and weights are the styles in `docs/design/riso-tokens.json`. Brand applications use the same scale.
+- Display titles are tight and heavy (weight 800, negative tracking). They are the one place a pink ghost appears on a screen.
+- The tagline is always Spectral italic, in sentence case, with both full stops: "Read widely. Think for yourself."
+- Spaced capitals are for the descriptor and the motto line only, at `meta` size or close to it, tracked at about 0.3em. Nothing else is set in capitals.
+- Long text is Spectral at 60 to 70 characters a line. This holds for the landing page and anything printed as much as for the reader.
+- Two faces only. No script, no monospace outside code, no third display face for a campaign.
+- Both faces are under the SIL Open Font License.
+
+## Riso print rules
+
+The app looks like it was printed on a risograph: a stencil duplicator that prints one ink at a time, slightly out of register, on uncoated paper. These rules keep the effect honest.
+
+| Rule | In practice |
+|---|---|
+| Two inks | Blue and pink on paper. A design that needs a third colour is redesigned |
+| Paper | Every surface starts from `paper`. White (`paper-raised`) is a sheet lying on it, not the background |
+| Misregistration | The pink plate sits a little right of and below the blue: `overprint-x` and `overprint-y` at display sizes, scaled with the type elsewhere |
+| One misregistration per screen | Behind the page title only. On a screen whose title is the wordmark, such as sign-in, the wordmark is that one |
+| Overprint | Blue is printed over pink. In print and in illustrations the inks multiply, and the darker tone where they overlap is wanted. It is never specified as a colour of its own |
+| Halftone | Tone comes from dots, not from opacity. Plate surfaces carry the dot at `halftone-pitch`; loading bars carry a fine halftone |
+| Depth | Hard offset shadows only: `offset` in `ink-line`, and `offset-selected` in pink for the current thing. The shadow is a second print of the shape, so it has no blur |
+| Lines | 2px `ink-line` borders for standalone things, 1px `hairline` between rows |
+| Flat fills | A fill is one ink at full strength or a halftone of it |
+
+Where misregistration is allowed:
+
+| Place | Misregistered |
+|---|---|
+| The wordmark at full size | Yes |
+| The page title | Yes, the one per screen |
+| The app mark | Yes, it is part of the drawing |
+| A cover, poster or social card | Yes, on the headline only |
+| Body text, buttons, labels, icons, form fields | Never |
+| Borders and cards | Never: their offset is a shadow, in one ink |
+
+Never:
+
+- No gradients, blur, glass, translucency or soft shadows.
+- No paper textures, grain, fake creases, coffee stains or scanned-photocopy effects. The paper is a flat colour.
+- No misregistration on text meant to be read at length.
+- No halftone over text, and no halftone so coarse that it competes with the type.
+- No pink text, pink outlines as the only signal, or pink on plate without a blue edge between them.
+- No random rotation of elements to look hand-made. One leaning spine in the app mark is the whole allowance.
+
+The membership card is the one object that bends these rules on purpose, with its foil, grain and tilt, as [design-system.md](design-system.md) records. It is the exception that makes one printed thing feel precious. Nothing else borrows its effects.
+
+## Imagery and illustration
+
+Ink & Wit shows very little imagery of its own. The member's reading is the content, and the type does the brand's work.
+
+### Photography
+
+- When a photograph is used in a brand application, it is a duotone: a blue halftone over a flat pink or paper ground, with the two plates slightly out of register.
+- Subjects are the material of reading: books, shelves, desks, print shops, presses, hands, margins, public libraries, portraits of authors in the public domain.
+- Sources are public-domain and openly licensed archives, or the owner's own photographs. Credit the source where the licence asks for it.
+- Inside the app, images in saved items are the content's own and are shown as they are. The duotone treatment is for brand surfaces, never for a member's saved material.
+
+### Illustration
+
+- Flat shapes in the two inks, with halftone for tone and overprint for a third value.
+- Drawn objects, not metaphors: spines, index cards, stamps, date slips, bookplates, margins, an ampersand as a letterform in a headline.
+- The library's printed ephemera is the richest source: catalogue cards, due-date stamps, shelf marks, member numbers, edition numbers.
+
+### Not this
+
+| Avoid | Why |
+|---|---|
+| Robots, glowing brains, neural networks, circuit boards | AI is mechanism, not identity |
+| Sparkles, magic wands, stars on anything a model did | The Librarian's work is plain work, shown as steps and citations |
+| Generated stock imagery | A brand about your own understanding does not illustrate itself with outsourced pictures |
+| Stock photos of people smiling at laptops | It is a reading society, not a software advert |
+| Light bulbs, rockets, puzzle pieces, lightning | Productivity clichés |
+| Full-colour photography | The palette is two inks |
+| 3D renders, glass, isometric scenes | The style is flat print |
+| Device mock-ups floating at an angle | Screenshots are shown flat, with a 2px border and a hard offset shadow |
+
+## Iconography
+
+- Interface icons are simple line icons in a single ink, taking the colour of the text beside them. They are drawn in the app's own icon set (`apps/web/src/Icon.tsx`), not mixed from several libraries.
+- Line weight matches the 2px borders at the default size. Ends and joins are round. No fills, except to show a selected state.
+- An icon is never pink on paper. On a pink fill it is `on-pink`; on the plate it is `on-plate`.
+- An icon always has a text label or an accessible name. Icon-only buttons are for the most familiar actions.
+- Icons are not misregistered and carry no shadow.
+- The Librarian's icon is an object from the library, not a robot, a sparkle or a chat bubble with stars.
+- The app mark is not an interface icon. It marks the app itself and is not reused for the Library section or for a "home" button.
+
+## Motion
+
+Motion is brief and physical: paper and print, not liquid and light.
+
+- Changes are short cross-fades or small movements, around 150 to 250 milliseconds. Nothing bounces, and nothing loops for attention.
+- A pressed card or button moves into its hard shadow, as if pushed onto the page.
+- The misregistration is still. It does not wobble or animate, except on the membership card, where it follows the tilt.
+- Loading is a still halftone skeleton, not a spinner or a shimmer.
+- With "reduce motion" set, changes of screen do not cross-fade, the membership card is drawn flat and still and turns over without animation, and nothing moves on its own.
+- No motion carries meaning by itself. Whatever an animation shows is also in the text.
+
+## The brand in the interface
+
+These examples describe the target. The wordmark, the sign-in lockup and the membership card's wordmark are built; the rest describes where each surface is headed.
+
+### Sign-in card
+
+The signed-out screen has no shell: one card on the plate. The card carries the full lockup at its top, then the form.
+
+| Part | Content |
+|---|---|
+| Ground | `plate` with its halftone |
+| Card | `paper-raised`, 2px `ink-line` border, `offset` shadow |
+| Lockup | AN INDEPENDENT READING SOCIETY, the wordmark with its pink, the rule, the tagline in italic, EST. 2026 · SAPERE AUDE |
+| Form | One field and one pink button with an `on-pink` label: "Sign in with a passkey" |
+| Footnote | One line in `ink-muted` saying that membership is by invitation |
+
+The wordmark is this screen's one misregistration. There is no other title.
+
+### Sidebar header and top bar
+
+| Part | Content |
+|---|---|
+| Sidebar header, desktop | The wordmark alone in `on-plate`, one ink, linking to the first screen. No tagline, no descriptor, no app mark beside it |
+| Top bar, phone | The same wordmark at its small size, one ink |
+| Staging | The wordmark with "staging" as a small chip beside it, never inside the drawing |
+| Offline | "Offline" beside the wordmark, as today |
+
+The pink is left off here because the page title beside it carries the screen's misregistration.
+
+### Membership card
+
+The card is where the society is most literal.
+
+| Side | Content |
+|---|---|
+| Front | The wordmark, "Member" and the member's name, "Member since" with the month, the member number, and what the library holds: items, highlights and pages |
+| Back | The signature strip, the terms, the foil sticker and the barcode, with the motto line "Est. 2026 · Sapere aude" |
+
+The terms on the back are the one place for the brand's dry humour, for example: "This card entitles the bearer to read widely and to think for themselves. Understanding is not transferable." The section is called Membership; the object is the membership card.
+
+### Empty state
+
+A dashed frame with one line on what the page is for and its first action, as [design-system.md](design-system.md) specifies. No illustration, no mascot, no tagline.
+
+| Page | Line | Action |
+|---|---|---|
+| Reading shelf | Nothing on the Reading shelf. | Add a link |
+| Periodicals | No periodicals yet. Subscribe to a feed and its entries arrive here. | Add a feed |
+| Bulletin | Nothing on the Bulletin. Cards appear when the Librarian finds something worth your attention. | None |
+| Writing desk | No pitches yet. | None |
+
+### Extension
+
+| Place | Text |
+|---|---|
+| Extension name | Ink & Wit |
+| Toolbar button title and context menu | Save to Ink & Wit |
+| Popup heading after a save | Saved to Reading. |
+| Popup when signed out | Sign in to Ink & Wit |
+| Toolbar icon | The app mark |
+
+The popup is a small `paper` sheet with the wordmark in one ink at the top, Collection chips and a note field. The save itself is one click and asks nothing.
+
+### Assistants
+
+| Place | Text |
+|---|---|
+| MCP connector name, as an assistant lists it | Ink & Wit |
+| Consent screen heading | Connect Claude to Ink & Wit? |
+| Connector description | Search, read and add to your Ink & Wit library. |
+| The Agent Skill's title | Ink & Wit |
+
+Tool descriptions keep saying "the user's library" in lowercase for what is held, and "the Librarian" for the agent role. The server's internal identifier is not part of the brand.
+
+### Installed app, docs and messages
+
+| Place | Text |
+|---|---|
+| Web app title and installed app name | Ink & Wit |
+| Short name, under the icon | Ink & Wit (nine characters, so it is not cut) |
+| Staging | Ink & Wit staging |
+| Manifest description | One plain sentence on what it is, starting from the product spec's purpose. Not the tagline |
+| Browser tab | The page's name, then "Ink & Wit": "Reading · Ink & Wit" |
+| Docs site title | Ink & Wit docs |
+| Push notification | The system shows "Ink & Wit" as the sender; the text is one specific sentence |
+| Email | The app sends no email today. If it ever does, the sender name is "Ink & Wit", the subject is a plain sentence, and the footer carries the motto line |
+
+## Applications beyond the app
+
+### Landing page
+
+The public page at the apex, `https://inkandwit.app` (issue [#198](https://github.com/davidmat/library/issues/198), decisions 590 to 596), is built to this brief in `apps/site`. The app itself is at `members.inkandwit.app`. The privacy policy is its page `https://inkandwit.app/privacy`.
+
+- It opens with the full lockup on `paper`, large, as a title page. This is the surface the lockup was drawn for.
+- Below it, the manifesto as a headline, "Don't outsource understanding.", and a short text in Spectral at reading measure.
+- It reads like the first page of a small magazine: one column, generous margins, one plate-coloured band at most, and a single pink button.
+- It explains the two inks, since the meaning is the pitch.
+- It does not list "AI features". It says what a member does there: save, read, highlight, and find it all compiled and cited.
+- Membership is by invitation, so the page's one action is "Sign in", and at most a line on how to ask for an invitation.
+- Screenshots are flat, bordered and hard-shadowed, in both themes.
+
+### Chrome Web Store listing
+
+| Field | Content |
+|---|---|
+| Name | Ink & Wit |
+| Short description | Save any page to your Ink & Wit library, and highlight it where you read it. |
+| Icon | The app mark, 128 pixels, with its halftone |
+| Small promotional tile | The wordmark with its pink, centred on `paper`, inside the frame |
+| Large promotional tile | The full lockup on `paper` |
+| Screenshots | The extension on a real page: the save confirmation, a highlight on the live page, a capture. Flat, with a one-line caption in Bricolage Grotesque |
+| Description | Plain paragraphs in the voice above. First what the extension does, then what Ink & Wit is, then that an invitation is needed |
+
+The tagline may close the description. The listing does not use "AI-powered", ranking keywords or emoji.
+
+### Social card
+
+The link preview image, 1200 by 630 pixels.
+
+- The full lockup centred on `paper`, with the frame inset from the edges by its clear space.
+- The alternative for a specific page: a `plate` field with its halftone, a headline in Bricolage Grotesque in `on-plate` with the pink ghost, and the wordmark in one ink in a corner.
+- No screenshots and no photographs at this size.
+
+### Docs site
+
+- Titled "Ink & Wit docs", with the wordmark in one ink in the header and the app mark as its favicon.
+- The docs stay plain: the default reading layout, the two inks for links and accents where the theme allows, and no lockup beyond the index page.
+- The docs describe the app in the product's vocabulary and say "the owner" where the interface would say "you".
+
+### Print: membership card and zine
+
+The brand is meant to hold up as real print.
+
+| Piece | Direction |
+|---|---|
+| Printed membership card | Credit-card size, two-colour print in a medium blue and a fluorescent pink on uncoated off-white card. Front and back as in the app, without the foil unless a real foil stamp is affordable. The barcode encodes the member number |
+| Zine | A5, risograph, two inks, stapled. A real second ink means real misregistration: do not fake it in the artwork, let the press do it. Cover: the full lockup, or a flooded plate with a pink headline ghost. Inside: Spectral at reading measure, Bricolage Grotesque titles, halftone duotone images |
+| Stamp | "Est. 2026 · Sapere aude" around the app mark's three spines, in one ink, as a round stamp for envelopes and title pages |
+| Bookplate | "From the library of" and a name, the wordmark below, in one ink on `paper` |
+
+For print, match the inks to the nearest standard risograph colours by eye against the screen tokens, and proof on the actual paper. Printed colour is not specified as a value here: the tokens are the reference and the press has the last word.
+
+## Checklist
+
+Before a new surface ships with the brand on it:
+
+- The name is spelled "Ink & Wit", with the ampersand and both spaces, and stays on one line.
+- The right lockup is used, once, at its minimum size or larger, with its clear space.
+- Only the two inks and paper appear, by token.
+- Pink is a fill, scarce, and carries `on-pink` text.
+- There is one misregistration, on the title or the wordmark.
+- Shadows are hard, tone is halftone, and nothing is blurred or graded.
+- The copy is plain, calm and specific, uses the app's vocabulary and makes no claim that the app thinks for the reader.
+- Nothing presents AI as the identity: no robots, brains or sparkles.
+- It works in both themes, passes contrast, and is still with reduced motion.
+
+## Where the brand lives
+
+| File | What it carries |
+|---|---|
+| `docs/brand.md` | This guide: the name, the story, the voice, the wordmark and the rules for using them |
+| `docs/design-system.md` | The Riso design system that code follows: principles, the app mark, the membership card, type, platforms and states |
+| `docs/design/riso-tokens.json` | The token values: colour in both themes, type styles, spacing, radius, shadows and overprint offsets |
+| `apps/web/manifest.ts` | The web app's manifest, including the installed app's name |
+| `apps/extension/manifest.json` | The extension's name, description and toolbar title |
+| `scripts/icons.ts` | The drawing of the app mark and the icon files made from it |
+| `scripts/wordmark.ts` | The drawing of the wordmark, and the files made from it: `apps/web/src/wordmark-path.ts`, `docs/design/wordmark.svg` and `docs/design/wordmark-plate.svg` |
+| `apps/web/src/Wordmark.tsx` | The wordmark and the full lockup in the web app |
+
+The decisions behind this guide are in [decisions.md](decisions.md): 570 to 573 for the name, the domain and the planned addresses, 580 for this guide and the identity, 581 for the wordmark, 582 for the meaning of the inks and the vocabulary, 583 for the rename itself, and 590 to 596 for the landing page.

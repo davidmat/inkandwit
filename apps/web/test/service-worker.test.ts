@@ -1,0 +1,261 @@
+// @vitest-environment node
+/**
+ * The service worker in Chromium (epic #131, part 2; decision 524). The app is built three
+ * times (two versions and one with the service worker off) and served from a local server that
+ * can switch between them, as a deploy does; the API is a stand-in on another port.
+ */
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { extname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
+import { type Browser, chromium, type Page } from "playwright";
+import { build } from "vite";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { SCREENS, startHarness } from "../screens/harness.ts";
+import { keptAhead, LARGE, serviceWorkerPlugin } from "../sw-plugin.ts";
+
+vi.setConfig({ testTimeout: 60_000 });
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const dirs: Record<"a" | "b" | "off", string> = { a: "", b: "", off: "" };
+let served: keyof typeof dirs = "a";
+let web: Server;
+let api: Server;
+let origin = "";
+let browser: Browser;
+
+const TYPES: Record<string, string> = {
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".mjs": "text/javascript",
+  ".css": "text/css",
+  ".json": "application/json",
+  ".webmanifest": "application/manifest+json",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
+};
+
+/** Serves the chosen build like Workers static assets: files, else index.html for a screen. */
+function serveWeb(): Server {
+  return createServer((request, response) => {
+    const path = decodeURIComponent(new URL(request.url ?? "/", "http://x").pathname);
+    const dir = dirs[served];
+    let file = normalize(join(dir, path === "/" ? "index.html" : path));
+    let exists = file.startsWith(dir) && statSync(file, { throwIfNoEntry: false })?.isFile();
+    if (!exists && !extname(path)) {
+      file = join(dir, "index.html");
+      exists = true;
+    }
+    if (!exists) {
+      response.writeHead(404).end();
+      return;
+    }
+    response.writeHead(200, {
+      "content-type": TYPES[extname(file)] ?? "application/octet-stream",
+      "cache-control": "max-age=0, must-revalidate",
+    });
+    response.end(readFileSync(file));
+  });
+}
+
+/** The API, enough for the shell: a signed-in account; everything else is missing. */
+function serveApi(): Server {
+  return createServer((request, response) => {
+    const headers = {
+      "access-control-allow-origin": origin,
+      "access-control-allow-credentials": "true",
+      "access-control-allow-headers": "content-type",
+      "content-type": "application/json",
+    };
+    if (request.method === "OPTIONS") return void response.writeHead(204, headers).end();
+    if (request.url === "/me") {
+      return void response.writeHead(200, headers).end('{"id":"u1","name":"Dana","admin":false}');
+    }
+    response.writeHead(404, headers).end('{"error":"not here"}');
+  });
+}
+
+const listen = (server: Server) =>
+  new Promise<number>((resolve) =>
+    server.listen(0, "127.0.0.1", () => resolve((server.address() as AddressInfo).port)),
+  );
+
+async function buildApp(commit: string, apiUrl: string, sw?: "off") {
+  const dir = mkdtempSync(join(tmpdir(), "library-sw-"));
+  const keep = { ...process.env };
+  // Vitest sets NODE_ENV to "test"; a deploy builds for production, where the app registers.
+  process.env.NODE_ENV = "production";
+  process.env.VITE_COMMIT = commit;
+  process.env.VITE_API_URL = apiUrl;
+  if (sw) process.env.VITE_SERVICE_WORKER = sw;
+  else delete process.env.VITE_SERVICE_WORKER;
+  try {
+    await build({
+      root,
+      configFile: join(root, "vite.config.ts"),
+      logLevel: "error",
+      build: { outDir: dir, emptyOutDir: true },
+    });
+  } finally {
+    for (const key of ["NODE_ENV", "VITE_COMMIT", "VITE_API_URL", "VITE_SERVICE_WORKER"]) {
+      if (keep[key] === undefined) delete process.env[key];
+      else process.env[key] = keep[key];
+    }
+  }
+  return dir;
+}
+
+beforeAll(async () => {
+  web = serveWeb();
+  api = serveApi();
+  const webPort = await listen(web);
+  const apiPort = await listen(api);
+  // localhost is a secure context, so the service worker registers over plain HTTP.
+  origin = `http://localhost:${webPort}`;
+  const apiUrl = `http://127.0.0.1:${apiPort}`;
+  dirs.a = await buildApp("aaaaaaa", apiUrl);
+  dirs.b = await buildApp("bbbbbbb", apiUrl);
+  dirs.off = await buildApp("ccccccc", apiUrl, "off");
+  browser = await chromium.launch(
+    process.env.PLAYWRIGHT_CHROMIUM_PATH
+      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH }
+      : {},
+  );
+}, 180_000);
+
+afterAll(async () => {
+  await browser?.close();
+  web?.close();
+  api?.close();
+  for (const dir of Object.values(dirs)) if (dir) rmSync(dir, { recursive: true, force: true });
+});
+
+const commitOf = (page: Page) =>
+  page.getAttribute('meta[name="library-commit"]', "content").then((c) => c ?? "");
+
+/** Opens the app on version A and waits until the service worker controls it. */
+async function visit(path = "/") {
+  served = "a";
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  if (process.env.SW_DEBUG) page.on("console", (m) => console.log(m.text()));
+  await page.goto(`${origin}${path}`);
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await page.getByText("Dana").first().waitFor();
+  return { context, page };
+}
+
+describe("the service worker", () => {
+  it("lets the built app reload with the network off and show the shell", async () => {
+    const { context, page } = await visit();
+    await context.setOffline(true);
+    await page.reload();
+    expect(await commitOf(page)).toBe("aaaaaaa");
+    // The app itself ran: without the API it says so in its own words, not the browser's.
+    await page.getByText(/could not be reached/).waitFor();
+    // A screen it has never opened is answered with the kept app too.
+    await page.goto(`${origin}/encyclopedia`);
+    expect(await commitOf(page)).toBe("aaaaaaa");
+    await context.close();
+  });
+
+  it('shows "A new version is ready" for a new build, and Reload brings it', async () => {
+    const { context, page } = await visit();
+    await page.evaluate(() => {
+      (window as unknown as { untouched: boolean }).untouched = true;
+    });
+    served = "b";
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.update()));
+    await page.getByText("A new version is ready.").waitFor();
+    // Nothing swapped the open screen by itself.
+    expect(await commitOf(page)).toBe("aaaaaaa");
+    expect(
+      await page.evaluate(() => (window as unknown as { untouched?: boolean }).untouched),
+    ).toBe(true);
+    await page.waitForTimeout(500);
+    expect(await commitOf(page)).toBe("aaaaaaa");
+
+    await Promise.all([
+      page.waitForEvent("load"),
+      page.getByRole("button", { name: "Reload" }).first().click(),
+    ]);
+    await page.waitForFunction(
+      () =>
+        document.querySelector('meta[name="library-commit"]')?.getAttribute("content") ===
+        "bbbbbbb",
+    );
+    expect(await commitOf(page)).toBe("bbbbbbb");
+    await context.close();
+  });
+
+  it("lets an app opened before a new build open a screen it had not loaded", async () => {
+    const { context, page } = await visit();
+    // The deploy replaced every file: version A's screens are gone from the server.
+    served = "b";
+    await page.getByRole("link", { name: "Encyclopedia" }).first().click();
+    await page.getByRole("heading", { name: "Encyclopedia", level: 1 }).waitFor();
+    expect(await commitOf(page)).toBe("aaaaaaa");
+    await context.close();
+  });
+
+  it("removes itself and its caches when a build turns it off", async () => {
+    const { context, page } = await visit();
+    expect(await page.evaluate(() => caches.keys())).not.toEqual([]);
+    served = "off";
+    await page.reload();
+    // The app asks for a new service worker a moment after it starts; the one built "off"
+    // deletes the caches and unregisters.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async () => [
+            (await navigator.serviceWorker.getRegistrations()).length,
+            (await caches.keys()).length,
+          ]),
+        { timeout: 20_000, interval: 250 },
+      )
+      .toEqual([0, 0]);
+    await page.reload();
+    expect(await commitOf(page)).toBe("ccccccc");
+    expect(await page.evaluate(() => navigator.serviceWorker.controller)).toBeNull();
+    await context.close();
+  });
+});
+
+describe("where there is no service worker", () => {
+  it("is built only by vite build", () => {
+    expect(serviceWorkerPlugin().apply).toBe("build");
+  });
+
+  it("keeps ahead every build file but the large, the unused fonts and the screenshots", () => {
+    expect(keptAhead("/assets/index-abc.js", 1000)).toBe(true);
+    expect(keptAhead("/", 1000)).toBe(true);
+    expect(keptAhead("/assets/pdf.worker.min-abc.mjs", LARGE + 1)).toBe(false);
+    expect(keptAhead("/assets/KaTeX_Main-Regular.woff", 1000)).toBe(false);
+    expect(keptAhead("/assets/KaTeX_Main-Regular.ttf", 1000)).toBe(false);
+    expect(keptAhead("/assets/KaTeX_Main-Regular.woff2", 1000)).toBe(true);
+    expect(keptAhead("/screenshots/desktop.png", 1000)).toBe(false);
+    expect(keptAhead("/wrangler.json", 10)).toBe(false);
+    // The entry the app opens with is kept whatever its size.
+    expect(keptAhead("/assets/index-abc.js", LARGE + 1, true)).toBe(true);
+    expect(keptAhead("/assets/index-abc.js", LARGE + 1)).toBe(false);
+  });
+
+  it("is not registered in the screens harness (vite dev)", async () => {
+    const harness = await startHarness(5194);
+    try {
+      const library = SCREENS.find((s) => s.name === "library-reading");
+      if (!library) throw new Error("no library screen");
+      const page = await harness.open(library, "desktop", "light", "ready");
+      expect(await page.evaluate(() => navigator.serviceWorker.getRegistrations())).toEqual([]);
+      expect(await page.evaluate(() => navigator.serviceWorker.controller)).toBeNull();
+      await page.close();
+    } finally {
+      await harness.close();
+    }
+  });
+});

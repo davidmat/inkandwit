@@ -5,6 +5,7 @@ declare namespace Cloudflare {
     CARDS_MIGRATION_DB: D1Database;
     RETAKE_MIGRATION_DB: D1Database;
     RECALL_MIGRATION_DB: D1Database;
+    STYLE_MIGRATION_DB: D1Database;
   }
 }
 

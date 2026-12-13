@@ -1,14 +1,16 @@
 /**
- * The first invite of a new environment, before it has an admin (decision 241). Every later
+ * The first invite of a new environment, before it has an admin (decision 241), or a passkey link
+ * that adds a passkey to an existing account (decision 578). Every later
  * invite is made on the admin page. The link must never appear in Actions output, which may be
  * public, so the token is made on the owner's own computer and only its SHA-256 goes to Actions:
  *
  *   node scripts/create-invite.ts token <staging|production>
  *     On your computer: prints a new link to keep, and the hash to paste into the
  *     "Create first invite" workflow.
- *   node scripts/create-invite.ts insert <staging|production> <wrangler.jsonc> <hash>
+ *   node scripts/create-invite.ts insert <staging|production> <wrangler.jsonc> <hash> [passkey [account]]
  *     In that workflow: stores the hash as a one-day invite, only if the environment has no
- *     account yet.
+ *     account yet. With `passkey`, it is a link that adds a passkey to the account of that name,
+ *     or to the admin's account when no name is given, and it is stored only if that account exists.
  */
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
@@ -44,8 +46,31 @@ export function firstInviteSql(tokenHash: string, now: number, days = FIRST_INVI
   return `INSERT INTO invites (id, token_hash, note, created_at, expires_at) SELECT '${id}', '${tokenHash}', 'First invite', ${now}, ${expiresAt} WHERE NOT EXISTS (SELECT 1 FROM users);`;
 }
 
+/** SQL string literal: the value in single quotes, each quote doubled. */
+function quoted(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`;
+}
+
+/**
+ * The statement that stores a passkey link for one existing account: the one named `account`, or
+ * the admin's. It adds nothing unless exactly one live account matches.
+ */
+export function passkeyInviteSql(
+  tokenHash: string,
+  now: number,
+  account?: string,
+  days = FIRST_INVITE_DAYS,
+): string {
+  if (!isTokenHash(tokenHash)) throw new Error("Not a SHA-256 hash (64 lowercase hex characters)");
+  const id = randomUUID();
+  const expiresAt = now + days * 86_400_000;
+  const match = account?.trim() ? `u.name = ${quoted(account.trim())}` : "u.admin = 1";
+  const live = `FROM users u WHERE u.deleted_at IS NULL AND ${match}`;
+  return `INSERT INTO invites (id, token_hash, note, created_at, expires_at, user_id) SELECT '${id}', '${tokenHash}', 'Passkey link', ${now}, ${expiresAt}, u.id ${live} AND (SELECT COUNT(*) ${live}) = 1;`;
+}
+
 const USAGE =
-  "Usage: node scripts/create-invite.ts token <staging|production> | insert <staging|production> <wrangler.jsonc> <hash>";
+  "Usage: node scripts/create-invite.ts token <staging|production> | insert <staging|production> <wrangler.jsonc> <hash> [passkey [account]]";
 
 function main() {
   const [mode, environment, ...rest] = process.argv.slice(2);
@@ -57,8 +82,10 @@ function main() {
     console.log(`Paste this into the "Create first invite" workflow:\n\n  ${tokenHash}\n`);
     return;
   }
-  const [configPath, tokenHash] = rest;
+  const [configPath, tokenHash, purpose = "first", account] = rest;
   if (mode !== "insert" || !configPath || !tokenHash) throw new Error(USAGE);
+  if (purpose !== "first" && purpose !== "passkey") throw new Error(USAGE);
+  const passkey = purpose === "passkey";
   const output = execFileSync(
     "pnpm",
     [
@@ -74,16 +101,22 @@ function main() {
       configPath,
       "--json",
       "--command",
-      firstInviteSql(tokenHash, Date.now()),
+      passkey
+        ? passkeyInviteSql(tokenHash, Date.now(), account)
+        : firstInviteSql(tokenHash, Date.now()),
     ],
     { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
   );
   const changes = (JSON.parse(output) as { meta?: { changes?: number } }[])[0]?.meta?.changes ?? 0;
   if (changes !== 1)
     throw new Error(
-      `${environment} already has an account: make invites on its admin page instead.`,
+      passkey
+        ? `${environment} has no single account ${account ? "of that name" : "with admin rights"}.`
+        : `${environment} already has an account: make invites on its admin page instead.`,
     );
-  console.log(`Stored a first invite for ${environment}, valid for one day.`);
+  console.log(
+    `Stored a ${passkey ? "passkey link" : "first invite"} for ${environment}, valid for one day.`,
+  );
 }
 
 if (import.meta.main) main();

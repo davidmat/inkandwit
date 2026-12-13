@@ -16,6 +16,8 @@ export const RUBRICS: Record<JudgedWorkload, { name: string; criteria: Record<st
     criteria: {
       faithful: "Every statement is supported by the article; nothing is invented or distorted.",
       coverage: "The summary and key points cover the article's main points, not side details.",
+      concise:
+        "It is short and scannable and in English: a one-line gist and a few tight points that state the point itself, with no filler such as 'this article explains'.",
       relevance:
         "whyItMatters tells the owner concretely why the article is worth their time, without empty praise.",
     },

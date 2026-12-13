@@ -1,0 +1,475 @@
+/**
+ * The app's changes through the outbox (epic #131 part 4, decision 484). Saving a link,
+ * highlights and notes (made, changed, removed), reading progress and shelf moves are written to
+ * the outbox first and sent from there, each with its `Idempotency-Key`. With the network up the
+ * call answers as before; without it, the call answers at once with the change as it will be,
+ * under a `waiting-` id the screens mark as waiting, and the outbox sends it later. Every other
+ * call goes to the API as before, and fails with "You are offline" without a network.
+ */
+import {
+  type CreateHighlight,
+  type CreateNote,
+  type Highlight,
+  HighlightCreated,
+  Item,
+  type ItemHighlights,
+  type Note,
+  Note as NoteSchema,
+  type ProgressUpdate,
+  SaveResponse,
+  type Shelf,
+} from "@library/schema";
+import { type Api, ApiError } from "./api";
+import {
+  add,
+  type Change,
+  flush,
+  forgetRefused,
+  isWaiting,
+  keepOnly,
+  locked,
+  OUTBOX_SENT,
+  put,
+  realId,
+  remove,
+  type Sent,
+  SYNC_TAG,
+  waiting,
+  waitingId,
+} from "./outbox";
+
+export interface OutboxApiOptions {
+  /** The API's base address. */
+  api: string;
+  /** How a change goes out (`network` in `api.ts`). */
+  send: (request: Request) => Promise<Response>;
+}
+
+/** What the app does with the outbox besides the calls themselves. */
+export interface OutboxControl {
+  /** Who is signed in: another user's changes are discarded (decision 484). */
+  signedIn(user: string | null): Promise<void>;
+  /** Sends what is waiting, when there is a network. */
+  send(): Promise<void>;
+  /** How many changes are waiting. */
+  waitingCount(): Promise<number>;
+}
+
+let user: string | null = null;
+let retry: ReturnType<typeof setTimeout> | undefined;
+
+const shortQuote = (text: string) => (text.length > 60 ? `${text.slice(0, 57).trimEnd()}…` : text);
+
+export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbox: OutboxControl } {
+  // Notes the app has seen, so a change made offline answers with the whole note.
+  const notes = new Map<string, Note>();
+  const remember = (note: Note) => {
+    notes.set(note.id, note);
+    return note;
+  };
+  // Items the app has opened, so a shelf move or progress made offline answers without a fetch.
+  const items = new Map<string, Item>();
+
+  async function sendNow(): Promise<Map<string, Sent>> {
+    if (!user) return new Map();
+    const result = await flush({ api: options.api, user, send: options.send });
+    clearTimeout(retry);
+    if (result.stopped === "later" || (result.stopped === "offline" && navigator.onLine))
+      retry = setTimeout(() => void sendNow().catch(() => {}), (result.retryAfter ?? 30) * 1000);
+    return result.results;
+  }
+
+  /**
+   * Queues a change and sends the outbox. The API's answer when it was sent now, the change as it
+   * will be when it waits, or the API's refusal as an error.
+   */
+  async function queue<T>(
+    change: Omit<Change, "user" | "key" | "createdAt">,
+    parse: (body: unknown) => T,
+    shown: () => T | Promise<T>,
+    /** Replaces an older waiting change of this kind on the same thing, once this one is queued. */
+    replaces?: Change["kind"],
+  ): Promise<T> {
+    const current = user as string;
+    const value = await shown();
+    const full: Change = {
+      ...change,
+      user: current,
+      key: crypto.randomUUID(),
+      createdAt: Date.now(),
+      shown: value,
+    };
+    const seq = await add(full);
+    if (replaces) await dropOlder(replaces, change.subject, seq);
+    void askForSync();
+    const results = await sendNow().catch(() => new Map<string, Sent>());
+    const result = results.get(full.key);
+    if (!result) return value;
+    if (result.state === "refused") {
+      // Refused here and now: the screen says so, so the notice for later refusals does not.
+      await forgetRefused(full.key);
+      throw new ApiError(result.status, result.error);
+    }
+    return parse(result.body);
+  }
+
+  /** A change to something still waiting: the waiting change itself, if it is still queued. */
+  async function queuedCreate(id: string): Promise<Change | undefined> {
+    if (!isWaiting(id) || !user) return undefined;
+    return (await waiting(user)).find((change) => change.temp === id);
+  }
+
+  /** Removes waiting changes of a kind on one thing that were queued before `before`. */
+  async function dropOlder(kind: Change["kind"], subject: string, before: number) {
+    if (!user) return;
+    for (const change of await waiting(user))
+      if (
+        change.kind === kind &&
+        change.subject === subject &&
+        change.seq !== undefined &&
+        change.seq < before
+      )
+        await remove(change.seq);
+  }
+
+  /** Removes a waiting creation and every waiting change that names it. */
+  async function dropAll(temp: string) {
+    if (!user) return;
+    for (const change of await waiting(user)) {
+      const names =
+        change.temp === temp ||
+        change.subject === temp ||
+        JSON.stringify(change.body ?? null).includes(temp) ||
+        change.path.includes(temp);
+      if (names && change.seq !== undefined) await remove(change.seq);
+    }
+  }
+
+  /**
+   * The item with a change applied, for the screens while the change waits. The change is queued
+   * whether or not the item can be found: an item never opened here and not kept offline answers
+   * with only the changed fields, which is all `getItem` and the lists read from it.
+   */
+  async function itemAsWillBe(
+    id: string,
+    changed: Partial<Item>,
+    apply: (item: Item) => Item,
+  ): Promise<Item> {
+    const known = items.get(id) ?? (await inner.getItem(id).catch(() => undefined));
+    return known ? apply(known) : ({ id, ...changed } as Item);
+  }
+
+  /**
+   * Changes a waiting creation that never went out, while no sender is at work. `undefined` when
+   * it was sent, or tried once (the API may have it): the caller then queues a change on it.
+   */
+  function whileWaiting<T>(id: string, change: (created: Change) => Promise<T>) {
+    if (!isWaiting(id)) return Promise.resolve(undefined);
+    return locked(async () => {
+      const created = await queuedCreate(id);
+      return created && !created.tried ? { done: await change(created) } : undefined;
+    });
+  }
+
+  const outbox: OutboxControl = {
+    async signedIn(id) {
+      user = id;
+      await keepOnly(id);
+      if (id) await sendNow().catch(() => {});
+    },
+    async send() {
+      await sendNow().catch(() => {});
+    },
+    async waitingCount() {
+      return user ? (await waiting(user)).length : 0;
+    },
+  };
+
+  const api: Api & { outbox: OutboxControl } = {
+    ...inner,
+    outbox,
+
+    async save(url) {
+      if (!user) return inner.save(url);
+      const temp = waitingId();
+      return queue(
+        {
+          method: "POST",
+          path: "/items",
+          body: { url },
+          kind: "save",
+          subject: temp,
+          temp,
+          label: `Save ${url}`,
+        },
+        (body) => SaveResponse.parse(body),
+        () => ({ id: temp, type: "article", status: "queued" }) satisfies SaveResponse,
+      );
+    },
+
+    async createHighlight(itemId, highlight: CreateHighlight) {
+      if (!user) return inner.createHighlight(itemId, highlight);
+      const temp = waitingId();
+      const at = Date.now();
+      const shown: Highlight = {
+        id: temp,
+        itemId,
+        kind: "text",
+        quote: highlight.quote,
+        prefix: highlight.prefix ?? "",
+        suffix: highlight.suffix ?? "",
+        position: highlight.position ?? null,
+        time: null,
+        rects: null,
+        capture: null,
+        createdAt: at,
+        updatedAt: at,
+      };
+      return queue(
+        {
+          method: "POST",
+          path: `/items/${encodeURIComponent(itemId)}/highlights`,
+          body: highlight,
+          kind: "highlight",
+          subject: itemId,
+          temp,
+          label: `Highlight “${shortQuote(highlight.quote)}”`,
+        },
+        (body) => {
+          const created = HighlightCreated.parse(body);
+          if (created.note) remember(created.note);
+          return created;
+        },
+        () => ({ highlight: shown, note: null }),
+      );
+    },
+
+    async addNote(note: CreateNote) {
+      if (!user) return remember(await inner.addNote(note));
+      const temp = waitingId();
+      const at = Date.now();
+      const shown: Note = {
+        id: temp,
+        itemId: note.targetType === "item" ? note.targetId : null,
+        targetType: note.targetType,
+        targetId: note.targetId,
+        body: note.body,
+        createdAt: at,
+        updatedAt: at,
+      };
+      return remember(
+        await queue(
+          {
+            method: "POST",
+            path: "/notes",
+            body: note,
+            kind: "note",
+            subject: note.targetId,
+            temp,
+            label: `Note “${shortQuote(note.body)}”`,
+          },
+          (body) => NoteSchema.parse(body),
+          () => shown,
+        ),
+      );
+    },
+
+    async editNote(noteId, body) {
+      if (!user) return remember(await inner.editNote(noteId, body));
+      const before = notes.get(noteId);
+      // A note still waiting gets a waiting edit too: its id is swapped for the real one when the
+      // note is made. Rewriting the waiting note instead could make it twice, if it was sent once
+      // and its answer was lost.
+      const id = (await realId(noteId)) ?? noteId;
+      const shown: Note = before
+        ? { ...before, id, body, updatedAt: Date.now() }
+        : {
+            id,
+            itemId: null,
+            targetType: "item",
+            targetId: "",
+            body,
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+          };
+      return remember(
+        await queue(
+          {
+            method: "PATCH",
+            path: `/notes/${encodeURIComponent(id)}`,
+            body: { body },
+            kind: "note-edit",
+            subject: id,
+            label: `Note “${shortQuote(body)}”`,
+          },
+          (answer) => NoteSchema.parse(answer),
+          () => shown,
+          "note-edit",
+        ),
+      );
+    },
+
+    async deleteNote(noteId) {
+      if (!user) return inner.deleteNote(noteId);
+      if (await whileWaiting(noteId, () => dropAll(noteId))) return;
+      const id = (await realId(noteId)) ?? noteId;
+      const note = notes.get(noteId);
+      await queue(
+        {
+          method: "DELETE",
+          path: `/notes/${encodeURIComponent(id)}`,
+          body: null,
+          kind: "delete",
+          subject: id,
+          label: note ? `Removing the note “${shortQuote(note.body)}”` : "Removing a note",
+        },
+        () => undefined,
+        () => undefined,
+      );
+      // A waiting edit of a note now removed is of no use.
+      if (user)
+        for (const change of await waiting(user))
+          if (change.kind === "note-edit" && change.subject === id && change.seq !== undefined)
+            await remove(change.seq);
+    },
+
+    async deleteHighlight(highlightId) {
+      if (!user) return inner.deleteHighlight(highlightId);
+      if (await whileWaiting(highlightId, () => dropAll(highlightId))) return;
+      const id = (await realId(highlightId)) ?? highlightId;
+      await queue(
+        {
+          method: "DELETE",
+          path: `/highlights/${encodeURIComponent(id)}`,
+          body: null,
+          kind: "delete",
+          subject: id,
+          label: "Removing a highlight",
+        },
+        () => undefined,
+        () => undefined,
+      );
+    },
+
+    async saveProgress(itemId, update: ProgressUpdate, keepalive = false) {
+      // Sent as the page closes: there is no time to queue it, so it goes out directly.
+      if (!user || keepalive) return inner.saveProgress(itemId, update, keepalive);
+      return queue(
+        {
+          method: "PUT",
+          path: `/items/${encodeURIComponent(itemId)}/progress`,
+          body: update,
+          kind: "progress",
+          subject: itemId,
+          label: "Reading progress",
+        },
+        (body) => {
+          const item = Item.parse(body);
+          items.set(itemId, item);
+          return item;
+        },
+        () =>
+          itemAsWillBe(
+            itemId,
+            update.progress === undefined ? {} : { progress: update.progress },
+            (item) => ({
+              ...item,
+              progress: update.progress ?? item.progress,
+            }),
+          ),
+        "progress",
+      );
+    },
+
+    async moveToShelf(itemId, shelf: Shelf) {
+      if (!user) return inner.moveToShelf(itemId, shelf);
+      return queue(
+        {
+          method: "PUT",
+          path: `/items/${encodeURIComponent(itemId)}/shelf`,
+          body: { shelf },
+          kind: "shelf",
+          subject: itemId,
+          label: `Moving an item to ${shelf === "stacks" ? "the Stacks" : shelf === "done" ? "Done" : shelf === "reference" ? "Reference" : "Reading"}`,
+        },
+        (body) => {
+          const item = Item.parse(body);
+          items.set(itemId, item);
+          return item;
+        },
+        () => {
+          const changed = { shelf, shelfChangedAt: Date.now() };
+          return itemAsWillBe(itemId, changed, (item) => ({ ...item, ...changed }));
+        },
+        "shelf",
+      );
+    },
+
+    async getItem(itemId) {
+      const item = await inner.getItem(itemId);
+      items.set(itemId, item);
+      if (!user) return item;
+      let shown = item;
+      for (const change of await waiting(user).catch(() => []))
+        if (change.subject === itemId && (change.kind === "shelf" || change.kind === "progress"))
+          shown = { ...shown, ...pick(change.shown as Item, change.kind) };
+      return shown;
+    },
+
+    async listHighlights(itemId) {
+      const answer = await inner.listHighlights(itemId);
+      for (const note of answer.notes) remember(note);
+      if (!user) return answer;
+      return asWillBe(answer, itemId, await waiting(user).catch(() => []));
+    },
+  };
+  return api;
+}
+
+function pick(item: Item, kind: "shelf" | "progress"): Partial<Item> {
+  return kind === "shelf"
+    ? { shelf: item.shelf, shelfChangedAt: item.shelfChangedAt }
+    : { progress: item.progress };
+}
+
+/** An item's highlights and notes with the waiting changes on them applied. */
+export function asWillBe(
+  answer: ItemHighlights,
+  itemId: string,
+  changes: Change[],
+): ItemHighlights {
+  let highlights = [...answer.highlights];
+  let notes = [...answer.notes];
+  for (const change of changes) {
+    if (change.kind === "highlight" && change.subject === itemId)
+      highlights.push(change.shown as Highlight);
+    else if (change.kind === "note") {
+      const note = change.shown as Note;
+      const on = new Set([itemId, ...highlights.map((h) => h.id)]);
+      if (on.has(note.targetId)) notes.push(note);
+    } else if (change.kind === "note-edit") {
+      const edited = change.shown as Note;
+      notes = notes.map((n) => (n.id === edited.id ? { ...n, body: edited.body } : n));
+    } else if (change.kind === "delete") {
+      highlights = highlights.filter((h) => h.id !== change.subject);
+      notes = notes.filter((n) => n.id !== change.subject && n.targetId !== change.subject);
+    }
+  }
+  return { highlights, notes };
+}
+
+/** Asks the browser to send the outbox when the network returns, even with no page open. */
+async function askForSync() {
+  const registration = await navigator.serviceWorker?.getRegistration?.();
+  const sync = (registration as { sync?: { register(tag: string): Promise<void> } } | undefined)
+    ?.sync;
+  await sync?.register(SYNC_TAG).catch(() => {});
+}
+
+/** The outbox was sent by the service worker: windows refresh what they show. */
+export function listenForSent() {
+  navigator.serviceWorker?.addEventListener("message", (event) => {
+    if ((event.data as { type?: string } | null)?.type === "outbox-sent")
+      window.dispatchEvent(new Event(OUTBOX_SENT));
+  });
+}

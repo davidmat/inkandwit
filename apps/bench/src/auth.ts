@@ -9,7 +9,13 @@ import type { BenchApi, BenchUser } from "@library/schema";
 import type { Context, MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 
-export const SESSION_COOKIE = "bench_session";
+/**
+ * The session cookie. Deployed, it has the `__Host-` prefix, so a sibling host such as staging
+ * cannot set it with a `Domain` (decision 577); `wrangler dev` serves plain HTTP, where a browser
+ * refuses that prefix.
+ */
+export const sessionCookie = (env: Env) =>
+  env.ENVIRONMENT === "local" ? "bench_session" : "__Host-bench_session";
 export const STATE_COOKIE = "bench_state";
 export const SESSION_TTL_MS = 12 * 3600_000;
 export const RECHECK_MS = 60_000;
@@ -68,7 +74,7 @@ export async function finishSignIn(c: Context<BenchEnv>): Promise<Response> {
   )
     .bind(await sha256Hex(token), user.userId, user.name, at, at + SESSION_TTL_MS, at)
     .run();
-  setCookie(c, SESSION_COOKIE, token, {
+  setCookie(c, sessionCookie(c.env), token, {
     httpOnly: true,
     secure: secure(c.env),
     sameSite: "Lax",
@@ -80,12 +86,12 @@ export async function finishSignIn(c: Context<BenchEnv>): Promise<Response> {
 
 /** `POST /sign-out`. */
 export async function signOut(c: Context<BenchEnv>): Promise<Response> {
-  const token = getCookie(c, SESSION_COOKIE);
+  const token = getCookie(c, sessionCookie(c.env));
   if (token)
     await c.env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?")
       .bind(await sha256Hex(token))
       .run();
-  deleteCookie(c, SESSION_COOKIE, { path: "/", secure: secure(c.env) });
+  deleteCookie(c, sessionCookie(c.env), { path: "/", secure: secure(c.env) });
   return c.redirect("/signed-out", 303);
 }
 
@@ -99,7 +105,7 @@ export const requireAdmin: MiddlewareHandler<BenchEnv> = async (c, next) => {
     if (origin !== new URL(c.env.BENCH_ORIGIN).origin)
       return c.text("Cross-site request refused.", 403);
   }
-  const token = getCookie(c, SESSION_COOKIE);
+  const token = getCookie(c, sessionCookie(c.env));
   const toSignIn = () =>
     c.req.method === "GET" ? c.redirect("/sign-in", 302) : c.text("Sign in again.", 401);
   if (!token) return toSignIn();
@@ -114,7 +120,7 @@ export const requireAdmin: MiddlewareHandler<BenchEnv> = async (c, next) => {
   if (at - session.checked_at > RECHECK_MS) {
     if (!(await library(c.env).isAdmin(session.user_id))) {
       await c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(session.user_id).run();
-      deleteCookie(c, SESSION_COOKIE, { path: "/", secure: secure(c.env) });
+      deleteCookie(c, sessionCookie(c.env), { path: "/", secure: secure(c.env) });
       return c.text("Only the Library's admin can open the bench.", 403);
     }
     await c.env.DB.prepare("UPDATE sessions SET checked_at = ? WHERE token_hash = ?")

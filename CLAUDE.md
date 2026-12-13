@@ -1,6 +1,6 @@
-# Library
+# Ink & Wit
 
-A personal library for everything the owner wants to come back to: articles, videos, tweets, PDFs, repos and tools. It has a reader, highlights, and two agent roles (the Librarian and the Publicist) that maintain the library and encourage writing from it.
+Ink & Wit ("Read widely. Think for yourself.") is a personal library for everything the owner wants to come back to: articles, videos, tweets, PDFs, repos and tools. It has a reader, highlights, and two agent roles (the Librarian and the Publicist) that maintain the library and encourage writing from it.
 
 The design was settled in a long decision session. Treat `docs/` as the source of truth and build to it.
 
@@ -13,7 +13,7 @@ The design was settled in a long decision session. Treat `docs/` as the source o
 - `docs/decisions.md`: read before choosing a dependency or revisiting a design choice. Every settled choice and its reason is there.
 - `docs/test-corpus.md`: read when working on extraction, the reader, or enrichment tests.
 - `docs/periodicals-reader.md` and `docs/feed-corpus.md`: read when working on Periodicals, the feed parser or the feed reader (epic #152).
-- `docs/web-standards.md`: read when working on the manifest, a service worker, offline reading, the share target or push (epic #131, planned).
+- `docs/web-standards.md`: read when working on the manifest, a service worker, offline reading, the share target or push (epic #131).
 - `docs/design-system.md`: read before changing anything visual, in the web app or the Apple apps. Tokens are in `docs/design/riso-tokens.json`.
 
 ## How to work
@@ -42,6 +42,10 @@ Milestone 1 creates the workspace scripts. Find them in the root `package.json`;
 - Scripts in `scripts/` are TypeScript run directly by Node (type stripping), so they may only use erasable syntax and must import with `.ts` extensions.
 - Biome does not touch Markdown; keep docs formatted by hand.
 - `docs/` is also the docs site (`@library/docs`, VitePress, decision 240): `pnpm --filter @library/docs dev` previews it on port 5174, CI builds it and fails on a dead link, and the Docs workflow publishes it to https://davidmat.github.io/library/ on every merge to `main` that touches `docs/` (decision 242). Raw HTML is off, so write plain Markdown. A new file in `docs/` needs a line in `docs/.vitepress/config.ts` and in `docs/index.md`.
+- The web manifest is written at build time by `apps/web/manifest.ts` (name from `VITE_APP_NAME`, set per environment by the deploy); its screenshots are drawn from the screens harness by `pnpm --filter @library/web manifest-screenshots`, so run it after the Reading shelf's look changes and commit `apps/web/public/screenshots/`.
+- The web app's service worker is `apps/web/src/sw.ts`, bundled by `apps/web/sw-plugin.ts` in `vite build` only (decision 524); it is type-checked on its own (`tsconfig.sw.json`, WebWorker types). Its browser tests build the app and serve it with a stand-in API that answers `CONTRACT` routes from the screens' demo data (`apps/web/test/built-app.ts`); builds in tests set `NODE_ENV=production`, or the worker is never registered. What is kept offline is the allow-list `KEPT` in `apps/web/src/offline-rules.ts`; a test fails until every `GET` in the contract is on `KEPT` or `NOT_KEPT`, so a new read needs a choice there. Changes made offline go through the outbox (`src/outbox.ts`, shared with the service worker; `src/outbox-api.ts` wraps the app's API), and the API's `Idempotency-Key` routes are `ROUTES` in `apps/api/src/idempotency.ts`: a new change the outbox may queue needs both, unless it is a `PUT` that only sets a value.
+- Pushes (decision 528): the API sends them itself (`apps/api/src/web-push.ts`, RFC 8291 and 8292, tested against the RFC's example), from the cron step `push` in `apps/api/src/push.ts`; tests answer the push service with `usePushService`. The VAPID key is the Worker secret `VAPID_KEY`, created by `ensureSecrets` in `scripts/provision.ts` and never replaced (a new key ends every subscription). In the web app, `src/push.ts` subscribes and names the device, and `src/push-notice.ts` is what the service worker shows and opens.
+- The landing page is `apps/site` (decision 590): plain HTML and one stylesheet, no script, served at `inkandwit.app`. Its pictures come from the web screens harness: run `pnpm --filter @library/web site-screenshots` after the Library, reader or Encyclopedia page changes its look, and commit `apps/site/public/screenshots/`. The privacy policy is `apps/site/privacy.html`.
 - The app icon is drawn in `scripts/icons.ts`; after changing it, run `pnpm --filter @library/scripts icons` (set `PLAYWRIGHT_CHROMIUM_PATH` if its Chromium is missing) and commit the files it writes to `apps/web/public/` and `apps/extension/icons/`.
 - `pnpm --filter @library/extractor corpus:report` prints per-page corpus scores (see `docs/test-corpus.md`).
 - The API Worker imports the extractor from `@library/extractor/server`; add any new export there too (`src/server.d.ts`).

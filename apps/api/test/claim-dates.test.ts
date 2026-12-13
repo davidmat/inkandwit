@@ -57,7 +57,7 @@ describe("time-aware claims", () => {
     const created = await new EncyclopediaActions(env.DB, userId).createPage({
       kind: "concept",
       title: "Raft",
-      summary: "What the library says about Raft.",
+      summary: "An overview of Raft.",
       body: `Raft elects a leader that orders every write [item:${old}]. A follower starts an election after a random timeout [item:${undated}]. Most clusters run five servers [item:${recent}].`,
       reason: "test",
     });
@@ -96,6 +96,7 @@ describe("time-aware claims", () => {
     const plan: CompilePlan = {
       pendingIds: [],
       rewrite: [],
+      rewriteReasons: {},
       pages: [],
       items: [
         {

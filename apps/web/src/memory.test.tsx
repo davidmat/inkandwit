@@ -5,9 +5,9 @@
 import type { Membership, OwnerMemory, OwnerMemoryUpdate } from "@library/schema";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { OWNER_MEMORIES } from "../screens/fixtures";
+import { LIBRARIAN_RUNS, OWNER_MEMORIES } from "../screens/fixtures";
 import type { Api } from "./api";
-import { MembershipPage } from "./Membership";
+import { MembershipPage, spoken } from "./Membership";
 import { emptyApi } from "./testing";
 
 afterEach(cleanup);
@@ -54,11 +54,16 @@ describe("What the Librarian knows about you", () => {
     };
     render(<MembershipPage api={api} />);
     const task = await screen.findByLabelText("Task: Send the tree chapter to the editor.");
-    expect(task.textContent).toContain("due 2026-12-18");
-    expect(task.textContent).toContain("you said “send the tree chapter to my editor”");
-    expect(screen.getByLabelText("Task: Renew the library card.").textContent).toContain("done");
+    // Days are written out, and an open task past its day says so (decision 510).
+    expect(task.textContent).toMatch(/(Due|Overdue since) .*18.*2026/);
+    expect(task.textContent).toContain("You said “send the tree chapter to my editor”");
+    expect(screen.getByLabelText("Task: Renew the library card.").textContent).toContain("Done");
+    // The list speaks to the owner: "The owner is" reads "You are".
+    expect(screen.getByLabelText("Fact: You are writing a book on urban trees.")).toBeTruthy();
 
-    fireEvent.click(within(task).getByRole("button", { name: "Done" }));
+    fireEvent.click(
+      within(task).getByRole("button", { name: "Done: Send the tree chapter to the editor." }),
+    );
     await waitFor(() => expect(updateMemory).toHaveBeenCalledWith("mem3", { state: "done" }));
 
     // The owner corrects the wording and the date of an event.
@@ -85,13 +90,11 @@ describe("What the Librarian knows about you", () => {
     ).toBeTruthy();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Forget: The owner is writing a book on urban trees." }),
+      screen.getByRole("button", { name: "Forget: You are writing a book on urban trees." }),
     );
     await waitFor(() => expect(deleteMemory).toHaveBeenCalledWith("mem1"));
     await waitFor(() =>
-      expect(
-        screen.queryByLabelText("Fact: The owner is writing a book on urban trees."),
-      ).toBeNull(),
+      expect(screen.queryByLabelText("Fact: You are writing a book on urban trees.")).toBeNull(),
     );
 
     fireEvent.change(screen.getByLabelText("Kind of memory"), { target: { value: "event" } });
@@ -107,5 +110,49 @@ describe("What the Librarian knows about you", () => {
         onDate: "2027-04-02",
       }),
     );
+  });
+});
+
+describe("spoken", () => {
+  it("turns the Librarian's “the owner” into “you” only where no word can go wrong", () => {
+    expect(spoken("The owner is writing a book.")).toBe("You are writing a book.");
+    expect(spoken("The owner has two cats.")).toBe("You have two cats.");
+    expect(spoken("The owner's editor is Ana.")).toBe("Your editor is Ana.");
+    expect(spoken("Send the owner's chapter to the editor.")).toBe(
+      "Send your chapter to the editor.",
+    );
+    expect(spoken("Ana told the owner is late.")).toBe("Ana told the owner is late.");
+    // A preposition or a later subject is left alone: the words after it could need changing.
+    expect(spoken("Call Ana, who said the owner is late.")).toBe(
+      "Call Ana, who said the owner is late.",
+    );
+    expect(spoken("The editor of the owner is Ana.")).toBe("The editor of the owner is Ana.");
+    expect(spoken("A gift for the owner is waiting.")).toBe("A gift for the owner is waiting.");
+    // A verb that would need changing is left as the Librarian wrote it, at the start or later.
+    expect(spoken("The owner lives in Ghent.")).toBe("The owner lives in Ghent.");
+    expect(spoken("Call Ana because the owner lives in Ghent.")).toBe(
+      "Call Ana because the owner lives in Ghent.",
+    );
+  });
+});
+
+describe("The Librarian's runs", () => {
+  it("shows the month's figures and each run with its day, details and a failed run marked", async () => {
+    const api: Api = {
+      ...emptyApi(),
+      membership: vi.fn(async () => membership),
+      librarianRuns: vi.fn(async () => LIBRARIAN_RUNS),
+    };
+    render(<MembershipPage api={api} />);
+    const runs = await screen.findByRole("list", { name: "Latest runs" });
+    expect(screen.getByText("The last 30 days")).toBeTruthy();
+    const figures = document.querySelector("dl.run-figures");
+    expect(figures?.textContent).toContain("48");
+    expect(figures?.textContent).toContain("Supported by its sources, 11 sentences to check");
+    const rows = within(runs).getAllByRole("listitem");
+    expect(rows[0]?.textContent).toContain("4 revisions · 91% supported · 18% rewritten");
+    // The day is written the app's way, without seconds (decision 510).
+    expect(rows[0]?.textContent).not.toMatch(/\d:\d\d:\d\d/);
+    expect(within(rows.at(-1) as HTMLElement).getByText("Failed")).toBeTruthy();
   });
 });

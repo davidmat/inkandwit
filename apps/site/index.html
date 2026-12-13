@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="library-commit" content="%VITE_COMMIT%" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#2f5ae0" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1a2466" media="(prefers-color-scheme: dark)" />
+    <title>Ink &amp; Wit · An independent reading society</title>
+    <meta
+      name="description"
+      content="Ink &amp; Wit is a personal knowledge library. Save what you mean to come back to, read it well, highlight it, and find it compiled and cited. Membership is by invitation."
+    />
+    <link rel="canonical" href="https://inkandwit.app/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Ink &amp; Wit" />
+    <meta property="og:title" content="Ink &amp; Wit · An independent reading society" />
+    <meta
+      property="og:description"
+      content="Read widely. Think for yourself. A personal knowledge library, by invitation."
+    />
+    <meta property="og:url" content="https://inkandwit.app/" />
+    <meta property="og:image" content="https://inkandwit.app/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Ink &amp; Wit. An independent reading society. Read widely. Think for yourself. Est. 2026, Sapere aude."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Ink &amp; Wit · An independent reading society" />
+    <meta
+      name="twitter:description"
+      content="Read widely. Think for yourself. A personal knowledge library, by invitation."
+    />
+    <meta name="twitter:image" content="https://inkandwit.app/og.png" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/src/site.css" />
+  </head>
+  <body>
+    <header class="title-page">
+      <div class="frame">
+        <div class="lockup">
+          <p class="lockup-small">An independent reading society</p>
+          <h1 class="lockup-name">
+            <span class="visually-hidden">Ink &amp; Wit</span>
+            <svg viewBox="0 0 423 78" aria-hidden="true" focusable="false">
+              <defs>
+                <path
+                  id="wordmark-outline"
+                  d="M15.7 19.6Q12.2 19.6 9.9 17.3Q7.6 15 7.6 11.5Q7.6 8 9.9 5.7Q12.2 3.4 15.7 3.4Q19.2 3.4 21.5 5.7Q23.8 8 23.8 11.5Q23.8 15 21.5 17.3Q19.2 19.6 15.7 19.6M30.6 75L0 75L0 73.4L6.9 70.2L6.9 39.4L0.3 35.1L0.3 33.5L23.3 28L24.9 28L24.9 70.2L30.6 73.4L30.6 75M61.2 75L32.6 75L32.6 73.4L39.5 70.2L39.5 39.4L32.9 36.1L32.9 34.5L54.9 28L56.5 28L57.4 35.4L57.9 35.4Q61.3 32.1 64.6 30Q67.8 28 72.7 28Q78.9 28 82.8 31.2Q86.8 34.4 86.8 40.7L86.8 70.2L93.7 73.4L93.7 75L65.1 75L65.1 73.4L68.8 70.2L68.8 44.4Q68.8 41.5 67.3 39.9Q65.7 38.4 63.2 38.4Q61.8 38.4 60.3 39Q58.7 39.6 57.5 40.4L57.5 70.2L61.2 73.4L61.2 75M125.6 75L94.7 75L94.7 73.4L101.6 70.2L101.6 11.4L95 7.1L95 5.5L118 0L119.6 0L119.6 48.4L133.9 34.8L133.9 34.2L129 30.6L129 29L151.5 29L151.5 30.6L145.1 34.1L133.4 43.6L150.5 70L156.9 73.4L156.9 75L133.3 75L130.7 69.8L119.6 51.5L119.6 70.2L125.6 73.4L125.6 75M204.1 76Q194.1 76 187.9 71.8Q181.7 67.5 181.7 59.6Q181.7 53.5 185.1 48.8Q188.5 44 195 41.3Q191.8 37.8 189.7 34.1Q187.5 30.5 187.5 25.6Q187.5 19.6 190.7 15.7Q193.9 11.8 199.2 9.9Q204.4 8 210.5 8Q216.8 8 221.6 9.8Q226.4 11.6 229.1 14.8Q231.7 17.9 231.7 22.1Q231.7 24.8 230.3 27.3Q228.9 29.9 225.2 32.2Q221.4 34.5 214.6 36.4Q215.5 37.4 216.5 38.4Q217.5 39.3 218.5 40.4L232.6 54.8Q237 48.6 240.5 39.9L230.7 36L230.7 34.4L256 34.4L256 36L247.3 39.8Q244.5 44.9 241.7 49.5Q238.8 54.1 235.8 58L247.3 69.8L255.6 73.4L255.6 75L228.6 75L223.6 70Q219.4 72.9 214.6 74.5Q209.7 76 204.1 76M204 20Q204 23.3 206 26.4Q207.9 29.5 211.3 33Q213 30.7 214 27.4Q214.9 24.1 214.9 20.5Q214.9 17.6 213.7 15Q212.5 12.5 209.2 12.5Q206.2 12.5 205.1 14.8Q204 17.1 204 20M198 54.4Q198 61.1 201.1 64.8Q204.1 68.5 210.6 68.5Q215.4 68.5 220 66.3L203.1 49.2Q202.3 48.4 201.5 47.5Q200.6 46.7 199.8 46Q198 49.8 198 54.4M302.3 75L297.4 75L280.5 33.1L274.6 30.6L274.6 29L305.7 29L305.7 30.6L299.7 33.4L299.7 33.6L306.7 52.4L307.2 52.4L317.1 29L322 29L332.5 52.4L333 52.4L340.6 33.8L340.6 33.5L334.8 30.6L334.8 29L354.5 29L354.5 30.6L347.7 33.9L329.6 75L324.7 75L313.7 51.3L302.3 75M365.8 19.6Q362.3 19.6 360 17.3Q357.7 15 357.7 11.5Q357.7 8 360 5.7Q362.3 3.4 365.8 3.4Q369.3 3.4 371.6 5.7Q373.9 8 373.9 11.5Q373.9 15 371.6 17.3Q369.3 19.6 365.8 19.6M380.7 75L350.1 75L350.1 73.4L357 70.2L357 39.4L350.4 35.1L350.4 33.5L373.4 28L375 28L375 70.2L380.7 73.4L380.7 75M403.7 76Q396.5 76 392.1 73.4Q387.7 70.8 387.7 66.1L387.7 33.4L381.2 33.4L381.2 31.5L390.9 29L402.8 18L405.7 18L405.7 29L419.9 29L419.9 33.4L405.7 33.4L405.7 63Q405.7 65.5 407.9 66.8Q410 68 412.9 68Q414.7 68 416.1 67.8Q417.4 67.6 418.9 67.3L419.2 67.5L419.2 69.7Q417.2 72.3 412.8 74.2Q408.3 76 403.7 76"
+                />
+              </defs>
+              <use class="wordmark-pink" href="#wordmark-outline" x="3" y="2" />
+              <use class="wordmark-ink" href="#wordmark-outline" />
+            </svg>
+          </h1>
+          <hr class="lockup-rule" />
+          <p class="lockup-tagline">Read widely. Think for yourself.</p>
+          <p class="lockup-small">Est. 2026 · Sapere aude</p>
+        </div>
+      </div>
+      <div class="entrance">
+        <a class="button" href="https://members.inkandwit.app">Sign in</a>
+        <p>Membership is by invitation.</p>
+      </div>
+    </header>
+
+    <main>
+      <section class="plate" aria-labelledby="manifesto">
+        <div class="column">
+          <h2 class="manifesto" id="manifesto">Don&rsquo;t outsource understanding.</h2>
+          <p class="standfirst">
+            Ink&nbsp;&amp;&nbsp;Wit is a personal knowledge library: one place for everything you
+            mean to come back to, and for what you made of it.
+          </p>
+        </div>
+      </section>
+
+      <section class="section">
+        <div class="column">
+          <p class="reading">
+            Most of what is worth knowing was written by someone else. Collecting it has never been
+            easier, and neither has having it summarised. A summary arrives in seconds and leaves
+            very little behind. What stays is what you worked out yourself, with the text in front
+            of you and a thought in the margin.
+          </p>
+          <p class="reading">
+            So the work here is divided plainly. The Librarian files, compiles, cites and suggests.
+            You read, decide and conclude. Your highlights and notes outweigh anything a model
+            writes, and every sentence on a compiled page names the source it rests on.
+          </p>
+          <p class="reading">
+            The motto is an old one. <i lang="la">Sapere aude</i> is Latin for &ldquo;dare to
+            know&rdquo;: have the courage to use your own understanding.
+          </p>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="two-inks">
+        <div class="column">
+          <h2 id="two-inks">Two inks on paper</h2>
+          <dl class="terms">
+            <div class="term">
+              <dt>Ink <span class="aside">Blue</span></dt>
+              <dd class="reading">
+                The published world of ideas: everything written, filmed and recorded that you
+                collect. It is printed in blue, as it arrived.
+              </dd>
+            </div>
+            <div class="term">
+              <dt>Wit <span class="aside">Pink</span></dt>
+              <dd class="reading">
+                Your own reasoning, in the older sense of the word, as in keeping your wits about
+                you. <mark>A highlight is the clearest case: your reading, laid over the printed
+                text.</mark>
+              </dd>
+            </div>
+            <div class="term">
+              <dt>&amp; <span class="aside">Neither</span></dt>
+              <dd class="reading">
+                The relationship between the two. The Librarian works here. It helps your reading
+                along, never replaces it, and has no ink of its own.
+              </dd>
+            </div>
+            <div class="term">
+              <dt>Overprint <span class="aside">Blue over pink</span></dt>
+              <dd class="reading">
+                Where the two meet on the page, the blue prints over the pink. That overlap is
+                understanding, and it is the point of the place.
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="member">
+        <div class="column">
+          <h2 id="member">What a member does</h2>
+          <div class="terms">
+            <div class="term">
+              <h3>Save</h3>
+              <p class="reading">
+                Articles, videos, threads, PDFs, EPUBs, repos and tools, each saved in one move
+                from the web app or from the page you are on. Every item gets a permanent snapshot,
+                so it is still there when the original is not. It waits on the Reading shelf. What
+                you use rather than read goes to Reference, and what you set aside goes to the
+                Stacks, kept and searchable.
+              </p>
+            </div>
+          </div>
+        </div>
+        <figure class="plate-figure">
+          <picture>
+            <source
+              media="(max-width: 640px) and (prefers-color-scheme: dark)"
+              srcset="/screenshots/library-reading--phone-dark.png"
+              width="390"
+              height="844"
+            />
+            <source
+              media="(max-width: 640px)"
+              srcset="/screenshots/library-reading--phone-light.png"
+              width="390"
+              height="844"
+            />
+            <source
+              media="(prefers-color-scheme: dark)"
+              srcset="/screenshots/library-reading--desktop-dark.png"
+              width="1440"
+              height="900"
+            />
+            <img
+              src="/screenshots/library-reading--desktop-light.png"
+              width="1440"
+              height="900"
+              loading="lazy"
+              alt="The Library, open on the Reading shelf: nine saved items, each with its source and a thin progress bar, and a ranked list of five called Up next, with a one-line reason for each."
+            />
+          </picture>
+          <figcaption>
+            The Reading shelf in the Library. Up next is the Librarian&rsquo;s ranked five, each
+            with its reason.
+          </figcaption>
+        </figure>
+        <div class="column">
+          <div class="terms">
+            <div class="term">
+              <h3>Read</h3>
+              <p class="reading">
+                A clean reading view, set in the type you are reading now. Code blocks are kept
+                exactly, a PDF keeps its pages, and video and audio come with their transcript
+                alongside.
+              </p>
+            </div>
+            <div class="term">
+              <h3>Highlight</h3>
+              <p class="reading">
+                Select a passage and it is highlighted. Add a note if you have one. A capture does
+                the same for an image, a region of a PDF page or a moment in a video. There is one
+                highlight style and no colours to choose from: the pink is yours.
+              </p>
+            </div>
+          </div>
+        </div>
+        <figure class="plate-figure">
+          <picture>
+            <source
+              media="(max-width: 640px) and (prefers-color-scheme: dark)"
+              srcset="/screenshots/reader-highlight--phone-dark.png"
+              width="390"
+              height="844"
+            />
+            <source
+              media="(max-width: 640px)"
+              srcset="/screenshots/reader-highlight--phone-light.png"
+              width="390"
+              height="844"
+            />
+            <source
+              media="(prefers-color-scheme: dark)"
+              srcset="/screenshots/reader-highlight--desktop-dark.png"
+              width="1440"
+              height="900"
+            />
+            <img
+              src="/screenshots/reader-highlight--desktop-light.png"
+              width="1440"
+              height="900"
+              loading="lazy"
+              alt="An essay open in the reader, with passages highlighted in pink. On a wide screen the margin holds a summary, the item's highlights and a note."
+            />
+          </picture>
+          <figcaption>
+            An essay in the reader. The blue is the author&rsquo;s and the pink is the
+            member&rsquo;s.
+          </figcaption>
+        </figure>
+        <div class="column">
+          <div class="terms">
+            <div class="term">
+              <h3>Find it compiled and cited</h3>
+              <p class="reading">
+                From everything you read, the Librarian compiles the Encyclopedia: pages on the
+                subjects, people and tools in your library, built first from your highlights and
+                notes. No sentence comes from anywhere but your own sources, and each one cites the
+                highlight, note or item it rests on. When two sources disagree, the page keeps
+                both, with their dates. You steer by commenting, and every revision can be undone.
+              </p>
+            </div>
+          </div>
+        </div>
+        <figure class="plate-figure">
+          <picture>
+            <source
+              media="(max-width: 640px) and (prefers-color-scheme: dark)"
+              srcset="/screenshots/encyclopedia-page--phone-dark.png"
+              width="390"
+              height="844"
+            />
+            <source
+              media="(max-width: 640px)"
+              srcset="/screenshots/encyclopedia-page--phone-light.png"
+              width="390"
+              height="844"
+            />
+            <source
+              media="(prefers-color-scheme: dark)"
+              srcset="/screenshots/encyclopedia-page--desktop-dark.png"
+              width="1440"
+              height="900"
+            />
+            <img
+              src="/screenshots/encyclopedia-page--desktop-light.png"
+              width="1440"
+              height="900"
+              loading="lazy"
+              alt="An Encyclopedia page titled Agent scaffolding. Each sentence ends in a numbered citation, and the margin lists the five sources: two items, two of the member's highlights and one of their notes, each with its date."
+            />
+          </picture>
+          <figcaption>
+            A page in the Encyclopedia. Each sentence carries a number, and each number is an item,
+            a highlight or a note.
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="section" aria-labelledby="building">
+        <div class="column">
+          <h2 id="building">The rest of the building</h2>
+          <dl class="terms quiet">
+            <div class="term">
+              <dt>Periodicals</dt>
+              <dd class="reading">
+                A feed reader for RSS, Atom and JSON feeds. An entry is read in the same type as
+                everything else, and becomes an item only when you save it.
+              </dd>
+            </div>
+            <div class="term">
+              <dt>The Librarian</dt>
+              <dd class="reading">
+                Keeps the Encyclopedia current, ranks Up next, and moves what has gone untouched
+                for 30 days to the Stacks. Everything it does is logged with its reason and can be
+                undone. Nothing is deleted for good except by your own hand.
+              </dd>
+            </div>
+            <div class="term">
+              <dt>Chat</dt>
+              <dd class="reading">
+                One continuing conversation with the Librarian. Answers cite your items, pages and
+                highlights, and say so when something comes from outside the library.
+              </dd>
+            </div>
+            <div class="term">
+              <dt>Bulletin</dt>
+              <dd class="reading">
+                A board of cards for what the Librarian finds: a contradiction between two things
+                you read, a connection, an Acquisition worth considering. Nothing arrives on a
+                schedule, and nothing is generic.
+              </dd>
+            </div>
+            <div class="term">
+              <dt>Collections</dt>
+              <dd class="reading">
+                Groupings you make, name and fill yourself. The Librarian may suggest. It does not
+                rearrange them.
+              </dd>
+            </div>
+            <div class="term">
+              <dt>Writing desk</dt>
+              <dd class="reading">
+                Where the Publicist pitches what you might write, from what you have read and
+                highlighted, and where your drafts live. It never posts for you.
+              </dd>
+            </div>
+            <div class="term">
+              <dt>From outside</dt>
+              <dd class="reading">
+                A Chrome extension for members saves the page in front of you and lets you
+                highlight it where you read it. A member can also
+                <a href="https://davidmat.github.io/library/assistants">connect Claude or ChatGPT</a> to
+                their library, to read from it and add to it. How it all works is in
+                <a href="https://davidmat.github.io/library/">the docs</a>.
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+    </main>
+
+    <footer class="colophon">
+      <div class="column">
+        <div class="colophon-mark">
+          <img src="/favicon.svg" width="44" height="44" alt="" />
+        </div>
+        <p class="motto">Est. 2026 · Sapere aude</p>
+        <ul>
+          <li><a href="https://members.inkandwit.app">Sign in</a></li>
+          <li><a href="https://davidmat.github.io/library/">Docs</a></li>
+          <li><a href="/privacy">Privacy</a></li>
+          <li><a href="https://github.com/davidmat/library">Source</a></li>
+        </ul>
+        <p class="colophon-note">
+          Ink&nbsp;&amp;&nbsp;Wit is run by one person, for themself and a few invited members.
+          This site sets no cookies and runs no scripts.
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

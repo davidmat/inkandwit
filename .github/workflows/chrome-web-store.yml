@@ -39,8 +39,8 @@ jobs:
         id: build
         working-directory: apps/extension
         env:
-          API_URL: https://api.library.davidmat.com
-          WEB_URL: https://library.davidmat.com
+          API_URL: https://api.inkandwit.app
+          WEB_URL: https://members.inkandwit.app
           OUT_DIR: dist/store
           COMMIT: ${{ github.sha }}
         run: |
@@ -48,13 +48,13 @@ jobs:
           node build.ts
           echo "version=$(node -p 'require("./dist/store/manifest.json").version')" >> "$GITHUB_OUTPUT"
           echo "fingerprint=$(node ../../scripts/chrome-web-store.ts fingerprint dist/store)" >> "$GITHUB_OUTPUT"
-          (cd dist/store && zip -X -r ../library-extension-store.zip .)
+          (cd dist/store && zip -X -r ../inkandwit-extension-store.zip .)
 
       - name: Keep the package with this run
         uses: actions/upload-artifact@v6
         with:
-          name: library-extension-store-${{ steps.build.outputs.version }}
-          path: apps/extension/dist/library-extension-store.zip
+          name: inkandwit-extension-store-${{ steps.build.outputs.version }}
+          path: apps/extension/dist/inkandwit-extension-store.zip
           if-no-files-found: error
 
       # A cache entry per fingerprint remembers what was submitted. Losing one (unused for seven
@@ -72,7 +72,7 @@ jobs:
         if: steps.seen.outputs.cache-hit != 'true'
         env:
           EXTENSION_VERSION: ${{ steps.build.outputs.version }}
-        run: node scripts/chrome-web-store.ts publish apps/extension/dist/library-extension-store.zip
+        run: node scripts/chrome-web-store.ts publish apps/extension/dist/inkandwit-extension-store.zip
 
       - name: Note that the store has this build
         if: steps.seen.outputs.cache-hit == 'true'

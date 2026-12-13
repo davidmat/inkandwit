@@ -4,9 +4,9 @@ Chrome extension: one-click save with page capture, the post-save confirmation, 
 
 ## Install
 
-Production's extension is being set up on the Chrome Web Store as an unlisted item. Once the owner has created the item (the steps are in the store page), install it from its store link and it updates by itself ([docs/chrome-web-store.md](../../docs/chrome-web-store.md)). Sign in to the web app once in the same Chrome profile; the extension uses that session.
+Production's extension is being set up on the Chrome Web Store as an unlisted item, named Ink & Wit. Once the owner has created the item (the steps are in the store page), install it from its store link and it updates by itself ([docs/chrome-web-store.md](../../docs/chrome-web-store.md)). Sign in to the web app once in the same Chrome profile; the extension uses that session.
 
-Each deploy also attaches a build to its GitHub Actions run: `library-extension-production` (or `-staging`). Download it, unzip it, open `chrome://extensions`, turn on Developer mode and choose **Load unpacked**. The unpacked build has its own ID, so staging's can sit next to the store's.
+Each deploy also attaches a build to its GitHub Actions run: `inkandwit-extension-production` (or `-staging`). Download it, unzip it, open `chrome://extensions`, turn on Developer mode and choose **Load unpacked**. The unpacked build has its own ID, so staging's can sit next to the store's.
 
 ## Use
 

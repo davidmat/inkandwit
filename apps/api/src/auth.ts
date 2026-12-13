@@ -20,7 +20,8 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { base64url, fromBase64url, newId, now, randomToken, sha256Hex } from "./util";
 
-export const SESSION_COOKIE = "library_session";
+// `__Host-`: only this host can set it, never a sibling such as staging (decision 577).
+export const SESSION_COOKIE = "__Host-session";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
@@ -44,10 +45,12 @@ const VerifyBody = z.object({
 async function usableInvite(db: D1Database, token: string) {
   return db
     .prepare(
-      "SELECT id FROM invites WHERE token_hash = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?",
+      `SELECT i.id, i.user_id, u.name FROM invites i LEFT JOIN users u ON u.id = i.user_id
+       WHERE i.token_hash = ? AND i.used_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > ?
+         AND (i.user_id IS NULL OR u.deleted_at IS NULL)`,
     )
     .bind(await sha256Hex(token), now())
-    .first<{ id: string }>();
+    .first<{ id: string; user_id: string | null; name: string | null }>();
 }
 
 async function takeChallenge(db: D1Database, id: string, purpose: "register" | "sign-in") {
@@ -91,11 +94,14 @@ auth.post("/register/options", async (c) => {
   if (!invite)
     return c.json({ error: "This invite is not valid. Ask the owner for a new one." }, 403);
   const { rpID } = relyingParty(c.env);
-  const userId = newId();
+  // A passkey link names its account: the passkey is added to it, and the account keeps its name
+  // (decision 578). Any other invite makes a new account.
+  const userId = invite.user_id ?? newId();
+  const name = invite.name ?? body.data.name;
   const options = await generateRegistrationOptions({
-    rpName: "Library",
+    rpName: "Ink & Wit",
     rpID,
-    userName: body.data.name,
+    userName: name,
     userID: new Uint8Array(new TextEncoder().encode(userId)),
     attestationType: "none",
     authenticatorSelection: { residentKey: "required", userVerification: "preferred" },
@@ -106,7 +112,7 @@ auth.post("/register/options", async (c) => {
   )
     .bind(challengeId, options.challenge, invite.id, userId, now() + CHALLENGE_TTL_MS)
     .run();
-  return c.json({ challengeId, options, name: body.data.name });
+  return c.json({ challengeId, options, name });
 });
 
 auth.post("/register/verify", async (c) => {
@@ -141,22 +147,34 @@ auth.post("/register/verify", async (c) => {
     .bind(at, challenge.user_id, challenge.invite_id, at)
     .run();
   if (claim.meta.changes !== 1) return c.json({ error: "This invite has already been used." }, 403);
+  const credentialRow = c.env.DB.prepare(
+    "INSERT INTO credentials (id, user_id, public_key, counter, transports, device_type, backed_up, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  ).bind(
+    credential.id,
+    challenge.user_id,
+    base64url(credential.publicKey),
+    credential.counter,
+    JSON.stringify(credential.transports ?? []),
+    credentialDeviceType,
+    credentialBackedUp ? 1 : 0,
+    at,
+  );
+  const existing = await c.env.DB.prepare(
+    "SELECT u.name FROM invites i JOIN users u ON u.id = i.user_id WHERE i.id = ?",
+  )
+    .bind(challenge.invite_id)
+    .first<{ name: string }>();
+  if (existing) {
+    // A passkey link: one more passkey for the account it names.
+    await credentialRow.run();
+    await startSession(c, challenge.user_id);
+    return c.json({ id: challenge.user_id, name: existing.name });
+  }
   await c.env.DB.batch([
     c.env.DB.prepare(
       "INSERT INTO users (id, name, invite_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
     ).bind(challenge.user_id, body.data.name, challenge.invite_id, at, at),
-    c.env.DB.prepare(
-      "INSERT INTO credentials (id, user_id, public_key, counter, transports, device_type, backed_up, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-    ).bind(
-      credential.id,
-      challenge.user_id,
-      base64url(credential.publicKey),
-      credential.counter,
-      JSON.stringify(credential.transports ?? []),
-      credentialDeviceType,
-      credentialBackedUp ? 1 : 0,
-      at,
-    ),
+    credentialRow,
     // The first account of an environment is its admin, who invites everyone else (decision 241).
     c.env.DB.prepare(
       "UPDATE users SET admin = 1 WHERE id = ? AND NOT EXISTS (SELECT 1 FROM users WHERE admin = 1 AND deleted_at IS NULL)",
@@ -276,9 +294,17 @@ export async function sessionUser(
 export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   const user = await sessionUser(c.env.DB, getCookie(c, SESSION_COOKIE));
   if (!user) return c.json({ error: "sign in first" }, 401);
+  // The outbox names the account a change was made in (decision 526): a session that now belongs
+  // to someone else is treated as no session, so the change waits for its own user.
+  const expected = c.req.header(EXPECTED_USER);
+  if (expected !== undefined && expected !== user.id)
+    return c.json({ error: "signed in as someone else" }, 401);
   c.set("userId", user.id);
   await next();
 };
+
+/** The header with the account a request was made for (the web app's outbox). */
+export const EXPECTED_USER = "Library-User";
 
 /**
  * Origins allowed to change the library: the web app, and the Chrome extension (decision 114),

@@ -17,7 +17,7 @@ The screens are drawn on the "Model test bench design" canvas: https://claude.ai
 
 ## Where it runs
 
-Its own Worker, `apps/bench` (`library-bench`), with its own small web front end, on `bench.library.davidmat.com` (staging `bench.library.stage.davidmat.com`), deployed by the Deploy workflow after the API (decision 331).
+Its own Worker, `apps/bench` (`library-bench`), with its own small web front end, on `bench.inkandwit.app` (staging `bench.stage.inkandwit.app`), deployed by the Deploy workflow after the API (decision 331).
 
 | Binding | What it is |
 |---|---|
@@ -88,7 +88,7 @@ Every case scores from 0 to 1. Where the answer can be checked, it is checked; w
 | `watch` | Share of the talk's phrases in the transcript |
 | `transcribe` | Paragraphs read aloud: 1 minus the word error rate against the text (at least 0). The two recordings: share of their phrases in the transcript |
 | `websearch` | 1 when the expected page is among the results, 0.5 when a page of its site is, else 0 |
-| `summarise` | Half checks (valid reply, right language, 3 to 7 key points, addressed to the owner), half judge (faithful, covers the main points, says why it matters) |
+| `summarise` | Half checks (valid reply, the item's language recorded, written in English, 3 to 5 key points, within the word limits, addressed to the owner), half judge (faithful, covers the main points, says why it matters, concise; decision 554) |
 | `describe` | Half the caption's key words found, half judge (accurate, specific, nothing invented) |
 | `agent` | Citations right (0.4), required phrases (0.3), judge (0.3: answers the question, only from the shelf) |
 

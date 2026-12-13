@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Browser, chromium, type Page } from "playwright";
 import { createServer, type ViteDevServer } from "vite";
-export type State = "ready" | "empty" | "loading" | "error" | "signed-out";
+export type State = "ready" | "empty" | "loading" | "error" | "signed-out" | "offline";
 
 export interface Screen {
   name: string;
@@ -19,7 +19,11 @@ export interface Screen {
 }
 
 export const SCREENS: Screen[] = [
-  { name: "library-reading", path: "/", states: ["ready", "empty", "loading", "error"] },
+  {
+    name: "library-reading",
+    path: "/",
+    states: ["ready", "empty", "loading", "error", "offline"],
+  },
   { name: "library-reference", path: "/?shelf=reference", states: ["ready"] },
   { name: "library-stacks", path: "/?shelf=stacks", states: ["ready"] },
   { name: "library-all", path: "/?shelf=all", states: ["ready"] },
@@ -57,7 +61,7 @@ export const SCREENS: Screen[] = [
       await page.locator(".account-button").click();
     },
   },
-  { name: "reader-article", path: "/items/a1", states: ["ready", "loading", "error"] },
+  { name: "reader-article", path: "/items/a1", states: ["ready", "loading", "error", "offline"] },
   {
     name: "reader-link",
     path: "/items/a1",
@@ -83,6 +87,24 @@ export const SCREENS: Screen[] = [
   { name: "collection", path: "/collections/c1", states: ["ready", "empty"] },
   { name: "chat", path: "/chat", states: ["ready", "empty", "error"] },
   { name: "bulletin", path: "/bulletin", states: ["ready", "empty", "error"] },
+  {
+    name: "bulletin-recall-answer",
+    path: "/bulletin",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Show the answer" }).click();
+    },
+  },
+  {
+    name: "chat-working",
+    path: "/chat",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByLabel("Message the Librarian").fill("When is my talk in Ghent?");
+      await page.getByRole("button", { name: "Send" }).click();
+      await page.getByText("Writing…").waitFor();
+    },
+  },
   { name: "desk", path: "/desk", states: ["ready", "empty"] },
   { name: "draft", path: "/desk/drafts/dr1", states: ["ready"] },
   {
@@ -158,6 +180,52 @@ export const SCREENS: Screen[] = [
     },
   },
   { name: "membership", path: "/membership", states: ["ready"] },
+  {
+    name: "membership-memories",
+    path: "/membership",
+    states: ["ready", "empty"],
+    act: async (page) => {
+      await page.evaluate(() =>
+        document.querySelector("#owner-memory-section")?.scrollIntoView({ block: "start" }),
+      );
+    },
+  },
+  {
+    name: "membership-runs",
+    path: "/membership",
+    states: ["ready", "empty"],
+    act: async (page) => {
+      await page.evaluate(() =>
+        document.querySelector("#librarian-runs-section")?.scrollIntoView({ block: "start" }),
+      );
+    },
+  },
+  {
+    name: "membership-device",
+    path: "/membership",
+    states: ["ready"],
+    act: async (page) => {
+      await page.evaluate(() =>
+        document.querySelector("#this-device-section")?.scrollIntoView({ block: "start" }),
+      );
+    },
+  },
+  {
+    name: "add-shortcut",
+    path: "/share",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("dialog").waitFor();
+    },
+  },
+  {
+    name: "update-ready",
+    path: "/",
+    states: ["ready"],
+    act: async (page) => {
+      await page.evaluate(() => window.dispatchEvent(new Event("library:update-ready")));
+    },
+  },
   { name: "activity", path: "/activity", states: ["ready", "empty"] },
   { name: "deleted", path: "/deleted", states: ["ready", "empty"] },
   { name: "admin", path: "/admin", states: ["ready"] },
@@ -178,6 +246,9 @@ export async function startHarness(port = 5199) {
     mode: "screens",
     configFile: join(root, "vite.config.ts"),
     server: { port, strictPort: true },
+    // Each harness keeps its own dependency cache: the tests start several at once, and one
+    // re-optimising the shared cache left another's page without its modules, blank (#209).
+    cacheDir: join(root, "node_modules", `.vite-screens-${port}`),
     logLevel: "error",
   });
   await server.listen();
@@ -192,6 +263,8 @@ export async function startHarness(port = 5199) {
       size: keyof typeof SIZES,
       theme: "light" | "dark",
       state: State,
+      /** Runs before the page loads, such as an init script or an emulated media feature. */
+      before?: (page: Page) => Promise<void>,
     ): Promise<Page> {
       const page = await browser.newPage({
         viewport: SIZES[size],
@@ -199,9 +272,33 @@ export async function startHarness(port = 5199) {
         deviceScaleFactor: 1,
       });
       await page.clock.setFixedTime(new Date("2026-12-09T09:00:00Z"));
-      await page.addInitScript((s) => localStorage.setItem("screens.state", s), state);
+      await page.addInitScript((s) => {
+        localStorage.setItem("screens.state", s);
+        // Offline: the browser says so, and the stand-in API answers as the service worker does.
+        if (s === "offline") Object.defineProperty(navigator, "onLine", { get: () => false });
+      }, state);
+      await before?.(page);
+      const problems: string[] = [];
+      page.on("pageerror", (error) => problems.push(error.message));
+      page.on("response", (response) => {
+        if (response.status() >= 500) problems.push(`${response.status()} ${response.url()}`);
+      });
       await page.goto(`http://localhost:${port}${screen.path}`);
       await page.waitForLoadState("networkidle");
+      // The app has drawn something; a blank page fails here, with what went wrong (#209).
+      await page
+        .waitForFunction(
+          () => (document.getElementById("root")?.childElementCount ?? 0) > 0,
+          null,
+          {
+            timeout: 10_000,
+          },
+        )
+        .catch(() => {
+          throw new Error(
+            `${screen.name} (${size}) drew nothing: ${problems.join("; ") || "no error seen"}`,
+          );
+        });
       await screen.act?.(page);
       await page.waitForTimeout(400);
       return page;

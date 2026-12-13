@@ -87,7 +87,7 @@ async function conceptPage(userId: string, itemId: string) {
   const result = await new EncyclopediaActions(env.DB, userId).createPage({
     kind: "concept",
     title: "Retry storms",
-    summary: "What the library says about retry storms.",
+    summary: "An overview of retry storms.",
     body: `Synchronised retries overload a server [item:${itemId}].`,
     reason: "test",
   });
@@ -196,7 +196,7 @@ describe("Chat", () => {
     const page = await new EncyclopediaActions(env.DB, userId).createPage({
       kind: "concept",
       title: "Retries",
-      summary: "What the library says about retries.",
+      summary: "An overview of retries.",
       body: `Retries need jitter [item:${itemId}].`,
       reason: "test",
     });
@@ -496,7 +496,7 @@ describe("Chat asked to write the Encyclopedia (issue #144)", () => {
     const created = await new EncyclopediaActions(env.DB, userId).createPage({
       kind: "concept",
       title: "Retries",
-      summary: "What the library says about retries.",
+      summary: "An overview of retries.",
       body: `Retries need jitter [item:${itemId}].`,
       reason: "test",
     });

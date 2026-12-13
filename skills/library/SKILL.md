@@ -1,14 +1,14 @@
 ---
 name: library
-description: Use the owner's personal Library through its connector (an MCP server named Library) to answer from what they saved, read and highlighted, and to save, highlight, annotate or file things for them. Use when the user asks what they saved or read about something, asks about their notes, highlights, Encyclopedia, Bulletin, Periodicals or Librarian, or asks to save a link, keep a passage or file something in their library.
+description: Use the owner's Ink & Wit library through its connector (an MCP server named Ink & Wit) to answer from what they saved, read and highlighted, and to save, highlight, annotate or file things for them. Use when the user asks what they saved or read about something, asks about their notes, highlights, Encyclopedia, Bulletin, Periodicals or Librarian, or asks to save a link, keep a passage or file something in their library.
 metadata:
   author: davidmat
   version: "1.0"
 ---
 
-# The Library
+# Ink & Wit
 
-The Library is one person's library: articles, videos, tweets, PDFs, repos and tools they saved to come back to, with their highlights and notes. The Librarian, an agent that keeps it, compiles what it holds into the Encyclopedia: cited pages about sources, Topics, concepts, people and organisations. You reach all of it through the Library connector's tools. The connector reads and adds only: you can never archive, mark Done, unsubscribe, dismiss or delete anything, and the user can undo every change you make.
+Ink & Wit is one person's library: articles, videos, tweets, PDFs, repos and tools they saved to come back to, with their highlights and notes. The Librarian, an agent that keeps it, compiles what it holds into the Encyclopedia: cited pages about sources, Topics, concepts, people and organisations. You reach all of it through the Ink & Wit connector's tools. The connector reads and adds only: you can never archive, mark Done, unsubscribe, dismiss or delete anything, and the user can undo every change you make.
 
 ## Answering a question from the library
 
@@ -39,4 +39,4 @@ Asking the Librarian, or commenting, is only ever a question or a suggestion. It
 
 ## When the user asks for something the connector cannot do
 
-Archiving, marking Done, deleting, taking a tag off, unsubscribing or dismissing a card are the user's own steps in the Library app. Say so in one line, and offer what you can do instead, such as a note on the item.
+Archiving, marking Done, deleting, taking a tag off, unsubscribing or dismissing a card are the user's own steps in the Ink & Wit app. Say so in one line, and offer what you can do instead, such as a note on the item.

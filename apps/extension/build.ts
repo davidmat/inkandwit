@@ -86,8 +86,8 @@ export async function buildExtension(options: BuildOptions): Promise<string> {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const outdir = await buildExtension({
-    apiUrl: process.env.API_URL ?? "https://api.library.davidmat.com",
-    webUrl: process.env.WEB_URL ?? "https://library.davidmat.com",
+    apiUrl: process.env.API_URL ?? "https://api.inkandwit.app",
+    webUrl: process.env.WEB_URL ?? "https://members.inkandwit.app",
     outdir: process.env.OUT_DIR ?? join(here, "dist"),
     ...(process.env.COMMIT ? { versionName: process.env.COMMIT.slice(0, 7) } : {}),
     ...(process.env.STORE_BUILD ? { storeBuild: Number(process.env.STORE_BUILD) } : {}),

@@ -9,7 +9,7 @@ describe("app icons", () => {
     expect(await read("apps/web/public/favicon.svg")).toBe(FAVICON);
   });
 
-  it("are linked from the web app and listed in its manifest", async () => {
+  it("are linked from the web app", async () => {
     const html = await read("apps/web/index.html");
     for (const href of [
       "/favicon.ico",
@@ -19,15 +19,7 @@ describe("app icons", () => {
     ]) {
       expect(html).toContain(`href="${href}"`);
     }
-    const manifest = JSON.parse(await read("apps/web/public/manifest.webmanifest")) as {
-      icons: { src: string; purpose?: string }[];
-    };
-    expect(manifest.icons.map((i) => i.src)).toEqual([
-      "/icon-192.png",
-      "/icon-512.png",
-      "/icon-maskable-512.png",
-    ]);
-    expect(manifest.icons.at(-1)?.purpose).toBe("maskable");
+    // The web manifest is written at build time; apps/web/test/manifest.test.ts checks its icons.
   });
 
   it("are set in the extension's manifest", async () => {

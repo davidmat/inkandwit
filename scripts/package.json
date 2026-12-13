@@ -3,12 +3,13 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Repository tooling run in CI: Cloudflare provisioning, the corpus layout check and the MCP conformance check. Depends on @library/api and @library/mcp so that changes to their Wrangler configs re-run the provisioning tests.",
+  "description": "Repository tooling run in CI: Cloudflare provisioning, the corpus layout check and the MCP conformance check, and the drawings of the app mark and the wordmark. Depends on @library/api and @library/mcp so that changes to their Wrangler configs re-run the provisioning tests.",
   "scripts": {
     "typecheck": "tsc -p .",
     "test": "vitest run",
     "conformance": "node mcp-conformance.ts",
-    "icons": "node icons.ts"
+    "icons": "node icons.ts",
+    "wordmark": "node wordmark.ts"
   },
   "dependencies": {
     "jsonc-parser": "^3.3.1",
@@ -19,6 +20,8 @@
     "@library/mcp": "workspace:*",
     "@modelcontextprotocol/conformance": "0.2.0-alpha.12",
     "@types/node": "^22.19.0",
+    "@types/opentype.js": "^1.3.10",
+    "opentype.js": "^2.0.1",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
   }

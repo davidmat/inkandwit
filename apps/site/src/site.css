@@ -1,0 +1,715 @@
+/*
+ * Ink & Wit, the public site (issue #198): the title page, the privacy policy and the 404.
+ * The look is the Riso system (docs/design-system.md, docs/brand.md). Token values come from
+ * docs/design/riso-tokens.json; change them there first. Appearance follows the system: there is
+ * no theme switch and no script.
+ */
+
+@import "@fontsource-variable/bricolage-grotesque/opsz.css";
+@import "@fontsource/spectral/400.css";
+@import "@fontsource/spectral/400-italic.css";
+@import "@fontsource/spectral/600.css";
+
+:root {
+  --paper: #f7f3ea;
+  --paper-raised: #ffffff;
+  --ink: #1f3fb0;
+  --ink-reading: #1a2f80;
+  --ink-muted: #3a55b8;
+  --ink-line: #1f3fb0;
+  --pink: #ff7fb6;
+  --on-pink: #10163a;
+  --mark: #ff9cc8;
+  --mark-ink: #1a2f80;
+  --plate: #2f5ae0;
+  --on-plate: #ffffff;
+  --focus: #d6337a;
+  --hairline: rgba(31, 63, 176, 0.28);
+  --halftone: rgba(255, 255, 255, 0.22);
+
+  --font-display: "Bricolage Grotesque Variable", "Bricolage Grotesque", system-ui, sans-serif;
+  --font-reading: Spectral, Georgia, serif;
+
+  --radius-card: 14px;
+  --radius-pill: 999px;
+  --overprint-x: 3px;
+  --overprint-y: 2px;
+  --halftone-pitch: 7px;
+
+  /* The page: one column. A margin for hanging terms, then the text at reading measure. */
+  --margin: 20px;
+  --hang: 0px;
+  --measure: 35rem;
+  --plate-print: 5px;
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #10163a;
+    --paper-raised: #18205a;
+    --ink: #f7f3ea;
+    --ink-reading: #ece8f6;
+    --ink-muted: #c9c6e8;
+    --ink-line: #8fa2ff;
+    --mark: #5a2a5c;
+    --mark-ink: #ffffff;
+    --plate: #1a2466;
+    --focus: #ff9cc8;
+    --hairline: rgba(143, 162, 255, 0.32);
+    --halftone: rgba(255, 255, 255, 0.12);
+    color-scheme: dark;
+  }
+}
+
+@media (min-width: 720px) {
+  :root {
+    --margin: 32px;
+  }
+}
+
+@media (min-width: 960px) {
+  :root {
+    --hang: 11rem;
+    --plate-print: 7px;
+  }
+}
+
+/* Base */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 15px;
+  line-height: 1.45;
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Selecting a passage is how a highlight is made in the reader, so it looks like one here. */
+::selection {
+  background: var(--mark);
+  color: var(--mark-ink);
+}
+
+a {
+  color: var(--ink);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+a:hover {
+  text-decoration-thickness: 2.5px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd,
+figure {
+  margin: 0;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+mark {
+  background: var(--mark);
+  color: var(--mark-ink);
+  padding: 0.08em 0;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* The column. Headings start at its left edge; text sits past the hanging margin. */
+
+.column {
+  margin-inline: auto;
+  width: min(100% - 2 * var(--margin), var(--hang) + var(--measure));
+}
+
+.column > p,
+.column > .prose {
+  margin-left: var(--hang);
+}
+
+.section {
+  padding-block: 56px;
+}
+
+.section + .section {
+  padding-top: 8px;
+}
+
+h2 {
+  font-size: clamp(32px, 4.6vw, 44px);
+  font-variation-settings: "opsz" 96;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  margin-bottom: 28px;
+  text-wrap: balance;
+}
+
+.reading,
+.prose p {
+  color: var(--ink-reading);
+  font-family: var(--font-reading);
+  font-size: 18px;
+  line-height: 1.65;
+}
+
+.reading + .reading,
+.prose p + p {
+  margin-top: 1em;
+}
+
+.reading a,
+.prose a {
+  color: inherit;
+}
+
+.reading strong,
+.prose strong {
+  font-weight: 600;
+}
+
+@media (min-width: 720px) {
+  .section {
+    padding-block: 88px;
+  }
+
+  .section + .section {
+    padding-top: 16px;
+  }
+
+  .reading,
+  .prose p {
+    font-size: 19px;
+  }
+}
+
+/* The title page: the full lockup inside its frame, filling the first screen, and the one action
+   under it (docs/brand.md, "Lockups" and "Landing page"). The frame's corners are square, as on a
+   printed title page. */
+
+.title-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-height: min(100svh, 880px);
+  padding: var(--margin);
+}
+
+.frame {
+  align-items: center;
+  border: 2px solid var(--ink-line);
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  padding: 40px 16px;
+}
+
+.lockup {
+  text-align: center;
+  width: min(100%, 46rem);
+}
+
+.lockup-small {
+  color: var(--ink-muted);
+  font-size: clamp(10px, 1.35vw, 14px);
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  line-height: 1.6;
+  /* The tracking leaves a space after the last letter; this puts the line back on the centre. */
+  padding-left: 0.3em;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+
+.lockup-name {
+  margin: clamp(20px, 4vw, 40px) auto clamp(18px, 3.4vw, 34px);
+  width: min(100%, 40rem);
+}
+
+.lockup-name svg {
+  height: auto;
+  width: 100%;
+}
+
+.wordmark-pink {
+  fill: var(--pink);
+}
+
+.wordmark-ink {
+  fill: currentColor;
+}
+
+.lockup-rule {
+  border: 0;
+  border-top: 2px solid var(--ink-line);
+  margin: 0 auto clamp(14px, 2.6vw, 26px);
+  width: min(50%, 20rem);
+}
+
+.lockup-tagline {
+  font-family: var(--font-reading);
+  font-size: clamp(19px, 3.3vw, 32px);
+  font-style: italic;
+  line-height: 1.25;
+  margin-bottom: clamp(16px, 3vw, 30px);
+}
+
+.entrance {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-block: 8px 4px;
+  text-align: center;
+}
+
+.entrance p {
+  color: var(--ink-muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+@media (min-width: 720px) {
+  .entrance {
+    flex-direction: row-reverse;
+    justify-content: space-between;
+    padding-block: 4px 0;
+    text-align: left;
+  }
+}
+
+/* The page's one pink thing. */
+.button {
+  align-items: center;
+  background: var(--pink);
+  border: 2px solid var(--ink-line);
+  border-radius: var(--radius-pill);
+  box-shadow: 3px 3px 0 var(--ink-line);
+  color: var(--on-pink);
+  display: inline-flex;
+  font: 700 17px / 1 var(--font-display);
+  min-height: 50px;
+  padding: 0 30px;
+  text-decoration: none;
+}
+
+.button:hover {
+  box-shadow: 5px 5px 0 var(--ink-line);
+  transform: translate(-1px, -1px);
+}
+
+.button:active {
+  box-shadow: 1px 1px 0 var(--ink-line);
+  transform: translate(2px, 2px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .button {
+    transition:
+      box-shadow 80ms ease-out,
+      transform 80ms ease-out;
+  }
+}
+
+/* The plate: the page's one flooded band, printed with its halftone dot. */
+
+.plate {
+  background-color: var(--plate);
+  background-image: radial-gradient(var(--halftone) 1.2px, transparent 1.4px);
+  background-size: var(--halftone-pitch) var(--halftone-pitch);
+  border-block: 2px solid var(--ink-line);
+  color: var(--on-plate);
+  margin-top: 28px;
+  padding-block: 72px;
+}
+
+.plate :focus-visible {
+  outline-color: var(--on-plate);
+}
+
+.manifesto {
+  font-size: clamp(44px, 9.4vw, 104px);
+  letter-spacing: -0.04em;
+  line-height: 0.92;
+  margin-bottom: 0.38em;
+  text-wrap: balance;
+}
+
+.plate .column {
+  width: min(100% - 2 * var(--margin), 62rem);
+}
+
+.plate .standfirst {
+  font-family: var(--font-reading);
+  font-size: clamp(20px, 2.5vw, 26px);
+  font-style: italic;
+  line-height: 1.45;
+  margin-left: 0;
+  max-width: 31em;
+}
+
+@media (min-width: 720px) {
+  .plate {
+    padding-block: 112px;
+  }
+}
+
+.plate + .section {
+  padding-top: 56px;
+}
+
+@media (min-width: 720px) {
+  .plate + .section {
+    padding-top: 88px;
+  }
+}
+
+/* Terms and what they mean: the two inks, what a member does, and the rest of the building.
+   A term hangs in the margin on a wide page and sits above its text on a narrow one. */
+
+.terms {
+  border-top: 2px solid var(--ink-line);
+}
+
+.term {
+  border-bottom: 1px solid var(--hairline);
+  display: grid;
+  gap: 8px;
+  padding-block: 22px 24px;
+}
+
+.term:last-child {
+  border-bottom: 0;
+}
+
+.term h3,
+.term dt {
+  font-size: 22px;
+  font-variation-settings: "opsz" 48;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.term .aside {
+  color: var(--ink-muted);
+  display: block;
+  font-size: 13px;
+  font-variation-settings: "opsz" 14;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.3;
+  margin-top: 4px;
+}
+
+.terms.quiet .term dt {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  padding-top: 3px;
+}
+
+.terms.quiet .term {
+  padding-block: 16px 18px;
+}
+
+.terms.quiet .reading {
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+@media (min-width: 960px) {
+  .term {
+    gap: 0;
+    grid-template-columns: var(--hang) minmax(0, 1fr);
+  }
+
+  .term h3,
+  .term dt {
+    padding-right: 20px;
+    padding-top: 2px;
+  }
+}
+
+/* Screenshots: flat, a 2px line, a hard offset print behind. No tilt and no device. */
+
+.plate-figure {
+  margin: 40px auto 48px;
+  width: min(100% - 2 * var(--margin), 62rem);
+}
+
+.plate-figure img {
+  background: var(--paper);
+  border: 2px solid var(--ink-line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--plate-print) var(--plate-print) 0 var(--ink-line);
+  height: auto;
+  width: 100%;
+}
+
+.plate-figure figcaption {
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+  margin-top: 18px;
+}
+
+/* On a phone the picture is the phone's screen, at about its own size. */
+@media (max-width: 640px) {
+  .plate-figure {
+    width: min(100% - 2 * var(--margin), 300px);
+  }
+
+  .plate-figure figcaption {
+    text-align: center;
+  }
+}
+
+@media (min-width: 960px) {
+  .plate-figure {
+    margin-block: 56px 72px;
+  }
+
+  .plate-figure figcaption {
+    margin-inline: auto;
+    padding-left: var(--hang);
+    width: min(100%, var(--hang) + var(--measure));
+  }
+}
+
+/* The colophon. */
+
+.colophon {
+  border-top: 2px solid var(--ink-line);
+  margin-top: 40px;
+  padding-block: 40px 56px;
+}
+
+.colophon .column {
+  align-items: flex-start;
+  display: grid;
+  gap: 24px;
+}
+
+.colophon .column > p {
+  margin-left: 0;
+}
+
+.colophon-mark {
+  align-items: center;
+  display: flex;
+  gap: 16px;
+}
+
+.colophon-mark img {
+  height: 44px;
+  width: 44px;
+}
+
+.motto {
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  line-height: 1.6;
+  text-transform: uppercase;
+}
+
+.colophon ul {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 15px;
+  font-weight: 600;
+  gap: 10px 24px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.colophon a {
+  display: inline-block;
+  padding-block: 4px;
+}
+
+.colophon-note {
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 500;
+  max-width: 34rem;
+}
+
+@media (min-width: 960px) {
+  .colophon .column {
+    grid-template-columns: var(--hang) minmax(0, 1fr);
+    row-gap: 14px;
+  }
+
+  .colophon-mark {
+    align-items: flex-start;
+    flex-direction: column;
+    grid-row: span 3;
+  }
+
+  .colophon .motto {
+    padding-top: 2px;
+  }
+}
+
+/* The plain pages: privacy and the 404. The wordmark in one ink at the top; the page title
+   carries the page's one misregistration. */
+
+.masthead {
+  align-items: center;
+  border-bottom: 2px solid var(--ink-line);
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-inline: var(--margin);
+  padding-block: 18px 16px;
+}
+
+.masthead-name {
+  display: block;
+  padding-block: 4px;
+}
+
+.masthead-name svg {
+  height: 28px;
+  width: auto;
+}
+
+.masthead-link {
+  font-size: 15px;
+  font-weight: 600;
+  padding-block: 4px;
+}
+
+.page {
+  padding-block: 56px 40px;
+}
+
+.page h1 {
+  font-size: clamp(36px, 6.4vw, 58px);
+  font-variation-settings: "opsz" 96;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 0.98;
+  margin-bottom: 16px;
+  margin-left: var(--hang);
+  /* The one misregistration on the page: the pink plate, a little right of and below the blue. */
+  text-shadow: var(--overprint-x) var(--overprint-y) 0 var(--pink);
+}
+
+.page .dateline {
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 36px;
+}
+
+.page h2 {
+  font-size: 24px;
+  font-variation-settings: "opsz" 48;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  margin: 48px 0 14px var(--hang);
+}
+
+.prose ul {
+  color: var(--ink-reading);
+  font-family: var(--font-reading);
+  font-size: 18px;
+  line-height: 1.6;
+  margin: 1em 0 0;
+  padding-left: 1.1em;
+}
+
+.prose li {
+  padding-left: 0.2em;
+}
+
+.prose li + li {
+  margin-top: 0.6em;
+}
+
+.prose li::marker {
+  color: var(--ink-muted);
+}
+
+.prose ul + p {
+  margin-top: 1em;
+}
+
+.prose p + h2 {
+  margin-top: 48px;
+}
+
+.page .prose h2 {
+  margin-left: 0;
+}
+
+.page .ways {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 16px;
+  font-weight: 600;
+  gap: 10px 28px;
+  margin-top: 32px;
+}
+
+@media (min-width: 720px) {
+  .page {
+    padding-block: 88px 64px;
+  }
+
+  .prose ul {
+    font-size: 19px;
+  }
+}
+
+@media print {
+  .plate {
+    background-image: none;
+  }
+}
+
+/* Text for screen readers only: the name behind the drawn wordmark. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

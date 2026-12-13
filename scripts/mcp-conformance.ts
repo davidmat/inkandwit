@@ -79,7 +79,7 @@ function seedUser(state: string): string {
     ],
     state,
   );
-  return `library_session=${token}`;
+  return `__Host-session=${token}`;
 }
 
 async function waitFor(url: string, child: ChildProcess) {

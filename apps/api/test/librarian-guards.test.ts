@@ -217,7 +217,7 @@ describe("a comment thread", () => {
     const created = await new EncyclopediaActions(env.DB, userId).createPage({
       kind: "concept",
       title: "Poison messages",
-      summary: "What the library says about poison messages.",
+      summary: "An overview of poison messages.",
       body: `Dead letter queues keep a poison message from blocking the rest [item:${itemId}].`,
       reason: "test",
     });
@@ -248,7 +248,7 @@ describe("an item marked do not process", () => {
     const created = await new EncyclopediaActions(env.DB, userId).createPage({
       kind: "concept",
       title: "Side queues",
-      summary: "What the library says about side queues.",
+      summary: "An overview of side queues.",
       body: `Bad messages go to a side queue [highlight:${highlight.id}].`,
       reason: "test",
     });

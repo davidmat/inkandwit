@@ -135,10 +135,10 @@ function start(): void {
         ui.showConfirmation({
           title:
             command.itemType === "video"
-              ? "Video saved to Library"
+              ? "Video saved to Ink & Wit"
               : command.itemType === "tweet"
-                ? "Thread saved to Library"
-                : "Saved to Library",
+                ? "Thread saved to Ink & Wit"
+                : "Saved to Ink & Wit",
           collections: command.collections,
           suggested: command.suggested ?? [],
           selected: command.collectionIds,

@@ -6,7 +6,7 @@ import { env } from "cloudflare:test";
 import type { Runner, WorkloadSetting } from "@library/ai";
 import type { BenchApi, BenchSource } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
-import { RECHECK_MS, SESSION_COOKIE, STATE_COOKIE, sha256Hex } from "../src/auth";
+import { RECHECK_MS, STATE_COOKIE, sessionCookie, sha256Hex } from "../src/auth";
 import type { Dataset } from "../src/cases";
 import { benchConfig } from "../src/config";
 import { app } from "../src/index";
@@ -98,7 +98,7 @@ async function signIn(userId = "owner"): Promise<string> {
   expect(back.status).toBe(302);
   const cookie = /bench_session=([^;]+)/.exec(back.headers.get("Set-Cookie") ?? "")?.[1];
   if (!cookie) throw new Error("no session");
-  return `${SESSION_COOKIE}=${cookie}`;
+  return `${sessionCookie(env)}=${cookie}`;
 }
 
 const post = (
@@ -122,6 +122,11 @@ const post = (
 };
 
 describe("sign-in", () => {
+  it("names its deployed session cookie __Host-, so a sibling host cannot set it (decision 577)", () => {
+    expect(sessionCookie({ ...env, ENVIRONMENT: "production" })).toBe("__Host-bench_session");
+    expect(sessionCookie({ ...env, ENVIRONMENT: "staging" })).toBe("__Host-bench_session");
+  });
+
   it("answers /health without a session and sends everything else to sign in", async () => {
     expect((await request("/health")).status).toBe(200);
     const page = await request("/");

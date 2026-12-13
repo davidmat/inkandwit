@@ -67,12 +67,15 @@ export async function call(
   return app.fetch(new Request(new URL(path, API), { ...init, headers }), environment, ctx);
 }
 
-export async function createInvite(expiresInMs = 7 * 24 * 3600_000): Promise<string> {
+export async function createInvite(
+  expiresInMs = 7 * 24 * 3600_000,
+  forUser: string | null = null,
+): Promise<string> {
   const token = randomToken();
   await env.DB.prepare(
-    "INSERT INTO invites (id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)",
+    "INSERT INTO invites (id, token_hash, created_at, expires_at, user_id) VALUES (?, ?, ?, ?, ?)",
   )
-    .bind(newId(), await sha256Hex(token), Date.now(), Date.now() + expiresInMs)
+    .bind(newId(), await sha256Hex(token), Date.now(), Date.now() + expiresInMs, forUser)
     .run();
   return token;
 }
@@ -94,7 +97,7 @@ export async function createUser(name = "Test user"): Promise<{ id: string; cook
       "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
     ).bind(await sha256Hex(token), id, at, at + 3600_000),
   ]);
-  return { id, cookie: `library_session=${token}` };
+  return { id, cookie: `__Host-session=${token}` };
 }
 
 export const noFetch: StageDeps = {
@@ -139,9 +142,9 @@ export async function drainQueue(deps: StageDeps = noFetch, attempts = 1) {
 
 export function cookieFrom(response: Response): string {
   const header = response.headers.get("Set-Cookie") ?? "";
-  const value = /library_session=([^;]+)/.exec(header)?.[1];
+  const value = /__Host-session=([^;]+)/.exec(header)?.[1];
   if (!value) throw new Error("no session cookie");
-  return `library_session=${value}`;
+  return `__Host-session=${value}`;
 }
 
 export const ARTICLE = `<!doctype html><html lang="en"><head><title>On saving things</title></head><body>

@@ -8,6 +8,7 @@ on:
       web-url: { type: string, required: true }
       mcp-url: { type: string, required: true }
       bench-url: { type: string, required: true }
+      site-url: { type: string, required: true }
 
 jobs:
   deploy:
@@ -86,15 +87,33 @@ jobs:
           VITE_COMMIT: ${{ github.sha }}
           # Chrome's WebMCP origin-trial token for this environment's web host (decision 323).
           VITE_WEBMCP_TRIAL_TOKEN: ${{ vars.WEBMCP_TRIAL_TOKEN }}
+          # The installed app's name, so staging's and production's can be told apart (decision 520).
+          VITE_APP_NAME: ${{ inputs.environment == 'production' && 'Ink & Wit' || 'Ink & Wit staging' }}
+          # The way back (decision 524): the repository variable SERVICE_WORKER=off builds a
+          # service worker that removes itself and its caches from every device.
+          VITE_SERVICE_WORKER: ${{ vars.SERVICE_WORKER }}
         run: |
           pnpm exec vite build
           node ../../scripts/retry.ts pnpm exec wrangler deploy
 
+      # The landing page (issue #198, decision 590): static pages only, no bindings and no API.
+      - name: Build and deploy the landing page
+        working-directory: apps/site
+        env:
+          VITE_COMMIT: ${{ github.sha }}
+        run: |
+          pnpm exec vite build
+          node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }}
+
+      # The runner's Microsoft package source can fail apt-get update (403 on 11/12/2026), which
+      # stops Playwright's --with-deps install; nothing here needs it, so it is dropped first.
+      - name: Drop the runner's Microsoft package source
+        run: (grep -rl packages.microsoft.com /etc/apt/sources.list.d || true) | xargs -r sudo rm -f
       - name: Install Chromium for the browser check
         run: pnpm --filter @library/scripts exec playwright install --with-deps chromium
 
-      - name: Check the API, the MCP Worker, the bench and the web app in a browser report this commit
-        run: node scripts/check-deploy.ts "${{ inputs.api-url }}" "${{ inputs.web-url }}" "${COMMIT}" "${{ inputs.mcp-url }}" "${{ inputs.bench-url }}"
+      - name: Check the API, the MCP Worker, the bench, the landing page and the web app in a browser report this commit
+        run: node scripts/check-deploy.ts "${{ inputs.api-url }}" "${{ inputs.web-url }}" "${COMMIT}" "${{ inputs.mcp-url }}" "${{ inputs.bench-url }}" "${{ inputs.site-url }}"
 
       # Each deploy attaches a build for this environment to the run, to load unpacked in Chrome
       # (decision 123). Production's also goes to the Chrome Web Store, from chrome-web-store.yml
@@ -104,12 +123,12 @@ jobs:
         env:
           API_URL: ${{ inputs.api-url }}
           WEB_URL: ${{ inputs.web-url }}
-          OUT_DIR: dist/library-extension-${{ inputs.environment }}
+          OUT_DIR: dist/inkandwit-extension-${{ inputs.environment }}
         run: node build.ts
 
       - name: Attach the extension to this run
         uses: actions/upload-artifact@v6
         with:
-          name: library-extension-${{ inputs.environment }}
-          path: apps/extension/dist/library-extension-${{ inputs.environment }}
+          name: inkandwit-extension-${{ inputs.environment }}
+          path: apps/extension/dist/inkandwit-extension-${{ inputs.environment }}
           if-no-files-found: error

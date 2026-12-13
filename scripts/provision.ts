@@ -11,6 +11,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { applyEdits, modify, parse } from "jsonc-parser";
+import { newVapidKey } from "../apps/api/src/web-push.ts";
 import {
   copyDatabase,
   MOVE_CHECK,
@@ -72,7 +73,7 @@ export function resourcesFor(configText: string, environment: string): Resources
 }
 
 export type Api = (
-  method: "GET" | "POST" | "DELETE",
+  method: "GET" | "POST" | "PUT" | "DELETE",
   path: string,
   body?: unknown,
 ) => Promise<ApiResponse>;
@@ -310,6 +311,43 @@ export function withKvIds(configText: string, environment: string, ids: Record<s
 }
 
 /**
+ * Secrets a Worker needs that provisioning makes itself, once, by the Worker's name prefix: the
+ * API's VAPID key for push notifications (decision 489). An existing secret is never replaced,
+ * since browsers' subscriptions are tied to it.
+ */
+export const GENERATED_SECRETS: Record<string, Record<string, () => Promise<string>>> = {
+  "library-api": { VAPID_KEY: newVapidKey },
+};
+
+export async function ensureSecrets(
+  api: Api,
+  worker: string,
+  log: Log,
+  generated: Record<string, Record<string, () => Promise<string>>> = GENERATED_SECRETS,
+): Promise<void> {
+  const wanted = Object.entries(generated).find(([prefix]) => worker.startsWith(prefix))?.[1];
+  if (!wanted) return;
+  const listed = await api("GET", `/workers/scripts/${worker}/secrets`);
+  if (listed.status === 404) {
+    log(`Secrets of ${worker}: the Worker is not deployed yet; made on the next deploy`);
+    return;
+  }
+  const have = new Set(((listed.result as { name: string }[] | null) ?? []).map((s) => s.name));
+  for (const [name, make] of Object.entries(wanted)) {
+    if (have.has(name)) {
+      log(`Secret ${name}: exists`);
+      continue;
+    }
+    await api("PUT", `/workers/scripts/${worker}/secrets`, {
+      name,
+      text: await make(),
+      type: "secret_text",
+    });
+    log(`Secret ${name}: created`);
+  }
+}
+
+/**
  * The D1 database the live Worker is bound to, for a job that writes to the database the app
  * uses now (the first invite) and must not create or copy anything.
  */
@@ -348,11 +386,9 @@ async function main() {
     console.log(`Wrote ${resources.worker}'s live database ID into ${configPath}`);
     return;
   }
-  const { databaseId, kvIds, moved } = await provision(
-    cloudflareApi(token, accountId),
-    resources,
-    console.log,
-  );
+  const api = cloudflareApi(token, accountId);
+  const { databaseId, kvIds, moved } = await provision(api, resources, console.log);
+  if (resources.worker) await ensureSecrets(api, resources.worker, console.log);
   const withDatabase = databaseId
     ? withDatabaseId(configText, environment, databaseId)
     : configText;

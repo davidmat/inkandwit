@@ -7,9 +7,25 @@ import { Icon } from "./Icon";
  * The Add dialog (decision 209): paste one or more links, or drop or choose PDF and EPUB files.
  * It replaces the sidebar's save field and the Library's upload control.
  */
-export function AddDialog({ api, onClose }: { api: Api; onClose: () => void }) {
-  const [text, setText] = useState("");
-  const [files, setFiles] = useState<File[]>([]);
+export function AddDialog({
+  api,
+  onClose,
+  initial = {},
+}: {
+  api: Api;
+  onClose: () => void;
+  /**
+   * Filled in from outside: links shared to `/share` (saved only when the owner presses Save,
+   * decision 487), or files the app was asked to open (saved at once, decision 488).
+   */
+  initial?: { text?: string; files?: File[]; save?: boolean };
+}) {
+  const [text, setText] = useState(initial.text ?? "");
+  const [files, setFiles] = useState<File[]>(initial.files ?? []);
+  const saveButton = useRef<HTMLButtonElement>(null);
+  const saved = useRef(false);
+  // What it was opened with, read once when it opens.
+  const opened = useRef(initial);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const [toReference, setToReference] = useState(false);
@@ -26,7 +42,14 @@ export function AddDialog({ api, onClose }: { api: Api; onClose: () => void }) {
   close.current = onClose;
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
-    field.current?.focus();
+    // A shared link is ready to save: Save has focus, so one press saves it.
+    const start = opened.current;
+    if (start.text && linksIn(start.text).length) saveButton.current?.focus();
+    else field.current?.focus();
+    if (start.save && !saved.current) {
+      saved.current = true;
+      form.current?.requestSubmit();
+    }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") close.current();
       if (e.key !== "Tab" || !form.current) return;
@@ -161,7 +184,7 @@ export function AddDialog({ api, onClose }: { api: Api; onClose: () => void }) {
           </p>
         ) : null}
         <div className="page-actions">
-          <button type="submit" className="primary" disabled={busy || count === 0}>
+          <button ref={saveButton} type="submit" className="primary" disabled={busy || count === 0}>
             {busy ? "Saving…" : count > 1 ? `Save ${count}` : "Save"}
           </button>
           <span className="meta">

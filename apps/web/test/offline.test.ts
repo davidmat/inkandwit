@@ -1,0 +1,156 @@
+// @vitest-environment node
+/**
+ * Offline reading in Chromium (epic #131, part 3; decisions 483 and 525): the built app on a
+ * local server, the API answered from the screens' fixtures, and the network switched off.
+ */
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { makePdf } from "../../../packages/extractor/test/make-pdf.ts";
+import { keptRoute, OFFLINE_MESSAGE } from "../src/offline-rules";
+import { type BuiltApp, cached, openControlled, startBuiltApp } from "./built-app";
+
+vi.setConfig({ testTimeout: 90_000 });
+
+let app: BuiltApp;
+
+beforeAll(async () => {
+  const pdf = makePdf([
+    { texts: [{ text: "Attention is all you need", x: 72, y: 100, size: 18 }] },
+  ]);
+  app = await startBuiltApp({ main: {} }, { pdf });
+}, 180_000);
+
+afterAll(async () => {
+  await app?.close();
+});
+
+/** The API URLs kept for a user, as paths. */
+async function keptPaths(page: Awaited<ReturnType<typeof openControlled>>["page"]) {
+  const all = await cached(page);
+  return Object.entries(all)
+    .filter(([name]) => /^library-(api|files|images)-/.test(name))
+    .flatMap(([name, urls]) => urls.map((u) => `${name} ${new URL(u).pathname}`));
+}
+
+/** Waits until the Reading shelf has been read ahead (the PDF's file is the last of it). */
+async function readAhead(page: Awaited<ReturnType<typeof openControlled>>["page"]) {
+  await expect
+    .poll(async () => (await keptPaths(page)).join("\n"), { timeout: 30_000, interval: 300 })
+    .toMatch(/library-files-u1 \/items\/p1\/file/);
+}
+
+describe("offline reading", () => {
+  it("opens the Library as last seen, and a Reading item never opened with its text, highlights and PDF", async () => {
+    app.signIn("u1");
+    // The PDF's one page (the fixtures' layout has none).
+    app.answer = (method, path) =>
+      path === "/items/p1/layout"
+        ? { status: 200, body: { pages: [{ width: 612, height: 792, spans: [] }] } }
+        : undefined;
+    const { context, page } = await openControlled(app);
+    await readAhead(page);
+    // Seen once with the service worker in charge.
+    await page.reload();
+    await page.getByText("The bitter lesson, revisited").first().waitFor();
+    await expect.poll(() => keptPaths(page)).toContain("library-api-u1 /items/a1/content");
+
+    await context.setOffline(true);
+    await page.reload();
+    await page.getByText("The bitter lesson, revisited").first().waitFor();
+    // The shell says so.
+    await page.locator(".offline-badge").first().waitFor({ state: "attached" });
+    expect(await page.getByText("Offline", { exact: true }).count()).toBeGreaterThan(0);
+
+    // Never opened: its text and its highlights come from what was read ahead.
+    await page.goto(`${app.origin}/items/a1`);
+    await page.locator('[data-testid="reader"] mark').first().waitFor();
+    expect((await page.locator('[data-testid="reader"]').innerText()).length).toBeGreaterThan(200);
+
+    // A PDF on the Reading shelf opens too.
+    await page.goto(`${app.origin}/items/p1`);
+    // (Its side panels, Collections and links, are not read ahead: only item, text, highlights.)
+    await page.locator(".pdf-page canvas").first().waitFor();
+
+    // Nothing kept: an item on another shelf that was never opened says so.
+    await page.goto(`${app.origin}/items/s2`);
+    await page.getByText(OFFLINE_MESSAGE).first().waitFor();
+    app.answer = undefined;
+    await context.close();
+  });
+
+  it("keeps nothing from the routes that are not on the kept list", async () => {
+    app.signIn("u1");
+    app.answer = (method, path) =>
+      method === "GET" && !keptRoute(path)
+        ? { status: 200, body: { results: [], meaning: false, messages: [], next: null } }
+        : undefined;
+    const { context, page } = await openControlled(app);
+    try {
+      for (const path of ["/search?q=agent", "/chat", "/admin"]) {
+        await page.goto(`${app.origin}${path}`);
+        await page.waitForLoadState("networkidle");
+      }
+      const box = page.getByRole("searchbox");
+      await page.goto(`${app.origin}/search`);
+      if (await box.count()) {
+        await box.fill("agent undo");
+        await box.press("Enter");
+        await page.waitForLoadState("networkidle");
+      }
+      const asked = app.calls.map((c) => c.path);
+      expect(asked.some((p) => p.startsWith("/search") || p.startsWith("/chat"))).toBe(true);
+      const kept = (await keptPaths(page)).map((line) => line.split(" ")[1] ?? "");
+      expect(kept.filter((path) => !keptRoute(path))).toEqual([]);
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
+  it("removes every copy on sign-out, and never shows one user's copies to another", async () => {
+    app.signIn("u1");
+    const first = await openControlled(app);
+    await readAhead(first.page);
+    // Signing out.
+    const more = first.page.locator(".account-button");
+    await more.click();
+    await Promise.all([
+      first.page.waitForEvent("load"),
+      first.page.getByRole("button", { name: "Sign out" }).click(),
+    ]);
+    await expect.poll(() => keptPaths(first.page)).toEqual([]);
+    await first.context.close();
+
+    // A first user's copies, then a second user signs in on the same device.
+    app.signIn("u1");
+    const second = await openControlled(app);
+    await readAhead(second.page);
+    app.signIn("u2");
+    await second.page.reload();
+    await second.page.getByText("Robin").first().waitFor();
+    await expect
+      .poll(async () => (await keptPaths(second.page)).filter((l) => l.includes("-u1 ")))
+      .toEqual([]);
+    await second.context.setOffline(true);
+    await second.page.reload();
+    await second.page.waitForTimeout(1000);
+    expect(await second.page.getByText("The bitter lesson, revisited").count()).toBe(0);
+    await second.context.close();
+  });
+
+  it('shows the storage used on "This device", and "Remove offline copies" empties it', async () => {
+    app.signIn("u1");
+    const { context, page } = await openControlled(app);
+    await readAhead(page);
+    await page.goto(`${app.origin}/membership`);
+    await page.getByRole("heading", { name: "Offline copies" }).waitFor();
+    await expect
+      .poll(() => page.locator(".offline-copies p").first().innerText())
+      .toMatch(/(KB|MB|GB) kept on this device/);
+    await page.getByRole("button", { name: "Remove offline copies" }).click();
+    await page.getByText("Offline copies removed.").waitFor();
+    expect(await keptPaths(page)).toEqual([]);
+    // The app itself stays.
+    expect(Object.keys(await cached(page)).some((k) => k.startsWith("library-shell-"))).toBe(true);
+    await context.close();
+  });
+});

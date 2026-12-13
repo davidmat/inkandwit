@@ -618,7 +618,7 @@ describe("captures as figures on Encyclopedia pages", () => {
     const refused = await actions.createPage({
       kind: "concept",
       title: "Pipelines",
-      summary: "What the library says about pipelines.",
+      summary: "An overview of pipelines.",
       body: `A pipeline runs saved pages through stages [highlight:${image.id}].\n\n[figure:${text.id}]`,
       reason: "test",
     });
@@ -627,7 +627,7 @@ describe("captures as figures on Encyclopedia pages", () => {
     const created = await actions.createPage({
       kind: "concept",
       title: "Pipelines",
-      summary: "What the library says about pipelines.",
+      summary: "An overview of pipelines.",
       body: `A pipeline runs saved pages through three stages [highlight:${image.id}].\n\n[figure:${image.id}]\n\n## In the talk\n\nThe talk shows a slide on backpressure [highlight:${moment.id}].\n\n[figure:${moment.id}]`,
       reason: "test",
     });

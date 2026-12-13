@@ -131,7 +131,7 @@ export function openApiDocument(): Json {
         "The API every Library front end is built on (decision 204). Generated from packages/schema; do not edit.",
     },
     components: {
-      securitySchemes: { session: { type: "apiKey", in: "cookie", name: "library_session" } },
+      securitySchemes: { session: { type: "apiKey", in: "cookie", name: "__Host-session" } },
       schemas: Object.fromEntries(
         Object.entries(components)
           .sort(([a], [b]) => a.localeCompare(b))

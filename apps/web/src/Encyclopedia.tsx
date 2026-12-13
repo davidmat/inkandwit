@@ -25,7 +25,7 @@ import { DropZone } from "./DropZone";
 import { Icon } from "./Icon";
 import { ItemRow } from "./ItemRow";
 import { Empty, Failure, Loading, PageHeader } from "./Layout";
-import { movesFor } from "./Library";
+import { movesFor, SHELF_LABEL } from "./Library";
 import { NoteEditor } from "./NoteEditor";
 
 export const pageHref = (id: string) => `/encyclopedia/${encodeURIComponent(id)}`;
@@ -389,7 +389,7 @@ export function pageParts({ body, citations, mediaUrl }: PageBodyProps): {
                   <small className="meta">
                     {" "}
                     · {source.type === "item" ? "the item" : `your ${source.type}`}
-                    {source.shelf ? ` · ${source.shelf}` : ""}
+                    {source.shelf ? ` · ${SHELF_LABEL[source.shelf]}` : ""}
                     {source.asOf ? ` · ${asOfText(source.asOf)}` : ""}
                   </small>
                 ) : null}
@@ -411,7 +411,7 @@ export function asOfText(asOf: NonNullable<PageCitation["asOf"]>): string {
     timeZone: "UTC",
   });
   return asOf.basis === "published"
-    ? when
+    ? `published ${when}`
     : asOf.basis === "written"
       ? `written ${when}`
       : `saved ${when}`;

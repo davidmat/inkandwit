@@ -27,6 +27,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The extension's tests run the built extension in headless Chromium (decision 122), and the
       # web app's drop test runs in it too.
+      # The runner's Microsoft package source can fail apt-get update (403 on 11/12/2026), which
+      # stops Playwright's --with-deps install; nothing here needs it, so it is dropped first.
+      - name: Drop the runner's Microsoft package source
+        run: (grep -rl packages.microsoft.com /etc/apt/sources.list.d || true) | xargs -r sudo rm -f
       - name: Install Chromium for the browser tests
         run: pnpm --filter @library/extension exec playwright install --with-deps chromium
       - name: Lint and format (Biome, whole repository)

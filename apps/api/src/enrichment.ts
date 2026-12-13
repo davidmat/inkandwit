@@ -11,19 +11,25 @@ import {
   itemEmbeddingText,
   type Models,
   type OwnerContext,
+  RENDITION_LISTS,
   Renditions,
   summariseMessages,
 } from "@library/ai";
 import { contentText } from "@library/reader/text";
-import type { ItemEnrichment, ItemType, Tag, Topic } from "@library/schema";
+import type { Item, ItemEnrichment, ItemType, Tag, Topic, VisualScene } from "@library/schema";
 import { changeRow } from "./changes";
-import type { Library } from "./library";
-import { appendToItemIndex } from "./search";
+import { writeSourcePage } from "./encyclopedia/sources";
+import { Library } from "./library";
+import { visualIndexText } from "./media";
+import { appendToItemIndex, indexStatements } from "./search";
 import { newId, now } from "./util";
 import { upsertVector } from "./vectors";
 
-/** Generator label of renditions written by this code: workload alias and prompt version. */
-export const SUMMARISE_GENERATOR = "summarise@1";
+/**
+ * Generator label of renditions written by this code: workload alias and prompt version. Version 2
+ * (decision 550) writes short English renditions; older ones are rewritten by the `summaries` job.
+ */
+export const SUMMARISE_GENERATOR = "summarise@2";
 /** Existing Topics put to the decision model for one item, at most. */
 const TOPIC_CANDIDATES = 20;
 /** New Topics one item may create when it fits none of the existing ones. */
@@ -39,21 +45,7 @@ export async function enrichItem(
   const userId = library.userId;
   const item = await library.getItem(itemId);
   if (!item) return;
-  const content = await library.getContent(itemId);
-  if (!content) throw new Error("no content to enrich");
-  const settled = await db
-    .prepare("SELECT type_settled FROM items WHERE user_id = ? AND id = ?")
-    .bind(userId, itemId)
-    .first<{ type_settled: number }>();
-  const input: EnrichInput = {
-    url: item.url,
-    title: item.title,
-    site: item.site,
-    type: item.type,
-    typeSettled: settled?.type_settled === 1,
-    language: item.language,
-    text: contentText(content.blocks),
-  };
+  const input = await enrichInput(db, library, item);
   const owner = await ownerContext(db, userId);
 
   // A new save's summary is essential enrichment: at the monthly cap it is still written, and
@@ -63,6 +55,7 @@ export async function enrichItem(
     renditions = Renditions.parse(
       await models.chatJson("summarise", summariseMessages(input, owner), "essential", {
         maxTokens: 1_200,
+        lists: RENDITION_LISTS,
       }),
     );
   } catch (error) {
@@ -175,6 +168,195 @@ export async function enrichItem(
     library.jobDone(itemId, "enrich", at),
   );
   await db.batch(statements);
+}
+
+/** What the summarise and decision models are given about an item. */
+async function enrichInput(
+  db: D1Database,
+  library: Library,
+  item: Pick<Item, "id" | "url" | "title" | "site" | "type" | "language">,
+): Promise<EnrichInput> {
+  const content = await library.getContent(item.id);
+  if (!content) throw new Error("no content to enrich");
+  const settled = await db
+    .prepare("SELECT type_settled FROM items WHERE user_id = ? AND id = ?")
+    .bind(library.userId, item.id)
+    .first<{ type_settled: number }>();
+  return {
+    url: item.url,
+    title: item.title,
+    site: item.site,
+    type: item.type,
+    typeSettled: settled?.type_settled === 1,
+    language: item.language,
+    text: contentText(content.blocks),
+  };
+}
+
+/** Items whose renditions an older prompt wrote, rewritten per run of the `summaries` job. */
+export const SUMMARY_REWRITES_PER_RUN = 12;
+
+/**
+ * Rewrites an item's summary, key points and "why this matters to you" with the current prompt
+ * (decision 550), leaving its tags, Topics, triage score and vector as they are. Returns false
+ * when there was nothing to rewrite (no content, or the item is gone).
+ */
+export async function rewriteSummary(
+  db: D1Database,
+  library: Library,
+  models: Models,
+  itemId: string,
+): Promise<boolean> {
+  const item = await library.getItem(itemId);
+  if (!item) return false;
+  if (!(await library.getContent(itemId))) return false;
+  const input = await enrichInput(db, library, item);
+  const owner = await ownerContext(db, library.userId);
+  // Background work: at the monthly cap it stops (BudgetRefused), unlike a new save's summary.
+  const renditions = Renditions.parse(
+    await models.chatJson("summarise", summariseMessages(input, owner), "standard", {
+      maxTokens: 1_200,
+      lists: RENDITION_LISTS,
+    }),
+  );
+  const at = now();
+  const kept = await itemEnrichment(db, library.userId, itemId);
+  // A video's visual pass appended its scene notes to the entry; they are kept.
+  const visual = await db
+    .prepare(
+      "SELECT data FROM renditions WHERE user_id = ? AND item_id = ? AND kind = 'visual' AND deleted_at IS NULL",
+    )
+    .bind(library.userId, itemId)
+    .first<{ data: string }>();
+  const scenes = visual
+    ? ((JSON.parse(visual.data) as { scenes?: VisualScene[] }).scenes ?? [])
+    : [];
+  await db.batch([
+    ...renditionStatements(db, library.userId, itemId, "summary", renditions.summary, at),
+    ...renditionStatements(db, library.userId, itemId, "key_points", renditions.keyPoints, at),
+    ...renditionStatements(
+      db,
+      library.userId,
+      itemId,
+      "why_it_matters",
+      renditions.whyItMatters,
+      at,
+    ),
+    // The search entry is built again, so the old summary's words do not stay findable.
+    ...indexStatements(
+      db,
+      library.userId,
+      "item",
+      itemId,
+      itemId,
+      item.title ?? "",
+      // The renditions go first: the entry is cut at its size limit, and a long text must not
+      // push them out.
+      [
+        renditions.summary,
+        ...renditions.keyPoints,
+        kept.tags.map((t) => t.name).join(" "),
+        kept.topics.map((t) => t.name).join(" "),
+        visualIndexText(scenes),
+        input.text,
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+    ),
+  ]);
+  return true;
+}
+
+/**
+ * The `summaries` job: rewrites a few items whose renditions an older prompt wrote, oldest first,
+ * and their source pages with them. Safe to run twice: a rewritten item carries the current
+ * generator and is not picked again. Stops at the monthly budget's cap.
+ */
+export async function rewriteOldSummaries(
+  env: Env,
+  modelsFor: (userId: string) => Promise<Models>,
+  limit = SUMMARY_REWRITES_PER_RUN,
+): Promise<{ rewritten: number; left: number; failed: number; refused: number }> {
+  const due = `r.kind = 'summary' AND r.deleted_at IS NULL AND r.generator <> ?
+       AND r.generator NOT LIKE '%${GAVE_UP}' AND i.deleted_at IS NULL AND i.do_not_process = 0`;
+  const { results } = await env.DB.prepare(
+    `SELECT r.user_id, r.item_id, r.generator FROM renditions r JOIN items i ON i.id = r.item_id
+     WHERE ${due} ORDER BY r.updated_at LIMIT ?`,
+  )
+    .bind(SUMMARISE_GENERATOR, limit)
+    .all<{ user_id: string; item_id: string; generator: string }>();
+  let rewritten = 0;
+  let failed = 0;
+  let refused = 0;
+  const atCap = new Set<string>();
+  const mark = (itemId: string, generator: string) =>
+    env.DB.prepare(
+      "UPDATE renditions SET updated_at = ?, generator = ? WHERE item_id = ? AND kind = 'summary'",
+    )
+      .bind(now(), generator, itemId)
+      .run();
+  for (const row of results) {
+    if (atCap.has(row.user_id)) continue;
+    const library = new Library(env.DB, row.user_id);
+    try {
+      if (await rewriteSummary(env.DB, library, await modelsFor(row.user_id), row.item_id)) {
+        await writeSourcePage(env.DB, row.user_id, row.item_id);
+        rewritten++;
+      } else {
+        // Nothing to summarise from: mark it current so it is not picked again.
+        await mark(row.item_id, SUMMARISE_GENERATOR);
+      }
+    } catch (error) {
+      if (error instanceof BudgetRefused) {
+        // This account is at its cap: all its waiting items go to the back, so the next runs
+        // reach other accounts first, and the rest of this run skips it.
+        atCap.add(row.user_id);
+        await env.DB.prepare(
+          `UPDATE renditions SET updated_at = ? WHERE user_id = ? AND kind = 'summary'
+             AND deleted_at IS NULL AND generator <> ?`,
+        )
+          .bind(now(), row.user_id, SUMMARISE_GENERATOR)
+          .run();
+        refused++;
+        continue;
+      }
+      // A failure goes to the back of the line and counts; after MAX_SUMMARY_TRIES the old
+      // summary is kept for good. A summary rewritten whose source page failed is tried again.
+      console.error(`summary rewrite failed for ${row.item_id}`, error);
+      const current = (
+        await env.DB.prepare(
+          "SELECT generator FROM renditions WHERE item_id = ? AND kind = 'summary'",
+        )
+          .bind(row.item_id)
+          .first<{ generator: string }>()
+      )?.generator;
+      await mark(row.item_id, failedGenerator(current ?? row.generator));
+      failed++;
+    }
+  }
+  const left = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM renditions r JOIN items i ON i.id = r.item_id WHERE ${due}`,
+  )
+    .bind(SUMMARISE_GENERATOR)
+    .first<{ n: number }>();
+  return { rewritten, left: left?.n ?? 0, failed, refused };
+}
+
+/** Tries of one item's rewrite before the `summaries` job leaves its old summary for good. */
+export const MAX_SUMMARY_TRIES = 3;
+const GAVE_UP = "!gave-up";
+
+/**
+ * The generator label after a failed rewrite: the old label with a count of failures (`!1`,
+ * `!2`), then `!gave-up`. A rewrite that was stored but whose source page failed starts over
+ * from `:retry`, so it is picked again.
+ */
+export function failedGenerator(generator: string): string {
+  const base = generator === SUMMARISE_GENERATOR ? `${SUMMARISE_GENERATOR}:retry` : generator;
+  const match = /^(.*)!(\d+)$/.exec(base);
+  const label = match?.[1] ?? base;
+  const tries = (match ? Number(match[2]) : 0) + 1;
+  return tries >= MAX_SUMMARY_TRIES ? `${label}${GAVE_UP}` : `${label}!${tries}`;
 }
 
 /** The owner's largest Topics and recent highlights, for "why this matters to you" and triage. */

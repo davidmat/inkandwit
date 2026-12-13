@@ -11,7 +11,7 @@ This page holds everything the store asks for, so the listing can be pasted in a
 3. It compares a fingerprint of the build (every file, without the version) with the builds it submitted before. When nothing changed, it stops.
 4. Otherwise `scripts/chrome-web-store.ts` uploads the package through the Chrome Web Store API (version 2) as the service account and submits it for review. It waits instead when a version is still in review (a new submission would cancel that review) and tries again after the next production deploy. Once approved, the version is published with the item's visibility, unlisted.
 
-The workflow can also be run by hand from `main` (Actions, "Chrome Web Store", Run workflow). Every run keeps the package it built as an artifact, `library-extension-store-<version>`. Until the secrets below exist, it builds the package, says in the run's summary that the store is not set up, and uploads nothing.
+The workflow can also be run by hand from `main` (Actions, "Chrome Web Store", Run workflow). Every run keeps the package it built as an artifact, `inkandwit-extension-store-<version>`. Until the secrets below exist, it builds the package, says in the run's summary that the store is not set up, and uploads nothing.
 
 The store item has an ID of its own, different from the unpacked build's (`oggkbdkhnammeockkocgfbfnegonbold`). The production API accepts both: the deploy passes the store item's ID as `EXTENSION_STORE_ID` (decision 501).
 
@@ -20,7 +20,7 @@ The store item has an ID of its own, different from the unpacked build's (`oggkb
 The store's API cannot create an item, so the first version goes in by hand.
 
 1. **Developer account.** Turn on 2-step verification for the Google account, then register at the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole). Registration costs $5, once. Verify the contact e-mail address it asks for.
-2. **The first package.** In GitHub, run the "Chrome Web Store" workflow by hand and download the artifact `library-extension-store-<version>` from the run. Unzip the download once: inside is `library-extension-store.zip`, the package to upload.
+2. **The first package.** In GitHub, run the "Chrome Web Store" workflow by hand and download the artifact `inkandwit-extension-store-<version>` from the run. Unzip the download once: inside is `inkandwit-extension-store.zip`, the package to upload.
 3. **The item.** In the dashboard, choose **New item** and upload that zip. Then fill in the tabs from the sections below: **Store listing**, **Privacy** and **Distribution** (visibility **Unlisted**). Choose **Submit for review**.
 4. **The IDs.** Note the item's ID (on the item's page and in its address) and the publisher ID (the dashboard's **Account** page).
 5. **The service account.** In the [Google Cloud console](https://console.cloud.google.com/), create a project (or use one), search for "Chrome Web Store API" and enable it. Under IAM & Admin, Service Accounts, create a service account; it needs no role. Open it, Keys, Add key, JSON: a key file downloads. Copy the service account's e-mail address into the dashboard's **Account** page, under service accounts.
@@ -36,9 +36,9 @@ From then on, a version that changes the extension goes to the store after each 
 
 ## Store listing
 
-**Name:** Library (from the manifest)
+**Name:** Ink & Wit (from the manifest)
 
-**Summary** (from the manifest, 132 characters at most): Save the page you are on to your Library, highlight it where you read it, and capture its images.
+**Summary** (from the manifest, 132 characters at most): Save the page you are on to Ink & Wit, highlight it where you read it, and capture its images.
 
 **Category:** Productivity, Tools
 
@@ -46,15 +46,15 @@ From then on, a version that changes the extension goes to the store after each 
 
 **Description:**
 
-> Library is a private reading library for the articles, videos, threads, PDFs and tools you want to come back to. This extension is how pages get into it from Chrome.
+> Ink & Wit is a private reading library for the articles, videos, threads, PDFs and tools you want to come back to. Read widely. Think for yourself. This extension is how pages get into it from Chrome.
 >
 > Save: click the toolbar button or press Alt+Shift+S. The page is saved as you see it, including pages you are signed in to. A card confirms the save and lets you file it in Collections and add a note.
 >
-> Highlight where you read: select a passage on a saved page and choose Highlight. Highlights you made in the Library's reader show on the page too, and the extension lists any it can no longer find after the page changed.
+> Highlight where you read: select a passage on a saved page and choose Highlight. Highlights you made in Ink & Wit's reader show on the page too, and the extension lists any it can no longer find after the page changed.
 >
-> Capture images: right-click an image and choose "Capture image to Library".
+> Capture images: right-click an image and choose "Capture image to Ink & Wit".
 >
-> The extension needs a Library account and uses the session of the Library web app in the same Chrome profile. Library is invite-only.
+> The extension needs an Ink & Wit membership and uses the session of the Ink & Wit web app in the same Chrome profile. Membership is by invitation.
 
 **Images:**
 
@@ -68,22 +68,22 @@ From then on, a version that changes the extension goes to the store after each 
 
 The screenshots show the built extension on a demo page, against the tests' stand-in API. `pnpm --filter @library/extension store-assets` draws all of them again (decision 503); run it after changing the extension's interface and commit the files.
 
-**Official URL:** none. **Homepage URL:** `https://library.davidmat.com`. **Support URL:** none.
+**Official URL:** none. **Homepage URL:** `https://inkandwit.app`. **Support URL:** none.
 
 ## Privacy tab
 
 **Single purpose:**
 
-> Save web pages to the user's own Library and show and make highlights on the pages they saved.
+> Save web pages to the user's own Ink & Wit library and show and make highlights on the pages they saved.
 
 **Permission justifications:**
 
 | Permission | Why the extension needs it |
 |---|---|
-| Host permission `<all_urls>` | To read the page the user chooses to save, as it is shown to them (signed-in and paywalled pages included), and to draw their highlights on any page they saved. It also lets the extension reach the Library API with the user's session. |
+| Host permission `<all_urls>` | To read the page the user chooses to save, as it is shown to them (signed-in and paywalled pages included), and to draw their highlights on any page they saved. It also lets the extension reach the Ink & Wit API with the user's session. |
 | Content script on `http://*/*` and `https://*/*` | Shows the save confirmation, the Highlight button and the user's existing highlights on the page they are reading. On a page that is not saved it only checks the page's address against the list of saved pages kept on the user's computer. |
 | `scripting` | Adds the content script to a tab that was open before the extension was installed or updated, when the user saves it. |
-| `contextMenus` | Adds "Capture image to Library" to the menu of an image. |
+| `contextMenus` | Adds "Capture image to Ink & Wit" to the menu of an image. |
 | `storage` | Keeps the list of the addresses of the user's saved pages and the extension's settings on the user's computer. |
 
 **Remote code:** No, I am not using remote code. All code is in the package.
@@ -92,14 +92,14 @@ The screenshots show the built extension on a demo page, against the tests' stan
 
 | Category | Collected | What and why |
 |---|---|---|
-| Website content | Yes | The text, images and address of the pages the user saves, and the passages they highlight, sent to their own Library. |
+| Website content | Yes | The text, images and address of the pages the user saves, and the passages they highlight, sent to their own Ink & Wit library. |
 | Web history | No | The addresses of visited pages are compared on the user's computer and never sent. |
-| Authentication information | No | Chrome sends the web app's session cookie to the Library API; the extension does not read or keep it. |
+| Authentication information | No | Chrome sends the web app's session cookie to the Ink & Wit API; the extension does not read or keep it. |
 | Personally identifiable information, health, financial, personal communications, location, user activity | No | |
 
 **Certifications:** tick all three: the data is not sold to third parties, not used or transferred for purposes unrelated to the single purpose, and not used or transferred to determine creditworthiness or for lending.
 
-**Privacy policy URL:** `https://davidmat.github.io/library/privacy` ([Privacy policy](privacy.md)).
+**Privacy policy URL:** `https://inkandwit.app/privacy` (the landing page's privacy policy, decision 593).
 
 ## Distribution tab
 

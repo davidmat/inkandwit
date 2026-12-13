@@ -12,17 +12,22 @@ import {
   escalationMessages,
   explainMessages,
   findQuote,
+  KEY_POINT_WORDS,
   type LinkCandidate,
   type LinkSource,
   linkQuestions,
+  MAX_KEY_POINTS,
   type Models,
   parseExplanations,
   parseJsonReply,
   type Questions,
+  RENDITION_LISTS,
   REPAIR_PROMPT,
   Renditions,
   STARTER_RELATION_TYPES,
+  SUMMARY_WORDS,
   summariseMessages,
+  WHY_WORDS,
   watchTranscript,
   writeConceptPage,
 } from "@library/ai";
@@ -246,7 +251,33 @@ async function embed(c: EmbedCase, ctx: ScoreContext<"embed">): Promise<Outcome>
 
 // ---------------------------------------------------------------------------------------------
 
-const ADDRESSED = /\byou(r)?\b|\bje\b|\bjouw\b|\bvous\b|\bdu\b|\bdein|\btu\b|\busted\b|\bsie\b/i;
+const ADDRESSED = /\byou(r)?\b/i;
+
+/** Common English words: renditions are written in English whatever the item's language (decision 550). */
+const ENGLISH_WORDS = new Set(
+  "the a an of to and in is are for on with that this it as by from or be can you your how what its not".split(
+    " ",
+  ),
+);
+
+/** Whether a text reads as English: enough of its words are common English ones. */
+export function looksEnglish(text: string): boolean {
+  const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
+  if (words.length < 4) return true;
+  return words.filter((w) => ENGLISH_WORDS.has(w)).length / words.length >= 0.12;
+}
+
+const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;
+
+/** Share of the renditions within the prompt's word limits, with a fifth to spare. */
+export function brevity(summary: string, keyPoints: string[], why: string): number {
+  const within = [
+    wordCount(summary) <= SUMMARY_WORDS * 1.2,
+    wordCount(why) <= WHY_WORDS * 1.2,
+    ...keyPoints.map((p) => wordCount(p) <= KEY_POINT_WORDS * 1.2),
+  ];
+  return within.filter(Boolean).length / within.length;
+}
 
 async function summarise(c: SummariseCase, ctx: ScoreContext<"summarise">): Promise<Outcome> {
   const input = {
@@ -261,15 +292,21 @@ async function summarise(c: SummariseCase, ctx: ScoreContext<"summarise">): Prom
     text = await ctx.models.chat("summarise", summariseMessages(input, c.owner), "standard", {
       maxTokens: 1200,
     });
-    parsed = Renditions.parse(parseJsonReply(text));
+    parsed = Renditions.parse(parseJsonReply(text, { lists: RENDITION_LISTS }));
   } catch (error) {
     return failed(error, text);
   }
   const rendered = `${parsed.summary}\n${parsed.keyPoints.join("\n")}`;
+  // Counted on the reply as given: the app keeps at most five.
+  const given =
+    (parseJsonReply(text, { lists: RENDITION_LISTS }) as { keyPoints?: unknown[] }).keyPoints
+      ?.length ?? 0;
   const parts: Record<string, number> = {
     valid: 1,
     language: parsed.language.toLowerCase().startsWith(c.expect.language.toLowerCase()) ? 1 : 0,
-    keyPoints: parsed.keyPoints.length >= 3 && parsed.keyPoints.length <= 7 ? 1 : 0,
+    english: looksEnglish(`${rendered}\n${parsed.whyItMatters}`) ? 1 : 0,
+    keyPoints: given >= 3 && given <= MAX_KEY_POINTS ? 1 : 0,
+    brief: brevity(parsed.summary, parsed.keyPoints, parsed.whyItMatters),
     addressed: ADDRESSED.test(parsed.whyItMatters) ? 1 : 0,
   };
   const covered = coverage(rendered, c.expect.mentions);
@@ -285,7 +322,9 @@ async function summarise(c: SummariseCase, ctx: ScoreContext<"summarise">): Prom
   ].join("\n");
   const notes = [
     parts.language ? null : `language ${parsed.language}, expected ${c.expect.language}`,
-    parts.keyPoints ? null : `${parsed.keyPoints.length} key points`,
+    parts.english ? null : "not written in English",
+    parts.keyPoints ? null : `${given} key points`,
+    parts.brief === 1 ? null : "longer than the word limits",
     parts.addressed ? null : "why it matters is not addressed to the owner",
     missingNote(covered.missing),
   ].filter(Boolean);

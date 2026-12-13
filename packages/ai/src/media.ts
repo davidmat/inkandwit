@@ -3,6 +3,7 @@
  * the `watch` workload when the platform has none, and the visual pass.
  */
 import { z } from "zod";
+import { parseLooseJson } from "./json.ts";
 import { type Cue, type Models, parseJsonReply } from "./models.ts";
 import type { Priority } from "./workloads.ts";
 
@@ -62,6 +63,92 @@ const TranscriptReply = z.object({
 
 const VisualReply = z.object({ scenes: Segments });
 
+/**
+ * Reads a transcript or scene reply, keeping what can be kept when the JSON breaks (issue #114).
+ * On a long talk, Gemini's reply now and then turns to non-JSON part way through ("Expected
+ * double-quoted property name"); every whole `{"start", "end", "text"}` piece is still taken, so
+ * one bad spot costs a few lines and not the whole transcript.
+ */
+export function readTimedReply(
+  text: string,
+  list: "segments" | "scenes",
+): {
+  language?: string | undefined;
+  pieces: unknown[];
+  /** The JSON broke, so pieces may be missing: the reply was cut short or went wrong. */
+  partial: boolean;
+} {
+  try {
+    const reply = parseJsonReply(text) as Record<string, unknown> | null;
+    const pieces = reply?.[list];
+    if (Array.isArray(pieces))
+      return {
+        language: typeof reply?.language === "string" ? reply.language : undefined,
+        pieces,
+        partial: false,
+      };
+  } catch {
+    // Salvaged below.
+  }
+  // Every innermost object that reads as JSON and has a start and a text, in any key order.
+  const pieces = objectsIn(text).filter(
+    (piece) => "start" in piece && "text" in piece && !Object.values(piece).some(isObject),
+  );
+  if (!pieces.length) throw new Error(`the video model's reply held no readable ${list}`);
+  // The language only from before the list, so no piece's text can supply it.
+  const head = text.slice(0, Math.max(0, text.indexOf(`"${list}"`)));
+  const language = /"language"\s*:\s*"([^"\\]{1,20})"/.exec(head)?.[1];
+  return { language, pieces, partial: true };
+}
+
+const isObject = (value: unknown) => typeof value === "object" && value !== null;
+
+/**
+ * Every `{…}` in the text that reads as a JSON object, innermost first where one holds another:
+ * braces inside strings are skipped, and an object that never closes (a reply cut short) is
+ * passed over for the ones inside it.
+ */
+function objectsIn(text: string): Record<string, unknown>[] {
+  const found: Record<string, unknown>[] = [];
+  let from = 0;
+  for (let open = text.indexOf("{", from); open >= 0; open = text.indexOf("{", from)) {
+    const close = closingBrace(text, open);
+    if (close >= 0) {
+      try {
+        const value = parseLooseJson(text.slice(open, close + 1));
+        if (isObject(value) && !Array.isArray(value)) {
+          const object = value as Record<string, unknown>;
+          if (!Object.values(object).some(isObject)) {
+            found.push(object);
+            from = close + 1;
+            continue;
+          }
+        }
+      } catch {
+        // Not JSON: look inside it.
+      }
+    }
+    from = open + 1;
+  }
+  return found;
+}
+
+/** Where the brace at `open` closes, skipping strings; -1 when it never does. */
+function closingBrace(text: string, open: number): number {
+  let depth = 0;
+  let inString = false;
+  for (let at = open; at < text.length; at++) {
+    const char = text[at];
+    if (inString) {
+      if (char === "\\") at++;
+      else if (char === '"') inString = false;
+    } else if (char === '"') inString = true;
+    else if (char === "{") depth++;
+    else if (char === "}" && --depth === 0) return at;
+  }
+  return -1;
+}
+
 /** Cleans timed pieces from a model: drops empty ones, orders them and fixes inverted times. */
 function cleanCues(cues: Cue[]): Cue[] {
   return cues
@@ -75,18 +162,22 @@ export async function watchTranscript(
   models: Models,
   videoUrl: string,
   priority: Priority,
-): Promise<{ cues: Cue[]; language: string | null }> {
-  const reply = TranscriptReply.parse(
-    parseJsonReply(
-      await models.watch(videoUrl, TRANSCRIPT_PROMPT, priority, {
-        json: true,
-        low: true,
-        maxTokens: 60_000,
-      }),
-    ),
+): Promise<{ cues: Cue[]; language: string | null; partial: boolean }> {
+  const read = readTimedReply(
+    await models.watch(videoUrl, TRANSCRIPT_PROMPT, priority, {
+      json: true,
+      low: true,
+      maxTokens: 60_000,
+    }),
+    "segments",
   );
+  const reply = TranscriptReply.parse({ language: read.language, segments: read.pieces });
   const language = reply.language && reply.language !== "und" ? reply.language : null;
-  return { cues: cleanCues(reply.segments), language };
+  const cues = cleanCues(reply.segments);
+  // A broken reply with no usable segment is a failure, not an empty transcript.
+  if (read.partial && !cues.length)
+    throw new Error("the video model's reply held no readable segments");
+  return { cues, language, partial: read.partial };
 }
 
 /** The visual pass over a public YouTube video: what is shown, in timed scenes. */
@@ -94,13 +185,16 @@ export async function visualPass(
   models: Models,
   videoUrl: string,
   priority: Priority,
-): Promise<Cue[]> {
-  const reply = VisualReply.parse(
-    parseJsonReply(
-      await models.watch(videoUrl, VISUAL_PROMPT, priority, { json: true, maxTokens: 16_000 }),
-    ),
+): Promise<{ scenes: Cue[]; partial: boolean }> {
+  const read = readTimedReply(
+    await models.watch(videoUrl, VISUAL_PROMPT, priority, { json: true, maxTokens: 16_000 }),
+    "scenes",
   );
-  return cleanCues(reply.scenes);
+  const reply = VisualReply.parse({ scenes: read.pieces });
+  const scenes = cleanCues(reply.scenes);
+  if (read.partial && !scenes.length)
+    throw new Error("the video model's reply held no readable scenes");
+  return { scenes, partial: read.partial };
 }
 
 /**

@@ -29,13 +29,13 @@
     "staging": {
       "name": "library-mcp-staging",
       "workers_dev": false,
-      "routes": [{ "pattern": "mcp.library.stage.davidmat.com", "custom_domain": true }],
+      "routes": [{ "pattern": "mcp.stage.inkandwit.app", "custom_domain": true }],
       "vars": {
         "ENVIRONMENT": "staging",
         "COMMIT": "unknown",
-        "MCP_ORIGIN": "https://mcp.library.stage.davidmat.com",
-        "API_ORIGIN": "https://api.library.stage.davidmat.com",
-        "WEB_ORIGIN": "https://library.stage.davidmat.com"
+        "MCP_ORIGIN": "https://mcp.stage.inkandwit.app",
+        "API_ORIGIN": "https://api.stage.inkandwit.app",
+        "WEB_ORIGIN": "https://members.stage.inkandwit.app"
       },
       "services": [
         { "binding": "LIBRARY", "service": "library-api-staging", "entrypoint": "AssistantService" }
@@ -45,13 +45,13 @@
     "production": {
       "name": "library-mcp-production",
       "workers_dev": false,
-      "routes": [{ "pattern": "mcp.library.davidmat.com", "custom_domain": true }],
+      "routes": [{ "pattern": "mcp.inkandwit.app", "custom_domain": true }],
       "vars": {
         "ENVIRONMENT": "production",
         "COMMIT": "unknown",
-        "MCP_ORIGIN": "https://mcp.library.davidmat.com",
-        "API_ORIGIN": "https://api.library.davidmat.com",
-        "WEB_ORIGIN": "https://library.davidmat.com"
+        "MCP_ORIGIN": "https://mcp.inkandwit.app",
+        "API_ORIGIN": "https://api.inkandwit.app",
+        "WEB_ORIGIN": "https://members.inkandwit.app"
       },
       "services": [
         {

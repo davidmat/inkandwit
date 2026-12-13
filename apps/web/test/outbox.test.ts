@@ -1,0 +1,356 @@
+// @vitest-environment node
+/**
+ * Changes made offline in Chromium (epic #131, part 4; decisions 484 to 486): the built app, the
+ * API answered from the screens' fixtures with `Idempotency-Key` kept as the API keeps it, and
+ * the network switched off and on.
+ */
+import type { Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { type BuiltApp, openControlled, startBuiltApp } from "./built-app";
+
+vi.setConfig({ testTimeout: 90_000 });
+
+let app: BuiltApp;
+
+beforeAll(async () => {
+  app = await startBuiltApp({ main: {} });
+}, 180_000);
+
+afterAll(async () => {
+  await app?.close();
+});
+
+const NOTE = {
+  id: "n-new",
+  itemId: "a1",
+  targetType: "highlight",
+  targetId: "h-new",
+  body: "Written on a plane",
+  createdAt: 1,
+  updatedAt: 1,
+};
+
+/** Notes are answered by the test (the fixtures have none to give). */
+function answerNotes() {
+  app.answer = (method, path) =>
+    method === "POST" && path === "/notes" ? { status: 201, body: NOTE } : undefined;
+}
+
+const changes = () => app.calls.filter((c) => c.method !== "GET" && c.path !== "/auth/sign-out");
+
+/** Opens item a1 with the service worker in charge, read once so it opens offline. */
+async function openItem() {
+  const opened = await openControlled(app, "/items/a1");
+  await opened.page.reload();
+  await opened.page.locator(".reader p").last().waitFor();
+  return opened;
+}
+
+/** Highlights a word of the article's last paragraph: selects it, then presses Highlight. */
+async function highlightWord(page: Page) {
+  const paragraph = page.locator(".reader p").last();
+  const box = await paragraph.boundingBox();
+  if (!box) throw new Error("no paragraph");
+  await page.mouse.dblclick(box.x + 20, box.y + 8);
+  await page.getByRole("button", { name: "Highlight", exact: true }).click();
+}
+
+/** The new highlight's note: its "Add note", the last in the list of highlights. */
+async function addNote(page: Page, body: string) {
+  await page.getByRole("button", { name: "Add note", exact: true }).last().click();
+  await page.getByRole("textbox", { name: "Note" }).fill(body);
+  await page.getByRole("button", { name: "Save note" }).click();
+}
+
+async function waitingChanges(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<number>((resolve, reject) => {
+        const open = indexedDB.open("library-outbox");
+        open.onsuccess = () => {
+          const all = open.result.transaction("changes").objectStore("changes").count();
+          all.onsuccess = () => resolve(all.result);
+          all.onerror = () => reject(all.error);
+        };
+        open.onerror = () => reject(open.error);
+      }),
+  );
+}
+
+/** Whether a sender holds the outbox's lock. */
+function sending(page: Page) {
+  return page.evaluate(async () =>
+    (await navigator.locks.query()).held?.some((lock) => lock.name === "library-outbox"),
+  );
+}
+
+describe("changes made offline", () => {
+  it("shows a highlight and a note made offline as waiting, and sends each once", async () => {
+    app.signIn("u1");
+    answerNotes();
+    const { context, page } = await openItem();
+    try {
+      app.calls.length = 0;
+      await context.setOffline(true);
+      await highlightWord(page);
+      const waiting = page.locator('mark[data-highlight^="waiting-"]');
+      await waiting.first().waitFor();
+      await addNote(page, "Written on a plane");
+      await page.getByText("Waiting to be sent").waitFor();
+      expect(await waitingChanges(page)).toBe(2);
+      expect(changes()).toEqual([]);
+
+      await context.setOffline(false);
+      await expect.poll(() => waitingChanges(page), { timeout: 15_000 }).toBe(0);
+      const sent = changes().filter((c) => !c.replayed);
+      expect(sent.map((c) => `${c.method} ${c.path}`)).toEqual([
+        "POST /items/a1/highlights",
+        "POST /notes",
+      ]);
+      expect(sent.every((c) => c.key)).toBe(true);
+      // The note names the highlight by the id the API gave it.
+      expect((sent[1]?.body as { targetId?: string } | undefined)?.targetId).toBe("h-new");
+      // Sent once each: a repeat would be answered with the kept answer.
+      expect(changes().filter((c) => !c.replayed)).toHaveLength(2);
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
+  it("makes a link saved offline an item once the network returns", async () => {
+    app.signIn("u1");
+    const { context, page } = await openControlled(app, "/share");
+    try {
+      await page.reload();
+      // The Add dialog is open (the account is known) before the network goes.
+      const field = page.getByPlaceholder(/Paste links/);
+      await field.waitFor();
+      app.calls.length = 0;
+      await context.setOffline(true);
+      await field.fill("https://example.com/saved-offline");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByText("kept on this device and will be saved when you are online").waitFor();
+      await expect.poll(() => waitingChanges(page)).toBe(1);
+      expect(changes()).toEqual([]);
+      await context.setOffline(false);
+      await expect.poll(() => waitingChanges(page), { timeout: 15_000 }).toBe(0);
+      expect(changes().map((c) => `${c.method} ${c.path}`)).toEqual(["POST /items"]);
+      expect((changes()[0]?.body as { url?: string } | undefined)?.url).toBe(
+        "https://example.com/saved-offline",
+      );
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("drops a refused change with a notice and sends the rest; sends again after a 409 with Retry-After", async () => {
+    app.signIn("u1");
+    let busy = 1;
+    app.answer = (method, path) => {
+      if (method === "POST" && path === "/notes")
+        return { status: 404, body: { error: "The highlight was deleted" } };
+      // The API was still applying the first try: told to send it again.
+      if (method === "POST" && path === "/items" && busy-- > 0)
+        return { status: 409, body: { error: "busy" }, headers: { "Retry-After": "1" } };
+      return undefined;
+    };
+    const { context, page } = await openItem();
+    try {
+      app.calls.length = 0;
+      await context.setOffline(true);
+      await highlightWord(page);
+      await addNote(page, "Refused later");
+      await page.getByText("Waiting to be sent").waitFor();
+      await page.goto(`${app.origin}/share`);
+      const field = page.getByPlaceholder(/Paste links/);
+      await field.fill("https://example.com/after-a-refusal");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await expect.poll(() => waitingChanges(page)).toBe(3);
+
+      await context.setOffline(false);
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await page.getByText("1 change could not be applied").waitFor({ timeout: 15_000 });
+      await page.getByText(/Note “Refused later”: The highlight was deleted/).waitFor();
+      await expect.poll(() => waitingChanges(page), { timeout: 15_000 }).toBe(0);
+      const saves = changes().filter((c) => c.path === "/items");
+      // Sent again after the 409 with Retry-After, under the same key.
+      expect(saves.length).toBe(2);
+      expect(saves[0]?.key).toBe(saves[1]?.key);
+      await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+      await page
+        .locator(".outbox-notice")
+        .getByRole("button", { name: "Close the notice" })
+        .click();
+      await expect.poll(() => page.getByText("1 change could not be applied").count()).toBe(0);
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
+  it("drops a note made on a highlight the API refused, without sending it", async () => {
+    app.signIn("u1");
+    app.answer = (method, path) =>
+      method === "POST" && path === "/items/a1/highlights"
+        ? { status: 422, body: { error: "The quote is not in the item" } }
+        : undefined;
+    const { context, page } = await openItem();
+    try {
+      app.calls.length = 0;
+      await context.setOffline(true);
+      await highlightWord(page);
+      const waitingHighlight = page.locator('li[id^="highlight-waiting-"]');
+      await waitingHighlight.getByRole("button", { name: "Add note", exact: true }).click();
+      await page.getByRole("textbox", { name: "Note" }).fill("On a refused highlight");
+      await page.getByRole("button", { name: "Save note" }).click();
+      await page.getByText("Waiting to be sent").waitFor();
+      await expect.poll(() => waitingChanges(page)).toBe(2);
+      await page.waitForTimeout(300);
+      await expect.poll(() => sending(page)).toBe(false);
+
+      await context.setOffline(false);
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await page.getByText("2 changes could not be applied").waitFor({ timeout: 15_000 });
+      await page
+        .getByText(/Note “On a refused highlight”: what it was on could not be saved/)
+        .waitFor();
+      expect(changes().map((c) => `${c.method} ${c.path}`)).toEqual(["POST /items/a1/highlights"]);
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
+  it("does not send again a route's own 409", async () => {
+    app.signIn("u1");
+    app.answer = (method, path) =>
+      method === "PUT" && path === "/items/a1/shelf"
+        ? { status: 409, body: { error: "The item is in Deleted" } }
+        : undefined;
+    const { context, page } = await openItem();
+    try {
+      app.calls.length = 0;
+      await context.setOffline(true);
+      await page.getByRole("button", { name: /^Done/ }).first().click();
+      await expect.poll(() => waitingChanges(page)).toBe(1);
+      // The try made while offline has ended before the network returns.
+      await page.waitForTimeout(300);
+      await expect.poll(() => sending(page)).toBe(false);
+      await context.setOffline(false);
+      await page.getByText("1 change could not be applied").waitFor({ timeout: 15_000 });
+      expect(changes().filter((c) => c.path === "/items/a1/shelf")).toHaveLength(1);
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
+  it("asks at sign-out, keeps changes through an expired session, and discards them for another user", async () => {
+    app.signIn("u1");
+    answerNotes();
+    const { context, page } = await openItem();
+    try {
+      await context.setOffline(true);
+      await highlightWord(page);
+      await page.locator('mark[data-highlight^="waiting-"]').first().waitFor();
+      expect(await waitingChanges(page)).toBe(1);
+
+      // Signing out asks first.
+      await page.getByRole("button", { name: /Dana/ }).first().click();
+      await page.getByRole("button", { name: "Sign out" }).click();
+      await page.getByRole("dialog", { name: "1 change has not been sent" }).waitFor();
+      await page.getByRole("button", { name: "Stay signed in" }).click();
+      expect(await waitingChanges(page)).toBe(1);
+
+      // The session expires: nothing is sent or lost; the same user signing in sends it.
+      app.signIn(null);
+      app.calls.length = 0;
+      await context.setOffline(false);
+      // The outbox tries, is told the session is gone, and keeps the change.
+      await expect
+        .poll(() => app.calls.some((c) => c.path === "/items/a1/highlights"), { timeout: 15_000 })
+        .toBe(true);
+      expect(await waitingChanges(page)).toBe(1);
+      app.signIn("u1");
+      await page.reload();
+      await expect.poll(() => waitingChanges(page), { timeout: 15_000 }).toBe(0);
+
+      // Another user signing in discards the first one's waiting changes.
+      await context.setOffline(true);
+      await highlightWord(page);
+      await expect.poll(() => waitingChanges(page)).toBe(1);
+      app.signIn("u2");
+      app.calls.length = 0;
+      await context.setOffline(false);
+      await page.goto(`${app.origin}/`);
+      await expect.poll(() => waitingChanges(page), { timeout: 15_000 }).toBe(0);
+      // Any try the first user's page made was refused: nothing went into the other account.
+      expect(app.calls.filter((c) => c.path === "/items/a1/highlights" && !c.otherUser)).toEqual(
+        [],
+      );
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
+  it("sends the outbox from the service worker with no page open (Background Sync)", async () => {
+    app.signIn("u1");
+    const { context, page } = await openItem();
+    try {
+      const cdp = await context.newCDPSession(page);
+      await cdp.send("ServiceWorker.enable");
+      const registration = await page.evaluate(
+        async () => (await navigator.serviceWorker.getRegistration())?.scope ?? "",
+      );
+      const ids: string[] = [];
+      cdp.on("ServiceWorker.workerRegistrationUpdated", (event) => {
+        for (const r of event.registrations)
+          if (r.scopeURL === registration) ids.push(r.registrationId);
+      });
+      await cdp.send("ServiceWorker.disable");
+      await cdp.send("ServiceWorker.enable");
+      await expect.poll(() => ids.length).toBeGreaterThan(0);
+
+      // A second page keeps the browser context's service worker reachable over CDP.
+      const other = await context.newPage();
+      await other.goto(`${app.origin}/sw.js`);
+      app.calls.length = 0;
+      // Chromium's offline emulation does not reach the service worker, which may answer the sync
+      // registered with the change at once: the API is unreachable for it too until the test
+      // fires the sync itself.
+      app.answer = (method) =>
+        method === "POST" ? { status: 503, body: { error: "unreachable" } } : undefined;
+      await context.setOffline(true);
+      await highlightWord(page);
+      await expect.poll(() => waitingChanges(page)).toBe(1);
+      await page.close();
+      expect(changes().filter((c) => c.method === "POST").length).toBeLessThanOrEqual(1);
+
+      app.answer = undefined;
+      app.calls.length = 0;
+      await context.setOffline(false);
+      const cdpOther = await context.newCDPSession(other);
+      await cdpOther.send("ServiceWorker.enable");
+      await cdpOther.send("ServiceWorker.dispatchSyncEvent", {
+        origin: app.origin,
+        registrationId: ids[0] as string,
+        tag: "library-outbox",
+        lastChance: false,
+      });
+      // The highlight is made once. The closed page's own request can still reach the API once the
+      // network is back: Chromium holds it while offline and sends it after the page has gone, so
+      // the page never learns it was sent, and the service worker sends the change again with the
+      // same Idempotency-Key, which the API answers from what it kept (decision 485, #209).
+      const made = () => changes().filter((c) => !c.replayed);
+      await expect
+        .poll(() => made().map((c) => `${c.method} ${c.path}`), { timeout: 15_000 })
+        .toEqual(["POST /items/a1/highlights"]);
+      expect(new Set(changes().map((c) => c.key)).size).toBe(1);
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+});

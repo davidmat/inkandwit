@@ -60,7 +60,7 @@ export function libraryOf(env: Env): AssistantApi {
   return env.LIBRARY as unknown as AssistantApi;
 }
 
-const INSTRUCTIONS = `This is the user's personal Library: articles, videos, tweets, PDFs, repos and tools they saved to come back to, with their highlights and notes.
+const INSTRUCTIONS = `This is Ink & Wit, the user's personal library: articles, videos, tweets, PDFs, repos and tools they saved to come back to, with their highlights and notes.
 Use search to find items, highlights and notes; read_item to read an item's text, summary, tags and Topics; read_highlights for what the user highlighted.
 The Encyclopedia is the user's knowledge base, written by their Librarian from what the library holds: read_encyclopedia_index for its index, list_pages and read_page for pages. Every sentence of a page cites its source as [item:<id>], [highlight:<id>] or [note:<id>]. You cannot edit a page: comment_on_page to suggest a correction or ask a question, and the Librarian answers it.
 Periodicals are the user's subscriptions: list_sources (with the kinds of source they can subscribe to and their fields), list_entries, save_entry, subscribe. Acquisitions are the Librarian's suggestions: list_acquisitions, accept_acquisition.
@@ -101,7 +101,7 @@ const who = (ctx: ToolContext) => caller(ctx.http?.authInfo?.clientId);
 /** Builds the server for one request. */
 export function createLibraryServer(library: AssistantApi): McpServer {
   const server = new McpServer(
-    { name: "library", title: "Library", version: pkg.version },
+    { name: "library", title: "Ink & Wit", version: pkg.version },
     // The tool list is fixed, so the server never announces a change to it.
     { instructions: INSTRUCTIONS, capabilities: { tools: { listChanged: false } } },
   );

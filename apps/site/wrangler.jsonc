@@ -1,0 +1,26 @@
+// The landing page (issue #198, decision 590): static pages only, served by Workers static assets.
+// It holds no library data and has no bindings. The web app is members.inkandwit.app.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "library-site",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    // An unknown path gets 404.html with status 404.
+    "not_found_handling": "404-page",
+    // /privacy serves privacy.html; /privacy.html redirects to /privacy.
+    "html_handling": "auto-trailing-slash"
+  },
+  "env": {
+    "staging": {
+      "name": "library-site-staging",
+      "workers_dev": false,
+      "routes": [{ "pattern": "stage.inkandwit.app", "custom_domain": true }]
+    },
+    "production": {
+      "name": "library-site-production",
+      "workers_dev": false,
+      "routes": [{ "pattern": "inkandwit.app", "custom_domain": true }]
+    }
+  }
+}

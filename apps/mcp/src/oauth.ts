@@ -71,7 +71,7 @@ export function oauthServers(env: Env): Servers {
       resourceMetadata: {
         resource,
         authorization_servers: [issuer],
-        resource_name: "Library",
+        resource_name: "Ink & Wit",
       },
       requiredScopes: SCOPES_SUPPORTED,
       validateToken: (env) => (resource, token) =>
@@ -171,7 +171,7 @@ export function consentPage(
         : `<li><label><input type="checkbox" name="scope" value="${html(scope)}" checked> ${html(SCOPE_TEXT[scope] ?? scope)}</label></li>`,
     )
     .join("");
-  return `<h1>Connect ${name} to your Library?</h1>
+  return `<h1>Connect ${name} to Ink &amp; Wit?</h1>
 <p>Signed in as <strong>${html(userName)}</strong>. ${origin}</p>
 <p>Access will be sent to <strong>${html(details.redirectHost)}</strong>.</p>
 ${local}

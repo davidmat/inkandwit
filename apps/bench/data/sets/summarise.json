@@ -150,7 +150,7 @@
       },
       "expect": {
         "language": "nl",
-        "mentions": ["kwantumcomputer", "NCSC"]
+        "mentions": ["quantum", "NCSC"]
       }
     },
     {
@@ -184,7 +184,7 @@
       },
       "expect": {
         "language": "de",
-        "mentions": ["Bubblesort", "Sortier"]
+        "mentions": ["bubble", "sort"]
       }
     },
     {
@@ -201,7 +201,7 @@
       },
       "expect": {
         "language": "es",
-        "mentions": ["árbol binario"]
+        "mentions": ["binary tree"]
       }
     },
     {

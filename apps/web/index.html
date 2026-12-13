@@ -2,10 +2,13 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="library-commit" content="%VITE_COMMIT%" />
     <meta name="color-scheme" content="light dark" />
-    <title>Library</title>
+    <!-- The browser bar takes the plate's colour (decision 520); a forced appearance picks one. -->
+    <meta name="theme-color" content="#2f5ae0" media="(prefers-color-scheme: light)" data-theme-color="light" />
+    <meta name="theme-color" content="#1a2466" media="(prefers-color-scheme: dark)" data-theme-color="dark" />
+    <title>Ink &amp; Wit</title>
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -14,7 +17,11 @@
       // Appearance (decision 195): follow the system unless Membership forced light or dark.
       try {
         const a = localStorage.getItem("library-appearance");
-        if (a === "light" || a === "dark") document.documentElement.dataset.theme = a;
+        if (a === "light" || a === "dark") {
+          document.documentElement.dataset.theme = a;
+          for (const m of document.querySelectorAll("meta[data-theme-color]"))
+            m.media = m.dataset.themeColor === a ? "all" : "not all";
+        }
       } catch {}
     </script>
   </head>

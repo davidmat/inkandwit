@@ -175,7 +175,10 @@ export function encyclopediaTools(host: ToolHost): ToolRegistration[] {
       description: "A key from the catalogue, such as concept, technology, organisation, person",
     }),
     title: str({ minLength: 1, maxLength: 120 }),
-    summary: str({ description: "One sentence on what the page is about", maxLength: 300 }),
+    summary: str({
+      description: "One line on what the subject is or claims, never on its sources or the library",
+      maxLength: 300,
+    }),
     body: bodyField,
     parents: opt(arr(ParentArgs, { maxItems: 5 })),
     reason: reasonField,
@@ -210,6 +213,13 @@ export function encyclopediaTools(host: ToolHost): ToolRegistration[] {
         "The section's new text (without its heading), every sentence cited. Empty removes the section.",
       maxLength: MAX_PAGE_CHARS,
     }),
+    rename: opt(
+      str({
+        description:
+          "A new heading for the section, to rename it in place (not the lead). Without it the heading stays.",
+        maxLength: 120,
+      }),
+    ),
     title: opt(str({ minLength: 1, maxLength: 120 })),
     summary: opt(str({ maxLength: 300 })),
     reason: reasonField,

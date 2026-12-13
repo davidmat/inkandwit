@@ -102,13 +102,13 @@
       "name": "library-api-staging",
       "workers_dev": false,
       "triggers": { "crons": ["*/15 * * * *"] },
-      "routes": [{ "pattern": "api.library.stage.davidmat.com", "custom_domain": true }],
+      "routes": [{ "pattern": "api.stage.inkandwit.app", "custom_domain": true }],
       "vars": {
         "ENVIRONMENT": "staging",
         "COMMIT": "unknown",
-        "WEB_ORIGIN": "https://library.stage.davidmat.com",
-        "MCP_ORIGIN": "https://mcp.library.stage.davidmat.com",
-        "BENCH_ORIGIN": "https://bench.library.stage.davidmat.com",
+        "WEB_ORIGIN": "https://members.stage.inkandwit.app",
+        "MCP_ORIGIN": "https://mcp.stage.inkandwit.app",
+        "BENCH_ORIGIN": "https://bench.stage.inkandwit.app",
         "EXTENSION_ORIGINS": "chrome-extension://oggkbdkhnammeockkocgfbfnegonbold",
         // The Chrome Web Store item's ID, accepted as one more extension origin. Empty here: the
         // production deploy fills it in from the repository variable CHROME_WEB_STORE_ITEM_ID
@@ -188,13 +188,13 @@
       "name": "library-api-production",
       "workers_dev": false,
       "triggers": { "crons": ["*/15 * * * *"] },
-      "routes": [{ "pattern": "api.library.davidmat.com", "custom_domain": true }],
+      "routes": [{ "pattern": "api.inkandwit.app", "custom_domain": true }],
       "vars": {
         "ENVIRONMENT": "production",
         "COMMIT": "unknown",
-        "WEB_ORIGIN": "https://library.davidmat.com",
-        "MCP_ORIGIN": "https://mcp.library.davidmat.com",
-        "BENCH_ORIGIN": "https://bench.library.davidmat.com",
+        "WEB_ORIGIN": "https://members.inkandwit.app",
+        "MCP_ORIGIN": "https://mcp.inkandwit.app",
+        "BENCH_ORIGIN": "https://bench.inkandwit.app",
         "EXTENSION_ORIGINS": "chrome-extension://oggkbdkhnammeockkocgfbfnegonbold",
         // The Chrome Web Store item's ID, accepted as one more extension origin. Empty here: the
         // production deploy fills it in from the repository variable CHROME_WEB_STORE_ITEM_ID

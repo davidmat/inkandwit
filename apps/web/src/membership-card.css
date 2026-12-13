@@ -157,10 +157,8 @@
   fill: var(--on-plate);
 }
 
-.mc-brand {
-  font-size: 6cqw;
-  font-weight: 800;
-  letter-spacing: -0.035em;
+.mc-head .mc-brand {
+  height: 4.6cqw;
 }
 
 .mc-kind {

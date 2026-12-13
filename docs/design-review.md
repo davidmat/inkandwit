@@ -1,6 +1,6 @@
-# Design review and redesign (milestone 15)
+# Design review and redesign (milestones 15 and 18)
 
-Last updated: 09/12/2026
+Last updated: 10/12/2026
 
 Milestone 15 rethinks every screen and flow of the web app and the extension (decision 233). This file is the review of the app as milestones 11 to 14 left it, and the design that replaces it. The designs are drawn on the "Library design" canvas, https://claude.ai/artifact/XvnCF81E4hUbxXo1hG9Tso, one page per area, for phone and desktop, in light and dark, with the empty, loading and error states. Decisions 292 onwards in `docs/decisions.md` record the choices.
 
@@ -43,7 +43,7 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 - Interaction: three action pills on every row; no keyboard way to move along rows; Delete only on Stacks rows; the All view had no filters (decision 255; added in decision 309).
 - Hierarchy: the Up next rail is five big offset cards competing with the list; the list rows are as loud as Up next. Counts are on the tabs, which is right.
 - Feel: busy. GoodLinks and Feedbin both show a list as quiet rows with hairline dividers.
-- Design: rows are plain, separated by hairlines: title, then site, type and age in muted ink, then the thin progress bar. On hover or focus a row shows its one primary move (Done on Reading, Move to Reading on Stacks) and a More menu with the rest (Archive, Keep as reference, Add to Collection, Delete). On a phone the More button is always there and the primary move is in the menu. Up next becomes one quiet rail with numbered entries and its reason; only the first entry gets the offset card. The All view gets the filters of decision 255 as a row of chips (shelf, type) above the list. The build commits move to Membership.
+- Design: rows are plain, separated by hairlines: title, then site, type and age in muted ink, then the thin progress bar. On hover or focus a row shows its one primary move (Done on Reading, Move to Reading on Stacks) and a More menu with the rest (Archive, Keep as reference, Add to Collection, Delete). On a phone the More button is always there and the primary move is in the menu. Up next becomes one quiet rail with numbered entries and its reason; only the first entry gets the offset card. The All view gets the filters of decision 255 as a row of chips (shelf, type) above the list. The build commits move to Membership (since decision 600, to the admin page).
 - States: loading shows six skeleton rows; an error shows a notice with Try again; empty shows one line and the Add button.
 
 ### Add (dialog and drop)
@@ -116,7 +116,7 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 ### Membership
 
 - Interaction: one long form with a floating Save; the build commits are elsewhere.
-- Design: sections on hairlines with a contents list beside them on desktop and a chip row on phones (Appearance, Reading, The Librarian, The Publicist, Budget, Connectors, Interest profile, Keyboard shortcuts, About this build). Save sits in a bar at the end of the form that says whether anything changed; with changes it stays at the bottom of the screen, without them Save is off (decision 305).
+- Design: sections on hairlines with a contents list beside them on desktop and a chip row on phones (Appearance, Reading, The Librarian, The Publicist, Budget, Connectors, Interest profile, Keyboard shortcuts; About this build until decision 600 moved it to the admin page). Save sits in a bar at the end of the form that says whether anything changed; with changes it stays at the bottom of the screen, without them Save is off (decision 305).
 
 ### Activity
 
@@ -135,6 +135,47 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 
 - Interaction: the popup saves at once and offers Collection chips and a note (capture flow), which is right.
 - Design: the popup gets the same quiet rows and buttons: the saved title, Collections as chips with suggestions first, the note field, and Open in Library. The highlight button on pages keeps the pink fill and its single Highlight action; notes are written in the reader (decision 305).
+
+## What milestone 17 added (milestone 18)
+
+Milestone 18 brings what milestone 17 added or changed to this design ([#54](https://github.com/davidmat/library/issues/54), decision 510). Milestone 17 changed six things on screen; WebMCP itself has no screen. Each has a screen in the harness, so the accessibility test checks it too: `chat-working`, `bulletin-recall-answer`, `membership-memories` and `membership-runs`, beside the existing `chat` and `encyclopedia-page`.
+
+### Chat while the Librarian answers
+
+- Interaction: the answer streams word by word (decision 324), but the page scrolled only when a message was added, so the growing answer ran under the composer, which stays at the bottom of the screen. On a phone only the first step showed.
+- Hierarchy: the steps and "Writing…" sat above the text being written, so the status was never where the eye was.
+- Design: the steps come first in muted ink, then the answer as it is written, then one status line with a pulsing pink dot ("Thinking…", then "Writing…") where the next words appear; the dot holds still with reduced motion. The page follows the answer while the owner is at the bottom, and stops following once they scroll up to read. The end of the conversation clears the composer and, on phones, the tab bar.
+
+### The browser's agent in Chat
+
+- Hierarchy: a question asked through WebMCP was labelled "The browser's agent (connected assistant)", which is the label for assistants connected over MCP.
+- Design: it reads "The browser's agent (WebMCP)", the same name the Activity page gives it.
+
+### Recall cards
+
+- Feel: once revealed, the answer was a plain italic line that looked like part of the question.
+- Design: the answer is the owner's highlight, shown as the reader shows it: a small "Your highlight" label over the passage in the reading face, marked in highlight pink. "I remembered" stays the primary action, "I forgot" the second.
+
+### What the Librarian knows about you (Membership)
+
+- Interaction: Done was an outlined pill between two text buttons, and the actions moved left and right with the length of each line.
+- Hierarchy: the details ran on from the sentence in the same line ("… trees. · you said …"), dates were ISO days (2026-12-18), and a done task looked like a current one apart from the word "done".
+- Feel: the Librarian writes "The owner is…", so the owner read about themselves in the third person.
+- Design: rows in three columns: the kind as a small label, the sentence with its details on a second line (Done or Replaced, "Due Dec 18, 2026" or "Overdue since …", "You said “…”"), and the row's actions as quiet text buttons on one line (Done or Not done, Correct, Forget). On phones the actions go under the sentence. Done and replaced rows are in muted ink. The list speaks to the owner: a memory that opens "The owner is", "was" or "has" reads "You are", "were", "have", and "the owner's" reads "your"; anywhere else ("the owner lives", "told the owner is late") it keeps "the owner" rather than risk a wrong word. The stored wording is unchanged, and Correct edits it.
+
+### The Librarian's runs (Membership)
+
+- Hierarchy: the month's figures were one sentence, and each run's time came in the browser's numeric format with seconds (12/8/2026, 9:00:00 AM), with its details on the same line, so rows of different kinds did not line up.
+- Design: the last 30 days as four figures (runs, cost, cost per article, and the share supported by its sources with the sentences to check), two by two on phones. Each run is a row: its kind as a small label in a column of its own, the day in the app's format with its details under it, a Failed chip when it failed, and the cost on the right.
+
+### Dated sources (Encyclopedia)
+
+- Hierarchy: a published day had no label while a saved or written day did, and the shelf was in lower case ("reading · Nov 12, 2024"), so the two read as one phrase.
+- Design: every day says what it is ("published Nov 12, 2024", "saved …", "written …"), and the shelf takes its name from the Library ("Reading").
+
+### Membership, all sections
+
+- On phones a section reached from the contents list scrolled under the top bar; it now clears it. The add forms for memories and interests keep their field and buttons on one line where they fit ("Want less" wrapped alone).
 
 ## The five walkthroughs as flows
 

@@ -5,6 +5,8 @@
  * extension as it is. Run with `pnpm --filter @library/extension store-assets` and commit the
  * files; set PLAYWRIGHT_CHROMIUM_PATH if Playwright's Chromium is missing.
  */
+
+import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,7 +20,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const PAPER = "#f7f3ea";
 const INK = "#1f3fb0";
 const PLATE = "#2f5ae0";
-const PINK = "#ff7fb6";
+
+/** The drawn "ink & wit" wordmark (docs/brand.md, decision 581). */
+const WORDMARK = `data:image/svg+xml;base64,${readFileSync(join(here, "../../../docs/design/wordmark.svg")).toString("base64")}`;
 
 const MARK = (rounded = true) =>
   `data:image/svg+xml;base64,${Buffer.from(markSvg({ rounded, halftone: true, scale: 1 })).toString("base64")}`;
@@ -121,14 +125,15 @@ async function images(): Promise<void> {
   await page.locator("img").evaluate((img: HTMLImageElement) => img.decode());
   await writeFile(join(here, "icon-128.png"), await page.screenshot({ omitBackground: true }));
 
-  // The small promo tile, 440 by 280: the mark and the name on paper, no other text.
+  // The small promo tile, 440 by 280: the mark and the wordmark on paper, no other text.
   await page.setViewportSize({ width: 440, height: 280 });
   await page.setContent(`<body style="margin:0">
     <div style="width:440px;height:280px;box-sizing:border-box;background:${PAPER};display:flex;align-items:center;justify-content:center;gap:22px;border:10px solid ${PLATE};">
       <img src="${MARK()}" width="112" height="112" style="filter:drop-shadow(4px 4px 0 ${INK})">
-      <div style="font:800 54px/1 'Bricolage Grotesque',system-ui,sans-serif;color:${INK};letter-spacing:-.02em;text-shadow:3px 3px 0 ${PINK}">Library</div>
+      <img src="${WORDMARK}" alt="ink &amp; wit" width="210">
     </div></body>`);
-  await page.locator("img").evaluate((img: HTMLImageElement) => img.decode());
+  for (const img of await page.locator("img").all())
+    await img.evaluate((el: HTMLImageElement) => el.decode());
   await writeFile(join(here, "promo-small-440x280.png"), await page.screenshot());
   await browser.close();
 }

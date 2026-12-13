@@ -17,6 +17,8 @@ import type {
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type { Api } from "./api";
 import { BackgroundJobs } from "./BackgroundJobs";
+import { BuildInfo } from "./BuildInfo";
+import { config } from "./config";
 import { Failure, Loading, PageHeader } from "./Layout";
 
 /** What each workload is called on the page and what it does, in the product's words. */
@@ -614,6 +616,10 @@ export function AdminPage({ api }: { api: Api }) {
       </div>
       <Invites api={api} />
       <BackgroundJobs api={api} />
+      <section aria-labelledby="about-build" className="settings-section">
+        <h2 id="about-build">About this build</h2>
+        <BuildInfo api={api} webCommit={config.commit} />
+      </section>
     </div>
   );
 }

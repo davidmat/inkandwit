@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Library",
-  "description": "Save the page you are on to your Library, highlight it where you read it, and capture its images.",
+  "name": "Ink & Wit",
+  "description": "Save the page you are on to Ink & Wit, highlight it where you read it, and capture its images.",
   "version": "0.0.0",
   "minimum_chrome_version": "125",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA6A4zPwfaLhJ3oQIfCWWmjjevrn5oEOL7R3YVTfa+1VnVcBesuXti8gOgEAH5i8eLVy9dilT113jcdOA3j1KdHXSDrCe28GPqFCzK+XSBlTB12MEPti5fRrduatoa/kbef8n6StM46CMtX5fwEqOXwElcw7OP4fIaXzWNlD3BU3dpJSWcbzwABi5Sylam9hNs6lfA2TbAozD2OYWqEG7ShGB7qRHkpptqdCl37nUN+58dvnUSZzdgx9GXs5sD/H/x6QSaD6k5dZ+elYZPkWxRvevWwCUtBYnQzy/oRQoEDcXduueSRD+A85b06OrsmVBfguSj/5e1VT/+7MtgVyMs/QIDAQAB",
@@ -12,7 +12,7 @@
     "128": "icons/128.png"
   },
   "action": {
-    "default_title": "Save to Library",
+    "default_title": "Save to Ink & Wit",
     "default_icon": { "16": "icons/16.png", "32": "icons/32.png" }
   },
   "background": { "service_worker": "background.js", "type": "module" },

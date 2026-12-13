@@ -1131,8 +1131,19 @@ describe("nothing can post to an external platform", () => {
       // Every outbound request is a read: no method other than GET or HEAD is ever named.
       if (/\bfetch\(|\.fetch\(|fetchImpl\b/.test(text))
         callers.push(file.replace(/^.*\/(src\/)/, "$1"));
-      for (const [, method] of text.matchAll(/method:\s*"([A-Z]+)"/g))
-        expect(["GET", "HEAD"], `${file} sends a ${method} request`).toContain(method);
+      // Web Push posts only to the push service of the owner's own browser, at the address that
+      // browser gave, which must be a known push service (decision 528): a notification to the
+      // owner, never a post anywhere. That one POST, in sendPush, is the only exception.
+      const allowed = /\/src\/web-push\.ts$/.test(file) ? 1 : 0;
+      const posts = [...text.matchAll(/method:\s*"([A-Z]+)"/g)].filter(
+        ([, method]) => !["GET", "HEAD"].includes(method as string),
+      );
+      expect(
+        posts.map(([, m]) => m),
+        `${file} sends a request that is not a read`,
+      ).toEqual(allowed ? ["POST"] : []);
+      if (allowed)
+        expect(text, file).toMatch(/export async function sendPush[\s\S]*method:\s*"POST"/);
     }
     // The agent roles and the Writing desk never touch the network.
     for (const file of Object.keys(sources).filter((f) =>

@@ -65,7 +65,7 @@ export const Layout: FC<{ title: string; chrome: Chrome; refresh?: boolean; chil
       <body>
         <div class="shell">
           <nav class="side" aria-label="Bench">
-            <div class="brand">Library</div>
+            <div class="brand">Ink &amp; Wit</div>
             <div class="sub">Model test bench · {chrome.environment}</div>
             {nav("/", "Runs", "runs")}
             {nav("/runs/new", "New run", "new")}

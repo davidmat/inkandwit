@@ -85,6 +85,9 @@ As built in milestone 13 (migration 0017, decisions 268 to 278): cards are the t
 | AI setting change | Every change of a workload's model, from the admin page or the model test bench (decision 338) | workload, setting before and after (after empty: back to the default), changed by, source (admin, or the bench run with its score, case count and dataset version), time |
 | Bench sign-in | One-time ticket that signs the admin in to the model test bench (decision 332) | ticket hash, user, state hash, expires, used |
 | Re-embed | Progress of re-embedding one account after the embedding model changed | user, model, kind and cursor reached, done, total, started, finished |
+| Idempotency key | A change sent with an `Idempotency-Key` by the web app's outbox, and its answer, kept seven days so a repeat is not applied twice (decision 485) | user, key, method, path, body hash, state (running, done), kept status, content type and body, time |
+| Push device | A browser that receives the Bulletin's push notifications (decision 528) | user, push endpoint and its keys, time zone, name, created, last pushed |
+| Push send | When a user was last sent a push, and the newest card it told of, so at most one goes out a day (decision 528) | user, last push time, last card time |
 | Job run | One run of a step of the cron trigger, on schedule or asked for on the admin page (decision 370); kept 14 days | step, trigger (schedule or admin), the admin who asked, status (queued, running, ok, failed), counts of what it did, error, queued, started, finished |
 
 The model test bench keeps its runs in its own D1 database (runs, results, reservations, spend, sessions); `docs/test-bench.md` describes them.
@@ -98,3 +101,4 @@ The model test bench keeps its runs in its own D1 database (runs, results, reser
 - **Pages:** only the Librarian writes a page's body, and it never reads or writes the owner's Notes on it. A Collection changes only by the owner's action or instruction.
 - **Deletion:** soft by default. Permanent deletion is an explicit owner action and removes the R2 objects too.
 - **Highlights survive re-extraction:** when Content is regenerated, re-anchor each Highlight by its quoted text and context.
+- **Copies on the web app's device:** the web app's service worker keeps the API's answers, PDF and EPUB files and reader pictures in Cache Storage under the signed-in user's id, as read-only copies for offline reading (decision 525). They are never a source of truth, are never served to another user, and are removed at sign-out or when another user signs in. Changes made offline wait in the web app's outbox (IndexedDB, `library-outbox`) under the user's id until they are sent (decision 526).

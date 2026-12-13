@@ -69,7 +69,7 @@ export async function saveTab(tab: chrome.tabs.Tab): Promise<string | null> {
     const signIn = error instanceof ApiError && error.status === 401;
     await sendToPage(tabId, {
       type: "save-failed",
-      reason: signIn ? "Sign in to your Library to save." : (error as Error).message,
+      reason: signIn ? "Sign in to Ink & Wit to save." : (error as Error).message,
       ...(signIn ? { signIn: WEB_URL } : {}),
     }).catch(() => {});
     return null;
@@ -104,7 +104,7 @@ export async function captureImage(tab: chrome.tabs.Tab, src: string): Promise<b
   for (;;) {
     try {
       await api.createCapture(itemId, body as Parameters<typeof api.createCapture>[1]);
-      await tell(true, "Image captured to Library");
+      await tell(true, "Image captured to Ink & Wit");
       return true;
     } catch (error) {
       // A page saved a moment ago is still being processed: wait for it.
@@ -116,7 +116,7 @@ export async function captureImage(tab: chrome.tabs.Tab, src: string): Promise<b
       await tell(
         false,
         signIn
-          ? "Sign in to your Library to capture."
+          ? "Sign in to Ink & Wit to capture."
           : `Could not capture: ${(error as Error).message}`,
       );
       return false;
@@ -181,7 +181,7 @@ chrome.runtime.onInstalled.addListener(() => {
   void chrome.action.setBadgeBackgroundColor({ color: "#3d6b4f" });
   chrome.contextMenus?.create({
     id: CAPTURE_MENU,
-    title: "Capture image to Library",
+    title: "Capture image to Ink & Wit",
     contexts: ["image"],
   });
   sync().catch(() => {});

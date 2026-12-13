@@ -37,7 +37,7 @@ async function fill(userId: string) {
     env.DB.prepare(
       `${seq} INSERT INTO pages (id, user_id, kind, title, summary, body, revision, created_at, updated_at)
        SELECT ?1 || '-p' || n, ?1, CASE n % 4 WHEN 0 THEN 'concept' WHEN 1 THEN 'technology' WHEN 2 THEN 'organisation' ELSE 'person' END,
-         'Subject ' || n, 'What the library says about subject ' || n,
+         'Subject ' || n, 'An overview of subject ' || n,
          'Subject ' || n || ' is described in the library [item:' || ?1 || '-i' || n || '].', 1, ?2, ?2 + n FROM seq`,
     ).bind(userId, at),
     env.DB.prepare(
