@@ -19,10 +19,6 @@ jobs:
     concurrency:
       group: chrome-web-store
       cancel-in-progress: false
-    env:
-      CHROME_WEB_STORE_SERVICE_ACCOUNT: ${{ secrets.CHROME_WEB_STORE_SERVICE_ACCOUNT }}
-      CHROME_WEB_STORE_PUBLISHER_ID: ${{ vars.CHROME_WEB_STORE_PUBLISHER_ID }}
-      CHROME_WEB_STORE_ITEM_ID: ${{ vars.CHROME_WEB_STORE_ITEM_ID }}
     steps:
       # The whole history: the version's last part is the number of commits on main.
       - uses: actions/checkout@v5
@@ -70,8 +66,12 @@ jobs:
       - name: Upload and submit
         id: publish
         if: steps.seen.outputs.cache-hit != 'true'
+        # The store's key and IDs reach this step only, not the install or build steps.
         env:
           EXTENSION_VERSION: ${{ steps.build.outputs.version }}
+          CHROME_WEB_STORE_SERVICE_ACCOUNT: ${{ secrets.CHROME_WEB_STORE_SERVICE_ACCOUNT }}
+          CHROME_WEB_STORE_PUBLISHER_ID: ${{ vars.CHROME_WEB_STORE_PUBLISHER_ID }}
+          CHROME_WEB_STORE_ITEM_ID: ${{ vars.CHROME_WEB_STORE_ITEM_ID }}
         run: node scripts/chrome-web-store.ts publish apps/extension/dist/inkandwit-extension-store.zip
 
       - name: Note that the store has this build
