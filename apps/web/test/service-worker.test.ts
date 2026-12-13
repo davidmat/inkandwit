@@ -216,6 +216,39 @@ describe("the service worker", () => {
     await context.close();
   });
 
+  it("never swaps a screen in use, even at a later check (decision 601)", async () => {
+    const { context, page } = await visit();
+    await page.keyboard.press("Shift");
+    served = "b";
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.update()));
+    await page.getByText("A new version is ready.").waitFor();
+    // The app comes to the front again, which checks for a new version once more.
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await page.waitForTimeout(3_000);
+    expect(await commitOf(page)).toBe("aaaaaaa");
+    expect(await page.getByText("A new version is ready.").count()).toBe(1);
+    await context.close();
+  });
+
+  it("brings a waiting version to a window opened after it, and leaves the open one (decision 601)", async () => {
+    const { context, page } = await visit();
+    await page.keyboard.press("Shift");
+    served = "b";
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.update()));
+    await page.getByText("A new version is ready.").waitFor();
+    const second = await context.newPage();
+    await second.goto(origin);
+    await second.waitForFunction(
+      () =>
+        document.querySelector('meta[name="library-commit"]')?.getAttribute("content") ===
+        "bbbbbbb",
+      undefined,
+      { timeout: 20_000 },
+    );
+    expect(await commitOf(page)).toBe("aaaaaaa");
+    await context.close();
+  });
+
   it("lets an app opened before a new build open a screen it had not loaded", async () => {
     const { context, page } = await visit();
     // The deploy replaced every file: version A's screens are gone from the server.
