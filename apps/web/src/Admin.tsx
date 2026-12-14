@@ -14,7 +14,7 @@ import type {
   Invite,
   WebSearchTrial,
 } from "@library/schema";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { Api } from "./api";
 import { BackgroundJobs } from "./BackgroundJobs";
 import { Failure, Loading, PageHeader } from "./Layout";
@@ -168,6 +168,12 @@ function ModelPicker({
 }) {
   const known = value === undefined || models.some((m) => m.model === value);
   const [other, setOther] = useState(!known);
+  // What was last typed in the name field: a value from anywhere else ("Undo changes", "Reset to
+  // default") shows the list or the field as that value needs (#274).
+  const typed = useRef<string | null>(null);
+  useEffect(() => {
+    if ((value ?? "") !== typed.current) setOther(!known);
+  }, [value, known]);
   const selected = other ? OTHER : (value ?? "");
   return (
     <>
@@ -197,7 +203,10 @@ function ModelPicker({
           <input
             value={value ?? ""}
             placeholder="provider/model"
-            onChange={(e) => onPick(e.target.value || null)}
+            onChange={(e) => {
+              typed.current = e.target.value;
+              onPick(e.target.value || null);
+            }}
           />
         </label>
       ) : null}
@@ -561,7 +570,8 @@ export function AdminPage({ api }: { api: Api }) {
     return () => clearInterval(timer);
   }, [running, load]);
 
-  if (error || !settings)
+  const [restartError, setRestartError] = useState<string | null>(null);
+  if (!settings)
     return (
       <div className="admin-page">
         <PageHeader title="AI settings" />
@@ -599,15 +609,20 @@ export function AdminPage({ api }: { api: Api }) {
             />
             {state.workload === "websearch" ? <TryWebSearch api={api} /> : null}
             {state.workload === "embed" ? (
-              <ReembedStatus
-                settings={settings}
-                onRestart={() =>
-                  void api
-                    .restartReembed()
-                    .then(setSettings)
-                    .catch((e: Error) => setError(e.message))
-                }
-              />
+              <>
+                <ReembedStatus
+                  settings={settings}
+                  onRestart={() => {
+                    // Said beside the re-embed, with the page still shown (#274).
+                    setRestartError(null);
+                    void api
+                      .restartReembed()
+                      .then(setSettings)
+                      .catch((e: Error) => setRestartError(e.message));
+                  }}
+                />
+                {restartError ? <p role="alert">{restartError}</p> : null}
+              </>
             ) : null}
           </div>
         ))}
