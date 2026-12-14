@@ -189,6 +189,30 @@ describe("changes made offline", () => {
     }
   });
 
+  it("sends nothing for a highlight made and deleted while offline (#271)", async () => {
+    app.signIn("u1");
+    const { context, page } = await openItem();
+    try {
+      app.calls.length = 0;
+      await context.setOffline(true);
+      await highlightWord(page);
+      const made = page.locator('li[id^="highlight-waiting-"]');
+      await made.waitFor();
+      expect(await waitingChanges(page)).toBe(1);
+      // Never tried while offline, so deleting it drops it instead of queueing its removal.
+      await made.getByRole("button", { name: "Delete highlight" }).click();
+      await expect.poll(() => waitingChanges(page)).toBe(0);
+      await expect.poll(() => sending(page)).toBe(false);
+
+      await context.setOffline(false);
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await page.waitForTimeout(500);
+      expect(changes()).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+
   it("drops a note made on a highlight the API refused, without sending it", async () => {
     app.signIn("u1");
     app.answer = (method, path) =>

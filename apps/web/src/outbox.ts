@@ -142,6 +142,12 @@ export async function clearRefused(user: string): Promise<void> {
   changed();
 }
 
+/** The refusal of one change, if the API refused it (whoever sent it). */
+export async function refusalOf(key: string): Promise<Refused | undefined> {
+  const refused = await store("refused", "readonly");
+  return ((await request(refused.getAll())) as Refused[]).find((item) => item.key === key);
+}
+
 /** Takes back the notice of a refusal the app already showed where the change was made. */
 export async function forgetRefused(key: string): Promise<void> {
   const refused = await store("refused", "readwrite");
@@ -220,6 +226,27 @@ export function flush(options: SendOptions): Promise<Flushed> {
 }
 
 /**
+ * What became of each change a sender in this context sent, by its key, until the caller that
+ * queued it takes it (#271): another flush (a scroll's progress, a second change) may send a
+ * change before the call that queued it flushes, and that call still needs the API's answer.
+ */
+const outcomes = new Map<string, Sent>();
+
+/** The answer for a change sent by any sender in this context, once; undefined when none. */
+export function takeOutcome(key: string): Sent | undefined {
+  const outcome = outcomes.get(key);
+  outcomes.delete(key);
+  return outcome;
+}
+
+function settle(results: Map<string, Sent>, key: string, sent: Sent) {
+  results.set(key, sent);
+  outcomes.set(key, sent);
+  // Bounded: an outcome nobody asked for (a change queued by an earlier page) is not kept forever.
+  if (outcomes.size > 500) outcomes.delete(outcomes.keys().next().value as string);
+}
+
+/**
  * Runs `run` while no sender is at work: a change that is rewritten or dropped here cannot be
  * halfway out to the API.
  */
@@ -243,7 +270,7 @@ async function sendAll({ api, user, send }: SendOptions): Promise<Flushed> {
       if (/waiting-[0-9a-f-]{36}/.test(`${path} ${body ?? ""}`)) {
         // What it is on was never made (refused or discarded): it cannot be sent.
         await refuse(change, "what it was on could not be saved");
-        results.set(change.key, { state: "refused", status: 404, error: "not found" });
+        settle(results, change.key, { state: "refused", status: 404, error: "not found" });
         continue;
       }
       // The changes go only to the account they were made in: the API answers 401 when the
@@ -277,7 +304,7 @@ async function sendAll({ api, user, send }: SendOptions): Promise<Flushed> {
         if (givesUp(failed)) {
           // A change the API keeps failing would hold back every change behind it.
           await refuse(failed, `the library could not apply this (${response.status})`);
-          results.set(change.key, {
+          settle(results, change.key, {
             state: "refused",
             status: response.status,
             error: "the library could not apply this",
@@ -302,14 +329,14 @@ async function sendAll({ api, user, send }: SendOptions): Promise<Flushed> {
         if (change.temp && id)
           await request((await store("ids", "readwrite")).put(id, change.temp));
         await remove(change.seq);
-        results.set(change.key, { state: "sent", status: response.status, body: answer });
+        settle(results, change.key, { state: "sent", status: response.status, body: answer });
       } else {
         const error =
           typeof (answer as { error?: unknown } | null)?.error === "string"
             ? (answer as { error: string }).error
             : `refused (${response.status})`;
         await refuse(change, error);
-        results.set(change.key, { state: "refused", status: response.status, error });
+        settle(results, change.key, { state: "refused", status: response.status, error });
       }
       sentAny = true;
     }
