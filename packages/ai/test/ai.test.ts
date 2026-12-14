@@ -134,6 +134,28 @@ describe("cascade", () => {
   });
 });
 
+describe("cascade under a closing budget", () => {
+  it("keeps the decision model's guess when the budget closes between the check and the call (#265)", async () => {
+    const runner: Runner = async () => ({
+      answers: { related: { noul: 0.6 }, relation: { choice: "supports", confidence: 0.4 } },
+    });
+    let checks = 0;
+    // The decision call and the check before escalating pass; the escalation itself is refused.
+    const result = await cascade(
+      new Models(config, runner, gate((w) => w !== "relate" || ++checks < 2).gate),
+      {
+        state: "the case",
+        questions,
+        thresholds: { default: 0.8 },
+        escalateTo: "relate",
+        priority: "essential",
+      },
+    );
+    expect(result.reduced).toBe(true);
+    expect(result.answers.relation).toMatchObject({ value: "supports", by: "decision" });
+  });
+});
+
 describe("budget", () => {
   it("reduces at 80% and keeps only essential calls at 100%", () => {
     expect(budgetLevel(79, 100)).toBe("normal");
@@ -154,10 +176,71 @@ describe("models", () => {
     });
     expect(
       normaliseAnswer(
-        { type: "choice", instructions: "", criteria: {} },
+        { type: "choice", instructions: "", criteria: { a: "A", b: "B" } },
         { choice: "b", probabilities: { a: 0.3, b: 0.7 } },
       ),
     ).toEqual({ value: "b", confidence: 0.7 });
+  });
+
+  it("gives no confidence to an answer outside the question (#265)", () => {
+    const choice = { type: "choice" as const, instructions: "", criteria: { a: "A" } };
+    const score = { type: "score" as const, instructions: "", criteria: ["low", "mid", "high"] };
+    expect(normaliseAnswer(choice, { choice: "made-up", confidence: 0.99 })).toMatchObject({
+      confidence: 0,
+    });
+    expect(normaliseAnswer(score, { score: 7, confidence: 0.9 }).confidence).toBe(0);
+    expect(normaliseAnswer(score, { score: "lots" as never, confidence: 0.9 }).confidence).toBe(0);
+    expect(normaliseAnswer(score, { score: 2, confidence: 3 })).toEqual({
+      value: 2,
+      confidence: 0,
+    });
+    expect(normaliseAnswer(score, { score: 1, confidence: 0.8 })).toEqual({
+      value: 1,
+      confidence: 0.8,
+    });
+  });
+
+  it("counts Gemini's thinking as output, and a paid empty reply before its fallback (#265)", async () => {
+    const usage: { input: number; output: number }[] = [];
+    const g: Gate = {
+      admit: async () => true,
+      record: async (_w, _p, counted) => {
+        usage.push(counted);
+      },
+    };
+    const runner: Runner = async (model) =>
+      model === "chat-a"
+        ? {
+            choices: [{ message: { content: "" } }],
+            usage: { prompt_tokens: 50, completion_tokens: 0 },
+          }
+        : {
+            candidates: [{ content: { parts: [{ text: "answer" }] } }],
+            usageMetadata: {
+              promptTokenCount: 10,
+              candidatesTokenCount: 5,
+              thoughtsTokenCount: 40,
+            },
+          };
+    const models = new Models(
+      applySettings(config, {
+        summarise: {
+          kind: "chat",
+          model: "chat-a",
+          fallback: "chat-b",
+          price: { input: 1, output: 1 },
+        },
+      }),
+      runner,
+      g,
+    );
+    expect(await models.chat("summarise", [{ role: "user", content: "hi" }], "standard")).toBe(
+      "answer",
+    );
+    expect(usage).toEqual([
+      { input: 50, output: 0 },
+      { input: 10, output: 45 },
+    ]);
   });
 
   it("sends yes/no criteria in the shape of the configured decision model", () => {

@@ -100,6 +100,8 @@ export interface SearchFilters {
 interface Hit {
   kind: SearchKind;
   id: string;
+  /** The indexed text, for a keyword hit: read with the match, never by a scan (#265). */
+  body?: string;
 }
 
 export async function search(
@@ -184,13 +186,13 @@ async function keywordHits(
   if (!match) return [];
   const { results } = await db
     .prepare(
-      `SELECT kind, target_id FROM search_index
+      `SELECT kind, target_id, body FROM search_index
        WHERE search_index MATCH ? AND user_id = ? ${kind ? "AND kind = ?" : ""}
        ORDER BY bm25(search_index, 5.0, 1.0) LIMIT ?`,
     )
     .bind(...[match, userId, ...(kind ? [kind] : []), limit])
-    .all<{ kind: SearchKind; target_id: string }>();
-  return results.map((row) => ({ kind: row.kind, id: row.target_id }));
+    .all<{ kind: SearchKind; target_id: string; body: string }>();
+  return results.map((row) => ({ kind: row.kind, id: row.target_id, body: row.body }));
 }
 
 /**
@@ -305,13 +307,9 @@ async function describeHit(
       )
       .bind(userId, itemId)
       .first<{ data: string }>();
-    const indexed = await db
-      .prepare(
-        "SELECT body FROM search_index WHERE user_id = ? AND kind = 'item' AND target_id = ?",
-      )
-      .bind(userId, itemId)
-      .first<{ body: string }>();
-    text = indexed?.body ?? "";
+    // The full-text table cannot be looked up by item without reading all of it (its ids are
+    // unindexed), so a hit found by meaning alone shows the summary (#265).
+    text = hit.body ?? "";
     fallback = summary ? String(JSON.parse(summary.data)) : "";
   }
   return {
