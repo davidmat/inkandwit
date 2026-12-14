@@ -206,14 +206,20 @@ async function signedIn(id: string) {
   await (await caches.open(META)).put("/user", new Response(id));
 }
 
-/** Signing out removes every kept answer, file and picture. */
+/** No one is signed in here any more: every kept answer, file and picture goes. */
+async function forgetUser() {
+  user = null;
+  await (await caches.open(META)).delete("/user");
+  for (const key of await caches.keys()) if (isUserCache(key)) await caches.delete(key);
+}
+
+/**
+ * Signing out removes every kept answer, file and picture. A 401 means the session had already
+ * ended, which the app also counts as signed out (decision 705), so the worker forgets the user too.
+ */
 async function signOut(request: Request): Promise<Response> {
   const response = await fetch(request);
-  if (response.ok) {
-    for (const key of await caches.keys()) if (isUserCache(key)) await caches.delete(key);
-    user = null;
-    await (await caches.open(META)).delete("/user");
-  }
+  if (response.ok || response.status === 401) await forgetUser();
   return response;
 }
 
@@ -229,6 +235,7 @@ function offline(): Response {
 
 /** An API read: the network, kept; else the kept answer; else "offline". */
 async function apiRead(event: FetchEvent, request: Request, url: URL): Promise<Response> {
+  const askedAs = await currentUser();
   let response: Response;
   try {
     response = await fetch(request);
@@ -241,6 +248,13 @@ async function apiRead(event: FetchEvent, request: Request, url: URL): Promise<R
       if (kept && !kept.headers.has(NOT_KEPT_MARK)) return kept;
     }
     return offline();
+  }
+  // The session ended (expired, or signed out elsewhere): what was kept for it must not be
+  // served offline as if it were still signed in (#249). A late answer to a request made for an
+  // earlier user leaves the user signed in since alone.
+  if (response.status === 401) {
+    if (askedAs && askedAs === (await currentUser())) await forgetUser().catch(() => {});
+    return response;
   }
   if (!response.ok) return response;
   if (url.pathname === "/me") {
@@ -255,36 +269,51 @@ async function apiRead(event: FetchEvent, request: Request, url: URL): Promise<R
   const [answers, files] = userCaches(id);
   if (isFileRoute(url.pathname)) {
     if (response.status === 200)
-      event.waitUntil(keepFile(files, request, response.clone()).catch(() => {}));
+      event.waitUntil(keepFile(id, files, request, response.clone()).catch(() => {}));
   } else if (response.headers.get("content-type")?.includes("json")) {
     // Keeping a copy never fails the read: a full device or an evicted cache only loses it.
     const copy = response.clone();
     event.waitUntil(
-      caches
-        .open(answers)
-        .then((cache) => cache.put(request, copy))
-        .catch(() => {}),
+      (async () => {
+        const cache = await caches.open(answers);
+        // Signed out while the answer came in: it is not kept (#249).
+        if ((await currentUser()) === id) await cache.put(request, copy);
+      })().catch(() => {}),
     );
   }
   return response;
 }
 
 /** A file up to 25 MB, while the files take less than 500 MB in all. */
-async function keepFile(name: string, request: Request, response: Response) {
-  const body = await response.blob();
+async function keepFile(id: string, name: string, request: Request, response: Response) {
   const cache = await caches.open(name);
   // A file that is not kept leaves a mark, so reading ahead does not download it at every start;
   // the mark is never served (see apiRead) and goes with the rest at sign-out or "Remove".
-  const notKept = () =>
-    cache.put(request, new Response(null, { status: 204, headers: { [NOT_KEPT_MARK]: "1" } }));
+  const notKept = async () => {
+    if ((await currentUser()) === id)
+      await cache.put(
+        request,
+        new Response(null, { status: 204, headers: { [NOT_KEPT_MARK]: "1" } }),
+      );
+  };
+  // A file that says it is too large is not read into memory first (#249).
+  if (Number(response.headers.get("content-length") ?? 0) > FILE_LIMIT) {
+    await response.body?.cancel().catch(() => {});
+    return notKept();
+  }
+  const body = await response.blob();
   if (body.size > FILE_LIMIT) return notKept();
   let total = 0;
   for (const key of await cache.keys()) {
+    // The file's own earlier copy is replaced, so it does not count against the room left.
+    if (key.url === request.url) continue;
     total += Number((await cache.match(key))?.headers.get("x-library-bytes") ?? 0);
   }
   if (total + body.size > FILES_LIMIT) return notKept();
   const headers = new Headers(response.headers);
   headers.set("x-library-bytes", String(body.size));
+  // Signed out while the file came in: it is not kept (#249).
+  if ((await currentUser()) !== id) return;
   await cache.put(request, new Response(body, { status: 200, headers }));
 }
 
