@@ -7,12 +7,13 @@
  * never swaps it and nothing is shown: it waits, and the owner's next move to another screen loads
  * that screen as a new start, which hands over (decision 602), as does the next start.
  *
- * A hand-over is only ever asked for while the app is not running yet (decision 750). Chrome stops
- * the old version to let the new one in; a request from the app that reaches the old version
- * while it stops starts it again, and the hand-over then waits until the old version has been idle
- * for half a minute (in a test, with DevTools attached, for five). So a start that finds a version
- * waiting asks for it before the app renders anything (`startGate`), and a link to another screen
- * loads that screen as a page of its own instead of asking from the screen in use.
+ * A hand-over is only ever asked for while nothing is being loaded (decision 750). Chrome stops
+ * the old version to let the new one in; a request that reaches the old version while it stops
+ * (the app's reads, a route preloaded on hover, even the page's icon) starts it again, and the
+ * hand-over then waits until the old version has been idle for half a minute (in a test, with
+ * DevTools attached, for minutes). So a start that finds a version waiting holds the app back
+ * (`startGate`) and asks once the page has loaded, and a link to another screen loads that screen
+ * as a page of its own instead of asking from the screen in use.
  */
 
 /** How often an open app asks whether a new version is out, besides when it comes to the front. */
@@ -109,11 +110,14 @@ export async function registerServiceWorker(): Promise<void> {
     worker.addEventListener("statechange", () => {
       if (worker.state === "installed" && container.controller) offer(worker);
     });
-  if (registration.waiting && container.controller) offer(registration.waiting);
-  // A start that asked for the new version holds the app back a moment, so that nothing it asks
-  // for reaches the old version as it steps aside; else the app renders now.
-  if (target !== null) setTimeout(letStart, HAND_OVER_MS);
-  else letStart();
+  // A start that finds a version waiting holds the app back, and asks for it once the page has
+  // loaded (its icon included), so that nothing reaches the old version as it steps aside; it
+  // renders a moment later if the new version has not taken over by then.
+  if (registration.waiting && container.controller && !used) {
+    await loaded();
+    if (registration.waiting && container.controller) offer(registration.waiting);
+    setTimeout(letStart, HAND_OVER_MS);
+  } else letStart();
   if (registration.installing) watch(registration.installing);
   registration.addEventListener("updatefound", () => {
     if (registration.installing) watch(registration.installing);
@@ -145,6 +149,15 @@ export async function registerServiceWorker(): Promise<void> {
   setInterval(() => void check(), UPDATE_CHECK_MS);
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") void check();
+  });
+}
+
+/** Resolves once the page has loaded, and the browser has had a moment to ask for its icon. */
+function loaded(): Promise<void> {
+  return new Promise((resolve) => {
+    const settle = () => setTimeout(resolve, 50);
+    if (document.readyState === "complete") settle();
+    else window.addEventListener("load", settle, { once: true });
   });
 }
 

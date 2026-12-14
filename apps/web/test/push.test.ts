@@ -34,6 +34,12 @@ describe("push notifications", () => {
       });
       await cdp.send("ServiceWorker.enable");
       await expect.poll(() => ids.length).toBeGreaterThan(0);
+      // Chrome drops a stored notification it does not see on screen when it first lists them
+      // (it lines the store up with the screen once, as it starts); list them once first, so a
+      // notification shown during that first pass is not dropped.
+      await page.evaluate(async () => {
+        await (await navigator.serviceWorker.ready).getNotifications();
+      });
       await cdp.send("ServiceWorker.deliverPushMessage", {
         origin: app.origin,
         registrationId: ids[0] as string,
