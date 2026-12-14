@@ -225,17 +225,20 @@ export async function reembedBatch(
       batch.map((b) => b.text || " "),
       "essential",
     );
+    const written: string[] = [];
     for (const [i, entry] of batch.entries()) {
       const vector = vectors[i];
-      if (vector)
-        await upsertVector(env.VECTORS, message.userId, kind, entry.id, vector, entry.metadata);
+      if (!vector) continue;
+      await upsertVector(env.VECTORS, message.userId, kind, entry.id, vector, entry.metadata);
+      written.push(entry.id);
     }
     // A page embedded before pages had their own kind still has a vector under the old one, from
-    // the old model: it would come back in search beside the new one (#261).
-    if (kind === "page")
+    // the old model: it would come back in search beside the new one (#261). Only once the new one
+    // is written, so a page is never left with none.
+    if (kind === "page" && written.length)
       await deleteVectors(
         env.VECTORS,
-        batch.map((entry) => ({ kind: "concept_page" as const, id: entry.id })),
+        written.map((id) => ({ kind: "concept_page" as const, id })),
       );
   }
   const finishedKind = batch.length < REEMBED_BATCH;

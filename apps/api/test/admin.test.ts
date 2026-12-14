@@ -2,9 +2,10 @@ import { env } from "cloudflare:test";
 import { AiSettings, Me, SearchResponse, WebSearchTrial } from "@library/schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { forgetSettings, workloadConfig } from "../src/ai";
+import { EncyclopediaActions } from "../src/encyclopedia/actions";
 import { STALLED_AFTER_MS } from "../src/pipeline";
 import { recoverStalledReembeds } from "../src/reembed";
-import { call, createUser, drainQueue, queued, resetModels, testEnv } from "./helpers";
+import { call, createUser, drainQueue, queued, resetModels, testEnv, vectors } from "./helpers";
 import { article, clearQueue, highlightPassage, saveAndProcess } from "./intelligence";
 import type { FakeGateway } from "./models";
 
@@ -306,6 +307,21 @@ describe("admin page for AI settings", () => {
       .bind("A hand-drawn heron standing in shallow water", highlightId)
       .run();
     await drainQueue();
+    // A page embedded before pages had their own kind, with a vector under the old one.
+    const page = await new EncyclopediaActions(env.DB, member.id).createPage({
+      kind: "concept",
+      title: "Drawings",
+      summary: "What a drawing carries.",
+      body: `A drawing can carry an idea [item:${item}].`,
+      reason: "test",
+    });
+    if ("error" in page) throw new Error(page.error);
+    const legacy = `${member.id}|concept_page:${page.pageId}`;
+    vectors.vectors.set(legacy, {
+      id: `concept_page:${page.pageId}`,
+      values: [1, 0, 0],
+      namespace: member.id,
+    });
 
     const response = await put(cookie, "embed", {
       kind: "embedding",
@@ -335,6 +351,9 @@ describe("admin page for AI settings", () => {
       .callsFor("embed")
       .flatMap((c) => (c.body.text ?? c.body.input) as string[]);
     expect(texts).toContainEqual(expect.stringContaining("A hand-drawn heron"));
+    // The page has its new vector, and the old-kind one is gone.
+    expect(vectors.vectors.has(`${member.id}|page:${page.pageId}`)).toBe(true);
+    expect(vectors.vectors.has(legacy)).toBe(false);
     const run = await env.DB.prepare("SELECT finished_at FROM reembeds WHERE user_id = ?")
       .bind(member.id)
       .first<{ finished_at: number | null }>();
