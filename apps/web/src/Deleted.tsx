@@ -45,12 +45,16 @@ export function DeletedPage({ api }: { api: Api }) {
 
   const purge = (ids: string[]) =>
     run(async () => {
-      for (const id of ids) {
-        await api.deleteItemPermanently(id);
-        drop([id]);
+      try {
+        for (const id of ids) {
+          await api.deleteItemPermanently(id);
+          drop([id]);
+        }
+        setConfirming(null);
+      } finally {
+        // Also when one delete fails: those before it are gone (#275).
+        libraryChanged();
       }
-      setConfirming(null);
-      libraryChanged();
     });
 
   const load = () =>

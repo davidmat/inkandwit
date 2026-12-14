@@ -809,7 +809,6 @@ export function ActivityPage({ api }: { api: Api }) {
   );
 }
 
-/** The activity log: every change made for the owner, newest first, each with Undo. */
 /**
  * Loads of a paged list (#275): a fresh load makes every load before it stale, so a Board list
  * that comes after History was chosen is not shown; More does nothing while a More is loading.
@@ -844,6 +843,7 @@ function appendNew<T extends { id: string }>(shown: T[], page: T[]): T[] {
   return [...shown, ...page.filter((x) => !ids.has(x.id))];
 }
 
+/** The activity log: every change made for the owner, newest first, each with Undo. */
 function ActivityLog({ api }: { api: Api }) {
   const [activities, setActivities] = useState<Activity[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
