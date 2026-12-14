@@ -191,8 +191,8 @@ export async function decideEnrichment(
   return {
     type: typeof chosenType === "string" && chosenType in OPEN_TYPES ? chosenType : null,
     triage:
-      typeof answers.triage?.value === "number"
-        ? answers.triage.value / (TRIAGE_SCALE.length - 1)
+      typeof answers.triage?.value === "number" && Number.isFinite(answers.triage.value)
+        ? Math.min(1, Math.max(0, answers.triage.value / (TRIAGE_SCALE.length - 1)))
         : 0.5,
     tags: tags.filter((_, i) => answers[`tag_${i}`]?.value === true),
     topics: existingTopics.filter((_, i) => answers[`topic_${i}`]?.value === true),

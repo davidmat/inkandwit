@@ -353,10 +353,15 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
       if (done === "shared") setStatus("Shared.");
     });
   }
+  /** Marks it published (or not), saving the editor's changes first so they are not lost (#274). */
+  async function markPublished(at: string | null) {
+    if (changed) await api.updateDraft(draftId, { title, body, format });
+    show(await api.publishDraft(draftId, at));
+  }
   async function publish(event: FormEvent) {
     event.preventDefault();
     await run(async () => {
-      show(await api.publishDraft(draftId, url.trim()));
+      await markPublished(url.trim());
       setStatus("Marked published. The Publicist will not pitch this topic again.");
     });
   }
@@ -430,10 +435,7 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
                   </>
                 ) : null}
                 .{" "}
-                <button
-                  type="button"
-                  onClick={() => void run(async () => show(await api.publishDraft(draftId, null)))}
-                >
+                <button type="button" onClick={() => void run(() => markPublished(null))}>
                   Not published
                 </button>
               </p>
