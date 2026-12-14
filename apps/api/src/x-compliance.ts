@@ -11,6 +11,7 @@ import type { Block } from "@library/schema";
 import { xPost } from "@library/schema/urls";
 import { changeRow } from "./changes";
 import { Library } from "./library";
+import { unindexStatement } from "./search";
 import { deleteVectors } from "./vectors";
 import type { XApi } from "./x-api";
 
@@ -262,7 +263,7 @@ export async function removeCaptures(
       language: "en",
     });
     // What models wrote from the post goes too: its summary, key points and the like, and the
-    // item's embedding. The member's own highlights and notes stay: they are the member's writing.
+    // item's embedding. The member's own notes stay: they are the member's writing.
     const renditions = await env.DB.prepare(
       "SELECT id FROM renditions WHERE user_id = ? AND item_id = ? AND deleted_at IS NULL",
     )
@@ -277,7 +278,33 @@ export async function removeCaptures(
           changeRow(env.DB, userId, "rendition", id, {}, "delete"),
         ]),
       );
-    await deleteVectors(env.VECTORS, [{ kind: "item", id: itemId }]);
+    // A highlight's passage is the post's words, so it goes too; the member's note on it stays.
+    const passages = await env.DB.prepare(
+      "SELECT id FROM highlights WHERE user_id = ? AND item_id = ? AND kind = 'text' AND deleted_at IS NULL AND quote <> ''",
+    )
+      .bind(userId, itemId)
+      .all<{ id: string }>();
+    if (passages.results.length)
+      await env.DB.batch(
+        passages.results.flatMap(({ id }) => [
+          env.DB.prepare(
+            "UPDATE highlights SET quote = '', prefix = '', suffix = '', start_offset = NULL, end_offset = NULL, updated_at = ? WHERE user_id = ? AND id = ?",
+          ).bind(now, userId, id),
+          changeRow(env.DB, userId, "highlight", id, {
+            quote: "",
+            prefix: "",
+            suffix: "",
+            startOffset: null,
+            endOffset: null,
+            updatedAt: now,
+          }),
+          unindexStatement(env.DB, userId, "highlight", id),
+        ]),
+      );
+    await deleteVectors(env.VECTORS, [
+      { kind: "item", id: itemId },
+      ...passages.results.map(({ id }) => ({ kind: "highlight" as const, id })),
+    ]);
   }
   const count = scrub.size;
   // The captures are marked removed last: if this run stops part way, the job is collected again

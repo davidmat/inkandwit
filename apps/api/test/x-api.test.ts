@@ -532,6 +532,12 @@ describe("the X compliance step", () => {
     const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
     await drainQueue({ ...noFetch, xApi: reader.api });
     expect(await blocksOf(saved.id)).toContain("Soon to be deleted.");
+    const highlighted = await call(`/items/${saved.id}/highlights`, {
+      method: "POST",
+      cookie: ada.cookie,
+      body: JSON.stringify({ quote: "Soon to be deleted.", prefix: "", suffix: "" }),
+    });
+    expect(highlighted.ok).toBe(true);
     // Another member saved it too, then moved it to Deleted: its copy goes as well.
     const grace = await createUser();
     const trashed = await saveLink(grace.cookie, `https://x.com/adalovelace/status/${id}`);
@@ -578,6 +584,19 @@ describe("the X compliance step", () => {
     });
     expect(JSON.parse(await blocksOf(saved.id))).toEqual(REMOVED_BLOCKS);
     expect(JSON.parse(await blocksOf(trashed.id))).toEqual(REMOVED_BLOCKS);
+    // The highlight's passage was the post's words: it is blanked and leaves the search index.
+    const highlight = await env.DB.prepare(
+      "SELECT id, quote FROM highlights WHERE user_id = ? AND item_id = ?",
+    )
+      .bind(ada.id, saved.id)
+      .first<{ id: string; quote: string }>();
+    expect(highlight?.quote).toBe("");
+    const indexed = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM search_index WHERE kind = 'highlight' AND target_id = ?",
+    )
+      .bind(highlight?.id ?? "")
+      .first<{ n: number }>();
+    expect(indexed?.n).toBe(0);
     const snapshot = await env.DB.prepare("SELECT r2_key FROM snapshots WHERE item_id = ?")
       .bind(saved.id)
       .first<{ r2_key: string }>();
