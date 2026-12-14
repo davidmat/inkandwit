@@ -43,7 +43,7 @@ The page is still kept as a permanent snapshot either way (decision 12), so you 
 
 **An X thread, from the extension:** one item titled with the author's name and the start of the first post. The reader shows every post of the thread in order, each with its own pictures and video posters, a quoted post set apart under the post that quotes it, and the articles it links to listed as "links to".
 
-**The same thread, from a link:** the same item, read through X's API: every post by the author in order, with pictures, video posters and quoted posts. If X's API is unreachable when you save, the server falls back to the page X shows signed-out visitors, which is usually only the first post.
+**The same thread, from a link:** the same item, read through X's API: every post by the author in order, with pictures, video posters and quoted posts. If X is rate limiting or down when you save, the save is tried again a few times over the next minutes. Only when X refuses the read (the post is gone, or the key is rejected) does the server fall back to the page X shows signed-out visitors, which is usually only the first post.
 
 **An X Article, from the extension:** one item under the Article's own title, with the post's words once, then the cover, the text with its headings and quotes, and its pictures and video posters.
 
