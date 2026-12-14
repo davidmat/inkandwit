@@ -17,6 +17,7 @@ import { registerConnector } from "@library/sources";
 import { counterConnector } from "@library/sources/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 import { cardTools } from "../src/agent/cards";
+import { memoryRunNotes } from "../src/agent/run-notes";
 import { AssistantService } from "../src/assistant-service";
 import {
   CARD_FADE_MS,
@@ -81,6 +82,7 @@ async function tool(
   const host = {
     env: () => testEnv,
     userId: () => userId,
+    notes: memoryRunNotes(),
     run: () => ({ id: `run-${kind}`, kind, highlightId: null }),
   };
   const found = cardTools(host).find((t) => t.name === name);
