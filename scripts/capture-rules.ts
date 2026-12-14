@@ -30,10 +30,14 @@ export function checkAddress(address: string | URL): URL {
 }
 
 /** Fetches an address, following up to five redirects by hand and checking every hop. */
-export async function fetchPublic(address: string, init: RequestInit): Promise<Response> {
+export async function fetchPublic(
+  address: string,
+  init: RequestInit,
+  fetchImpl: typeof fetch = fetch,
+): Promise<Response> {
   let url = checkAddress(address);
   for (let hop = 0; hop <= 5; hop++) {
-    const response = await fetch(url, { ...init, redirect: "manual" });
+    const response = await fetchImpl(url, { ...init, redirect: "manual" });
     const location =
       response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
     if (!location) return response;
@@ -41,4 +45,14 @@ export async function fetchPublic(address: string, init: RequestInit): Promise<R
     url = checkAddress(new URL(location, url));
   }
   throw new Error("too many redirects");
+}
+
+/** Lets the browser go to a page only on a public host (`capture-corpus.ts`'s route guard). */
+export function allowNavigation(address: string): boolean {
+  try {
+    checkAddress(address);
+    return true;
+  } catch {
+    return false;
+  }
 }

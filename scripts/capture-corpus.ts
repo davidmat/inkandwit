@@ -10,7 +10,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Page } from "playwright";
-import { checkAddress, checkSlug } from "./capture-rules.ts";
+import { allowNavigation, checkAddress, checkSlug } from "./capture-rules.ts";
 
 const CORPUS = new URL("../corpus/", import.meta.url).pathname;
 const BLOCKED =
@@ -92,12 +92,8 @@ async function main() {
   await context.route("**/*", async (route) => {
     const request = route.request();
     if (!request.isNavigationRequest()) return route.continue();
-    try {
-      checkAddress(request.url());
-      await route.continue();
-    } catch {
-      await route.abort("blockedbyclient");
-    }
+    if (allowNavigation(request.url())) await route.continue();
+    else await route.abort("blockedbyclient");
   });
   const failed: string[] = [];
   for (const entry of entries) {
