@@ -110,6 +110,27 @@ describe("saving", () => {
       await card.getByRole("link", { name: "Open in Ink & Wit" }).getAttribute("href"),
     ).toMatch(new RegExp(`/items/${itemId}$`));
 
+    // The page's own script cannot drive the card: synthetic clicks and key presses do nothing
+    // (#247). The test build's shadow root is open only so this script can reach it.
+    const before = session.api.requests.length;
+    await page.evaluate(() => {
+      const root = document.querySelector("library-extension-ui")?.shadowRoot;
+      const chip = root?.querySelector("button.chip") as HTMLButtonElement;
+      chip.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
+      chip.click();
+      const field = root?.querySelector("input.new-collection") as HTMLInputElement;
+      field.value = "Injected";
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      const note = root?.querySelector("textarea") as HTMLTextAreaElement;
+      note.value = "Injected note";
+      note.dispatchEvent(new FocusEvent("blur"));
+    });
+    await page.waitForTimeout(500);
+    expect(session.api.requests.slice(before).filter((r) => r.method !== "GET")).toEqual([]);
+    expect(session.api.collections.some((c) => c.name === "Injected")).toBe(false);
+    await card.locator("input.new-collection").fill("");
+    await card.locator("textarea").fill("");
+
     // Picking a chip, making a new Collection and writing a note keep the card open.
     await chips.filter({ hasText: "Work" }).click();
     await expect
