@@ -57,4 +57,4 @@ There is no extension on a phone, so everything saved from the iPhone Shortcut o
 
 ## Saving again
 
-If an item came out thin from a link, open the original in Chrome (Open original is in the item's menu in the Library) and save it with the extension. That makes a second, whole item beside the thin one: delete the thin one, which moves it to the trash.
+If an item came out thin from a link, open the original in Chrome (Open original is in the item's menu in the Library) and save it with the extension. That makes a second, whole item beside the thin one: delete the thin one, which moves it to Deleted.
