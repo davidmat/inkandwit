@@ -300,6 +300,43 @@ describe("OAuth", () => {
     expect(used.map((t) => t.used)).toEqual([true]);
   });
 
+  it("sends the owner to sign in again when the ticket expired while the page was open (#245)", async () => {
+    const owner = library.addUser(crypto.randomUUID());
+    const provider = new TestClient();
+    await expect(
+      new Client({ name: "t", version: "1" }).connect(transportFor(provider)),
+    ).rejects.toThrow();
+    const signedIn = await signIn(provider.authorizationUrl as URL, owner);
+    const shown = await worker(signedIn);
+    const page = await shown.text();
+    const field = (name: string) =>
+      new RegExp(`name="${name}" value="([^"]+)"`).exec(page)?.[1]?.replaceAll("&#38;", "&") ?? "";
+    // The stand-in's ticket is no longer valid, as one past its 10 minutes.
+    for (const ticket of library.tickets.values()) if (ticket.userId === owner) ticket.used = true;
+    const sent = await worker(new URL("/authorize", ORIGIN), {
+      method: "POST",
+      headers: {
+        Cookie: shown.headers
+          .getSetCookie()
+          .map((c) => c.split(";")[0])
+          .join("; "),
+        "Content-Type": "application/x-www-form-urlencoded",
+        Origin: ORIGIN,
+      },
+      body: new URLSearchParams({
+        handle: field("handle"),
+        [SIGN_IN_PARAM]: field(SIGN_IN_PARAM),
+        request: field("request"),
+        decision: "approve",
+        scope: "library:read",
+      }),
+      redirect: "manual",
+    });
+    expect(sent.status).toBe(302);
+    const location = new URL(sent.headers.get("Location") ?? "");
+    expect(`${location.origin}${location.pathname}`).toBe(`${env.API_ORIGIN}/assistant-sign-in`);
+  });
+
   it("refuses a ticket swapped into another request for the same client (#245)", async () => {
     const victim = library.addUser(crypto.randomUUID(), "Victim");
     const attacker = library.addUser(crypto.randomUUID(), "Attacker");
