@@ -6,7 +6,7 @@
  */
 import type { Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { type BuiltApp, openControlled, startBuiltApp } from "./built-app";
+import { type BuiltApp, cached, openControlled, startBuiltApp } from "./built-app";
 
 vi.setConfig({ testTimeout: 90_000 });
 
@@ -46,6 +46,21 @@ async function openItem() {
   return opened;
 }
 
+/** The API URLs kept for the signed-in user, as cache and path. */
+async function keptPaths(page: Page) {
+  return Object.entries(await cached(page))
+    .filter(([name]) => /^library-(api|files|images)-/.test(name))
+    .flatMap(([name, urls]) => urls.map((u) => `${name} ${new URL(u).pathname}`))
+    .sort();
+}
+
+/** This browser's push subscription endpoint, or null. */
+const pushEndpoint = (page: Page) =>
+  page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.ready;
+    return (await registration.pushManager.getSubscription())?.endpoint ?? null;
+  });
+
 /** Highlights a word of the article's last paragraph: selects it, then presses Highlight. */
 async function highlightWord(page: Page) {
   const paragraph = page.locator(".reader p").last();
@@ -60,6 +75,23 @@ async function addNote(page: Page, body: string) {
   await page.getByRole("button", { name: "Add note", exact: true }).last().click();
   await page.getByRole("textbox", { name: "Note" }).fill(body);
   await page.getByRole("button", { name: "Save note" }).click();
+}
+
+/** How many records an outbox store holds. */
+async function storeCount(page: Page, name: "changes" | "refused" | "ids") {
+  return page.evaluate(
+    (store) =>
+      new Promise<number>((resolve, reject) => {
+        const open = indexedDB.open("library-outbox");
+        open.onsuccess = () => {
+          const all = open.result.transaction(store).objectStore(store).count();
+          all.onsuccess = () => resolve(all.result);
+          all.onerror = () => reject(all.error);
+        };
+        open.onerror = () => reject(open.error);
+      }),
+    name,
+  );
 }
 
 async function waitingChanges(page: Page) {
@@ -335,6 +367,51 @@ describe("changes made offline", () => {
     }
   });
 
+  it("discards waiting and refused changes when the owner chooses, and forgets the waiting ids (#249)", async () => {
+    app.signIn("u1");
+    answerNotes();
+    // The API is busy: the highlight stays waiting, online.
+    app.answer = (method, path) =>
+      method === "POST" && path === "/items/a1/highlights"
+        ? { status: 503, body: { error: "Busy" }, headers: { "Retry-After": "600" } }
+        : undefined;
+    const { context, page } = await openItem();
+    try {
+      await highlightWord(page);
+      await expect.poll(() => waitingChanges(page)).toBe(1);
+      // A change refused earlier, and a waiting id the API gave a real id for.
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            const open = indexedDB.open("library-outbox");
+            open.onsuccess = () => {
+              const tx = open.result.transaction(["refused", "ids"], "readwrite");
+              tx.objectStore("refused").add({
+                user: "u1",
+                key: "k-refused",
+                label: "Note “Gone”",
+                error: "what it was on could not be saved",
+                at: 1,
+              });
+              tx.objectStore("ids").put("h-real", "waiting-old");
+              tx.oncomplete = () => resolve();
+              tx.onerror = () => reject(tx.error);
+            };
+            open.onerror = () => reject(open.error);
+          }),
+      );
+      await page.getByRole("button", { name: /Dana/ }).first().click();
+      await page.getByRole("button", { name: "Sign out" }).click();
+      await page.getByRole("button", { name: "Discard and sign out" }).click();
+      await expect.poll(() => storeCount(page, "changes"), { timeout: 15_000 }).toBe(0);
+      expect(await storeCount(page, "refused")).toBe(0);
+      expect(await storeCount(page, "ids")).toBe(0);
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
   it("asks at sign-out, keeps changes through an expired session, and discards them for another user", async () => {
     app.signIn("u1");
     answerNotes();
@@ -351,6 +428,18 @@ describe("changes made offline", () => {
       await page.getByRole("dialog", { name: "1 change has not been sent" }).waitFor();
       await page.getByRole("button", { name: "Stay signed in" }).click();
       expect(await waitingChanges(page)).toBe(1);
+      // Discarding offline cannot sign out: it says so, and the change is not thrown away (#249).
+      const keptBefore = await keptPaths(page);
+      expect(keptBefore.length).toBeGreaterThan(0);
+      const subscriptionBefore = await pushEndpoint(page);
+      await page.getByRole("button", { name: /Dana/ }).first().click();
+      await page.getByRole("button", { name: "Sign out" }).click();
+      await page.getByRole("button", { name: "Discard and sign out" }).click();
+      await page.getByRole("alert").filter({ hasText: "Could not sign out" }).waitFor();
+      expect(await waitingChanges(page)).toBe(1);
+      // The kept copies and the push subscription are as they were too.
+      expect(await keptPaths(page)).toEqual(keptBefore);
+      expect(await pushEndpoint(page)).toBe(subscriptionBefore);
 
       // The session expires: nothing is sent or lost; the same user signing in sends it.
       app.signIn(null);

@@ -94,15 +94,24 @@ export async function syncTopicPages(
              VALUES (?, ?, 'topic', ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
           )
           .bind(id, userId, topic.name, topic.description, topic.id, at, at),
-        changeRow(db, userId, "page", id, {
-          kind: "topic",
-          title: topic.name,
-          topicId: topic.id,
-          status: "active",
-          revision: 0,
-          createdAt: at,
-          updatedAt: at,
-        }),
+        // Only when the insert took: a page another run made first is not announced (#262).
+        changeRow(
+          db,
+          userId,
+          "page",
+          id,
+          {
+            kind: "topic",
+            title: topic.name,
+            topicId: topic.id,
+            status: "active",
+            revision: 0,
+            createdAt: at,
+            updatedAt: at,
+          },
+          "upsert",
+          { sql: "EXISTS (SELECT 1 FROM pages WHERE id = ?)", bind: [id] },
+        ),
       );
     } else if (topic.deleted_at !== null) {
       statements.push(
@@ -474,8 +483,14 @@ export async function planUpkeep(
   const marks = ids.map(() => "?").join(", ");
   const { results: linked } = await db
     .prepare(
-      `SELECT source_page_id AS id FROM page_links WHERE user_id = ? AND deleted_at IS NULL AND source_page_id IN (${marks})
-       UNION SELECT target_page_id AS id FROM page_links WHERE user_id = ? AND deleted_at IS NULL AND target_page_id IN (${marks})`,
+      // A link counts only when the page at its other end is still active (#262): a link from a
+      // part page that was undone or retired does not keep a page from being an orphan.
+      `SELECT l.source_page_id AS id FROM page_links l
+         JOIN pages o ON o.id = l.target_page_id AND o.deleted_at IS NULL AND o.status = 'active'
+         WHERE l.user_id = ? AND l.deleted_at IS NULL AND l.source_page_id IN (${marks})
+       UNION SELECT l.target_page_id AS id FROM page_links l
+         JOIN pages o ON o.id = l.source_page_id AND o.deleted_at IS NULL AND o.status = 'active'
+         WHERE l.user_id = ? AND l.deleted_at IS NULL AND l.target_page_id IN (${marks})`,
     )
     .bind(userId, ...ids, userId, ...ids)
     .all<{ id: string }>();

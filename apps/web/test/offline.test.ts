@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { makePdf } from "../../../packages/extractor/test/make-pdf.ts";
-import { keptRoute, OFFLINE_MESSAGE } from "../src/offline-rules";
+import { FILE_LIMIT, FILES_LIMIT, keptRoute, OFFLINE_MESSAGE } from "../src/offline-rules";
 import { type BuiltApp, cached, openControlled, startBuiltApp } from "./built-app";
 
 vi.setConfig({ testTimeout: 90_000 });
@@ -137,6 +137,224 @@ describe("offline reading", () => {
     await second.page.waitForTimeout(1000);
     expect(await second.page.getByText("The bitter lesson, revisited").count()).toBe(0);
     await second.context.close();
+  });
+
+  it("forgets the copies when the session ends elsewhere, so offline shows no one's library (#249)", async () => {
+    app.signIn("u1");
+    const session = await openControlled(app);
+    await readAhead(session.page);
+    // The session expires: the API answers 401, and the app asks to sign in.
+    app.signIn(null);
+    await session.page.reload();
+    await expect.poll(() => keptPaths(session.page)).toEqual([]);
+    // Offline, nothing kept for the old session is served.
+    await session.context.setOffline(true);
+    await session.page.reload();
+    // The app loaded and says it is offline: nothing was served, rather than nothing rendered.
+    await expect.poll(() => session.page.getByText(/You are offline/).count()).toBeGreaterThan(0);
+    expect(await session.page.getByText("The bitter lesson, revisited").count()).toBe(0);
+    await session.context.close();
+  });
+
+  it("does not keep an answer that arrives after the session ended (#249)", async () => {
+    app.signIn("u1");
+    const session = await openControlled(app);
+    await readAhead(session.page);
+    app.answer = (method, path) =>
+      method === "GET" && path === "/shelves"
+        ? {
+            status: 200,
+            body: { reading: 0, reference: 0, stacks: 0, all: 0 },
+            delayMs: 2000,
+          }
+        : undefined;
+    try {
+      const shelves = `${app.apiUrl}/shelves?late=1`;
+      // Asked while signed in; the answer comes after the session has ended.
+      await session.page.evaluate((url) => {
+        (window as unknown as { late: Promise<unknown> }).late = fetch(url, {
+          credentials: "include",
+        }).then((r) => r.status);
+      }, shelves);
+      app.signIn(null);
+      await session.page.evaluate(
+        (url) => fetch(url, { credentials: "include" }).then((r) => r.status),
+        `${app.apiUrl}/me`,
+      );
+      await expect.poll(() => keptPaths(session.page)).toEqual([]);
+      expect(
+        await session.page.evaluate(() => (window as unknown as { late: Promise<number> }).late),
+      ).toBe(200);
+      // Give the worker time to write, were it going to.
+      await session.page.waitForTimeout(500);
+      expect(await keptPaths(session.page)).toEqual([]);
+    } finally {
+      app.answer = undefined;
+      await session.context.close();
+    }
+  });
+
+  it("forgets the user in the worker too when sign-out answers 401 (#249)", async () => {
+    app.signIn("u1");
+    const { context, page } = await openControlled(app);
+    try {
+      await readAhead(page);
+      // The session had already ended: the API answers the sign-out, and everything, with 401.
+      app.signIn(null);
+      app.answer = (method, path) =>
+        method === "POST" && path === "/auth/sign-out"
+          ? { status: 401, body: { error: "Sign in" } }
+          : undefined;
+      await page.locator(".account-button").click();
+      await page.getByRole("button", { name: "Sign out" }).click();
+      await expect.poll(() => keptPaths(page)).toEqual([]);
+      await expect
+        .poll(async () => (await cached(page))["library-meta"]?.some((u) => u.endsWith("/user")))
+        .toBeFalsy();
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
+  it("keeps a file opened again when its own earlier copy fills the room (#249)", async () => {
+    app.signIn("u1");
+    const { context, page } = await openControlled(app);
+    try {
+      await readAhead(page);
+      // The kept copy of the PDF says it takes all but a few bytes of the 500 MB.
+      const file = `${app.apiUrl}/items/p1/file`;
+      await page.evaluate(
+        async ({ url, bytes }) => {
+          const cache = await caches.open("library-files-u1");
+          await cache.put(
+            url,
+            new Response("old", { headers: { "x-library-bytes": String(bytes) } }),
+          );
+        },
+        { url: file, bytes: FILES_LIMIT - 10 },
+      );
+      await page.evaluate(
+        (url) => fetch(url, { credentials: "include" }).then((r) => r.arrayBuffer()),
+        file,
+      );
+      await expect
+        .poll(() =>
+          page.evaluate(async (url) => {
+            const kept = await (await caches.open("library-files-u1")).match(url);
+            return Number(kept?.headers.get("x-library-bytes") ?? 0);
+          }, file),
+        )
+        .toBeLessThan(1024 * 1024);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("does not keep a file whose Content-Length is over the limit (#249)", async () => {
+    app.signIn("u1");
+    const { context, page } = await openControlled(app);
+    try {
+      await readAhead(page);
+      const file = `${app.apiUrl}/items/p1/file`;
+      app.answer = (method, path) =>
+        method === "GET" && path === "/items/p1/file"
+          ? {
+              status: 200,
+              body: "",
+              headers: {
+                "Content-Length": String(FILE_LIMIT + 1),
+                "Content-Type": "application/pdf",
+              },
+            }
+          : undefined;
+      await page.evaluate(
+        (url) =>
+          fetch(url)
+            .then((r) => r.arrayBuffer())
+            .catch(() => null),
+        file,
+      );
+      // A mark is kept in its place, never the file.
+      await expect
+        .poll(() =>
+          page.evaluate(async (url) => {
+            const kept = await (await caches.open("library-files-u1")).match(url);
+            return kept?.headers.get("x-library-not-kept") ?? null;
+          }, file),
+        )
+        .toBe("1");
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
+  it("keeps a capture's media shown in the page, read with the session (#272)", async () => {
+    app.signIn("u1");
+    const { context, page } = await openControlled(app);
+    try {
+      const media = `${app.apiUrl}/highlights/h-capture/media`;
+      app.answer = (method, path) =>
+        method === "GET" && path === "/highlights/h-capture/media"
+          ? { status: 200, body: "picture", headers: { "Content-Type": "image/png" } }
+          : undefined;
+      // As the reader shows a capture: a plain <img>, a no-cors request to the API.
+      await page.evaluate((src) => {
+        const img = document.createElement("img");
+        img.src = src;
+        document.body.append(img);
+      }, media);
+      await expect
+        .poll(() =>
+          page.evaluate(async (url) => {
+            const kept = await (await caches.open("library-files-u1")).match(url);
+            // Kept, and readable: an opaque answer would hold nothing to show offline.
+            return kept ? kept.type !== "opaque" && (await kept.text()) === '"picture"' : false;
+          }, media),
+        )
+        .toBe(true);
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
+  it("serves this version's app files before an older version's (#272)", async () => {
+    app.signIn("u1");
+    const { context, page } = await openControlled(app);
+    try {
+      // An older version's cache made before this version's, with its own manifest: the order
+      // caches.match would look in.
+      const name = await page.evaluate(async () => {
+        const current = (await caches.keys()).find((key) => key.startsWith("library-shell-"));
+        if (!current) throw new Error("no app files kept");
+        const shell = await caches.open(current);
+        const entries = await Promise.all(
+          (await shell.keys()).map(
+            async (request) => [request, await shell.match(request)] as const,
+          ),
+        );
+        await caches.delete(current);
+        await (await caches.open("library-shell-older")).put(
+          "/manifest.webmanifest",
+          new Response(JSON.stringify({ name: "Stale" }), {
+            headers: { "content-type": "application/manifest+json" },
+          }),
+        );
+        const again = await caches.open(current);
+        for (const [request, response] of entries) if (response) await again.put(request, response);
+        return current;
+      });
+      expect(name).toMatch(/^library-shell-/);
+      const manifest = await page.evaluate(() =>
+        fetch("/manifest.webmanifest").then((r) => r.json() as Promise<{ name?: string }>),
+      );
+      expect(manifest.name).not.toBe("Stale");
+    } finally {
+      await page.evaluate(() => caches.delete("library-shell-older")).catch(() => {});
+      await context.close();
+    }
   });
 
   it('shows the storage used on "This device", and "Remove offline copies" empties it', async () => {

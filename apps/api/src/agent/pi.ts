@@ -1050,7 +1050,10 @@ export class Librarian extends DurableObject<Env> {
           `${m.author === "librarian" ? "You" : m.author === "owner" ? "The owner" : "An outside assistant"}: ${m.body}`,
       )
       .join("\n");
-    const fromOwner = comment.author === "owner";
+    // Whose words the run answers: the latest that are not the Librarian's, as the tools judge
+    // them (`instructionOf`, decision 290). The owner may reply to an assistant's comment.
+    const latest = comment.messages.filter((m) => m.author !== "librarian").at(-1);
+    const fromOwner = (latest?.author ?? comment.author) === "owner";
     return this.submit(
       "comment",
       operationId,

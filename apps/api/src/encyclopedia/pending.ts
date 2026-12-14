@@ -53,15 +53,24 @@ export function sourcePageInsert(
          VALUES (?, ?, 'source', ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
       )
       .bind(id, userId, title, itemId, at, at),
-    changeRow(db, userId, "page", id, {
-      kind: "source",
-      title,
-      itemId,
-      status: "active",
-      revision: 0,
-      createdAt: at,
-      updatedAt: at,
-    }),
+    // Only when the insert took: a source page made first is not announced again (#262).
+    changeRow(
+      db,
+      userId,
+      "page",
+      id,
+      {
+        kind: "source",
+        title,
+        itemId,
+        status: "active",
+        revision: 0,
+        createdAt: at,
+        updatedAt: at,
+      },
+      "upsert",
+      { sql: "EXISTS (SELECT 1 FROM pages WHERE id = ?)", bind: [id] },
+    ),
   ];
 }
 

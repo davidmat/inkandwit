@@ -293,6 +293,41 @@ describe("Chat", () => {
     const again = await json(`/chat/${answer.id}/page`, cookie, ChatSaved, { method: "POST" });
     expect(again.pageId).toBe(saved.pageId);
   });
+
+  it("keeps one page when an answer is saved twice at once (#262)", async () => {
+    const { id: userId, cookie } = await createUser();
+    const itemId = await saveAndProcess(cookie, "https://blog.example/retries-3", RETRIES);
+    await settleAll(userId);
+    recorded([{ text: `Jitter keeps retries from arriving together [item:${itemId}].` }]);
+    const answer = await say(userId, cookie, "Why jitter, really?");
+    const both = await Promise.all(
+      [1, 2].map(() => json(`/chat/${answer.id}/page`, cookie, ChatSaved, { method: "POST" })),
+    );
+    expect(both[0]?.pageId).toBe(both[1]?.pageId);
+    const { results } = await env.DB.prepare(
+      "SELECT id FROM pages WHERE user_id = ? AND kind = 'answer' AND status = 'active' AND deleted_at IS NULL",
+    )
+      .bind(userId)
+      .all();
+    expect(results).toHaveLength(1);
+    // The other page is gone from search and the page list, and its creation is undone for good.
+    const indexed = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM search_index s JOIN pages p ON p.id = s.target_id WHERE s.user_id = ? AND s.kind = 'page' AND p.kind = 'answer'",
+    )
+      .bind(userId)
+      .first<{ n: number }>();
+    expect(indexed?.n).toBe(1);
+    const list = (await (await call("/pages?kind=answer", { cookie })).json()) as {
+      pages: { id: string }[];
+    };
+    expect(list.pages.map((p) => p.id)).toEqual([both[0]?.pageId]);
+    const { results: open } = await env.DB.prepare(
+      "SELECT id FROM activities WHERE user_id = ? AND action = 'create_page' AND undone_at IS NULL",
+    )
+      .bind(userId)
+      .all();
+    expect(open).toHaveLength(1);
+  });
 });
 
 describe("moves the owner asks for in Chat", () => {
