@@ -134,6 +134,13 @@ export const MAX_ERROR_RATE = 0.25;
 const SHORT_QUOTE = 16;
 
 /**
+ * The most work a fuzzy search may do, in text characters times 32-character words of the quote
+ * (the matcher is bit-parallel). A whole book and a page-long quote fit; beyond it the passage
+ * counts as lost rather than freezing the reader (#252).
+ */
+const FUZZY_BUDGET = 60_000_000;
+
+/**
  * Finds a selector's passage in a text model: at its old position if the quote and context are
  * still there, else the best exact occurrence of the quote, else the best approximate one.
  * Returns null when the passage is gone.
@@ -157,6 +164,7 @@ export function anchor(text: string, selector: Selector): Position | null {
 
   const maxErrors = Math.floor(quote.length * MAX_ERROR_RATE);
   if (maxErrors === 0) return null;
+  if (text.length * Math.ceil(quote.length / 32) > FUZZY_BUDGET) return null;
   const fuzzy = search(text, quote, maxErrors).filter(
     (match) =>
       quote.length >= SHORT_QUOTE || contextScore(text, selector, match.start, match.end) === 2,

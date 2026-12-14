@@ -27,3 +27,32 @@ describe("bot walls", () => {
     ).toBeNull();
   });
 });
+
+describe("bot walls on hostile pages (#252)", () => {
+  const quick = (html: string) => {
+    const start = performance.now();
+    const vendor = botWall(html);
+    return { vendor, ms: performance.now() - start };
+  };
+
+  it("reads many unclosed scripts in linear time", () => {
+    const { ms } = quick("<script>".repeat(50_000));
+    expect(ms).toBeLessThan(500);
+  });
+
+  it("reads a repeated first token of a two-token wall in linear time", () => {
+    expect(quick("_pxAppId ".repeat(50_000)).ms).toBeLessThan(500);
+    expect(quick("<title>Access Denied</title>".repeat(20_000)).ms).toBeLessThan(500);
+  });
+
+  it("still names the two-token walls", () => {
+    expect(
+      botWall("<html><script>window._pxAppId='PX1'</script><div id='captcha'></div></html>"),
+    ).toBe("HUMAN (PerimeterX)");
+    expect(
+      botWall(
+        '<html><head><title>Access Denied</title></head><body>Reference <a href="https://errors.edgesuite.net/x">#18</a></body></html>',
+      ),
+    ).toBe("Akamai");
+  });
+});

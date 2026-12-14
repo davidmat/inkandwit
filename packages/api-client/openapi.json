@@ -4495,12 +4495,14 @@
             "default": {},
             "type": "object",
             "propertyNames": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 100
             },
             "additionalProperties": {
               "type": "object",
               "propertyNames": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 100
               },
               "additionalProperties": {
                 "type": "string",
@@ -4574,12 +4576,14 @@
                 "default": {},
                 "type": "object",
                 "propertyNames": {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 100
                 },
                 "additionalProperties": {
                   "type": "object",
                   "propertyNames": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 100
                   },
                   "additionalProperties": {
                     "type": "string",
@@ -5530,12 +5534,14 @@
         "type": "object",
         "properties": {
           "challengeId": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100
           },
           "response": {
             "type": "object",
             "propertyNames": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 100
             },
             "additionalProperties": {}
           }
@@ -5848,6 +5854,7 @@
         "properties": {
           "url": {
             "type": "string",
+            "maxLength": 8000,
             "format": "uri"
           }
         },
@@ -5999,12 +6006,14 @@
         "type": "object",
         "properties": {
           "challengeId": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100
           },
           "response": {
             "type": "object",
             "propertyNames": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 100
             },
             "additionalProperties": {}
           },
@@ -6134,6 +6143,7 @@
         "properties": {
           "url": {
             "type": "string",
+            "maxLength": 8000,
             "format": "uri"
           },
           "html": {
@@ -6616,7 +6626,8 @@
           "settings": {
             "type": "object",
             "propertyNames": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 100
             },
             "additionalProperties": {
               "type": "string",
@@ -7395,12 +7406,14 @@
                 "type": "object",
                 "properties": {
                   "challengeId": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 100
                   },
                   "response": {
                     "type": "object",
                     "propertyNames": {
-                      "type": "string"
+                      "type": "string",
+                      "maxLength": 100
                     },
                     "additionalProperties": {}
                   },
@@ -7485,12 +7498,14 @@
                 "type": "object",
                 "properties": {
                   "challengeId": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 100
                   },
                   "response": {
                     "type": "object",
                     "propertyNames": {
-                      "type": "string"
+                      "type": "string",
+                      "maxLength": 100
                     },
                     "additionalProperties": {}
                   }
@@ -7600,6 +7615,7 @@
                 "properties": {
                   "url": {
                     "type": "string",
+                    "maxLength": 8000,
                     "format": "uri"
                   },
                   "html": {
@@ -10559,7 +10575,8 @@
                   "settings": {
                     "type": "object",
                     "propertyNames": {
-                      "type": "string"
+                      "type": "string",
+                      "maxLength": 100
                     },
                     "additionalProperties": {
                       "type": "string",
@@ -12011,12 +12028,14 @@
                         "default": {},
                         "type": "object",
                         "propertyNames": {
-                          "type": "string"
+                          "type": "string",
+                          "maxLength": 100
                         },
                         "additionalProperties": {
                           "type": "object",
                           "propertyNames": {
-                            "type": "string"
+                            "type": "string",
+                            "maxLength": 100
                           },
                           "additionalProperties": {
                             "type": "string",
@@ -12887,6 +12906,7 @@
                 "properties": {
                   "url": {
                     "type": "string",
+                    "maxLength": 8000,
                     "format": "uri"
                   }
                 },
