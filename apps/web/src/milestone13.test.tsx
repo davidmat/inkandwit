@@ -413,6 +413,8 @@ describe("Chat", () => {
     const box = await screen.findByLabelText("Message the Librarian");
     fireEvent.change(box, { target: { value: "日本" } });
     fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+    // Safari's Enter that ends the composition comes after compositionend, as keyCode 229.
+    fireEvent.keyDown(box, { key: "Enter", keyCode: 229 });
     expect(sendChat).not.toHaveBeenCalled();
     await act(async () => {
       fireEvent.keyDown(box, { key: "Enter" });

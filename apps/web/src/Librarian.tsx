@@ -749,8 +749,14 @@ export function ChatPage({ api, cardId }: { api: Api; cardId?: string | undefine
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
-              // Enter that ends an input method's composition is not Send (#275).
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              // The Enter that ends an input method's composition is not Send (#275). Safari sends
+              // it after compositionend, with isComposing false but keyCode 229.
+              if (
+                e.key === "Enter" &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing &&
+                e.nativeEvent.keyCode !== 229
+              ) {
                 e.preventDefault();
                 e.currentTarget.form?.requestSubmit();
               }
