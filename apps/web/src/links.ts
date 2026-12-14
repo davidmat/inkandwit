@@ -5,6 +5,8 @@
  * Links to other sites, links with a target or `download`, modified clicks (a new tab) and clicks
  * that a screen handled itself are left to the browser.
  */
+import { takeUpdate } from "./service-worker";
+
 export type LinkRouter = {
   navigate(options: { href: string }): Promise<unknown>;
   preloadRoute(options: { href: string }): Promise<unknown>;
@@ -34,6 +36,9 @@ export function handleAppLinks(router: LinkRouter, root: Document = document): (
     if (!href) return;
     event.preventDefault();
     last = null;
+    // A new version that waits takes over here, and loads the next screen (decision 602). A link
+    // within the same screen (a tab, a filter, ?add) stays in the app: what is open is kept.
+    if (new URL(href, here.href).pathname !== here.pathname && takeUpdate(href)) return;
     void router.navigate({ href });
   };
   const onPoint = (event: Event) => {
