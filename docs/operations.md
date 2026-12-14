@@ -31,7 +31,7 @@ Two deploys never run at once, and a deploy in progress always finishes.
 ## When a deploy goes wrong
 
 - **A step failed on a transient Cloudflare error** (for example API code 10013): re-run the failed job once from the run's page.
-- **Production is broken after a deploy:** run **Roll back** from the Actions tab, with the environment and a reason. It puts the web app, the MCP Worker, the API and the landing page back on the version each ran before its latest deploy (`wrangler rollback`); run it twice to go back two deploys. D1 migrations are not undone, so a rollback is safe only while migrations only add columns and tables. Then fix forward with a pull request.
+- **Production is broken after a deploy:** run **Roll back** from the Actions tab, with the environment and a reason. It puts the web app, the MCP Worker, the model test bench, the API and the landing page back on the version each ran before its latest deploy (`wrangler rollback`); run it twice to go back two deploys. D1 migrations are not undone, so a rollback is safe only while migrations only add columns and tables. Then fix forward with a pull request.
 - **Never roll back past a database move** (decision 410): the API would read the old database, which stopped taking writes at the move. Fix forward instead.
 
 ## Every workflow
