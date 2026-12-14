@@ -642,7 +642,9 @@ describe('"not for publication"', () => {
     // The marked material was never shown to the Publicist...
     expect(requests[0]).not.toMatch(/Falcon|outage cost|Never share/);
     // ...its tools refuse it...
-    expect(requests[1]).toMatch(/No such item, or it is marked "not for publication"/);
+    expect(requests[1]).toMatch(
+      /No such item, or it is marked "not for publication" or "do not process"/,
+    );
     expect(requests[1]).toMatch(/not for publication.*may not be used/);
     expect(requests[1]).not.toMatch(/Falcon ships|two days of orders/);
     // ...and no pitch was written from it.
@@ -651,6 +653,32 @@ describe('"not for publication"', () => {
       .first<{ n: number }>();
     expect(written?.n).toBe(0);
     expect((await json("/pitches", cookie, PitchList)).pitches).toEqual([]);
+  });
+
+  it('keeps "do not process" items out of pitch material and the Publicist\'s tools (#244)', async () => {
+    const { id: userId } = await createUser();
+    await busyWeek(userId);
+    const diary = await addItem(userId, "Private diary");
+    await env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?").bind(diary).run();
+    await addHighlight(userId, diary, "Grandmother's recipe for plum dumplings.", {
+      note: "Only for family.",
+    });
+    const requests = recorded([
+      {
+        tools: [
+          { name: "read_item", arguments: { itemId: diary } },
+          { name: "search_library", arguments: { query: "plum dumplings" } },
+        ],
+      },
+      { text: "Nothing could be pitched." },
+    ]);
+    await runtime.run(userId, { kind: "pitches" }, "pitches:do-not-process");
+    await settleAll(userId);
+    expect(requests[0]).not.toMatch(/plum dumplings|Only for family/);
+    expect(requests[1]).toMatch(
+      /No such item, or it is marked "not for publication" or "do not process"/,
+    );
+    expect(requests[1]).not.toMatch(/plum dumplings|Only for family/);
   });
 
   it("leaves marked material out of the Publicist's search", async () => {
@@ -728,6 +756,28 @@ describe('"not for publication"', () => {
     const stored = await new WritingDesk(env.DB, userId).storedPitch(pending.id);
     expect(stored?.state).toBe("withheld");
     expect(stored?.withheldReason).toMatch(/not for publication/);
+  });
+
+  it("withholds a pitch whose item is marked do not process before its check (#244)", async () => {
+    const { id: userId } = await createUser();
+    const { itemId, highlightIds } = await busyWeek(userId);
+    const pending = await new PublicistActions(env.DB, userId).createPitch(
+      {
+        ...PITCH_ARGS,
+        format: "x",
+        claims: [{ text: "Claim.", refs: [{ type: "highlight", id: highlightIds[0] as string }] }],
+        support: [{ type: "highlight", id: highlightIds[0] as string }],
+      },
+      "Test.",
+    );
+    if (!("ok" in pending)) throw new Error(pending.error);
+    await env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?").bind(itemId).run();
+    const requests = recorded([{ text: "must not be asked" }]);
+    await runtime.run(userId, { kind: "grounding", pitchId: pending.id }, "grounding:dnp");
+    expect(requests).toEqual([]);
+    const stored = await new WritingDesk(env.DB, userId).storedPitch(pending.id);
+    expect(stored?.state).toBe("withheld");
+    expect(stored?.withheldReason).toMatch(/do not process/);
   });
 
   it("keeps marked material out of drafts", async () => {
