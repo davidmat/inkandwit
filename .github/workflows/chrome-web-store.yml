@@ -48,13 +48,16 @@ jobs:
           node build.ts
           echo "version=$(node -p 'require("./dist/store/manifest.json").version')" >> "$GITHUB_OUTPUT"
           echo "fingerprint=$(node ../../scripts/chrome-web-store.ts fingerprint dist/store)" >> "$GITHUB_OUTPUT"
-          (cd dist/store && zip -X -r ../inkandwit-extension-store.zip .)
+          echo "package=dist/inkandwit-extension-store-$(node -p 'require("./dist/store/manifest.json").version').zip" >> "$GITHUB_OUTPUT"
+          (cd dist/store && zip -X -r "../inkandwit-extension-store-$(node -p 'require("./manifest.json").version').zip" .)
 
+      # Kept as the zip itself, not a zip inside GitHub's zip: the download is the package to
+      # upload (archive: false takes its name from the file).
       - name: Keep the package with this run
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
-          name: inkandwit-extension-store-${{ steps.build.outputs.version }}
-          path: apps/extension/dist/inkandwit-extension-store.zip
+          archive: false
+          path: apps/extension/${{ steps.build.outputs.package }}
           if-no-files-found: error
 
       # A cache entry per fingerprint remembers what was submitted. Losing one (unused for seven
@@ -76,7 +79,7 @@ jobs:
           CHROME_WEB_STORE_SERVICE_ACCOUNT: ${{ secrets.CHROME_WEB_STORE_SERVICE_ACCOUNT }}
           CHROME_WEB_STORE_PUBLISHER_ID: ${{ vars.CHROME_WEB_STORE_PUBLISHER_ID }}
           CHROME_WEB_STORE_ITEM_ID: ${{ vars.CHROME_WEB_STORE_ITEM_ID }}
-        run: node scripts/chrome-web-store.ts publish apps/extension/dist/inkandwit-extension-store.zip
+        run: node scripts/chrome-web-store.ts publish apps/extension/${{ steps.build.outputs.package }}
 
       - name: Note that the store has this build
         if: steps.seen.outputs.cache-hit == 'true'

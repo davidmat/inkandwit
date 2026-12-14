@@ -6,8 +6,8 @@
  *   API_URL=… WEB_URL=… node build.ts      another environment
  *   STORE_BUILD=<n> node build.ts          the Chrome Web Store build (decision 500)
  *
- * The manifest asks only for the API's host; pages are reached through activeTab, or on every
- * site once the owner turns that on in the options (decision 505).
+ * The manifest asks only for the API's host; pages are reached through activeTab (decisions 505
+ * and 506). Only test builds (`everySite`) run the content script on every page.
  */
 import { copyFile, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -29,9 +29,9 @@ export interface BuildOptions {
    */
   storeBuild?: number;
   /**
-   * For the tests only: the build asks for every site at install, as if the owner had turned on
-   * "Show highlights on every saved page", because a test cannot click the toolbar button to
-   * grant activeTab (decision 505).
+   * For the tests only: the build asks for every site and runs the content script on every page,
+   * because a test cannot click the toolbar button to grant activeTab (decision 506). The store
+   * and deploy builds never do.
    */
   everySite?: boolean;
 }
@@ -79,14 +79,7 @@ export async function buildExtension(options: BuildOptions): Promise<string> {
     outfile: join(outdir, "content.js"),
     format: "iife",
   });
-  await build({
-    ...common,
-    entryPoints: [join(here, "src/options.ts")],
-    outfile: join(outdir, "options.js"),
-    format: "iife",
-  });
   await copyFile(join(here, "src/content.css"), join(outdir, "content.css"));
-  await copyFile(join(here, "src/options.html"), join(outdir, "options.html"));
   await cp(join(here, "icons"), join(outdir, "icons"), { recursive: true });
 
   const pkg = JSON.parse(await readFile(join(here, "package.json"), "utf8")) as { version: string };
@@ -99,6 +92,15 @@ export async function buildExtension(options: BuildOptions): Promise<string> {
     apiHostPermission(options.apiUrl),
     ...(options.everySite ? ["<all_urls>"] : []),
   ];
+  if (options.everySite)
+    manifest.content_scripts = [
+      {
+        matches: ["http://*/*", "https://*/*"],
+        js: ["content.js"],
+        css: ["content.css"],
+        run_at: "document_idle",
+      },
+    ];
   if (options.storeBuild !== undefined) {
     delete manifest.key;
     manifest.version = storeVersion(pkg.version, options.storeBuild);
