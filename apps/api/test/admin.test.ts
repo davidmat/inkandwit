@@ -339,6 +339,16 @@ describe("admin page for AI settings", () => {
     const at = Date.now();
     expect(await recoverStalledReembeds(testEnv, STALLED_AFTER_MS, at)).toBe(0);
     const later = at + STALLED_AFTER_MS + 1;
+    // A sweep whose message cannot be sent gives its claim back: the next sweep retries at once.
+    const down = {
+      ...testEnv,
+      INGEST: {
+        send: async () => {
+          throw new Error("queue down");
+        },
+      } as unknown as Queue,
+    };
+    expect(await recoverStalledReembeds(down, STALLED_AFTER_MS, later)).toBe(0);
     const requeued = await recoverStalledReembeds(testEnv, STALLED_AFTER_MS, later);
     expect(requeued).toBe(1);
     expect(queued.some((m) => m.stage === "reembed" && m.userId === member.id)).toBe(true);

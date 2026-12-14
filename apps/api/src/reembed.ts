@@ -274,11 +274,11 @@ export async function recoverStalledReembeds(
   at = Date.now(),
 ): Promise<number> {
   const { results } = await env.DB.prepare(
-    `SELECT user_id, model FROM reembeds
+    `SELECT user_id, model, updated_at FROM reembeds
      WHERE finished_at IS NULL AND COALESCE(updated_at, started_at) < ? LIMIT 100`,
   )
     .bind(at - stalledAfter)
-    .all<{ user_id: string; model: string }>();
+    .all<{ user_id: string; model: string; updated_at: number | null }>();
   let requeued = 0;
   for (const run of results) {
     // Only the sweep that moves the run's time sends its message, so two sweeps send one.
@@ -298,6 +298,13 @@ export async function recoverStalledReembeds(
       requeued++;
     } catch (error) {
       console.error("stalled re-embedding", run.user_id, (error as Error).message);
+      // Not sent: the claim is given back, so the next sweep retries rather than waiting again.
+      await env.DB.prepare(
+        `UPDATE reembeds SET updated_at = ?
+         WHERE user_id = ? AND model = ? AND finished_at IS NULL AND updated_at = ?`,
+      )
+        .bind(run.updated_at, run.user_id, run.model, at)
+        .run();
     }
   }
   return requeued;
