@@ -318,6 +318,29 @@ describe("X threads", () => {
     return page.replace("</body>", `${script}</body>`);
   }
 
+  it("captures the whole thread when the owner had scrolled down to the replies (#269)", async () => {
+    await serve(session.context, THREAD, await virtualisedThread());
+    const page = await session.context.newPage();
+    await page.goto(THREAD);
+    await page.locator("article").first().waitFor();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(400);
+    const scrolled = await page.evaluate(() => window.scrollY);
+    expect(scrolled).toBeGreaterThan(0);
+
+    const itemId = await clickSave(session, page);
+    const item = session.api.items.get(itemId as string);
+    const captured = JSON.parse(
+      /<script type="application\/json" id="library-x-thread">([\s\S]*?)<\/script>/.exec(
+        item?.html ?? "",
+      )?.[1] ?? "null",
+    ) as { posts: { id: string }[] };
+    expect(captured.posts.map((post) => post.id.slice(-2))).toEqual(["01", "02", "03", "04"]);
+    // The page is left where the owner was reading.
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+    await page.close();
+  });
+
   it("captures the whole thread, quoted posts and media as one item", async () => {
     await serve(session.context, THREAD, await virtualisedThread());
     const page = await session.context.newPage();
@@ -459,6 +482,15 @@ describe("highlights on the live page", () => {
     expect(await lost.locator("blockquote").allTextContents()).toEqual([CHANGED_QUOTE]);
     // Nothing is lost: the highlight is still in the library.
     expect(session.api.highlights.map((h) => h.quote)).toContain(CHANGED_QUOTE);
+
+    // A single-page app moving to another address takes this page's highlights with it (#269).
+    await page.evaluate(() => {
+      history.pushState({}, "", "/posts/another-article");
+      const article = document.querySelector("article");
+      if (article) article.innerHTML = "<h1>Another article</h1><p>Nothing saved here yet.</p>";
+    });
+    await expect.poll(() => lost.isVisible()).toBe(false);
+    await expect.poll(async () => (await drawnHighlights(page)).length).toBe(0);
     await page.close();
   });
 });
@@ -512,6 +544,9 @@ describe("capturing an image on a live page (milestone 14)", () => {
     await expect
       .poll(() => ui(page).locator(".message").textContent())
       .toContain("Image captured to Ink & Wit");
+    // The capture is not a passage to find on the page, so it is never listed as lost (#269).
+    await page.waitForTimeout(1000);
+    expect(await ui(page).locator(".lost").count()).toBe(0);
 
     // A second capture on the same page does not save it again.
     expect(await captureImage(page, `${api.url}/static/chart.svg`)).toBe(true);

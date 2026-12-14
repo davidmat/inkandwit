@@ -47,11 +47,20 @@ function start(): void {
   const noteFor = (highlight: Highlight) =>
     notes.find((note) => note.targetType === "highlight" && note.targetId === highlight.id)?.body;
 
-  /** Finds every highlight on the page as it is now, draws those found and lists the rest. */
+  /**
+   * Finds every highlight on the page as it is now, draws those found and lists the rest. With no
+   * item, what was drawn goes. Only text highlights are looked for: a capture (an image, a PDF
+   * region, a video moment) has no passage on the page to find (#269).
+   */
   const draw = () => {
-    if (!itemId || !document.body) return;
+    if (!itemId || !document.body) {
+      paint([]);
+      ui.showLost([]);
+      return;
+    }
     const page = readPageText(document.body, ui.host);
-    const { found, lost } = findOnPage(page, highlights);
+    const text = highlights.filter((h) => h.kind === "text");
+    const { found, lost } = findOnPage(page, text);
     paint(found.map((entry) => entry.range));
     ui.showLost(lost.map((highlight) => ({ quote: highlight.quote, note: noteFor(highlight) })));
   };
@@ -59,8 +68,15 @@ function start(): void {
   // Each load is numbered: only the latest one's answer is kept, so a load that began before a
   // save cannot put back the page's state from before it (#268).
   let loads = 0;
+  // Redraws as a page settles, counted from each load.
+  let redraw: ReturnType<typeof setTimeout> | undefined;
+  let redraws = 0;
+  /** The address the highlights were loaded for: a single-page app may change it (#269). */
+  let loadedFor = location.href;
   const load = async () => {
     const mine = ++loads;
+    loadedFor = location.href;
+    redraws = 0;
     try {
       const result = await request<PageHighlights | null>({
         type: "page-highlights",
@@ -76,13 +92,30 @@ function start(): void {
     }
   };
 
+  /**
+   * A single-page app moved to another address without loading a page (#269): what belonged to the
+   * last one goes, and the new address's highlights are loaded, if it was saved.
+   */
+  const followAddress = () => {
+    if (location.href === loadedFor) return;
+    loadedFor = location.href;
+    itemId = null;
+    highlights = [];
+    notes = [];
+    ui.hideHighlightButton();
+    draw();
+    void load();
+  };
+  window.addEventListener("popstate", followAddress);
+  (
+    globalThis as { navigation?: { addEventListener(type: string, listener: () => void): void } }
+  ).navigation?.addEventListener("navigatesuccess", followAddress);
   // Pages that render late or change as they are read: draw again when they settle. A document
   // with no body (an SVG or XML file, a page still loading) is watched from its root (#268).
-  let redraw: ReturnType<typeof setTimeout> | undefined;
-  let redraws = 0;
   const watched = document.body ?? document.documentElement;
   if (watched)
     new MutationObserver((mutations) => {
+      followAddress();
       if (!itemId || highlights.length === 0 || redraws > 20) return;
       if (mutations.every((mutation) => ui.contains(mutation.target))) return;
       clearTimeout(redraw);
