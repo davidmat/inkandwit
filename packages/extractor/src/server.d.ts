@@ -37,7 +37,7 @@ export interface XArticle {
   cover: string | null;
   html: string;
 }
-/** One X post as the extension reads it and the X API reader makes it (decision 641). */
+/** One X post as the extension reads it and the X API reader makes it (decision 666). */
 export interface XPostData {
   id: string;
   url: string;

@@ -25,7 +25,7 @@ CREATE TABLE x_capture_claims (
   claimed_at INTEGER NOT NULL
 );
 
--- X's batch compliance jobs (decision 643): one a day, started and collected by the cron step
+-- X's batch compliance jobs (decision 668): one every six hours, started and collected by the cron step
 -- `x-compliance` across runs.
 CREATE TABLE x_compliance_jobs (
   id TEXT PRIMARY KEY,                 -- X's job ID

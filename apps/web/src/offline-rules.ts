@@ -57,6 +57,7 @@ export const NOT_KEPT = [
   "/openapi.json",
   "/assistant-sign-in",
   "/bench-sign-in",
+  "/extension-sign-in",
   "/auth/*",
   "/admin/*",
   "/webmcp/*",

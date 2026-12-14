@@ -35,10 +35,12 @@ export interface Session {
 /**
  * `deviceScaleFactor` is for the store screenshots (store/assets.ts). `everySite`, on unless a test
  * turns it off, builds with every site and the content script on every page, because a test
- * cannot click the toolbar button to grant activeTab (decision 506).
+ * cannot click the toolbar button to grant activeTab (decision 506). `apiSite`, for a build without
+ * every site, lets the extension script the pages the fake API serves: its origin stands in for
+ * the tab that `activeTab` grants. Without either, the build names no site, as the store's.
  */
 export async function launch(
-  options: { deviceScaleFactor?: number; everySite?: boolean } = {},
+  options: { deviceScaleFactor?: number; everySite?: boolean; apiSite?: boolean } = {},
 ): Promise<Session> {
   const api = new FakeApi();
   const apiUrl = await api.start();
@@ -48,6 +50,7 @@ export async function launch(
     webUrl: "https://library.test",
     outdir,
     everySite: options.everySite ?? true,
+    ...(options.apiSite ? { sites: [`${apiUrl}/*`] } : {}),
   });
 
   const harness = await build({

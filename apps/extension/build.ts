@@ -6,8 +6,9 @@
  *   API_URL=… WEB_URL=… node build.ts      another environment
  *   STORE_BUILD=<n> node build.ts          the Chrome Web Store build (decision 500)
  *
- * The manifest asks only for the API's host; pages are reached through activeTab (decisions 505
- * and 506). Only test builds (`everySite`) run the content script on every page.
+ * The manifest names no site at all: pages are reached through activeTab (decisions 505 and 506),
+ * and the API through ordinary cross-origin requests with the extension's own session (decision
+ * 507). Only test builds (`everySite`, `sites`) name sites.
  */
 import { copyFile, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -34,11 +35,28 @@ export interface BuildOptions {
    * and deploy builds never do.
    */
   everySite?: boolean;
+  /**
+   * For the tests only: sites the build may script, standing in for the tab `activeTab` grants
+   * when the owner clicks the toolbar button, which a test cannot do.
+   */
+  sites?: string[];
 }
 
-/** The only site the extension may always reach: the API it talks to (decision 505). */
-export function apiHostPermission(apiUrl: string): string {
-  return `${new URL(apiUrl).origin}/*`;
+/**
+ * Every string in a manifest that names a site: a URL, a match pattern or `<all_urls>`. The
+ * Chrome Web Store treats any of them as a host permission, even one for the extension's own API,
+ * and a host permission brings its in-depth review (decision 507).
+ */
+export function sitesNamed(manifest: unknown): string[] {
+  const found: string[] = [];
+  const walk = (value: unknown): void => {
+    if (typeof value === "string") {
+      if (value.includes("://") || value.includes("<all_urls>") || value.includes("*"))
+        found.push(value);
+    } else if (value && typeof value === "object") Object.values(value).forEach(walk);
+  };
+  walk(manifest);
+  return found;
 }
 
 /** The store build's version: the package version with the build number as a fourth part. */
@@ -79,7 +97,15 @@ export async function buildExtension(options: BuildOptions): Promise<string> {
     outfile: join(outdir, "content.js"),
     format: "iife",
   });
-  await copyFile(join(here, "src/content.css"), join(outdir, "content.css"));
+  // The extension's own page for connecting it to the library (decision 507).
+  await build({
+    ...common,
+    entryPoints: [join(here, "src/connect.ts")],
+    outfile: join(outdir, "connect.js"),
+    format: "esm",
+  });
+  for (const file of ["content.css", "connect.css", "connect.html"])
+    await copyFile(join(here, "src", file), join(outdir, file));
   await cp(join(here, "icons"), join(outdir, "icons"), { recursive: true });
 
   const pkg = JSON.parse(await readFile(join(here, "package.json"), "utf8")) as { version: string };
@@ -88,10 +114,9 @@ export async function buildExtension(options: BuildOptions): Promise<string> {
     unknown
   >;
   manifest.version = pkg.version;
-  manifest.host_permissions = [
-    apiHostPermission(options.apiUrl),
-    ...(options.everySite ? ["<all_urls>"] : []),
-  ];
+  // No site, not even the API's (decision 507): the store treats any as a host permission.
+  const sites = [...(options.sites ?? []), ...(options.everySite ? ["<all_urls>"] : [])];
+  if (sites.length) manifest.host_permissions = sites;
   if (options.everySite)
     manifest.content_scripts = [
       {
@@ -104,6 +129,11 @@ export async function buildExtension(options: BuildOptions): Promise<string> {
   if (options.storeBuild !== undefined) {
     delete manifest.key;
     manifest.version = storeVersion(pkg.version, options.storeBuild);
+  }
+  // A build that is not for the tests never names a site: it fails here, before it is packed.
+  if (!options.everySite && !options.sites?.length) {
+    const sites = sitesNamed(manifest);
+    if (sites.length) throw new Error(`The manifest names a site: ${sites.join(", ")}`);
   }
   if (options.versionName)
     manifest.version_name = `${manifest.version as string} (${options.versionName})`;

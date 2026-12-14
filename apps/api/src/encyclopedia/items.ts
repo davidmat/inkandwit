@@ -449,7 +449,7 @@ export class InstructedActions {
       );
       if (same) return { error: `already known as [memory:${same.id}]` };
       const old = supersedes ? known.find((m) => m.id === supersedes) : null;
-      if (supersedes && (!old || old.state !== "current"))
+      if (supersedes && old?.state !== "current")
         return { error: "supersedes must name a current memory" };
       if (old && old.kind !== kind)
         return { error: `supersedes must name a ${kind}: keep a new one, or mark a task done` };
@@ -496,7 +496,7 @@ export class InstructedActions {
     return serially(this.userId, async () => {
       const memories = new OwnerMemories(this.db, this.userId);
       const task = await memories.row(memoryId);
-      if (!task || task.kind !== "task") return { error: "no such task" };
+      if (task?.kind !== "task") return { error: "no such task" };
       if (task.state !== "current") return { error: "that task is not open" };
       // The owner's words must be about this task, not another one in the same message.
       if (!mentions(task.body, quoted))

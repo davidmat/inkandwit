@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v5
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
@@ -64,7 +64,7 @@ jobs:
       # days) only means the same code is submitted once more under a new version.
       - name: Look for this build among those already submitted
         id: seen
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: apps/extension/dist/submitted
           key: chrome-web-store-${{ steps.build.outputs.fingerprint }}
@@ -94,7 +94,7 @@ jobs:
 
       - name: Save the record
         if: steps.publish.outputs.published == 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: apps/extension/dist/submitted
           key: chrome-web-store-${{ steps.build.outputs.fingerprint }}

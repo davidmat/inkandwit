@@ -110,7 +110,7 @@ Each shelf is a signal to the Librarian. Every item is evidence for the Encyclop
 - **Drag and drop (web):** dragging a link, a list of links or a file over the Library, the Encyclopedia or a Collection shows a full-page drop overlay; releasing saves. Dropping on a Collection also adds the item to it.
 - **Page capture:** the client sends the rendered page where it can, so paywalled and script-heavy pages are captured as the owner saw them. The server fetches only as a fallback.
 - **Snapshot:** every item gets a permanent snapshot.
-- **Tweets:** the whole thread by the author, quoted tweets, images and video links are one item. An article linked from the tweet is saved as its own item and linked to it. A link alone is enough: the server reads the post, its thread and an X Article through the official X API, once for every member (decisions 641 and 642).
+- **Tweets:** the whole thread by the author, quoted tweets, images and video links are one item. An article linked from the tweet is saved as its own item and linked to it. A link alone is enough: the server reads the post, its thread and an X Article through the official X API, once for every member (decisions 666 and 667).
 - **Video and audio:** every item gets a transcript.
 - **Uploads:** PDF and EPUB files.
 

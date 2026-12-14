@@ -26,6 +26,12 @@ async function request<T>(message: Request): Promise<T> {
   return reply.value;
 }
 
+/** Offered with a message that says the extension is not connected (decision 507). */
+const connectAction = {
+  label: "Connect",
+  onClick: () => void request({ type: "connect" }).catch(() => {}),
+};
+
 function start(): void {
   const ui = new PageUi(document);
   let itemId: string | null = null;
@@ -165,14 +171,11 @@ function start(): void {
         return false;
       }
       case "captured":
-        ui.showMessage(command.message);
+        ui.showMessage(command.message, command.connect ? connectAction : undefined);
         if (command.ok) void load();
         return false;
       case "save-failed":
-        ui.showMessage(
-          command.reason,
-          command.signIn ? { href: command.signIn, label: "Sign in" } : undefined,
-        );
+        ui.showMessage(command.reason, command.connect ? connectAction : undefined);
         return false;
       case "refresh-highlights":
         void load();

@@ -10,7 +10,7 @@ beforeEach(() => {
   queued.length = 0;
 });
 
-// X's API answers, written by hand in the shape X documents (decision 641): tests run offline.
+// X's API answers, written by hand in the shape X documents (decision 666): tests run offline.
 let next = 1_900_000_000_000_000_000n + BigInt(Math.floor(Math.random() * 1e12)) * 1_000_000n;
 const newPostId = () => {
   next += 1000n;

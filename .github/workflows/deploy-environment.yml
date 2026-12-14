@@ -27,7 +27,7 @@ jobs:
       COMMIT: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v5
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
@@ -36,7 +36,7 @@ jobs:
 
       - name: Create missing Cloudflare resources
         env:
-          # Copied to the API Worker on every deploy (decision 641); unset leaves it as it is.
+          # Copied to the API Worker on every deploy (decision 666); unset leaves it as it is.
           X_API_BEARER_TOKEN: ${{ secrets.X_API_BEARER_TOKEN }}
         run: |
           node scripts/provision.ts ${{ inputs.environment }} apps/api/wrangler.jsonc

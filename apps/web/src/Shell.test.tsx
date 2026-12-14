@@ -1,6 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Api } from "./api";
 import { libraryChanged } from "./events";
 import { isCurrent, Shell } from "./Shell";
 import { emptyApi } from "./testing";

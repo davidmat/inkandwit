@@ -1,10 +1,10 @@
 /**
- * X posts, threads and Articles read through the official X API (decision 641), for a save that
+ * X posts, threads and Articles read through the official X API (decision 666), for a save that
  * sent only a link. The extension still sends what the owner sees (decision 116); this is the
  * server's way in, used before a plain fetch, which X answers with an empty shell.
  *
  * Every read is billed per post returned (pay-per-use), so a capture is fetched once and kept in
- * the shared `x_captures` table by post id, for every member (decision 642). The API's answer is
+ * the shared `x_captures` table by post id, for every member (decision 667). The API's answer is
  * turned into the same `XPostData` the extension sends, so the `site-x` extractor reads both.
  */
 import { renderXCapture, type XMedia, type XPostData, type XRun } from "@library/extractor/server";
@@ -106,7 +106,7 @@ export class XApi {
   }
 
   /**
-   * Starts a batch compliance job (decision 643). The only request to X that is not a read: it
+   * Starts a batch compliance job (decision 668). The only request to X that is not a read: it
    * creates a job that checks the posts the library keeps, and never posts anything.
    */
   async createComplianceJob(): Promise<ApiAnswer> {
@@ -509,7 +509,7 @@ export async function xCapture(
     .first<CaptureRow>();
   if (cached) return renderXCapture(JSON.parse(cached.thread) as XPostData[], url);
   // Two saves of the same post close together (two members, or a retried queue message) must not
-  // both pay for it: the first claims the post, the second waits for its capture (decision 642).
+  // both pay for it: the first claims the post, the second waits for its capture (decision 667).
   if (!(await claim(db, target.id))) {
     const waited = await waitForCapture(db, target.id);
     if (waited) return renderXCapture(waited, url);
@@ -579,7 +579,7 @@ async function readAndKeep(
   const thread = read?.thread;
   if (!thread?.length) return null;
   // A thread cut at the cap, or an Article X has no text for yet, is recorded (so the compliance
-  // check covers it) but not offered to later saves, which read it again (decision 642).
+  // check covers it) but not offered to later saves, which read it again (decision 667).
   const reusable = read?.complete === true;
   const threadIds = thread.map((p) => p.id);
   await db.batch([

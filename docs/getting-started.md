@@ -30,7 +30,7 @@ The extension saves the page as you see it, paywalled and script-heavy pages inc
 
 1. On GitHub, open Actions, then the latest successful **Deploy** run, and download the artifact `inkandwit-extension-production` (`inkandwit-extension-staging` for staging).
 2. Unzip it. In Chrome, open `chrome://extensions`, turn on Developer mode and choose **Load unpacked** with the unzipped folder.
-3. Sign in to the web app in the same Chrome profile. The extension uses that sign-in; if it says "Sign in to Ink & Wit to save", follow its link.
+3. Connect it. The extension opens its **Connect** page when it is installed: click **Connect**, and sign in with your passkey in the tab that opens if it asks. The extension then stays connected on this computer; if it ever says "Connect the extension to Ink & Wit to save", click **Connect** in that message.
 
 Both builds have the same extension ID, so only one is installed at a time. Production's extension is also being put on the Chrome Web Store as an unlisted item, which installs from its link and updates by itself; until the owner has finished the store's setup ([Chrome Web Store](chrome-web-store.md)), load it unpacked as above.
 

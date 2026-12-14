@@ -52,6 +52,27 @@ describe("signing in to connect an assistant", () => {
     await waitFor(() => expect(navigate).toHaveBeenCalledWith(AUTHORIZE));
   });
 
+  it("signs in on the way to connecting the Chrome extension (decision 507)", async () => {
+    const handOff = `${API}/extension-sign-in?extension=oggkbdkhnammeockkocgfbfnegonbold`;
+    expect(continueTo(`?continue=${encodeURIComponent(handOff)}`, API)).toBe(handOff);
+    window.history.replaceState(null, "", `/?continue=${encodeURIComponent(handOff)}`);
+    const navigate = vi.fn();
+    const api = {
+      ...emptyApi(),
+      me: vi.fn(async () => null),
+      signIn: vi.fn(async () => ({ id: "u", name: "David", admin: false })),
+    };
+    render(<Home api={api} navigate={navigate} />);
+    expect(
+      await screen.findByText("Sign in to connect the extension to your library."),
+    ).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Sign in with a passkey" }));
+    });
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith(handOff));
+    expect(screen.getByText("Signed in. Taking you back to connect the extension…")).toBeTruthy();
+  });
+
   it("goes straight back when already signed in", async () => {
     window.history.replaceState(null, "", `/?continue=${encodeURIComponent(AUTHORIZE)}`);
     const navigate = vi.fn();

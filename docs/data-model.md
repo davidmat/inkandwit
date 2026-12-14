@@ -86,15 +86,15 @@ As built in milestone 13 (migration 0017, decisions 268 to 278): cards are the t
 | Idempotency key | A change sent with an `Idempotency-Key` by the web app's outbox, and its answer, kept seven days so a repeat is not applied twice (decision 485) | user, key, method, path, body hash, state (running, done), kept status, content type and body, time |
 | Push device | A browser that receives the Bulletin's push notifications (decision 528) | user, push endpoint and its keys, time zone, name, created, last pushed |
 | Push send | When a user was last sent a push, and the newest card it told of, so at most one goes out a day (decision 528) | user, last push time, last card time |
-| X capture | An X post's thread as the X API gave it, kept once for every member by post id, so a post is read from X once (decision 642) | first post id, thread (posts as the extension sends them), the thread's post ids (each also a row in a lookup by post id), all ids with quoted posts, fetched, last compliance check, removed (thread emptied). A short-lived claim row per post being read makes a second save close behind wait for the first one's capture instead of reading X again |
-| X compliance job | One batch compliance job at X, started every six hours (decision 643) | X's job id, status (uploaded, done, failed), download address, post count, captures removed, created, finished |
+| X capture | An X post's thread as the X API gave it, kept once for every member by post id, so a post is read from X once (decision 667) | first post id, thread (posts as the extension sends them), the thread's post ids (each also a row in a lookup by post id), all ids with quoted posts, fetched, last compliance check, removed (thread emptied). A short-lived claim row per post being read makes a second save close behind wait for the first one's capture instead of reading X again |
+| X compliance job | One batch compliance job at X, started every six hours (decision 668) | X's job id, status (uploaded, done, failed), download address, post count, captures removed, created, finished |
 | Job run | One run of a step of the cron trigger, on schedule or asked for on the admin page (decision 370); kept 14 days | step, trigger (schedule or admin), the admin who asked, status (queued, running, ok, failed), counts of what it did, error, queued, started, finished |
 
 The model test bench keeps its runs in its own D1 database (runs, results, reservations, spend, sessions); `docs/test-bench.md` describes them.
 
 ## Rules
 
-- **Scoping:** every read and write is scoped to the user. AI settings are an exception: they belong to the deployment and only admins change them (decision 179). X captures are the other: they hold only public posts, read with the deployment's own X key, and each member's item keeps its own snapshot and content made from one (decision 642).
+- **Scoping:** every read and write is scoped to the user. AI settings are an exception: they belong to the deployment and only admins change them (decision 179). X captures are the other: they hold only public posts, read with the deployment's own X key, and each member's item keeps its own snapshot and content made from one (decision 667).
 - **Change log:** every mutation of a synced entity writes a Change in the same transaction.
 - **Events:** record them from the first milestone that produces them. Resurfacing, triage and the interest profile depend on this history.
 - **Shelves:** only the owner moves an item to Done, to Reference or back to Reading, and only the owner archives. On its own the Librarian's one move is aging a Reading item the owner has not touched for 30 days into the Stacks, logged with undo; it makes the other moves only on the owner's instruction (decision 227).

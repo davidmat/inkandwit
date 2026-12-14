@@ -60,7 +60,7 @@ export async function runJob(env: Env, job: JobName, force: boolean): Promise<Co
       // At most one push a day per user, for a new card, outside the quiet hours (decision 490).
       return sendDuePushes(env, at);
     case "x-compliance":
-      // Removes kept X posts that X reports deleted or private, once a day (decision 643).
+      // Removes kept X posts that X reports deleted or private, once a day (decision 668).
       return runXCompliance(env, xApiFor(env), fetch, force, at);
   }
 }

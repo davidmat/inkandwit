@@ -1,6 +1,6 @@
 /**
  * X's developer policy asks that posts kept from the API be removed once they are deleted, made
- * private or withheld on X, within 24 hours. The cron step `x-compliance` (decision 643) sends the
+ * private or withheld on X, within 24 hours. The cron step `x-compliance` (decision 668) sends the
  * IDs of every kept post to X's batch compliance endpoint every six hours and, when the job is done,
  * removes each capture that holds a post X reports, and the copy in every item saved from it.
  *
@@ -17,7 +17,7 @@ import type { XApi } from "./x-api";
 /**
  * How often a compliance job is started. X's policy asks for removal within 24 hours: a post
  * deleted just after a job started is in the next one, so the worst case is twice this plus the
- * time X takes to finish a job (minutes, usually), about 12 hours (decision 643).
+ * time X takes to finish a job (minutes, usually), about 12 hours (decision 668).
  */
 export const COMPLIANCE_EVERY_MS = 6 * 3600_000;
 

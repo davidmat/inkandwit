@@ -13,16 +13,10 @@ const SECOND = article("Web archives", [
   "Archiving a snapshot of every saved page is the only reliable defence against link rot in a personal library.",
   "A second paragraph that talks about bicycles, which have nothing to do with archives.",
 ]);
-const THIRD = article("Preservation", [
-  "Every saved page snapshot archiving effort fails when nobody checks that the archive can be read again.",
-]);
-
 const Q1 =
   "Half of the links cited in court opinions no longer work, which is why archiving a snapshot of every saved page matters.";
 const Q2 =
   "Archiving a snapshot of every saved page is the only reliable defence against link rot in a personal library.";
-const Q3 =
-  "Every saved page snapshot archiving effort fails when nobody checks that the archive can be read again.";
 
 let gateway: FakeGateway;
 beforeEach(() => {

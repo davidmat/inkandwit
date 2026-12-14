@@ -1127,7 +1127,7 @@ describe("nothing can post to an external platform", () => {
       /api\.(twitter|x|linkedin)\.com|upload\.twitter\.com|graph\.facebook\.com|api\.bsky|mastodon|\/statuses\b|\/ugcPosts|\/rest\/posts|medium\.com\/v1|api\.threads/i;
     const callers: string[] = [];
     for (const [file, text] of Object.entries(sources)) {
-      // The X API reader (decision 641) is the one file that names X's API: it reads posts, and its
+      // The X API reader (decision 666) is the one file that names X's API: it reads posts, and its
       // only other request starts a compliance check (below).
       if (!/\/src\/x-api\.ts$/.test(file)) expect(text, file).not.toMatch(platforms);
       // Every outbound request is a read: no method other than GET or HEAD is ever named.
@@ -1136,7 +1136,7 @@ describe("nothing can post to an external platform", () => {
       // Web Push posts only to the push service of the owner's own browser, at the address that
       // browser gave, which must be a known push service (decision 528): a notification to the
       // owner, never a post anywhere. That one POST, in sendPush, is the only exception.
-      // X's batch compliance (decision 643) creates a job at X that checks the posts the library
+      // X's batch compliance (decision 668) creates a job at X that checks the posts the library
       // keeps (one POST, in createComplianceJob) and uploads their IDs to the address X gives (one
       // PUT): it removes copies, and never posts anything.
       const allowed = /\/src\/(web-push|x-api)\.ts$/.test(file)

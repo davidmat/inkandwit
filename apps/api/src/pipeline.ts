@@ -74,7 +74,7 @@ export interface StageDeps {
   fetchSource?: (input: string, init?: RequestInit) => Promise<Response>;
   /** Sends model requests for a user; tests replace the gateway with recorded replies. */
   runner?: (userId: string) => Runner;
-  /** Reads X posts through the official API (decision 641); null or missing reads X as a page. */
+  /** Reads X posts through the official API (decision 666); null or missing reads X as a page. */
   xApi?: XApi | null;
 }
 
@@ -195,7 +195,7 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
     } else if (claim === "claimed") {
       const incoming = await env.SNAPSHOTS.get(incomingKey(library.userId, item.id));
       const captureMethod = incoming ? "client" : "server";
-      // A link to an X post is read through the X API, once for every member (decision 642).
+      // A link to an X post is read through the X API, once for every member (decision 667).
       const html = incoming
         ? await incoming.text()
         : ((await xCapture(env.DB, deps.xApi ?? null, item.url)) ??

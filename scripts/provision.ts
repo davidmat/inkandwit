@@ -321,7 +321,7 @@ export const GENERATED_SECRETS: Record<string, Record<string, () => Promise<stri
 
 /**
  * Secrets the owner keeps in GitHub and the deploy copies to a Worker on every run, so a new value
- * reaches it by itself (decision 641). An unset one is left as it is on the Worker.
+ * reaches it by itself (decision 666). An unset one is left as it is on the Worker.
  */
 export const COPIED_SECRETS: Record<string, string[]> = {
   "library-api": ["X_API_BEARER_TOKEN"],

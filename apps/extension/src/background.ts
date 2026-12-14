@@ -5,7 +5,6 @@
  */
 
 import { ApiError, api, pageImage } from "./api";
-import { WEB_URL } from "./config";
 import type { Command, PageHighlights, Reply, Request } from "./messages";
 import { lookup, remember, sync } from "./page-index";
 
@@ -66,11 +65,11 @@ export async function saveTab(tab: chrome.tabs.Tab): Promise<string | null> {
     return saved.id;
   } catch (error) {
     await chrome.action.setBadgeText({ tabId, text: "!" });
-    const signIn = error instanceof ApiError && error.status === 401;
+    const connect = error instanceof ApiError && error.status === 401;
     await sendToPage(tabId, {
       type: "save-failed",
-      reason: signIn ? "Sign in to Ink & Wit to save." : (error as Error).message,
-      ...(signIn ? { signIn: WEB_URL } : {}),
+      reason: connect ? "Connect the extension to Ink & Wit to save." : (error as Error).message,
+      ...(connect ? { connect } : {}),
     }).catch(() => {});
     return null;
   }
@@ -91,8 +90,10 @@ export async function captureImage(tab: chrome.tabs.Tab, src: string): Promise<b
   const tabId = tab.id;
   const url = tab.url;
   if (tabId === undefined || !url || !/^https?:/.test(url) || !src) return false;
-  const tell = (ok: boolean, message: string) =>
-    sendToPage(tabId, { type: "captured", ok, message }).catch(() => {});
+  const tell = (ok: boolean, message: string, connect = false) =>
+    sendToPage(tabId, { type: "captured", ok, message, ...(connect ? { connect } : {}) }).catch(
+      () => {},
+    );
   const itemId = (await lookup(url)) ?? (await saveTab(tab));
   if (!itemId) return false;
   const alt = await sendToPage(tabId, { type: "image-alt", src })
@@ -114,12 +115,13 @@ export async function captureImage(tab: chrome.tabs.Tab, src: string): Promise<b
         await new Promise((resolve) => setTimeout(resolve, CAPTURE_RETRY_MS));
         continue;
       }
-      const signIn = error instanceof ApiError && error.status === 401;
+      const connect = error instanceof ApiError && error.status === 401;
       await tell(
         false,
-        signIn
-          ? "Sign in to Ink & Wit to capture."
+        connect
+          ? "Connect the extension to Ink & Wit to capture."
           : `Could not capture: ${(error as Error).message}`,
+        connect,
       );
       return false;
     }
@@ -139,6 +141,12 @@ async function pageHighlights(url: string): Promise<PageHighlights | null> {
   return { itemId, highlights, notes };
 }
 
+/** The extension's own page where the owner connects it to their library (decision 507). */
+async function openConnectPage(): Promise<null> {
+  await chrome.tabs.create({ url: chrome.runtime.getURL("connect.html") });
+  return null;
+}
+
 async function handle(request: Request): Promise<unknown> {
   switch (request.type) {
     case "page-highlights":
@@ -151,6 +159,13 @@ async function handle(request: Request): Promise<unknown> {
       return api.setItemCollections(request.itemId, request.collectionIds);
     case "add-note":
       return api.addNote(request.itemId, request.body);
+    case "connect":
+      return openConnectPage();
+    case "redeem":
+      await api.connect(request.code);
+      // The pages saved before, so a saved page is known from the first click.
+      sync().catch(() => {});
+      return null;
   }
 }
 
@@ -171,7 +186,9 @@ chrome.action.onClicked.addListener((tab) => {
   void saveTab(tab);
 });
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener((details) => {
+  // A fresh install has no session yet: show where to connect, once.
+  if (details.reason === "install") void openConnectPage();
   void chrome.action.setBadgeBackgroundColor({ color: "#3d6b4f" });
   chrome.contextMenus?.create({
     id: CAPTURE_MENU,

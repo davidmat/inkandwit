@@ -4,7 +4,7 @@ A guide to the two ways a page gets into the library, and which one to use for w
 
 ## The two ways in
 
-**A link.** You give the library an address and its server fetches the page: the Add dialog (`n`), dropping a link, the share sheet on Android and ChromeOS, the iPhone Shortcut, the connector in Claude or ChatGPT, and the Librarian's Acquisitions. The server reads the page the way a visitor who is not signed in would. When the plain page is nearly empty or a script shell, it opens it again in a real browser (Cloudflare Browser Rendering) and reads what that shows. That browser is never signed in to anything. A link to an X post is different: the server reads it through X's official API, with its thread and an X Article's text, and keeps what it read for everyone, so the same post is never paid for twice (decisions 641 and 642).
+**A link.** You give the library an address and its server fetches the page: the Add dialog (`n`), dropping a link, the share sheet on Android and ChromeOS, the iPhone Shortcut, the connector in Claude or ChatGPT, and the Librarian's Acquisitions. The server reads the page the way a visitor who is not signed in would. When the plain page is nearly empty or a script shell, it opens it again in a real browser (Cloudflare Browser Rendering) and reads what that shows. That browser is never signed in to anything. A link to an X post is different: the server reads it through X's official API, with its thread and an X Article's text, and keeps what it read for everyone, so the same post is never paid for twice (decisions 666 and 667).
 
 **The Chrome extension.** You press its button on the page you are looking at, and it sends the page exactly as Chrome shows it to you: signed in, past the cookie banner, after the page's scripts have run. On X it does more than that: it scrolls through the conversation to read the whole thread, and reads an X Article's text (decision 116 and decision 316). The server still makes the item, but from what you saw instead of what it can fetch.
 
@@ -57,7 +57,7 @@ There is no extension on a phone, so everything saved from the iPhone Shortcut o
 
 ## When X removes a post
 
-X's terms ask that posts read through its API be removed once they are deleted, made private or withheld on X. Every six hours the library asks X about every post it read that way, and an item saved from a link to such a post is emptied to a short note saying so (decision 643). An item saved with the extension keeps the page as you saw it. Your highlights and notes on an emptied item stay, because they are your own writing, and so do Encyclopedia pages that cite them; delete them yourself if you would rather not keep them.
+X's terms ask that posts read through its API be removed once they are deleted, made private or withheld on X. Every six hours the library asks X about every post it read that way, and an item saved from a link to such a post is emptied to a short note saying so (decision 668). An item saved with the extension keeps the page as you saw it. Your highlights and notes on an emptied item stay, because they are your own writing, and so do Encyclopedia pages that cite them; delete them yourself if you would rather not keep them.
 
 ## Saving again
 
