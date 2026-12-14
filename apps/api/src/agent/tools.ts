@@ -19,6 +19,7 @@ import { upNext } from "../review";
 import { search } from "../search";
 import { anchorsOf, quotesPrivateText, specificity, topicNames } from "../specific";
 import { instructionOf } from "./cards";
+import type { RunNotes } from "./run-notes";
 import type { AgentTaskKind } from "./runtime";
 
 /** What a tool call needs from the object running it. */
@@ -34,6 +35,8 @@ export interface ToolHost {
     /** For a Chat run: the answer it writes. */
     chatMessageId?: string | null;
   } | null;
+  /** What each run has done that its tools limit, kept across evictions (issue #257). */
+  notes: RunNotes;
 }
 
 /** Most web searches one discovery run may make (decision 186). */
@@ -161,8 +164,6 @@ export function librarianTools(host: ToolHost): ToolRegistration[] {
     },
   };
 
-  // Searches made by each run, so one run cannot search without end.
-  const searches = new Map<string, number>();
   const WebArgs = obj({
     query: str({
       description: "What to look for, as you would type it into a search engine",
@@ -179,14 +180,12 @@ export function librarianTools(host: ToolHost): ToolRegistration[] {
       const run = host.run(String(api.conversationId));
       if (run?.kind !== "discover" && run?.kind !== "upkeep" && run?.kind !== "chat")
         return text("Not done: web search is only for discovery, upkeep and Chat.", true);
-      const made = searches.get(run.id) ?? 0;
       const cap =
         run.kind === "upkeep"
           ? GAP_SEARCHES_PER_RUN
           : run.kind === "chat"
             ? CHAT_SEARCHES_PER_RUN
             : SEARCHES_PER_RUN;
-      if (made >= cap) return text(`Not done: at most ${cap} searches per run.`, true);
       // A search goes to an outside provider: it names an idea or a title, never a passage the
       // owner kept (decision 460). In Chat the owner's own question may quote anything.
       if (run.kind !== "chat" && (await quotesPrivateText(host.env().DB, host.userId(), query)))
@@ -194,7 +193,9 @@ export function librarianTools(host: ToolHost): ToolRegistration[] {
           "Not done: the search repeats the owner's highlight or note word for word; search for the idea, name or title instead.",
           true,
         );
-      searches.set(run.id, made + 1);
+      // Searches made by each run, so one run cannot search without end.
+      if (!host.notes.take(run.id, "search", cap))
+        return text(`Not done: at most ${cap} searches per run.`, true);
       const env = host.env();
       let results: WebResult[];
       try {
