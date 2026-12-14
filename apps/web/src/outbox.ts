@@ -358,9 +358,12 @@ async function sendAll({ api, user, send }: SendOptions): Promise<Flushed> {
         .catch(() => null);
       if (response.ok) {
         const id = createdId(change, answer);
-        if (change.temp && id)
-          await request((await store("ids", "readwrite")).put(id, change.temp));
-        await remove(change.seq);
+        // The id it made and its removal from the queue in one transaction, as for a refusal.
+        const tx = (await db()).transaction(["changes", "ids"], "readwrite");
+        if (change.temp && id) tx.objectStore("ids").put(id, change.temp);
+        tx.objectStore("changes").delete(change.seq);
+        await committed(tx);
+        changed();
         settle(results, change.key, { state: "sent", status: response.status, body: answer });
       } else {
         const error =
@@ -377,18 +380,32 @@ async function sendAll({ api, user, send }: SendOptions): Promise<Flushed> {
   }
 }
 
+/** Resolves when a transaction has committed. */
+function committed(tx: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+/**
+ * Records a refusal and takes the change out of the queue in one transaction: a caller that
+ * finds the change gone always finds its refusal (#271).
+ */
 async function refuse(change: Change, error: string, status: number) {
-  if (change.seq !== undefined) await remove(change.seq);
-  await request(
-    (await store("refused", "readwrite")).add({
-      user: change.user,
-      key: change.key,
-      label: change.label,
-      error,
-      status,
-      at: Date.now(),
-    } satisfies Refused),
-  );
+  const tx = (await db()).transaction(["changes", "refused"], "readwrite");
+  tx.objectStore("refused").add({
+    user: change.user,
+    key: change.key,
+    label: change.label,
+    error,
+    status,
+    at: Date.now(),
+  } satisfies Refused);
+  if (change.seq !== undefined) tx.objectStore("changes").delete(change.seq);
+  await committed(tx);
+  changed();
 }
 
 /** Tells this window (and, from the service worker, every window) that the outbox changed. */
