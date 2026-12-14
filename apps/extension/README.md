@@ -21,4 +21,4 @@ Each deploy also attaches a build to its GitHub Actions run: `inkandwit-extensio
 - `store/`: the store listing's images and `assets.ts`, which draws them (`pnpm store-assets`).
 - `test/`: browser tests in headless Chromium against a stand-in API (`test/fake-api.ts`) and fixture pages.
 
-Decisions 113 to 123 and 500 to 504 in `docs/decisions.md` explain the choices.
+Decisions 113 to 123 and 500 to 505 in `docs/decisions.md` explain the choices.

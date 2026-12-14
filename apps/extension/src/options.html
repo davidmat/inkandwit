@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ink &amp; Wit options</title>
+<style>
+  :root { color-scheme: light dark; --paper: #f7f3ea; --ink: #1f3fb0; --muted: #3a55b8; }
+  @media (prefers-color-scheme: dark) { :root { --paper: #10163a; --ink: #f7f3ea; --muted: #c9c6e8; } }
+  body { margin: 0; padding: 16px 18px; background: var(--paper); color: var(--ink); font: 14px/1.45 "Bricolage Grotesque", system-ui, sans-serif; min-width: 340px; }
+  label { display: flex; gap: 10px; align-items: flex-start; font-weight: 700; cursor: pointer; }
+  input { margin-top: 3px; accent-color: #ff7fb6; width: 16px; height: 16px; }
+  p { margin: 6px 0 0 26px; color: var(--muted); }
+  #status { min-height: 1.2em; }
+</style>
+</head>
+<body>
+<label><input type="checkbox" id="every-site"> Show my highlights on every page I saved</label>
+<p>Off: the extension reads a page only when you save it, capture an image on it or press the shortcut, and shows that page's highlights then.</p>
+<p>On: Chrome asks to let the extension read every site, so your highlights appear as soon as you open a page you saved, and the toolbar button marks saved pages. The addresses of the pages you visit stay on your computer.</p>
+<p id="status" role="status"></p>
+<script src="options.js"></script>
+</body>
+</html>

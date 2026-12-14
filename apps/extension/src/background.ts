@@ -169,7 +169,10 @@ chrome.action.onClicked.addListener((tab) => {
   void saveTab(tab);
 });
 
-/** Marks saved pages on the toolbar button. */
+/**
+ * Marks saved pages on the toolbar button. Chrome gives a tab's address only for sites the
+ * extension may reach, so this works once every site is allowed (decision 505).
+ */
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (change.status !== "complete" || !tab.url || !/^https?:/.test(tab.url)) return;
   lookup(tab.url)
@@ -177,7 +180,40 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
     .catch(() => {});
 });
 
+/**
+ * The content script runs on every page only when the owner has allowed every site, from the
+ * options page (decision 505). Otherwise it is added to a tab when the owner saves it, captures
+ * an image or presses the shortcut, which grant activeTab for that tab.
+ */
+export const EVERY_SITE = { origins: ["http://*/*", "https://*/*"] };
+const LIVE_SCRIPT = "live-page";
+
+export async function syncLiveScript(): Promise<boolean> {
+  const allowed = await chrome.permissions.contains(EVERY_SITE);
+  const registered = await chrome.scripting.getRegisteredContentScripts({ ids: [LIVE_SCRIPT] });
+  if (allowed && registered.length === 0) {
+    await chrome.scripting.registerContentScripts([
+      {
+        id: LIVE_SCRIPT,
+        matches: EVERY_SITE.origins,
+        js: ["content.js"],
+        css: ["content.css"],
+        runAt: "document_idle",
+        persistAcrossSessions: true,
+      },
+    ]);
+  } else if (!allowed && registered.length > 0) {
+    await chrome.scripting.unregisterContentScripts({ ids: [LIVE_SCRIPT] });
+  }
+  return allowed;
+}
+
+chrome.permissions.onAdded.addListener(() => void syncLiveScript().catch(() => {}));
+chrome.permissions.onRemoved.addListener(() => void syncLiveScript().catch(() => {}));
+chrome.runtime.onStartup.addListener(() => void syncLiveScript().catch(() => {}));
+
 chrome.runtime.onInstalled.addListener(() => {
+  void syncLiveScript().catch(() => {});
   void chrome.action.setBadgeBackgroundColor({ color: "#3d6b4f" });
   chrome.contextMenus?.create({
     id: CAPTURE_MENU,
@@ -188,4 +224,4 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 /** For tests, which cannot click the toolbar button: the same code path as a click. */
-Object.assign(globalThis, { library: { saveTab, sync, captureImage } });
+Object.assign(globalThis, { library: { saveTab, sync, captureImage, syncLiveScript } });

@@ -36,7 +36,7 @@ describe("the store build", () => {
     expect(manifest.version).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
-  it("asks only for the permissions the store listing explains", async () => {
+  it("asks only for the permissions the store listing explains, and no site but the API", async () => {
     const manifest = await manifestOf(
       await buildExtension({
         ...options,
@@ -45,8 +45,12 @@ describe("the store build", () => {
       }),
     );
     // docs/chrome-web-store.md gives a reason for each; a new one needs a reason there too.
-    expect(manifest.permissions).toEqual(["contextMenus", "scripting", "storage"]);
-    expect(manifest.host_permissions).toEqual(["<all_urls>"]);
+    expect(manifest.permissions).toEqual(["activeTab", "contextMenus", "scripting", "storage"]);
+    expect(manifest.host_permissions).toEqual(["https://api.inkandwit.app/*"]);
+    // Every site only when the owner turns it on in the options (decision 505).
+    expect(manifest.optional_host_permissions).toEqual(["http://*/*", "https://*/*"]);
+    expect(manifest.content_scripts).toBeUndefined();
+    expect(JSON.stringify(manifest)).not.toContain("<all_urls>");
   });
 
   it("gives every later commit a higher version", () => {
