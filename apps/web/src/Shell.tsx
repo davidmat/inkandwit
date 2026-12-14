@@ -17,9 +17,9 @@ import { Icon, type IconName } from "./Icon";
 import { Failure } from "./Layout";
 import { onLaunchedFiles } from "./launch";
 import { OutboxNotice, SignOutCheck, useOutbox, useWaitingCount } from "./OutboxNotice";
-import { removeOfflineCopies, useKeepReadingShelf, useOnline } from "./offline";
-import { discard, forgetUser } from "./outbox";
-import { currentSubscription, leaveThisDevice, setBadge } from "./push";
+import { useKeepReadingShelf, useOnline } from "./offline";
+import { setBadge } from "./push";
+import { signOutHere, signOutSteps } from "./sign-out";
 import { Lockup, Wordmark } from "./Wordmark";
 
 type Place = { href: string; label: string; icon: IconName; count?: keyof Counts };
@@ -79,22 +79,13 @@ function AccountMenu({ api, me, path }: { api: Api; me: Me; path: string }) {
   const [signOutFailed, setSignOutFailed] = useState(false);
   async function signOut(discardWaiting = false) {
     setSignOutFailed(false);
-    // While still signed in, so the device can be removed from the account.
-    await leaveThisDevice(api, await currentSubscription().catch(() => null)).catch(() => {});
-    try {
-      await api.signOut();
-    } catch {
-      // Offline, or the API did not answer: still signed in, and nothing waiting is lost (#249).
-      setAsk(false);
-      setSignOutFailed(true);
+    if (await signOutHere(signOutSteps(api, me.id), discardWaiting)) {
+      window.location.assign("/");
       return;
     }
-    // Only once the sign-out is done are waiting changes thrown away, if the owner chose so.
-    if (discardWaiting) await discard(me.id).catch(() => {});
-    await forgetUser(me.id).catch(() => {});
-    // The service worker removes them too; this covers a browser without one.
-    await removeOfflineCopies().catch(() => {});
-    window.location.assign("/");
+    // Offline, or the API did not answer: still signed in, and nothing on the device changed.
+    setAsk(false);
+    setSignOutFailed(true);
   }
   async function sendThenSignOut() {
     await api.outbox?.send();
