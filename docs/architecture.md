@@ -1,7 +1,5 @@
 # Architecture
 
-Last updated: 09/12/2026
-
 This file describes the target agreed on 08/12/2026 (decisions 203 to 232). Shelves, Up next, aging and the generated API client are built (milestone 11), and so are the Encyclopedia (milestone 12), Chat with Bulletin cards (milestone 13) and media captures (milestone 14). WebMCP, the last part that changed with it, is built too (milestone 17, decision 323).
 
 ## Principles
@@ -39,7 +37,7 @@ Postgres (PlanetScale, created and billed through Cloudflare, reached with Hyper
 - **Staging:** `members.stage.inkandwit.app`, `api.stage.inkandwit.app`, `mcp.stage.inkandwit.app` and `bench.stage.inkandwit.app` (decisions 183, 331 and 574), and the landing page at `stage.inkandwit.app` (decision 591). Deployed automatically on merge to `main`.
 - **Production:** `members.inkandwit.app`, `api.inkandwit.app`, `mcp.inkandwit.app` and `bench.inkandwit.app`, and the landing page at `inkandwit.app`. Deployed by GitHub Actions on merge to `main`, after the staging deploy and its smoke test pass. The owner's merge is the approval.
 
-Coding agents never hold Cloudflare credentials. Deployment happens only in GitHub Actions.
+Coding agents never hold Cloudflare credentials. Deployment happens only in GitHub Actions. How a merge reaches production, rollbacks and every workflow are in [Deploys and workflows](operations.md).
 
 ## Repository layout
 
@@ -63,7 +61,7 @@ packages/
   sources/      Source connector framework and the feed connector
 corpus/         Saved pages and expected output for extraction tests
 scripts/        Deploy, provisioning, icon and conformance scripts (TypeScript run by Node)
-skills/         The Agent Skill for the Library connector (decision 326)
+skills/         The Agent Skill for the Ink & Wit connector (decision 326)
 docs/           These documents, also published as the docs site (decision 240)
 ```
 

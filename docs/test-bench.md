@@ -1,7 +1,5 @@
 # Model test bench
 
-Last updated: 09/12/2026
-
 The model test bench lets the owner have any model try any AI task the app performs, on material from the test corpus, and compare quality, cost and speed side by side (epic [#77](https://github.com/davidmat/library/issues/77), decision 244). It is built in `apps/bench` (decisions 330 to 343) and replaces the "Evaluate models" workflow.
 
 The screens are drawn on the "Model test bench design" canvas: https://claude.ai/artifact/S2ysDmpPLqSGrgiJ99QVNf (decision 330).

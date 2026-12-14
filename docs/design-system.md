@@ -1,10 +1,8 @@
 # Design system: Ink & Wit Riso
 
-Last updated: 11/12/2026
-
 The owner chose the Riso direction on 08/12/2026 from twelve explored directions (decision 194). This file is the summary that code follows. The brand that sits above it (the name, voice, wordmark, the meaning of the two inks and the print rules) is in [brand.md](brand.md). The full reference, with component previews, is the "Ink & Wit Riso" design system artifact (first published as "Library Riso"): https://claude.ai/artifact/SpG3TBodJ34fF2eXDkbB36. The exploration canvas is https://claude.ai/artifact/7TWS41y5WEX7obFqS86srv.
 
-Milestone 15, Design, redesigns the whole app end to end (decision 233). Its review of every screen and the design that replaces it are in `docs/design-review.md`; the designs are drawn on the "Library design" canvas, https://claude.ai/artifact/XvnCF81E4hUbxXo1hG9Tso, from the screen harness (`pnpm --filter @library/web screens`, decision 293).
+Milestone 15, Design, redesigned the whole app end to end (decision 233). Its review of every screen and the design that replaces it are in `docs/design-review.md`; the designs are drawn on the "Library design" canvas, https://claude.ai/artifact/XvnCF81E4hUbxXo1hG9Tso, from the screen harness (`pnpm --filter @library/web screens`, decision 293).
 
 Tokens are in `docs/design/riso-tokens.json`, the source of truth for both the web app and the Apple apps. Change a value there first, then in code.
 
