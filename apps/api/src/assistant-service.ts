@@ -321,6 +321,17 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     },
   ): Promise<{ highlightId: string; noteId: string | null } | AssistantRefusal> {
     const { itemId, quote, prefix, suffix, note, reason } = input;
+    // An item marked "do not process" is not matched against the assistant's text: whether a
+    // quote is found would tell, guess by guess, what it says (decision 734).
+    const marked = await this.env.DB.prepare(
+      "SELECT 1 FROM items WHERE user_id = ? AND id = ? AND do_not_process = 1 AND deleted_at IS NULL",
+    )
+      .bind(caller.userId, itemId)
+      .first();
+    if (marked)
+      return {
+        error: "the owner marked this item “do not process”; it cannot be highlighted here",
+      };
     const result = await this.actions(caller).highlight(
       itemId,
       { quote, prefix, suffix, note },

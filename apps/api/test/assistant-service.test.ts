@@ -194,6 +194,11 @@ describe("the assistant's library", () => {
     // Not found at all: a result without words would still tell what the item says.
     const found = await library.search(owner.id, { query: "pond" });
     expect(found.results.filter((r) => r.itemId === item.id)).toEqual([]);
+    // Nor matched against the assistant's text: a quote, found or not, is refused the same way.
+    for (const quote of ["Fish slow down", "Not in the item at all"])
+      expect(await library.highlight(caller, { itemId: item.id, quote })).toEqual({
+        error: "the owner marked this item “do not process”; it cannot be highlighted here",
+      });
   });
 
   it("still fills the limit when a marked item would have ranked first (#285)", async () => {

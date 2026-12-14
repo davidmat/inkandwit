@@ -245,7 +245,7 @@ export function createLibraryServer(library: AssistantApi): McpServer {
     {
       title: "Highlight a passage",
       description:
-        "Highlight a passage of an item, with an optional note. Quote the passage exactly as read_item shows it; add a little text before or after it when the passage occurs more than once.",
+        "Highlight a passage of an item, with an optional note. Quote the passage exactly as read_item shows it; add a little text before or after it when the passage occurs more than once. An item the user marked \"do not process\" cannot be highlighted.",
       inputSchema: z.object({
         itemId: z.string().min(1).max(100),
         quote: z.string().min(1).max(10_000),
