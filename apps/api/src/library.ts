@@ -738,7 +738,10 @@ export class Library {
   async getContent(itemId: string): Promise<ItemContent | null> {
     const row = await this.db
       .prepare(
-        "SELECT blocks, extractor_name, extractor_version, quality FROM contents WHERE user_id = ? AND item_id = ? AND deleted_at IS NULL",
+        // A deleted item's content stays in place for restore, but is not read (#255).
+        `SELECT c.blocks, c.extractor_name, c.extractor_version, c.quality FROM contents c
+         JOIN items i ON i.id = c.item_id AND i.user_id = c.user_id AND i.deleted_at IS NULL
+         WHERE c.user_id = ? AND c.item_id = ? AND c.deleted_at IS NULL`,
       )
       .bind(this.userId, itemId)
       .first<{
