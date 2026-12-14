@@ -285,6 +285,47 @@ export function Shell({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: closes when the page changes.
   useEffect(() => setDrawer(false), [path]);
+  // The Add dialog opens over the page, never over the drawer (#276).
+  useEffect(() => {
+    if (saving) setDrawer(false);
+  }, [saving]);
+
+  // The phone's drawer (#276): focus goes into it, Tab stays in it, Escape closes it, and focus
+  // goes back to More.
+  const sidebar = useRef<HTMLElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!drawer) return;
+    const nav = sidebar.current;
+    nav?.querySelector<HTMLElement>(".drawer-close")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setDrawer(false);
+        more.current?.focus();
+        return;
+      }
+      if (e.key !== "Tab" || !nav) return;
+      const all = [
+        ...nav.querySelectorAll<HTMLElement>(
+          "a[href], button:not(:disabled), input:not(:disabled), [tabindex='0']",
+        ),
+      ].filter((el) => !el.closest("[hidden]"));
+      const head = all[0];
+      const tail = all[all.length - 1];
+      if (!all.includes(document.activeElement as HTMLElement)) {
+        (e.shiftKey ? tail : head)?.focus();
+        e.preventDefault();
+      } else if (e.shiftKey && document.activeElement === head) {
+        tail?.focus();
+        e.preventDefault();
+      } else if (!e.shiftKey && document.activeElement === tail) {
+        head?.focus();
+        e.preventDefault();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drawer]);
 
   // `/share` is Add as an address (the app's "Add" shortcut and its share target): it opens the
   // Add dialog with what was shared filled in, and saves nothing until Save (decision 487).
@@ -418,7 +459,7 @@ export function Shell({
         </button>
       </header>
 
-      <nav className="sidebar" aria-label="Sections">
+      <nav className="sidebar" aria-label="Sections" ref={sidebar}>
         <div className="sidebar-head">
           <a className="wordmark" href="/">
             <Wordmark />
@@ -428,7 +469,10 @@ export function Shell({
             type="button"
             className="icon-button drawer-close"
             aria-label="Close menu"
-            onClick={() => setDrawer(false)}
+            onClick={() => {
+              setDrawer(false);
+              more.current?.focus();
+            }}
           >
             <Icon name="close" />
           </button>
@@ -534,7 +578,7 @@ export function Shell({
             {tab.label}
           </a>
         ))}
-        <button type="button" aria-expanded={drawer} onClick={() => setDrawer(true)}>
+        <button ref={more} type="button" aria-expanded={drawer} onClick={() => setDrawer(true)}>
           <span className="tab-icon">
             <Icon name="more" size={20} />
           </span>

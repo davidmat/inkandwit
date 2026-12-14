@@ -37,6 +37,29 @@ async function renderShell(path: string, a = api()) {
 }
 
 describe("Shell", () => {
+  it("moves focus into the phone's drawer, and closes it on Escape back to More (#276)", async () => {
+    await renderShell("/");
+    const more = screen.getByRole("button", { name: "More" });
+    fireEvent.click(more);
+    const nav = screen.getByRole("navigation", { name: "Sections" });
+    expect(nav.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Close menu");
+    // Shift+Tab from the first stop wraps to the drawer's last.
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    expect(nav.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(more);
+  });
+
+  it("closes the drawer when the Add dialog opens (#276)", async () => {
+    await renderShell("/");
+    const more = screen.getByRole("button", { name: "More" });
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole("button", { name: "Add links or files" }));
+    await waitFor(() => expect(more.getAttribute("aria-expanded")).toBe("false"));
+  });
+
   it("groups the places as the spec does: Read, Know, Librarian, Write (milestone 15)", async () => {
     await renderShell("/");
     const nav = screen.getByRole("navigation", { name: "Sections" });

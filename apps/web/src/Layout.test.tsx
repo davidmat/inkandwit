@@ -35,6 +35,24 @@ describe("Menu", () => {
     expect(document.activeElement?.textContent).toBe("Delete");
   });
 
+  it("passes over a disabled item with the arrow keys (#276)", () => {
+    render(
+      <Menu label="More for Notes">
+        <button type="button">Rename</button>
+        <button type="button" disabled>
+          Merge
+        </button>
+        <button type="button">Delete</button>
+      </Menu>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "More for Notes" }));
+    expect(document.activeElement?.textContent).toBe("Rename");
+    fireEvent.keyDown(document, { key: "ArrowDown" });
+    expect(document.activeElement?.textContent).toBe("Delete");
+    fireEvent.keyDown(document, { key: "ArrowUp" });
+    expect(document.activeElement?.textContent).toBe("Rename");
+  });
+
   it("closes on Escape and gives focus back to its button", () => {
     const trigger = renderMenu();
     fireEvent.click(trigger);
