@@ -365,7 +365,12 @@ export class Activities {
     // and one undo retires loses them (#261).
     if (pages.length && env) {
       const { embedPage } = await import("./encyclopedia/embed");
-      for (const pageId of pages) await embedPage(env, this.userId, pageId);
+      // Best effort: the undo is done either way, and a page left without its vector is found
+      // again by meaning when it is next revised.
+      for (const pageId of pages)
+        await embedPage(env, this.userId, pageId).catch((error) =>
+          console.error("undo: re-embedding a page failed", pageId, error),
+        );
     }
     // A highlight or note the undo removed leaves meaning-based search too (#261).
     const removed = steps
@@ -376,7 +381,9 @@ export class Activities {
       }));
     if (removed.length && env) {
       const { deleteVectors } = await import("./vectors");
-      await deleteVectors(env.VECTORS, removed);
+      await deleteVectors(env.VECTORS, removed).catch((error) =>
+        console.error("undo: deleting vectors failed", error),
+      );
     }
     // The change log gets each touched row as it is now.
     const changes: D1PreparedStatement[] = [];
