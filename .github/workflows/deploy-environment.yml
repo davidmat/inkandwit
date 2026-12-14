@@ -10,6 +10,10 @@ on:
       bench-url: { type: string, required: true }
       site-url: { type: string, required: true }
 
+# The job token reads the repository and nothing else (#253).
+permissions:
+  contents: read
+
 jobs:
   deploy:
     name: Deploy to ${{ inputs.environment }}
