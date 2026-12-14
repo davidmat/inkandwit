@@ -4,6 +4,7 @@
  */
 import { settingOf, WORKLOAD_KIND, type WorkloadConfig } from "@library/ai";
 import type { AiCatalogueModel } from "@library/schema";
+import { z } from "zod";
 import type { BenchWorkload, Dataset } from "./cases";
 import { type BenchConfig, eurToMicro } from "./config";
 import {
@@ -14,7 +15,7 @@ import {
   parseTyped,
   typedSetting,
 } from "./plan";
-import { highestCost } from "./reserve";
+import { documentsCost, highestCost } from "./reserve";
 import { hasScorer } from "./scoring";
 
 /** What starts a run: per workload, catalogue model names and typed-in `name in out` lines. */
@@ -23,6 +24,22 @@ export interface RunRequest {
   budgetEur: number;
   judged: boolean;
 }
+
+/**
+ * A request as the "Bench run" workflow sends it, typed by hand: models and typed lines may be
+ * left out (#280).
+ */
+export const RunRequestInput = z.object({
+  workloads: z.record(
+    z.string(),
+    z.object({
+      models: z.array(z.string()).default([]),
+      typed: z.string().default(""),
+    }),
+  ),
+  budgetEur: z.number(),
+  judged: z.boolean().default(false),
+});
 
 /** Most cases one run may have: each is a Workflow step, and an instance allows 25,000. */
 export const MAX_RUN_CASES = 20_000;
@@ -99,6 +116,10 @@ export async function planRun(input: {
     plan.datasets[workload] = { version: dataset.version, cases: dataset.cases.length };
     casesTotal += candidates.length * dataset.cases.length;
     let highest = 0;
+    // Embedding the documents once per model comes before the cases (#280).
+    if (workload === "embed")
+      for (const candidate of candidates)
+        highest += documentsCost((dataset as Dataset<"embed">).shared, base, candidate.setting);
     for (const candidate of candidates)
       for (const item of dataset.cases)
         highest += highestCost({

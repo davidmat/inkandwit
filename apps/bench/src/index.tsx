@@ -112,7 +112,21 @@ async function settleAbandoned(env: Env, runId: string): Promise<void> {
   }
 }
 
+/**
+ * Settles every run the Workflow left, not only one someone opens: their holds would keep the
+ * month's budget locked (#280). Asked where the month's budget is read or spent.
+ */
+async function settleAllAbandoned(env: Env): Promise<void> {
+  const { results } = await env.DB.prepare(
+    `SELECT id FROM runs WHERE status IN (${ACTIVE.map(() => "?").join(", ")}) AND created_at < ? LIMIT 20`,
+  )
+    .bind(...ACTIVE, Date.now() - 60_000)
+    .all<{ id: string }>();
+  for (const { id } of results) await settleAbandoned(env, id);
+}
+
 app.get("/", async (c) => {
+  await settleAllAbandoned(c.env);
   const [runs, { base }] = await Promise.all([listRuns(c.env.DB), configuration(c.env)]);
   const index = await datasetIndex(c.env);
   const defaults = benchWorkloads(index).map((w) => ({
@@ -134,6 +148,7 @@ async function newRunChoices(env: Env) {
 }
 
 app.get("/runs/new", async (c) => {
+  await settleAllAbandoned(c.env);
   const bench = benchConfig(c.env);
   const { choices } = await newRunChoices(c.env);
   const { spent, held } = await monthSpend(c.env.DB, monthOf(Date.now()));
@@ -159,6 +174,7 @@ app.get("/runs/new", async (c) => {
 });
 
 app.post("/runs", async (c) => {
+  await settleAllAbandoned(c.env);
   const bench = benchConfig(c.env);
   const body = await c.req.parseBody({ all: true });
   const list = (key: string) => {

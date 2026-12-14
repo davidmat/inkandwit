@@ -6,10 +6,11 @@ import { env } from "cloudflare:test";
 import type { Runner, WorkloadSetting } from "@library/ai";
 import type { BenchApi, BenchSource } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
-import { RECHECK_MS, STATE_COOKIE, sessionCookie, sha256Hex } from "../src/auth";
+import { RECHECK_MS, sessionCookie, sha256Hex, stateCookie } from "../src/auth";
 import type { Dataset } from "../src/cases";
 import { benchConfig } from "../src/config";
 import { app } from "../src/index";
+import { benchMedia } from "../src/media";
 import type { Plan } from "../src/plan";
 import { type RunContext, runBench, runCase, type Steps } from "../src/run";
 import { createRun, finishRun, getRun, requestStop, summaries } from "../src/store";
@@ -90,10 +91,10 @@ async function signIn(userId = "owner"): Promise<string> {
   const to = new URL(start.headers.get("Location") ?? "");
   expect(to.origin + to.pathname).toBe(new URL("/bench-sign-in", env.API_ORIGIN).href);
   const state = to.searchParams.get("state") ?? "";
-  expect(start.headers.get("Set-Cookie")).toContain(`${STATE_COOKIE}=${state}`);
+  expect(start.headers.get("Set-Cookie")).toContain(`${stateCookie(env)}=${state}`);
   library.tickets.set("ticket-1", { state, userId });
   const back = await request(`/auth?ticket=ticket-1&state=${state}`, {
-    headers: { Cookie: `${STATE_COOKIE}=${state}` },
+    headers: { Cookie: `${stateCookie(env)}=${state}` },
   });
   expect(back.status).toBe(302);
   const cookie = /bench_session=([^;]+)/.exec(back.headers.get("Set-Cookie") ?? "")?.[1];
@@ -125,6 +126,13 @@ describe("sign-in", () => {
   it("names its deployed session cookie __Host-, so a sibling host cannot set it (decision 577)", () => {
     expect(sessionCookie({ ...env, ENVIRONMENT: "production" })).toBe("__Host-bench_session");
     expect(sessionCookie({ ...env, ENVIRONMENT: "staging" })).toBe("__Host-bench_session");
+    // And so is the sign-in's state cookie, at the path a __Host- cookie must have (#280).
+    expect(stateCookie({ ...env, ENVIRONMENT: "production" })).toBe("__Host-bench_state");
+  });
+
+  it("sets the sign-in's state cookie for the whole site (#280)", async () => {
+    const start = await request("/sign-in");
+    expect(start.headers.get("Set-Cookie")).toMatch(/Path=\/(;|$)/);
   });
 
   it("answers /health without a session and sends everything else to sign in", async () => {
@@ -139,7 +147,7 @@ describe("sign-in", () => {
     const state = new URL(start.headers.get("Location") ?? "").searchParams.get("state") ?? "";
     library.tickets.set("t", { state, userId: "owner" });
     const back = await request(`/auth?ticket=t&state=${state}`, {
-      headers: { Cookie: `${STATE_COOKIE}=other` },
+      headers: { Cookie: `${stateCookie(env)}=other` },
     });
     expect(back.status).toBe(403);
   });
@@ -422,6 +430,26 @@ describe("a run", () => {
     expect(run?.casesDone).toBe(18);
   });
 
+  it("takes a request from Actions that leaves out a workload's models or typed lines (#280)", async () => {
+    const id = crypto.randomUUID();
+    await runBench(context(fakeModel([])), id, steps(), {
+      workloads: { repair: { typed: "@cf/test/good 1 1" } },
+      budgetEur: 2,
+    } as never);
+    expect((await getRun(env.DB, id))?.status).toBe("done");
+  });
+
+  it("refuses a request that is not a run, without creating one (#280)", async () => {
+    const id = crypto.randomUUID();
+    await expect(
+      runBench(context(fakeModel([])), id, steps(), {
+        workloads: { repair: {} },
+        budgetEur: "two",
+      } as never),
+    ).rejects.toThrow(/not a run/);
+    expect(await getRun(env.DB, id)).toBeNull();
+  });
+
   it("refuses a request it cannot plan, without creating a run", async () => {
     const id = crypto.randomUUID();
     await expect(
@@ -539,5 +567,38 @@ describe("the site", () => {
       token_hash: string;
     }>();
     expect(row?.token_hash).toBe(await sha256Hex(token));
+  });
+});
+
+describe("media for a case (#280)", () => {
+  it("is made once when the case's candidates ask for it together, and paid for once", async () => {
+    let voiced = 0;
+    const paid: number[] = [];
+    const media = benchMedia(
+      {
+        AI: {
+          run: async () => {
+            voiced++;
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            return new Uint8Array([1, 2, 3]);
+          },
+        } as unknown as Ai,
+        MEDIA: env.MEDIA,
+      },
+      benchConfig(env),
+      1,
+      (microEur) => paid.push(microEur),
+    );
+    const c = {
+      id: "spoken-once",
+      kind: "spoken" as const,
+      page: "p",
+      language: "en",
+      text: `A paragraph read aloud once, ${crypto.randomUUID()}.`,
+    };
+    const heard = await Promise.all([media.audio(c), media.audio(c), media.audio(c)]);
+    expect(voiced).toBe(1);
+    expect(paid).toHaveLength(1);
+    expect(heard.every((bytes) => bytes.join() === "1,2,3")).toBe(true);
   });
 });
