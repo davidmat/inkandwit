@@ -124,6 +124,23 @@ describe("links and code labels from saved pages", () => {
     expect(view.root.textContent).toContain("bad");
   });
 
+  it("loads pictures from the web, inline pictures and the API's own paths only (#250)", () => {
+    const srcs = [
+      "https://example.com/a.png",
+      "/items/i1/assets/cover.png",
+      "data:image/png;base64,AAAA",
+      "javascript:alert(1)",
+      "file:///etc/passwd",
+      "//evil.example/x.png",
+      "mailto:a@example.com",
+    ];
+    const view = mount(srcs.map((src) => ({ type: "image" as const, src, alt: "" })));
+    const loaded = Array.from(view.root.querySelectorAll("img")).map((img) =>
+      img.getAttribute("src"),
+    );
+    expect(loaded.filter(Boolean)).toEqual(srcs.slice(0, 3));
+  });
+
   it("renders a code block whose language label has a space", () => {
     const view = mount([{ type: "code", language: "shell script", text: "echo hi" }]);
     const code = view.root.querySelector("code") as HTMLElement;
