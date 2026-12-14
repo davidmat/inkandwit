@@ -131,13 +131,32 @@ input[type=checkbox]{accent-color:var(--pink)}`;
 
 const html = (value: string) => value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
-function page(title: string, body: string, status = 200, headers = new Headers()): Response {
+/**
+ * The CSP source for where a submitted form may end up. Browsers check `form-action` against every
+ * redirect after the submission too, so the consent form must also allow the client's callback:
+ * without it, Allow's redirect to the app is cancelled, the page just sits there, and pressing
+ * again finds the one-time consent already used (issue #232).
+ */
+export function formActionSource(redirectUri: string): string {
+  const target = new URL(redirectUri);
+  return target.protocol === "http:" || target.protocol === "https:"
+    ? target.origin
+    : target.protocol;
+}
+
+function page(
+  title: string,
+  body: string,
+  status = 200,
+  headers = new Headers(),
+  formTargets: string[] = [],
+): Response {
   headers.set("Content-Type", "text/html; charset=utf-8");
   headers.set("Cache-Control", "no-store");
   // Nothing on these pages may be framed or run scripts; the consent helpers add their own headers.
   headers.set(
     "Content-Security-Policy",
-    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+    `default-src 'none'; style-src 'unsafe-inline'; form-action ${["'self'", ...formTargets].join(" ")}; frame-ancestors 'none'`,
   );
   headers.set("X-Frame-Options", "DENY");
   // The page's address carries a sign-in ticket: never send it on.
@@ -222,6 +241,7 @@ async function authorize(request: Request, env: Env): Promise<Response> {
         ),
         200,
         consent.headers,
+        [formActionSource(details.redirectUri)],
       );
     }
     if (request.method !== "POST") return new Response(null, { status: 405 });
