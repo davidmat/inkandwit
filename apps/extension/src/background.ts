@@ -45,10 +45,14 @@ export async function saveTab(tab: chrome.tabs.Tab): Promise<string | null> {
   try {
     const html = await capture(tabId);
     const saved = await api.save(url, html);
-    // Asked after the save, so the API can suggest Collections for the new item.
-    const collections = await api
-      .collections(saved.id, tab.title ?? "")
-      .catch(() => ({ collections: [], suggested: [] as string[] }));
+    // Asked after the save, so the API can suggest Collections for the new item. A page saved
+    // before keeps its Collections: the chips start from them, so a click adds, never replaces.
+    const [collections, current] = await Promise.all([
+      api
+        .collections(saved.id, tab.title ?? "")
+        .catch(() => ({ collections: [], suggested: [] as string[] })),
+      api.itemCollections(saved.id).catch(() => ({ collectionIds: [] as string[] })),
+    ]);
     await remember(url, saved.id);
     await chrome.action.setBadgeText({ tabId, text: "✓" });
     const stored = await chrome.storage.local.get("dismissAfterMs");
@@ -58,7 +62,7 @@ export async function saveTab(tab: chrome.tabs.Tab): Promise<string | null> {
       itemType: saved.type,
       collections: collections.collections,
       suggested: collections.suggested,
-      collectionIds: [],
+      collectionIds: current.collectionIds,
       dismissAfterMs:
         typeof stored.dismissAfterMs === "number" ? stored.dismissAfterMs : DISMISS_AFTER_MS,
     }).catch(() => {});
