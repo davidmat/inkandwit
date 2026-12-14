@@ -25,6 +25,20 @@ export const READ_ONLY_TOOLS = new Set([
 ]);
 
 /**
+ * Makes every tool that writes run one at a time (issue #258). Pi runs the calls of one model turn
+ * at once unless a tool asks otherwise, and one sequential call makes its whole round sequential:
+ * two `write_section` calls on one page would read the same body, and two `propose_acquisition`
+ * calls would both read the count under the cap.
+ */
+export function oneAtATime(tools: ToolRegistration[]): ToolRegistration[] {
+  return tools.map((tool) =>
+    READ_ONLY_TOOLS.has(tool.name) || tool.executionMode
+      ? tool
+      : ({ ...tool, executionMode: "sequential" } as ToolRegistration),
+  );
+}
+
+/**
  * Runs whose prompt carries text from outside the library: Periodicals entries, web search results
  * and the link text of cited references. A prompt injection there must not reach the library, so
  * these runs read and suggest Acquisitions, and every other tool refuses (#246, decision 702).

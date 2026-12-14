@@ -62,7 +62,7 @@ import { newId, now } from "../util";
 import { OUTSIDE_MARK } from "./answer";
 import { cardTools, instructionOf } from "./cards";
 import { encyclopediaTools } from "./encyclopedia";
-import { questionOnly } from "./gate";
+import { oneAtATime, questionOnly } from "./gate";
 import { agentHost } from "./host";
 import { withOutputLimit } from "./output-limit";
 import { contextSections, LIBRARIAN_INSTRUCTIONS, OWNER_INSTRUCTIONS } from "./prompts";
@@ -409,11 +409,15 @@ export class Librarian extends DurableObject<Env> {
       },
     };
     // An outside assistant's Chat question may only read (decision 221; gate.ts).
-    const librarianToolset = questionOnly(toolHost, [
-      ...librarianTools(toolHost),
-      ...encyclopediaTools(toolHost),
-      ...cardTools(toolHost),
-    ]);
+    // Tools that write run one at a time within a turn (issue #258; gate.ts).
+    const librarianToolset = questionOnly(
+      toolHost,
+      oneAtATime([
+        ...librarianTools(toolHost),
+        ...encyclopediaTools(toolHost),
+        ...cardTools(toolHost),
+      ]),
+    );
     this.extensions = {
       metering: defineExtension({
         name: "metering",
@@ -470,7 +474,7 @@ export class Librarian extends DurableObject<Env> {
         ],
         tools: [
           ...librarianToolset.filter((t) => OWNER_TOOLS.has(t.name)),
-          this.compileNowTool(runOf),
+          ...oneAtATime([this.compileNowTool(runOf)]),
         ],
       }),
       publicist: defineExtension({

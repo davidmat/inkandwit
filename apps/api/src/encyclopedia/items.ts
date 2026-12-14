@@ -366,6 +366,11 @@ export class InstructedActions {
       };
     const line = instruction.trim().replace(/\s+/g, " ");
     if (line.length < 3) return { error: "write the instruction out" };
+    // Read, add the line and write one at a time, so two instructions in one turn both stay (#258).
+    return serially(this.userId, () => this.keepInstruction(line));
+  }
+
+  private async keepInstruction(line: string): Promise<ActionResult> {
     const members = new Members(this.db, this.userId);
     const membership = await members.get();
     if (membership.notes.toLowerCase().includes(line.toLowerCase()))

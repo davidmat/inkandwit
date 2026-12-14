@@ -38,6 +38,30 @@ export type PageActionResult =
     }
   | { error: string };
 
+/** What a write over a page that changed since it was read is told (issue #258). */
+export const PAGE_CHANGED =
+  "the page changed while you wrote this (another revision was saved first); read it again and redo your change on what it says now";
+
+/** Whether a batch failed because a page it revises changed since it was read. */
+export function pageChanged(error: unknown): boolean {
+  return /constraint failed: page_revisions\.(revision|page_id)/.test(String(error));
+}
+
+/**
+ * Runs a writer that reads its pages and then revises them, again from the start when a page
+ * changed in between (a Librarian revision landing first): for system writers, which have no
+ * model to tell to read the page again (issue #258).
+ */
+export async function retryOnPageChange<T>(work: () => Promise<T>, tries = 3): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await work();
+    } catch (error) {
+      if (attempt >= tries || !pageChanged(error)) throw error;
+    }
+  }
+}
+
 /** The page columns an undo puts back. */
 function pageState(page: PageRow): Record<string, string | number | null> {
   return {
@@ -92,7 +116,8 @@ export class EncyclopediaActions {
    * the page itself, its change row and its search entry.
    */
   async revisionStatements(
-    page: Pick<PageRow, "id" | "item_id" | "kind">,
+    page: Pick<PageRow, "id" | "item_id" | "kind"> &
+      Partial<Pick<PageRow, "revision" | "updated_at">>,
     next: Revision,
     sources: Map<string, { itemId: string }>,
     at: number,
@@ -103,17 +128,23 @@ export class EncyclopediaActions {
       .first<{ n: number | null }>();
     const revision = (last?.n ?? 0) + 1;
     const status = next.status ?? "active";
+    // A page read before this revision was written must not have changed since (issue #258): the
+    // revision number is taken only while the page still has the revision and time that were read,
+    // or it is NULL and the whole batch fails (`PageChanged`), instead of writing over a revision
+    // another run made meanwhile. A run writing the same revision number fails on UNIQUE the same way.
+    const read = page.revision !== undefined && page.updated_at !== undefined;
     const statements: D1PreparedStatement[] = [
       this.db
         .prepare(
           `INSERT INTO page_revisions (id, user_id, page_id, revision, title, summary, body, cause, activity_id, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ${read ? "(SELECT ? FROM pages WHERE user_id = ? AND id = ? AND revision = ? AND updated_at = ?)" : "?"}, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(
           newId(),
           this.userId,
           page.id,
           revision,
+          ...(read ? [this.userId, page.id, page.revision, page.updated_at] : []),
           next.title,
           next.summary,
           next.body,
@@ -294,6 +325,22 @@ export class EncyclopediaActions {
     return { ok: true, activityId, summary: `Wrote “${title}”`, pageId: id };
   }
 
+  /**
+   * Runs a batch that writes revisions of pages read earlier. When one of them changed meanwhile
+   * (`revisionStatements`), nothing is written and the caller is told to read the page again.
+   */
+  private async commitRevision(
+    statements: D1PreparedStatement[],
+  ): Promise<{ error: string } | null> {
+    try {
+      await this.db.batch(statements);
+      return null;
+    } catch (error) {
+      if (pageChanged(error)) return { error: PAGE_CHANGED };
+      throw error;
+    }
+  }
+
   /** A new page's row, with the fields its revision's change row does not carry. */
   private insertPage(id: string, kind: string, title: string, summary: string, at: number) {
     return [
@@ -390,7 +437,8 @@ export class EncyclopediaActions {
       sources,
       at,
     );
-    await this.db.batch([...statements, ...log]);
+    const changed = await this.commitRevision([...statements, ...log]);
+    if (changed) return changed;
     return { ok: true, activityId, summary: next.summaryLine, pageId: page.id };
   }
 
@@ -494,7 +542,8 @@ export class EncyclopediaActions {
         )
       ).statements,
     );
-    await this.db.batch([...statements, ...log]);
+    const changed = await this.commitRevision([...statements, ...log]);
+    if (changed) return changed;
     return {
       ok: true,
       activityId,
@@ -632,7 +681,8 @@ export class EncyclopediaActions {
           .bind(at, at, this.userId, link.id, from.id, from.id),
       );
     }
-    await this.db.batch([...statements, ...log]);
+    const changed = await this.commitRevision([...statements, ...log]);
+    if (changed) return changed;
     return {
       ok: true,
       activityId,
