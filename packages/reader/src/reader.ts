@@ -36,18 +36,21 @@ export class ReaderView {
     const mark = (event.target as Element | null)?.closest?.<HTMLElement>(
       `mark.${HIGHLIGHT_CLASS}`,
     );
+    const selection = this.root.ownerDocument.getSelection();
+    // A drag that starts or ends on a highlight selects text; only a click opens the highlight.
+    const selecting = Boolean(selection && !selection.isCollapsed);
     if (mark?.dataset.highlight && this.root.contains(mark)) {
       if (this.options.onHighlightClick) {
-        // A highlight inside a link opens its dialog instead of following the link.
+        // A highlight inside a link opens its dialog instead of following the link, and the end
+        // of a drag over one inside a link does not follow it either.
         event.preventDefault();
-        this.options.onHighlightClick(mark.dataset.highlight, mark);
+        if (!selecting) this.options.onHighlightClick(mark.dataset.highlight, mark);
       }
       return;
     }
     // A click (not the end of a selection) on a transcript passage plays it.
     const timed = (event.target as Element | null)?.closest?.<HTMLElement>("p[data-start]");
-    const selection = this.root.ownerDocument.getSelection();
-    if (timed && this.root.contains(timed) && (!selection || selection.isCollapsed))
+    if (timed && this.root.contains(timed) && !selecting)
       this.options.onTimeClick?.(Number(timed.dataset.start));
   };
 
