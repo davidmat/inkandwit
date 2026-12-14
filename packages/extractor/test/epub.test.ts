@@ -260,6 +260,34 @@ describe("EPUB limits (#251)", () => {
     expect(book.chaptersLeftOut).toBe(1);
   });
 
+  it("reads a file name as Latin-1 when its entry does not say UTF-8, as unzip tools do", () => {
+    const data = rawBook(
+      `<item id="a" href="ch&#xC3;&#xA9;.xhtml" media-type="application/xhtml+xml"/>`,
+      `<itemref idref="a"/>`,
+      { "ch\u00e9.xhtml": chapter("<p>Found.</p>") },
+    );
+    // Clear the UTF-8 flag (bit 11) of every entry in the central directory: the name's bytes
+    // (c3 a9) now stand for two Latin-1 characters.
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    for (let at = 0; at + 4 <= data.length; at++)
+      if (view.getUint32(at, true) === 0x02014b50)
+        view.setUint16(at + 8, view.getUint16(at + 8, true) & ~0x800, true);
+    expect(extractEpub(data).blocks).toEqual([
+      { type: "paragraph", content: [{ text: "Found." }] },
+    ]);
+  });
+
+  it("does not count spine items whose file is missing against the chapter limit", () => {
+    const data = rawBook(
+      `<item id="x" href="gone-1.xhtml" media-type="application/xhtml+xml"/><item id="y" href="gone-2.xhtml" media-type="application/xhtml+xml"/><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/>`,
+      `<itemref idref="x"/><itemref idref="y"/><itemref idref="a"/>`,
+      { "a.xhtml": chapter("<p>Real.</p>") },
+    );
+    const book = extractEpub(data, small({ chapters: 1 }));
+    expect(book.blocks).toEqual([{ type: "paragraph", content: [{ text: "Real." }] }]);
+    expect(book.chaptersLeftOut).toBe(0);
+  });
+
   it("counts the book itself toward the total, and leaves out an image that would pass it", () => {
     const data = twoChapters();
     const book = extractEpub(data, small({ totalBytes: data.byteLength + 8192 }));

@@ -208,7 +208,10 @@ function directory(data: Uint8Array, limits: EpubLimits): Map<string, ZipEntry> 
     if (at + 46 > data.length || view.getUint32(at, true) !== 0x02014b50)
       throw new Error("the EPUB's file list is damaged");
     const nameLength = view.getUint16(at + 28, true);
-    const name = strFromU8(data.subarray(at + 46, at + 46 + nameLength));
+    // A name is UTF-8 only when the entry says so (flag bit 11); otherwise it is read as Latin-1,
+    // as unzip tools and fflate's own unzipSync read it.
+    const utf8 = (view.getUint16(at + 8, true) & 0x800) !== 0;
+    const name = strFromU8(data.subarray(at + 46, at + 46 + nameLength), !utf8);
     const entry = {
       method: view.getUint16(at + 10, true),
       compressed: view.getUint32(at + 20, true),
@@ -247,6 +250,8 @@ function archive(
 ): {
   /** A chapter, the package or another markup file, which is decoded and parsed. */
   file: (path: string) => Uint8Array | null;
+  /** Whether the archive has a file at this path. */
+  has: (path: string) => boolean;
   image: (path: string) => Uint8Array | null;
   fits: (path: string) => boolean;
   /**
@@ -294,7 +299,7 @@ function archive(
   };
   const file = (path: string) => read(path, false);
   const image = (path: string) => read(path, true);
-  return { file, image, fits, tooLarge };
+  return { file, image, fits, tooLarge, has: (path) => entries.has(path) };
 }
 
 export type EpubLimits = { [K in keyof typeof EPUB_LIMITS]: number };
@@ -302,7 +307,7 @@ export type EpubLimits = { [K in keyof typeof EPUB_LIMITS]: number };
 const IMAGE_MEDIA_TYPES = new Set(Object.values(IMAGE_TYPES));
 
 export function extractEpub(data: Uint8Array, limits: EpubLimits = EPUB_LIMITS): EpubExtraction {
-  const { file, image: imageFile, fits, tooLarge } = archive(data, limits);
+  const { file, image: imageFile, fits, tooLarge, has } = archive(data, limits);
   const read = (path: string): string => {
     const bytes = file(path);
     if (!bytes) throw new Error(`the EPUB has no ${path}`);
@@ -356,7 +361,9 @@ export function extractEpub(data: Uint8Array, limits: EpubLimits = EPUB_LIMITS):
     if (ref.getAttribute("linear") === "no") continue;
     const entry = manifest.get(ref.getAttribute("idref") ?? "");
     // A chapter is read once, however often the spine names it.
-    if (!entry || !/html/.test(entry.type) || chapters.has(entry.href)) continue;
+    // A spine item whose file is missing is skipped before it counts against the chapter limit.
+    if (!entry || !/html/.test(entry.type) || chapters.has(entry.href) || !has(entry.href))
+      continue;
     if (chapters.size >= limits.chapters) {
       if (!pastLimit.has(entry.href)) chaptersLeftOut++;
       pastLimit.add(entry.href);
