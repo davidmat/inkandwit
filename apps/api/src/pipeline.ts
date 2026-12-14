@@ -154,12 +154,16 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
   if (claim === "busy") throw new StageBusy(`${message.stage} is already running for ${item.id}`);
 
   if (message.stage === "enrich") {
-    if (claim !== "claimed") return;
-    await enrichItem(env.DB, env.VECTORS, library, models, item.id);
-    // The item's source page, written without a model, and a mark for the next compile run.
+    if (claim === "claimed")
+      // The mark for the next compile run is written with the enrichment, in one batch.
+      await enrichItem(env.DB, env.VECTORS, library, models, item.id, () =>
+        pendingStatements(env.DB, library.userId, "item", item.id, "saved", now()),
+      );
+    else if ((await library.jobStatus(item.id, "enrich")) !== "done") return;
+    // What follows a finished enrichment is safe to run twice, so a delivery that finds it done
+    // runs it again, in case the one that enriched stopped before it (issue #260): the item's
+    // source page, written without a model, and a queued video's visual pass (decision 16).
     await writeSourcePage(env.DB, library.userId, item.id);
-    await env.DB.batch(pendingStatements(env.DB, library.userId, "item", item.id, "saved", now()));
-    // A queued video gets its visual pass without being asked (decision 16).
     const enriched = await library.getItem(item.id);
     if (enriched && visualPassAutomatic(enriched))
       await queueVisualPass(env, library, item.id, false);
@@ -227,7 +231,12 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
     return;
   }
 
-  if (claim === "done") return; // content already stored: do not extract (or pay for repair) again
+  if (claim === "done") {
+    // Content already stored: do not extract (or pay for repair) again. The delivery that stored
+    // it may have stopped before queueing the transcript or the enrichment (issue #260).
+    await afterExtract(env, library, item.id);
+    return;
+  }
   const snapshot = await library.getSnapshot(item.id);
   if (!snapshot) throw new Error("no snapshot to extract from");
   const file = await extractFile(env, library, item.id, item.url, snapshot);
@@ -265,6 +274,24 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
   if (final === "tweet") await saveThreadArticles(env, library, item.id, result.blocks);
   if (final === "video" || final === "audio") await sendTranscribe(env, library, item.id);
   else if (enrich) await sendEnrich(env, library.userId, item.id);
+}
+
+/**
+ * Queues what follows an extraction that is done, when nothing queued it yet: a video's or an
+ * episode's transcript, or the enrichment its job row waits for. A second message for a stage
+ * already running or done is answered by its claim.
+ */
+async function afterExtract(env: Env, library: Library, itemId: string): Promise<void> {
+  if ((await library.jobStatus(itemId, "extract")) !== "done") return;
+  const item = await library.getItem(itemId);
+  if (!item) return;
+  if (item.type === "video" || item.type === "audio") {
+    if ((await library.jobStatus(itemId, "transcribe")) === null)
+      await sendTranscribe(env, library, itemId);
+    return;
+  }
+  if ((await library.jobStatus(itemId, "enrich")) === "queued")
+    await sendEnrich(env, library.userId, itemId);
 }
 
 async function sendEnrich(env: Pick<Env, "INGEST">, userId: string, itemId: string): Promise<void> {
@@ -404,9 +431,14 @@ export async function recoverStalledJobs(
   env: Pick<Env, "DB" | "INGEST">,
   at = Date.now(),
 ): Promise<{ requeued: number; failed: number; reembeds: number }> {
+  // A video's or an episode's enrichment waits for its transcript, however long that takes: it is
+  // not stalled while the transcript is still queued or running (issue #260).
   const { results } = await env.DB.prepare(
-    `SELECT user_id, item_id, stage, target_id, attempts FROM jobs
-     WHERE status IN ('queued', 'running') AND updated_at < ? ORDER BY updated_at LIMIT ?`,
+    `SELECT user_id, item_id, stage, target_id, attempts FROM jobs j
+     WHERE status IN ('queued', 'running') AND updated_at < ?
+       AND NOT (stage = 'enrich' AND EXISTS (SELECT 1 FROM jobs t WHERE t.user_id = j.user_id
+         AND t.item_id = j.item_id AND t.stage = 'transcribe' AND t.status IN ('queued', 'running')))
+     ORDER BY updated_at LIMIT ?`,
   )
     .bind(at - STALLED_AFTER_MS, STALLED_LIMIT)
     .all<{ user_id: string; item_id: string; stage: Stage; target_id: string; attempts: number }>();
