@@ -141,11 +141,14 @@ function paragraphs(lines: Line[]): Paragraph[] {
  * body text, short and on at most two lines, becomes a heading. Lines are joined with a space, or
  * directly after a hyphen (which is kept, so the text model has exactly the characters drawn).
  */
-export async function extractPdf(data: Uint8Array): Promise<PdfExtraction> {
+export async function extractPdf(
+  data: Uint8Array,
+  limits: PdfLimits = PDF_LIMITS,
+): Promise<PdfExtraction> {
   // PDF.js takes ownership of the buffer it is given, so it gets a copy.
   const pdf = await getDocumentProxy(new Uint8Array(data));
   try {
-    return await extractFrom(pdf);
+    return await extractFrom(pdf, limits);
   } finally {
     // Frees the document and its worker side, whatever happened above.
     await pdf.cleanup().catch(() => {});
@@ -160,15 +163,18 @@ export const PDF_LIMITS = {
   runs: 1_000_000,
 } as const;
 
+export type PdfLimits = { [K in keyof typeof PDF_LIMITS]: number };
+
 async function extractFrom(
   pdf: Awaited<ReturnType<typeof getDocumentProxy>>,
+  limits: PdfLimits,
 ): Promise<PdfExtraction> {
   const blocks: Block[] = [];
   const layout: PdfLayout = { pages: [] };
   let language: string | null = null;
   const pages: { lines: Line[]; width: number; height: number; drawn: boolean }[] = [];
   let runs = 0;
-  for (let n = 1; n <= Math.min(pdf.numPages, PDF_LIMITS.pages); n++) {
+  for (let n = 1; n <= Math.min(pdf.numPages, limits.pages); n++) {
     const page = await pdf.getPage(n);
     try {
       const viewport = page.getViewport({ scale: 1 });
@@ -176,7 +182,7 @@ async function extractFrom(
       language ??= content.lang || null;
       const items = content.items.filter((i) => "str" in i) as TextItem[];
       runs += items.length;
-      if (runs > PDF_LIMITS.runs) break;
+      if (runs > limits.runs) break;
       // A page with no area (a broken MediaBox) keeps its text, but nothing can be placed on it.
       const drawn =
         Number.isFinite(viewport.width) &&

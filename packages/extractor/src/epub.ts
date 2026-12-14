@@ -155,8 +155,11 @@ export const EPUB_LIMITS = {
   entries: 10_000,
   /** One file, uncompressed. */
   fileBytes: 32 * 1024 * 1024,
-  /** Every file read, uncompressed, together. */
-  totalBytes: 120 * 1024 * 1024,
+  /**
+   * The book itself and every file read from it, uncompressed, together: what the isolate holds
+   * at once in the worst case, under its 128 MB.
+   */
+  totalBytes: 110 * 1024 * 1024,
   /** Chapters read from the spine (each once). */
   chapters: 2_000,
   /** Images kept. */
@@ -167,35 +170,41 @@ export const EPUB_LIMITS = {
  * The archive's files, unzipped one at a time as they are asked for, each within the limits.
  * Returns null for a file the archive does not have.
  */
-function archive(data: Uint8Array): (path: string) => Uint8Array | null {
+function archive(
+  data: Uint8Array,
+  limits: EpubLimits,
+): { file: (path: string) => Uint8Array | null; fits: (path: string) => boolean } {
   const sizes = new Map<string, number>();
   unzipSync(data, {
-    filter(file) {
-      if (sizes.size >= EPUB_LIMITS.entries) throw new Error("the EPUB has too many files");
-      sizes.set(file.name, file.originalSize);
+    filter(entry) {
+      if (sizes.size >= limits.entries) throw new Error("the EPUB has too many files");
+      sizes.set(entry.name, entry.originalSize);
       return false;
     },
   });
-  const cache = new Map<string, Uint8Array>();
-  let total = 0;
-  return (path) => {
-    const cached = cache.get(path);
-    if (cached) return cached;
+  // Nothing is kept here: a chapter is read once, and an image is kept by the caller.
+  let total = data.byteLength;
+  const fits = (path: string) => {
+    const size = sizes.get(path) ?? 0;
+    return size <= limits.fileBytes && total + size <= limits.totalBytes;
+  };
+  const file = (path: string) => {
     const size = sizes.get(path);
     if (size === undefined) return null;
-    if (size > EPUB_LIMITS.fileBytes) throw new Error(`the EPUB's ${path} is too large`);
+    if (size > limits.fileBytes) throw new Error(`the EPUB's ${path} is too large`);
     total += size;
-    if (total > EPUB_LIMITS.totalBytes) throw new Error("the EPUB is too large unpacked");
-    const file = unzipSync(data, { filter: (f) => f.name === path })[path] ?? null;
-    if (file) cache.set(path, file);
-    return file;
+    if (total > limits.totalBytes) throw new Error("the EPUB is too large unpacked");
+    return unzipSync(data, { filter: (f) => f.name === path })[path] ?? null;
   };
+  return { file, fits };
 }
+
+export type EpubLimits = { [K in keyof typeof EPUB_LIMITS]: number };
 
 const IMAGE_MEDIA_TYPES = new Set(Object.values(IMAGE_TYPES));
 
-export function extractEpub(data: Uint8Array): EpubExtraction {
-  const file = archive(data);
+export function extractEpub(data: Uint8Array, limits: EpubLimits = EPUB_LIMITS): EpubExtraction {
+  const { file, fits } = archive(data, limits);
   const read = (path: string): string => {
     const bytes = file(path);
     if (!bytes) throw new Error(`the EPUB has no ${path}`);
@@ -223,7 +232,8 @@ export function extractEpub(data: Uint8Array): EpubExtraction {
   const imageAt = (path: string): string | null => {
     const known = images.get(path);
     if (known) return `${EPUB_IMAGE_PREFIX}${known.name}`;
-    if (images.size >= EPUB_LIMITS.images) return null;
+    // Past the limits an image is left out (its caption stays); the text matters more.
+    if (images.size >= limits.images || !fits(path)) return null;
     const declared = [...manifest.values()].find((m) => m.href === path)?.type.toLowerCase();
     const extension = path.split(".").pop()?.toLowerCase() ?? "";
     // Only a type the library serves: the manifest's own string goes into a header later.
@@ -246,7 +256,7 @@ export function extractEpub(data: Uint8Array): EpubExtraction {
     const entry = manifest.get(ref.getAttribute("idref") ?? "");
     // A chapter is read once, however often the spine names it.
     if (!entry || !/html/.test(entry.type) || chapters.has(entry.href)) continue;
-    if (chapters.size >= EPUB_LIMITS.chapters) break;
+    if (chapters.size >= limits.chapters) break;
     chapters.add(entry.href);
     const html = file(entry.href);
     if (!html) continue;

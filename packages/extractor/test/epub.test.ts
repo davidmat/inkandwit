@@ -1,6 +1,6 @@
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { EPUB_LIMITS, extractEpub } from "../src/epub";
+import { EPUB_LIMITS, type EpubLimits, extractEpub } from "../src/epub";
 import { makeEpub, sampleBook } from "./make-epub";
 
 describe("EPUB extraction", () => {
@@ -112,5 +112,37 @@ describe("EPUB limits (#251)", () => {
       },
     );
     expect(extractEpub(book).images.map((i) => i.mediaType)).toEqual(["image/png"]);
+  });
+
+  const small = (over: Partial<EpubLimits>): EpubLimits => ({ ...EPUB_LIMITS, ...over });
+  const twoChapters = () =>
+    rawBook(
+      `<item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="b" href="b.xhtml" media-type="application/xhtml+xml"/><item id="i" href="p.png" media-type="image/png"/>`,
+      `<itemref idref="a"/><itemref idref="b"/>`,
+      {
+        "a.xhtml": chapter(`<p>One.</p><img src="p.png" alt="A picture"/>`),
+        "b.xhtml": chapter("<p>Two.</p>"),
+        "p.png": new Uint8Array(4096),
+      },
+    );
+
+  it("refuses an archive with too many files", () => {
+    expect(() => extractEpub(twoChapters(), small({ entries: 3 }))).toThrow(/too many files/);
+  });
+
+  it("stops at the chapter limit and leaves out images past theirs", () => {
+    const book = extractEpub(twoChapters(), small({ chapters: 1, images: 0 }));
+    expect(book.blocks).toEqual([{ type: "paragraph", content: [{ text: "One." }] }]);
+    expect(book.images).toEqual([]);
+  });
+
+  it("counts the book itself toward the total, and leaves out an image that would pass it", () => {
+    const data = twoChapters();
+    const book = extractEpub(data, small({ totalBytes: data.byteLength + 1024 }));
+    expect(book.blocks.map((b) => b.type)).toEqual(["paragraph", "paragraph"]);
+    expect(book.images).toEqual([]);
+    expect(() => extractEpub(data, small({ totalBytes: data.byteLength }))).toThrow(
+      /too large unpacked/,
+    );
   });
 });
