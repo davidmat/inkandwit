@@ -423,14 +423,15 @@ export async function readThread(
   const focal = mapper.post(id);
   if (!focal) return null; // deleted, private or never existed
   let complete = true;
-  // The conversation's first post, when it is not the saved one: the head of the thread.
-  if (focal.conversation_id && focal.conversation_id !== id && !mapper.post(focal.conversation_id))
-    mapper.add(await api.lookup(focal.conversation_id));
   let thread = [focal];
   const author = mapper.user(focal.author_id);
   const repliesToOthers =
     focal.in_reply_to_user_id && focal.in_reply_to_user_id !== focal.author_id;
   if (author && focal.conversation_id && !repliesToOthers) {
+    // The conversation's first post, when it is not the saved one: the head of the thread. Only
+    // read here, where a thread can follow: every read is billed.
+    if (focal.conversation_id !== id && !mapper.post(focal.conversation_id))
+      mapper.add(await api.lookup(focal.conversation_id));
     const own: ApiPost[] = [];
     const since = new Date(snowflakeTime(focal.conversation_id).getTime() - 60_000).toISOString();
     let next: string | undefined;
