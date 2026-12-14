@@ -60,7 +60,7 @@ export async function cascade(models: Models, request: CascadeRequest): Promise<
   const reduced = () => {
     for (const name of uncertain) {
       const answer = decided[name];
-      if (answer) answers[name] = { ...answer, by: "decision" as const };
+      if (answer && !answer.invalid) answers[name] = { ...answer, by: "decision" as const };
     }
     return { answers, escalated: [], reduced: true };
   };
@@ -90,7 +90,8 @@ export async function cascade(models: Models, request: CascadeRequest): Promise<
     const value = generated ? coerceAnswer(question, generated.answer) : undefined;
     if (value !== undefined && generated)
       answers[name] = { value, confidence: generated.confidence, by: "generative" };
-    else if (decided[name]) answers[name] = { ...(decided[name] as Answer), by: "decision" };
+    else if (decided[name] && !decided[name].invalid)
+      answers[name] = { ...(decided[name] as Answer), by: "decision" };
   }
   return { answers, escalated: uncertain, reduced: false };
 }

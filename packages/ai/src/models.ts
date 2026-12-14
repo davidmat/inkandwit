@@ -99,6 +99,8 @@ export type Questions = Record<string, Question>;
 export interface Answer {
   value: boolean | string | number;
   confidence: number;
+  /** Outside the question (a choice not offered, a score off the scale): never used (#265). */
+  invalid?: true;
 }
 
 export class Models {
@@ -544,17 +546,19 @@ export function normaliseAnswer(question: Question, raw: RawAnswer): Answer {
     return { value: p >= 0.5, confidence: Math.max(p, 1 - p) };
   }
   // An answer outside the question (a choice not offered, a score off the scale or not a number)
-  // is kept with no confidence, so the cascade asks again instead of using it (#265).
+  // is marked invalid with no confidence: the cascade asks again, and never keeps it as a guess
+  // (#265), so callers fall back to their defaults.
   if (question.type === "choice") {
     const value = String(raw.choice ?? "");
-    if (!Object.hasOwn(question.criteria, value)) return { value, confidence: 0 };
+    if (!Object.hasOwn(question.criteria, value)) return { value, confidence: 0, invalid: true };
     const probability = probabilityOf(raw.probabilities, value);
     return { value, confidence: confidenceOf(raw.confidence ?? probability) };
   }
   const score = Number(raw.score);
-  if (!Number.isFinite(score)) return { value: 0, confidence: 0 };
+  if (!Number.isFinite(score)) return { value: 0, confidence: 0, invalid: true };
   const value = Math.round(score);
-  if (value < 0 || value >= question.criteria.length) return { value: 0, confidence: 0 };
+  if (value < 0 || value >= question.criteria.length)
+    return { value: 0, confidence: 0, invalid: true };
   const probability = probabilityOf(raw.probabilities, String(value));
   return { value, confidence: confidenceOf(raw.confidence ?? probability) };
 }

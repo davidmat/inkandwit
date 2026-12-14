@@ -132,6 +132,26 @@ describe("cascade", () => {
     expect(result.reduced).toBe(true);
     expect(result.answers.relation).toMatchObject({ value: "supports", by: "decision" });
   });
+
+  it("keeps no answer outside the question as a guess when the budget refuses escalation (#265)", async () => {
+    const runner: Runner = async () => ({
+      answers: { related: { noul: 0.6 }, relation: { choice: "made-up", confidence: 0.99 } },
+    });
+    const result = await cascade(
+      new Models(config, runner, gate((_, p) => p !== "optional").gate),
+      {
+        state: "the case",
+        questions,
+        thresholds: { default: 0.8 },
+        escalateTo: "relate",
+        priority: "essential",
+        escalationPriority: "optional",
+      },
+    );
+    expect(result.reduced).toBe(true);
+    expect(result.answers.related).toMatchObject({ value: true, by: "decision" });
+    expect(result.answers.relation).toBeUndefined();
+  });
 });
 
 describe("cascade under a closing budget", () => {
@@ -187,6 +207,7 @@ describe("models", () => {
     const score = { type: "score" as const, instructions: "", criteria: ["low", "mid", "high"] };
     expect(normaliseAnswer(choice, { choice: "made-up", confidence: 0.99 })).toMatchObject({
       confidence: 0,
+      invalid: true,
     });
     expect(normaliseAnswer(score, { score: 7, confidence: 0.9 }).confidence).toBe(0);
     expect(normaliseAnswer(score, { score: "lots" as never, confidence: 0.9 }).confidence).toBe(0);

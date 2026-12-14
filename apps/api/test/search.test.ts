@@ -58,6 +58,20 @@ describe("search", () => {
     expect(typing.results[0]?.title).toBe("Ownership");
   });
 
+  it("shows the words around a match found without its accents, not the summary (#265)", async () => {
+    const { cookie } = await createUser();
+    const id = await saveAndProcess(
+      cookie,
+      "https://fr.wikipedia.org/wiki/Recherche_dichotomique",
+      FRENCH,
+    );
+    const { results } = await find(cookie, { q: "etape", kind: "item" });
+    const hit = results.find((r) => r.id === id);
+    expect(hit?.matchedBy).toContain("keyword");
+    expect(hit?.snippet).toContain("chaque étape");
+    expect(hit?.snippet).not.toContain("\u0002");
+  });
+
   it("finds by meaning when no keyword matches, across languages", async () => {
     const { cookie } = await createUser();
     // The stand-in embedding treats these words as the same meaning.
