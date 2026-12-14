@@ -4,6 +4,7 @@ import {
   changedSinceCopy,
   copyDatabase,
   copyOrder,
+  keyOrder,
   plan,
   writtenSinceCopy,
 } from "./move-database.ts";
@@ -102,6 +103,27 @@ describe("copyOrder", () => {
   });
 });
 
+describe("keyOrder", () => {
+  it("orders by required keys and fills nullable keys into later tables afterwards (#279)", () => {
+    expect(
+      keyOrder(["invites", "users", "pages"], {
+        invites: [{ parent: "users", column: "user_id", required: false }],
+        users: [{ parent: "invites", column: "invite_id", required: true }],
+        pages: [{ parent: "pages", column: "merged_into", required: false }],
+      }),
+    ).toEqual({
+      order: ["invites", "users", "pages"],
+      deferred: { invites: ["user_id"], pages: ["merged_into"] },
+    });
+    expect(() =>
+      keyOrder(["a", "b"], {
+        a: [{ parent: "b", column: "b_id", required: true }],
+        b: [{ parent: "a", column: "a_id", required: true }],
+      }),
+    ).toThrow(/cycle of required keys/);
+  });
+});
+
 describe("copyDatabase", () => {
   it("copies every row with its type, rebuilds the search index once, and keeps keys valid", async () => {
     const from = source();
@@ -189,5 +211,31 @@ describe("copyDatabase", () => {
     await expect(copyDatabase(racing, "west", "europe", () => {})).rejects.toThrow(
       /incomplete: users/,
     );
+  });
+});
+
+describe("copyDatabase with a cycle of keys", () => {
+  it("copies invites and users that point to each other, as passkey invites do (#279)", async () => {
+    const from = new DatabaseSync(":memory:");
+    from.exec(`
+      PRAGMA foreign_keys = ON;
+      CREATE TABLE invites (id TEXT PRIMARY KEY, user_id TEXT REFERENCES users(id));
+      CREATE TABLE users (id TEXT PRIMARY KEY, invite_id TEXT NOT NULL REFERENCES invites(id));
+      INSERT INTO invites VALUES ('inv1', NULL), ('inv2', NULL);
+      INSERT INTO users VALUES ('u1', 'inv1');
+      UPDATE invites SET user_id = 'u1' WHERE id = 'inv1';
+    `);
+    const to = new DatabaseSync(":memory:");
+    to.exec("PRAGMA foreign_keys = ON");
+    const log: string[] = [];
+    await copyDatabase(fakeD1({ west: from, europe: to }), "west", "europe", (l) => log.push(l));
+    expect(to.prepare("SELECT id, user_id FROM invites ORDER BY id").all()).toEqual([
+      { id: "inv1", user_id: "u1" },
+      { id: "inv2", user_id: null },
+    ]);
+    expect(to.prepare("SELECT id, invite_id FROM users").all()).toEqual([
+      { id: "u1", invite_id: "inv1" },
+    ]);
+    expect(log).toContain("  invites: 1 rows given user_id");
   });
 });
