@@ -1,7 +1,8 @@
 import type { Item } from "@library/schema";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { DeletedPage } from "./Deleted";
+import { CHANGED } from "./events";
 import { Library } from "./Library";
 import { emptyApi } from "./testing";
 
@@ -81,6 +82,9 @@ describe("the Deleted page", () => {
       })),
       restoreItem: vi.fn(async (id: string) => item({ id, title: "Old news", shelf: "stacks" })),
     };
+    const changed = vi.fn();
+    window.addEventListener(CHANGED, changed);
+    onTestFinished(() => window.removeEventListener(CHANGED, changed));
     render(<DeletedPage api={api} />);
     const list = await screen.findByRole("list", { name: "Deleted items" });
     expect(api.listItems).toHaveBeenCalledWith({ view: "deleted", limit: 200 });
@@ -89,6 +93,8 @@ describe("the Deleted page", () => {
     fireEvent.click(within(first as HTMLElement).getByRole("button", { name: "Restore" }));
     await vi.waitFor(() => expect(within(list).queryByText("Old news")).toBeNull());
     expect(api.restoreItem).toHaveBeenCalledWith("1");
+    // The sidebar's counts follow (#275).
+    expect(changed).toHaveBeenCalled();
     // Restore says where the item went, with a way to it (issue #105).
     const notice = screen.getByRole("status");
     expect(notice.textContent).toContain("Restored “Old news” to Stacks.");

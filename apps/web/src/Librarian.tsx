@@ -12,7 +12,7 @@ import {
   type Citation,
   WEBMCP_AGENT_NAME,
 } from "@library/schema";
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Api } from "./api";
 import { ChatText } from "./ChatText";
 import { Empty, Failure, Loading, PageHeader } from "./Layout";
@@ -419,20 +419,28 @@ function BulletinCards({ api, history }: { api: Api; history: boolean }) {
   const [cards, setCards] = useState<Card[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [error, run] = useAction();
+  const pages = usePages();
   const load = useCallback(
     async (before?: string) => {
-      // The day's changes cards are not shown (they are under Recent changes), so a page of
-      // nothing else is skipped: pages are read until one has a card to show, or none is left.
-      let page = await api.bulletin(before ? { history, before } : { history });
-      let shown = page.cards.filter((card) => card.kind !== "changes");
-      while (!shown.length && page.next) {
-        page = await api.bulletin({ history, before: page.next });
-        shown = page.cards.filter((card) => card.kind !== "changes");
+      const loading = pages.start(before);
+      if (!loading) return;
+      try {
+        // The day's changes cards are not shown (they are under Recent changes), so a page of
+        // nothing else is skipped: pages are read until one has a card to show, or none is left.
+        let page = await api.bulletin(before ? { history, before } : { history });
+        let shown = page.cards.filter((card) => card.kind !== "changes");
+        while (!shown.length && page.next) {
+          page = await api.bulletin({ history, before: page.next });
+          shown = page.cards.filter((card) => card.kind !== "changes");
+        }
+        if (!loading.current()) return;
+        setCards((earlier) => (before && earlier ? appendNew(earlier, shown) : shown));
+        setNext(page.next);
+      } finally {
+        loading.done();
       }
-      setCards((earlier) => (before && earlier ? [...earlier, ...shown] : shown));
-      setNext(page.next);
     },
-    [api, history],
+    [api, history, pages],
   );
   useEffect(() => {
     setCards(null);
@@ -802,19 +810,61 @@ export function ActivityPage({ api }: { api: Api }) {
 }
 
 /** The activity log: every change made for the owner, newest first, each with Undo. */
+/**
+ * Loads of a paged list (#275): a fresh load makes every load before it stale, so a Board list
+ * that comes after History was chosen is not shown; More does nothing while a More is loading.
+ */
+function usePages() {
+  return useMemo(() => {
+    let generation = 0;
+    let more = false;
+    return {
+      start(before?: string) {
+        if (before && more) return null;
+        if (before) more = true;
+        else {
+          generation++;
+          more = false;
+        }
+        const mine = generation;
+        return {
+          current: () => mine === generation,
+          done: () => {
+            if (before && mine === generation) more = false;
+          },
+        };
+      },
+    };
+  }, []);
+}
+
+/** A later page added to a list, without what the list already shows. */
+function appendNew<T extends { id: string }>(shown: T[], page: T[]): T[] {
+  const ids = new Set(shown.map((x) => x.id));
+  return [...shown, ...page.filter((x) => !ids.has(x.id))];
+}
+
 function ActivityLog({ api }: { api: Api }) {
   const [activities, setActivities] = useState<Activity[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [error, run] = useAction();
+  const pages = usePages();
   const load = useCallback(
     async (before?: string) => {
-      const page = await api.activity(before);
-      setActivities((shown) =>
-        before && shown ? [...shown, ...page.activities] : page.activities,
-      );
-      setNext(page.next);
+      const loading = pages.start(before);
+      if (!loading) return;
+      try {
+        const page = await api.activity(before);
+        if (!loading.current()) return;
+        setActivities((shown) =>
+          before && shown ? appendNew(shown, page.activities) : page.activities,
+        );
+        setNext(page.next);
+      } finally {
+        loading.done();
+      }
     },
-    [api],
+    [api, pages],
   );
   useEffect(() => {
     void run(() => load());
