@@ -42,6 +42,7 @@ describe("bindings", () => {
       "0042_x_captures.sql",
       "0043_expiry_indexes.sql",
       "0044_reembed_progress.sql",
+      "0045_forgotten_memory_undo.sql",
     ]);
   });
 
