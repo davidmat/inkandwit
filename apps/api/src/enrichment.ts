@@ -99,19 +99,22 @@ export async function enrichItem(
     [itemEmbeddingText(input, renditions?.summary ?? null)],
     "essential",
   );
+  // The vector is written before the job is marked done, with the type the write below gives the
+  // item: if writing it fails, the stage is tried again; once done, nothing would write it.
+  if (vector)
+    await upsertVector(vectors, userId, "item", itemId, vector, {
+      type: (decision.type as ItemType | null) || item.type,
+    });
   // The model calls are made once; writing their result is tried again when another enrichment
   // created one of the same new tags or Topics meanwhile (issue #260), which it then finds.
   for (let attempt = 1; ; attempt++) {
     try {
-      const type = await writeEnrichment(db, library, item, itemId, {
+      await writeEnrichment(db, library, item, itemId, {
         renditions,
         decision,
         topics: [...chosen.values()],
         extra,
       });
-      // Indexed with the type the decision settled on, once the enrichment is written.
-      if (vector)
-        await upsertVector(vectors, userId, "item", itemId, vector, { type: type ?? item.type });
       return;
     } catch (error) {
       if (attempt >= 3 || !nameTaken(error)) throw error;
@@ -120,7 +123,7 @@ export async function enrichItem(
 }
 
 /** Whether a batch failed because a tag or Topic of the same name was created meanwhile. */
-function nameTaken(error: unknown): boolean {
+export function nameTaken(error: unknown): boolean {
   return /UNIQUE constraint failed: (tags|topics)\./.test(String(error));
 }
 

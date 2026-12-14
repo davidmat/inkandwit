@@ -7,9 +7,10 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { saveEntry } from "../src/acquire";
+import { nameTaken } from "../src/enrichment";
 import { Library } from "../src/library";
 import { recoverStalledJobs, runStage, STALLED_AFTER_MS } from "../src/pipeline";
-import { createUser, noFetch, queued, testEnv } from "./helpers";
+import { createUser, noFetch, queued, testEnv, vectors } from "./helpers";
 import { article, clearQueue, saveAndProcess } from "./intelligence";
 
 const stalled = () => Date.now() - STALLED_AFTER_MS - 1000;
@@ -63,6 +64,69 @@ describe("the pipeline's stages (#260)", () => {
     await library.recordFailure(itemId, "enrich", "gave up");
     expect(await jobOf(itemId, "enrich")).toMatchObject({ status: "done" });
     expect((await library.getItem(itemId))?.enrichment).toBe("done");
+  });
+
+  it("enriches again when the item's vector cannot be written, so no item is left without one", async () => {
+    const { id, cookie } = await createUser();
+    const itemId = await processed(cookie, "vector-fails");
+    const key = [...vectors.vectors.keys()].find((k) => k.endsWith(`item:${itemId}`));
+    expect(key).toBeDefined();
+    vectors.vectors.delete(key as string);
+    await setJob(itemId, "enrich", "queued");
+    const upsert = vectors.upsert.bind(vectors);
+    vectors.upsert = async () => {
+      throw new Error("Vectorize is down");
+    };
+    try {
+      await expect(
+        runStage(testEnv, { stage: "enrich", userId: id, itemId }, noFetch),
+      ).rejects.toThrow(/Vectorize/);
+    } finally {
+      vectors.upsert = upsert;
+    }
+    // Not marked done: the queue's error handling puts it back, and the retry writes the vector.
+    expect((await jobOf(itemId, "enrich"))?.status).not.toBe("done");
+    await new Library(env.DB, id).releaseAfterError(itemId, "enrich", "Vectorize is down");
+    await runStage(testEnv, { stage: "enrich", userId: id, itemId }, noFetch);
+    expect(await jobOf(itemId, "enrich")).toMatchObject({ status: "done" });
+    expect(vectors.vectors.has(key as string)).toBe(true);
+  });
+
+  it("tells a tag or Topic made meanwhile from other failures, so only that write is tried again", async () => {
+    const { id } = await createUser();
+    const at = Date.now();
+    const insert = () =>
+      env.DB.prepare(
+        "INSERT INTO tags (id, user_id, name, created_at, updated_at) VALUES (?, ?, 'same', ?, ?)",
+      )
+        .bind(crypto.randomUUID(), id, at, at)
+        .run();
+    await insert();
+    const error = await insert().catch((e: unknown) => e);
+    expect(nameTaken(error)).toBe(true);
+    expect(nameTaken(new Error("UNIQUE constraint failed: items.id"))).toBe(false);
+  });
+
+  it("writes the source page again when a delivery finds the enrichment done", async () => {
+    const { id, cookie } = await createUser();
+    const itemId = await processed(cookie, "source-page-again");
+    const sourcePage = () =>
+      env.DB.prepare("SELECT id FROM pages WHERE item_id = ? AND deleted_at IS NULL")
+        .bind(itemId)
+        .first<{ id: string }>();
+    const page = await sourcePage();
+    expect(page).not.toBeNull();
+    // As if the delivery that enriched stopped before writing it.
+    for (const table of ["page_citations", "page_revisions", "page_links"])
+      await env.DB.prepare(
+        `DELETE FROM ${table} WHERE ${table === "page_links" ? "source_page_id" : "page_id"} = ?`,
+      )
+        .bind(page?.id)
+        .run();
+    await env.DB.prepare("DELETE FROM pages WHERE id = ?").bind(page?.id).run();
+    expect(await sourcePage()).toBeNull();
+    await runStage(testEnv, { stage: "enrich", userId: id, itemId }, noFetch);
+    expect(await sourcePage()).not.toBeNull();
   });
 
   it("queues the enrichment when a delivery finds extraction done but nothing queued after it", async () => {
