@@ -43,6 +43,25 @@ describe("highlighter", () => {
     expect(view.selectorFor(range)?.quote).toBe("text\n  ind");
   });
 
+  it("never cuts an emoji or a math letter in half when it paints (#277)", () => {
+    const line = "Smile 🙂 and 𝑥 too";
+    const view = mount([{ type: "paragraph", content: [{ type: "text", text: line }] }]);
+    const at = view.text.indexOf(line);
+    const smile = at + line.indexOf("🙂");
+    const x = at + line.indexOf("𝑥");
+    // Start between the emoji's two halves, end between the math letter's.
+    const marks = view.show({ id: "s", position: { start: smile + 1, end: x + 1 } });
+    const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+    const painted = marks.map((m) => m.textContent).join("");
+    expect(painted).toBe("🙂 and 𝑥");
+    for (const node of Array.from(view.root.querySelectorAll("p, mark")))
+      for (const child of Array.from(node.childNodes))
+        if (child.nodeType === 3) expect(lone.test((child as Text).data)).toBe(false);
+    expect(view.root.textContent).toContain(line);
+    view.hide("s");
+    expect(view.root.textContent).toContain(line);
+  });
+
   it("highlights across blocks, and removes the highlight without a trace", () => {
     const view = mount(ALL_BLOCKS);
     const before = view.root.innerHTML;
