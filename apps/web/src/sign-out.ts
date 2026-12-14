@@ -25,6 +25,11 @@ export interface SignOutSteps {
   /** Adds the device again (a new row, same subscription) when the sign-out then fails. */
   restoreDevice: () => Promise<void>;
   signOut: () => Promise<unknown>;
+  /**
+   * Whether the session still holds, asked after a sign-out that failed without an answer (the
+   * request may have been applied and its answer lost).
+   */
+  stillSignedIn: () => Promise<boolean>;
   /** Ends this browser's push subscription and clears the badge, once signed out. */
   leaveDevice: () => Promise<void>;
   discardWaiting: () => Promise<void>;
@@ -37,8 +42,11 @@ export async function signOutHere(steps: SignOutSteps, discardWaiting: boolean):
   try {
     await steps.signOut();
   } catch (error) {
-    // A 401: the session had already ended elsewhere, so this is signed out too.
-    if ((error as { status?: unknown }).status !== 401) {
+    // A 401: the session had already ended elsewhere, so this is signed out too. With no answer
+    // at all, the API may have signed out before the answer was lost: asked again.
+    const status = (error as { status?: unknown }).status;
+    const signedOut = status === 401 || (status === undefined && !(await steps.stillSignedIn()));
+    if (!signedOut) {
       await steps.restoreDevice().catch((failure: unknown) => {
         // Pushes stop until the owner turns them on again in Settings; nothing else is lost.
         console.warn("Could not add this device back to the account's push devices", failure);
@@ -62,6 +70,11 @@ export function signOutSteps(api: Api, userId: string): SignOutSteps {
     },
     restoreDevice: async () => restoreThisDevice(api, await subscription, removed),
     signOut: () => api.signOut(),
+    stillSignedIn: () =>
+      api.me().then(
+        (me) => me !== null,
+        (error: { status?: unknown }) => error?.status !== 401,
+      ),
     leaveDevice: async () => endThisSubscription(await subscription),
     discardWaiting: () => discard(userId),
     forget: async () => {

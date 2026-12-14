@@ -156,6 +156,44 @@ describe("offline reading", () => {
     await session.context.close();
   });
 
+  it("does not keep an answer that arrives after the session ended (#249)", async () => {
+    app.signIn("u1");
+    const session = await openControlled(app);
+    await readAhead(session.page);
+    app.answer = (method, path) =>
+      method === "GET" && path === "/shelves"
+        ? {
+            status: 200,
+            body: { reading: 0, reference: 0, stacks: 0, all: 0 },
+            delayMs: 2000,
+          }
+        : undefined;
+    try {
+      const shelves = `${app.apiUrl}/shelves?late=1`;
+      // Asked while signed in; the answer comes after the session has ended.
+      await session.page.evaluate((url) => {
+        (window as unknown as { late: Promise<unknown> }).late = fetch(url, {
+          credentials: "include",
+        }).then((r) => r.status);
+      }, shelves);
+      app.signIn(null);
+      await session.page.evaluate(
+        (url) => fetch(url, { credentials: "include" }).then((r) => r.status),
+        `${app.apiUrl}/me`,
+      );
+      await expect.poll(() => keptPaths(session.page)).toEqual([]);
+      expect(
+        await session.page.evaluate(() => (window as unknown as { late: Promise<number> }).late),
+      ).toBe(200);
+      // Give the worker time to write, were it going to.
+      await session.page.waitForTimeout(500);
+      expect(await keptPaths(session.page)).toEqual([]);
+    } finally {
+      app.answer = undefined;
+      await session.context.close();
+    }
+  });
+
   it("forgets the user in the worker too when sign-out answers 401 (#249)", async () => {
     app.signIn("u1");
     const { context, page } = await openControlled(app);

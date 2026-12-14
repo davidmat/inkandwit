@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { signOutHere } from "./sign-out";
 
-const steps = (signOut: () => Promise<unknown>) => ({
+const steps = (signOut: () => Promise<unknown>, stillSignedIn = true) => ({
   removeDevice: vi.fn(async () => {}),
   restoreDevice: vi.fn(async () => {}),
   signOut: vi.fn(signOut),
+  stillSignedIn: vi.fn(async () => stillSignedIn),
   leaveDevice: vi.fn(async () => {}),
   discardWaiting: vi.fn(async () => {}),
   forget: vi.fn(async () => {}),
@@ -58,5 +59,19 @@ describe("signing out here (decision 705)", () => {
     expect(await signOutHere(gone, false)).toBe(true);
     expect(gone.leaveDevice).toHaveBeenCalled();
     expect(gone.forget).toHaveBeenCalled();
+  });
+
+  it("asks again after a sign-out with no answer, and cleans up when the session is gone", async () => {
+    const lost = steps(async () => Promise.reject(new TypeError("Failed to fetch")), false);
+    expect(await signOutHere(lost, false)).toBe(true);
+    expect(lost.stillSignedIn).toHaveBeenCalled();
+    expect(lost.restoreDevice).not.toHaveBeenCalled();
+    expect(lost.forget).toHaveBeenCalled();
+    // An answer that says no (a 5xx) needs no second question.
+    const refused = steps(async () =>
+      Promise.reject(Object.assign(new Error("503"), { status: 503 })),
+    );
+    expect(await signOutHere(refused, false)).toBe(false);
+    expect(refused.stillSignedIn).not.toHaveBeenCalled();
   });
 });

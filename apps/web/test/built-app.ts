@@ -74,7 +74,15 @@ export interface BuiltApp {
     | ((
         method: string,
         path: string,
-      ) => { status: number; body: unknown; headers?: Record<string, string> } | undefined)
+      ) =>
+        | {
+            status: number;
+            body: unknown;
+            headers?: Record<string, string>;
+            /** Holds the answer this long, for a test that acts while a request is out. */
+            delayMs?: number;
+          }
+        | undefined)
     | undefined;
   browser: Browser;
   close(): Promise<void>;
@@ -212,6 +220,7 @@ export async function startBuiltApp(
       response.writeHead(status, { ...headers, ...extra }).end(out);
     };
     const special = app.answer?.(method, url.pathname);
+    if (special?.delayMs) await new Promise((resolve) => setTimeout(resolve, special.delayMs));
     if (special)
       return send(
         special.status,
