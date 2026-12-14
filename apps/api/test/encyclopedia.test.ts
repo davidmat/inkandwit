@@ -274,6 +274,13 @@ describe("what a body may say", () => {
     expect(next.indexOf("## Harness engineering")).toBeLessThan(next.indexOf("## Last"));
   });
 
+  it("puts a new lead before the first section of a page that had none (#262)", () => {
+    const body = "## History\nOld history [item:a].\n\n## Practice\nKept [item:a].";
+    const next = replaceSection(body, "", "A new lead [item:a].");
+    expect(next.startsWith("A new lead [item:a].\n\n## History")).toBe(true);
+    expect(next.endsWith("Kept [item:a].")).toBe(true);
+  });
+
   it("drops what rests only on a withdrawn source", () => {
     const body = "Both agree here [item:a] [item:b].\n\n## Only A\nThis rests on A alone [item:a].";
     const next = withoutSources(body, new Set(["item:a"]));
@@ -402,12 +409,46 @@ describe("pages written by the Librarian", () => {
     ).toBe(200);
     expect((await pageOf(cookie, big.pageId)).body).toContain("## Backpressure");
     expect((await call(`/pages/${part?.id}`, { cookie })).status).toBe(404);
+    // The part's link went with it (#262).
+    const link = await env.DB.prepare(
+      "SELECT deleted_at FROM page_links WHERE source_page_id = ? AND target_page_id = ?",
+    )
+      .bind(part?.id, big.pageId)
+      .first<{ deleted_at: number | null }>();
+    expect(link?.deleted_at).not.toBeNull();
+    // Two parts with one title are refused before anything is written.
+    expect(
+      await actions.splitPage({
+        pageId: big.pageId,
+        body: `Queues hold work until it is done ${cite}.`,
+        parts: [1, 2].map(() => ({
+          kind: "concept",
+          title: "Backpressure",
+          summary: "Slowing the producer down.",
+          body: `Backpressure tells the producer to slow down ${cite}.`,
+        })),
+        reason: "test",
+      }),
+    ).toEqual({ error: "two parts have the same title" });
 
     const twin = await concept(
       id,
       "Message brokers",
       `Brokers hold work until it is done ${cite}.`,
     );
+    // Both pages already link to a third the same way: after the merge the kept page keeps one
+    // link, and the twin's is deleted rather than left pointing at a retired page (#262).
+    const field = await concept(id, "Distributed systems", `Systems share work ${cite}.`);
+    for (const pageId of [twin.pageId, big.pageId]) {
+      const linked = await actions.linkPages({
+        fromPageId: pageId,
+        toPageId: field.pageId,
+        relation: "part_of",
+        explanation: "Part of the field",
+        reason: "test",
+      });
+      if ("error" in linked) throw new Error(linked.error);
+    }
     const merged = await actions.mergePages({
       fromPageId: twin.pageId,
       intoPageId: big.pageId,
@@ -417,11 +458,24 @@ describe("pages written by the Librarian", () => {
     if ("error" in merged) throw new Error(merged.error);
     const from = await pageOf(cookie, twin.pageId);
     expect(from.status).toBe("retired");
+    const { results: fieldLinks } = await env.DB.prepare(
+      "SELECT source_page_id FROM page_links WHERE target_page_id = ? AND deleted_at IS NULL",
+    )
+      .bind(field.pageId)
+      .all<{ source_page_id: string }>();
+    expect(fieldLinks.map((l) => l.source_page_id)).toEqual([big.pageId]);
     expect(from.mergedInto).toBe(big.pageId);
     expect(
       (await call(`/activity/${merged.activityId}/undo`, { method: "POST", cookie })).status,
     ).toBe(200);
     expect((await pageOf(cookie, twin.pageId)).status).toBe("active");
+    // Undo brings the twin's link back.
+    const restoredLinks = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM page_links WHERE target_page_id = ? AND deleted_at IS NULL",
+    )
+      .bind(field.pageId)
+      .first<{ n: number }>();
+    expect(restoredLinks?.n).toBe(2);
 
     const retired = await actions.retirePage(twin.pageId, "Nothing supports it any more");
     if ("error" in retired) throw new Error(retired.error);

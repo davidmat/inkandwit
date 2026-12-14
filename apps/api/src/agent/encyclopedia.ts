@@ -54,7 +54,9 @@ export function encyclopediaTools(host: ToolHost): ToolRegistration[] {
     new EncyclopediaActions(db(), host.userId(), runOf(conversation)?.id ?? null);
   /** The result, once the page it wrote is embedded. */
   const written = async (result: PageActionResult): Promise<Output> => {
-    if ("ok" in result) await embedPage(host.env(), host.userId(), result.pageId);
+    if ("ok" in result)
+      for (const pageId of [result.pageId, ...(result.alsoWrote ?? [])])
+        await embedPage(host.env(), host.userId(), pageId);
     return acted(result);
   };
   // The open comments each run has been shown by read_page ("shown"): a compile or upkeep run may
