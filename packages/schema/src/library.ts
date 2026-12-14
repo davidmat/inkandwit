@@ -94,7 +94,7 @@ export type ItemUpdate = z.infer<typeof ItemUpdate>;
 
 /** Body of `POST /items`. `html` is the rendered page as the client saw it, when it has one. */
 export const SaveRequest = z.object({
-  url: z.url({ protocol: /^https?$/ }),
+  url: z.url({ protocol: /^https?$/ }).max(8_000),
   html: z.string().min(1).max(20_000_000).optional(),
 });
 export type SaveRequest = z.infer<typeof SaveRequest>;

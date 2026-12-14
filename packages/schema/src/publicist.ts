@@ -149,6 +149,7 @@ export const PublishDraft = z.object({
   url: z
     .string()
     .trim()
+    .max(8_000)
     .url()
     .refine((u) => /^https?:\/\//i.test(u), "an http or https address"),
 });
@@ -183,11 +184,15 @@ export function citationMarks(body: string): SourceRef[] {
 
 /** A body without its citation marks, with the spaces they leave tidied. */
 export function withoutMarks(body: string): string {
-  return body
-    .replace(CITATION_MARK, "")
-    .replace(/[ \t]+([.,;:!?)])/g, "$1")
-    .replace(/[ \t]+$/gm, "")
-    .replace(/(\S)[ \t]{2,}/g, "$1 ");
+  return (
+    body
+      .replace(CITATION_MARK, "")
+      // Each run of spaces is tried once, from its start: without the look-behind a long run of
+      // spaces backtracks quadratically (#252).
+      .replace(/(?<![ \t])[ \t]+(?=[.,;:!?)])/g, "")
+      .replace(/(?<![ \t])[ \t]+$/gm, "")
+      .replace(/(\S)[ \t]{2,}/g, "$1 ")
+  );
 }
 
 /** The posts of an X draft: parts separated by a line holding only `---`. */
