@@ -48,6 +48,9 @@ export async function registerServiceWorker(): Promise<void> {
   const handOver = (worker: ServiceWorker, href: string) => {
     const asked = target !== null;
     target = href;
+    // Already in charge (another window of the app let it take over): this window's
+    // controllerchange may have gone by, so the screen is loaded now (#272).
+    if (worker.state === "activated" || container.controller === worker) return go(href);
     if (!asked) worker.postMessage({ type: "skip-waiting" });
   };
   // A version that waits takes over by itself only while nothing on the page is the owner's yet.

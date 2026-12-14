@@ -102,9 +102,14 @@ export function classified(template: string): boolean {
   return [...KEPT_PATTERNS, ...NOT_KEPT_PATTERNS].some((p) => p.test(path));
 }
 
-/** An item's stored file (a PDF's or an EPUB's original) or a picture kept from it. */
+/**
+ * An item's stored file (a PDF's or an EPUB's original), a picture kept from it, or a capture's
+ * media (#272).
+ */
 export function isFileRoute(path: string): boolean {
-  return /^\/items\/[^/]+\/(file|assets\/[^/]+)$/.test(path);
+  return (
+    /^\/items\/[^/]+\/(file|assets\/[^/]+)$/.test(path) || /^\/highlights\/[^/]+\/media$/.test(path)
+  );
 }
 
 /** The newest items of the Reading shelf that are kept ahead of reading. */
