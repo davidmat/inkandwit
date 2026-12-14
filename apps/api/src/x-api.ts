@@ -562,7 +562,10 @@ export async function xCapture(
     // Another save may have kept it between the first look and the claim.
     const kept = await keptThread(db, target.id);
     if (kept) return renderXCapture(kept, url);
-    if (await overBudget(db, api, now)) {
+    // The budget is reserved before reading, at the most a read can cost, so saves of different
+    // posts at once cannot overshoot it; what the read really cost is settled after.
+    const reserved = Math.min(MOST_POSTS_A_READ, api.dailyPostLimit);
+    if (!(await reserve(db, api, now, reserved))) {
       console.warn(`X daily read limit (${api.dailyPostLimit} posts) reached; reading the page`);
       return null;
     }
@@ -570,7 +573,7 @@ export async function xCapture(
     try {
       return await readAndKeep(db, api, target.id, url, now);
     } finally {
-      await spend(db, now, api.postsRead - before);
+      await spend(db, now, api.postsRead - before - reserved);
     }
   } finally {
     await db
@@ -582,24 +585,32 @@ export async function xCapture(
 
 const today = (now: number) => new Date(now).toISOString().slice(0, 10);
 
-/** Whether today's reads, for every member together, have reached the limit. */
-async function overBudget(db: D1Database, api: XApi, now: number): Promise<boolean> {
-  const row = await db
-    .prepare("SELECT posts FROM x_reads WHERE day = ?")
-    .bind(today(now))
-    .first<{ posts: number }>();
-  return (row?.posts ?? 0) >= api.dailyPostLimit;
-}
+/**
+ * The most posts one read can be billed for: the post and its conversation's first post, the
+ * search pages up to `MAX_THREAD_POSTS`, and a quoted post or two among them.
+ */
+const MOST_POSTS_A_READ = MAX_THREAD_POSTS + 10;
 
-/** Adds the posts a read was billed for to today's count. */
-async function spend(db: D1Database, now: number, posts: number): Promise<void> {
-  if (posts <= 0) return;
-  await db
+/** Adds `posts` to today's count if that keeps it within the limit, in one statement. */
+async function reserve(db: D1Database, api: XApi, now: number, posts: number): Promise<boolean> {
+  if (posts > api.dailyPostLimit) return false;
+  const result = await db
     .prepare(
       `INSERT INTO x_reads (day, posts) VALUES (?, ?)
-       ON CONFLICT (day) DO UPDATE SET posts = posts + excluded.posts`,
+       ON CONFLICT (day) DO UPDATE SET posts = x_reads.posts + excluded.posts
+       WHERE x_reads.posts + excluded.posts <= ?`,
     )
-    .bind(today(now), posts)
+    .bind(today(now), posts, api.dailyPostLimit)
+    .run();
+  return result.meta.changes > 0;
+}
+
+/** Settles today's count: what a read really cost, less what it reserved. */
+async function spend(db: D1Database, now: number, posts: number): Promise<void> {
+  if (posts === 0) return;
+  await db
+    .prepare("UPDATE x_reads SET posts = MAX(0, posts + ?) WHERE day = ?")
+    .bind(posts, today(now))
     .run();
 }
 

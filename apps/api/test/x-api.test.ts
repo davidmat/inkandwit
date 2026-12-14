@@ -373,6 +373,21 @@ describe("saving a link to an X post", () => {
     ).toContain(`Post ${second}`);
   });
 
+  it("reserves the daily budget before reading, so saves at once cannot overshoot it", async () => {
+    const x = fakeX((url) => {
+      const id = url.searchParams.get("ids") ?? "0";
+      return { data: [apiPost(id, `Post ${id}`)], includes: { users: [ADA] } };
+    });
+    const api = new XApi("token", x.fetchImpl, 3);
+    const day = Date.now() + 300 * 24 * 3600_000;
+    const results = await Promise.all(
+      [newPostId(), newPostId()].map((id) =>
+        xCapture(env.DB, api, `https://x.com/adalovelace/status/${id}`, day),
+      ),
+    );
+    expect(results.filter((r) => r === null)).toHaveLength(1);
+  });
+
   it("leaves another save's claim alone, and is retried, when that save is still reading", async () => {
     const id = newPostId();
     await env.DB.prepare(
