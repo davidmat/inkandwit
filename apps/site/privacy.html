@@ -57,7 +57,7 @@
     <main class="page">
       <div class="column">
         <h1>Privacy policy</h1>
-        <p class="dateline">Effective 11/12/2026</p>
+        <p class="dateline">Effective 14/12/2026</p>
         <div class="prose">
           <p>
             This policy covers Ink&nbsp;&amp;&nbsp;Wit, a private reading library, its Chrome
@@ -115,8 +115,8 @@
           <h2>What the library keeps</h2>
           <ul>
             <li>
-              <strong>Your account.</strong> Your name, your e-mail address, your passkeys and a
-              session cookie at members.inkandwit.app.
+              <strong>Your account.</strong> Your name, your passkeys, and a session cookie set by
+              the API at api.inkandwit.app. No e-mail address is stored.
             </li>
             <li>
               <strong>What you save,</strong> from the extension, the web app or an assistant you
@@ -126,18 +126,42 @@
             <li>
               <strong>A log of changes,</strong> so that they can be undone.
             </li>
+            <li>
+              <strong>Notifications, if you turn them on.</strong> For each device: the address
+              its browser gives for sending it notifications, the device&rsquo;s name and its time
+              zone.
+            </li>
           </ul>
           <p>
             All of it is stored on Cloudflare: the databases in Western Europe and the files in R2.
+          </p>
+
+          <h2>What stays on your device</h2>
+          <p>
+            So that the web app works offline, your browser keeps copies of what you read on that
+            device: pages of the app, the library&rsquo;s answers, the text of items, their PDFs,
+            EPUBs and pictures. Changes you make offline wait on the device until they are sent.
+            &ldquo;Remove offline copies&rdquo; under This device in Membership and signing out
+            both clear the copies, and clearing the site&rsquo;s data in your browser removes all
+            of it.
           </p>
 
           <h2>Who else processes it</h2>
           <p>
             To summarise, tag, link and search what you saved, and to answer in Chat, content you
             saved is sent to model providers through Cloudflare&rsquo;s AI Gateway: Anthropic,
-            OpenAI and Google, and Cloudflare Workers AI for transcribing audio. When the Librarian
-            searches the web, its queries go to Exa. These providers process the content to answer
-            the request, under their API terms. Nobody else receives your data.
+            OpenAI and Google, and Cloudflare Workers AI, which makes the embeddings that search by
+            meaning, sorts and classifies items, transcribes audio, and stands in for summaries and
+            links when another provider is unavailable. When the Librarian searches the web, its
+            queries go to Exa. When you save a link to a post on X, its address is sent to the X
+            API to read the post. These providers process the content to answer the request, under
+            their API terms.
+          </p>
+          <p>
+            If you turn on notifications, each notification goes through the push service of your
+            browser&rsquo;s maker (such as Google, Apple, Mozilla or Microsoft) to reach your
+            device. Its content is encrypted so that the push service cannot read it. Nobody else
+            receives your data.
           </p>
 
           <h2>Keeping and removing</h2>
