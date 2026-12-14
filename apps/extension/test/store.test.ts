@@ -26,6 +26,10 @@ describe("the store build", () => {
     expect(manifest.version_name).toBe(`${manifest.version as string} (abc1234)`);
     const background = await readFile(join(outdir, "background.js"), "utf8");
     expect(background).toContain("https://api.inkandwit.app");
+    // The page UI's shadow root is closed outside the tests, so pages cannot read it (#247):
+    // only a test build turns the open root on.
+    const content = await readFile(join(outdir, "content.js"), "utf8");
+    expect(content).toMatch(/OPEN_SHADOW\s*=\s*(false|!1)/);
   });
 
   it("keeps the key in the unpacked build, so its ID stays the one the API knows", async () => {
