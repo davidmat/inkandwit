@@ -26,6 +26,12 @@ CREATE TABLE x_capture_claims (
   claimed_at INTEGER NOT NULL
 );
 
+-- Posts read from X each UTC day, every member together, against the daily limit (decision 667).
+CREATE TABLE x_reads (
+  day TEXT PRIMARY KEY,                -- YYYY-MM-DD, UTC (X bills by UTC day)
+  posts INTEGER NOT NULL
+);
+
 -- X's batch compliance jobs (decision 668): one every six hours, started and collected by the cron step
 -- `x-compliance` across runs.
 CREATE TABLE x_compliance_jobs (

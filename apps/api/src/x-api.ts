@@ -113,13 +113,24 @@ async function reach(fetchImpl: typeof fetch, url: string, init: RequestInit): P
 /** Another save is still reading this post from X: the stage is retried, and finds its capture. */
 export class XReadInProgress extends Error {}
 
+/**
+ * Posts the deployment may read from X in a UTC day, all members together, unless the Worker
+ * variable `X_DAILY_POST_LIMIT` says otherwise: about $10 at $0.005 a post (decision 667). Past
+ * it, a save falls back to the page.
+ */
+export const DEFAULT_DAILY_POST_LIMIT = 2000;
+
 /** A thin client: one bearer token, and the fetch to send it with (tests answer it). */
 export class XApi {
+  /** Posts X has returned to this client so far: what it is billed for. */
+  postsRead = 0;
+
   constructor(
     private readonly token: string,
     // The global fetch called as a method of this object throws "Illegal invocation" in workerd,
     // so the default calls it as a plain function.
     private readonly fetchImpl: typeof fetch = (input, init) => fetch(input, init),
+    readonly dailyPostLimit = DEFAULT_DAILY_POST_LIMIT,
   ) {}
 
   async get(path: string, params: Record<string, string>): Promise<ApiAnswer> {
@@ -134,6 +145,11 @@ export class XApi {
         `X API ${path} answered ${response.status}${body?.errors?.[0]?.detail ? `: ${body.errors[0].detail}` : ""}`,
         response.status,
       );
+    if (path.startsWith("/tweets")) {
+      const data = body.data;
+      this.postsRead +=
+        (Array.isArray(data) ? data.length : data ? 1 : 0) + (body.includes?.tweets?.length ?? 0);
+    }
     return body;
   }
 
@@ -546,13 +562,45 @@ export async function xCapture(
     // Another save may have kept it between the first look and the claim.
     const kept = await keptThread(db, target.id);
     if (kept) return renderXCapture(kept, url);
-    return await readAndKeep(db, api, target.id, url, now);
+    if (await overBudget(db, api, now)) {
+      console.warn(`X daily read limit (${api.dailyPostLimit} posts) reached; reading the page`);
+      return null;
+    }
+    const before = api.postsRead;
+    try {
+      return await readAndKeep(db, api, target.id, url, now);
+    } finally {
+      await spend(db, now, api.postsRead - before);
+    }
   } finally {
     await db
       .prepare("DELETE FROM x_capture_claims WHERE post_id = ? AND token = ?")
       .bind(target.id, token)
       .run();
   }
+}
+
+const today = (now: number) => new Date(now).toISOString().slice(0, 10);
+
+/** Whether today's reads, for every member together, have reached the limit. */
+async function overBudget(db: D1Database, api: XApi, now: number): Promise<boolean> {
+  const row = await db
+    .prepare("SELECT posts FROM x_reads WHERE day = ?")
+    .bind(today(now))
+    .first<{ posts: number }>();
+  return (row?.posts ?? 0) >= api.dailyPostLimit;
+}
+
+/** Adds the posts a read was billed for to today's count. */
+async function spend(db: D1Database, now: number, posts: number): Promise<void> {
+  if (posts <= 0) return;
+  await db
+    .prepare(
+      `INSERT INTO x_reads (day, posts) VALUES (?, ?)
+       ON CONFLICT (day) DO UPDATE SET posts = posts + excluded.posts`,
+    )
+    .bind(today(now), posts)
+    .run();
 }
 
 /** The kept thread holding a post, if any: an indexed lookup in the table every member shares. */
@@ -659,6 +707,15 @@ async function readAndKeep(
 }
 
 /** The client for this Worker, or null when no bearer token is set (X is then read as a page). */
-export function xApiFor(env: { X_API_BEARER_TOKEN?: string }): XApi | null {
-  return env.X_API_BEARER_TOKEN ? new XApi(env.X_API_BEARER_TOKEN) : null;
+export function xApiFor(env: {
+  X_API_BEARER_TOKEN?: string;
+  X_DAILY_POST_LIMIT?: string;
+}): XApi | null {
+  if (!env.X_API_BEARER_TOKEN) return null;
+  const limit = Number(env.X_DAILY_POST_LIMIT);
+  return new XApi(
+    env.X_API_BEARER_TOKEN,
+    undefined,
+    Number.isFinite(limit) && limit >= 0 && env.X_DAILY_POST_LIMIT ? limit : undefined,
+  );
 }

@@ -54,7 +54,7 @@ Two deploys never run at once, and a deploy in progress always finishes.
 
 Configuration comes from environment bindings and variables (`apps/*/wrangler.jsonc`), never from code. The deploy fills in the D1 IDs, which the repository keeps as `PROVISIONED_IN_CI`.
 
-- **GitHub Actions secrets:** `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLAUDE_CODE_OAUTH_TOKEN` (the code review), and `X_API_BEARER_TOKEN`, the bearer token of the owner's X developer app, which every deploy copies to the API Worker (decision 666). Set its monthly spending limit in X's Developer Console.
+- **GitHub Actions secrets:** `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLAUDE_CODE_OAUTH_TOKEN` (the code review), and `X_API_BEARER_TOKEN`, the bearer token of the owner's X developer app, which every deploy copies to the API Worker (decision 666). Set its monthly spending limit in X's Developer Console. The API also stops reading from X for the rest of a UTC day after 2000 posts, every member together (decision 667); to change that, set `X_DAILY_POST_LIMIT` under `vars` in `apps/api/wrangler.jsonc`.
 - **GitHub environment variables** (`staging`, `production`): `WEBMCP_TRIAL_TOKEN`, the WebMCP origin-trial token for that environment's web host ([Cloud setup](cloud-setup.md)).
 - **Repository variable:** `SERVICE_WORKER=off` builds a web app whose service worker removes itself (decision 524).
 - **Chrome Web Store:** the secret `CHROME_WEB_STORE_SERVICE_ACCOUNT` (the service account's JSON key) and the variables `CHROME_WEB_STORE_PUBLISHER_ID` and `CHROME_WEB_STORE_ITEM_ID`, read only by the Chrome Web Store workflow's upload step; the item ID also lets production's API accept the store extension (decisions 501 and 502).

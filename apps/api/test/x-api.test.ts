@@ -339,6 +339,40 @@ describe("saving a link to an X post", () => {
     expect(transientXError(new XApiError("gone", 404))).toBe(false);
   });
 
+  it("stops reading from X for the day once the daily limit is reached", async () => {
+    const first = newPostId();
+    const second = newPostId();
+    const x = fakeX((url) => {
+      const id = url.searchParams.get("ids") ?? first;
+      return { data: [apiPost(id, `Post ${id}`)], includes: { users: [ADA] } };
+    });
+    const api = new XApi("token", x.fetchImpl, 2);
+    const day = Date.now() + 200 * 24 * 3600_000;
+    expect(await xCapture(env.DB, api, `https://x.com/adalovelace/status/${first}`, day)).toContain(
+      `Post ${first}`,
+    );
+    expect(api.postsRead).toBe(2);
+    const calls = x.calls.length;
+    // The limit is reached: the next post is not read from X, and the save reads the page.
+    expect(
+      await xCapture(env.DB, api, `https://x.com/adalovelace/status/${second}`, day),
+    ).toBeNull();
+    expect(x.calls).toHaveLength(calls);
+    // A kept post is still served from the cache.
+    expect(await xCapture(env.DB, api, `https://x.com/adalovelace/status/${first}`, day)).toContain(
+      `Post ${first}`,
+    );
+    // The next day reads again.
+    expect(
+      await xCapture(
+        env.DB,
+        api,
+        `https://x.com/adalovelace/status/${second}`,
+        day + 24 * 3600_000,
+      ),
+    ).toContain(`Post ${second}`);
+  });
+
   it("leaves another save's claim alone, and is retried, when that save is still reading", async () => {
     const id = newPostId();
     await env.DB.prepare(

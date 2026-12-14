@@ -1155,7 +1155,7 @@ describe("nothing can post to an external platform", () => {
         expect(text, file).toMatch(/export async function sendPush[\s\S]*method:\s*"POST"/);
       if (/x-api\.ts$/.test(file))
         expect(text, file).toMatch(
-          /async createComplianceJob\(\)[^{]*\{\s*const response = await this\.fetchImpl\(`\$\{API\}\/compliance\/jobs`, \{\s*method:\s*"POST"/,
+          /async createComplianceJob\(\)[^{]*\{\s*const response = await reach\(this\.fetchImpl, `\$\{API\}\/compliance\/jobs`, \{\s*method:\s*"POST"/,
         );
       if (/x-compliance\.ts$/.test(file))
         expect(text, file).toMatch(/fetchImpl\(created\.upload_url, \{\s*method:\s*"PUT"/);
