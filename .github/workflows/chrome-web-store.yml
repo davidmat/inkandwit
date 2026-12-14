@@ -9,6 +9,10 @@ name: Chrome Web Store
 on:
   workflow_call:
   workflow_dispatch:
+  # Once a day, so a build that waited for a review to end still reaches the store when no
+  # deploy follows; an unchanged build stops at the fingerprint check.
+  schedule:
+    - cron: "17 6 * * *"
 
 jobs:
   publish:

@@ -9,9 +9,9 @@ This page holds everything the store asks for, so the listing can be pasted in a
 1. A merge to `main` deploys staging, then production.
 2. After production, the "Chrome Web Store" workflow (`.github/workflows/chrome-web-store.yml`) builds the extension for production as the store build: the manifest has no `key`, because the store gives the item its own ID, and its version is the package version with the number of commits on `main` as a fourth part (`0.4.0.181`), so every later commit has a higher version.
 3. It compares a fingerprint of the build (every file, without the version) with the builds it submitted before. When nothing changed, it stops.
-4. Otherwise `scripts/chrome-web-store.ts` uploads the package through the Chrome Web Store API (version 2) as the service account and submits it for review. It waits instead when a version is still in review (a new submission would cancel that review) and tries again after the next production deploy. Once approved, the version is published with the item's visibility, unlisted.
+4. Otherwise `scripts/chrome-web-store.ts` uploads the package through the Chrome Web Store API (version 2) as the service account and submits it for review. It waits instead when a version is still in review (a new submission would cancel that review) and tries again after the next production deploy, or in the workflow's daily run. Once approved, the version is published with the item's visibility, unlisted.
 
-The workflow can also be run by hand from `main` (Actions, "Chrome Web Store", Run workflow). Every run keeps the package it built as an artifact, `inkandwit-extension-store-<version>`. Until the secrets below exist, it builds the package, says in the run's summary that the store is not set up, and uploads nothing.
+The workflow also runs once a day, and can be run by hand from `main` (Actions, "Chrome Web Store", Run workflow). Every run keeps the package it built as an artifact, `inkandwit-extension-store-<version>`. Until the secrets below exist, it builds the package, says in the run's summary that the store is not set up, and uploads nothing.
 
 The store item has an ID of its own, different from the unpacked build's (`oggkbdkhnammeockkocgfbfnegonbold`). The production API accepts both: the deploy passes the store item's ID as `EXTENSION_STORE_ID` (decision 501).
 
