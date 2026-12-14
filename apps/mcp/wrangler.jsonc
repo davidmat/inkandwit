@@ -25,6 +25,10 @@
   ],
   // OAuth clients, grants and tokens (decision 171), titled library-<env>-oauth-kv.
   "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "library-local-oauth" }],
+  // Client registrations per address (decision 707). Namespace ids are account-wide integers.
+  "ratelimits": [
+    { "name": "REGISTER_LIMIT", "namespace_id": "7071", "simple": { "limit": 10, "period": 60 } }
+  ],
   "env": {
     "staging": {
       "name": "library-mcp-staging",
@@ -40,7 +44,14 @@
       "services": [
         { "binding": "LIBRARY", "service": "library-api-staging", "entrypoint": "AssistantService" }
       ],
-      "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "PROVISIONED_IN_CI" }]
+      "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "PROVISIONED_IN_CI" }],
+      "ratelimits": [
+        {
+          "name": "REGISTER_LIMIT",
+          "namespace_id": "7072",
+          "simple": { "limit": 10, "period": 60 }
+        }
+      ]
     },
     "production": {
       "name": "library-mcp-production",
@@ -60,7 +71,14 @@
           "entrypoint": "AssistantService"
         }
       ],
-      "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "PROVISIONED_IN_CI" }]
+      "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "PROVISIONED_IN_CI" }],
+      "ratelimits": [
+        {
+          "name": "REGISTER_LIMIT",
+          "namespace_id": "7073",
+          "simple": { "limit": 10, "period": 60 }
+        }
+      ]
     }
   }
 }

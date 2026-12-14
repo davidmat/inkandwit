@@ -13,11 +13,13 @@ export type Schema<Name extends keyof components["schemas"]> = components["schem
 
 export type LibraryClient = Client<paths>;
 
-/** A failed call: the status and the API's `error`. */
+/** A failed call: the status, the API's `error`, and its `issues` when it sent any. */
 export class ApiError extends Error {
+  override readonly name = "ApiError";
   constructor(
     readonly status: number,
     message: string,
+    readonly issues?: unknown,
   ) {
     super(message);
   }
@@ -51,7 +53,9 @@ export async function unwrap<T>(
       error && typeof error === "object" && "error" in error && typeof error.error === "string"
         ? error.error
         : `Request failed (${response.status})`;
-    throw new ApiError(response.status, message);
+    const issues =
+      error && typeof error === "object" && "issues" in error ? error.issues : undefined;
+    throw new ApiError(response.status, message, issues);
   }
   return data as T;
 }
