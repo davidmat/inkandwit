@@ -281,6 +281,13 @@ export class FakeApi {
       this.notes.push(note);
       return send(res, 201, note);
     }
+    const noteOf = /^\/notes\/([^/]+)$/.exec(path);
+    if (method === "PATCH" && noteOf) {
+      const note = this.notes.find((n) => n.id === noteOf[1]);
+      if (!note) return send(res, 404, { error: "not found" });
+      note.body = (body as { body: string }).body;
+      return send(res, 200, note);
+    }
     if (contentOf) {
       const item = this.items.get(contentOf[1] as string);
       if (!item) return send(res, 404, { error: "not found" });

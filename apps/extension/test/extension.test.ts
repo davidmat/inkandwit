@@ -159,6 +159,43 @@ describe("saving", () => {
     await page.close();
   });
 
+  it("delivers each command once, and a second note edits the first (#268)", async () => {
+    const url = "https://blog.example.test/posts/once";
+    await serve(session.context, url, await fixture("article-v1.html"));
+    const page = await session.context.newPage();
+    await page.goto(url);
+    // The page already has the content script: nothing is injected again, so nothing is shown twice.
+    await session.worker.evaluate(() => {
+      const scope = globalThis as unknown as { injections: number };
+      scope.injections = 0;
+      const original = chrome.scripting.executeScript.bind(chrome.scripting);
+      chrome.scripting.executeScript = ((...args: Parameters<typeof original>) => {
+        scope.injections++;
+        return original(...args);
+      }) as typeof chrome.scripting.executeScript;
+    });
+    const itemId = await clickSave(session, page);
+    const card = ui(page).locator(".confirmation");
+    await expect.poll(() => card.isVisible()).toBe(true);
+    expect(
+      await session.worker.evaluate(
+        () => (globalThis as unknown as { injections: number }).injections,
+      ),
+    ).toBe(0);
+
+    const notes = session.api.notes.length;
+    await card.locator("textarea").fill("First thought.");
+    await card.locator("textarea").blur();
+    await expect.poll(() => session.api.notes.length).toBe(notes + 1);
+    await card.locator("textarea").fill("Second thought.");
+    await card.locator("textarea").blur();
+    await expect
+      .poll(() => session.api.notes.filter((n) => n.targetId === itemId).map((n) => n.body))
+      .toEqual(["Second thought."]);
+    expect(session.api.extensionRequests("PATCH", /^\/notes\//)).toHaveLength(1);
+    await page.close();
+  });
+
   it("saving a saved page again keeps its item and starts from its Collections (#266)", async () => {
     const url = "https://blog.example.test/posts/saved-twice";
     await serve(session.context, url, await fixture("article-v1.html"));

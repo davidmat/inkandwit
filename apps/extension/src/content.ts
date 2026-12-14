@@ -16,7 +16,13 @@ const marker = "__libraryExtension";
 const scope = globalThis as unknown as Record<string, boolean>;
 if (!scope[marker]) {
   scope[marker] = true;
-  start();
+  try {
+    start();
+  } catch (error) {
+    // Not wedged: the next injection tries again (#268).
+    scope[marker] = false;
+    throw error;
+  }
 }
 
 async function request<T>(message: Request): Promise<T> {
@@ -37,51 +43,56 @@ function start(): void {
   let itemId: string | null = null;
   let highlights: Highlight[] = [];
   let notes: Note[] = [];
+  /** The note the save confirmation added, which later edits change. */
+  let noteId: string | null = null;
 
   const noteFor = (highlight: Highlight) =>
     notes.find((note) => note.targetType === "highlight" && note.targetId === highlight.id)?.body;
 
   /** Finds every highlight on the page as it is now, draws those found and lists the rest. */
   const draw = () => {
-    if (!itemId) return;
+    if (!itemId || !document.body) return;
     const page = readPageText(document.body, ui.host);
     const { found, lost } = findOnPage(page, highlights);
     paint(found.map((entry) => entry.range));
     ui.showLost(lost.map((highlight) => ({ quote: highlight.quote, note: noteFor(highlight) })));
   };
 
-  let loading = false;
+  // Each load is numbered: only the latest one's answer is kept, so a load that began before a
+  // save cannot put back the page's state from before it (#268).
+  let loads = 0;
   const load = async () => {
-    if (loading) return;
-    loading = true;
+    const mine = ++loads;
     try {
       const result = await request<PageHighlights | null>({
         type: "page-highlights",
         url: location.href,
       });
+      if (mine !== loads) return;
       itemId = result?.itemId ?? null;
       highlights = result?.highlights ?? [];
       notes = result?.notes ?? [];
       draw();
     } catch {
       // Signed out or offline: the page simply shows no highlights.
-    } finally {
-      loading = false;
     }
   };
 
-  // Pages that render late or change as they are read: draw again when they settle.
+  // Pages that render late or change as they are read: draw again when they settle. A document
+  // with no body (an SVG or XML file, a page still loading) is watched from its root (#268).
   let redraw: ReturnType<typeof setTimeout> | undefined;
   let redraws = 0;
-  new MutationObserver((mutations) => {
-    if (!itemId || highlights.length === 0 || redraws > 20) return;
-    if (mutations.every((mutation) => ui.contains(mutation.target))) return;
-    clearTimeout(redraw);
-    redraw = setTimeout(() => {
-      redraws++;
-      draw();
-    }, 800);
-  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  const watched = document.body ?? document.documentElement;
+  if (watched)
+    new MutationObserver((mutations) => {
+      if (!itemId || highlights.length === 0 || redraws > 20) return;
+      if (mutations.every((mutation) => ui.contains(mutation.target))) return;
+      clearTimeout(redraw);
+      redraw = setTimeout(() => {
+        redraws++;
+        draw();
+      }, 800);
+    }).observe(watched, { childList: true, subtree: true, characterData: true });
 
   // Highlights made in the reader appear when the owner comes back to the page.
   document.addEventListener("visibilitychange", () => {
@@ -105,7 +116,7 @@ function start(): void {
 
   const highlight = async (range: Range) => {
     const current = itemId;
-    if (!current) return;
+    if (!current || !document.body) return;
     const selector = selectorForRange(readPageText(document.body, ui.host), range);
     if (!selector) return;
     try {
@@ -138,6 +149,7 @@ function start(): void {
         );
         return true;
       case "saved": {
+        if (itemId !== command.itemId) noteId = null;
         itemId = command.itemId;
         const saved = command.itemId;
         ui.showConfirmation({
@@ -156,11 +168,16 @@ function start(): void {
             await request({ type: "set-collections", itemId: saved, collectionIds });
           },
           onCreateCollection: (name) => request<Collection>({ type: "create-collection", name }),
+          // The first note is added; later edits change it rather than add another (#268).
           onNote: async (body) => {
-            await request({ type: "add-note", itemId: saved, body });
+            noteId = noteId
+              ? (await request<Note>({ type: "edit-note", noteId, body })).id
+              : (await request<Note>({ type: "add-note", itemId: saved, body })).id;
           },
         });
         void load();
+        // Answered at once: a command left without an answer reads as undelivered (#268).
+        respond({ ok: true, value: undefined } satisfies Reply<undefined>);
         return false;
       }
       case "image-alt": {
@@ -173,12 +190,15 @@ function start(): void {
       case "captured":
         ui.showMessage(command.message, command.connect ? connectAction : undefined);
         if (command.ok) void load();
+        respond({ ok: true, value: undefined } satisfies Reply<undefined>);
         return false;
       case "save-failed":
         ui.showMessage(command.reason, command.connect ? connectAction : undefined);
+        respond({ ok: true, value: undefined } satisfies Reply<undefined>);
         return false;
       case "refresh-highlights":
         void load();
+        respond({ ok: true, value: undefined } satisfies Reply<undefined>);
         return false;
     }
   });

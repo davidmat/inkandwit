@@ -14,6 +14,7 @@ export async function keepSession(session: { token: string; expiresAt: number })
   await chrome.storage.local.set({ [KEY]: session });
 }
 
+/** Forgets the session, and the pages known saved by its account (page-index.ts, #268). */
 export async function forgetSession(): Promise<void> {
-  await chrome.storage.local.remove(KEY);
+  await chrome.storage.local.remove([KEY, "pageIndex"]);
 }
