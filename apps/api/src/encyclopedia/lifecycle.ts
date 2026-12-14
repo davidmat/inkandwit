@@ -12,7 +12,7 @@ import { changeRow } from "../changes";
 import { itemLabel } from "../librarian";
 import { indexStatements, unindexStatement } from "../search";
 import { now } from "../util";
-import { EncyclopediaActions, retryOnPageChange } from "./actions";
+import { EncyclopediaActions, pageState, retryOnPageChange } from "./actions";
 import { type PageRow, pageColumns } from "./pages";
 import { pendingStatements } from "./pending";
 import { citationsIn, sentencesOf, withoutSources } from "./text";
@@ -294,4 +294,60 @@ export async function withdrawMark(
     id: mark.id,
     label: mark.label,
   });
+}
+
+/**
+ * The revisions that make pages citing a merged item cite the kept one (#262), with the undo steps
+ * that put each page back. They run in the merge's own batch, so the merge and its re-pointed pages
+ * are one action that one undo reverses, except on a page revised since; a page revised meanwhile
+ * fails the batch (`PageChanged`).
+ */
+export async function repointStatements(
+  db: D1Database,
+  userId: string,
+  fromId: string,
+  intoId: string,
+  activityId: string,
+  at: number,
+): Promise<{ statements: D1PreparedStatement[]; undo: UndoStep[] }> {
+  const actions = new EncyclopediaActions(db, userId);
+  const { results: pages } = await db
+    .prepare(
+      `SELECT DISTINCT ${pageColumns("p")} FROM page_citations c
+       JOIN pages p ON p.id = c.page_id AND p.revision = c.revision
+       WHERE c.user_id = ? AND c.target_type = 'item' AND c.target_id = ?
+         AND p.deleted_at IS NULL AND p.kind <> 'source'`,
+    )
+    .bind(userId, fromId)
+    .all<PageRow>();
+  const statements: D1PreparedStatement[] = [];
+  const undo: UndoStep[] = [];
+  for (const page of pages) {
+    const body = page.body.split(`[item:${fromId}]`).join(`[item:${intoId}]`);
+    if (body === page.body) continue;
+    const sources = await actions.pages.resolve(citationsIn(body));
+    const revised = await actions.revisionStatements(
+      page,
+      {
+        title: page.title,
+        summary: page.summary,
+        body,
+        cause: "merge",
+        activityId,
+        status: page.status,
+      },
+      sources,
+      at,
+    );
+    statements.push(...revised.statements);
+    // A page revised after the merge keeps that revision: it cites the kept item, which stays.
+    undo.push({
+      op: "set",
+      table: "pages",
+      id: page.id,
+      values: pageState(page),
+      atRevision: revised.revision,
+    });
+  }
+  return { statements, undo };
 }

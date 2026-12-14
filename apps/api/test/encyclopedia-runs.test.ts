@@ -533,6 +533,25 @@ describe("which comments a run may answer (issue #88)", () => {
     expect((await comments.get(own.id))?.state).toBe("answered");
   });
 
+  it("a comment run told by the owner's reply to an assistant's comment speaks to the owner (#262)", async () => {
+    const { id, cookie } = await createUser();
+    const itemId = await saveAndProcess(cookie, "https://example.com/owner-reply", ARCHIVING);
+    const pageId = await concept(id, "Snapshots", `Snapshots keep the text [item:${itemId}].`);
+    const comments = new Comments(env.DB, id);
+    const started = await comments.create(
+      pageId,
+      { kind: "question", body: "Which snapshots?" },
+      "assistant",
+    );
+    if (started === "missing") throw new Error("missing");
+    await comments.reply(started.id, "Archive the item, please.");
+    const requests = recorded([{ text: "Done." }]);
+    await runtime.run(id, { kind: "comment", commentId: started.id }, `comment:${started.id}:2`);
+    await settleAll(id);
+    expect(requests[0]).toContain("The owner commented on the page");
+    expect(requests[0]).not.toContain("This comment comes from an outside assistant");
+  });
+
   it("an upkeep run answers open comments it read on a page, and no others", async () => {
     const { id, cookie } = await createUser();
     const itemId = await saveAndProcess(cookie, "https://example.com/upkeep-comments", ARCHIVING);
