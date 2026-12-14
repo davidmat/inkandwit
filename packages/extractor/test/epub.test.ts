@@ -136,6 +136,21 @@ describe("EPUB limits (#251)", () => {
     expect(book.images).toEqual([]);
   });
 
+  it("keeps room for the text: images never use up what a later chapter needs", () => {
+    const data = twoChapters();
+    // Room for the book, its one image and one chapter of up to 8 KB: everything is read.
+    const roomy = extractEpub(
+      data,
+      small({ fileBytes: 8192, totalBytes: data.byteLength + 4096 + 8192 }),
+    );
+    expect(roomy.blocks.map((b) => b.type)).toEqual(["paragraph", "image", "paragraph"]);
+    expect(roomy.images).toHaveLength(1);
+    // A little less: the image is left out, and both chapters are still read.
+    const tight = extractEpub(data, small({ fileBytes: 8192, totalBytes: data.byteLength + 8192 }));
+    expect(tight.blocks.map((b) => b.type)).toEqual(["paragraph", "paragraph"]);
+    expect(tight.images).toEqual([]);
+  });
+
   it("counts the book itself toward the total, and leaves out an image that would pass it", () => {
     const data = twoChapters();
     const book = extractEpub(data, small({ totalBytes: data.byteLength + 1024 }));

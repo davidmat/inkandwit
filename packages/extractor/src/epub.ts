@@ -173,7 +173,11 @@ export const EPUB_LIMITS = {
 function archive(
   data: Uint8Array,
   limits: EpubLimits,
-): { file: (path: string) => Uint8Array | null; fits: (path: string) => boolean } {
+): {
+  file: (path: string) => Uint8Array | null;
+  image: (path: string) => Uint8Array | null;
+  fits: (path: string) => boolean;
+} {
   const sizes = new Map<string, number>();
   unzipSync(data, {
     filter(entry) {
@@ -182,21 +186,25 @@ function archive(
       return false;
     },
   });
-  // Nothing is kept here: a chapter is read once, and an image is kept by the caller.
-  let total = data.byteLength;
+  // What stays held: the book itself and the images kept. A chapter is read once and dropped, so
+  // it is checked against the total but not added to it; an image is kept only while room for the
+  // largest chapter remains, so the text is never lost to the pictures.
+  let held = data.byteLength;
   const fits = (path: string) => {
     const size = sizes.get(path) ?? 0;
-    return size <= limits.fileBytes && total + size <= limits.totalBytes;
+    return size <= limits.fileBytes && held + size + limits.fileBytes <= limits.totalBytes;
   };
-  const file = (path: string) => {
+  const read = (path: string, keep: boolean) => {
     const size = sizes.get(path);
     if (size === undefined) return null;
     if (size > limits.fileBytes) throw new Error(`the EPUB's ${path} is too large`);
-    total += size;
-    if (total > limits.totalBytes) throw new Error("the EPUB is too large unpacked");
+    if (held + size > limits.totalBytes) throw new Error("the EPUB is too large unpacked");
+    if (keep) held += size;
     return unzipSync(data, { filter: (f) => f.name === path })[path] ?? null;
   };
-  return { file, fits };
+  const file = (path: string) => read(path, false);
+  const image = (path: string) => read(path, true);
+  return { file, image, fits };
 }
 
 export type EpubLimits = { [K in keyof typeof EPUB_LIMITS]: number };
@@ -204,7 +212,7 @@ export type EpubLimits = { [K in keyof typeof EPUB_LIMITS]: number };
 const IMAGE_MEDIA_TYPES = new Set(Object.values(IMAGE_TYPES));
 
 export function extractEpub(data: Uint8Array, limits: EpubLimits = EPUB_LIMITS): EpubExtraction {
-  const { file, fits } = archive(data, limits);
+  const { file, image: imageFile, fits } = archive(data, limits);
   const read = (path: string): string => {
     const bytes = file(path);
     if (!bytes) throw new Error(`the EPUB has no ${path}`);
@@ -240,7 +248,7 @@ export function extractEpub(data: Uint8Array, limits: EpubLimits = EPUB_LIMITS):
     const mediaType =
       declared && IMAGE_MEDIA_TYPES.has(declared) ? declared : IMAGE_TYPES[extension];
     if (!mediaType) return null;
-    const data = file(path);
+    const data = imageFile(path);
     if (!data) return null;
     let image = images.get(path);
     if (!image) {
