@@ -451,8 +451,13 @@ export async function readThread(
     );
   }
   // Articles: their text comes from a request of its own.
-  for (const post of thread)
-    if (Mapper.isArticle(post) && !post.article?.plain_text) mapper.add(await api.article(post.id));
+  for (const post of thread) {
+    if (!Mapper.isArticle(post) || post.article?.plain_text) continue;
+    mapper.add(await api.article(post.id));
+    // X sometimes has no text for an Article yet (it writes it after publishing): the save keeps
+    // what there is, and nothing is kept for others, so a later save reads it again.
+    if (!mapper.post(post.id)?.article?.plain_text) complete = false;
+  }
   return { thread: thread.map((post) => mapper.map(mapper.post(post.id) ?? post)), complete };
 }
 

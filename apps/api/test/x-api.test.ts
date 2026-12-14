@@ -244,6 +244,25 @@ describe("saving a link to an X post", () => {
     expect(item?.title).toBe("Notes on the Analytical Engine");
   });
 
+  it("keeps no Article X gave no text for, so a later save reads it again", async () => {
+    const id = newPostId();
+    const post = apiPost(id, "https://t.co/art", {
+      entities: { urls: [{ start: 0, end: 16, expanded_url: `https://x.com/i/article/${id}` }] },
+    });
+    const x = fakeX((url) => {
+      if (url.pathname === `/2/tweets/${id}`)
+        return { data: { id, text: "https://t.co/art", article: { title: "Draft" } } };
+      return { data: [post], includes: { users: [ADA] } };
+    });
+    const deps = { ...noFetch, xApi: x.api };
+    const ada = await createUser();
+    await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    expect(x.calls.filter((c) => c === `/2/tweets/${id}`)).toHaveLength(2);
+  });
+
   it("does not keep a thread cut at the search cap for anyone else", async () => {
     const head = newPostId();
     const post = apiPost(head, "A very long thread.");
