@@ -50,7 +50,8 @@ let syncing: Promise<IndexState> | null = null;
 
 /** Pulls every change since the stored cursor. */
 export function sync(): Promise<IndexState> {
-  syncing ??= serially(async () => {
+  if (syncing) return syncing;
+  const pull: Promise<IndexState> = serially(async () => {
     const started = generation;
     const state = await load();
     for (;;) {
@@ -75,9 +76,10 @@ export function sync(): Promise<IndexState> {
     if (started === generation) await store(state);
     return state;
   }).finally(() => {
-    syncing = null;
+    if (syncing === pull) syncing = null;
   });
-  return syncing;
+  syncing = pull;
+  return pull;
 }
 
 /** The item saved from this page, if any. */
@@ -96,6 +98,8 @@ export function remember(url: string, itemId: string): Promise<void> {
     const key = pageKey(url);
     state.pages[key] = itemId;
     state.items[itemId] = key;
+    // Forgotten while the index was read: nothing goes back (#268).
+    if (started !== generation) return;
     await store(state);
   });
 }
@@ -108,5 +112,7 @@ export function forgetPages(): Promise<void> {
   // Not queued: a pull waiting on the API may be what ended the session. Whatever began before
   // sees the generation change and stores nothing.
   generation++;
+  // A pull still running for the old account stores nothing: the next sync starts a new one.
+  syncing = null;
   return chrome.storage.local.remove(KEY);
 }
