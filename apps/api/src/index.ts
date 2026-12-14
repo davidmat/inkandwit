@@ -396,7 +396,7 @@ api.get("/items/:id/file", async (c) => {
   const object = await c.env.SNAPSHOTS.get(key, range ? { range: c.req.raw.headers } : {});
   if (!object) return c.json({ error: "not found" }, 404);
   const headers = new Headers({
-    "Content-Type": object.httpMetadata?.contentType ?? "application/octet-stream",
+    ...fileTypeHeaders(object.httpMetadata?.contentType),
     "Accept-Ranges": "bytes",
     "Cache-Control": "private, max-age=3600",
     ETag: object.httpEtag,
@@ -555,6 +555,26 @@ api.get("/items/:id/assets/:name", async (c) => {
   if (!object) return c.json({ error: "not found" }, 404);
   return imageResponse(object, object.httpMetadata?.contentType ?? "application/octet-stream");
 });
+
+/** The types a saved file is served as inline: documents the reader opens and media it plays. */
+const SERVED_FILE_TYPE =
+  /^(application\/pdf|application\/epub\+zip|audio\/[\w.+-]+|video\/[\w.+-]+)$/i;
+
+/**
+ * Headers that keep a saved file from running as a page of the API's origin (issue #243). Its
+ * type came from another server or from an upload, so anything but a document or media type the
+ * app uses is served as a download, and the browser is told not to sniff or run it either way.
+ */
+export function fileTypeHeaders(stored: string | undefined): Record<string, string> {
+  const type = (stored ?? "").split(";")[0]?.trim() ?? "";
+  const safe = SERVED_FILE_TYPE.test(type);
+  return {
+    "Content-Type": safe ? type.toLowerCase() : "application/octet-stream",
+    "Content-Security-Policy": "default-src 'none'; sandbox",
+    "X-Content-Type-Options": "nosniff",
+    ...(safe ? {} : { "Content-Disposition": "attachment" }),
+  };
+}
 
 function imageResponse(object: R2ObjectBody, contentType: string): Response {
   return new Response(object.body, {
