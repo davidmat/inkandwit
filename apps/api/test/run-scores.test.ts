@@ -217,7 +217,7 @@ describe("a scored run", () => {
       // As if its own wait had been lost, and D1 were down for the next try.
       state.storage.sql.exec("UPDATE librarian_runs SET scored_at = NULL");
       const real = self.finishRun.bind(instance);
-      self.finishRun = async (runId, status) => {
+      self.finishRun = async (_runId, _status) => {
         self.finishRun = real;
         throw new Error("D1 is busy");
       };

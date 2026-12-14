@@ -317,7 +317,7 @@ export async function planCompile(db: D1Database, userId: string): Promise<Compi
     if (chosen.length >= PAGES_PER_COMPILE && !rewrite.includes(id)) continue;
     seen.add(id);
     const row = await pages.row(id);
-    if (!row || row.status !== "active" || row.kind === "source") continue;
+    if (row?.status !== "active" || row.kind === "source") continue;
     if (chosen.length >= PAGES_PER_COMPILE) left.add(id);
     else chosen.push(row);
   }

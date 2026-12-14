@@ -1,0 +1,19 @@
+/**
+ * The extension's own session (decision 507). The extension has no host permission, so the browser
+ * sends it no cookie for the API: it keeps a token in extension storage, which no page can read,
+ * and sends it with every call. The owner gets it by connecting once (src/connect.ts).
+ */
+const KEY = "session";
+
+export async function sessionToken(): Promise<string | null> {
+  const stored = (await chrome.storage.local.get(KEY))[KEY] as { token?: unknown } | undefined;
+  return typeof stored?.token === "string" ? stored.token : null;
+}
+
+export async function keepSession(session: { token: string; expiresAt: number }): Promise<void> {
+  await chrome.storage.local.set({ [KEY]: session });
+}
+
+export async function forgetSession(): Promise<void> {
+  await chrome.storage.local.remove(KEY);
+}

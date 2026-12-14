@@ -1,12 +1,12 @@
 /**
  * The Chrome Web Store build (decision 500): what the store is sent differs from the unpacked
- * build only in its manifest.
+ * build only in its manifest, and neither names a site (decision 507).
  */
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildExtension, storeVersion } from "../build.ts";
+import { buildExtension, sitesNamed, storeVersion } from "../build.ts";
 
 const manifestOf = async (dir: string) =>
   JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as Record<string, unknown>;
@@ -36,7 +36,7 @@ describe("the store build", () => {
     expect(manifest.version).toMatch(/^\d+\.\d+\.\d+$/);
   });
 
-  it("asks only for the permissions the store listing explains, and no site but the API", async () => {
+  it("asks only for the permissions the store listing explains", async () => {
     const manifest = await manifestOf(
       await buildExtension({
         ...options,
@@ -46,44 +46,65 @@ describe("the store build", () => {
     );
     // docs/chrome-web-store.md gives a reason for each; a new one needs a reason there too.
     expect(manifest.permissions).toEqual(["activeTab", "contextMenus", "scripting", "storage"]);
-    expect(manifest.host_permissions).toEqual(["https://api.inkandwit.app/*"]);
-    // No site beyond the API, not even as an optional permission (decision 506).
-    expect(manifest.optional_host_permissions).toBeUndefined();
-    expect(manifest.options_ui).toBeUndefined();
-    expect(manifest.content_scripts).toBeUndefined();
-    expect(JSON.stringify(manifest)).not.toContain("<all_urls>");
+    expect(manifest.optional_permissions).toBeUndefined();
   });
 
-  it("names no site anywhere in the store manifest but the API (decision 506)", async () => {
-    const manifest = await manifestOf(
-      await buildExtension({
-        ...options,
-        outdir: await mkdtemp(join(tmpdir(), "library-store-")),
-        storeBuild: 1,
-      }),
-    );
-    // Every place the store counts as site access: host and optional host permissions, content
-    // script matches, web-accessible resources, externally_connectable and network rules.
-    for (const key of [
-      "optional_host_permissions",
-      "content_scripts",
-      "web_accessible_resources",
-      "externally_connectable",
-      "declarative_net_request",
-      "options_ui",
-    ])
-      expect(manifest[key], key).toBeUndefined();
-    const patterns: string[] = [];
-    const walk = (value: unknown): void => {
-      if (typeof value === "string") {
-        if (value.includes("://") || value.includes("<all_urls>") || value.includes("*"))
-          patterns.push(value);
-      } else if (value && typeof value === "object") Object.values(value).forEach(walk);
-    };
-    walk(manifest);
-    expect(patterns).toEqual(["https://api.inkandwit.app/*"]);
-    expect(manifest.permissions).not.toContain("tabs");
-    expect(manifest.permissions).not.toContain("webRequest");
+  it("names no site at all, in the store build and in the unpacked one (decision 507)", async () => {
+    for (const storeBuild of [1, undefined]) {
+      const manifest = await manifestOf(
+        await buildExtension({
+          ...options,
+          outdir: await mkdtemp(join(tmpdir(), "library-store-")),
+          ...(storeBuild ? { storeBuild } : {}),
+        }),
+      );
+      // Every place the store counts as site access. One match pattern, even for the extension's
+      // own API, is a host permission to the store and brings its in-depth review.
+      for (const key of [
+        "host_permissions",
+        "optional_host_permissions",
+        "content_scripts",
+        "web_accessible_resources",
+        "externally_connectable",
+        "declarative_net_request",
+        "options_ui",
+      ])
+        expect(manifest[key], key).toBeUndefined();
+      expect(sitesNamed(manifest)).toEqual([]);
+      for (const permission of manifest.permissions as string[])
+        expect(permission, "a permission, not a match pattern").toMatch(/^[a-zA-Z.]+$/);
+      expect(manifest.permissions).not.toContain("tabs");
+      expect(manifest.permissions).not.toContain("webRequest");
+      expect(manifest.permissions).not.toContain("cookies");
+    }
+  });
+
+  it("packs the connect page, since no page outside the extension can sign it in", async () => {
+    const outdir = await buildExtension({
+      ...options,
+      outdir: await mkdtemp(join(tmpdir(), "library-store-")),
+      storeBuild: 1,
+    });
+    const html = await readFile(join(outdir, "connect.html"), "utf8");
+    expect(html).toContain('src="connect.js"');
+    // Manifest V3 pages run no inline script.
+    expect(html).not.toMatch(/<script(?![^>]*\bsrc=)/);
+    const script = await readFile(join(outdir, "connect.js"), "utf8");
+    expect(script).toContain("https://api.inkandwit.app");
+    expect(script).toContain("/extension-sign-in");
+    await readFile(join(outdir, "connect.css"), "utf8");
+  });
+
+  it("finds a site wherever a manifest names one", () => {
+    expect(
+      sitesNamed({ permissions: ["activeTab", "storage"], action: { default_title: "Save" } }),
+    ).toEqual([]);
+    expect(sitesNamed({ host_permissions: ["https://api.inkandwit.app/*"] })).toHaveLength(1);
+    expect(sitesNamed({ permissions: ["storage", "<all_urls>"] })).toEqual(["<all_urls>"]);
+    expect(sitesNamed({ content_scripts: [{ matches: ["*://example.com/*"] }] })).toHaveLength(1);
+    expect(
+      sitesNamed({ externally_connectable: { matches: ["https://members.inkandwit.app/*"] } }),
+    ).toHaveLength(1);
   });
 
   it("gives every later commit a higher version", () => {

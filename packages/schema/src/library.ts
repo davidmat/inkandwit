@@ -541,3 +541,11 @@ export const Me = z.object({
   admin: z.boolean().default(false),
 });
 export type Me = z.infer<typeof Me>;
+
+/** The one-time code the extension's sign-in hand-off gave it (decision 507). */
+export const ExtensionSignInCode = z.object({ code: z.string().min(20).max(200) });
+export type ExtensionSignInCode = z.infer<typeof ExtensionSignInCode>;
+
+/** The extension's own session: a bearer token, shown once (decision 507). */
+export const ExtensionSession = z.object({ token: z.string(), expiresAt: z.number().int() });
+export type ExtensionSession = z.infer<typeof ExtensionSession>;

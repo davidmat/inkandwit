@@ -77,7 +77,7 @@ import { admin } from "./admin";
 import { AgentBudgetRefused, agentRuntime, DraftNotWritten } from "./agent/runtime";
 import { modelsFor } from "./ai";
 import { assistantSignIn } from "./assistant-service";
-import { type AppEnv, auth, requireUser, sameOrigin } from "./auth";
+import { type AppEnv, allowedOrigins, auth, requireUser, sameOrigin } from "./auth";
 import { benchSignIn } from "./bench-service";
 import { Acquisitions } from "./bulletin";
 import { Cards } from "./cards";
@@ -101,6 +101,7 @@ import { withdrawMark } from "./encyclopedia/lifecycle";
 import { Encyclopedia } from "./encyclopedia/pages";
 import { itemEnrichment } from "./enrichment";
 import { entryContent } from "./entry-content";
+import { endExtensionSession, extensionSession, extensionSignIn } from "./extension-sign-in";
 import { Highlights } from "./highlights";
 import { idempotency } from "./idempotency";
 import { handleQueue, type JobMessage, runScheduledJobs } from "./jobs";
@@ -130,7 +131,9 @@ const app = new Hono<AppEnv>();
 
 app.use("*", (c, next) =>
   cors({
-    origin: c.env.WEB_ORIGIN,
+    // The web app, and the Chrome extension: it has no host permission, so its requests are
+    // ordinary cross-origin ones and need these headers (decision 507).
+    origin: (origin) => (allowedOrigins(c.env).has(origin) ? origin : null),
     credentials: true,
     // The outbox waits as long as a repeat of a running change is told to (decision 485).
     exposeHeaders: ["Retry-After", "Idempotent-Replayed"],
@@ -158,6 +161,10 @@ app.get("/openapi.json", (c) => {
 
 /** The sign-in hand-off for an assistant connecting through the MCP Worker (decision 183). */
 app.get("/assistant-sign-in", assistantSignIn);
+/** The Chrome extension's sign-in: the hand-off page, and its code for a session (decision 507). */
+app.get("/extension-sign-in", extensionSignIn);
+app.post("/extension/sessions", extensionSession);
+app.delete("/extension/sessions", endExtensionSession);
 /** The sign-in hand-off for the model test bench (decision 332). */
 app.get("/bench-sign-in", benchSignIn);
 

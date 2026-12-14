@@ -13,7 +13,11 @@ export type Request =
   | { type: "create-highlight"; itemId: string; quote: string; prefix: string; suffix: string }
   | { type: "create-collection"; name: string }
   | { type: "set-collections"; itemId: string; collectionIds: string[] }
-  | { type: "add-note"; itemId: string; body: string };
+  | { type: "add-note"; itemId: string; body: string }
+  /** Opens the extension's connect page (decision 507). */
+  | { type: "connect" }
+  /** From the connect page: the hand-off's one-time code, to exchange for the session. */
+  | { type: "redeem"; code: string };
 
 /** Service worker to content script. */
 export type Command =
@@ -28,11 +32,12 @@ export type Command =
       collectionIds: string[];
       dismissAfterMs: number;
     }
-  | { type: "save-failed"; reason: string; signIn?: string }
+  /** `connect`: the extension is not connected, so the message offers to connect it. */
+  | { type: "save-failed"; reason: string; connect?: boolean }
   /** The alternative text of the image at `src` on the page, for a capture. */
   | { type: "image-alt"; src: string }
   /** Tells the page how capturing an image went. */
-  | { type: "captured"; ok: boolean; message: string }
+  | { type: "captured"; ok: boolean; message: string; connect?: boolean }
   | { type: "refresh-highlights" };
 
 export type Reply<T> = { ok: true; value: T } | { ok: false; error: string; status?: number };

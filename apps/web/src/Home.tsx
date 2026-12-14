@@ -7,10 +7,16 @@ import { Library, type LibraryView } from "./Library";
 
 /**
  * Where to go after signing in, from `?continue=`: only the API's sign-in hand-offs, which take the
- * owner back to the consent page of the MCP client that asked to connect (decision 183) or to the
- * model test bench (decision 332). Anything else is ignored.
+ * owner back to the consent page of the MCP client that asked to connect (decision 183), to the
+ * model test bench (decision 332) or to the Chrome extension's connect page (decision 507).
+ * Anything else is ignored.
  */
-const HAND_OFFS = new Set(["/assistant-sign-in", "/bench-sign-in"]);
+const HAND_OFFS = new Set(["/assistant-sign-in", "/bench-sign-in", "/extension-sign-in"]);
+
+/** What is being connected, for the lines the owner reads on the way. */
+function connecting(next: string): string {
+  return new URL(next).pathname === "/extension-sign-in" ? "the extension" : "your assistant";
+}
 
 export function continueTo(search: string, apiUrl = config.apiUrl): string | null {
   const target = new URLSearchParams(search).get("continue");
@@ -51,7 +57,7 @@ export function Home({
   }, [me, next, navigate]);
 
   if (me === undefined) return <Loading rows={6} />;
-  if (me && next) return <p>Signed in. Taking you back to connect your assistant…</p>;
+  if (me && next) return <p>Signed in. Taking you back to connect {connecting(next)}…</p>;
   if (me)
     return <Library api={api} me={me} onSignOut={() => setMe(null)} {...(view ? { view } : {})} />;
   return <SignIn api={api} next={next} onSignedIn={setMe} initialError={error} />;
@@ -75,7 +81,9 @@ export function SignIn({
     <section className="sign-in" aria-label="Sign in">
       <p className="welcome-line">
         {next
-          ? "Sign in to connect an assistant to your library."
+          ? new URL(next).pathname === "/extension-sign-in"
+            ? "Sign in to connect the extension to your library."
+            : "Sign in to connect an assistant to your library."
           : "Everything you want to come back to. Sign in with the passkey you created from your invite."}
       </p>
       <button

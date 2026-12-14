@@ -14,7 +14,6 @@ import {
   type Capture,
   type CreateCapture,
   type Highlight,
-  type Item,
   MAX_CAPTURE_BYTES,
   type Note,
   type PageRect,

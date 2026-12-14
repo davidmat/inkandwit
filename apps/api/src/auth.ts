@@ -247,7 +247,7 @@ auth.post("/sign-out", async (c) => {
   const token = getCookie(c, SESSION_COOKIE);
   if (token) {
     const hash = await sha256Hex(token);
-    knownSessions.delete(hash);
+    forgetSession(hash, "web");
     await c.env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(hash).run();
   }
   deleteCookie(c, SESSION_COOKIE, { path: "/", secure: true });
@@ -264,35 +264,60 @@ const SESSION_CHECKS_KEPT = 1000;
 /** Valid sessions this instance checked, by the token's hash. Rights are never kept here. */
 const knownSessions = new Map<string, { user: { id: string; name: string }; until: number }>();
 
-/** The signed-in user a session token belongs to, or null. */
+/** Who holds a session: the web app (the cookie) or the Chrome extension (a bearer token). */
+export type SessionClient = "web" | "extension";
+
+/**
+ * The signed-in user a session token belongs to, or null. A session works only the way its
+ * client sends it (decision 507): the extension's token is no cookie, and the cookie no token.
+ */
 export async function sessionUser(
   db: D1Database,
   token: string | undefined,
+  client: SessionClient = "web",
 ): Promise<{ id: string; name: string } | null> {
   if (!token) return null;
   const hash = await sha256Hex(token);
   const at = now();
-  const known = knownSessions.get(hash);
+  const key = `${client}:${hash}`;
+  const known = knownSessions.get(key);
   if (known && known.until > at) return known.user;
-  knownSessions.delete(hash);
+  knownSessions.delete(key);
   const row = await db
     .prepare(
       `SELECT u.id, u.name, s.expires_at FROM sessions s
        JOIN users u ON u.id = s.user_id AND u.deleted_at IS NULL
-       WHERE s.token_hash = ? AND s.expires_at > ?`,
+       WHERE s.token_hash = ? AND s.client = ? AND s.expires_at > ?`,
     )
-    .bind(hash, at)
+    .bind(hash, client, at)
     .first<{ id: string; name: string; expires_at: number }>();
   if (!row) return null;
   const user = { id: row.id, name: row.name };
   if (knownSessions.size >= SESSION_CHECKS_KEPT) knownSessions.clear();
-  knownSessions.set(hash, { user, until: Math.min(at + SESSION_CHECK_MS, row.expires_at) });
+  knownSessions.set(key, { user, until: Math.min(at + SESSION_CHECK_MS, row.expires_at) });
   return user;
 }
 
-/** Rejects requests without a valid session; sets `userId` for the handlers that follow. */
+/** The token of an `Authorization: Bearer` header. */
+export function bearer(header: string | undefined): string | undefined {
+  return header?.match(/^Bearer ([A-Za-z0-9_-]{20,})$/)?.[1];
+}
+
+/** Forgets a session this instance checked, when it ends. */
+export function forgetSession(hash: string, client: SessionClient): void {
+  knownSessions.delete(`${client}:${hash}`);
+}
+
+/**
+ * Rejects requests without a valid session; sets `userId` for the handlers that follow. The web
+ * app's session is its cookie. The Chrome extension has no host permission, so the browser sends
+ * it no cookie: it sends its own session as a bearer token (decision 507).
+ */
 export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
-  const user = await sessionUser(c.env.DB, getCookie(c, SESSION_COOKIE));
+  const token = bearer(c.req.header("Authorization"));
+  const user = token
+    ? await sessionUser(c.env.DB, token, "extension")
+    : await sessionUser(c.env.DB, getCookie(c, SESSION_COOKIE));
   if (!user) return c.json({ error: "sign in first" }, 401);
   // The outbox names the account a change was made in (decision 526): a session that now belongs
   // to someone else is treated as no session, so the change waits for its own user.

@@ -199,6 +199,7 @@ Hybrid: keyword search in D1 full-text indexes and meaning-based search in Vecto
 - Invite-only accounts.
 - Passkeys on the web from milestone 2. Sign in with Apple arrives with the native apps.
 - A session is checked in D1, and an API Worker instance then trusts it for 30 seconds from its own memory, keyed by the token's hash; admin rights are always read from the database (decision 412).
+- The web app's session is an HttpOnly cookie on the API's host. The Chrome extension has no host permission, not even for the API, so the browser sends it no cookie: it holds a session of its own (`sessions.client = 'extension'`, 180 days) and sends it as a bearer token, and the API answers its `chrome-extension://` origin with CORS headers. It gets that session by connecting once: its own page opens the API's `GET /extension-sign-in`, which (after the web app's sign-in when needed) shows a page that posts a one-time code to the tab that opened it, with the extension's origin as the only target; the extension exchanges the code at `POST /extension/sessions`, once, within two minutes, and only from that extension. A session works only the way its client sends it (decision 507; `apps/api/src/extension-sign-in.ts`).
 - The same identity service is the OAuth authorisation server for MCP clients.
 - Every table carries the owning user; every query is scoped to it.
 

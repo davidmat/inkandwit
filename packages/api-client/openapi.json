@@ -2832,6 +2832,38 @@
           "saved"
         ]
       },
+      "ExtensionSession": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "token",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "ExtensionSignInCode": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false
+      },
       "ExtractorInfo": {
         "type": "object",
         "properties": {
@@ -7168,6 +7200,97 @@
         "responses": {
           "302": {
             "description": "Redirects onward."
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/extension-sign-in": {
+      "get": {
+        "operationId": "extensionSignIn",
+        "summary": "The sign-in hand-off for the Chrome extension: a page that gives the extension's tab a one-time code (decision 507)",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Done."
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/extension/sessions": {
+      "post": {
+        "operationId": "createExtensionSession",
+        "summary": "Exchanges the hand-off's code for the extension's own session, once",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 20,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "code"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionSession"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "endExtensionSession",
+        "summary": "Ends the extension session whose token the request carries",
+        "security": [],
+        "responses": {
+          "204": {
+            "description": "Done."
           },
           "default": {
             "description": "The request failed; `error` says why.",
