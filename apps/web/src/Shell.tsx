@@ -20,7 +20,6 @@ import { OutboxNotice, SignOutCheck, useOutbox, useWaitingCount } from "./Outbox
 import { removeOfflineCopies, useKeepReadingShelf, useOnline } from "./offline";
 import { discard } from "./outbox";
 import { currentSubscription, leaveThisDevice, setBadge } from "./push";
-import { UpdateNotice } from "./UpdateNotice";
 import { Lockup, Wordmark } from "./Wordmark";
 
 type Place = { href: string; label: string; icon: IconName; count?: keyof Counts };
@@ -366,7 +365,6 @@ export function Shell({
             }}
           />
         </div>
-        <UpdateNotice />
       </main>
     );
   }
@@ -383,7 +381,6 @@ export function Shell({
           {path === "/" || path.startsWith("/register") ? children : <SignIn api={api} />}
         </div>
         <ApiCommitMark api={api} />
-        <UpdateNotice />
       </main>
     );
   }
@@ -518,7 +515,6 @@ export function Shell({
       {saving && me ? (
         <AddDialog key={addKey} api={api} onClose={closeAdd} initial={addInitial} />
       ) : null}
-      <UpdateNotice />
       <OutboxNotice api={api} user={me?.id ?? null} />
 
       <nav className="tabbar" aria-label="Main">

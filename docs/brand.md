@@ -137,7 +137,7 @@ Interface copy:
 | Saved to Reading. | Success! Your article has been saved to your library! |
 | 24 items, about 6 hours | You've got a lot to catch up on! |
 | Move to Stacks | Archive this content |
-| A new version is ready. Reload | Exciting update available! Click here to get the latest features |
+| 1 change could not be applied | Oops! Something went wrong with your changes |
 | Search your library | Ask AI anything |
 
 Empty states. One line on what the page is for, then its first action:

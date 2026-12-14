@@ -149,6 +149,19 @@ async function visit(path = "/") {
   return { context, page };
 }
 
+/** Resolves once a new version has installed and waits. */
+async function waiting(page: Page) {
+  for (let i = 0; i < 300; i++) {
+    const state = await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      return registration?.waiting?.state;
+    });
+    if (state === "installed") return;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error("no new version waits");
+}
+
 describe("the service worker", () => {
   it("lets the built app reload with the network off and show the shell", async () => {
     const { context, page } = await visit();
@@ -163,35 +176,34 @@ describe("the service worker", () => {
     await context.close();
   });
 
-  it('shows "A new version is ready" for a new build, and Reload brings it', async () => {
+  it("brings a new version found mid-use at the next move to another screen, with nothing shown (decision 602)", async () => {
     const { context, page } = await visit();
-    await page.evaluate(() => {
-      (window as unknown as { untouched: boolean }).untouched = true;
-    });
     // The app has started and the screen is open, even untouched: a new version found now waits
-    // for the owner (decision 601).
+    // (decision 601).
     await page.waitForFunction(() => "appStarted" in document.documentElement.dataset);
     served = "b";
     await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.update()));
-    await page.getByText("A new version is ready.").waitFor();
-    // Nothing swapped the open screen by itself.
+    await waiting(page);
+    // Nothing swapped the open screen, and nothing is shown.
     expect(await commitOf(page)).toBe("aaaaaaa");
     expect(
-      await page.evaluate(() => (window as unknown as { untouched?: boolean }).untouched),
-    ).toBe(true);
-    await page.waitForTimeout(500);
-    expect(await commitOf(page)).toBe("aaaaaaa");
+      await page
+        .getByRole("status")
+        .filter({ hasText: /version/i })
+        .count(),
+    ).toBe(0);
 
-    await Promise.all([
-      page.waitForEvent("load"),
-      page.getByRole("button", { name: "Reload" }).first().click(),
-    ]);
+    // The owner moves to another screen: it loads from the new version.
+    await page.getByRole("link", { name: "Encyclopedia" }).first().click();
     await page.waitForFunction(
       () =>
         document.querySelector('meta[name="library-commit"]')?.getAttribute("content") ===
         "bbbbbbb",
+      undefined,
+      { timeout: 30_000 },
     );
-    expect(await commitOf(page)).toBe("bbbbbbb");
+    expect(new URL(page.url()).pathname).toBe("/encyclopedia");
+    await page.getByRole("heading", { name: "Encyclopedia", level: 1 }).waitFor();
     await context.close();
   });
 
@@ -200,9 +212,8 @@ describe("the service worker", () => {
     await page.keyboard.press("Shift");
     served = "b";
     await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.update()));
-    await page.getByText("A new version is ready.").waitFor();
-    // The owner reloads the page instead of pressing Reload: a browser reload alone used to
-    // keep the old version and the notice for ever.
+    await waiting(page);
+    // The owner reloads the page: a browser reload alone used to keep the old version for ever.
     await page.reload();
     await page.waitForFunction(
       () =>
@@ -212,7 +223,6 @@ describe("the service worker", () => {
       { timeout: 30_000 },
     );
     await page.getByText("Dana").first().waitFor();
-    expect(await page.getByText("A new version is ready.").count()).toBe(0);
     await context.close();
   });
 
@@ -229,7 +239,6 @@ describe("the service worker", () => {
       { timeout: 30_000 },
     );
     await page.getByText("Dana").first().waitFor();
-    expect(await page.getByText("A new version is ready.").count()).toBe(0);
     await context.close();
   });
 
@@ -241,7 +250,8 @@ describe("the service worker", () => {
     await page.goto(`${origin}/share?open=file`);
     await page.waitForFunction(() => "appStarted" in document.documentElement.dataset);
     expect(await commitOf(page)).toBe("aaaaaaa");
-    await page.getByText("A new version is ready.").waitFor();
+    await waiting(page);
+    expect(await commitOf(page)).toBe("aaaaaaa");
     await context.close();
   });
 
@@ -250,7 +260,7 @@ describe("the service worker", () => {
     await page.keyboard.press("Shift");
     served = "b";
     await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.update()));
-    await page.getByText("A new version is ready.").waitFor();
+    await waiting(page);
     // The app comes to the front again, which checks for a new version once more.
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     // A check done after that one ends with the new version still waiting, not taking over.
@@ -263,7 +273,6 @@ describe("the service worker", () => {
       }),
     ).toBe("installed");
     expect(await commitOf(page)).toBe("aaaaaaa");
-    expect(await page.getByText("A new version is ready.").count()).toBe(1);
     await context.close();
   });
 
@@ -272,7 +281,7 @@ describe("the service worker", () => {
     await page.keyboard.press("Shift");
     served = "b";
     await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.update()));
-    await page.getByText("A new version is ready.").waitFor();
+    await waiting(page);
     const second = await context.newPage();
     await second.goto(origin);
     await second.waitForFunction(

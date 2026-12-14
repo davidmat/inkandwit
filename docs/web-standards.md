@@ -7,7 +7,7 @@ The owner asked on 09/12/2026 for the web app to adopt modern web standards, "PW
 ## Built so far
 
 - Part 1, installable app ([#168](https://github.com/davidmat/library/issues/168), decisions 520 to 522): the manifest written at build time (`apps/web/manifest.ts`, "Ink & Wit staging" on staging), its shortcuts with `/share` opening the Add dialog, screenshots from the screens harness, `launch_handler`, a `theme-color` per colour scheme, Membership's "This device", the safe areas, and the cross-fade between screens.
-- Part 2, service worker and app shell ([#169](https://github.com/davidmat/library/issues/169), decision 524): `apps/web/src/sw.ts`, built by the project's own Vite plugin (`apps/web/sw-plugin.ts`) instead of `vite-plugin-pwa`; the app opens without a network, a new version waits behind "A new version is ready", and the repository variable `SERVICE_WORKER=off` is the way back.
+- Part 2, service worker and app shell ([#169](https://github.com/davidmat/library/issues/169), decision 524): `apps/web/src/sw.ts`, built by the project's own Vite plugin (`apps/web/sw-plugin.ts`) instead of `vite-plugin-pwa`; the app opens without a network, a new version waits and comes in quietly (decisions 601 and 602), and the repository variable `SERVICE_WORKER=off` is the way back.
 - Part 3, offline reading ([#170](https://github.com/davidmat/library/issues/170), decision 525): API reads, PDF and EPUB files and pictures on reader screens kept per user (`apps/web/src/offline-rules.ts`: an allow-list of the routes kept, where the analysis below had a list of those never kept), the Reading shelf kept ahead, "Offline" in the shell, the offline state in the screens harness, and "Offline copies" with "Remove offline copies" in "This device". An item's side panels are not kept ahead.
 - Part 4, changes made offline ([#171](https://github.com/davidmat/library/issues/171), decision 526): the API's `Idempotency-Key` on the outbox's routes (`apps/api/src/idempotency.ts`, table `idempotency_keys`), the outbox in IndexedDB sent by the app and, with Background Sync, by the service worker, waiting highlights and notes marked in the reader, "1 change could not be applied", and the question at sign-out.
 - Part 5, sharing and files ([#172](https://github.com/davidmat/library/issues/172), decision 527): the manifest's `share_target` and `file_handlers`, `/share` filled from what was shared, a PDF or EPUB opened with the installed app uploaded, "Share" on an item and on a draft, and the iPhone Shortcut below.
@@ -101,7 +101,7 @@ A service worker keeps the app's own files (the shell: HTML, scripts, styles, fo
 - The service worker is the web app's own source file (`apps/web/src/sw.ts`), built by Vite, with the list of build files and their hashes written into it at build time.
 - Every build file is kept ahead of use, except files over 500 KB (PDF.js), which are kept at first use. This also ends the failure after a deploy: an open tab has every file of its own version.
 - A navigation is answered with the kept `index.html`. Requests for the API and for other sites pass through untouched in this part.
-- A new version is fetched in the background and waits. Found as the app starts, before the owner has touched the page, it takes over at once (decision 601). Found later, the app shows "A new version is ready" with a Reload button; it never swaps under a screen being used.
+- A new version is fetched in the background and waits. Found as the app starts, before the owner has touched the page, it takes over at once (decision 601). Found later, nothing is shown and it never swaps under a screen being used: the next link the owner follows in the app hands over and loads that screen from the new version (decision 602; Back and Forward stay within the old version). A hand-over waits three seconds at most for the old version to finish what the page is loading, then loads the screen anyway.
 - There is a way back: built with `VITE_SERVICE_WORKER=off`, the service worker's file removes itself and its caches, so one deploy turns the feature off for every device.
 - It is not registered in `vite dev`, in the screens harness or in the existing tests.
 
@@ -224,7 +224,7 @@ Part 1, installable app:
 Part 2, service worker:
 
 - After one visit, the built app reloads with the network off and shows the shell.
-- With a new build served, the open app shows "A new version is ready", and Reload brings the new commit; an open screen is never swapped by itself. A reload of the page while a new version waits brings it, without the notice (decision 601).
+- With a new build served, the open app shows nothing and keeps its screen; the next link followed in the app brings the new commit. A reload of the page while a new version waits brings it, without the notice (decision 601).
 - An app opened before a new build still opens a screen it had not loaded.
 - A build with `VITE_SERVICE_WORKER=off` unregisters the service worker and deletes its caches on the next visit.
 - The service worker is absent from `vite dev`, the harness and the existing tests, and the accessibility test still passes.
