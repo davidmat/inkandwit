@@ -34,8 +34,8 @@ export interface Session {
 
 /**
  * `deviceScaleFactor` is for the store screenshots (store/assets.ts). `everySite`, on unless a test
- * turns it off, grants every site at install, because a test cannot click the toolbar button to
- * grant activeTab (decision 505).
+ * turns it off, builds with every site and the content script on every page, because a test
+ * cannot click the toolbar button to grant activeTab (decision 506).
  */
 export async function launch(
   options: { deviceScaleFactor?: number; everySite?: boolean } = {},

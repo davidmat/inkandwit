@@ -82,8 +82,7 @@ The screenshots show the built extension on a demo page, against the tests' stan
 |---|---|
 | `activeTab` | When the user clicks the toolbar button, presses its shortcut or chooses "Capture image to Ink & Wit", the extension reads that one tab: the page they are saving, as it is shown to them (signed-in and paywalled pages included), or the image they chose. Nothing is read from a tab the user has not acted on. |
 | Host permission for `https://api.inkandwit.app/*` | The extension's only fixed host: it sends what the user saves to their own Ink & Wit library, with the session of the Ink & Wit web app. |
-| Optional host permission `http://*/*` and `https://*/*` | Not granted at install. Only if the user turns on "Show my highlights on every page I saved" in the extension's options does Chrome ask for it; the extension then shows the user's highlights as soon as they open a page they saved. On a page that is not saved it only compares the page's address with the list of saved pages kept on the user's computer, and sends nothing. Turning the option off removes the permission. |
-| `scripting` | Adds the extension's script to the tab the user acted on (through `activeTab`), and, when the user has allowed every site, to the pages they open. |
+| `scripting` | Adds the extension's script to the tab the user acted on, through `activeTab`. It never runs on a page by itself. |
 | `contextMenus` | Adds "Capture image to Ink & Wit" to the menu of an image. |
 | `storage` | Keeps the list of the addresses of the user's saved pages and the extension's settings on the user's computer. |
 
@@ -110,4 +109,4 @@ The screenshots show the built extension on a demo page, against the tests' stan
 
 ## Review
 
-Google reviews every version, which can take several days. The extension asks for no site at install but its API, so the dashboard's "Broad Host Permissions" warning does not apply; every site is an optional permission the owner grants in the options (decision 505). A rejection arrives by e-mail and in the dashboard. The workflow remembers each build it submitted, so it does not send a rejected build again by itself: fix what the review names, and the next production deploy submits the changed build. When the fix is in the listing rather than the code, submit again from the dashboard.
+Google reviews every version, which can take several days. The extension asks for no site but its API, not even as an optional permission, so the dashboard's "Broad Host Permissions" warning does not apply (decisions 505 and 506). A rejection arrives by e-mail and in the dashboard. The workflow remembers each build it submitted, so it does not send a rejected build again by itself: fix what the review names, and the next production deploy submits the changed build. When the fix is in the listing rather than the code, submit again from the dashboard.

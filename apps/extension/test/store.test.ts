@@ -47,8 +47,9 @@ describe("the store build", () => {
     // docs/chrome-web-store.md gives a reason for each; a new one needs a reason there too.
     expect(manifest.permissions).toEqual(["activeTab", "contextMenus", "scripting", "storage"]);
     expect(manifest.host_permissions).toEqual(["https://api.inkandwit.app/*"]);
-    // Every site only when the owner turns it on in the options (decision 505).
-    expect(manifest.optional_host_permissions).toEqual(["http://*/*", "https://*/*"]);
+    // No site beyond the API, not even as an optional permission (decision 506).
+    expect(manifest.optional_host_permissions).toBeUndefined();
+    expect(manifest.options_ui).toBeUndefined();
     expect(manifest.content_scripts).toBeUndefined();
     expect(JSON.stringify(manifest)).not.toContain("<all_urls>");
   });
