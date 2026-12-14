@@ -344,4 +344,27 @@ describe("JSON Feed entries of pictures alone (#277)", () => {
     expect(parsed.items[0]).toMatchObject({ content: null, fullContent: true });
     expect(parsed.items[0]?.html).toContain("https://comics.example.com/1.png");
   });
+
+  it("uses the summary when the HTML beside it has no text, such as a tracking pixel", () => {
+    const parsed = parseFeed(
+      JSON.stringify({
+        version: "https://jsonfeed.org/version/1.1",
+        title: "Beacons",
+        items: [
+          {
+            id: "1",
+            url: "https://beacons.example.com/1",
+            content_html: '<img src="https://track.example/p.gif" width="1" height="1">',
+            summary: "The real text of the entry.",
+          },
+        ],
+      }),
+      "https://beacons.example.com/feed.json",
+    );
+    expect(parsed.items[0]).toMatchObject({
+      fullContent: false,
+      html: expect.stringContaining("The real text of the entry."),
+    });
+    expect(parsed.items[0]?.html).not.toContain("p.gif");
+  });
 });

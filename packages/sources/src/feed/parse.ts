@@ -471,8 +471,9 @@ function parseJsonFeed(body: string, address: string): Feed {
         const url = absolute(str(item.url), address) ?? absolute(str(item.external_url), address);
         const summary = str(item.summary)?.trim() || null;
         const content = (html ? htmlToText(html) : plain?.trim()) || null;
-        // An entry of pictures alone (a comic, a photo) has HTML but no text, and is still whole.
-        const fullHtml = html ? markup(html, url ?? address) : null;
+        // An entry of pictures alone (a comic, a photo) has HTML but no text, and is still whole;
+        // HTML with no text beside a summary (a tracking pixel, an icon) is not: the summary is it.
+        const fullHtml = html && (content || !summary) ? markup(html, url ?? address) : null;
         const enclosures = (Array.isArray(item.attachments) ? item.attachments : [])
           .filter((a): a is Record<string, unknown> => typeof a === "object" && a !== null)
           .map((a) => {

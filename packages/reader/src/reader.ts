@@ -40,10 +40,11 @@ export class ReaderView {
     // A drag that starts or ends on a highlight selects text; only a click opens the highlight.
     const selecting = Boolean(selection && !selection.isCollapsed);
     if (mark?.dataset.highlight && this.root.contains(mark)) {
-      if (this.options.onHighlightClick && !selecting) {
-        // A highlight inside a link opens its dialog instead of following the link.
+      if (this.options.onHighlightClick) {
+        // A highlight inside a link opens its dialog instead of following the link, and the end
+        // of a drag over one inside a link does not follow it either.
         event.preventDefault();
-        this.options.onHighlightClick(mark.dataset.highlight, mark);
+        if (!selecting) this.options.onHighlightClick(mark.dataset.highlight, mark);
       }
       return;
     }

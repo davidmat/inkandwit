@@ -154,6 +154,24 @@ describe("highlighter", () => {
     expect(click.defaultPrevented).toBe(true);
   });
 
+  it("does not follow the link when a drag ends on a highlight inside it (#277)", () => {
+    const onHighlightClick = vi.fn();
+    const view = mount(
+      [{ type: "paragraph", content: [{ text: "a linked phrase", href: "https://example.com/" }] }],
+      { onHighlightClick },
+    );
+    view.show({ id: "l", position: { start: 2, end: 8 } });
+    const mark = view.markOf("l") as HTMLElement;
+    const selection = document.getSelection() as Selection;
+    selection.removeAllRanges();
+    selection.addRange(rangeBetween(view.root, "linked", "phrase"));
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    mark.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(onHighlightClick).not.toHaveBeenCalled();
+    selection.removeAllRanges();
+  });
+
   it("shows overlapping highlights", () => {
     const view = mount(ALL_BLOCKS);
     const a = view.selectorFor(rangeBetween(view.root, "Plain", "bold"))?.position;
