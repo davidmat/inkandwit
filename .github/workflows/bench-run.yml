@@ -21,17 +21,20 @@ on:
         description: Minutes to wait for the run before reporting what it has
         default: "300"
 
+# The job token reads the repository and nothing else (#253).
+permissions:
+  contents: read
+
 concurrency:
   group: bench-run-${{ inputs.environment }}
   cancel-in-progress: false
 
 jobs:
   run:
+    # Only main's code is given the Cloudflare token (#253), as in deploy.yml and rollback.yml.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 330
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v5
@@ -42,9 +45,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Writes the bench database's ID into this workspace's copy of its Wrangler config.
       - run: node scripts/provision.ts ${{ inputs.environment }} apps/bench/wrangler.jsonc
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Start the run
         working-directory: apps/bench
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           REQUEST: ${{ inputs.request }}
           ENVIRONMENT: ${{ inputs.environment }}
         run: |
@@ -55,6 +63,8 @@ jobs:
       - name: Wait and report
         working-directory: apps/bench
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           ENVIRONMENT: ${{ inputs.environment }}
           WAIT: ${{ inputs.wait }}
         run: node scripts/report.ts "$ENVIRONMENT" "$RUN_ID" "$WAIT" >> "$GITHUB_STEP_SUMMARY"

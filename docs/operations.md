@@ -39,13 +39,13 @@ Two deploys never run at once, and a deploy in progress always finishes.
 | Workflow | Runs | What it does |
 |---|---|---|
 | CI | Every pull request, and inside Deploy | Lint, type-check, tests, build, boundary tests, MCP conformance |
-| Secret scan | Every pull request, by hand | gitleaks over the whole history (decision 238) |
+| Secret scan | Every pull request, by hand | gitleaks over the whole history (decision 238), with the allowances in `.gitleaks.toml` on the base branch, so a pull request cannot allow its own leak (decision 711) |
 | Claude code review | Every pull request | An independent review by Claude (decisions 236 and 279) |
-| Capture corpus pages | A pull request with the label `capture` | Fetches the pages in `corpus/capture.txt` and the feeds in `feed-corpus/capture.txt` and commits them to the branch ([Test corpus](test-corpus.md), [Feed corpus](feed-corpus.md)) |
+| Capture corpus pages | A pull request with the label `capture` | Fetches the pages in `corpus/capture.txt` and the feeds in `feed-corpus/capture.txt` and commits them to the branch ([Test corpus](test-corpus.md), [Feed corpus](feed-corpus.md)); slugs are plain names and addresses named public hosts (decision 711) |
 | Deploy | Every merge to `main`, by hand | Staging, the smoke check, then production (above) |
 | Deploy one environment | Called by Deploy | The steps for one environment |
 | Roll back | By hand | One environment back one version (above) |
-| Docs | Merges that touch `docs/` or `skills/`, by hand | Builds and publishes this site, with the Agent Skill as `library-skill.zip` |
+| Docs | Merges that touch `docs/` or `skills/`, by hand from `main` | Builds and publishes this site, with the Agent Skill as `library-skill.zip` |
 | Create first invite | By hand | The first account of an environment, or a passkey for an existing account ([Accounts](accounts.md)) |
 | Chrome Web Store | After production in Deploy, daily, by hand | Builds the extension for the store and uploads and submits it when it changed ([Chrome Web Store](chrome-web-store.md)) |
 | Bench run | By hand | Starts a run on the model test bench and reports its comparison ([Model test bench](test-bench.md)) |

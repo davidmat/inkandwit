@@ -9,6 +9,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { checkAddress, checkSlug } from "./capture-rules.ts";
 import { chromium, type Page } from "playwright";
 
 const CORPUS = new URL("../corpus/", import.meta.url).pathname;
@@ -29,7 +30,7 @@ export function parseCaptureList(text: string): CaptureEntry[] {
     .map((line) => {
       const [slug, category, url] = line.split(/\s+/);
       if (!slug || !category || !url) throw new Error(`bad capture line: ${line}`);
-      return { slug, category, url };
+      return { slug: checkSlug(slug), category, url: checkAddress(url).href };
     });
 }
 
@@ -86,6 +87,17 @@ async function main() {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
     locale: "en-GB",
+  });
+  // Redirects are followed by the browser, so every page it is sent to is checked too (#253).
+  await context.route("**/*", async (route) => {
+    const request = route.request();
+    if (!request.isNavigationRequest()) return route.continue();
+    try {
+      checkAddress(request.url());
+      await route.continue();
+    } catch {
+      await route.abort("blockedbyclient");
+    }
   });
   const failed: string[] = [];
   for (const entry of entries) {
