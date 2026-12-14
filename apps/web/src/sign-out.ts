@@ -29,8 +29,9 @@ export async function signOutHere(steps: SignOutSteps, discardWaiting: boolean):
   await steps.removeDevice().catch(() => {});
   try {
     await steps.signOut();
-  } catch {
-    return false;
+  } catch (error) {
+    // A 401: the session had already ended elsewhere, so this is signed out too.
+    if ((error as { status?: unknown }).status !== 401) return false;
   }
   await steps.leaveDevice().catch(() => {});
   if (discardWaiting) await steps.discardWaiting().catch(() => {});

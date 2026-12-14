@@ -35,4 +35,13 @@ describe("signing out here (decision 705)", () => {
     await signOutHere(discarding, true);
     expect(discarding.discardWaiting).toHaveBeenCalled();
   });
+
+  it("takes a 401 as already signed out, and cleans up (#249)", async () => {
+    const gone = steps(async () =>
+      Promise.reject(Object.assign(new Error("401"), { status: 401 })),
+    );
+    expect(await signOutHere(gone, false)).toBe(true);
+    expect(gone.leaveDevice).toHaveBeenCalled();
+    expect(gone.forget).toHaveBeenCalled();
+  });
 });

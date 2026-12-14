@@ -236,7 +236,7 @@ Part 3, offline reading:
 - A screen with nothing kept shows the offline state, and the shell shows "Offline"; both are in the screens harness.
 - Signing out leaves no kept answer or file on the device, and a second user signing in on the same device is never shown the first one's.
 - A session that ends elsewhere (a 401) removes the kept copies, so offline the app shows the offline state and none of the old session's reading.
-- Offline, signing out is refused with a notice and changes nothing on the device: waiting changes, kept copies and the push subscription stay.
+- Offline, signing out is refused with a notice and changes nothing on the device: waiting changes, kept copies and the push subscription stay. (After a server error rather than no network, the device may have left the account's push devices; decision 705.)
 - After a visit to Search, Chat and the admin page, nothing from the routes on the never-kept list is in Cache Storage.
 - "This device" shows the storage used, and "Remove offline copies" empties it.
 
