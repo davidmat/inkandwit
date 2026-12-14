@@ -79,16 +79,21 @@ export async function saveTab(tab: chrome.tabs.Tab): Promise<string | null> {
   }
 }
 
+/** The longest image address and alt text `POST /items/:id/captures` takes. */
+const MAX_SOURCE = 4000;
+const MAX_ALT = 2000;
+
 /** How long a just-saved page may take to be ready for a capture, and how often to look. */
 const CAPTURE_WAIT_MS = 60_000;
 const CAPTURE_RETRY_MS = 2000;
 
 /**
  * Captures an image on a live page (decision 217): the page is saved first if it is not in the
- * Library yet, and the image is sent as the extension sees it (so images behind the owner's
- * sign-in work), or by its address when it cannot be read. The extension can read only images on
- * the tab's own site, which `activeTab` grants (decision 506); one from another site goes by its
- * address and the server fetches it without the owner's cookies.
+ * Library yet, and the image is sent as the page reads it (so images behind the owner's sign-in
+ * work), or by its address when it cannot be read. It is read inside the tab, which `activeTab`
+ * lets the extension script (decision 506, #267): an image on the tab's own site goes with the
+ * owner's cookies; one from another site is read only if that site allows it, else it goes by
+ * its address and the server fetches it without the owner's cookies.
  */
 export async function captureImage(tab: chrome.tabs.Tab, src: string): Promise<boolean> {
   const tabId = tab.id;
@@ -105,8 +110,20 @@ export async function captureImage(tab: chrome.tabs.Tab, src: string): Promise<b
       (reply as Reply<string> | undefined)?.ok ? (reply as { value: string }).value : "",
     )
     .catch(() => "");
-  const image = await pageImage(src);
-  const body = { kind: "image" as const, source: src, alt, ...(image ? { image } : {}) };
+  const image = await pageImage(tabId, src);
+  // The API takes an address of up to 4,000 characters and alt text of up to 2,000 (#267): an
+  // inline image read from the page is sent with the page's address as its source instead.
+  const source = src.length <= MAX_SOURCE ? src : image ? url : null;
+  if (!source) {
+    await tell(false, "This image could not be read from the page.");
+    return false;
+  }
+  const body = {
+    kind: "image" as const,
+    source,
+    alt: alt.slice(0, MAX_ALT),
+    ...(image ? { image } : {}),
+  };
   const until = Date.now() + CAPTURE_WAIT_MS;
   for (;;) {
     try {

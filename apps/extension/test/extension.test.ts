@@ -424,4 +424,42 @@ describe("capturing an image on a live page (milestone 14)", () => {
     expect(api.extensionRequests("POST", /^\/items$/)).toHaveLength(saves + 1);
     await page.close();
   });
+
+  it("reads an image only the page can read, and sends an inline one with the page's address (#267)", async () => {
+    const api = session.api;
+    api.files.set("/static/inline.html", {
+      type: "text/html; charset=utf-8",
+      body: `<!doctype html><html lang="en"><head><title>Inline</title></head><body><article><h1>Inline charts</h1>
+<p>Every saved page passes through a queue of stages, and each stage can be retried on its own.</p>
+<p>The snapshot is kept, so extraction can run again later with a better extractor than today.</p></article></body></html>`,
+    });
+    const page = await session.context.newPage();
+    await page.goto(`${api.url}/static/inline.html`);
+    // A blob: address exists only in the page: the service worker could never fetch it.
+    const blob = await page.evaluate((svg) => {
+      const img = document.createElement("img");
+      img.src = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+      img.alt = "x".repeat(3000);
+      document.querySelector("article")?.append(img);
+      return img.src;
+    }, CHART);
+    const before = api.captures.length;
+    expect(await captureImage(page, blob)).toBe(true);
+    expect(api.captures[before]?.body).toMatchObject({
+      kind: "image",
+      source: blob,
+      image: { mediaType: "image/svg+xml", data: btoa(CHART) },
+    });
+    expect((api.captures[before]?.body as { alt: string }).alt).toHaveLength(2000);
+
+    // An inline image past the API's 4,000-character address goes with the page's address.
+    const padded = CHART.replace("<rect", `<!--${"p".repeat(5000)}--><rect`);
+    const inline = `data:image/svg+xml;base64,${btoa(padded)}`;
+    expect(await captureImage(page, inline)).toBe(true);
+    expect(api.captures[before + 1]?.body).toMatchObject({
+      source: page.url(),
+      image: { mediaType: "image/svg+xml", data: btoa(padded) },
+    });
+    await page.close();
+  });
 });

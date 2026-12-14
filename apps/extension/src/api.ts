@@ -94,24 +94,86 @@ export const api = {
     ),
 };
 
+/** How long reading a page's image may take before the server is asked to fetch it instead. */
+const IMAGE_TIMEOUT_MS = 15_000;
+
 /**
- * Reads an image on a live page as the extension sees it (with the owner's cookies for that
- * site), for an image capture. Not an API call, but kept here with the extension's other network
- * access. Null when it cannot be read or is not a capturable image.
+ * Reads an image on a live page as the owner's browser sees it, for an image capture (#267). It
+ * runs in the tab (an isolated world of the page), not in the service worker: there an image on
+ * the page's own site is same-origin and goes with the owner's cookies, and a `blob:` or `data:`
+ * image can be read at all, while the service worker has no host permission for any site
+ * (decision 507). Not an API call, but kept here with the extension's other network access. Null
+ * when it cannot be read or is not a capturable image; the server then fetches it by address.
  */
-export async function pageImage(src: string): Promise<{ mediaType: string; data: string } | null> {
+export async function pageImage(
+  tabId: number,
+  src: string,
+): Promise<{ mediaType: string; data: string } | null> {
   try {
-    const response = await fetch(src, { credentials: "include" });
-    if (!response.ok) return null;
+    const [result] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: readImageInPage,
+      args: [src, MAX_CAPTURE_BYTES, [...CAPTURE_MEDIA_TYPES], IMAGE_TIMEOUT_MS],
+    });
+    const image = result?.result as { mediaType: string; data: string } | null | undefined;
+    return image ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Runs in the page (so it must not use anything outside itself): reads `src` with the owner's
+ * cookies when it is on the page's own site, stops past `maxBytes` or `timeoutMs`, and returns
+ * its bytes as base64 when its type is one a capture may be.
+ */
+export async function readImageInPage(
+  src: string,
+  maxBytes: number,
+  mediaTypes: string[],
+  timeoutMs: number,
+): Promise<{ mediaType: string; data: string } | null> {
+  let url: URL;
+  try {
+    url = new URL(src, location.href);
+  } catch {
+    return null;
+  }
+  if (!["http:", "https:", "blob:", "data:"].includes(url.protocol)) return null;
+  const sameSite = url.protocol === "blob:" || url.origin === location.origin;
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), timeoutMs);
+  try {
+    const response = await fetch(url.href, {
+      credentials: sameSite ? "include" : "omit",
+      signal: abort.signal,
+    });
+    if (!response.ok || !response.body) return null;
     const mediaType = (response.headers.get("content-type") ?? "").split(";")[0]?.trim() ?? "";
-    if (!(CAPTURE_MEDIA_TYPES as readonly string[]).includes(mediaType)) return null;
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (!bytes.byteLength || bytes.byteLength > MAX_CAPTURE_BYTES) return null;
+    if (!mediaTypes.includes(mediaType)) return null;
+    if (Number(response.headers.get("content-length") ?? 0) > maxBytes) return null;
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    const reader = response.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+    if (!size) return null;
     let binary = "";
-    for (let i = 0; i < bytes.length; i += 0x8000)
-      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    for (const chunk of chunks)
+      for (let i = 0; i < chunk.length; i += 0x8000)
+        binary += String.fromCharCode(...chunk.subarray(i, i + 0x8000));
     return { mediaType, data: btoa(binary) };
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }

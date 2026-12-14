@@ -133,7 +133,13 @@ function start(): void {
     switch (command.type) {
       case "capture":
         capturePage(ui.host).then(
-          (html) => respond({ ok: true, value: html } satisfies Reply<string>),
+          (html) =>
+            respond(
+              html
+                ? ({ ok: true, value: html } satisfies Reply<string>)
+                : // Too large to send: the server fetches the page by its address.
+                  ({ ok: false, error: "the page is too large to send" } satisfies Reply<string>),
+            ),
           (error: Error) => respond({ ok: false, error: error.message } satisfies Reply<string>),
         );
         return true;
