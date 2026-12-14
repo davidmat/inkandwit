@@ -74,7 +74,7 @@ export async function libraryEvidence(
            (SELECT group_concat(t.name, ', ') FROM item_topics it JOIN topics t ON t.id = it.topic_id AND t.deleted_at IS NULL
               WHERE it.item_id = i.id AND it.deleted_at IS NULL) AS topics,
            (SELECT COUNT(*) FROM highlights h WHERE h.user_id = i.user_id AND h.item_id = i.id AND h.deleted_at IS NULL) AS highlights
-         FROM items i WHERE i.user_id = ? AND i.deleted_at IS NULL
+         FROM items i WHERE i.user_id = ? AND i.deleted_at IS NULL AND i.do_not_process = 0
          ORDER BY MAX(i.created_at, i.touched_at, i.shelf_changed_at) DESC LIMIT ?`,
       )
       .bind(userId, EVIDENCE_ITEMS * 3)
@@ -93,7 +93,7 @@ export async function libraryEvidence(
            (SELECT json_extract(r.data, '$') FROM renditions r WHERE r.user_id = i.user_id AND r.item_id = i.id AND r.kind = 'summary' AND r.deleted_at IS NULL) AS summary,
            (SELECT group_concat(t.name, ', ') FROM item_topics it JOIN topics t ON t.id = it.topic_id AND t.deleted_at IS NULL
               WHERE it.item_id = i.id AND it.deleted_at IS NULL) AS topics
-         FROM highlights h JOIN items i ON i.id = h.item_id AND i.deleted_at IS NULL
+         FROM highlights h JOIN items i ON i.id = h.item_id AND i.deleted_at IS NULL AND i.do_not_process = 0
          WHERE h.user_id = ? AND h.deleted_at IS NULL ORDER BY h.created_at DESC LIMIT ?`,
       )
       .bind(userId, EVIDENCE_HIGHLIGHTS * 3)

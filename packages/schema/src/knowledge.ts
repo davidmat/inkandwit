@@ -114,6 +114,8 @@ export const SearchResult = z.object({
   /** How it matched: by keyword, by meaning, or both. */
   matchedBy: z.array(z.enum(["keyword", "meaning"])),
   score: z.number(),
+  /** The result's item is marked "do not process": its snippet must not reach a model (#244). */
+  withheld: z.boolean().optional(),
 });
 export type SearchResult = z.infer<typeof SearchResult>;
 
