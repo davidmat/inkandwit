@@ -703,6 +703,16 @@ export class Librarian extends DurableObject<Env> {
   }
 
   /** Starts a Pi session for a run, once per operation id, and submits its prompt. */
+  /** The run already submitted for this operation, if any: checked before a task changes D1. */
+  private submittedFor(operationId: string): RunReceipt | null {
+    const existing = this.ctx.storage.sql
+      .exec<{ id: string }>("SELECT id FROM librarian_runs WHERE operation_id = ?", operationId)
+      .toArray()[0];
+    return existing
+      ? { runId: existing.id, status: "submitted", reason: "already submitted" }
+      : null;
+  }
+
   private async submit(
     kind: RunKind,
     operationId: string,
@@ -718,10 +728,8 @@ export class Librarian extends DurableObject<Env> {
       pending?: string;
     } = {},
   ): Promise<RunReceipt> {
-    const existing = this.ctx.storage.sql
-      .exec<{ id: string }>("SELECT id FROM librarian_runs WHERE operation_id = ?", operationId)
-      .toArray()[0];
-    if (existing) return { runId: existing.id, status: "submitted", reason: "already submitted" };
+    const already = this.submittedFor(operationId);
+    if (already) return already;
     const extensions = this.installExtension();
     // What the owner said about themselves is for runs answering the owner's own words only, never
     // an outside assistant's question or comment, whose answer goes back to that assistant.
@@ -869,6 +877,9 @@ export class Librarian extends DurableObject<Env> {
   private async upkeep(operationId: string): Promise<RunReceipt> {
     const env = this.hostEnv();
     const userId = this.userId();
+    // A repeated operation changes nothing: planning marks pages checked (#256).
+    const already = this.submittedFor(operationId);
+    if (already) return already;
     if (!(await this.admits("upkeep")))
       return { runId: "", status: "skipped", reason: "budget: no upkeep above 80%" };
     const user = await env.DB.prepare("SELECT encyclopedia_upkeep_at FROM users WHERE id = ?")
@@ -944,6 +955,10 @@ export class Librarian extends DurableObject<Env> {
   private async readPeriodicals(operationId: string): Promise<RunReceipt> {
     const env = this.hostEnv();
     const userId = this.userId();
+    // The hour's run is made once; the cron's later calls leave new entries unread for the next
+    // hour instead of marking them read with no run to see them (#256).
+    const already = this.submittedFor(operationId);
+    if (already) return already;
     if (!(await this.admits("periodicals")))
       return { runId: "", status: "skipped", reason: "budget: no discovery above 80%" };
     const at = now();
@@ -986,17 +1001,21 @@ export class Librarian extends DurableObject<Env> {
           : excludedBy([i.key], i.kind === "site" ? [entry.url] : texts),
       );
     });
-    // Every entry looked at is now read by the Librarian (docs/data-model.md, Entry states).
-    await env.DB.batch(
-      results.flatMap((entry) => [
-        env.DB.prepare(
-          "UPDATE entries SET state = 'read', updated_at = ? WHERE user_id = ? AND id = ? AND state = 'unread'",
-        ).bind(at, userId, entry.id),
-        changeRow(env.DB, userId, "entry", entry.id, { state: "read", updatedAt: at }),
-      ]),
-    );
-    if (!candidates.length)
+    // Every entry looked at is read by the Librarian (docs/data-model.md, Entry states), once its
+    // run is submitted: a failed submit leaves them unread for the next try (#256).
+    const markRead = () =>
+      env.DB.batch(
+        results.flatMap((entry) => [
+          env.DB.prepare(
+            "UPDATE entries SET state = 'read', updated_at = ? WHERE user_id = ? AND id = ? AND state = 'unread'",
+          ).bind(at, userId, entry.id),
+          changeRow(env.DB, userId, "entry", entry.id, { state: "read", updatedAt: at }),
+        ]),
+      );
+    if (!candidates.length) {
+      await markRead();
       return { runId: "", status: "done", reason: "nothing new fits Membership and the profile" };
+    }
     const list = candidates
       .map(
         (e) =>
@@ -1006,11 +1025,13 @@ export class Librarian extends DurableObject<Env> {
       )
       .join("\n");
     const evidence = await libraryEvidence(env.DB, userId, await avoidedSubjects(env.DB, userId));
-    return this.submit(
+    const receipt = await this.submit(
       "periodicals",
       operationId,
       `New Periodicals entries to read:\n${list}\n\nWhat the owner has been reading:\n${evidence}\n\nPromote only entries that clearly continue something above: a follow-up to an item, an answer or counterpoint to a highlight, more on a page. Call propose_acquisition with the entry's id, because (the items, highlights or pages it continues) and a reason that names them and says what the entry adds. An entry that is merely on one of the owner's Topics is not enough. Skip the rest; they stay in Periodicals.`,
     );
+    await markRead();
+    return receipt;
   }
 
   /**

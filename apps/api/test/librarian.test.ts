@@ -202,10 +202,18 @@ describe("the agent runtime", () => {
     await recorded([{ text: "Nothing worth suggesting." }]);
     await runtime.run(alice.id, { kind: "periodicals" }, "p1");
     await settleAll(alice.id);
-    // The same operation again is the same run.
-    expect((await runtime.run(alice.id, { kind: "periodicals" }, "p1")).reason).toMatch(
-      /already|no new/,
+    // The same operation again is the same run, and an entry that came in since stays unread
+    // for the next operation instead of being marked read with no run to see it (#256).
+    const { Later: later } = await addEntries(alice.id, [
+      { title: "Later", url: "https://a.example/later" },
+    ]);
+    expect((await runtime.run(alice.id, { kind: "periodicals" }, "p1")).reason).toBe(
+      "already submitted",
     );
+    const state = await env.DB.prepare("SELECT state FROM entries WHERE id = ?")
+      .bind(later)
+      .first<{ state: string }>();
+    expect(state?.state).toBe("unread");
     const refused = await librarian(alice.id)
       .run(bob.id, { kind: "periodicals" })
       .then(
