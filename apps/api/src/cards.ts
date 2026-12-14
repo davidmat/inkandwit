@@ -23,7 +23,7 @@ import type {
 import { acceptAcquisition } from "./acquire";
 import { Activities } from "./activity";
 import { Acquisitions } from "./bulletin";
-import { changeRow } from "./changes";
+import { CHANGED_ROW, changeRow } from "./changes";
 import { Collections } from "./collections";
 import { Library } from "./library";
 import { Periodicals } from "./periodicals";
@@ -599,10 +599,15 @@ export async function fadeCards(db: D1Database, at = now(), userId?: string): Pr
           "UPDATE cards SET state = 'faded', updated_at = ? WHERE user_id = ? AND id = ? AND state IN ('new', 'seen')",
         )
         .bind(at, card.user_id, card.id),
-      changeRow(db, card.user_id, "card", card.id, { state: "faded", updatedAt: at }, "upsert", {
-        sql: "EXISTS (SELECT 1 FROM cards WHERE id = ? AND state = 'faded' AND updated_at = ?)",
-        bind: [card.id, at],
-      }),
+      changeRow(
+        db,
+        card.user_id,
+        "card",
+        card.id,
+        { state: "faded", updatedAt: at },
+        "upsert",
+        CHANGED_ROW,
+      ),
     );
     if (card.subject_type !== "acquisition" || !card.subject_id) continue;
     const acquisition = await db
@@ -625,10 +630,7 @@ export async function fadeCards(db: D1Database, at = now(), userId?: string): Pr
         card.subject_id,
         { state: "withdrawn" },
         "upsert",
-        {
-          sql: withdrawnNow,
-          bind: [card.subject_id, at],
-        },
+        CHANGED_ROW,
       ),
     );
     if (acquisition.entry_id)
@@ -645,10 +647,7 @@ export async function fadeCards(db: D1Database, at = now(), userId?: string): Pr
           acquisition.entry_id,
           { state: "read", updatedAt: at },
           "upsert",
-          {
-            sql: "EXISTS (SELECT 1 FROM entries WHERE id = ? AND state = 'read' AND updated_at = ?)",
-            bind: [acquisition.entry_id, at],
-          },
+          CHANGED_ROW,
         ),
       );
   }
