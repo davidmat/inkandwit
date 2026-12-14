@@ -76,6 +76,16 @@ function AccountMenu({ api, me, path }: { api: Api; me: Me; path: string }) {
   const [ask, setAsk] = useState(false);
   const online = useOnline();
   const waitingCount = useWaitingCount(api, me.id);
+  const [failed, setFailed] = useState<string | null>(null);
+  /** Runs a sign-out step, saying here when it fails instead of rejecting unseen (#274). */
+  async function attempt(run: () => Promise<void>) {
+    setFailed(null);
+    try {
+      await run();
+    } catch (e) {
+      setFailed(`Could not sign out: ${(e as Error).message}`);
+    }
+  }
   async function signOut(discardWaiting = false) {
     if (discardWaiting) await discard(me.id).catch(() => {});
     // While still signed in, so the device can be removed from the account.
@@ -120,9 +130,9 @@ function AccountMenu({ api, me, path }: { api: Api; me: Me; path: string }) {
         <SignOutCheck
           count={waitingCount}
           online={online}
-          onSend={() => void sendThenSignOut()}
+          onSend={() => void attempt(sendThenSignOut)}
           onStay={() => setAsk(false)}
-          onDiscard={() => void signOut(true)}
+          onDiscard={() => void attempt(() => signOut(true))}
         />
       ) : null}
       {/* One panel: open, the menu and the button share a surface, so it reads as popping out. */}
@@ -149,11 +159,12 @@ function AccountMenu({ api, me, path }: { api: Api; me: Me; path: string }) {
               onClick={() => {
                 // Changes waiting to be sent are never thrown away without asking (decision 484).
                 if (waitingCount > 0) setAsk(true);
-                else void signOut();
+                else void attempt(() => signOut());
               }}
             >
               Sign out
             </button>
+            {failed ? <p role="alert">{failed}</p> : null}
           </div>
         ) : null}
         <button
