@@ -388,6 +388,24 @@ describe("saving a link to an X post", () => {
     expect(results.filter((r) => r === null)).toHaveLength(1);
   });
 
+  it("reads a short post until the day's last few posts of the budget", async () => {
+    const id = newPostId();
+    const x = fakeX(() => ({ data: [apiPost(id, "Near the limit.")], includes: { users: [ADA] } }));
+    const api = new XApi("token", x.fetchImpl);
+    const day = Date.now() + 400 * 24 * 3600_000;
+    await env.DB.prepare("INSERT INTO x_reads (day, posts) VALUES (?, ?)")
+      .bind(new Date(day).toISOString().slice(0, 10), api.dailyPostLimit - 10)
+      .run();
+    expect(await xCapture(env.DB, api, `https://x.com/adalovelace/status/${id}`, day)).toContain(
+      "Near the limit.",
+    );
+    const row = await env.DB.prepare("SELECT posts FROM x_reads WHERE day = ?")
+      .bind(new Date(day).toISOString().slice(0, 10))
+      .first<{ posts: number }>();
+    // Settled to what the read cost: the post, and the same post from the thread search.
+    expect(row?.posts).toBe(api.dailyPostLimit - 10 + 2);
+  });
+
   it("leaves another save's claim alone, and is retried, when that save is still reading", async () => {
     const id = newPostId();
     await env.DB.prepare(

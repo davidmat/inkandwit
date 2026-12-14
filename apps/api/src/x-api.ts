@@ -564,7 +564,7 @@ export async function xCapture(
     if (kept) return renderXCapture(kept, url);
     // The budget is reserved before reading, at the most a read can cost, so saves of different
     // posts at once cannot overshoot it; what the read really cost is settled after.
-    const reserved = Math.min(MOST_POSTS_A_READ, api.dailyPostLimit);
+    const reserved = Math.min(RESERVED_A_READ, api.dailyPostLimit);
     if (!(await reserve(db, api, now, reserved))) {
       console.warn(`X daily read limit (${api.dailyPostLimit} posts) reached; reading the page`);
       return null;
@@ -586,10 +586,11 @@ export async function xCapture(
 const today = (now: number) => new Date(now).toISOString().slice(0, 10);
 
 /**
- * The most posts one read can be billed for: the post and its conversation's first post, the
- * search pages up to `MAX_THREAD_POSTS`, and a quoted post or two among them.
+ * What a read reserves before calling X: more than most reads cost (the post, its conversation's
+ * first post, a short thread and its quoted posts), so saves at once rarely overshoot the limit,
+ * while the day's last few posts stay usable. A long thread is settled upward after its read.
  */
-const MOST_POSTS_A_READ = MAX_THREAD_POSTS + 10;
+const RESERVED_A_READ = 10;
 
 /** Adds `posts` to today's count if that keeps it within the limit, in one statement. */
 async function reserve(db: D1Database, api: XApi, now: number, posts: number): Promise<boolean> {
