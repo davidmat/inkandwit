@@ -290,6 +290,73 @@ describe("offline reading", () => {
     }
   });
 
+  it("keeps a capture's media shown in the page, read with the session (#272)", async () => {
+    app.signIn("u1");
+    const { context, page } = await openControlled(app);
+    try {
+      const media = `${app.apiUrl}/highlights/h-capture/media`;
+      app.answer = (method, path) =>
+        method === "GET" && path === "/highlights/h-capture/media"
+          ? { status: 200, body: "picture", headers: { "Content-Type": "image/png" } }
+          : undefined;
+      // As the reader shows a capture: a plain <img>, a no-cors request to the API.
+      await page.evaluate((src) => {
+        const img = document.createElement("img");
+        img.src = src;
+        document.body.append(img);
+      }, media);
+      await expect
+        .poll(() =>
+          page.evaluate(async (url) => {
+            const kept = await (await caches.open("library-files-u1")).match(url);
+            // Kept, and readable: an opaque answer would hold nothing to show offline.
+            return kept ? kept.type !== "opaque" && (await kept.text()) === '"picture"' : false;
+          }, media),
+        )
+        .toBe(true);
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
+  it("serves this version's app files before an older version's (#272)", async () => {
+    app.signIn("u1");
+    const { context, page } = await openControlled(app);
+    try {
+      // An older version's cache made before this version's, with its own manifest: the order
+      // caches.match would look in.
+      const name = await page.evaluate(async () => {
+        const current = (await caches.keys()).find((key) => key.startsWith("library-shell-"));
+        if (!current) throw new Error("no app files kept");
+        const shell = await caches.open(current);
+        const entries = await Promise.all(
+          (await shell.keys()).map(
+            async (request) => [request, await shell.match(request)] as const,
+          ),
+        );
+        await caches.delete(current);
+        await (await caches.open("library-shell-older")).put(
+          "/manifest.webmanifest",
+          new Response(JSON.stringify({ name: "Stale" }), {
+            headers: { "content-type": "application/manifest+json" },
+          }),
+        );
+        const again = await caches.open(current);
+        for (const [request, response] of entries) if (response) await again.put(request, response);
+        return current;
+      });
+      expect(name).toMatch(/^library-shell-/);
+      const manifest = await page.evaluate(() =>
+        fetch("/manifest.webmanifest").then((r) => r.json() as Promise<{ name?: string }>),
+      );
+      expect(manifest.name).not.toBe("Stale");
+    } finally {
+      await page.evaluate(() => caches.delete("library-shell-older")).catch(() => {});
+      await context.close();
+    }
+  });
+
   it('shows the storage used on "This device", and "Remove offline copies" empties it', async () => {
     app.signIn("u1");
     const { context, page } = await openControlled(app);
