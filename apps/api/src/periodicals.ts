@@ -595,6 +595,32 @@ export class Periodicals {
     return updated?.meta.changes ?? 0;
   }
 
+  /**
+   * Statements that take an entry for the item made from it, in the item's own batch (issue
+   * #260): the entry is taken only when it has no item, or its item is gone (deleted), and when
+   * another save took it first the last statement fails ("malformed JSON"), so the batch, and
+   * the item, are not written.
+   */
+  saveClaimStatements(entryId: string, itemId: string): D1PreparedStatement[] {
+    return [
+      this.db
+        .prepare(
+          `UPDATE entries SET item_id = ? WHERE user_id = ? AND id = ?
+             AND (item_id IS NULL OR NOT EXISTS (
+               SELECT 1 FROM items i WHERE i.user_id = entries.user_id AND i.id = entries.item_id AND i.deleted_at IS NULL))`,
+        )
+        .bind(itemId, this.userId, entryId),
+      // json() refuses text that is not JSON, which ends the batch: SQLite has no other way to
+      // fail a statement on a condition outside a trigger.
+      this.db
+        .prepare(
+          `SELECT json(CASE WHEN (SELECT item_id FROM entries WHERE user_id = ? AND id = ?) = ?
+             THEN '0' ELSE 'taken' END)`,
+        )
+        .bind(this.userId, entryId, itemId),
+    ];
+  }
+
   /** Records that the owner saved an entry as an item. */
   async markSaved(entryId: string, itemId: string): Promise<Entry | null> {
     const at = now();

@@ -308,9 +308,19 @@ const CALLOUTS = '[role="note"], [data-container="alert"], .ghd-alert';
  */
 export function normaliseFootnoteBacklinks(document: Document): void {
   for (const link of Array.from(document.querySelectorAll('a[href^="#"]'))) {
-    const id = decodeURIComponent((link.getAttribute("href") ?? "").slice(1));
+    const id = decodedFragment(link.getAttribute("href") ?? "");
     const target = id ? document.getElementById(id) : null;
     if (target && /^(?:a|sup)$/i.test(target.tagName)) link.removeAttribute("href");
+  }
+}
+
+/** A `#fragment` link's target id; one with a stray `%` (`#50%-off`) is taken as written. */
+function decodedFragment(href: string): string {
+  const raw = href.slice(1);
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
   }
 }
 
