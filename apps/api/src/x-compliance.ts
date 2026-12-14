@@ -130,7 +130,7 @@ async function collect(
   env: Pick<Env, "DB" | "SNAPSHOTS" | "VECTORS">,
   api: XApi,
   fetchImpl: typeof fetch,
-  job: { id: string; download_url: string },
+  job: { id: string; download_url: string; created_at: number },
   now: number,
 ): Promise<Record<string, number>> {
   let state: JobAnswer;
@@ -161,7 +161,10 @@ async function collect(
     env.DB.prepare(
       "UPDATE x_compliance_jobs SET status = 'done', removed = ?, finished_at = ? WHERE id = ?",
     ).bind(removed.captures, now, job.id),
-    env.DB.prepare("UPDATE x_captures SET checked_at = ? WHERE removed_at IS NULL").bind(now),
+    // Only the captures kept before the job's IDs were sent were in it.
+    env.DB.prepare(
+      "UPDATE x_captures SET checked_at = ? WHERE removed_at IS NULL AND fetched_at <= ?",
+    ).bind(now, job.created_at),
   ]);
   return { applied: 1, ...removed };
 }
