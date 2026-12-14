@@ -76,6 +76,8 @@ export class AssistantActions {
     url: string,
     reason?: string,
   ): Promise<AssistantResult<{ item: Item; existing: boolean }>> {
+    // An assistant saves web pages only, whatever its own schema let through (#250).
+    if (!isWebAddress(url)) return { error: "Only http and https addresses can be saved." };
     const found = await this.env.DB.prepare(
       "SELECT id FROM items WHERE user_id = ? AND url = ? AND deleted_at IS NULL",
     )
@@ -392,5 +394,14 @@ export class AssistantActions {
     if (comment === "missing") return { error: "no such page" };
     await askAboutComment(this.env, this.userId, comment.id);
     return { ok: true, activityId, commentId: comment.id };
+  }
+}
+
+function isWebAddress(url: string): boolean {
+  try {
+    const { protocol } = new URL(url);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
   }
 }
