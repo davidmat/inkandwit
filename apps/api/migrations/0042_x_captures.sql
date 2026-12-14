@@ -1,4 +1,4 @@
--- Decisions 641 to 643: X posts read through the official X API, kept once for every member.
+-- Decisions 666 to 668: X posts read through the official X API, kept once for every member.
 -- Not per user on purpose: a post is fetched (and paid for) once, whoever saves it. Each member's
 -- item still keeps its own snapshot and content, made from this.
 CREATE TABLE x_captures (
