@@ -62,11 +62,12 @@ export async function withdrawSources(
           `SELECT DISTINCT ${pageColumns("p")} FROM page_citations c
            JOIN pages p ON p.id = c.page_id AND p.revision = c.revision
            WHERE c.user_id = ? AND p.deleted_at IS NULL AND p.status = 'active' AND p.kind <> 'source'
-             AND (c.target_type || ':' || c.target_id) IN (SELECT value FROM json_each(?))
+             AND (c.target_type, c.target_id) IN (
+               SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?))
            LIMIT 200`,
         )
-        // One JSON list, not two parameters per source: D1 allows 100 (#254).
-        .bind(userId, JSON.stringify([...gone]))
+        // One JSON list of [type, id] pairs, not two parameters per source: D1 allows 100 (#254).
+        .bind(userId, JSON.stringify(refs))
         .all<PageRow>()
     : { results: [] as PageRow[] };
   const source =

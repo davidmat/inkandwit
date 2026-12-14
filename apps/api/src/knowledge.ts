@@ -68,10 +68,12 @@ export class Knowledge {
   ): Promise<Link[]> {
     if (!ends.length) return [];
     const stored = (type: LinkEndType): StoredEndType => (type === "page" ? "concept_page" : type);
-    // One JSON list of "type:id", not four parameters per end: D1 allows 100 (#254).
-    const keys = JSON.stringify(ends.map((e) => `${stored(e.type)}:${e.id}`));
-    const match = `(l.source_type || ':' || l.source_id) IN (SELECT value FROM json_each(?1))
-      OR (l.target_type || ':' || l.target_id) IN (SELECT value FROM json_each(?1))`;
+    // One JSON list of [type, id] pairs, not four parameters per end: D1 allows 100 (#254). The
+    // row values keep the match on the indexed columns (links_pair, links_target).
+    const pairs = JSON.stringify(ends.map((e) => [stored(e.type), e.id]));
+    const listed =
+      "SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?1)";
+    const match = `(l.source_type, l.source_id) IN (${listed}) OR (l.target_type, l.target_id) IN (${listed})`;
     const { results } = await this.db
       .prepare(
         `SELECT l.id, l.source_type, l.source_id, l.target_type, l.target_id, r.key, r.name, l.explanation,
@@ -81,7 +83,7 @@ export class Knowledge {
            AND (${match})
          ORDER BY l.created_at DESC`,
       )
-      .bind(keys, this.userId)
+      .bind(pairs, this.userId)
       .all<LinkRow>();
     const links: Link[] = [];
     for (const row of results) {
