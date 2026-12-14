@@ -109,4 +109,4 @@ The screenshots show the built extension on a demo page, against the tests' stan
 
 ## Review
 
-Google reviews every version. An extension with access to every site usually gets a closer review, which can take several days. A rejection arrives by e-mail and in the dashboard; the next production deploy that changes the extension submits again.
+Google reviews every version. An extension with access to every site usually gets a closer review, which can take several days. A rejection arrives by e-mail and in the dashboard. The workflow remembers each build it submitted, so it does not send a rejected build again by itself: fix what the review names, and the next production deploy submits the changed build. When the fix is in the listing rather than the code, submit again from the dashboard.

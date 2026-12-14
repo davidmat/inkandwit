@@ -47,6 +47,7 @@ Two deploys never run at once, and a deploy in progress always finishes.
 | Roll back | By hand | One environment back one version (above) |
 | Docs | Merges that touch `docs/` or `skills/`, by hand | Builds and publishes this site, with the Agent Skill as `library-skill.zip` |
 | Create first invite | By hand | The first account of an environment, or a passkey for an existing account ([Accounts](accounts.md)) |
+| Chrome Web Store | After production in Deploy, by hand | Builds the extension for the store and uploads and submits it when it changed ([Chrome Web Store](chrome-web-store.md)) |
 | Bench run | By hand | Starts a run on the model test bench and reports its comparison ([Model test bench](test-bench.md)) |
 
 ## Configuration and secrets
@@ -56,5 +57,6 @@ Configuration comes from environment bindings and variables (`apps/*/wrangler.js
 - **GitHub Actions secrets:** `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLAUDE_CODE_OAUTH_TOKEN` (the code review).
 - **GitHub environment variables** (`staging`, `production`): `WEBMCP_TRIAL_TOKEN`, the WebMCP origin-trial token for that environment's web host ([Cloud setup](cloud-setup.md)).
 - **Repository variable:** `SERVICE_WORKER=off` builds a web app whose service worker removes itself (decision 524).
+- **Chrome Web Store:** the secret `CHROME_WEB_STORE_SERVICE_ACCOUNT` (the service account's JSON key) and the variables `CHROME_WEB_STORE_PUBLISHER_ID` and `CHROME_WEB_STORE_ITEM_ID`, read only by the Chrome Web Store workflow's upload step; the item ID also lets production's API accept the store extension (decisions 501 and 502).
 - **Worker secrets** made by provisioning: `VAPID_KEY` for pushes, made once and never replaced, because a new key ends every push subscription (decision 528).
 - **AI Gateway:** the provider keys (Anthropic, OpenAI, Google, Exa) are stored in the gateway under the alias `default`. Which model each workload uses is set on the web app's admin page (decision 179).

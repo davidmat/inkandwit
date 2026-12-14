@@ -32,7 +32,7 @@ The extension saves the page as you see it, paywalled and script-heavy pages inc
 2. Unzip it. In Chrome, open `chrome://extensions`, turn on Developer mode and choose **Load unpacked** with the unzipped folder.
 3. Sign in to the web app in the same Chrome profile. The extension uses that sign-in; if it says "Sign in to Ink & Wit to save", follow its link.
 
-Both builds have the same extension ID, so only one is installed at a time. A Chrome Web Store listing is planned ([#180](https://github.com/davidmat/library/issues/180)); this section changes when it is live.
+Both builds have the same extension ID, so only one is installed at a time. Production's extension is also being put on the Chrome Web Store as an unlisted item, which installs from its link and updates by itself; until the owner has finished the store's setup ([Chrome Web Store](chrome-web-store.md)), load it unpacked as above.
 
 ### From Android and ChromeOS
 
