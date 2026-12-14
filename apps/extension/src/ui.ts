@@ -80,6 +80,9 @@ export class PageUi {
     // highlights here; every action also needs a real click or key press (#247). Test builds keep
     // it open, because Playwright reaches only into open shadow roots.
     this.root = this.host.attachShadow({ mode: OPEN_SHADOW ? "open" : "closed" });
+    // Typing in the card does not bubble out to the page's own listeners (decision 703).
+    for (const type of ["keydown", "keyup", "keypress", "beforeinput", "input"])
+      this.root.addEventListener(type, (event) => event.stopPropagation());
     const style = document.createElement("style");
     style.textContent = STYLE;
     this.root.append(style);
