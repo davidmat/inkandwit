@@ -373,6 +373,25 @@ export class Library {
     return match ? this.getItem(match.id) : null;
   }
 
+  /** The item already saved for this page, whatever its state, if any (#266). */
+  async findSaved(url: string): Promise<Item | null> {
+    let site: string;
+    try {
+      site = siteOf(url);
+    } catch {
+      return null;
+    }
+    const key = pageKey(url);
+    const { results } = await this.db
+      .prepare(
+        "SELECT id, url FROM items WHERE user_id = ? AND site = ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 200",
+      )
+      .bind(this.userId, site)
+      .all<{ id: string; url: string }>();
+    const match = results.find((row) => pageKey(row.url) === key);
+    return match ? this.getItem(match.id) : null;
+  }
+
   /**
    * Puts a finished item back at the start of the pipeline, for a new capture of its page. The
    * item is claimed with a conditional update, so of two saves at once only one takes it. Returns

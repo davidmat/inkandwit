@@ -184,9 +184,10 @@ describe("saving", () => {
       .bind(id)
       .all<{ capture_method: string }>();
     expect(snapshots.results.map((r) => r.capture_method)).toEqual(["server", "client"]);
-    // Now the item has the browser's page: a further save from the browser is a new item.
+    // Now the item has the browser's page: a further save from the browser is the same item,
+    // left as it is, never a copy without its highlights and Collections (#266).
     const third = SaveResponse.parse(await (await save(cookie, { url, html: ARTICLE })).json());
-    expect(third.id).not.toBe(id);
+    expect(third.id).toBe(id);
     await drainQueue();
   });
 
@@ -211,7 +212,7 @@ describe("saving", () => {
     expect(job?.status).toBe("done");
   });
 
-  it("makes a new item when the server's capture of the page is still being processed", async () => {
+  it("answers with the item when the server's capture of the page is still being processed", async () => {
     const { id: userId, cookie } = await createUser();
     const url = "https://example.com/in-flight";
     const first = SaveResponse.parse(await (await save(cookie, { url })).json());
@@ -226,7 +227,7 @@ describe("saving", () => {
       status: "extracting",
     });
     const second = SaveResponse.parse(await (await save(cookie, { url, html: ARTICLE })).json());
-    expect(second.id).not.toBe(first.id);
+    expect(second.id).toBe(first.id);
     await drainQueue({ fetchPage: async () => ARTICLE });
   });
 
@@ -243,7 +244,11 @@ describe("saving", () => {
     ]);
     queued.length = 0;
     const page = SaveResponse.parse(await (await save(cookie, { url, html: ARTICLE })).json());
-    expect(page.id).not.toBe(id);
+    expect(page.id).toBe(id);
+    const kept = await env.DB.prepare("SELECT COUNT(*) AS n FROM snapshots WHERE item_id = ?")
+      .bind(id)
+      .first<{ n: number }>();
+    expect(kept?.n).toBe(1);
     await drainQueue();
   });
 
