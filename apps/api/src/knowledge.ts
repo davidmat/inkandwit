@@ -67,24 +67,23 @@ export class Knowledge {
     includeDismissed = false,
   ): Promise<Link[]> {
     if (!ends.length) return [];
-    const match = ends
-      .map(
-        () =>
-          "((l.source_type = ? AND l.source_id = ?) OR (l.target_type = ? AND l.target_id = ?))",
-      )
-      .join(" OR ");
     const stored = (type: LinkEndType): StoredEndType => (type === "page" ? "concept_page" : type);
-    const params = ends.flatMap((e) => [stored(e.type), e.id, stored(e.type), e.id]);
+    // One JSON list of [type, id] pairs, not four parameters per end: D1 allows 100 (#254). The
+    // row values keep the match on the indexed columns (links_pair, links_target).
+    const pairs = JSON.stringify(ends.map((e) => [stored(e.type), e.id]));
+    const listed =
+      "SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?1)";
+    const match = `(l.source_type, l.source_id) IN (${listed}) OR (l.target_type, l.target_id) IN (${listed})`;
     const { results } = await this.db
       .prepare(
         `SELECT l.id, l.source_type, l.source_id, l.target_type, l.target_id, r.key, r.name, l.explanation,
            l.evidence, l.confidence, l.decided_by, l.dismissed_at, l.created_at
          FROM links l JOIN relation_types r ON r.id = l.relation_type_id
-         WHERE l.user_id = ? AND l.deleted_at IS NULL ${includeDismissed ? "" : "AND l.dismissed_at IS NULL"}
+         WHERE l.user_id = ?2 AND l.deleted_at IS NULL ${includeDismissed ? "" : "AND l.dismissed_at IS NULL"}
            AND (${match})
          ORDER BY l.created_at DESC`,
       )
-      .bind(this.userId, ...params)
+      .bind(pairs, this.userId)
       .all<LinkRow>();
     const links: Link[] = [];
     for (const row of results) {

@@ -289,6 +289,97 @@ describe("OAuth", () => {
     expect(callback.searchParams.get("code")).toBeNull();
   });
 
+  it("spends the ticket when the owner denies too (#245)", async () => {
+    const owner = library.addUser(crypto.randomUUID());
+    const provider = new TestClient();
+    await expect(
+      new Client({ name: "t", version: "1" }).connect(transportFor(provider)),
+    ).rejects.toThrow();
+    await consent(provider, owner, { decision: "deny" });
+    const used = [...library.tickets.values()].filter((t) => t.userId === owner);
+    expect(used.map((t) => t.used)).toEqual([true]);
+  });
+
+  it("sends the owner to sign in again when the ticket expired while the page was open (#245)", async () => {
+    const owner = library.addUser(crypto.randomUUID());
+    const provider = new TestClient();
+    await expect(
+      new Client({ name: "t", version: "1" }).connect(transportFor(provider)),
+    ).rejects.toThrow();
+    const signedIn = await signIn(provider.authorizationUrl as URL, owner);
+    const shown = await worker(signedIn);
+    const page = await shown.text();
+    const field = (name: string) =>
+      new RegExp(`name="${name}" value="([^"]+)"`).exec(page)?.[1]?.replaceAll("&#38;", "&") ?? "";
+    // The stand-in's ticket is no longer valid, as one past its 10 minutes.
+    for (const ticket of library.tickets.values()) if (ticket.userId === owner) ticket.used = true;
+    const sent = await worker(new URL("/authorize", ORIGIN), {
+      method: "POST",
+      headers: {
+        Cookie: shown.headers
+          .getSetCookie()
+          .map((c) => c.split(";")[0])
+          .join("; "),
+        "Content-Type": "application/x-www-form-urlencoded",
+        Origin: ORIGIN,
+      },
+      body: new URLSearchParams({
+        handle: field("handle"),
+        [SIGN_IN_PARAM]: field(SIGN_IN_PARAM),
+        request: field("request"),
+        decision: "approve",
+        scope: "library:read",
+      }),
+      redirect: "manual",
+    });
+    expect(sent.status).toBe(302);
+    const location = new URL(sent.headers.get("Location") ?? "");
+    expect(`${location.origin}${location.pathname}`).toBe(`${env.API_ORIGIN}/assistant-sign-in`);
+  });
+
+  it("refuses a ticket swapped into another request for the same client (#245)", async () => {
+    const victim = library.addUser(crypto.randomUUID(), "Victim");
+    const attacker = library.addUser(crypto.randomUUID(), "Attacker");
+    const provider = new TestClient();
+    await expect(
+      new Client({ name: "t", version: "1" }).connect(transportFor(provider)),
+    ).rejects.toThrow();
+    const victimUrl = provider.authorizationUrl as URL;
+    const stolen = await signIn(victimUrl, victim);
+    // The attacker starts the same client's request with their own state and code challenge.
+    const theirs = new URL(victimUrl);
+    theirs.searchParams.set("state", "attacker-state");
+    theirs.searchParams.set("code_challenge", "A".repeat(43));
+    const shown = await worker(await signIn(theirs, attacker));
+    expect(shown.status).toBe(200);
+    const page = await shown.text();
+    const handle = /name="handle" value="([^"]+)"/.exec(page)?.[1] ?? "";
+    const form = new URLSearchParams({
+      handle,
+      [SIGN_IN_PARAM]: stolen.searchParams.get(SIGN_IN_PARAM) ?? "",
+      request: victimUrl.href,
+      decision: "approve",
+      scope: "library:read",
+    });
+    const sent = await worker(new URL("/authorize", ORIGIN), {
+      method: "POST",
+      headers: {
+        Cookie: shown.headers
+          .getSetCookie()
+          .map((c) => c.split(";")[0])
+          .join("; "),
+        "Content-Type": "application/x-www-form-urlencoded",
+        Origin: ORIGIN,
+      },
+      body: form,
+      redirect: "manual",
+    });
+    expect(sent.headers.get("Location") ?? "").not.toContain("code=");
+    // The victim's ticket is not spent by the refused attempt.
+    const victimTickets = [...library.tickets.values()].filter((t) => t.userId === victim);
+    expect(victimTickets.map((t) => t.used)).toEqual([false]);
+  });
+
   it("asks for the write scope again when the owner granted reading only", async () => {
     const owner = library.addUser(crypto.randomUUID());
     library.items.set("read-only", { userId: owner, title: "Ponds" });
