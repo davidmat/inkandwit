@@ -26,4 +26,5 @@ box.addEventListener("change", async () => {
 });
 
 void show();
+
 export {};
