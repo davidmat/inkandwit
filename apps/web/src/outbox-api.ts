@@ -128,7 +128,7 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
       const refusal = await refusalOf(full.key);
       if (refusal) {
         await forgetRefused(full.key);
-        throw new ApiError(422, refusal.error);
+        throw new ApiError(refusal.status ?? 422, refusal.error);
       }
       const made = full.temp ? await realId(full.temp) : undefined;
       return made && full.temp

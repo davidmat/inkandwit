@@ -213,6 +213,31 @@ describe("changes made offline", () => {
     }
   });
 
+  it("drops a waiting edit of a note removed offline, and sends only the removal (#271)", async () => {
+    app.signIn("u1");
+    const { context, page } = await openItem();
+    try {
+      app.calls.length = 0;
+      await context.setOffline(true);
+      // The fixtures' note n1, on highlight h2: edited, then removed, while offline.
+      const note = page.locator("#highlight-h2 .note-actions");
+      await note.getByRole("button", { name: "Edit note" }).click();
+      await page.getByRole("textbox", { name: "Note" }).fill("Edited offline");
+      await page.getByRole("button", { name: "Save note" }).click();
+      await expect.poll(() => waitingChanges(page)).toBe(1);
+      await note.getByRole("button", { name: "Remove note" }).click();
+      // The edit is dropped before anything could send it: only the removal waits.
+      await expect.poll(() => waitingChanges(page)).toBe(1);
+
+      await context.setOffline(false);
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await expect.poll(() => waitingChanges(page), { timeout: 15_000 }).toBe(0);
+      expect(changes().map((c) => `${c.method} ${c.path}`)).toEqual(["DELETE /notes/n1"]);
+    } finally {
+      await context.close();
+    }
+  });
+
   it("drops a note made on a highlight the API refused, without sending it", async () => {
     app.signIn("u1");
     app.answer = (method, path) =>

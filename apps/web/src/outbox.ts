@@ -40,6 +40,8 @@ export interface Refused {
   key: string;
   label: string;
   error: string;
+  /** The API's status, so a caller that reads the refusal later throws what the API said. */
+  status?: number;
   at: number;
 }
 
@@ -269,7 +271,7 @@ async function sendAll({ api, user, send }: SendOptions): Promise<Flushed> {
       // A waiting id left after resolving, in the path or the body (a note on a highlight).
       if (/waiting-[0-9a-f-]{36}/.test(`${path} ${body ?? ""}`)) {
         // What it is on was never made (refused or discarded): it cannot be sent.
-        await refuse(change, "what it was on could not be saved");
+        await refuse(change, "what it was on could not be saved", 404);
         settle(results, change.key, { state: "refused", status: 404, error: "not found" });
         continue;
       }
@@ -303,7 +305,11 @@ async function sendAll({ api, user, send }: SendOptions): Promise<Flushed> {
         };
         if (givesUp(failed)) {
           // A change the API keeps failing would hold back every change behind it.
-          await refuse(failed, `the library could not apply this (${response.status})`);
+          await refuse(
+            failed,
+            `the library could not apply this (${response.status})`,
+            response.status,
+          );
           settle(results, change.key, {
             state: "refused",
             status: response.status,
@@ -335,7 +341,7 @@ async function sendAll({ api, user, send }: SendOptions): Promise<Flushed> {
           typeof (answer as { error?: unknown } | null)?.error === "string"
             ? (answer as { error: string }).error
             : `refused (${response.status})`;
-        await refuse(change, error);
+        await refuse(change, error, response.status);
         settle(results, change.key, { state: "refused", status: response.status, error });
       }
       sentAny = true;
@@ -345,7 +351,7 @@ async function sendAll({ api, user, send }: SendOptions): Promise<Flushed> {
   }
 }
 
-async function refuse(change: Change, error: string) {
+async function refuse(change: Change, error: string, status: number) {
   if (change.seq !== undefined) await remove(change.seq);
   await request(
     (await store("refused", "readwrite")).add({
@@ -353,6 +359,7 @@ async function refuse(change: Change, error: string) {
       key: change.key,
       label: change.label,
       error,
+      status,
       at: Date.now(),
     } satisfies Refused),
   );
