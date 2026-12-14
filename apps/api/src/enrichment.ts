@@ -44,7 +44,8 @@ export async function enrichItem(
 ): Promise<void> {
   const userId = library.userId;
   const item = await library.getItem(itemId);
-  if (!item) return;
+  // Marked "do not process" after the enrich message was queued: nothing goes to a model (#244).
+  if (!item || item.doNotProcess) return;
   const input = await enrichInput(db, library, item);
   const owner = await ownerContext(db, userId);
 
@@ -365,6 +366,7 @@ async function ownerContext(db: D1Database, userId: string): Promise<OwnerContex
   const { results } = await db
     .prepare(
       `SELECT h.quote, n.body AS note FROM highlights h
+       JOIN items i ON i.id = h.item_id AND i.deleted_at IS NULL AND i.do_not_process = 0
        LEFT JOIN notes n ON n.target_type = 'highlight' AND n.target_id = h.id AND n.deleted_at IS NULL
        WHERE h.user_id = ? AND h.deleted_at IS NULL ORDER BY h.created_at DESC LIMIT 8`,
     )

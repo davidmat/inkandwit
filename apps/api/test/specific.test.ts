@@ -209,6 +209,12 @@ describe("evidence", () => {
     );
     expect(evidence).toContain(`[highlight:${highlight}] in [item:${item}]`);
     expect(evidence).toContain("“Taste is the bottleneck now.”");
+    // An item marked "do not process" is never shown, nor its highlights (#244).
+    await env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?").bind(item).run();
+    const withheld = await libraryEvidence(env.DB, userId);
+    expect(withheld).not.toContain(item);
+    expect(withheld).not.toContain("Taste is the bottleneck");
+    await env.DB.prepare("UPDATE items SET do_not_process = 0 WHERE id = ?").bind(item).run();
     // Material on an avoided subject is never shown, nor its highlights; whole words only.
     expect(await libraryEvidence(env.DB, userId, ["lop", "ai"])).toContain(item);
     const hidden = await libraryEvidence(env.DB, userId, ["slop"]);
