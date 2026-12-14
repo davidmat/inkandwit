@@ -61,6 +61,71 @@ describe("a deleted highlight (#261)", () => {
   });
 });
 
+describe("a highlight an agent made, undone (#261)", () => {
+  it("takes its links with it, as the owner's delete does", async () => {
+    const { id: userId, cookie } = await createUser();
+    const itemId = await saveAndProcess(cookie, "https://example.com/pond-undo", pond);
+    const made = await call(`/webmcp/items/${itemId}/highlights`, {
+      method: "POST",
+      cookie,
+      body: JSON.stringify({ quote: "Fish slow down", reason: "Asked in the browser" }),
+    });
+    expect(made.status).toBe(201);
+    const { highlight } = (await made.json()) as { highlight: { id: string } };
+    const relation = await env.DB.prepare(
+      "SELECT id FROM relation_types WHERE user_id IS NULL AND key <> 'links_to' LIMIT 1",
+    ).first<{ id: string }>();
+    const linkId = newId();
+    const at = Date.now();
+    await env.DB.prepare(
+      `INSERT INTO links (id, user_id, source_type, source_id, target_type, target_id, relation_type_id, explanation, evidence, confidence, decided_by, created_at, updated_at)
+       VALUES (?, ?, 'highlight', ?, 'item', ?, ?, 'About the same pond.', '{"source":"a","target":"b"}', 0.9, 'decision', ?, ?)`,
+    )
+      .bind(linkId, userId, highlight.id, itemId, relation?.id, at, at)
+      .run();
+    const activity = await env.DB.prepare(
+      "SELECT id FROM activities WHERE user_id = ? AND undo LIKE ? ORDER BY created_at DESC LIMIT 1",
+    )
+      .bind(userId, `%${highlight.id}%`)
+      .first<{ id: string }>();
+    expect(activity).not.toBeNull();
+    const undone = await call(`/activity/${activity?.id}/undo`, { method: "POST", cookie });
+    expect(undone.status).toBe(200);
+    const link = await env.DB.prepare("SELECT deleted_at FROM links WHERE id = ?")
+      .bind(linkId)
+      .first<{ deleted_at: number | null }>();
+    expect(link?.deleted_at).not.toBeNull();
+    const change = await env.DB.prepare(
+      "SELECT op FROM changes WHERE user_id = ? AND entity = 'link' AND entity_id = ?",
+    )
+      .bind(userId, linkId)
+      .first<{ op: string }>();
+    expect(change?.op).toBe("delete");
+  });
+});
+
+describe("a highlight deleted while meaning-based search is down (#261)", () => {
+  it("is still deleted, with a 204", async () => {
+    const { cookie } = await createUser();
+    const itemId = await saveAndProcess(cookie, "https://example.com/pond-down", pond);
+    const { highlight } = await highlightPassage(cookie, itemId, "Ponds freeze");
+    const deleteByIds = vectors.deleteByIds;
+    vectors.deleteByIds = async () => {
+      throw new Error("Vectorize is down");
+    };
+    try {
+      const deleted = await call(`/highlights/${highlight.id}`, { method: "DELETE", cookie });
+      expect(deleted.status).toBe(204);
+    } finally {
+      vectors.deleteByIds = deleteByIds;
+    }
+    const row = await env.DB.prepare("SELECT deleted_at FROM highlights WHERE id = ?")
+      .bind(highlight.id)
+      .first<{ deleted_at: number | null }>();
+    expect(row?.deleted_at).not.toBeNull();
+  });
+});
+
 describe("keyword search (#261)", () => {
   it("leaves out an item in Deleted, its highlights and notes, and finds them again on restore", async () => {
     const { cookie } = await createUser();

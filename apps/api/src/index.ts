@@ -616,11 +616,12 @@ api.delete("/highlights/:id", async (c) => {
   // A deleted highlight is never restored, so a capture's media goes with it, and so do its
   // vectors and its note's (#261).
   if (removed && media) await c.env.SNAPSHOTS.delete(media.key);
+  // Best effort: the highlight is gone either way, and its mark is still withdrawn below.
   if (removed)
     await deleteVectors(c.env.VECTORS, [
       { kind: "highlight", id: c.req.param("id") },
       ...(note ? [{ kind: "note" as const, id: note.id }] : []),
-    ]);
+    ]).catch((error) => console.error("deleting a highlight's vectors failed", error));
   if (highlight)
     await withdrawMark(c.env.DB, c.var.userId, {
       type: "highlight",

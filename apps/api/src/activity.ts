@@ -309,6 +309,25 @@ export class Activities {
               step.id,
             ),
           );
+        // And a removed highlight's links go with it, as when the owner deletes it (#261).
+        if (step.op === "remove" && step.table === "highlights") {
+          const { results: links } = await this.db
+            .prepare(
+              `SELECT id FROM links WHERE user_id = ?1 AND deleted_at IS NULL
+               AND ((source_type = 'highlight' AND source_id = ?2) OR (target_type = 'highlight' AND target_id = ?2))`,
+            )
+            .bind(this.userId, step.id)
+            .all<{ id: string }>();
+          for (const link of links)
+            statements.push(
+              this.db
+                .prepare(
+                  "UPDATE links SET deleted_at = ?, updated_at = ? WHERE user_id = ? AND id = ? AND deleted_at IS NULL",
+                )
+                .bind(at, at, this.userId, link.id),
+              changeRow(this.db, this.userId, "link", link.id, {}, "delete"),
+            );
+        }
       }
     }
     statements.push(
