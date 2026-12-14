@@ -273,7 +273,12 @@ export interface Api {
    * Follows an answer as it is written (server-sent events), calling `onMessage` with each
    * version, and returns it once done or failed.
    */
-  followAnswer(id: string, onMessage: (message: ChatMessage) => void): Promise<ChatMessage>;
+  /** Follows an answer as it is written. Aborting `signal` closes the stream (#275). */
+  followAnswer(
+    id: string,
+    onMessage: (message: ChatMessage) => void,
+    signal?: AbortSignal,
+  ): Promise<ChatMessage>;
   /** Saves an answer as an answer page in the Encyclopedia. */
   saveAnswer(id: string): Promise<ChatSaved>;
   /** The admin page's AI settings (admins only). */
@@ -752,14 +757,18 @@ export function createApi(
         await unwrap(client.POST("/chat", { body: cardId ? { body, cardId } : { body } })),
       );
     },
-    async followAnswer(messageId, onMessage) {
+    async followAnswer(messageId, onMessage, signal) {
       let latest: ChatMessage | null = null;
       try {
         const stream = (await unwrap(
-          client.GET("/chat/{id}/stream", { ...id(messageId), parseAs: "stream" }),
+          client.GET("/chat/{id}/stream", {
+            ...id(messageId),
+            parseAs: "stream",
+            ...(signal ? { signal } : {}),
+          }),
         )) as ReadableStream<Uint8Array> | null;
         if (stream) {
-          for await (const data of serverSentEvents(stream)) {
+          for await (const data of serverSentEvents(stream, signal)) {
             if (data === "{}") continue;
             latest = ChatMessage.parse(JSON.parse(data));
             onMessage(latest);
@@ -768,6 +777,8 @@ export function createApi(
       } catch {
         // The stream is a convenience: the answer is stored, so read it from the conversation.
       }
+      // Left (the page closed): nothing more is read or shown.
+      if (signal?.aborted) throw new DOMException("the answer is no longer followed", "AbortError");
       if (latest && (latest.status === "done" || latest.status === "failed")) return latest;
       const history = ChatHistory.parse(await unwrap(client.GET("/chat")));
       const stored = history.messages.find((m) => m.id === messageId);
@@ -910,25 +921,36 @@ export function createApi(
 /** The `data` of each server-sent event in a stream. */
 export async function* serverSentEvents(
   stream: ReadableStream<Uint8Array>,
+  signal?: AbortSignal,
 ): AsyncGenerator<string> {
   const reader = stream.getReader();
+  // Aborting, or leaving the loop early, cancels the stream so its connection closes (#275).
+  const stop = () => void reader.cancel().catch(() => {});
+  signal?.addEventListener("abort", stop, { once: true });
   const decoder = new TextDecoder();
   let buffer = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (value) buffer += decoder.decode(value, { stream: true });
-    let end = buffer.indexOf("\n\n");
-    while (end >= 0) {
-      const event = buffer.slice(0, end);
-      buffer = buffer.slice(end + 2);
-      const data = event
-        .split("\n")
-        .filter((line) => line.startsWith("data:"))
-        .map((line) => line.slice(5).trimStart())
-        .join("\n");
-      if (data) yield data;
-      end = buffer.indexOf("\n\n");
+  try {
+    for (;;) {
+      if (signal?.aborted) return;
+      const { value, done } = await reader.read();
+      if (value) buffer += decoder.decode(value, { stream: true });
+      let end = buffer.indexOf("\n\n");
+      while (end >= 0) {
+        const event = buffer.slice(0, end);
+        buffer = buffer.slice(end + 2);
+        const data = event
+          .split("\n")
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trimStart())
+          .join("\n");
+        if (data) yield data;
+        end = buffer.indexOf("\n\n");
+      }
+      if (done) return;
     }
-    if (done) return;
+  } finally {
+    signal?.removeEventListener("abort", stop);
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
 }

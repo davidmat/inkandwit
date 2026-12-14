@@ -397,6 +397,34 @@ describe("Chat", () => {
     );
   });
 
+  it("sends once for a double Enter, not for Enter ending a composition, and stops following on leaving (#275)", async () => {
+    let signal: AbortSignal | undefined;
+    const followAnswer = vi.fn(
+      (_id: string, _on: (m: ChatMessage) => void, given?: AbortSignal) => {
+        signal = given;
+        return new Promise<ChatMessage>(() => {});
+      },
+    );
+    const sendChat = vi.fn(async (body: string) => ({
+      message: message({ body }),
+      answer: message({ id: "m2", author: "librarian", status: "pending", body: "" }),
+    }));
+    const view = render(<ChatPage api={{ ...emptyApi(), sendChat, followAnswer }} />);
+    const box = await screen.findByLabelText("Message the Librarian");
+    fireEvent.change(box, { target: { value: "日本" } });
+    fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+    expect(sendChat).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.keyDown(box, { key: "Enter" });
+      fireEvent.keyDown(box, { key: "Enter" });
+    });
+    await waitFor(() => expect(followAnswer).toHaveBeenCalled());
+    expect(sendChat).toHaveBeenCalledTimes(1);
+    expect(signal?.aborted).toBe(false);
+    view.unmount();
+    expect(signal?.aborted).toBe(true);
+  });
+
   it("follows an answer as it is written, and stops once the owner scrolls up, across updates (decision 510)", async () => {
     // jsdom has no ResizeObserver: a stand-in lets the test say when the conversation grew.
     const grown: (() => void)[] = [];
