@@ -45,7 +45,7 @@ describe("highlighter", () => {
 
   it("never cuts an emoji or a math letter in half when it paints (#277)", () => {
     const line = "Smile 🙂 and 𝑥 too";
-    const view = mount([{ type: "paragraph", content: [{ type: "text", text: line }] }]);
+    const view = mount([{ type: "paragraph", content: [{ text: line }] }]);
     const at = view.text.indexOf(line);
     const smile = at + line.indexOf("🙂");
     const x = at + line.indexOf("𝑥");
