@@ -106,9 +106,11 @@ export async function routeOAuth(
   if (pathname === "/authorize") return authorize(request, env);
   // Anyone may register a client, and each registration is kept: a few a minute per address
   // is plenty for a person adding a connector (#281, decision 707).
-  if (pathname === "/oauth/register" && request.method === "POST") {
-    const key = request.headers.get("CF-Connecting-IP") ?? "unknown";
-    const { success } = await env.REGISTER_LIMIT.limit({ key });
+  // Cloudflare's edge always names the address; a request without it (wrangler dev, the
+  // conformance run) is not from the internet and is not counted in one shared bucket.
+  const address = request.headers.get("CF-Connecting-IP");
+  if (pathname === "/oauth/register" && request.method === "POST" && address) {
+    const { success } = await env.REGISTER_LIMIT.limit({ key: address });
     if (!success)
       return Response.json(
         { error: "too_many_requests", error_description: "Too many registrations. Try later." },
