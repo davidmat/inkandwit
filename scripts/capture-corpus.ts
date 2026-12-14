@@ -9,8 +9,8 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkAddress, checkSlug } from "./capture-rules.ts";
 import { chromium, type Page } from "playwright";
+import { checkAddress, checkSlug } from "./capture-rules.ts";
 
 const CORPUS = new URL("../corpus/", import.meta.url).pathname;
 const BLOCKED =
