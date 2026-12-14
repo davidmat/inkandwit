@@ -16,7 +16,9 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
  */
 export const sessionCookie = (env: Env) =>
   env.ENVIRONMENT === "local" ? "bench_session" : "__Host-bench_session";
-export const STATE_COOKIE = "bench_state";
+/** The sign-in's state cookie, with the same prefix as the session's when deployed (#280). */
+export const stateCookie = (env: Env) =>
+  env.ENVIRONMENT === "local" ? "bench_state" : "__Host-bench_state";
 export const SESSION_TTL_MS = 12 * 3600_000;
 export const RECHECK_MS = 60_000;
 
@@ -42,11 +44,12 @@ const secure = (env: Env) => env.ENVIRONMENT !== "local";
 /** `GET /sign-in`: a fresh state, then to the API. */
 export function startSignIn(c: Context<BenchEnv>): Response {
   const state = randomToken(24);
-  setCookie(c, STATE_COOKIE, state, {
+  setCookie(c, stateCookie(c.env), state, {
     httpOnly: true,
     secure: secure(c.env),
     sameSite: "Lax",
-    path: "/auth",
+    // A __Host- cookie must have the path "/".
+    path: "/",
     maxAge: 300,
   });
   const to = new URL("/bench-sign-in", c.env.API_ORIGIN);
@@ -58,8 +61,8 @@ export function startSignIn(c: Context<BenchEnv>): Response {
 export async function finishSignIn(c: Context<BenchEnv>): Promise<Response> {
   const state = c.req.query("state") ?? "";
   const ticket = c.req.query("ticket") ?? "";
-  const kept = getCookie(c, STATE_COOKIE) ?? "";
-  deleteCookie(c, STATE_COOKIE, { path: "/auth", secure: secure(c.env) });
+  const kept = getCookie(c, stateCookie(c.env)) ?? "";
+  deleteCookie(c, stateCookie(c.env), { path: "/", secure: secure(c.env) });
   c.header("Cache-Control", "no-store");
   c.header("Referrer-Policy", "no-referrer");
   // The state must be the one this browser started with, so a ticket cannot be planted.
