@@ -92,7 +92,7 @@ async function main() {
   await context.route("**/*", async (route) => {
     const request = route.request();
     if (!request.isNavigationRequest()) return route.continue();
-    if (allowNavigation(request.url())) await route.continue();
+    if (await allowNavigation(request.url())) await route.continue();
     else await route.abort("blockedbyclient");
   });
   const failed: string[] = [];
