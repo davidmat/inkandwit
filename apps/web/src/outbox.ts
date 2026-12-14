@@ -139,7 +139,7 @@ export async function discard(user: string): Promise<void> {
  * (#249). The user's refused changes stay, like their waiting ones, until they are shown after the
  * same user signs in again, the owner discards them, or another user signs in (`keepOnly`).
  */
-export async function forgetUser(_user: string): Promise<void> {
+export async function forgetIds(): Promise<void> {
   const left = (await request((await store("changes", "readonly")).count())) as number;
   if (left === 0) await request((await store("ids", "readwrite")).clear());
 }

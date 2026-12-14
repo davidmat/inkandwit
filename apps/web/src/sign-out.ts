@@ -2,14 +2,18 @@
  * Signing out of the app on this device (decisions 483, 484 and 705). The device is taken off the
  * account's push devices while the session still allows it; then the API signs out, and until it
  * confirms nothing else on the device changes, so a failed sign-out (offline, a 5xx) leaves the
- * owner signed in with their waiting changes, kept copies and push subscription as they were.
- * The one thing that may have changed then is the device's row on the account: this browser gets
- * no pushes until the owner turns them on again on "This device" (decision 705).
+ * owner signed in with their waiting changes, kept copies and push subscription as they were, and
+ * the device is put back on the account.
  */
 import type { Api } from "./api";
 import { removeOfflineCopies } from "./offline";
-import { discard, forgetUser } from "./outbox";
-import { currentSubscription, endThisSubscription, removeThisDevice } from "./push";
+import { discard, forgetIds } from "./outbox";
+import {
+  currentSubscription,
+  endThisSubscription,
+  removeThisDevice,
+  restoreThisDevice,
+} from "./push";
 
 export interface SignOutSteps {
   /**
@@ -17,6 +21,8 @@ export interface SignOutSteps {
    * still do it; it is harmless offline, where the sign-out then fails anyway.
    */
   removeDevice: () => Promise<void>;
+  /** Puts the device back when the sign-out then fails, so pushes keep coming. */
+  restoreDevice: () => Promise<void>;
   signOut: () => Promise<unknown>;
   /** Ends this browser's push subscription and clears the badge, once signed out. */
   leaveDevice: () => Promise<void>;
@@ -31,7 +37,10 @@ export async function signOutHere(steps: SignOutSteps, discardWaiting: boolean):
     await steps.signOut();
   } catch (error) {
     // A 401: the session had already ended elsewhere, so this is signed out too.
-    if ((error as { status?: unknown }).status !== 401) return false;
+    if ((error as { status?: unknown }).status !== 401) {
+      await steps.restoreDevice().catch(() => {});
+      return false;
+    }
   }
   await steps.leaveDevice().catch(() => {});
   if (discardWaiting) await steps.discardWaiting().catch(() => {});
@@ -42,13 +51,17 @@ export async function signOutHere(steps: SignOutSteps, discardWaiting: boolean):
 /** The steps for the app's API and this browser. */
 export function signOutSteps(api: Api, userId: string): SignOutSteps {
   const subscription = currentSubscription().catch(() => null);
+  let removed: Awaited<ReturnType<typeof removeThisDevice>> = null;
   return {
-    removeDevice: async () => removeThisDevice(api, await subscription),
+    removeDevice: async () => {
+      removed = await removeThisDevice(api, await subscription);
+    },
+    restoreDevice: async () => restoreThisDevice(api, await subscription, removed),
     signOut: () => api.signOut(),
     leaveDevice: async () => endThisSubscription(await subscription),
     discardWaiting: () => discard(userId),
     forget: async () => {
-      await forgetUser(userId);
+      await forgetIds();
       // The service worker removes them too; this covers a browser without one.
       await removeOfflineCopies();
     },

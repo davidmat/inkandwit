@@ -139,19 +139,41 @@ export async function endThisSubscription(
   await subscription?.unsubscribe().catch(() => false);
 }
 
-/** Removes this browser's device from the account, while the session still allows it. */
+/**
+ * Removes this browser's device from the account, while the session still allows it. Returns the
+ * device it removed, so a sign-out that then fails can put it back (`restoreThisDevice`).
+ */
 export async function removeThisDevice(
   api: Pick<Api, "pushDevices" | "removePushDevice">,
   subscription: Pick<PushSubscription, "endpoint"> | null,
-): Promise<void> {
-  if (!subscription) return;
+): Promise<PushDevice | null> {
+  if (!subscription) return null;
   try {
     const { devices } = await api.pushDevices();
     const mine = devices.find((device) => device.endpoint === subscription.endpoint);
-    if (mine) await api.removePushDevice(mine.id);
+    if (!mine) return null;
+    await api.removePushDevice(mine.id);
+    return mine;
   } catch {
     // Offline, or the session is gone: the push service will report the subscription ended.
+    return null;
   }
+}
+
+/** Puts a removed device back, with the same subscription, name and time zone. */
+export async function restoreThisDevice(
+  api: Pick<Api, "addPushDevice">,
+  subscription: Pick<PushSubscription, "endpoint" | "toJSON"> | null,
+  device: PushDevice | null,
+): Promise<void> {
+  if (!subscription || !device) return;
+  const keys = subscription.toJSON().keys ?? {};
+  await api.addPushDevice({
+    endpoint: subscription.endpoint,
+    keys: { p256dh: keys.p256dh ?? "", auth: keys.auth ?? "" },
+    timeZone: device.timeZone,
+    name: device.name,
+  });
 }
 
 /**

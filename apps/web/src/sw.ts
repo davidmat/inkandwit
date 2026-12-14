@@ -287,7 +287,6 @@ async function keepFile(id: string, name: string, request: Request, response: Re
   // A file that is not kept leaves a mark, so reading ahead does not download it at every start;
   // the mark is never served (see apiRead) and goes with the rest at sign-out or "Remove".
   const notKept = async () => {
-    await response.body?.cancel().catch(() => {});
     if ((await currentUser()) === id)
       await cache.put(
         request,
@@ -295,7 +294,10 @@ async function keepFile(id: string, name: string, request: Request, response: Re
       );
   };
   // A file that says it is too large is not read into memory first (#249).
-  if (Number(response.headers.get("content-length") ?? 0) > FILE_LIMIT) return notKept();
+  if (Number(response.headers.get("content-length") ?? 0) > FILE_LIMIT) {
+    await response.body?.cancel().catch(() => {});
+    return notKept();
+  }
   const body = await response.blob();
   if (body.size > FILE_LIMIT) return notKept();
   let total = 0;

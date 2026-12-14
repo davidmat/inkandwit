@@ -3,6 +3,7 @@ import { signOutHere } from "./sign-out";
 
 const steps = (signOut: () => Promise<unknown>) => ({
   removeDevice: vi.fn(async () => {}),
+  restoreDevice: vi.fn(async () => {}),
   signOut: vi.fn(signOut),
   leaveDevice: vi.fn(async () => {}),
   discardWaiting: vi.fn(async () => {}),
@@ -15,8 +16,9 @@ describe("signing out here (decision 705)", () => {
     expect(await signOutHere(failed, true)).toBe(false);
     // Pushes, waiting changes and kept copies are all as they were.
     expect(failed.leaveDevice).not.toHaveBeenCalled();
-    // Only the device's push row was tried, before the API was asked.
+    // The device's push row was taken off before the API was asked, and is put back.
     expect(failed.removeDevice).toHaveBeenCalled();
+    expect(failed.restoreDevice).toHaveBeenCalled();
     expect(failed.discardWaiting).not.toHaveBeenCalled();
     expect(failed.forget).not.toHaveBeenCalled();
   });
