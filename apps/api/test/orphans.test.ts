@@ -143,6 +143,29 @@ describe("keyword search (#261)", () => {
   });
 });
 
+describe("a note on the source page of an item in Deleted (#261)", () => {
+  it("is left out of search with the item, and found again on restore", async () => {
+    const { id: userId, cookie } = await createUser();
+    const itemId = await saveAndProcess(cookie, "https://example.com/pond-page-note", pond);
+    const sourcePage = await new EncyclopediaActions(env.DB, userId).pages.sourcePageOf(itemId);
+    if (!sourcePage) throw new Error("no source page");
+    const made = await call("/notes", {
+      method: "POST",
+      cookie,
+      body: JSON.stringify({ targetType: "page", targetId: sourcePage.id, body: "cormorant" }),
+    });
+    expect(made.status).toBe(201);
+    const found = async () =>
+      SearchResponse.parse(await (await call("/search?q=cormorant", { cookie })).json()).results
+        .length;
+    expect(await found()).toBe(1);
+    expect((await call(`/items/${itemId}`, { method: "DELETE", cookie })).status).toBe(204);
+    expect(await found()).toBe(0);
+    expect((await call(`/items/${itemId}/restore`, { method: "POST", cookie })).status).toBe(200);
+    expect(await found()).toBe(1);
+  });
+});
+
 describe("deleting an item for good (#261)", () => {
   it("also deletes the owner's notes on its source page", async () => {
     const { id: userId, cookie } = await createUser();
