@@ -22,6 +22,10 @@ on:
         type: string
         required: true
 
+# The job token reads the repository and nothing else (#253).
+permissions:
+  contents: read
+
 concurrency:
   # Never at the same time as a deploy.
   group: deploy
