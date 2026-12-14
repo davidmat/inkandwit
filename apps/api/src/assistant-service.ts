@@ -161,12 +161,13 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       await modelsFor(this.env, userId),
       userId,
       query.query,
-      query.type ? { type: query.type } : {},
+      // An item marked "do not process" is left out entirely, as WebMCP does: even a result
+      // without its words would tell what they contain. It is left out before the limit is
+      // counted, so the assistant still gets a full page (decision 734).
+      { ...(query.type ? { type: query.type } : {}), skipWithheld: true },
       query.limit ?? 10,
     );
     return {
-      // An item marked "do not process" is left out entirely, as WebMCP does: even a result
-      // without its words would tell what they contain (decision 734).
       results: response.results
         .filter((r) => !r.withheld)
         .map((r) => ({

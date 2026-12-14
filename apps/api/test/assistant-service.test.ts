@@ -158,7 +158,7 @@ describe("the assistant's library", () => {
     expect(ids).not.toContain(theirs.id);
   });
 
-  it("gives only the title and the owner's labels of an item marked do not process (#285)", async () => {
+  it("gives only the title, address and labels of an item marked do not process (#285)", async () => {
     const owner = await createUser();
     const item = await readyItem(owner.id, "https://example.com/diary");
     const library = service();
@@ -194,6 +194,22 @@ describe("the assistant's library", () => {
     // Not found at all: a result without words would still tell what the item says.
     const found = await library.search(owner.id, { query: "pond" });
     expect(found.results.filter((r) => r.itemId === item.id)).toEqual([]);
+  });
+
+  it("still fills the limit when a marked item would have ranked first (#285)", async () => {
+    const owner = await createUser();
+    const first = await readyItem(owner.id, "https://example.com/pond-one");
+    const second = await readyItem(owner.id, "https://example.com/pond-two");
+    const library = service();
+    const [top] = (await library.search(owner.id, { query: "pond", limit: 1 })).results;
+    expect([first.id, second.id]).toContain(top?.itemId);
+    await env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?")
+      .bind(top?.itemId)
+      .run();
+    const found = await library.search(owner.id, { query: "pond", limit: 1 });
+    expect(found.results.map((r) => r.itemId)).toEqual([
+      top?.itemId === first.id ? second.id : first.id,
+    ]);
   });
 
   it("saves, tags, highlights, annotates and adds to Collections, each logged with its origin and undoable", async () => {

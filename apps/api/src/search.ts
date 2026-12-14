@@ -95,6 +95,11 @@ export interface SearchFilters {
   topic?: string | undefined;
   collection?: string | undefined;
   kind?: SearchKind | undefined;
+  /**
+   * Leaves out results from items marked "do not process" before the limit is counted, so the
+   * connector still gets a full page of results (decision 734).
+   */
+  skipWithheld?: boolean | undefined;
 }
 
 interface Hit {
@@ -149,9 +154,24 @@ export async function search(
   const ranked = [...fused.values()].sort((a, b) => b.score - a.score);
 
   const results: SearchResult[] = [];
+  const marked = new Map<string, boolean>();
+  const isMarked = async (itemId: string) => {
+    let flag = marked.get(itemId);
+    if (flag === undefined) {
+      flag =
+        (await db
+          .prepare("SELECT 1 FROM items WHERE user_id = ? AND id = ? AND do_not_process = 1")
+          .bind(userId, itemId)
+          .first()) !== null;
+      marked.set(itemId, flag);
+    }
+    return flag;
+  };
   for (const entry of ranked) {
     if (results.length >= limit) break;
     const described = await describeHit(db, userId, entry.hit, q, filters);
+    if (described && filters.skipWithheld && described.itemId && (await isMarked(described.itemId)))
+      continue;
     if (described)
       results.push({
         ...described,
