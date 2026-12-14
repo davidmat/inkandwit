@@ -18,7 +18,14 @@ import { counterConnector } from "@library/sources/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 import { cardTools } from "../src/agent/cards";
 import { AssistantService } from "../src/assistant-service";
-import { CARD_FADE_MS, Cards, fadeCards, NOTABILITY_THRESHOLD, reportChanges } from "../src/cards";
+import {
+  CARD_FADE_MS,
+  Cards,
+  fadeCards,
+  NOTABILITY_THRESHOLD,
+  RAISED_WINDOW_MS,
+  reportChanges,
+} from "../src/cards";
 import { LibrarianActions } from "../src/librarian";
 import { AGE_AFTER_MS, dailyReview } from "../src/review";
 import { newId } from "../src/util";
@@ -204,6 +211,47 @@ describe("automatic work", () => {
       text: expect.stringMatching(/2 contradiction cards already wait/),
     });
     expect((await board(cookie)).filter((card) => card.kind === "contradiction")).toHaveLength(2);
+  });
+
+  it("counts a shared highlight, looks back 180 days, and treats connections alike (decision 513)", async () => {
+    const { id: userId } = await createUser();
+    const cards = new Cards(env.DB, userId);
+    const ref = (type: "highlight" | "item" | "page", id: string) => ({ type, id });
+    await cards.post({
+      kind: "contradiction",
+      body: "Old one.",
+      refs: [ref("highlight", "h1"), ref("item", "i1")],
+    });
+    // One shared highlight is enough, whatever else it cites.
+    expect(
+      await cards.repeats("contradiction", [ref("highlight", "h1"), ref("page", "p9")]),
+    ).toMatch(/same things/);
+    // One shared item is not.
+    expect(await cards.repeats("contradiction", [ref("item", "i1"), ref("page", "p9")])).toBeNull();
+    // Connections are kept apart from contradictions, and checked the same way.
+    expect(
+      await cards.repeats("connection", [ref("highlight", "h1"), ref("item", "i2")]),
+    ).toBeNull();
+    await cards.post({
+      kind: "connection",
+      body: "A connection.",
+      refs: [ref("item", "i2"), ref("page", "p2")],
+    });
+    expect(await cards.repeats("connection", [ref("page", "p2"), ref("item", "i2")])).toMatch(
+      /same things/,
+    );
+    // A card older than the window no longer counts.
+    await cards.post(
+      {
+        kind: "contradiction",
+        body: "Long ago.",
+        refs: [ref("item", "i7"), ref("item", "i8")],
+      },
+      Date.now() - RAISED_WINDOW_MS - DAY,
+    );
+    expect(await cards.repeats("contradiction", [ref("item", "i7"), ref("item", "i8")])).toBeNull();
+    // Other kinds are never held back by it.
+    expect(await cards.repeats("insight", [ref("highlight", "h1")])).toBeNull();
   });
 
   it("stops insight and discovery cards at 80% of the budget; questions go on", async () => {
