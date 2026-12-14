@@ -263,7 +263,6 @@ export function renderBlocks(
 /** Link schemes a saved page may use; anything else (javascript:, data:, vbscript:) is not a link. */
 const SAFE_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 
-/** The link as given if it is absolute with a safe scheme, otherwise undefined. */
 /**
  * A picture's address as the reader may load it: a web address, an inline picture, or a path on
  * the API (an EPUB's own pictures, `/items/<id>/assets/<name>`). Anything else is left out (#250).
@@ -280,6 +279,7 @@ export function safeImageSrc(src: string | undefined | null): string | undefined
   }
 }
 
+/** The link as given if it is absolute with a safe scheme, otherwise undefined. */
 export function safeHref(href: string | undefined | null): string | undefined {
   if (!href) return undefined;
   try {
