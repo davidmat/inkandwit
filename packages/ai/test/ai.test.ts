@@ -191,22 +191,51 @@ describe("answers off the question, end to end (#265)", () => {
   });
 
   it("proposes no link with a relation the library does not have", async () => {
-    const runner: Runner = async (model) =>
-      model === "decision-model"
-        ? {
-            answers: {
-              related_0: { noul: 0.99 },
-              relation_0: { choice: "made_up", confidence: 0.99 },
-            },
-          }
-        : chatReply({ relation_0: { answer: "made_up", confidence: 0.9 } });
-    const { links } = await proposeLinks(
-      new Models(config, runner, gate().gate),
-      { quote: "Ice is lighter than water.", note: null, itemTitle: "Ponds" },
-      [{ kind: "item", id: "i2", title: "Lakes", text: "Lakes freeze from the top." }],
-      [{ key: "supports", name: "supports", definition: "A supports B." }],
-    );
-    expect(links).toEqual([]);
+    for (const generated of ["made_up", "constructor", "toString", "__proto__"]) {
+      const runner: Runner = async (model) =>
+        model === "decision-model"
+          ? {
+              answers: {
+                related_0: { noul: 0.99 },
+                relation_0: { choice: "made_up", confidence: 0.99 },
+              },
+            }
+          : chatReply({ relation_0: { answer: generated, confidence: 0.9 } });
+      const { links } = await proposeLinks(
+        new Models(config, runner, gate().gate),
+        { quote: "Ice is lighter than water.", note: null, itemTitle: "Ponds" },
+        [{ kind: "item", id: "i2", title: "Lakes", text: "Lakes freeze from the top." }],
+        [{ key: "supports", name: "supports", definition: "A supports B." }],
+      );
+      expect(links, generated).toEqual([]);
+    }
+  });
+});
+
+describe("a generative choice named like an object's own property (#265)", () => {
+  it("is not taken as a choice", async () => {
+    for (const generated of ["constructor", "toString", "__proto__"]) {
+      const runner: Runner = async (model) =>
+        model === "decision-model"
+          ? {
+              answers: {
+                related: { noul: 0.95 },
+                relation: { choice: "supports", confidence: 0.1 },
+              },
+            }
+          : chatReply({ relation: { answer: generated, confidence: 0.9 } });
+      const result = await cascade(new Models(config, runner, gate().gate), {
+        state: "the case",
+        questions,
+        thresholds: { default: 0.8 },
+        escalateTo: "relate",
+        priority: "essential",
+      });
+      expect(result.answers.relation, generated).toMatchObject({
+        value: "supports",
+        by: "decision",
+      });
+    }
   });
 });
 

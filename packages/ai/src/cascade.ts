@@ -104,7 +104,9 @@ function coerceAnswer(question: Question, answer: unknown): boolean | string | n
     return undefined;
   }
   if (question.type === "choice")
-    return typeof answer === "string" && answer in question.criteria ? answer : undefined;
+    return typeof answer === "string" && Object.hasOwn(question.criteria, answer)
+      ? answer
+      : undefined;
   const index = typeof answer === "number" ? answer : Number(answer);
   return Number.isInteger(index) && index >= 0 && index < question.criteria.length
     ? index
