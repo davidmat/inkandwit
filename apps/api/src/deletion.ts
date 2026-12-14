@@ -146,20 +146,35 @@ export class Deletion {
       for (const { id } of results) restored.push({ entity, table, id });
     }
     const statements: D1PreparedStatement[] = [];
+    // Each statement holds only while the item is still in Deleted with the stamp read above, so
+    // a restore or purge that ran in between is not undone (#263).
+    const stillDeleted =
+      "EXISTS (SELECT 1 FROM items WHERE user_id = ? AND id = ? AND deleted_at = ?)";
+    const still = [this.userId, itemId, stamp];
     // Children were stamped with the item's time; restore those only, not ones deleted before.
     for (const table of [...CASCADE].reverse()) {
       const { where, values } = this.belonging(table, itemId, stamp);
       statements.push(
-        this.db.prepare(`UPDATE ${table} SET deleted_at = NULL WHERE ${where}`).bind(...values),
+        this.db
+          .prepare(`UPDATE ${table} SET deleted_at = NULL WHERE ${where} AND ${stillDeleted}`)
+          .bind(...values, ...still),
       );
     }
     statements.push(
       this.db
-        .prepare("UPDATE items SET deleted_at = NULL, updated_at = ? WHERE user_id = ? AND id = ?")
-        .bind(at, this.userId, itemId),
-      this.event("restored", itemId, at),
+        .prepare(
+          "INSERT INTO events (id, user_id, kind, target_type, target_id, data, created_at) SELECT ?, ?, 'restored', 'item', ?, NULL, ? WHERE " +
+            stillDeleted,
+        )
+        .bind(newId(), this.userId, itemId, at, ...still),
+      this.db
+        .prepare(
+          "UPDATE items SET deleted_at = NULL, updated_at = ? WHERE user_id = ? AND id = ? AND deleted_at = ?",
+        )
+        .bind(at, this.userId, itemId, stamp),
     );
-    await this.db.batch(statements);
+    const results = await this.db.batch(statements);
+    if (!results.at(-1)?.meta.changes) return "not deleted";
 
     // The change log gets every restored row whole, as a client dropped it on the delete.
     const row = await this.db
@@ -199,6 +214,10 @@ export class Deletion {
     const noteIds = await ids("SELECT id FROM notes WHERE user_id = ? AND item_id = ?");
 
     const at = now();
+    // Every statement holds only while the item is still in Deleted with the stamp read above: a
+    // restore between that read and this batch must not lose the item for good (#263).
+    const stillDeleted =
+      "EXISTS (SELECT 1 FROM items WHERE user_id = ?1 AND id = ?2 AND deleted_at = ?4)";
     const highlights = "SELECT id FROM highlights WHERE user_id = ?1 AND item_id = ?2";
     const ofItem = "user_id = ?1 AND item_id = ?2";
     const sourcePage = "SELECT id FROM pages WHERE user_id = ?1 AND item_id = ?2";
@@ -207,9 +226,9 @@ export class Deletion {
     const scrub = (entity: string, idsSql: string) =>
       this.db
         .prepare(
-          `UPDATE changes SET fields = '{}' WHERE user_id = ?1 AND entity = '${entity}' AND entity_id IN (${idsSql})`,
+          `UPDATE changes SET fields = '{}' WHERE user_id = ?1 AND entity = '${entity}' AND entity_id IN (${idsSql}) AND ${stillDeleted}`,
         )
-        .bind(u, itemId);
+        .bind(u, itemId, at, stamp);
     const statements: D1PreparedStatement[] = [
       scrub("item", "SELECT ?2"),
       scrub("highlight", highlights),
@@ -227,26 +246,28 @@ export class Deletion {
       this.db
         .prepare(
           `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
-           SELECT ?1, 'entry', id, 'upsert', json_object('itemId', NULL), ?3 FROM entries WHERE ${ofItem}`,
+           SELECT ?1, 'entry', id, 'upsert', json_object('itemId', NULL), ?3 FROM entries WHERE ${ofItem} AND ${stillDeleted}`,
         )
-        .bind(u, itemId, at),
-      this.db.prepare(`UPDATE entries SET item_id = NULL WHERE ${ofItem}`).bind(u, itemId),
+        .bind(u, itemId, at, stamp),
+      this.db
+        .prepare(`UPDATE entries SET item_id = NULL WHERE ${ofItem} AND ${stillDeleted}`)
+        .bind(u, itemId, at, stamp),
       this.db
         .prepare(
           `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
            SELECT ?1, 'acquisition', id, 'upsert', json_object(
              'itemId', CASE WHEN item_id = ?2 THEN NULL ELSE item_id END,
              'highlightId', CASE WHEN highlight_id IN (${highlights}) THEN NULL ELSE highlight_id END), ?3
-           FROM acquisitions WHERE user_id = ?1 AND (item_id = ?2 OR highlight_id IN (${highlights}))`,
+           FROM acquisitions WHERE user_id = ?1 AND (item_id = ?2 OR highlight_id IN (${highlights})) AND ${stillDeleted}`,
         )
-        .bind(u, itemId, at),
+        .bind(u, itemId, at, stamp),
       this.db
         .prepare(
           `UPDATE acquisitions SET item_id = CASE WHEN item_id = ?2 THEN NULL ELSE item_id END,
              highlight_id = CASE WHEN highlight_id IN (${highlights}) THEN NULL ELSE highlight_id END
-           WHERE user_id = ?1 AND (item_id = ?2 OR highlight_id IN (${highlights}))`,
+           WHERE user_id = ?1 AND (item_id = ?2 OR highlight_id IN (${highlights})) AND ${stillDeleted}`,
         )
-        .bind(u, itemId),
+        .bind(u, itemId, at, stamp),
       scrub("page", sourcePage),
       ...[
         `DELETE FROM concept_page_highlights WHERE user_id = ?1 AND highlight_id IN (${highlights})`,
@@ -274,10 +295,15 @@ export class Deletion {
         `DELETE FROM item_tags WHERE ${ofItem}`,
         `DELETE FROM item_topics WHERE ${ofItem}`,
         `DELETE FROM collection_items WHERE ${ofItem}`,
-        "DELETE FROM items WHERE user_id = ?1 AND id = ?2",
-      ].map((sql) => this.db.prepare(sql).bind(u, itemId)),
+      ].map((sql) => this.db.prepare(`${sql} AND ${stillDeleted}`).bind(u, itemId, at, stamp)),
+      // Last: what the rest checked goes with it.
+      this.db
+        .prepare("DELETE FROM items WHERE user_id = ?1 AND id = ?2 AND deleted_at = ?3")
+        .bind(u, itemId, stamp),
     ];
-    await this.db.batch(statements);
+    const results = await this.db.batch(statements);
+    // Restored meanwhile: nothing was deleted, and its vectors and files stay.
+    if (!results.at(-1)?.meta.changes) return "not deleted";
 
     const vectors: { kind: VectorKind; id: string }[] = [
       { kind: "item", id: itemId },

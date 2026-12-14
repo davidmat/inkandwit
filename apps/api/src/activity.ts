@@ -151,6 +151,9 @@ export function withoutLine(text: string, line: string): string {
   return lines.join("\n");
 }
 
+/** In the error a second undo of the same activity raises inside its batch. */
+const ALREADY_UNDONE = "already undone";
+
 const camel = (column: string) => column.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 
 export class Activities {
@@ -251,7 +254,17 @@ export class Activities {
     const steps = JSON.parse(row.undo) as UndoStep[];
     const restoreItems = steps.filter((s) => s.op === "restore_item").map((s) => s.id);
     const at = now();
-    const statements: D1PreparedStatement[] = [];
+    // One batch, the claim first: of two undos at once, the second one's claim finds the activity
+    // undone and fails (a JSON error SQLite raises only then), which rolls its whole batch back
+    // (#263). Claim and steps commit together, so a crash between them cannot strand an activity.
+    const statements: D1PreparedStatement[] = [
+      this.db
+        .prepare(
+          `UPDATE activities SET undone_at = CASE WHEN undone_at IS NULL THEN ? ELSE json('${ALREADY_UNDONE} ' || undone_at) END,
+           updated_at = ? WHERE user_id = ? AND id = ?`,
+        )
+        .bind(at, at, this.userId, id),
+    ];
     const touched = new Map<string, { table: UndoTable; id: string }>();
     for (const step of [...steps].reverse()) {
       if (!(step.table in UNDO_TABLES)) throw new Error(`cannot undo writes to ${step.table}`);
@@ -294,13 +307,14 @@ export class Activities {
         );
       }
     }
-    statements.push(
-      this.db
-        .prepare("UPDATE activities SET undone_at = ?, updated_at = ? WHERE user_id = ? AND id = ?")
-        .bind(at, at, this.userId, id),
-      changeRow(this.db, this.userId, "activity", id, { undoneAt: at }),
-    );
-    await this.db.batch(statements);
+    statements.push(changeRow(this.db, this.userId, "activity", id, { undoneAt: at }));
+    try {
+      await this.db.batch(statements);
+    } catch (error) {
+      if (String(error).includes("malformed JSON") && (await this.row(id))?.undone_at !== null)
+        return "already";
+      throw error;
+    }
     if (restoreItems.length) {
       const { restoreItem } = await import("./encyclopedia/items");
       for (const itemId of restoreItems) await restoreItem(this.db, this.userId, itemId);
