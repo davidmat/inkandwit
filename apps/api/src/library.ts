@@ -264,12 +264,14 @@ export class Library {
       origin?: Record<string, string>;
       /** More statements for the same transaction, such as an activity record (decision 172). */
       extra?: (item: Item) => D1PreparedStatement[];
+      /** The new item's id, when the caller has claimed something for it first. */
+      id?: string;
     } = {},
   ): Promise<Item> {
     const at = now();
     const type = options.type ?? itemTypeForUrl(url);
     const item: Item = {
-      id: newId(),
+      id: options.id ?? newId(),
       type,
       url,
       title: options.title ?? null,
@@ -399,7 +401,9 @@ export class Library {
     const [claim] = await this.db.batch([
       this.db
         .prepare(
-          "UPDATE items SET status = 'queued', error = NULL, updated_at = ? WHERE user_id = ? AND id = ? AND status IN ('ready', 'failed') RETURNING id",
+          // The new capture is enriched again (issue #260): a page first saved as a paywall's stub
+          // would otherwise keep the stub's summary, tags and Topics. "Do not process" stays.
+          "UPDATE items SET status = 'queued', error = NULL, enrichment = CASE WHEN do_not_process = 1 THEN enrichment ELSE 'pending' END, updated_at = ? WHERE user_id = ? AND id = ? AND status IN ('ready', 'failed') RETURNING id",
         )
         .bind(at, this.userId, itemId),
       changeRow(
@@ -775,6 +779,8 @@ export class Library {
    * failed transcript, visual pass or connect stage only its job.
    */
   async recordFailure(itemId: string, stage: Stage, error: string, target = ""): Promise<void> {
+    // A stage that finished is not failed by an error that came after it (issue #260).
+    if ((await this.jobStatus(itemId, stage, target)) === "done") return;
     const at = now();
     const item =
       stage === "snapshot" || stage === "extract"
@@ -815,9 +821,18 @@ export class Library {
     return row?.status ?? null;
   }
 
-  /** Releases a claimed stage after a failed attempt, so the queue's retry can claim it again. */
+  /**
+   * Releases a claimed stage after a failed attempt, so the queue's retry can claim it again. A
+   * stage already done stays done: the error came after it (issue #260), and running it again
+   * would pay for its model calls twice.
+   */
   async releaseAfterError(itemId: string, stage: Stage, error: string, target = ""): Promise<void> {
-    await this.jobUpdate(itemId, stage, "queued", error, now(), target).run();
+    await this.db
+      .prepare(
+        "UPDATE jobs SET status = 'queued', error = ?, updated_at = ? WHERE user_id = ? AND item_id = ? AND stage = ? AND target_id = ? AND status <> 'done'",
+      )
+      .bind(error, now(), this.userId, itemId, stage, target)
+      .run();
   }
 
   /** Queues a stalled stage again and counts it as an attempt (the sweep in pipeline.ts). */

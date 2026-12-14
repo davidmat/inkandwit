@@ -1,0 +1,131 @@
+/**
+ * Issue #260: the pipeline's stages in order and under retries. An enrichment waiting for a
+ * transcript is not taken as stalled, an error after a stage finished does not run it again, a
+ * delivery that finds extraction done queues what follows it, a new capture is enriched again,
+ * and two saves of one Periodicals entry make one item.
+ */
+import { env } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import { saveEntry } from "../src/acquire";
+import { Library } from "../src/library";
+import { recoverStalledJobs, runStage, STALLED_AFTER_MS } from "../src/pipeline";
+import { createUser, noFetch, queued, testEnv } from "./helpers";
+import { article, clearQueue, saveAndProcess } from "./intelligence";
+
+const stalled = () => Date.now() - STALLED_AFTER_MS - 1000;
+
+async function processed(cookie: string, path: string) {
+  return saveAndProcess(
+    cookie,
+    `https://example.com/${path}`,
+    article("Ordered", [
+      "A page read and enriched for this test, long enough to count. ".repeat(8),
+    ]),
+  );
+}
+
+const jobOf = (itemId: string, stage: string) =>
+  env.DB.prepare("SELECT status, attempts FROM jobs WHERE item_id = ? AND stage = ?")
+    .bind(itemId, stage)
+    .first<{ status: string; attempts: number }>();
+
+const setJob = (itemId: string, stage: string, status: string, at = Date.now()) =>
+  env.DB.prepare(
+    `INSERT INTO jobs (id, user_id, item_id, stage, target_id, status, created_at, updated_at)
+     SELECT ?, user_id, id, ?, '', ?, ?, ? FROM items WHERE id = ?
+     ON CONFLICT (item_id, stage, target_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at`,
+  )
+    .bind(crypto.randomUUID(), stage, status, at, at, itemId)
+    .run();
+
+describe("the pipeline's stages (#260)", () => {
+  it("leaves an enrichment waiting for its transcript, however long that takes", async () => {
+    const { cookie } = await createUser();
+    const itemId = await processed(cookie, "waits-for-transcript");
+    await setJob(itemId, "enrich", "queued", stalled());
+    await setJob(itemId, "transcribe", "running");
+    clearQueue();
+    await recoverStalledJobs(testEnv);
+    expect(queued.filter((m) => m.stage === "enrich")).toEqual([]);
+    // Once the transcript is done, an enrichment whose message was lost is picked up.
+    await setJob(itemId, "transcribe", "done");
+    await recoverStalledJobs(testEnv);
+    expect(queued).toContainEqual(expect.objectContaining({ stage: "enrich", itemId }));
+  });
+
+  it("keeps a finished stage finished when an error comes after it", async () => {
+    const { id, cookie } = await createUser();
+    const itemId = await processed(cookie, "error-after-done");
+    const library = new Library(env.DB, id);
+    expect(await jobOf(itemId, "enrich")).toMatchObject({ status: "done" });
+    await library.releaseAfterError(itemId, "enrich", "the source page could not be written");
+    expect(await jobOf(itemId, "enrich")).toMatchObject({ status: "done" });
+    await library.recordFailure(itemId, "enrich", "gave up");
+    expect(await jobOf(itemId, "enrich")).toMatchObject({ status: "done" });
+    expect((await library.getItem(itemId))?.enrichment).toBe("done");
+  });
+
+  it("queues the enrichment when a delivery finds extraction done but nothing queued after it", async () => {
+    const { id, cookie } = await createUser();
+    const itemId = await processed(cookie, "lost-handoff");
+    // As if the delivery that extracted stopped before sending the enrichment.
+    await setJob(itemId, "enrich", "queued");
+    clearQueue();
+    await runStage(testEnv, { stage: "extract", userId: id, itemId }, noFetch);
+    expect(queued).toContainEqual({ stage: "enrich", userId: id, itemId });
+    // A video's transcript is queued the same way.
+    await env.DB.prepare("UPDATE items SET type = 'video' WHERE id = ?").bind(itemId).run();
+    await env.DB.prepare("DELETE FROM jobs WHERE item_id = ? AND stage = 'transcribe'")
+      .bind(itemId)
+      .run();
+    clearQueue();
+    await runStage(testEnv, { stage: "extract", userId: id, itemId }, noFetch);
+    expect(queued).toContainEqual({ stage: "transcribe", userId: id, itemId });
+  });
+
+  it("enriches a new capture of a page again, unless the item is not to be processed", async () => {
+    const { id, cookie } = await createUser();
+    const library = new Library(env.DB, id);
+    const itemId = await processed(cookie, "recaptured");
+    expect(await library.restartCapture(itemId)).toBe(true);
+    expect((await library.getItem(itemId))?.enrichment).toBe("pending");
+
+    const kept = await processed(cookie, "recaptured-kept");
+    await env.DB.prepare("UPDATE items SET do_not_process = 1, enrichment = 'skipped' WHERE id = ?")
+      .bind(kept)
+      .run();
+    expect(await library.restartCapture(kept)).toBe(true);
+    expect((await library.getItem(kept))?.enrichment).toBe("skipped");
+  });
+});
+
+describe("saving a Periodicals entry (#260)", () => {
+  it("makes one item when it is saved twice at once", async () => {
+    const { id } = await createUser();
+    const at = Date.now();
+    const sourceId = crypto.randomUUID();
+    const entryId = crypto.randomUUID();
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO sources (id, user_id, kind, address, title, status, next_check_at, created_at, updated_at)
+         VALUES (?, ?, 'feed', 'https://twice.example/feed', 'Twice', 'ok', ?, ?, ?)`,
+      ).bind(sourceId, id, at + 86_400_000, at, at),
+      env.DB.prepare(
+        `INSERT INTO entries (id, user_id, source_id, key, url, title, sort_at, expires_at, created_at, updated_at)
+         VALUES (?, ?, ?, 'k', 'https://twice.example/post', 'A post', ?, ?, ?, ?)`,
+      ).bind(entryId, id, sourceId, at, at + 30 * 86_400_000, at, at),
+    ]);
+    const results = await Promise.all([
+      saveEntry(testEnv, id, entryId),
+      saveEntry(testEnv, id, entryId),
+    ]);
+    const ids = results.map((r) => (typeof r === "object" ? r.itemId : r));
+    expect(ids[0]).toBe(ids[1]);
+    const items = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM items WHERE user_id = ? AND url = 'https://twice.example/post'",
+    )
+      .bind(id)
+      .first<{ n: number }>();
+    expect(items?.n).toBe(1);
+  });
+});
