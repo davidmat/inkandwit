@@ -428,10 +428,15 @@ export class Library {
   }
 
   /** Puts an item back as it was before a restarted capture that could not be started. */
-  async abandonRestart(item: Pick<Item, "id" | "status" | "error">): Promise<void> {
+  async abandonRestart(item: Pick<Item, "id" | "status" | "error" | "enrichment">): Promise<void> {
     const at = now();
     await this.db.batch([
-      ...this.itemUpdate(item.id, { status: item.status, error: item.error }, at),
+      // restartCapture set the enrichment to pending; nothing will run it now.
+      ...this.itemUpdate(
+        item.id,
+        { status: item.status, error: item.error, enrichment: item.enrichment },
+        at,
+      ),
       this.jobUpdate(
         item.id,
         "snapshot",

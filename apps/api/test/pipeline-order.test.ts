@@ -97,6 +97,20 @@ describe("the pipeline's stages (#260)", () => {
     expect(await library.restartCapture(kept)).toBe(true);
     expect((await library.getItem(kept))?.enrichment).toBe("skipped");
   });
+
+  it("puts the enrichment back when a restarted capture cannot be started", async () => {
+    const { id, cookie } = await createUser();
+    const library = new Library(env.DB, id);
+    const itemId = await processed(cookie, "abandoned");
+    const before = await library.getItem(itemId);
+    if (!before) throw new Error("no item");
+    expect(await library.restartCapture(itemId)).toBe(true);
+    await library.abandonRestart(before);
+    const after = await library.getItem(itemId);
+    expect(after?.status).toBe(before.status);
+    expect(after?.enrichment).toBe(before.enrichment);
+    expect(after?.enrichment).not.toBe("pending");
+  });
 });
 
 describe("saving a Periodicals entry (#260)", () => {

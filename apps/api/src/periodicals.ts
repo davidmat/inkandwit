@@ -592,7 +592,6 @@ export class Periodicals {
     return updated?.meta.changes ?? 0;
   }
 
-  /** Records that the owner saved an entry as an item. */
   /**
    * Statements that take an entry for the item made from it, in the item's own batch (issue
    * #260): the entry is taken only when it has no item, or its item is gone (deleted), and when
@@ -619,6 +618,7 @@ export class Periodicals {
     ];
   }
 
+  /** Records that the owner saved an entry as an item. */
   async markSaved(entryId: string, itemId: string): Promise<Entry | null> {
     const at = now();
     await this.db.batch([
