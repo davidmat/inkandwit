@@ -66,3 +66,14 @@ describe("visible text beside non-ASCII capitals (#252)", () => {
     expect(text).not.toContain("hidden");
   });
 });
+
+describe("a stray hidden tag (#252)", () => {
+  it("hides only itself, so a long article with an unclosed template is still an article", () => {
+    const html = `<html><body><template><article>${"<p>Real article text, the kind a reader came for, and plenty of it. </p>".repeat(40)}</article><p>Security note: px-captcha</p></body></html>`;
+    expect(botWall(html)).toBeNull();
+  });
+
+  it("does not take a longer tag name for the closing tag", () => {
+    expect(visibleText("<script>a</scripty>hidden</script><p>Seen</p>")).toBe("Seen");
+  });
+});

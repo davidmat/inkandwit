@@ -135,10 +135,11 @@ const SHORT_QUOTE = 16;
 
 /**
  * The most work a fuzzy search may do, in text characters times 32-character words of the quote
- * (the matcher is bit-parallel). A whole book and a page-long quote fit; beyond it the passage
- * counts as lost rather than freezing the reader (#252).
+ * (the matcher is bit-parallel, about a second per billion). A long book (2 million characters)
+ * with a quote of 15,000 characters fits; beyond it the passage counts as lost rather than freezing
+ * the reader (#252). Exported for its test.
  */
-const FUZZY_BUDGET = 60_000_000;
+export const FUZZY_BUDGET = 1_000_000_000;
 
 /**
  * Finds a selector's passage in a text model: at its old position if the quote and context are

@@ -1,6 +1,6 @@
 import type { Block } from "@library/schema";
 import { describe, expect, it } from "vitest";
-import { anchor, contentText, describe as describeSpan, reanchor } from "../src/text";
+import { anchor, contentText, describe as describeSpan, FUZZY_BUDGET, reanchor } from "../src/text";
 
 const para = (text: string): Block => ({ type: "paragraph", content: [{ text }] });
 
@@ -93,5 +93,27 @@ describe("anchoring", () => {
     const text = contentText([para("A cat sat here.")]);
     const selector = selectorIn(text, "cat sat");
     expect(anchor(contentText([para("The bat sat there, somewhere else.")]), selector)).toBeNull();
+  });
+});
+
+describe("fuzzy anchoring's budget (#252)", () => {
+  // A quote with one letter changed, so only the fuzzy search can find it.
+  const passage = "the passage the owner highlighted, a little changed since ".repeat(4);
+  const changed = passage.replace("little", "lettle");
+
+  it("still finds a changed passage in a long text within the budget", () => {
+    const text = `${"filler words go here ".repeat(20_000)}${passage}${"more filler ".repeat(1_000)}`;
+    expect(text.length * Math.ceil(changed.length / 32)).toBeLessThan(FUZZY_BUDGET);
+    expect(anchor(text, { quote: changed, prefix: "", suffix: "", position: null })).not.toBeNull();
+  });
+
+  it("counts a passage as lost past the budget, without searching", () => {
+    const quote = changed.repeat(60);
+    const text = `${"filler words go here ".repeat(1_000)}${passage.repeat(60)}`;
+    const words = Math.ceil(quote.length / 32);
+    const big = text.padEnd(Math.ceil(FUZZY_BUDGET / words) + 1, " ");
+    const start = performance.now();
+    expect(anchor(big, { quote, prefix: "", suffix: "", position: null })).toBeNull();
+    expect(performance.now() - start).toBeLessThan(500);
   });
 });

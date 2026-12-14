@@ -64,10 +64,27 @@ const HIDDEN = new Set(["script", "style", "noscript", "template"]);
 
 /**
  * The page's visible text, read in one pass: tags are dropped and the content of hidden elements
- * skipped to their closing tag (or the end, as a browser does with an unclosed `<script>`).
+ * skipped to their closing tag. One with no closing tag hides nothing but itself, so a stray tag
+ * never makes a long article look like a wall.
  */
 export function visibleText(html: string): string {
   const lower = asciiLower(html);
+  // Names with no closing tag from some point on: a later search for one is never made again,
+  // which keeps a page of many unclosed `<script>` tags linear.
+  const unclosed = new Set<string>();
+  const closing = (name: string, from: number): number => {
+    if (unclosed.has(name)) return -1;
+    for (
+      let at = lower.indexOf(`</${name}`, from);
+      at >= 0;
+      at = lower.indexOf(`</${name}`, at + 1)
+    ) {
+      // `</script>` or `</script >`, never `</scripty>`.
+      if (/[\s/>]/.test(lower.charAt(at + name.length + 2) || ">")) return at;
+    }
+    unclosed.add(name);
+    return -1;
+  };
   let text = "";
   let at = 0;
   while (at < html.length) {
@@ -85,8 +102,9 @@ export function visibleText(html: string): string {
     }
     at = end + 1;
     if (name && HIDDEN.has(name)) {
-      const close = lower.indexOf(`</${name}`, at);
-      if (close < 0) break;
+      // An element left open hides only its tag: a stray `<noscript>` must not hide an article.
+      const close = closing(name, at);
+      if (close < 0) continue;
       const closeEnd = html.indexOf(">", close);
       at = closeEnd < 0 ? html.length : closeEnd + 1;
     }
