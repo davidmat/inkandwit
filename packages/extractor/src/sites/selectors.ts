@@ -105,7 +105,7 @@ export const selectorSites: SiteExtractor[] = [
   }),
   selectorSite({
     name: "stilldrinking",
-    hosts: /stilldrinking\.org$/,
+    hosts: /(?:^|\.)stilldrinking\.org$/,
     content: ".essay .entry",
     title: ".essay h1",
     clean: (root, document) => {

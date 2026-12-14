@@ -93,7 +93,8 @@ class Renderer {
       case "image": {
         const figure = this.el("figure", "reader-image");
         const img = this.el("img");
-        img.src = block.src;
+        const src = safeImageSrc(block.src);
+        if (src) img.src = src;
         img.alt = block.alt;
         img.loading = "lazy";
         figure.appendChild(img);
@@ -268,6 +269,31 @@ export function renderBlocks(
 
 /** Link schemes a saved page may use; anything else (javascript:, data:, vbscript:) is not a link. */
 const SAFE_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
+
+/**
+ * A picture's address as the reader may load it: a web address, an inline picture, or a path on
+ * the API (an EPUB's own pictures, `/items/<id>/assets/<name>`). Anything else is left out (#250).
+ */
+export function safeImageSrc(src: string | undefined | null): string | undefined {
+  if (!src) return undefined;
+  // A path stays on this host only if resolving it keeps the origin: browsers read `\` as `/` and
+  // drop tabs and newlines, so `/\evil.example/x.png` would otherwise load from another host.
+  if (src.startsWith("/"))
+    try {
+      return new URL(src, "https://reader.invalid").origin === "https://reader.invalid"
+        ? src
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  if (/^data:image\//i.test(src)) return src;
+  try {
+    const { protocol } = new URL(src);
+    return protocol === "http:" || protocol === "https:" ? src : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** The link as given if it is absolute with a safe scheme, otherwise undefined. */
 export function safeHref(href: string | undefined | null): string | undefined {
