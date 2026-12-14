@@ -152,7 +152,8 @@ export async function resolveSources(
     ...new Set(refs.filter((r) => r.type === type).map((r) => r.id)),
   ];
   const queries: Promise<D1Result<SourceRow>>[] = [];
-  const list = (n: number) => Array.from({ length: n }, () => "?").join(", ");
+  // One JSON list per kind, not a parameter per id: D1 allows 100 (#254).
+  const list = "SELECT value FROM json_each(?)";
   const highlightIds = ids("highlight");
   if (highlightIds.length)
     queries.push(
@@ -162,9 +163,9 @@ export async function resolveSources(
              (SELECT n.body FROM notes n WHERE n.target_type = 'highlight' AND n.target_id = h.id AND n.deleted_at IS NULL) AS note,
              ${publishableItemSql("i")} AS publishable
            FROM highlights h JOIN items i ON i.id = h.item_id
-           WHERE h.user_id = ? AND h.deleted_at IS NULL AND i.deleted_at IS NULL AND h.id IN (${list(highlightIds.length)})`,
+           WHERE h.user_id = ? AND h.deleted_at IS NULL AND i.deleted_at IS NULL AND h.id IN (${list})`,
         )
-        .bind(userId, ...highlightIds)
+        .bind(userId, JSON.stringify(highlightIds))
         .all<SourceRow>(),
     );
   const noteIds = ids("note");
@@ -176,9 +177,9 @@ export async function resolveSources(
              (SELECT h.quote FROM highlights h WHERE n.target_type = 'highlight' AND h.id = n.target_id AND h.deleted_at IS NULL) AS quote,
              n.body AS note, ${publishableItemSql("i")} AS publishable
            FROM notes n JOIN items i ON i.id = n.item_id
-           WHERE n.user_id = ? AND n.deleted_at IS NULL AND i.deleted_at IS NULL AND n.id IN (${list(noteIds.length)})`,
+           WHERE n.user_id = ? AND n.deleted_at IS NULL AND i.deleted_at IS NULL AND n.id IN (${list})`,
         )
-        .bind(userId, ...noteIds)
+        .bind(userId, JSON.stringify(noteIds))
         .all<SourceRow>(),
     );
   const itemIds = ids("item");
@@ -188,9 +189,9 @@ export async function resolveSources(
         .prepare(
           `SELECT 'item' AS type, i.id, i.id AS item_id, i.title, i.url, NULL AS quote, NULL AS note,
              ${publishableItemSql("i")} AS publishable
-           FROM items i WHERE i.user_id = ? AND i.deleted_at IS NULL AND i.id IN (${list(itemIds.length)})`,
+           FROM items i WHERE i.user_id = ? AND i.deleted_at IS NULL AND i.id IN (${list})`,
         )
-        .bind(userId, ...itemIds)
+        .bind(userId, JSON.stringify(itemIds))
         .all<SourceRow>(),
     );
   for (const { results } of await Promise.all(queries))

@@ -1,6 +1,9 @@
 import { env } from "cloudflare:test";
 import { LinkList, RelationType } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
+import { EncyclopediaActions } from "../src/encyclopedia/actions";
+import { resolveSources } from "../src/publicist";
+import { newId } from "../src/util";
 import { call, createUser, drainQueue, queued, resetModels } from "./helpers";
 import { article, clearQueue, highlightPassage, saveAndProcess } from "./intelligence";
 import type { FakeGateway } from "./models";
@@ -170,5 +173,61 @@ describe("typed links", () => {
       .bind(highlight.id, link.target.type, link.target.id)
       .all<{ n: number }>();
     expect(results[0]?.n).toBe(1);
+  });
+});
+
+describe("an item with many highlights (#254)", () => {
+  it("lists its links, resolves its sources and deletes, past D1's 100 parameters", async () => {
+    const { id: userId, cookie } = await createUser();
+    const id = await saveAndProcess(cookie, "https://example.com/many", FIRST);
+    const other = await saveAndProcess(cookie, "https://example.com/other", SECOND);
+    const at = Date.now();
+    const ids = Array.from({ length: 120 }, (_, n) => `many-${userId}-${n}`);
+    await env.DB.batch(
+      ids.map((hid, n) =>
+        env.DB.prepare(
+          `INSERT INTO highlights (id, user_id, item_id, quote, prefix, suffix, created_at, updated_at)
+           VALUES (?, ?, ?, ?, '', '', ?, ?)`,
+        ).bind(hid, userId, id, `passage ${n}`, at, at),
+      ),
+    );
+    // A link from the last highlight comes back among the item's links.
+    const late = ids.at(-1) as string;
+    const relation = await env.DB.prepare(
+      "SELECT id FROM relation_types WHERE user_id IS NULL AND key <> 'links_to' LIMIT 1",
+    ).first<{ id: string }>();
+    await env.DB.prepare(
+      `INSERT INTO links (id, user_id, source_type, source_id, target_type, target_id, relation_type_id, explanation, evidence, confidence, decided_by, created_at, updated_at)
+       VALUES (?, ?, 'highlight', ?, 'item', ?, ?, 'Both are about archives.', '{"source":"a","target":"b"}', 0.9, 'decision', ?, ?)`,
+    )
+      .bind(newId(), userId, late, other, relation?.id, at, at)
+      .run();
+    const links = await call(`/items/${id}/links`, { cookie });
+    expect(links.status).toBe(200);
+    const listed = LinkList.parse(await links.json());
+    expect(listed.links.map((l) => l.source.id)).toContain(late);
+
+    // The Publicist's sources resolve past 100 ids.
+    const found = await resolveSources(
+      env.DB,
+      userId,
+      ids.map((hid) => ({ type: "highlight" as const, id: hid })),
+    );
+    expect(found.size).toBe(120);
+
+    // A page citing the last highlight is revised without it when the item is deleted.
+    const page = await new EncyclopediaActions(env.DB, userId).createPage({
+      kind: "concept",
+      title: "Archives",
+      summary: "On archives.",
+      body: `Archives keep pages [highlight:${late}]. Links rot [item:${other}].`,
+      reason: "test",
+    });
+    if ("error" in page) throw new Error(page.error);
+    expect((await call(`/items/${id}`, { method: "DELETE", cookie })).status).toBe(204);
+    const body = await env.DB.prepare("SELECT body FROM pages WHERE id = ?")
+      .bind(page.pageId)
+      .first<{ body: string }>();
+    expect(body?.body).not.toContain(late);
   });
 });
