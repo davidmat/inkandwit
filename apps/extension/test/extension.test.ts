@@ -450,7 +450,7 @@ describe("capturing an image on a live page (milestone 14)", () => {
       source: blob,
       image: { mediaType: "image/svg+xml", data: btoa(CHART) },
     });
-    expect((api.captures[before]?.body as { alt: string }).alt).toHaveLength(2000);
+    expect((api.captures[before]?.body as { alt?: string } | undefined)?.alt).toHaveLength(2000);
 
     // An inline image past the API's 4,000-character address goes with the page's address.
     const padded = CHART.replace("<rect", `<!--${"p".repeat(5000)}--><rect`);
