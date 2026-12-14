@@ -5,10 +5,13 @@
 import { env } from "cloudflare:test";
 import { SearchResponse } from "@library/schema";
 import { describe, expect, it } from "vitest";
+import { memoryRunNotes } from "../src/agent/run-notes";
+import { librarianTools, type ToolHost } from "../src/agent/tools";
 import { EncyclopediaActions } from "../src/encyclopedia/actions";
+import { syncTopicPages } from "../src/encyclopedia/compile";
 import { keywordHits } from "../src/search";
 import { newId } from "../src/util";
-import { call, createUser, drainQueue, vectors } from "./helpers";
+import { call, createUser, drainQueue, testEnv, vectors } from "./helpers";
 import { article, highlightPassage, saveAndProcess } from "./intelligence";
 
 const pond = article("Ponds in winter", [
@@ -166,6 +169,61 @@ describe("a note on the source page of an item in Deleted (#261)", () => {
     expect(await keywordHits(env.DB, userId, "cormorant", undefined, 50)).toEqual([]);
     expect((await call(`/items/${itemId}/restore`, { method: "POST", cookie })).status).toBe(200);
     expect(await found()).toBe(1);
+  });
+});
+
+describe("pages retired outside the Librarian's page tools (#261)", () => {
+  const setVectors = (userId: string, pageId: string) => {
+    for (const kind of ["page", "concept_page"])
+      vectors.vectors.set(`${userId}|${kind}:${pageId}`, { id: `${kind}:${pageId}`, values: [1] });
+  };
+  const hasPageVector = (userId: string, pageId: string) =>
+    ["page", "concept_page"].some((kind) => vectors.vectors.has(`${userId}|${kind}:${pageId}`));
+
+  it("a Topic's page retired with its Topic loses its vectors", async () => {
+    const { id: userId } = await createUser();
+    const topicId = newId();
+    const at = Date.now();
+    await env.DB.prepare(
+      "INSERT INTO topics (id, user_id, name, created_at, updated_at) VALUES (?, ?, 'Ponds', ?, ?)",
+    )
+      .bind(topicId, userId, at, at)
+      .run();
+    await syncTopicPages(env.DB, userId, testEnv.VECTORS);
+    const page = await env.DB.prepare("SELECT id FROM pages WHERE user_id = ? AND topic_id = ?")
+      .bind(userId, topicId)
+      .first<{ id: string }>();
+    if (!page) throw new Error("no Topic page");
+    setVectors(userId, page.id);
+    await env.DB.prepare("UPDATE topics SET deleted_at = ? WHERE id = ?").bind(at, topicId).run();
+    await syncTopicPages(env.DB, userId, testEnv.VECTORS);
+    expect(hasPageVector(userId, page.id)).toBe(false);
+  });
+
+  it("a duplicate's source page, retired by merge_items, loses its vectors", async () => {
+    const { id: userId, cookie } = await createUser();
+    const kept = await saveAndProcess(cookie, "https://example.com/pond-kept", pond);
+    const dup = await saveAndProcess(cookie, "https://example.com/pond-dup", pond);
+    const source = await new EncyclopediaActions(env.DB, userId).pages.sourcePageOf(dup);
+    if (!source) throw new Error("no source page");
+    setVectors(userId, source.id);
+    const host: ToolHost = {
+      env: () => testEnv,
+      userId: () => userId,
+      run: () => null,
+      notes: memoryRunNotes(),
+    };
+    const merge = librarianTools(host).find((t) => t.name === "merge_items");
+    await merge?.execute(
+      { fromItemId: dup, intoItemId: kept, reason: "Twice." } as never,
+      { conversationId: "c" } as never,
+      {} as never,
+    );
+    const page = await env.DB.prepare("SELECT status FROM pages WHERE id = ?")
+      .bind(source.id)
+      .first<{ status: string }>();
+    expect(page?.status).toBe("retired");
+    expect(hasPageVector(userId, source.id)).toBe(false);
   });
 });
 

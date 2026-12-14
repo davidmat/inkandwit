@@ -845,7 +845,7 @@ api.get("/topics/:id", async (c) => {
 
 /** The Encyclopedia's home: pages by kind and Topic, and the latest changes (decision 213). */
 api.get("/encyclopedia", async (c) => {
-  await syncTopicPages(c.env.DB, c.var.userId);
+  await syncTopicPages(c.env.DB, c.var.userId, c.env.VECTORS);
   return c.json(
     (await new Encyclopedia(c.env.DB, c.var.userId).index()) satisfies EncyclopediaIndex,
   );
