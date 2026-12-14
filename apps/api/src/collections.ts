@@ -5,7 +5,7 @@
  * Every query filters on the user, and every write is in a D1 batch with its change-log row.
  */
 import type { Collection, CollectionUpdate, Item } from "@library/schema";
-import { changeRow } from "./changes";
+import { CHANGED_ROW, changeRow } from "./changes";
 import { ITEM_COLUMNS, type ItemRow, toItem } from "./library";
 import { touchStatements } from "./touch";
 import { newId, now } from "./util";
@@ -235,10 +235,7 @@ export class Collections {
           )
           .bind(at, at, this.userId, row.id),
         // Only when this call removed it (#263): one another call removed first keeps its own.
-        changeRow(this.db, this.userId, "collection_item", row.id, {}, "delete", {
-          sql: "EXISTS (SELECT 1 FROM collection_items WHERE id = ? AND deleted_at = ?)",
-          bind: [row.id, at],
-        }),
+        changeRow(this.db, this.userId, "collection_item", row.id, {}, "delete", CHANGED_ROW),
       );
     if (statements.length) await this.db.batch(statements);
     return wanted;
@@ -363,10 +360,7 @@ export class Collections {
           "UPDATE collection_items SET deleted_at = ?, updated_at = ? WHERE user_id = ? AND id = ? AND deleted_at IS NULL",
         )
         .bind(at, at, this.userId, row.id),
-      changeRow(this.db, this.userId, "collection_item", row.id, {}, "delete", {
-        sql: "EXISTS (SELECT 1 FROM collection_items WHERE id = ? AND deleted_at = ?)",
-        bind: [row.id, at],
-      }),
+      changeRow(this.db, this.userId, "collection_item", row.id, {}, "delete", CHANGED_ROW),
     ]);
     return true;
   }
