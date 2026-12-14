@@ -71,11 +71,14 @@ async function takeChallenge(db: D1Database, id: string, purpose: "register" | "
 async function startSession(c: Context<AppEnv>, userId: string) {
   const token = randomToken();
   const at = now();
-  await c.env.DB.prepare(
-    "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-  )
-    .bind(await sha256Hex(token), userId, at, at + SESSION_TTL_MS)
-    .run();
+  await c.env.DB.batch([
+    // Expired sessions and challenges go when a new session starts, so neither table grows (#264).
+    c.env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(at),
+    c.env.DB.prepare("DELETE FROM auth_challenges WHERE expires_at < ?").bind(at),
+    c.env.DB.prepare(
+      "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+    ).bind(await sha256Hex(token), userId, at, at + SESSION_TTL_MS),
+  ]);
   setCookie(c, SESSION_COOKIE, token, {
     httpOnly: true,
     secure: true,
@@ -147,6 +150,14 @@ auth.post("/register/verify", async (c) => {
     .bind(at, challenge.user_id, challenge.invite_id, at)
     .run();
   if (claim.meta.changes !== 1) return c.json({ error: "This invite has already been used." }, 403);
+  // Until the account and its passkey are written, the invite is only held: give it back if that
+  // fails, so a passkey the database refuses does not spend the invite (#264).
+  const release = () =>
+    c.env.DB.prepare(
+      "UPDATE invites SET used_at = NULL, used_by = NULL WHERE id = ? AND used_at = ? AND used_by = ?",
+    )
+      .bind(challenge.invite_id, at, challenge.user_id)
+      .run();
   const credentialRow = c.env.DB.prepare(
     "INSERT INTO credentials (id, user_id, public_key, counter, transports, device_type, backed_up, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
   ).bind(
@@ -160,13 +171,23 @@ auth.post("/register/verify", async (c) => {
     at,
   );
   const existing = await c.env.DB.prepare(
-    "SELECT u.name FROM invites i JOIN users u ON u.id = i.user_id WHERE i.id = ?",
+    "SELECT u.name, u.deleted_at FROM invites i JOIN users u ON u.id = i.user_id WHERE i.id = ?",
   )
     .bind(challenge.invite_id)
-    .first<{ name: string }>();
+    .first<{ name: string; deleted_at: number | null }>();
+  if (existing && existing.deleted_at !== null) {
+    // The account a passkey link names was deleted after the link was opened.
+    await release();
+    return c.json({ error: "This invite is not valid. Ask the owner for a new one." }, 403);
+  }
   if (existing) {
     // A passkey link: one more passkey for the account it names.
-    await credentialRow.run();
+    try {
+      await credentialRow.run();
+    } catch (error) {
+      await release();
+      throw error;
+    }
     await startSession(c, challenge.user_id);
     return c.json({ id: challenge.user_id, name: existing.name });
   }
@@ -179,7 +200,10 @@ auth.post("/register/verify", async (c) => {
     c.env.DB.prepare(
       "UPDATE users SET admin = 1 WHERE id = ? AND NOT EXISTS (SELECT 1 FROM users WHERE admin = 1 AND deleted_at IS NULL)",
     ).bind(challenge.user_id),
-  ]);
+  ]).catch(async (error) => {
+    await release();
+    throw error;
+  });
   await startSession(c, challenge.user_id);
   return c.json({ id: challenge.user_id, name: body.data.name });
 });
@@ -188,11 +212,14 @@ auth.post("/sign-in/options", async (c) => {
   const { rpID } = relyingParty(c.env);
   const options = await generateAuthenticationOptions({ rpID, userVerification: "preferred" });
   const challengeId = newId();
-  await c.env.DB.prepare(
-    "INSERT INTO auth_challenges (id, challenge, purpose, expires_at) VALUES (?, ?, 'sign-in', ?)",
-  )
-    .bind(challengeId, options.challenge, now() + CHALLENGE_TTL_MS)
-    .run();
+  const at = now();
+  // Anyone may ask for sign-in options, so each request clears the expired challenges (#264).
+  await c.env.DB.batch([
+    c.env.DB.prepare("DELETE FROM auth_challenges WHERE expires_at < ?").bind(at),
+    c.env.DB.prepare(
+      "INSERT INTO auth_challenges (id, challenge, purpose, expires_at) VALUES (?, ?, 'sign-in', ?)",
+    ).bind(challengeId, options.challenge, at + CHALLENGE_TTL_MS),
+  ]);
   return c.json({ challengeId, options });
 });
 
