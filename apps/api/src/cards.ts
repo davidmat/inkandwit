@@ -613,9 +613,11 @@ export async function fadeCards(db: D1Database, at = now(), userId?: string): Pr
     statements.push(
       db
         .prepare(
-          "UPDATE acquisitions SET state = 'withdrawn', updated_at = ? WHERE user_id = ? AND id = ? AND state = 'pending' AND claimed_at IS NULL",
+          // Only with the card this sweep faded: an Acquisition whose card was acted on stays.
+          `UPDATE acquisitions SET state = 'withdrawn', updated_at = ? WHERE user_id = ? AND id = ? AND state = 'pending' AND claimed_at IS NULL
+           AND EXISTS (SELECT 1 FROM cards WHERE id = ? AND state = 'faded' AND updated_at = ?)`,
         )
-        .bind(at, card.user_id, card.subject_id),
+        .bind(at, card.user_id, card.subject_id, card.id, at),
       changeRow(
         db,
         card.user_id,

@@ -117,6 +117,30 @@ describe("writes at the same time", () => {
     expect(card?.state).toBe("acted");
   });
 
+  it("does not withdraw an Acquisition whose card was acted on in the meantime", async () => {
+    const { id: user } = await createUser();
+    const at = now();
+    const acquisitionId = crypto.randomUUID();
+    const cardId = crypto.randomUUID();
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO acquisitions (id, user_id, url, reason, origin, state, created_at, updated_at)
+         VALUES (?, ?, 'https://example.com/acquired-meanwhile', 'Worth reading', 'web_search', 'pending', ?, ?)`,
+      ).bind(acquisitionId, user, at - 10, at - 10),
+      env.DB.prepare(
+        `INSERT INTO cards (id, user_id, kind, body, data, state, subject_type, subject_id, fades_at, created_at, updated_at)
+         VALUES (?, ?, 'acquisition', 'Read this', '{}', 'new', 'acquisition', ?, ?, ?, ?)`,
+      ).bind(cardId, user, acquisitionId, at - 1, at - 10, at - 10),
+    ]);
+    const act = () =>
+      env.DB.prepare("UPDATE cards SET state = 'acted' WHERE id = ?").bind(cardId).run();
+    await fadeCards(racing(act), at, user);
+    const acquisition = await env.DB.prepare("SELECT state FROM acquisitions WHERE id = ?")
+      .bind(acquisitionId)
+      .first<{ state: string }>();
+    expect(acquisition?.state).toBe("pending");
+  });
+
   it("reports the day's changes on one card when two reports race", async () => {
     const { id: user } = await createUser();
     const activities = new Activities(env.DB, user);
