@@ -180,14 +180,17 @@ function OwnerMemorySection({ api }: { api: Api }) {
   useEffect(() => {
     load().catch((e: Error) => setError(e.message));
   }, [load]);
-  async function act(change: () => Promise<unknown>) {
+  /** Makes a change and reloads; false when it failed (the error is shown), so a form keeps what was typed (#274). */
+  async function act(change: () => Promise<unknown>): Promise<boolean> {
     try {
       setError(null);
       await change();
-      await load();
     } catch (e) {
       setError((e as Error).message);
+      return false;
     }
+    await load().catch((e: Error) => setError(e.message));
+    return true;
   }
   async function correct(event: FormEvent, m: OwnerMemory) {
     event.preventDefault();
@@ -196,15 +199,17 @@ function OwnerMemorySection({ api }: { api: Api }) {
     if (editing.body.trim() !== m.body) change.body = editing.body.trim();
     if (m.kind !== "fact" && (editing.onDate || null) !== m.onDate)
       change.onDate = editing.onDate || null;
-    if (Object.keys(change).length > 0) await act(() => api.updateMemory(m.id, change));
+    if (Object.keys(change).length > 0 && !(await act(() => api.updateMemory(m.id, change))))
+      return;
     setEditing(null);
   }
   async function add(event: FormEvent) {
     event.preventDefault();
     if (body.trim().length < 3) return;
-    await act(() =>
+    const added = await act(() =>
       api.addMemory({ kind, body: body.trim(), onDate: kind === "fact" ? null : onDate || null }),
     );
+    if (!added) return;
     setBody("");
     setOnDate("");
   }
@@ -369,20 +374,22 @@ function InterestProfileSection({ api }: { api: Api }) {
   useEffect(() => {
     load().catch((e: Error) => setError(e.message));
   }, [load]);
+  /** False when the correction failed (the error is shown), so the field keeps its name (#274). */
   async function correct(k: InterestKind, name: string, correction: number | null) {
     try {
       setError(null);
       await api.correctInterest(k, name, correction);
-      await load();
     } catch (e) {
       setError((e as Error).message);
+      return false;
     }
+    await load().catch((e: Error) => setError(e.message));
+    return true;
   }
   async function add(event: FormEvent, correction: number) {
     event.preventDefault();
     if (!key.trim()) return;
-    await correct(kind, key.trim(), correction);
-    setKey("");
+    if (await correct(kind, key.trim(), correction)) setKey("");
   }
   return (
     <section
