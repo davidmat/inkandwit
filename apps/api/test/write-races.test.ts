@@ -8,6 +8,7 @@ import { Activities } from "../src/activity";
 import { fadeCards, reportChanges } from "../src/cards";
 import { Collections } from "../src/collections";
 import { Deletion } from "../src/deletion";
+import { OwnerMemories } from "../src/memories";
 import { now } from "../src/util";
 import { call, createUser, resetModels, testEnv } from "./helpers";
 import { article, clearQueue, saveAndProcess } from "./intelligence";
@@ -139,5 +140,34 @@ describe("writes at the same time", () => {
     expect((JSON.parse(cards.results[0]?.data ?? "{}") as { lines: unknown[] }).lines).toHaveLength(
       1,
     );
+  });
+
+  it("brings back no words of a forgotten memory when its activity is undone", async () => {
+    const { id: user } = await createUser();
+    const store = new OwnerMemories(env.DB, user);
+    const memory = await store.add({ kind: "fact", body: "The owner lives in Bruges." });
+    const activities = new Activities(env.DB, user);
+    const recorded = activities.record({
+      action: "remember_about_owner",
+      targetType: "memory",
+      targetId: memory.id,
+      summary: "Corrected a memory",
+      reason: "test",
+      undo: [
+        {
+          op: "set",
+          table: "owner_memories",
+          id: memory.id,
+          values: { body: "The owner lives in Ghent." },
+        },
+      ],
+    });
+    await env.DB.batch(recorded.statements);
+    await store.remove(memory.id);
+    await activities.undo(recorded.id);
+    const row = await env.DB.prepare("SELECT body FROM owner_memories WHERE id = ?")
+      .bind(memory.id)
+      .first<{ body: string }>();
+    expect(row?.body).toBe("");
   });
 });
