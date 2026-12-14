@@ -557,7 +557,8 @@ api.get("/items/:id/assets/:name", async (c) => {
 });
 
 /** The types a saved file is served as inline: documents the reader opens and media it plays. */
-const SERVED_FILE_TYPE = /^(application\/pdf|application\/epub\+zip|audio\/[\w.+-]+|video\/[\w.+-]+)$/i;
+const SERVED_FILE_TYPE =
+  /^(application\/pdf|application\/epub\+zip|audio\/[\w.+-]+|video\/[\w.+-]+)$/i;
 
 /**
  * Headers that keep a saved file from running as a page of the API's origin (issue #243). Its
