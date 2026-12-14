@@ -10,18 +10,16 @@
 
 import type { ToolRegistration } from "@earendil-works/pi-durable";
 import { arr, bool, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
-import { BudgetRefused } from "@library/ai";
 import { Activities } from "../activity";
-import { modelsFor } from "../ai";
 import { EncyclopediaActions, type PageActionResult } from "../encyclopedia/actions";
 import { Comments } from "../encyclopedia/comments";
 import { PAGE_READS_PER_RUN } from "../encyclopedia/compile";
 import { asOfLabel } from "../encyclopedia/dates";
+import { embedPage } from "../encyclopedia/embed";
 import { InstructedActions } from "../encyclopedia/items";
 import { Encyclopedia } from "../encyclopedia/pages";
 import { MAX_PAGE_CHARS } from "../encyclopedia/text";
 import type { ActionResult } from "../librarian";
-import { deleteVectors, pageEmbeddingText, upsertVector } from "../vectors";
 import { instructionOf } from "./cards";
 import { doNotProcess, type ToolHost } from "./tools";
 
@@ -48,32 +46,6 @@ const bodyField = str({
   minLength: 1,
   maxLength: MAX_PAGE_CHARS,
 });
-
-/**
- * Embeds a page for meaning-based search after the Librarian wrote it. Optional work: at 80% of
- * the budget the page is still found by keyword. A page no longer active (retired, merged) loses
- * its vectors instead, so it takes no place in meaning-based search (#261).
- */
-async function embedPage(env: Env, userId: string, pageId: string): Promise<void> {
-  const page = await new Encyclopedia(env.DB, userId).row(pageId);
-  if (page?.status !== "active") {
-    await deleteVectors(env.VECTORS, [
-      { kind: "page", id: pageId },
-      { kind: "concept_page", id: pageId },
-    ]);
-    return;
-  }
-  try {
-    const [vector] = await (await modelsFor(env, userId)).embed(
-      [pageEmbeddingText(page)],
-      "optional",
-    );
-    if (vector) await upsertVector(env.VECTORS, userId, "page", pageId, vector);
-    await deleteVectors(env.VECTORS, [{ kind: "concept_page", id: pageId }]);
-  } catch (error) {
-    if (!(error instanceof BudgetRefused)) throw error;
-  }
-}
 
 export function encyclopediaTools(host: ToolHost): ToolRegistration[] {
   const db = () => host.env().DB;

@@ -1088,7 +1088,7 @@ api.get("/activity", async (c) => {
 
 /** Undoes an agent action with one tap. */
 api.post("/activity/:id/undo", async (c) => {
-  const result = await new Activities(c.env.DB, c.var.userId).undo(c.req.param("id"));
+  const result = await new Activities(c.env.DB, c.var.userId).undo(c.req.param("id"), c.env);
   if (result === "missing") return c.json({ error: "not found" }, 404);
   if (result === "already") return c.json({ error: "already undone" }, 409);
   if (result === "restore")

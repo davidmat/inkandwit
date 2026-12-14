@@ -227,9 +227,10 @@ export class Activities {
 
   /**
    * Undoes an action with one tap: applies its undo steps in reverse order and marks it undone,
-   * in one transaction, writing change rows for every synced row it touches.
+   * in one transaction, writing change rows for every synced row it touches. With `env`, the pages
+   * it touches are embedded again or lose their vectors to match their status.
    */
-  async undo(id: string): Promise<Activity | "missing" | "already" | "restore"> {
+  async undo(id: string, env?: Env): Promise<Activity | "missing" | "already" | "restore"> {
     const row = await this.row(id);
     if (!row) return "missing";
     if (row.undone_at !== null) return "already";
@@ -298,11 +299,13 @@ export class Activities {
         .bind(at, at, this.userId, id),
       changeRow(this.db, this.userId, "activity", id, { undoneAt: at }),
     );
-    await this.db.batch(statements);
+    // Items go to Deleted before the action is marked undone, so a failure part way leaves an
+    // action that can be undone again rather than one marked undone with its items still there.
     if (removeItems.length) {
       const { deleteItem } = await import("./encyclopedia/items");
       for (const itemId of removeItems) await deleteItem(this.db, this.userId, itemId);
     }
+    await this.db.batch(statements);
     if (restoreItems.length) {
       const { restoreItem } = await import("./encyclopedia/items");
       for (const itemId of restoreItems) await restoreItem(this.db, this.userId, itemId);
@@ -313,6 +316,12 @@ export class Activities {
       await this.db.batch(
         pages.flatMap((pageId) => reindexPageStatements(this.db, this.userId, pageId)),
       );
+    // A page retired or merged away lost its vectors; one undo brings back is embedded again,
+    // and one undo retires loses them (#261).
+    if (pages.length && env) {
+      const { embedPage } = await import("./encyclopedia/embed");
+      for (const pageId of pages) await embedPage(env, this.userId, pageId);
+    }
     // The change log gets each touched row as it is now.
     const changes: D1PreparedStatement[] = [];
     for (const { table, id: rowId } of touched.values()) {

@@ -30,7 +30,7 @@ import {
   replaceSection,
   withoutSources,
 } from "../src/encyclopedia/text";
-import { call, createUser, resetModels } from "./helpers";
+import { call, createUser, resetModels, vectors } from "./helpers";
 import { article, highlightPassage, saveAndProcess } from "./intelligence";
 
 beforeEach(() => {
@@ -426,10 +426,13 @@ describe("pages written by the Librarian", () => {
     const retired = await actions.retirePage(twin.pageId, "Nothing supports it any more");
     if ("error" in retired) throw new Error(retired.error);
     expect((await pageOf(cookie, twin.pageId)).status).toBe("retired");
+    // Retiring took the page out of meaning-based search; undoing it puts the page back (#261).
+    vectors.vectors.delete(`${id}|page:${twin.pageId}`);
     expect(
       (await call(`/activity/${retired.activityId}/undo`, { method: "POST", cookie })).status,
     ).toBe(200);
     expect((await pageOf(cookie, twin.pageId)).status).toBe("active");
+    expect(vectors.vectors.has(`${id}|page:${twin.pageId}`)).toBe(true);
 
     const log = Activity.array().parse(
       ((await (await call("/activity", { cookie })).json()) as { activities: unknown[] })
