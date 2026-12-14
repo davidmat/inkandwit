@@ -310,6 +310,57 @@ describe("changes made offline", () => {
     }
   });
 
+  it("answers a change sent by another flush first with the API's answer or refusal (#271)", async () => {
+    app.signIn("u1");
+    const { context, page } = await openItem();
+    try {
+      for (const refuse of [false, true]) {
+        app.answer = (method, path) =>
+          method === "PATCH" && path === "/notes/n1"
+            ? { status: 200, body: { ...NOTE, id: "n1", targetId: "h2", body: `Edit ${refuse}` } }
+            : refuse && method === "POST" && path === "/items/a1/highlights"
+              ? { status: 422, body: { error: "The quote is not in the item" } }
+              : undefined;
+        app.calls.length = 0;
+        await page.evaluate(() => {
+          void navigator.locks.request(
+            "library-outbox",
+            () =>
+              new Promise<void>((resolve) => {
+                (window as unknown as { release: () => void }).release = resolve;
+              }),
+          );
+        });
+        await expect.poll(() => sending(page)).toBe(true);
+        // First a note edit, then a highlight: the edit's flush sends both, so the highlight's
+        // own flush finds its answer already taken by another sender.
+        const note = page.locator("#highlight-h2 .note-actions");
+        await note.getByRole("button", { name: "Edit note" }).click();
+        await page.getByRole("textbox", { name: "Note" }).fill(`Edit ${refuse}`);
+        await page.getByRole("button", { name: "Save note" }).click();
+        await expect.poll(() => waitingChanges(page)).toBe(1);
+        await highlightWord(page);
+        await expect.poll(() => waitingChanges(page)).toBe(2);
+        await page.evaluate(() => (window as unknown as { release: () => void }).release());
+        await expect.poll(() => waitingChanges(page), { timeout: 15_000 }).toBe(0);
+        expect(changes().map((c) => `${c.method} ${c.path}`)).toEqual([
+          "PATCH /notes/n1",
+          "POST /items/a1/highlights",
+        ]);
+        if (refuse) {
+          await page.getByText("The quote is not in the item").waitFor();
+        } else {
+          // The highlight has the API's id, not a waiting one, and nothing says it waits.
+          await expect.poll(() => page.locator('li[id^="highlight-waiting-"]').count()).toBe(0);
+          expect(await page.getByText("Waiting to be sent").count()).toBe(0);
+        }
+      }
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
   it("drops a note made on a highlight the API refused, without sending it", async () => {
     app.signIn("u1");
     app.answer = (method, path) =>
