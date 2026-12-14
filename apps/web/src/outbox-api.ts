@@ -27,7 +27,7 @@ import {
   forgetRefused,
   isWaiting,
   keepOnly,
-  locked,
+  lockedIfFree,
   OUTBOX_SENT,
   realId,
   refusalOf,
@@ -102,13 +102,15 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
       createdAt: Date.now(),
       shown: value,
     };
-    // Queued, and what it replaces dropped, while no sender is at work (#271): a change halfway
-    // out cannot be dropped, nor put back after a newer one.
-    await locked(async () => {
-      const seq = await add(full);
-      if (replaces) await dropOlder(replaces, change.subject, seq);
-      await also?.();
-    });
+    // Queued at once, whatever a sender is doing: a change is kept even if the window closes while
+    // a send hangs (#271). What it outdates is dropped only while no sender is at work, so a change
+    // halfway out is never dropped; with a sender at work everything goes, in order, instead.
+    const seq = await add(full);
+    if (replaces || also)
+      await lockedIfFree(async () => {
+        if (replaces) await dropOlder(replaces, change.subject, seq);
+        await also?.();
+      });
     // Offline, nothing is tried now: a creation stays untried, so removing it while still
     // offline drops it instead of sending it and its removal (#271).
     const results =
@@ -151,7 +153,7 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
 
   /**
    * Removes waiting changes of a kind on one thing that were queued before `before`. Run inside
-   * `locked`. A change already tried is kept: it may be on the API, and the newer change follows it.
+   * `lockedIfFree`. A change already tried is kept: it may be on the API, and the newer change follows it.
    */
   async function dropOlder(kind: Change["kind"], subject: string | string[], before: number) {
     if (!user) return;
@@ -200,10 +202,11 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
    */
   function whileWaiting<T>(id: string, change: (created: Change) => Promise<T>) {
     if (!isWaiting(id)) return Promise.resolve(undefined);
-    return locked(async () => {
+    // A sender at work may be sending it: then it is treated as sent (#271).
+    return lockedIfFree(async () => {
       const created = await queuedCreate(id);
       return created && !created.tried ? { done: await change(created) } : undefined;
-    });
+    }).then((result) => result ?? undefined);
   }
 
   const outbox: OutboxControl = {

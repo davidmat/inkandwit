@@ -238,6 +238,46 @@ describe("changes made offline", () => {
     }
   });
 
+  it("keeps a change at once while a send hangs, and sends it after (#271)", async () => {
+    app.signIn("u1");
+    const { context, page } = await openItem();
+    try {
+      app.answer = (method, path) =>
+        method === "PATCH" && path === "/notes/n1"
+          ? {
+              status: 200,
+              body: { ...NOTE, id: "n1", targetId: "h2", body: "Edited on a slow line" },
+            }
+          : undefined;
+      app.calls.length = 0;
+      // A sender that holds the outbox and does not finish, as on a connection that hangs.
+      await page.evaluate(() => {
+        void navigator.locks.request(
+          "library-outbox",
+          () =>
+            new Promise<void>((resolve) => {
+              (window as unknown as { release: () => void }).release = resolve;
+            }),
+        );
+      });
+      await expect.poll(() => sending(page)).toBe(true);
+      const note = page.locator("#highlight-h2 .note-actions");
+      await note.getByRole("button", { name: "Edit note" }).click();
+      await page.getByRole("textbox", { name: "Note" }).fill("Edited on a slow line");
+      await page.getByRole("button", { name: "Save note" }).click();
+      // Kept on the device while the sender still holds the outbox.
+      await expect.poll(() => waitingChanges(page)).toBe(1);
+      expect(changes()).toEqual([]);
+
+      await page.evaluate(() => (window as unknown as { release: () => void }).release());
+      await expect.poll(() => waitingChanges(page), { timeout: 15_000 }).toBe(0);
+      expect(changes().map((c) => `${c.method} ${c.path}`)).toEqual(["PATCH /notes/n1"]);
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
   it("drops a note made on a highlight the API refused, without sending it", async () => {
     app.signIn("u1");
     app.answer = (method, path) =>

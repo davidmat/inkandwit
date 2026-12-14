@@ -257,6 +257,18 @@ export function locked<T>(run: () => Promise<T>): Promise<T> {
   return locks ? (locks.request(LOCK, run) as Promise<T>) : run();
 }
 
+/**
+ * Runs `run` holding the outbox lock only if no sender holds it now; `undefined` when one does.
+ * For tidying the queue, which is never worth waiting on a send that may hang (#271).
+ */
+export function lockedIfFree<T>(run: () => Promise<T>): Promise<T | undefined> {
+  const locks = (globalThis as { navigator?: { locks?: LockManager } }).navigator?.locks;
+  if (!locks) return run();
+  return locks.request(LOCK, { ifAvailable: true }, (lock) =>
+    lock ? run() : undefined,
+  ) as Promise<T | undefined>;
+}
+
 async function sendAll({ api, user, send }: SendOptions): Promise<Flushed> {
   const results = new Map<string, Sent>();
   let sentAny = false;
