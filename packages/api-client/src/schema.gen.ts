@@ -3240,6 +3240,7 @@ export interface components {
             pageKind?: string | null;
             matchedBy: ("keyword" | "meaning")[];
             score: number;
+            withheld?: boolean;
         };
         /** @enum {string} */
         Shelf: "reading" | "reference" | "done" | "stacks";

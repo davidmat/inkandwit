@@ -27,6 +27,10 @@ on:
         type: string
         required: false
 
+# The job token reads the repository and nothing else (#253).
+permissions:
+  contents: read
+
 concurrency:
   group: invite-${{ inputs.environment }}
   cancel-in-progress: false

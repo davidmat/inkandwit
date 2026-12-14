@@ -5,6 +5,10 @@ on:
   # deploy.yml calls this workflow so that a commit deploys only after it passes these checks.
   workflow_call:
 
+# The job token reads the repository and nothing else (#253).
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

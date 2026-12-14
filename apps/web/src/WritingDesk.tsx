@@ -279,7 +279,9 @@ function CitationLine({ citation }: { citation: DraftCitation }) {
       {!citation.publishable ? (
         <strong role="alert">
           {" "}
-          {citation.itemId ? 'Marked "not for publication": remove it.' : "Not in the library."}
+          {citation.itemId
+            ? 'Marked "not for publication" or "do not process": remove it.'
+            : "Not in the library."}
         </strong>
       ) : null}
     </li>

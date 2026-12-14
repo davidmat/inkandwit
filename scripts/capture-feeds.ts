@@ -10,6 +10,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { checkAddress, checkSlug, fetchPublic } from "./capture-rules.ts";
 
 const CORPUS = new URL("../feed-corpus/", import.meta.url).pathname;
 /** Entries kept from one feed, and fewer when they are still too large together. */
@@ -36,7 +37,7 @@ export function parseFeedList(text: string): FeedToCapture[] {
     .map((line) => {
       const [slug, category, url] = line.split(/\s+/);
       if (!slug || !category || !url) throw new Error(`bad capture line: ${line}`);
-      return { slug, category, url };
+      return { slug: checkSlug(slug), category, url: checkAddress(url).href };
     });
 }
 
@@ -123,9 +124,8 @@ async function main() {
   const failed: string[] = [];
   for (const feed of feeds) {
     try {
-      const response = await fetch(feed.url, {
+      const response = await fetchPublic(feed.url, {
         headers: { Accept: ACCEPT, "User-Agent": USER_AGENT },
-        redirect: "follow",
         signal: AbortSignal.timeout(45_000),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
