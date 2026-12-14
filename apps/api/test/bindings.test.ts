@@ -41,6 +41,7 @@ describe("bindings", () => {
       "0041_extension_sessions.sql",
       "0042_x_captures.sql",
       "0043_expiry_indexes.sql",
+      "0045_forgotten_memory_undo.sql",
     ]);
   });
 

@@ -274,7 +274,8 @@ export class OwnerMemories {
       ),
       this.db
         .prepare(
-          "UPDATE activities SET summary = ?, reason = ?, updated_at = ? WHERE user_id = ? AND target_type = 'memory' AND target_id = ?",
+          // The undo steps go too: they hold the words, and undoing would bring them back (#263).
+          "UPDATE activities SET summary = ?, reason = ?, undo = '[]', updated_at = ? WHERE user_id = ? AND target_type = 'memory' AND target_id = ?",
         )
         .bind(FORGOTTEN_SUMMARY, FORGOTTEN_REASON, at, this.userId, id),
       changeRow(this.db, this.userId, "memory", id, {}, "delete"),
