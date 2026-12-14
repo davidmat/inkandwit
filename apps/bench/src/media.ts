@@ -4,6 +4,7 @@
  * so every model hears and sees the same bytes. Material that cannot be had is `Unavailable`,
  * which leaves the case out of the scores rather than failing the model.
  */
+import { FetchError, publicFetch, readCapped } from "@library/schema/fetch";
 import type { DescribeCase, TranscribeCase } from "./cases";
 import type { BenchConfig } from "./config";
 import { type Media, Unavailable } from "./scoring";
@@ -34,6 +35,9 @@ export async function audioBytes(result: unknown): Promise<Uint8Array> {
   return Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
 }
 
+/** A media file is fetched within this long, body included. */
+const FETCH_TIMEOUT_MS = 120_000;
+
 /** Who fetches the bench's media, as a site sees it. */
 export const BENCH_AGENT =
   "LibraryBench/1.0 (model test bench; fetches each file once and keeps it)";
@@ -45,20 +49,27 @@ export async function fetchBytes(
 ): Promise<Response & { bytes: Uint8Array }> {
   let response: Response;
   try {
-    response = await fetch(url, {
-      redirect: "follow",
+    ({ response } = await publicFetch(url, {
       // A Worker's fetch sends no User-Agent, and Wikimedia refuses a request without one: most
       // describe figures are on its servers (issue #141).
       headers: { Accept: `${kind}/*`, "User-Agent": BENCH_AGENT },
-    });
+      timeoutMs: FETCH_TIMEOUT_MS,
+    }));
   } catch (error) {
     throw new Unavailable(`could not fetch ${url}: ${String(error).slice(0, 120)}`);
   }
-  if (!response.ok) throw new Unavailable(`${url} answered ${response.status}`);
-  const length = Number(response.headers.get("content-length") ?? 0);
-  if (length > limit) throw new Unavailable(`${url} is larger than ${limit} bytes`);
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.byteLength > limit) throw new Unavailable(`${url} is larger than ${limit} bytes`);
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
+    throw new Unavailable(`${url} answered ${response.status}`);
+  }
+  let bytes: Uint8Array;
+  try {
+    bytes = await readCapped(response, limit);
+  } catch (error) {
+    if (error instanceof FetchError && error.failure === "size")
+      throw new Unavailable(`${url} is larger than ${limit} bytes`);
+    throw new Unavailable(`could not fetch ${url}: ${String(error).slice(0, 120)}`);
+  }
   return Object.assign(response, { bytes });
 }
 

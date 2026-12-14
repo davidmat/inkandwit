@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { gatewayRunner, modelsFor, workloadConfig } from "../src/ai";
 import { Library, STAGE_LEASE_MS } from "../src/library";
-import { StageSkipped } from "../src/media";
+import { StageSkipped, storeMedia } from "../src/media";
 import {
   BUSY_RETRY_SECONDS,
   fetchPage,
@@ -62,6 +62,65 @@ describe("server fetch", () => {
       async () => new Response("no", { status: 403 }),
     );
     expect(html).toBe(longPage);
+  });
+
+  it("refuses a private address before Browser Rendering sees it (#248)", async () => {
+    const browser = { quickAction: vi.fn() };
+    const plain = vi.fn(async () => new Response(longPage));
+    await expect(
+      fetchPage({ BROWSER: browser as never }, "http://169.254.169.254/latest/meta-data", plain),
+    ).rejects.toBeInstanceOf(StageSkipped);
+    expect(plain).not.toHaveBeenCalled();
+    expect(browser.quickAction).not.toHaveBeenCalled();
+  });
+
+  it("refuses a page that redirects to a private address (#248)", async () => {
+    const browser = { quickAction: vi.fn() };
+    const redirect = async () =>
+      new Response(null, { status: 302, headers: { Location: "http://10.0.0.5/admin" } });
+    await expect(
+      fetchPage({ BROWSER: browser as never }, "https://example.com/", redirect),
+    ).rejects.toBeInstanceOf(StageSkipped);
+    expect(browser.quickAction).not.toHaveBeenCalled();
+  });
+
+  it("stops reading a page past its size and renders it instead (#248)", async () => {
+    const browser = {
+      quickAction: vi.fn(async () => Response.json({ success: true, result: longPage, meta: {} })),
+    };
+    let pulled = 0;
+    const endless = async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            pulled++;
+            controller.enqueue(new Uint8Array(1024 * 1024).fill(97));
+          },
+        }),
+      );
+    const html = await fetchPage({ BROWSER: browser as never }, "https://example.com/", endless);
+    expect(html).toBe(longPage);
+    expect(pulled).toBeLessThan(15);
+  });
+});
+
+describe("storing a media file sent without its size (#248)", () => {
+  it("stops reading past the limit instead of holding the whole file", async () => {
+    let pulled = 0;
+    const endless = new Response(
+      new ReadableStream<Uint8Array>({
+        pull(controller) {
+          pulled++;
+          controller.enqueue(new Uint8Array(1024));
+        },
+      }),
+      { headers: { "Content-Type": "audio/mpeg" } },
+    );
+    await expect(
+      storeMedia(env.SNAPSHOTS, "test/unsized.mp3", endless, 10_000),
+    ).rejects.toBeInstanceOf(StageSkipped);
+    expect(pulled).toBeLessThan(20);
+    expect(await env.SNAPSHOTS.head("test/unsized.mp3")).toBeNull();
   });
 });
 

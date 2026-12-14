@@ -7,7 +7,8 @@
 import { Models, REPAIR_PROMPT, type Runner } from "@library/ai";
 import { findMedia } from "@library/extractor/documents";
 import { botWall, extract, type Repair } from "@library/extractor/server";
-import { itemTypeForUrl, youtubeVideoId } from "@library/schema";
+import { itemTypeForUrl, MAX_UPLOAD_BYTES, youtubeVideoId } from "@library/schema";
+import { FetchError, isPublicHost, publicFetch, readTextCapped } from "@library/schema/fetch";
 import { agentRuntime } from "./agent/runtime";
 import { effectiveConfig, gatewayRunner, modelsFor } from "./ai";
 import { saveThreadArticles } from "./captures";
@@ -87,12 +88,29 @@ export function defaultDeps(env: Env): StageDeps {
   };
 }
 
-/** Fetches a file from the internet, following redirects. */
-export function fetchFile(url: string): Promise<Response> {
-  return fetch(url, {
-    headers: { "User-Agent": "Mozilla/5.0 (compatible; LibraryBot/1.0)" },
-    redirect: "follow",
-  });
+/** A saved page is fetched within this long, body included. */
+const PAGE_TIMEOUT_MS = 20_000;
+/** A saved page's HTML is read up to this size. */
+const MAX_PAGE_BYTES = 10 * 1024 * 1024;
+/** A file (captions, a PDF, audio, video) is fetched within this long, body included. */
+const FILE_TIMEOUT_MS = 5 * 60_000;
+
+/**
+ * Fetches a file from the internet on a public host, following redirects and checking each hop
+ * (decision 709). An address that is not on a public host is skipped, not retried.
+ */
+export async function fetchFile(url: string): Promise<Response> {
+  try {
+    const { response } = await publicFetch(url, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; LibraryBot/1.0)" },
+      timeoutMs: FILE_TIMEOUT_MS,
+    });
+    return response;
+  } catch (error) {
+    if (error instanceof FetchError && (error.failure === "host" || error.failure === "address"))
+      throw new StageSkipped(`${url} is not a file on a public host`);
+    throw error;
+  }
 }
 
 /** The media type a file is stored as when its server gave none the library reads. */
@@ -325,7 +343,9 @@ async function snapshotFile(
         await response.body?.cancel();
         return false;
       }
-      await storeMedia(env.SNAPSHOTS, key, response);
+      // A PDF or EPUB is read whole into memory to extract it, so it gets the upload limit.
+      const document = fromUrl === "pdf" || fromUrl === "epub";
+      await storeMedia(env.SNAPSHOTS, key, response, document ? MAX_UPLOAD_BYTES : undefined);
     }
     captureMethod = "server";
   }
@@ -465,22 +485,34 @@ export async function fetchPage(
   url: string,
   fetchImpl = fetch,
 ): Promise<string> {
+  // Browser Rendering runs outside this Worker's public-only fetch, so the host is checked first.
+  let host: string;
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    throw new StageSkipped(`${url} is not a web address`);
+  }
+  if (!isPublicHost(host)) throw new StageSkipped(`${url} is not on a public host`);
   let html = "";
   // A bot wall's body is kept apart: it is never the page, but says who blocked it.
   let wall: string | null = null;
   try {
-    const response = await fetchImpl(url, {
+    const { response } = await publicFetch(url, {
       headers: {
         "User-Agent": "Mozilla/5.0 (compatible; LibraryBot/1.0)",
         Accept: "text/html,*/*",
       },
-      redirect: "follow",
+      timeoutMs: PAGE_TIMEOUT_MS,
+      fetch: fetchImpl,
     });
-    const text = await response.text();
+    const text = await readTextCapped(response, MAX_PAGE_BYTES);
     wall = botWall(text);
     if (response.ok && !wall) html = text;
-  } catch {
-    // Fall through to Browser Rendering.
+  } catch (error) {
+    // A redirect to a private address is refused outright; anything else falls through to
+    // Browser Rendering.
+    if (error instanceof FetchError && error.failure === "host")
+      throw new StageSkipped(`${url} redirects to an address that is not on a public host`);
   }
   if (visibleTextLength(html) >= MIN_FETCHED_TEXT) return html;
   let renderError: string;

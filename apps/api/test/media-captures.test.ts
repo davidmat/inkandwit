@@ -16,13 +16,14 @@ import {
   SaveResponse,
   SearchResponse,
 } from "@library/schema";
+import { isPublicHost } from "@library/schema/fetch";
 import { beforeEach, describe, expect, it } from "vitest";
 import { sampleBook } from "../../../packages/extractor/test/make-epub";
 import { samplePaper } from "../../../packages/extractor/test/make-pdf";
 import { EncyclopediaActions } from "../src/encyclopedia/actions";
 import { citationsIn, figuresIn, sentencesOf, withoutSources } from "../src/encyclopedia/text";
 import { Library } from "../src/library";
-import { fetchImage, isPublicHost, regionText, transcriptAround } from "../src/media-captures";
+import { fetchImage, regionText, transcriptAround } from "../src/media-captures";
 import type { StageDeps } from "../src/pipeline";
 import { call, createUser, drainQueue, noFetch, resetModels } from "./helpers";
 import { clearQueue, saveAndProcess } from "./intelligence";

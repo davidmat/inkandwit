@@ -15,7 +15,7 @@ import {
   inlineText,
   type SourceContent,
 } from "@library/schema";
-import { isPublicHost } from "./media-captures";
+import { FetchError, type FetchFailure, publicFetch, readCapped } from "@library/schema/fetch";
 import { capBlocks, textBlocks } from "./periodicals";
 import { now } from "./util";
 
@@ -23,7 +23,6 @@ import { now } from "./util";
 export const PAGE_RETRY_MS = 3600_000;
 const PAGE_TIMEOUT_MS = 15_000;
 const MAX_PAGE_BYTES = 5 * 1024 * 1024;
-const MAX_REDIRECTS = 5;
 /** The feed connector's user agent: entry pages are read as the feed is. */
 const USER_AGENT = "Mozilla/5.0 (compatible; LibraryBot/1.0; feed reader)";
 
@@ -229,66 +228,40 @@ async function fetchPage(
   url: string,
   fetchImpl: Fetch,
 ): Promise<{ html: string; address: string }> {
-  let target = new URL(url);
-  const deadline = AbortSignal.timeout(PAGE_TIMEOUT_MS);
-  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    if (target.protocol !== "https:" && target.protocol !== "http:")
-      throw new PageError("The page is not on the web");
-    if (!isPublicHost(target.hostname)) throw new PageError("The page is not on a public host");
-    const response = await fetchImpl(target.href, {
+  try {
+    const { response, url: target } = await publicFetch(url, {
       headers: {
         "User-Agent": USER_AGENT,
         Accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1",
       },
-      redirect: "manual",
-      signal: deadline,
-    }).catch((error: unknown) => {
-      throw new PageError(
-        (error as Error)?.name === "TimeoutError"
-          ? "The page took too long to answer"
-          : "The page could not be reached",
-      );
+      timeoutMs: PAGE_TIMEOUT_MS,
+      fetch: fetchImpl as typeof fetch,
     });
-    const location =
-      response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
-    if (location) {
-      target = new URL(location, target);
-      continue;
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
+      throw new PageError(`The page answered ${response.status}`);
     }
-    if (!response.ok) throw new PageError(`The page answered ${response.status}`);
     const type = response.headers.get("content-type") ?? "";
-    if (type && !/html|xml/i.test(type)) throw new PageError("The address is not a web page");
-    const bytes = await capped(response);
+    if (type && !/html|xml/i.test(type)) {
+      await response.body?.cancel().catch(() => {});
+      throw new PageError("The address is not a web page");
+    }
+    const bytes = await readCapped(response, MAX_PAGE_BYTES);
     return { html: decode(bytes, type), address: target.href };
+  } catch (error) {
+    if (!(error instanceof FetchError)) throw error;
+    throw new PageError(PAGE_FAILURES[error.failure]);
   }
-  throw new PageError("The page redirects too often");
 }
 
-async function capped(response: Response): Promise<Uint8Array> {
-  if (Number(response.headers.get("content-length") ?? 0) > MAX_PAGE_BYTES)
-    throw new PageError("The page is too large");
-  if (!response.body) return new Uint8Array(await response.arrayBuffer());
-  const reader = response.body.getReader();
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > MAX_PAGE_BYTES) {
-      await reader.cancel().catch(() => {});
-      throw new PageError("The page is too large");
-    }
-    parts.push(value);
-  }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const part of parts) {
-    bytes.set(part, offset);
-    offset += part.byteLength;
-  }
-  return bytes;
-}
+const PAGE_FAILURES: Record<FetchFailure, string> = {
+  address: "The page is not on the web",
+  host: "The page is not on a public host",
+  redirects: "The page redirects too often",
+  timeout: "The page took too long to answer",
+  unreachable: "The page could not be reached",
+  size: "The page is too large",
+};
 
 /** Text in the charset the server or the page's `<meta>` names; UTF-8 otherwise. */
 function decode(bytes: Uint8Array, contentType: string): string {
