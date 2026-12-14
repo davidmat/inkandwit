@@ -43,6 +43,8 @@ describe("what is kept for reading offline", () => {
     expect(isFileRoute("/items/a1/file")).toBe(true);
     expect(isFileRoute("/items/a1/assets/cover.png")).toBe(true);
     expect(isFileRoute("/items/a1/content")).toBe(false);
+    expect(isFileRoute("/highlights/h1/media")).toBe(true);
+    expect(isFileRoute("/highlights/h1/links")).toBe(false);
   });
 
   it("names one user's caches, and never the app's own", () => {
