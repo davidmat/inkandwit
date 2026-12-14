@@ -24,7 +24,7 @@ Status: milestones 1 to 17 are built, with the model test bench, the Periodicals
 | `docs/cloud-setup.md` | Claude Code cloud environment settings and session prompts |
 | `docs/assistants.md` | The Library connector for Claude and ChatGPT, and its Agent Skill |
 
-`docs/` is also published as a site, https://davidmat.github.io/library/, rebuilt on every merge that changes it. `pnpm --filter @library/docs dev` previews it.
+`docs/` is also published as a site, https://docs.inkandwit.app/, rebuilt on every merge that changes it. `pnpm --filter @library/docs dev` previews it.
 
 ## Owner setup checklist
 

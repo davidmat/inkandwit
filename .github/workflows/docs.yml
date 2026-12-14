@@ -2,7 +2,7 @@ name: Docs
 
 # Publishes the docs site to GitHub Pages (decisions 240 and 242): docs/ built with VitePress,
 # on every merge to main that touches it or the Agent Skill in skills/, and by hand. The site is public, at
-# https://davidmat.github.io/library/. Pull requests only build the site, in ci.yml.
+# https://docs.inkandwit.app/. Pull requests only build the site, in ci.yml.
 on:
   push:
     branches: [main]
