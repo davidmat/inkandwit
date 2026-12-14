@@ -17,10 +17,11 @@ import {
 } from "@library/schema";
 import { registerConnector } from "@library/sources";
 import { counterConnector } from "@library/sources/testing";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import pkg from "../package.json";
 import { Activities } from "../src/activity";
 import { encyclopediaTools } from "../src/agent/encyclopedia";
+import type { Librarian } from "../src/agent/pi";
 import { agentRuntime } from "../src/agent/runtime";
 import { isoWeek, librarianSchedule } from "../src/agent/schedule";
 import { librarianTools, SEARCHES_PER_RUN } from "../src/agent/tools";
@@ -221,6 +222,45 @@ describe("the agent runtime", () => {
         (error: Error) => error.message,
       );
     expect(refused).toMatch(/another user/);
+  });
+
+  it("gives entries back when a periodicals run cannot be submitted, and a retry submits it (#256)", async () => {
+    const { id: userId } = await createUser();
+    await addItem(userId, "Queue papers, collected");
+    const ids = await addEntries(userId, [
+      { title: "Durable execution in practice", url: "https://b.example/failing" },
+    ]);
+    const entryId = Object.values(ids)[0] as string;
+    const stateOf = async () =>
+      (
+        await env.DB.prepare("SELECT state FROM entries WHERE id = ?")
+          .bind(entryId)
+          .first<{ state: string }>()
+      )?.state;
+    const failed = await runInDurableObject(librarian(userId), async (instance: Librarian) => {
+      const sessions = instance.harness.sessions;
+      const create = sessions.create.bind(sessions);
+      const spy = vi.spyOn(sessions, "create").mockImplementationOnce(async (...args) => {
+        const session = await create(...args);
+        vi.spyOn(session, "submit").mockRejectedValueOnce(new Error("queue down"));
+        return session;
+      });
+      try {
+        return await instance.run(userId, { kind: "periodicals" }, "p-fail").then(
+          () => null,
+          (error: Error) => error.message,
+        );
+      } finally {
+        spy.mockRestore();
+      }
+    });
+    expect(failed).toBe("queue down");
+    expect(await stateOf()).toBe("unread");
+    await recorded([{ text: "Nothing worth suggesting." }]);
+    const retry = await runtime.run(userId, { kind: "periodicals" }, "p-fail");
+    expect(retry.status).toBe("submitted");
+    expect(await stateOf()).toBe("read");
+    await settleAll(userId);
   });
 
   it("resumes unfinished work after an interruption", async () => {

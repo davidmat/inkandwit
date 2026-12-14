@@ -1022,17 +1022,34 @@ export class Librarian extends DurableObject<Env> {
           : excludedBy([i.key], i.kind === "site" ? [entry.url] : texts),
       );
     });
-    // Every entry looked at is read by the Librarian (docs/data-model.md, Entry states), once its
-    // run is submitted: a failed submit leaves them unread for the next try (#256).
-    const markRead = () =>
+    // Every entry looked at is read by the Librarian (docs/data-model.md, Entry states). They are
+    // marked before the run is submitted, so the run never sees one still unread; a submit that
+    // fails gives back the ones this call marked, for the next try (#256).
+    const marked = (from: string, to: string) =>
       env.DB.batch(
-        results.flatMap((entry) => [
-          env.DB.prepare(
-            "UPDATE entries SET state = 'read', updated_at = ? WHERE user_id = ? AND id = ? AND state = 'unread'",
-          ).bind(at, userId, entry.id),
-          changeRow(env.DB, userId, "entry", entry.id, { state: "read", updatedAt: at }),
-        ]),
+        results.flatMap((entry) => {
+          const still = {
+            sql: "EXISTS (SELECT 1 FROM entries WHERE user_id = ? AND id = ? AND state = ? AND updated_at = ?)",
+            bind: [userId, entry.id, to, at],
+          };
+          return [
+            env.DB.prepare(
+              // Giving back touches only what this call marked.
+              "UPDATE entries SET state = ?, updated_at = ? WHERE user_id = ? AND id = ? AND state = ? AND (? = 'unread' OR updated_at = ?)",
+            ).bind(to, at, userId, entry.id, from, from, at),
+            changeRow(
+              env.DB,
+              userId,
+              "entry",
+              entry.id,
+              { state: to, updatedAt: at },
+              "upsert",
+              still,
+            ),
+          ];
+        }),
       );
+    const markRead = () => marked("unread", "read");
     if (!candidates.length) {
       await markRead();
       return { runId: "", status: "done", reason: "nothing new fits Membership and the profile" };
@@ -1046,12 +1063,15 @@ export class Librarian extends DurableObject<Env> {
       )
       .join("\n");
     const evidence = await libraryEvidence(env.DB, userId, await avoidedSubjects(env.DB, userId));
+    await markRead();
     const receipt = await this.submit(
       "periodicals",
       operationId,
       `New Periodicals entries to read:\n${list}\n\nWhat the owner has been reading:\n${evidence}\n\nPromote only entries that clearly continue something above: a follow-up to an item, an answer or counterpoint to a highlight, more on a page. Call propose_acquisition with the entry's id, because (the items, highlights or pages it continues) and a reason that names them and says what the entry adds. An entry that is merely on one of the owner's Topics is not enough. Skip the rest; they stay in Periodicals.`,
-    );
-    await markRead();
+    ).catch(async (error) => {
+      await marked("read", "unread").catch(() => {});
+      throw error;
+    });
     return receipt;
   }
 
