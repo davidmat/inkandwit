@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { CreatedInvite, Invite, InviteList, Me } from "@library/schema";
 import { describe, expect, it } from "vitest";
 import { SoftwareAuthenticator } from "./authenticator";
-import { call, cookieFrom, createUser, WEB_ORIGIN } from "./helpers";
+import { call, cookieFrom, createInvite, createUser, WEB_ORIGIN } from "./helpers";
 
 /** Invites made on the admin page (decision 241). */
 
@@ -95,5 +95,65 @@ describe("invites on the admin page", () => {
   it("refuses an invite that lasts too long", async () => {
     const owner = await createAdmin();
     expect((await post("/admin/invites", { days: 90 }, owner.cookie)).status).toBe(400);
+  });
+});
+
+describe("an invite is spent only with the account it makes (#264)", () => {
+  async function begin(token: string) {
+    const authenticator = new SoftwareAuthenticator(WEB_ORIGIN);
+    const start = await post("/auth/register/options", { token, name: "Grace" });
+    const { challengeId, options } = (await start.json()) as {
+      challengeId: string;
+      options: { challenge: string; user: { id: string }; rp: { id: string } };
+    };
+    const userId = new TextDecoder().decode(
+      Uint8Array.from(atob(options.user.id.replace(/-/g, "+").replace(/_/g, "/")), (ch) =>
+        ch.charCodeAt(0),
+      ),
+    );
+    const finish = async () =>
+      post("/auth/register/verify", {
+        challengeId,
+        response: await authenticator.register(options),
+        name: "Grace",
+      });
+    return { userId, finish };
+  }
+
+  it("gives the invite back when the passkey cannot be stored", async () => {
+    const owner = await createAdmin();
+    const { link, invite } = CreatedInvite.parse(
+      await (await post("/admin/invites", { days: 1 }, owner.cookie)).json(),
+    );
+    const { userId, finish } = await begin(tokenOf(link));
+    const trigger = `refuse_${userId.replace(/\W/g, "")}`;
+    await env.DB.prepare(
+      `CREATE TRIGGER ${trigger} BEFORE INSERT ON credentials WHEN NEW.user_id = '${userId}' BEGIN SELECT RAISE(ABORT, 'refused'); END`,
+    ).run();
+    try {
+      expect((await finish()).status).toBe(500);
+    } finally {
+      await env.DB.prepare(`DROP TRIGGER ${trigger}`).run();
+    }
+    const row = await env.DB.prepare("SELECT used_at FROM invites WHERE id = ?")
+      .bind(invite.id)
+      .first<{ used_at: number | null }>();
+    expect(row?.used_at).toBeNull();
+    // The same link still works.
+    expect((await register(tokenOf(link), "Grace")).status).toBe(200);
+  });
+
+  it("refuses a passkey link whose account was deleted after the link was opened", async () => {
+    const member = await createUser("Lin");
+    const token = await createInvite(86_400_000, member.id);
+    const { finish } = await begin(token);
+    await env.DB.prepare("UPDATE users SET deleted_at = ? WHERE id = ?")
+      .bind(Date.now(), member.id)
+      .run();
+    expect((await finish()).status).toBe(403);
+    const passkeys = await env.DB.prepare("SELECT COUNT(*) AS n FROM credentials WHERE user_id = ?")
+      .bind(member.id)
+      .first<{ n: number }>();
+    expect(passkeys?.n).toBe(0);
   });
 });

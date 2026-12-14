@@ -263,7 +263,10 @@ api.post("/uploads", async (c) => {
   if (!body) return c.json({ error: "the file is empty" }, 400);
   const library = new Library(c.env.DB, c.var.userId);
   const type = contentType === "application/pdf" ? "pdf" : "epub";
-  const item = await library.createItem(uploadUrl(name), { type, title: titleFromName(name) });
+  const item = await library.createItem(uploadUrl(name), {
+    type,
+    title: titleFromName(name, false),
+  });
   try {
     await c.env.SNAPSHOTS.put(fileSnapshotKey(library.userId, item.id), body, {
       httpMetadata: { contentType },
@@ -401,10 +404,17 @@ api.get("/items/:id/file", async (c) => {
     "Cache-Control": "private, max-age=3600",
     ETag: object.httpEtag,
   });
-  const part = "range" in object ? (object.range as { offset?: number; length?: number }) : null;
-  if (range && part && part.offset !== undefined) {
-    const length = part.length ?? object.size - part.offset;
-    headers.set("Content-Range", `bytes ${part.offset}-${part.offset + length - 1}/${object.size}`);
+  const part =
+    "range" in object
+      ? (object.range as { offset?: number; length?: number; suffix?: number })
+      : null;
+  // `bytes=-N` (the last N bytes, as PDF.js and media players ask) comes back as a suffix (#264).
+  const offset =
+    part?.suffix !== undefined ? object.size - Math.min(part.suffix, object.size) : part?.offset;
+  if (range && part && offset !== undefined) {
+    const length =
+      part.suffix !== undefined ? object.size - offset : (part.length ?? object.size - offset);
+    headers.set("Content-Range", `bytes ${offset}-${offset + length - 1}/${object.size}`);
     headers.set("Content-Length", String(length));
     return new Response((object as R2ObjectBody).body, { status: 206, headers });
   }
