@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { admits, budgetLevel } from "../src/budget.ts";
 import { cascade } from "../src/cascade.ts";
 import { applySettings, settingOf, type WorkloadConfig } from "../src/config.ts";
-import { findQuote } from "../src/links.ts";
+import { decideEnrichment } from "../src/enrich.ts";
+import { findQuote, proposeLinks } from "../src/links.ts";
 import { visualPass, watchTranscript } from "../src/media.ts";
 import {
   BudgetRefused,
@@ -151,6 +152,61 @@ describe("cascade", () => {
     expect(result.reduced).toBe(true);
     expect(result.answers.related).toMatchObject({ value: true, by: "decision" });
     expect(result.answers.relation).toBeUndefined();
+  });
+});
+
+describe("answers off the question, end to end (#265)", () => {
+  it("never gives a triage off the scale, from the decision model or the generative one", async () => {
+    for (const generated of [9, -3, "high"]) {
+      const runner: Runner = async (model) =>
+        model === "decision-model"
+          ? { answers: { triage: { score: 9, confidence: 0.99 } } }
+          : chatReply({ triage: { answer: generated, confidence: 0.9 } });
+      const decided = await decideEnrichment(
+        new Models(config, runner, gate().gate),
+        {
+          url: "https://example.com/a",
+          title: "A",
+          site: null,
+          type: "article",
+          typeSettled: true,
+          language: "en",
+          text: "Some text.",
+        },
+        {
+          summary: "S.",
+          keyPoints: ["K."],
+          whyItMatters: "W.",
+          language: "en",
+          tags: [],
+          topics: [],
+        },
+        [],
+        { topics: [], recent: [] },
+      );
+      expect(decided.triage).toBeGreaterThanOrEqual(0);
+      expect(decided.triage).toBeLessThanOrEqual(1);
+      expect(decided.triage).toBe(0.5);
+    }
+  });
+
+  it("proposes no link with a relation the library does not have", async () => {
+    const runner: Runner = async (model) =>
+      model === "decision-model"
+        ? {
+            answers: {
+              related_0: { noul: 0.99 },
+              relation_0: { choice: "made_up", confidence: 0.99 },
+            },
+          }
+        : chatReply({ relation_0: { answer: "made_up", confidence: 0.9 } });
+    const { links } = await proposeLinks(
+      new Models(config, runner, gate().gate),
+      { quote: "Ice is lighter than water.", note: null, itemTitle: "Ponds" },
+      [{ kind: "item", id: "i2", title: "Lakes", text: "Lakes freeze from the top." }],
+      [{ key: "supports", name: "supports", definition: "A supports B." }],
+    );
+    expect(links).toEqual([]);
   });
 });
 
