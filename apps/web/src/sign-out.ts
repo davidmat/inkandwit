@@ -3,11 +3,13 @@
  * account's push devices while the session still allows it; then the API signs out, and until it
  * confirms nothing else on the device changes, so a failed sign-out (offline, a 5xx) leaves the
  * owner signed in with their waiting changes, kept copies and push subscription as they were.
+ * The one thing that may have changed then is the device's row on the account: this browser gets
+ * no pushes until the owner turns them on again on "This device" (decision 705).
  */
 import type { Api } from "./api";
 import { removeOfflineCopies } from "./offline";
 import { discard, forgetUser } from "./outbox";
-import { currentSubscription, removeThisDevice, setBadge } from "./push";
+import { currentSubscription, endThisSubscription, removeThisDevice } from "./push";
 
 export interface SignOutSteps {
   /**
@@ -42,10 +44,7 @@ export function signOutSteps(api: Api, userId: string): SignOutSteps {
   return {
     removeDevice: async () => removeThisDevice(api, await subscription),
     signOut: () => api.signOut(),
-    leaveDevice: async () => {
-      setBadge(0);
-      await (await subscription)?.unsubscribe().catch(() => false);
-    },
+    leaveDevice: async () => endThisSubscription(await subscription),
     discardWaiting: () => discard(userId),
     forget: async () => {
       await forgetUser(userId);

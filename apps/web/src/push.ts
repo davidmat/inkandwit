@@ -130,20 +130,13 @@ export async function turnOff(
   await subscription.unsubscribe();
 }
 
-/**
- * At sign-out: this browser stops getting the account's pushes and its badge (review of PR 207).
- * Ending the subscription is enough on its own, since the push service then answers 410 and the
- * API removes the device; the device is removed now as well when the network allows.
- */
-export async function leaveThisDevice(
-  api: Pick<Api, "pushDevices" | "removePushDevice">,
-  subscription: Pick<PushSubscription, "endpoint" | "unsubscribe"> | null,
+/** Ends this browser's push subscription and clears the badge (at sign-out, once confirmed). */
+export async function endThisSubscription(
+  subscription: Pick<PushSubscription, "unsubscribe"> | null,
   scope?: Parameters<typeof setBadge>[1],
 ): Promise<void> {
   setBadge(0, scope);
-  if (!subscription) return;
-  await removeThisDevice(api, subscription);
-  await subscription.unsubscribe().catch(() => false);
+  await subscription?.unsubscribe().catch(() => false);
 }
 
 /** Removes this browser's device from the account, while the session still allows it. */

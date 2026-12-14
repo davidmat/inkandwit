@@ -2,10 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import {
   currentSubscription,
   deviceName,
+  endThisSubscription,
   keyBytes,
-  leaveThisDevice,
   pushSupport,
   readNotice,
+  removeThisDevice,
   setBadge,
 } from "./push";
 import { applyBadge, openFrom } from "./push-notice";
@@ -68,7 +69,8 @@ describe("push notifications in the app (decision 528)", () => {
       unsubscribe: vi.fn(async () => true),
     };
     const scope = { setAppBadge: vi.fn(async () => {}), clearAppBadge: vi.fn(async () => {}) };
-    await leaveThisDevice(api, subscription, scope);
+    await removeThisDevice(api, subscription);
+    await endThisSubscription(subscription, scope);
     expect(api.removePushDevice).toHaveBeenCalledWith("mine");
     expect(api.removePushDevice).toHaveBeenCalledTimes(1);
     expect(subscription.unsubscribe).toHaveBeenCalled();
@@ -83,7 +85,8 @@ describe("push notifications in the app (decision 528)", () => {
       endpoint: "https://fcm.googleapis.com/a",
       unsubscribe: vi.fn(async () => true),
     };
-    await leaveThisDevice(offline, again, scope);
+    await removeThisDevice(offline, again);
+    await endThisSubscription(again, scope);
     expect(again.unsubscribe).toHaveBeenCalled();
   });
 
