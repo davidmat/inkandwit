@@ -17,9 +17,9 @@ import { Icon, type IconName } from "./Icon";
 import { Failure } from "./Layout";
 import { onLaunchedFiles } from "./launch";
 import { OutboxNotice, SignOutCheck, useOutbox, useWaitingCount } from "./OutboxNotice";
-import { removeOfflineCopies, useKeepReadingShelf, useOnline } from "./offline";
-import { discard } from "./outbox";
-import { currentSubscription, leaveThisDevice, setBadge } from "./push";
+import { useKeepReadingShelf, useOnline } from "./offline";
+import { setBadge } from "./push";
+import { signOutHere, signOutSteps } from "./sign-out";
 import { Lockup, Wordmark } from "./Wordmark";
 
 type Place = { href: string; label: string; icon: IconName; count?: keyof Counts };
@@ -76,14 +76,16 @@ function AccountMenu({ api, me, path }: { api: Api; me: Me; path: string }) {
   const [ask, setAsk] = useState(false);
   const online = useOnline();
   const waitingCount = useWaitingCount(api, me.id);
+  const [signOutFailed, setSignOutFailed] = useState(false);
   async function signOut(discardWaiting = false) {
-    if (discardWaiting) await discard(me.id).catch(() => {});
-    // While still signed in, so the device can be removed from the account.
-    await leaveThisDevice(api, await currentSubscription().catch(() => null)).catch(() => {});
-    await api.signOut();
-    // The service worker removes them too; this covers a browser without one.
-    await removeOfflineCopies().catch(() => {});
-    window.location.assign("/");
+    setSignOutFailed(false);
+    if (await signOutHere(signOutSteps(api, me.id), discardWaiting)) {
+      window.location.assign("/");
+      return;
+    }
+    // Offline, or the API did not answer: still signed in, and nothing on the device changed.
+    setAsk(false);
+    setSignOutFailed(true);
   }
   async function sendThenSignOut() {
     await api.outbox?.send();
@@ -124,6 +126,11 @@ function AccountMenu({ api, me, path }: { api: Api; me: Me; path: string }) {
           onStay={() => setAsk(false)}
           onDiscard={() => void signOut(true)}
         />
+      ) : null}
+      {signOutFailed ? (
+        <p role="alert" className="failure sign-out-failed">
+          Could not sign out: signing out needs the network. Try again when you are online.
+        </p>
       ) : null}
       {/* One panel: open, the menu and the button share a surface, so it reads as popping out. */}
       <div className="account-panel" data-open={open}>
