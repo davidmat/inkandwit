@@ -173,7 +173,7 @@ export async function search(
   return { results, meaning: usedMeaning };
 }
 
-async function keywordHits(
+export async function keywordHits(
   db: D1Database,
   userId: string,
   q: string,
@@ -191,11 +191,11 @@ async function keywordHits(
          AND (item_id IS NULL OR item_id NOT IN (
            SELECT id FROM items WHERE user_id = ? AND deleted_at IS NOT NULL))
          -- Nor does an owner's note on the source page of an item in Deleted, which is indexed
-         -- without the item.
-         AND NOT (kind = 'note' AND item_id IS NULL AND target_id IN (
+         -- without the item (an empty item_id).
+         AND NOT (kind = 'note' AND COALESCE(item_id, '') = '' AND target_id IN (
            SELECT n.id FROM notes n JOIN pages p ON p.user_id = n.user_id AND p.id = n.target_id
            JOIN items i ON i.user_id = p.user_id AND i.id = p.item_id
-           WHERE n.user_id = ? AND n.target_type = 'page' AND i.deleted_at IS NOT NULL))
+           WHERE n.user_id = ? AND n.target_type = 'concept_page' AND i.deleted_at IS NOT NULL))
        ORDER BY bm25(search_index, 5.0, 1.0) LIMIT ?`,
     )
     .bind(...[match, userId, ...(kind ? [kind] : []), userId, userId, limit])
