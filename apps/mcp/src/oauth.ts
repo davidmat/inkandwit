@@ -104,6 +104,17 @@ export async function routeOAuth(
 ): Promise<Response | null> {
   const { pathname } = new URL(request.url);
   if (pathname === "/authorize") return authorize(request, env);
+  // Anyone may register a client, and each registration is kept: a few a minute per address
+  // is plenty for a person adding a connector (#281, decision 707).
+  if (pathname === "/oauth/register" && request.method === "POST") {
+    const key = request.headers.get("CF-Connecting-IP") ?? "unknown";
+    const { success } = await env.REGISTER_LIMIT.limit({ key });
+    if (!success)
+      return Response.json(
+        { error: "too_many_requests", error_description: "Too many registrations. Try later." },
+        { status: 429, headers: { "Retry-After": "60" } },
+      );
+  }
   if (pathname === MCP_PATH || pathname.startsWith("/.well-known/oauth-protected-resource"))
     return oauthServers(env).resource.fetch(request, env, ctx);
   if (
@@ -277,7 +288,8 @@ async function authorize(request: Request, env: Env): Promise<Response> {
       );
     }
     if (request.method !== "POST") return new Response(null, { status: 405 });
-    const form = await request.formData();
+    const form = await request.formData().catch(() => null);
+    if (!form) return new Response("A form was expected.", { status: 400 });
     const handle = String(form.get("handle") ?? "");
     const ticket = String(form.get(SIGN_IN_PARAM) ?? "");
     const ticketed = parsedUrl(String(form.get("request") ?? ""));
