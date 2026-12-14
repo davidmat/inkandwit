@@ -130,6 +130,16 @@ export async function discard(user: string): Promise<void> {
   for (const change of await waiting(user)) if (change.seq !== undefined) await remove(change.seq);
 }
 
+/**
+ * After sign-out: the user's refused changes go (they quote highlights and notes), and the map of
+ * waiting ids to real ones once no change of anyone still needs it (#249).
+ */
+export async function forgetUser(user: string): Promise<void> {
+  await clearRefused(user);
+  const left = (await request((await store("changes", "readonly")).count())) as number;
+  if (left === 0) await request((await store("ids", "readwrite")).clear());
+}
+
 export async function refusedList(user: string): Promise<Refused[]> {
   const all = (await request((await store("refused", "readonly")).getAll())) as Refused[];
   return all.filter((item) => item.user === user);

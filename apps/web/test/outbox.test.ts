@@ -262,6 +262,12 @@ describe("changes made offline", () => {
       await page.getByRole("dialog", { name: "1 change has not been sent" }).waitFor();
       await page.getByRole("button", { name: "Stay signed in" }).click();
       expect(await waitingChanges(page)).toBe(1);
+      // Discarding offline cannot sign out: it says so, and the change is not thrown away (#249).
+      await page.getByRole("button", { name: /Dana/ }).first().click();
+      await page.getByRole("button", { name: "Sign out" }).click();
+      await page.getByRole("button", { name: "Discard and sign out" }).click();
+      await page.getByRole("alert").filter({ hasText: "Could not sign out" }).waitFor();
+      expect(await waitingChanges(page)).toBe(1);
 
       // The session expires: nothing is sent or lost; the same user signing in sends it.
       app.signIn(null);

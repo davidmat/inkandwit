@@ -139,6 +139,22 @@ describe("offline reading", () => {
     await second.context.close();
   });
 
+  it("forgets the copies when the session ends elsewhere, so offline shows no one's library (#249)", async () => {
+    app.signIn("u1");
+    const session = await openControlled(app);
+    await readAhead(session.page);
+    // The session expires: the API answers 401, and the app asks to sign in.
+    app.signIn(null);
+    await session.page.reload();
+    await expect.poll(() => keptPaths(session.page)).toEqual([]);
+    // Offline, nothing kept for the old session is served.
+    await session.context.setOffline(true);
+    await session.page.reload();
+    await session.page.waitForTimeout(1000);
+    expect(await session.page.getByText("The bitter lesson, revisited").count()).toBe(0);
+    await session.context.close();
+  });
+
   it('shows the storage used on "This device", and "Remove offline copies" empties it', async () => {
     app.signIn("u1");
     const { context, page } = await openControlled(app);
