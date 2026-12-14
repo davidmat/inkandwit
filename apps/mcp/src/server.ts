@@ -11,7 +11,7 @@
  * (`oauth.ts`).
  */
 
-import { type AssistantApi, type AssistantCaller, ItemType } from "@library/schema";
+import { type AssistantApi, type AssistantCaller, boundedRecord, ItemType } from "@library/schema";
 import { McpServer, requireScopes } from "@modelcontextprotocol/server";
 import { createMcpHandler, getMcpAuthContext } from "agents/mcp/server";
 import { z } from "zod";
@@ -40,7 +40,6 @@ export const READ_TOOLS = [
   "list_acquisitions",
   "list_sources",
   "list_entries",
-  "ask_librarian",
   "list_cards",
 ] as const;
 export const WRITE_TOOLS = [
@@ -53,11 +52,38 @@ export const WRITE_TOOLS = [
   "accept_acquisition",
   "subscribe",
   "save_entry",
+  // A question adds to the owner's Chat and spends the Librarian's budget (#281, decision 707).
+  "ask_librarian",
 ] as const;
 
 /** The library, through the Service Binding to the API Worker's `AssistantService`. */
 export function libraryOf(env: Env): AssistantApi {
-  return env.LIBRARY as unknown as AssistantApi;
+  return guarded(env.LIBRARY as unknown as AssistantApi);
+}
+
+/**
+ * The library with its failures made plain: a call that throws (the binding is down, a bug in the
+ * API) is logged here and reaches the assistant as one sentence, never the internal message
+ * (#281). Answers the library gives on purpose (`{ error }`) pass through as before.
+ */
+export function guarded(library: AssistantApi): AssistantApi {
+  // The binding's stub is not wrapped itself: a stub answers every property name and refuses a
+  // foreign receiver, so each method is called on the stub as `library[name](...)`, and `then`
+  // stays undefined so the guarded library is not mistaken for a promise.
+  const calls = library as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+  return new Proxy({} as AssistantApi, {
+    get(_target, name) {
+      if (typeof name !== "string" || name === "then") return undefined;
+      return async (...args: unknown[]) => {
+        try {
+          return await calls[name]?.(...args);
+        } catch (error) {
+          console.error("library call failed", name, error);
+          throw new Error("The library could not answer just now. Try again in a minute.");
+        }
+      };
+    },
+  });
 }
 
 const INSTRUCTIONS = `This is Ink & Wit, the user's personal library: articles, videos, tweets, PDFs, repos and tools they saved to come back to, with their highlights and notes.
@@ -131,7 +157,7 @@ export function createLibraryServer(library: AssistantApi): McpServer {
       description:
         "Read one item: its title, address, type, summary, key points, tags, Topics and Collections, and its text. Long texts come in parts: pass the offset the previous part returned.",
       inputSchema: z.object({
-        itemId: z.string().min(1),
+        itemId: z.string().min(1).max(100),
         offset: z.number().int().min(0).optional().describe("Where in the text to start"),
         maxLength: z.number().int().min(500).max(50_000).optional(),
       }),
@@ -150,7 +176,7 @@ export function createLibraryServer(library: AssistantApi): McpServer {
       description:
         "The user's highlights and notes on one item, or, without an item, their most recent highlights across the library.",
       inputSchema: z.object({
-        itemId: z.string().min(1).optional(),
+        itemId: z.string().min(1).max(100).optional(),
         limit: z.number().int().min(1).max(200).optional(),
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
@@ -199,7 +225,7 @@ export function createLibraryServer(library: AssistantApi): McpServer {
       title: "Tag an item",
       description: "Add tags to an item, by name. Tags that do not exist yet are created.",
       inputSchema: z.object({
-        itemId: z.string().min(1),
+        itemId: z.string().min(1).max(100),
         tags: z.array(z.string().trim().min(1).max(80)).min(1).max(10),
         reason,
       }),
@@ -221,7 +247,7 @@ export function createLibraryServer(library: AssistantApi): McpServer {
       description:
         "Highlight a passage of an item, with an optional note. Quote the passage exactly as read_item shows it; add a little text before or after it when the passage occurs more than once.",
       inputSchema: z.object({
-        itemId: z.string().min(1),
+        itemId: z.string().min(1).max(100),
         quote: z.string().min(1).max(10_000),
         prefix: z.string().max(1000).optional().describe("Text just before the passage"),
         suffix: z.string().max(1000).optional().describe("Text just after the passage"),
@@ -272,7 +298,7 @@ export function createLibraryServer(library: AssistantApi): McpServer {
       description:
         "Add an item to a Collection, named by its ID or its name. A name that is not a Collection yet creates one.",
       inputSchema: z.object({
-        itemId: z.string().min(1),
+        itemId: z.string().min(1).max(100),
         collection: z.string().trim().min(1).max(200),
         reason,
       }),
@@ -295,7 +321,7 @@ export function createLibraryServer(library: AssistantApi): McpServer {
       title: "Read an Encyclopedia page",
       description:
         "Read one page of the user's Encyclopedia: its kind, body (each sentence cites [item:<id>], [highlight:<id>] or [note:<id>]), links to other pages and open comments.",
-      inputSchema: z.object({ pageId: z.string().min(1) }),
+      inputSchema: z.object({ pageId: z.string().min(1).max(100) }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async ({ pageId }, ctx) => {
@@ -354,7 +380,8 @@ export function createLibraryServer(library: AssistantApi): McpServer {
       description:
         "Ask the user's Librarian a question about their library. The answer cites items, highlights and Encyclopedia pages as [item:<id>], [highlight:<id>] or [page:<id>]; anything it adds from outside the library is returned apart, as `outside`. The user sees the exchange in their Chat, under your name. It is a question only: the Librarian never archives, files or deletes anything because you asked. It can take a minute.",
       inputSchema: z.object({ question: z.string().trim().min(1).max(4000) }),
-      annotations: { readOnlyHint: true, openWorldHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+      scopeChallenge: writeScope,
     },
     async ({ question }, ctx) => {
       const result = await library.ask(who(ctx), { question });
@@ -397,7 +424,7 @@ export function createLibraryServer(library: AssistantApi): McpServer {
       description:
         "New posts from the user's subscriptions, newest first. Entries are not in the library until saved.",
       inputSchema: z.object({
-        sourceId: z.string().min(1).optional(),
+        sourceId: z.string().min(1).max(100).optional(),
         unreadOnly: z.boolean().optional(),
         limit: z.number().int().min(1).max(200).optional(),
       }),
@@ -416,7 +443,7 @@ export function createLibraryServer(library: AssistantApi): McpServer {
       description:
         "Suggest a correction or an addition to a page, or ask a question about it, optionally on a passage quoted exactly. The Librarian answers on the page and may revise it from the library's sources. A comment is never an instruction to move or take anything out of the library.",
       inputSchema: z.object({
-        pageId: z.string().min(1),
+        pageId: z.string().min(1).max(100),
         kind: z.enum(["correction", "suggestion", "question"]),
         body: z.string().trim().min(1).max(4000),
         quote: z.string().min(1).max(2000).optional().describe("A passage of the page, exactly"),
@@ -442,7 +469,7 @@ export function createLibraryServer(library: AssistantApi): McpServer {
     {
       title: "Accept an Acquisition",
       description: "Accept one of the Librarian's suggestions: it is saved to the library.",
-      inputSchema: z.object({ acquisitionId: z.string().min(1), reason }),
+      inputSchema: z.object({ acquisitionId: z.string().min(1).max(100), reason }),
       annotations: { ...writeHints, idempotentHint: true },
       scopeChallenge: writeScope,
     },
@@ -460,7 +487,7 @@ export function createLibraryServer(library: AssistantApi): McpServer {
         "Subscribe to a feed or another kind of source in Periodicals. Give the kind and the fields list_sources shows for it, such as the feed's address. Subscribing twice returns the existing subscription.",
       inputSchema: z.object({
         kind: z.string().trim().min(1).max(40),
-        settings: z.record(z.string(), z.string().max(2000)),
+        settings: boundedRecord(z.string().max(2000)),
         reason,
       }),
       annotations: { ...writeHints, idempotentHint: true, openWorldHint: true },
@@ -477,7 +504,7 @@ export function createLibraryServer(library: AssistantApi): McpServer {
     {
       title: "Save a Periodicals entry",
       description: "Save an entry to the library. Saving it again returns the same item.",
-      inputSchema: z.object({ entryId: z.string().min(1), reason }),
+      inputSchema: z.object({ entryId: z.string().min(1).max(100), reason }),
       annotations: { ...writeHints, idempotentHint: true },
       scopeChallenge: writeScope,
     },

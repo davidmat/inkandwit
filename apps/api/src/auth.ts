@@ -5,6 +5,8 @@
  * taken from WEB_ORIGIN, so a passkey made on the staging web app works only there. Sessions are
  * opaque random tokens in an HttpOnly cookie; only their SHA-256 is stored.
  */
+
+import { PasskeyVerifyRequest } from "@library/schema";
 import {
   type AuthenticationResponseJSON,
   type AuthenticatorTransport,
@@ -36,10 +38,8 @@ const RegisterOptionsBody = z.object({
   token: z.string().min(1),
   name: z.string().trim().min(1).max(100),
 });
-const VerifyBody = z.object({
-  challengeId: z.string(),
-  response: z.record(z.string(), z.unknown()),
-});
+// The contract's bounded shape: anyone may post here, so the response's map is bounded (#252).
+const VerifyBody = PasskeyVerifyRequest;
 
 /** Looks up an invite that can still be used. */
 async function usableInvite(db: D1Database, token: string) {
