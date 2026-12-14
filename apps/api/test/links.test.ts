@@ -153,3 +153,23 @@ describe("typed links", () => {
     expect(results[0]?.n).toBe(1);
   });
 });
+
+describe("an item with many highlights (#254)", () => {
+  it("lists its links and deletes, past D1's 100 parameters", async () => {
+    const { id: userId, cookie } = await createUser();
+    const id = await saveAndProcess(cookie, "https://example.com/many", FIRST);
+    const at = Date.now();
+    await env.DB.batch(
+      Array.from({ length: 60 }, (_, n) =>
+        env.DB.prepare(
+          `INSERT INTO highlights (id, user_id, item_id, quote, prefix, suffix, created_at, updated_at)
+           VALUES (?, ?, ?, ?, '', '', ?, ?)`,
+        ).bind(`many-${userId}-${n}`, userId, id, `passage ${n}`, at, at),
+      ),
+    );
+    const links = await call(`/items/${id}/links`, { cookie });
+    expect(links.status).toBe(200);
+    LinkList.parse(await links.json());
+    expect((await call(`/items/${id}`, { method: "DELETE", cookie })).status).toBe(204);
+  });
+});
