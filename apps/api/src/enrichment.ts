@@ -8,6 +8,7 @@ import {
   BudgetRefused,
   decideEnrichment,
   type EnrichInput,
+  type EnrichmentDecision,
   itemEmbeddingText,
   type Models,
   type OwnerContext,
@@ -41,6 +42,8 @@ export async function enrichItem(
   library: Library,
   models: Models,
   itemId: string,
+  /** More statements for the batch that finishes the enrichment, such as the compile mark. */
+  extra: () => D1PreparedStatement[] = () => [],
 ): Promise<void> {
   const userId = library.userId;
   const item = await library.getItem(itemId);
@@ -96,8 +99,49 @@ export async function enrichItem(
     [itemEmbeddingText(input, renditions?.summary ?? null)],
     "essential",
   );
-  if (vector) await upsertVector(vectors, userId, "item", itemId, vector, { type: item.type });
+  // The vector is written before the job is marked done, with the type the write below gives the
+  // item: if writing it fails, the stage is tried again; once done, nothing would write it.
+  if (vector)
+    await upsertVector(vectors, userId, "item", itemId, vector, {
+      type: (decision.type as ItemType | null) || item.type,
+    });
+  // The model calls are made once; writing their result is tried again when another enrichment
+  // created one of the same new tags or Topics meanwhile (issue #260), which it then finds.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await writeEnrichment(db, library, item, itemId, {
+        renditions,
+        decision,
+        topics: [...chosen.values()],
+        extra,
+      });
+      return;
+    } catch (error) {
+      if (attempt >= 3 || !nameTaken(error)) throw error;
+    }
+  }
+}
 
+/** Whether a batch failed because a tag or Topic of the same name was created meanwhile. */
+export function nameTaken(error: unknown): boolean {
+  return /UNIQUE constraint failed: (tags|topics)\./.test(String(error));
+}
+
+/** Writes an enrichment's result in one batch; returns the item's new type, if it changed. */
+async function writeEnrichment(
+  db: D1Database,
+  library: Library,
+  item: Item,
+  itemId: string,
+  result: {
+    renditions: Renditions | null;
+    decision: EnrichmentDecision;
+    topics: string[];
+    extra: () => D1PreparedStatement[];
+  },
+): Promise<ItemType | undefined> {
+  const { renditions, decision } = result;
+  const userId = library.userId;
   const at = now();
   const statements: D1PreparedStatement[] = [];
   if (renditions) {
@@ -110,15 +154,7 @@ export async function enrichItem(
       statements.push(...library.itemUpdate(itemId, { language: renditions.language }, at));
   }
   const tags = await ensureNamed(db, userId, "tags", "tag", decision.tags, at, statements);
-  const topics = await ensureNamed(
-    db,
-    userId,
-    "topics",
-    "topic",
-    [...chosen.values()],
-    at,
-    statements,
-  );
+  const topics = await ensureNamed(db, userId, "topics", "topic", result.topics, at, statements);
   statements.push(
     ...(await membershipStatements(
       db,
@@ -166,9 +202,11 @@ export async function enrichItem(
         .filter(Boolean)
         .join("\n"),
     ),
+    ...result.extra(),
     library.jobDone(itemId, "enrich", at),
   );
   await db.batch(statements);
+  return type;
 }
 
 /** What the summarise and decision models are given about an item. */
