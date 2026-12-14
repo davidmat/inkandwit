@@ -12,7 +12,7 @@ import { changeRow } from "../changes";
 import { itemLabel } from "../librarian";
 import { indexStatements, unindexStatement } from "../search";
 import { now } from "../util";
-import { EncyclopediaActions } from "./actions";
+import { EncyclopediaActions, retryOnPageChange } from "./actions";
 import { type PageRow, pageColumns } from "./pages";
 import { pendingStatements } from "./pending";
 import { citationsIn, sentencesOf, withoutSources } from "./text";
@@ -47,7 +47,17 @@ async function sourcesOfItem(db: D1Database, userId: string, itemId: string): Pr
  * current revision cites them is revised without them, in one activity record whose undo puts
  * the pages back. `label` names what was deleted, for the record and the changes card.
  */
-export async function withdrawSources(
+export function withdrawSources(
+  db: D1Database,
+  userId: string,
+  gone: Set<string>,
+  subject: { type: "item" | "highlight" | "note"; id: string; label: string },
+): Promise<Withdrawal> {
+  // A page the Librarian revised meanwhile is read again and revised from what it says now.
+  return retryOnPageChange(() => withdrawOnce(db, userId, gone, subject));
+}
+
+async function withdrawOnce(
   db: D1Database,
   userId: string,
   gone: Set<string>,
