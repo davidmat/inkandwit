@@ -12,7 +12,7 @@ import { changeRow } from "../changes";
 import { itemLabel } from "../librarian";
 import { indexStatements, unindexStatement } from "../search";
 import { now } from "../util";
-import { EncyclopediaActions, retryOnPageChange } from "./actions";
+import { EncyclopediaActions, pageState, retryOnPageChange } from "./actions";
 import { type PageRow, pageColumns } from "./pages";
 import { pendingStatements } from "./pending";
 import { citationsIn, sentencesOf, withoutSources } from "./text";
@@ -297,49 +297,49 @@ export async function withdrawMark(
 }
 
 /**
- * Rewrites every page whose current revision cites `[item:fromId]` to cite `[item:intoId]`, after
- * the Librarian merged the one into the other (#262): a citation of an item in Deleted would make
- * every later revision of the page fail its check.
+ * The revisions that make pages citing a merged item cite the kept one (#262), with the undo steps
+ * that put each page back. They run in the merge's own batch, so the merge and its re-pointed pages
+ * are one action that one undo reverses; a page revised meanwhile fails the batch (`PageChanged`).
  */
-export async function repointItem(
+export async function repointStatements(
   db: D1Database,
   userId: string,
   fromId: string,
   intoId: string,
-): Promise<number> {
+  activityId: string,
+  at: number,
+): Promise<{ statements: D1PreparedStatement[]; undo: UndoStep[] }> {
   const actions = new EncyclopediaActions(db, userId);
   const { results: pages } = await db
     .prepare(
       `SELECT DISTINCT ${pageColumns("p")} FROM page_citations c
        JOIN pages p ON p.id = c.page_id AND p.revision = c.revision
        WHERE c.user_id = ? AND c.target_type = 'item' AND c.target_id = ?
-         AND p.deleted_at IS NULL AND p.kind <> 'source'
-       LIMIT 200`,
+         AND p.deleted_at IS NULL AND p.kind <> 'source'`,
     )
     .bind(userId, fromId)
     .all<PageRow>();
-  // A page revised meanwhile is read again and re-pointed from what it says now.
-  for (const { id } of pages)
-    await retryOnPageChange(async () => {
-      const page = await actions.pages.row(id);
-      if (!page) return;
-      const body = page.body.split(`[item:${fromId}]`).join(`[item:${intoId}]`);
-      if (body === page.body) return;
-      const sources = await actions.pages.resolve(citationsIn(body));
-      const { statements } = await actions.revisionStatements(
-        page,
-        {
-          title: page.title,
-          summary: page.summary,
-          body,
-          cause: "merge",
-          activityId: null,
-          status: page.status,
-        },
-        sources,
-        now(),
-      );
-      await db.batch(statements);
-    });
-  return pages.length;
+  const statements: D1PreparedStatement[] = [];
+  const undo: UndoStep[] = [];
+  for (const page of pages) {
+    const body = page.body.split(`[item:${fromId}]`).join(`[item:${intoId}]`);
+    if (body === page.body) continue;
+    const sources = await actions.pages.resolve(citationsIn(body));
+    const revised = await actions.revisionStatements(
+      page,
+      {
+        title: page.title,
+        summary: page.summary,
+        body,
+        cause: "merge",
+        activityId,
+        status: page.status,
+      },
+      sources,
+      at,
+    );
+    statements.push(...revised.statements);
+    undo.push({ op: "set", table: "pages", id: page.id, values: pageState(page) });
+  }
+  return { statements, undo };
 }

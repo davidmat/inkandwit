@@ -195,6 +195,17 @@ export class LibrarianActions {
     reason: string,
     at = now(),
   ): Promise<ActionResult> {
+    // A page that cites the merged item and is revised meanwhile fails the batch: read again.
+    const { retryOnPageChange } = await import("./encyclopedia/actions");
+    return retryOnPageChange(() => this.mergeItemsOnce(fromId, intoId, reason, at));
+  }
+
+  private async mergeItemsOnce(
+    fromId: string,
+    intoId: string,
+    reason: string,
+    at: number,
+  ): Promise<ActionResult> {
     if (fromId === intoId) return { error: "an item cannot be merged into itself" };
     const [from, into] = await Promise.all([this.item(fromId), this.item(intoId)]);
     if (!from || !into) return { error: "no such item" };
@@ -339,8 +350,15 @@ export class LibrarianActions {
       changeRow(this.db, this.userId, "item", fromId, {}, "delete"),
     );
     undo.push({ op: "restore", table: "items", id: fromId });
-    // The Encyclopedia follows (#262): citations of the moved highlights and notes name the kept
-    // item, and the merged item's source page is retired with it (undo brings it back).
+    // The Encyclopedia follows (#262). Pages that cite the merged item cite the kept one instead,
+    // as revisions of this action that its undo puts back; citations of the moved highlights and
+    // notes name the kept item (after those revisions, which wrote them with the merged one); and
+    // the merged item's source page is retired with it (undo brings it back).
+    const activityId = newId();
+    const { repointStatements } = await import("./encyclopedia/lifecycle");
+    const repointed = await repointStatements(this.db, this.userId, fromId, intoId, activityId, at);
+    statements.push(...repointed.statements);
+    undo.push(...repointed.undo);
     statements.push(
       this.db
         .prepare(
@@ -366,7 +384,7 @@ export class LibrarianActions {
       );
       undo.push({ op: "set", table: "pages", id: source.id, values: { status: "active" } });
     }
-    const result = await this.commit(
+    return this.commit(
       statements,
       {
         action: "merge_items",
@@ -375,15 +393,10 @@ export class LibrarianActions {
         summary: `Merged “${itemLabel(from)}” into “${itemLabel(into)}” (${moving.length} highlights)`,
         reason,
         undo,
+        id: activityId,
       },
       at,
     );
-    // Pages that cite the merged item cite the kept one instead, so they can still be revised.
-    if (!("error" in result)) {
-      const { repointItem } = await import("./encyclopedia/lifecycle");
-      await repointItem(this.db, this.userId, fromId, intoId);
-    }
-    return result;
   }
 
   /**

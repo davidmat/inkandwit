@@ -106,10 +106,16 @@ describe("merging duplicate items", () => {
       kind: "concept",
       title: "Flow control",
       summary: "Slowing a producer down.",
-      body: `A slow consumer can tell a fast producer to wait [item:${dup}].`,
+      body: `A slow consumer can tell a fast producer to wait [item:${dup}]. The owner calls it a valve [note:${note?.id}].`,
       reason: "test",
     });
     if ("error" in created) throw new Error(created.error);
+    const citedItem = () =>
+      env.DB.prepare(
+        "SELECT item_id FROM page_citations WHERE user_id = ? AND target_type = 'note' AND target_id = ? ORDER BY revision DESC",
+      )
+        .bind(userId, note?.id)
+        .first<{ item_id: string }>();
     const source = await pages.pages.sourcePageOf(dup);
     expect(source?.status).toBe("active");
 
@@ -135,10 +141,21 @@ describe("merging duplicate items", () => {
         .bind(userId, note?.id)
         .first<{ item_id: string }>();
     expect((await indexed())?.item_id).toBe(kept);
+    expect((await citedItem())?.item_id).toBe(kept);
+    // The re-pointed page is a revision of the merge itself.
+    const revision = await env.DB.prepare(
+      "SELECT activity_id FROM page_revisions WHERE page_id = ? AND cause = 'merge'",
+    )
+      .bind(created.pageId)
+      .first<{ activity_id: string }>();
+    expect(revision?.activity_id).toBe(merged.activityId);
 
     await undo(cookie, merged.activityId);
     expect((await pages.pages.row(source?.id ?? ""))?.status).toBe("active");
     expect((await indexed())?.item_id).toBe(dup);
+    // Undo puts the page and the note's citations back on the merged item (#262).
+    expect((await pages.pages.row(created.pageId))?.body).toContain(`[item:${dup}]`);
+    expect((await citedItem())?.item_id).toBe(dup);
   });
 
   it("refuses when a highlight is not in the kept item", async () => {

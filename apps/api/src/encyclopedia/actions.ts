@@ -63,7 +63,7 @@ export async function retryOnPageChange<T>(work: () => Promise<T>, tries = 3): P
 }
 
 /** The page columns an undo puts back. */
-function pageState(page: PageRow): Record<string, string | number | null> {
+export function pageState(page: PageRow): Record<string, string | number | null> {
   return {
     title: page.title,
     summary: page.summary,

@@ -310,6 +310,23 @@ describe("Chat", () => {
       .bind(userId)
       .all();
     expect(results).toHaveLength(1);
+    // The other page is gone from search and the page list, and its creation is undone for good.
+    const indexed = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM search_index s JOIN pages p ON p.id = s.target_id WHERE s.user_id = ? AND s.kind = 'page' AND p.kind = 'answer'",
+    )
+      .bind(userId)
+      .first<{ n: number }>();
+    expect(indexed?.n).toBe(1);
+    const list = (await (await call("/pages?kind=answer", { cookie })).json()) as {
+      pages: { id: string }[];
+    };
+    expect(list.pages.map((p) => p.id)).toEqual([both[0]?.pageId]);
+    const { results: open } = await env.DB.prepare(
+      "SELECT id FROM activities WHERE user_id = ? AND action = 'create_page' AND undone_at IS NULL",
+    )
+      .bind(userId)
+      .all();
+    expect(open).toHaveLength(1);
   });
 });
 

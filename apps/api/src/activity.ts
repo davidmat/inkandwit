@@ -99,6 +99,8 @@ export interface ActivityDraft {
   reason: string;
   undo: UndoStep[];
   runId?: string | null;
+  /** The action's id, when statements in its batch must name it before it is recorded. */
+  id?: string;
 }
 
 interface ActivityRow {
@@ -150,7 +152,7 @@ export class Activities {
   /** The statements that record an action; run them in the same batch as the action. */
   record(draft: ActivityDraft, at = now()): { id: string; statements: D1PreparedStatement[] } {
     if (!draft.reason.trim()) throw new Error("an agent action needs a reason");
-    const id = newId();
+    const id = draft.id ?? newId();
     const role = draft.role ?? "librarian";
     const origin = draft.origin ?? null;
     return {
@@ -298,6 +300,18 @@ export class Activities {
             .prepare(
               `UPDATE search_index SET item_id = (SELECT item_id FROM ${t.table} WHERE user_id = ?1 AND id = ?2)
                WHERE user_id = ?1 AND kind = ?3 AND target_id = ?2`,
+            )
+            .bind(this.userId, t.id, t.table === "highlights" ? "highlight" : "note"),
+        ),
+      );
+    // And page citations of it name its item again (#262).
+    if (moved.length)
+      await this.db.batch(
+        moved.map((t) =>
+          this.db
+            .prepare(
+              `UPDATE page_citations SET item_id = (SELECT item_id FROM ${t.table} WHERE user_id = ?1 AND id = ?2)
+               WHERE user_id = ?1 AND target_type = ?3 AND target_id = ?2`,
             )
             .bind(this.userId, t.id, t.table === "highlights" ? "highlight" : "note"),
         ),

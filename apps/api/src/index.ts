@@ -92,7 +92,6 @@ import {
   titleFromName,
   uploadMediaType,
 } from "./documents";
-import { EncyclopediaActions } from "./encyclopedia/actions";
 import { saveAnswerPage } from "./encyclopedia/answers";
 import { askAboutComment } from "./encyclopedia/ask";
 import { Comments } from "./encyclopedia/comments";
@@ -1254,12 +1253,9 @@ api.post("/chat/:id/page", async (c) => {
   const saved = await saveAnswerPage(c.env.DB, c.var.userId, answer, question?.body ?? "");
   if ("error" in saved) return c.json({ error: saved.error }, 422);
   // Two saves at once (a double tap) each made a page: the first recorded keeps it, and the other
-  // is retired (#262).
+  // page is taken back by undoing its creation, so no second page is left to bring back (#262).
   if (!(await chat.savedAs(answer.id, saved.pageId)))
-    await new EncyclopediaActions(c.env.DB, c.var.userId).retirePage(
-      saved.pageId,
-      "The answer was saved twice at once; the other page keeps it.",
-    );
+    await new Activities(c.env.DB, c.var.userId).undo(saved.activityId);
   const message = (await chat.message(answer.id)) ?? answer;
   const pageId = message.pageId ?? saved.pageId;
   return c.json({ pageId, message } satisfies ChatSaved, 201);
