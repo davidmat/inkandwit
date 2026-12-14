@@ -61,7 +61,14 @@ const BOOK = "https://book.epub.invalid/";
 
 function resolvePath(base: string, href: string): string {
   const parts = base.split("/").slice(0, -1);
-  for (const part of decodeURIComponent(href.split("#")[0] ?? "").split("/")) {
+  const path = href.split("#")[0] ?? "";
+  let decoded = path;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    // A bare "%" in a name: the name as written.
+  }
+  for (const part of decoded.split("/")) {
     if (part === "..") parts.pop();
     else if (part && part !== ".") parts.push(part);
   }
@@ -139,12 +146,60 @@ function clean(blocks: Block[], image: (src: string) => string | null): Block[] 
   });
 }
 
+/**
+ * Limits on what one book may make the Worker hold (#251, decision 710). A file's size is the one
+ * its zip entry declares, and the unzipper never writes more than that.
+ */
+export const EPUB_LIMITS = {
+  /** Files in the archive. */
+  entries: 10_000,
+  /** One file, uncompressed. */
+  fileBytes: 32 * 1024 * 1024,
+  /** Every file read, uncompressed, together. */
+  totalBytes: 120 * 1024 * 1024,
+  /** Chapters read from the spine (each once). */
+  chapters: 2_000,
+  /** Images kept. */
+  images: 1_000,
+} as const;
+
+/**
+ * The archive's files, unzipped one at a time as they are asked for, each within the limits.
+ * Returns null for a file the archive does not have.
+ */
+function archive(data: Uint8Array): (path: string) => Uint8Array | null {
+  const sizes = new Map<string, number>();
+  unzipSync(data, {
+    filter(file) {
+      if (sizes.size >= EPUB_LIMITS.entries) throw new Error("the EPUB has too many files");
+      sizes.set(file.name, file.originalSize);
+      return false;
+    },
+  });
+  const cache = new Map<string, Uint8Array>();
+  let total = 0;
+  return (path) => {
+    const cached = cache.get(path);
+    if (cached) return cached;
+    const size = sizes.get(path);
+    if (size === undefined) return null;
+    if (size > EPUB_LIMITS.fileBytes) throw new Error(`the EPUB's ${path} is too large`);
+    total += size;
+    if (total > EPUB_LIMITS.totalBytes) throw new Error("the EPUB is too large unpacked");
+    const file = unzipSync(data, { filter: (f) => f.name === path })[path] ?? null;
+    if (file) cache.set(path, file);
+    return file;
+  };
+}
+
+const IMAGE_MEDIA_TYPES = new Set(Object.values(IMAGE_TYPES));
+
 export function extractEpub(data: Uint8Array): EpubExtraction {
-  const files = unzipSync(data);
+  const file = archive(data);
   const read = (path: string): string => {
-    const file = files[path];
-    if (!file) throw new Error(`the EPUB has no ${path}`);
-    return strFromU8(file);
+    const bytes = file(path);
+    if (!bytes) throw new Error(`the EPUB has no ${path}`);
+    return strFromU8(bytes);
   };
   const container = parseXml(read("META-INF/container.xml"));
   const opfPath = byLocalName(container, "rootfile")[0]?.getAttribute("full-path");
@@ -166,11 +221,17 @@ export function extractEpub(data: Uint8Array): EpubExtraction {
   const images = new Map<string, EpubImage>();
   /** An image file of the book by its path: kept once, under a name unique in the book. */
   const imageAt = (path: string): string | null => {
-    const data = files[path];
-    const declared = [...manifest.values()].find((m) => m.href === path)?.type;
+    const known = images.get(path);
+    if (known) return `${EPUB_IMAGE_PREFIX}${known.name}`;
+    if (images.size >= EPUB_LIMITS.images) return null;
+    const declared = [...manifest.values()].find((m) => m.href === path)?.type.toLowerCase();
     const extension = path.split(".").pop()?.toLowerCase() ?? "";
-    const mediaType = declared?.startsWith("image/") ? declared : IMAGE_TYPES[extension];
-    if (!data || !mediaType) return null;
+    // Only a type the library serves: the manifest's own string goes into a header later.
+    const mediaType =
+      declared && IMAGE_MEDIA_TYPES.has(declared) ? declared : IMAGE_TYPES[extension];
+    if (!mediaType) return null;
+    const data = file(path);
+    if (!data) return null;
     let image = images.get(path);
     if (!image) {
       const base = (path.split("/").pop() ?? "image").replace(/[^A-Za-z0-9._-]+/g, "-");
@@ -179,11 +240,17 @@ export function extractEpub(data: Uint8Array): EpubExtraction {
     }
     return `${EPUB_IMAGE_PREFIX}${image.name}`;
   };
+  const chapters = new Set<string>();
   for (const ref of byLocalName(opf, "itemref")) {
     if (ref.getAttribute("linear") === "no") continue;
     const entry = manifest.get(ref.getAttribute("idref") ?? "");
-    if (!entry || !/html/.test(entry.type) || !files[entry.href]) continue;
-    const document = parseDocument(read(entry.href));
+    // A chapter is read once, however often the spine names it.
+    if (!entry || !/html/.test(entry.type) || chapters.has(entry.href)) continue;
+    if (chapters.size >= EPUB_LIMITS.chapters) break;
+    chapters.add(entry.href);
+    const html = file(entry.href);
+    if (!html) continue;
+    const document = parseDocument(strFromU8(html));
     if (!document.body) continue;
     blocks.push(...clean(htmlToBlocks(document.body, { baseUrl: BOOK + entry.href }), imageAt));
   }

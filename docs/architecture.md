@@ -112,8 +112,8 @@ A capture is a highlight with a kind (`image`, `pdf_region`, `video_moment`) and
 ## Media
 
 - **Video and audio:** a page is a video or an episode by its metadata: `og:type` video, `og:audio`, or a JSON-LD `VideoObject` or `AudioObject` with the page's own title (decision 470). A page whose text is already the transcript (its opening says it is one, or a "Transcript" heading is followed by most of it, and it runs to 800 words or more, as news sites publish podcast episodes) keeps its text as the transcript; otherwise fetch a transcript where the platform provides one, and otherwise transcribe. Public YouTube links can be passed to Gemini directly for a visual pass. The visual pass runs automatically for videos on the Reading shelf and on demand for others.
-- **PDF:** store the file, render pages client-side, extract text with positions so highlights map to page coordinates.
-- **EPUB:** convert to canonical content blocks.
+- **PDF:** store the file, render pages client-side, extract text with positions so highlights map to page coordinates. At most 2,000 pages and a million text runs are read (`PDF_LIMITS`, decision 710).
+- **EPUB:** convert to canonical content blocks. Files are unzipped one at a time as they are read, each at most 32 MB and 120 MB together, with at most 10,000 files, 2,000 chapters and 1,000 images (`EPUB_LIMITS`, decision 710).
 
 ## Models
 

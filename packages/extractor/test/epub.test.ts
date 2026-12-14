@@ -1,5 +1,6 @@
+import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { extractEpub } from "../src/epub";
+import { EPUB_LIMITS, extractEpub } from "../src/epub";
 import { makeEpub, sampleBook } from "./make-epub";
 
 describe("EPUB extraction", () => {
@@ -50,5 +51,66 @@ describe("EPUB extraction", () => {
 
   it("refuses a file that is not an EPUB", () => {
     expect(() => extractEpub(new Uint8Array([1, 2, 3]))).toThrow();
+  });
+});
+
+/** A book from its package document's manifest and spine, and the files they name. */
+function rawBook(manifest: string, spine: string, files: Record<string, Uint8Array>): Uint8Array {
+  return zipSync({
+    mimetype: strToU8("application/epub+zip"),
+    "META-INF/container.xml": strToU8(
+      `<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="content.opf"/></rootfiles></container>`,
+    ),
+    "content.opf": strToU8(
+      `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>T</dc:title></metadata><manifest>${manifest}</manifest><spine>${spine}</spine></package>`,
+    ),
+    ...files,
+  });
+}
+
+const chapter = (body: string) =>
+  strToU8(`<html xmlns="http://www.w3.org/1999/xhtml"><body>${body}</body></html>`);
+
+describe("EPUB limits (#251)", () => {
+  it("refuses a file that unpacks larger than the limit, without unpacking it", () => {
+    const bomb = rawBook(
+      `<item id="a" href="a.xhtml" media-type="application/xhtml+xml"/>`,
+      `<itemref idref="a"/>`,
+      { "a.xhtml": new Uint8Array(EPUB_LIMITS.fileBytes + 1) },
+    );
+    expect(bomb.byteLength).toBeLessThan(1024 * 1024);
+    expect(() => extractEpub(bomb)).toThrow(/too large/);
+  });
+
+  it("reads a chapter the spine names many times only once", () => {
+    const book = rawBook(
+      `<item id="a" href="a.xhtml" media-type="application/xhtml+xml"/>`,
+      `<itemref idref="a"/>`.repeat(5_000),
+      { "a.xhtml": chapter("<p>Once only.</p>") },
+    );
+    expect(extractEpub(book).blocks).toEqual([
+      { type: "paragraph", content: [{ text: "Once only." }] },
+    ]);
+  });
+
+  it("reads a name with a bare percent sign, and finds nothing on Object's prototype", () => {
+    const book = rawBook(
+      `<item id="a" href="100%.xhtml" media-type="application/xhtml+xml"/><item id="b" href="toString" media-type="application/xhtml+xml"/>`,
+      `<itemref idref="a"/><itemref idref="b"/>`,
+      { "100%.xhtml": chapter("<p>Full.</p>") },
+    );
+    expect(extractEpub(book).blocks).toEqual([{ type: "paragraph", content: [{ text: "Full." }] }]);
+  });
+
+  it("keeps only an image type the library serves, whatever the manifest says", () => {
+    const book = rawBook(
+      `<item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="i" href="p.png" media-type="image/png&#13;&#10;X-Evil: 1"/>`,
+      `<itemref idref="a"/>`,
+      {
+        "a.xhtml": chapter(`<p>See:</p><img src="p.png" alt="A picture"/>`),
+        "p.png": new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+      },
+    );
+    expect(extractEpub(book).images.map((i) => i.mediaType)).toEqual(["image/png"]);
   });
 });

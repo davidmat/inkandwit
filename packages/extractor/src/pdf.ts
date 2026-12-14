@@ -144,22 +144,54 @@ function paragraphs(lines: Line[]): Paragraph[] {
 export async function extractPdf(data: Uint8Array): Promise<PdfExtraction> {
   // PDF.js takes ownership of the buffer it is given, so it gets a copy.
   const pdf = await getDocumentProxy(new Uint8Array(data));
+  try {
+    return await extractFrom(pdf);
+  } finally {
+    // Frees the document and its worker side, whatever happened above.
+    await pdf.cleanup().catch(() => {});
+    await pdf.loadingTask.destroy().catch(() => {});
+  }
+}
+
+/** Limits on what one PDF may make the Worker hold (#251, decision 710); past them, the rest is left out. */
+export const PDF_LIMITS = {
+  pages: 2_000,
+  /** Text runs across every page read. */
+  runs: 1_000_000,
+} as const;
+
+async function extractFrom(
+  pdf: Awaited<ReturnType<typeof getDocumentProxy>>,
+): Promise<PdfExtraction> {
   const blocks: Block[] = [];
   const layout: PdfLayout = { pages: [] };
   let language: string | null = null;
-  const pages: { lines: Line[]; width: number; height: number }[] = [];
-  for (let n = 1; n <= pdf.numPages; n++) {
+  const pages: { lines: Line[]; width: number; height: number; drawn: boolean }[] = [];
+  let runs = 0;
+  for (let n = 1; n <= Math.min(pdf.numPages, PDF_LIMITS.pages); n++) {
     const page = await pdf.getPage(n);
-    const viewport = page.getViewport({ scale: 1 });
-    const content = await page.getTextContent();
-    language ??= content.lang || null;
-    const items = content.items.filter((i) => "str" in i) as TextItem[];
-    pages.push({
-      lines: pageLines(items, viewport.transform),
-      width: viewport.width,
-      height: viewport.height,
-    });
-    page.cleanup();
+    try {
+      const viewport = page.getViewport({ scale: 1 });
+      const content = await page.getTextContent();
+      language ??= content.lang || null;
+      const items = content.items.filter((i) => "str" in i) as TextItem[];
+      runs += items.length;
+      if (runs > PDF_LIMITS.runs) break;
+      // A page with no area (a broken MediaBox) keeps its text, but nothing can be placed on it.
+      const drawn =
+        Number.isFinite(viewport.width) &&
+        Number.isFinite(viewport.height) &&
+        viewport.width > 0 &&
+        viewport.height > 0;
+      pages.push({
+        lines: pageLines(items, viewport.transform),
+        width: drawn ? viewport.width : 1,
+        height: drawn ? viewport.height : 1,
+        drawn,
+      });
+    } finally {
+      page.cleanup();
+    }
   }
   const bodySize = median(pages.flatMap((p) => p.lines.map((l) => l.size)));
 
@@ -192,7 +224,7 @@ export async function extractPdf(data: Uint8Array): Promise<PdfExtraction> {
       for (const { run, start } of runStarts) {
         const from = Math.max(0, start - lead);
         const to = Math.min(blockText.length, start - lead + run.str.length);
-        if (to <= from || !run.str.trim()) continue;
+        if (to <= from || !run.str.trim() || !page.drawn) continue;
         spans.push({
           o: position + from,
           l: to - from,
@@ -215,7 +247,6 @@ export async function extractPdf(data: Uint8Array): Promise<PdfExtraction> {
     (typeof info?.Title === "string" && info.Title.trim()) ||
     (firstHeading?.type === "heading" ? (firstHeading.content[0] as { text: string }).text : null);
   const author = typeof info?.Author === "string" && info.Author.trim() ? info.Author.trim() : null;
-  await pdf.cleanup();
   return { blocks, layout, title: title || null, author, language };
 }
 
