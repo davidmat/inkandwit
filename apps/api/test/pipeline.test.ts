@@ -85,7 +85,7 @@ describe("server fetch", () => {
     expect(browser.quickAction).not.toHaveBeenCalled();
   });
 
-  it("stops reading a page past its size and renders it instead (#248)", async () => {
+  it("stops reading a page past its size and refuses it, without rendering it (#248)", async () => {
     const browser = {
       quickAction: vi.fn(async () => Response.json({ success: true, result: longPage, meta: {} })),
     };
@@ -99,9 +99,12 @@ describe("server fetch", () => {
           },
         }),
       );
-    const html = await fetchPage({ BROWSER: browser as never }, "https://example.com/", endless);
-    expect(html).toBe(longPage);
+    await expect(
+      fetchPage({ BROWSER: browser as never }, "https://example.com/", endless),
+    ).rejects.toThrow(StageSkipped);
     expect(pulled).toBeLessThan(15);
+    // Browser Rendering would fetch the same page again, with no limit.
+    expect(browser.quickAction).not.toHaveBeenCalled();
   });
 });
 
