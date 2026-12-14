@@ -39,6 +39,8 @@ export interface EpubExtraction {
   images: EpubImage[];
   /** Chapters over the chapter limit, left out of the text (#251). */
   chaptersLeftOut: number;
+  /** Images the book shows that were left out at the limits (their captions stay) (#251). */
+  imagesLeftOut: number;
   title: string | null;
   author: string | null;
   language: string | null;
@@ -331,12 +333,17 @@ export function extractEpub(data: Uint8Array, limits: EpubLimits = EPUB_LIMITS):
   }
   const blocks: Block[] = [];
   const images = new Map<string, EpubImage>();
+  // Images left out at the limits, by path: counted once each.
+  const imagesPast = new Set<string>();
   /** An image file of the book by its path: kept once, under a name unique in the book. */
   const imageAt = (path: string): string | null => {
     const known = images.get(path);
     if (known) return `${EPUB_IMAGE_PREFIX}${known.name}`;
     // Past the limits an image is left out (its caption stays); the text matters more.
-    if (images.size >= limits.images || !fits(path)) return null;
+    if (images.size >= limits.images || !fits(path)) {
+      imagesPast.add(path);
+      return null;
+    }
     const declared = [...manifest.values()].find((m) => m.href === path)?.type.toLowerCase();
     const extension = path.split(".").pop()?.toLowerCase() ?? "";
     // Only a type the library serves: the manifest's own string goes into a header later.
@@ -385,6 +392,7 @@ export function extractEpub(data: Uint8Array, limits: EpubLimits = EPUB_LIMITS):
     blocks,
     images: [...images.values()],
     chaptersLeftOut,
+    imagesLeftOut: imagesPast.size,
     title: text("title"),
     author: text("creator"),
     language: text("language"),

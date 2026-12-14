@@ -118,10 +118,11 @@ export async function extractFile(
   const bytes = new Uint8Array(await object.arrayBuffer());
   if (type === "epub") {
     const book = extractEpub(bytes);
-    if (book.chaptersLeftOut)
-      console.warn("an EPUB's chapters were left out at the extraction limits", {
+    if (book.chaptersLeftOut || book.imagesLeftOut)
+      console.warn("an EPUB's chapters or images were left out at the extraction limits", {
         itemId,
         chaptersLeftOut: book.chaptersLeftOut,
+        imagesLeftOut: book.imagesLeftOut,
       });
     // The book's images are stored beside it and shown in the reading view (decision 217).
     for (const image of book.images)
@@ -141,8 +142,9 @@ export async function extractFile(
         quality: blocks.length ? 1 : 0,
         trace: {
           file: snapshot.contentType,
-          // Chapters over the limit are left out; the trace says how many (#251).
+          // Chapters and images over the limits are left out; the trace says how many (#251).
           ...(book.chaptersLeftOut ? { chaptersLeftOut: book.chaptersLeftOut } : {}),
+          ...(book.imagesLeftOut ? { imagesLeftOut: book.imagesLeftOut } : {}),
         },
         title: book.title ?? title,
         author: book.author,

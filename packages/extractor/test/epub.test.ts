@@ -182,8 +182,11 @@ describe("EPUB limits (#251)", () => {
     const book = extractEpub(twoChapters(), small({ chapters: 1, images: 0 }));
     expect(book.blocks).toEqual([{ type: "paragraph", content: [{ text: "One." }] }]);
     expect(book.images).toEqual([]);
-    // The chapter past the limit is counted, so the trace and the log say the book was cut.
+    // The chapter past the limit is counted, so the trace and the log say the book was cut, and
+    // so is the image.
     expect(book.chaptersLeftOut).toBe(1);
+    expect(book.imagesLeftOut).toBe(1);
+    expect(extractEpub(twoChapters()).imagesLeftOut).toBe(0);
   });
 
   it("leaves out a chapter that would not fit in what is left of the total, and keeps the rest", () => {
@@ -219,6 +222,7 @@ describe("EPUB limits (#251)", () => {
     );
     expect(tight.blocks.map((b) => b.type)).toEqual(["paragraph", "paragraph"]);
     expect(tight.images).toEqual([]);
+    expect(tight.imagesLeftOut).toBe(1);
   });
 
   it("reads a chapter up to its limit, counting what parsing it holds, and leaves out a larger one", () => {
