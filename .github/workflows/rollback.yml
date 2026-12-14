@@ -52,10 +52,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # By name, from an empty directory, so no Wrangler config (and no database ID) is needed.
-      # The MCP Worker goes back before the API, whose AssistantService it calls (decision 183).
-      - name: Roll back the web app, the MCP Worker and the API
+      # The MCP Worker and the bench go back before the API, whose AssistantService and
+      # BenchService they call (decision 183, #279).
+      - name: Roll back the web app, the MCP Worker, the bench and the API
         run: |
-          for worker in web mcp api; do
+          for worker in web mcp bench api; do
             node scripts/retry.ts pnpm --dir apps/api exec wrangler rollback \
               --name "library-$worker-$ENVIRONMENT" --cwd "$RUNNER_TEMP" --yes --message "$REASON"
           done
@@ -70,10 +71,10 @@ jobs:
       - name: Show what each Worker reports now
         run: |
           case "$ENVIRONMENT" in
-            production) api=https://api.inkandwit.app; mcp=https://mcp.inkandwit.app; site=https://inkandwit.app ;;
-            *) api=https://api.stage.inkandwit.app; mcp=https://mcp.stage.inkandwit.app; site=https://stage.inkandwit.app ;;
+            production) api=https://api.inkandwit.app; mcp=https://mcp.inkandwit.app; bench=https://bench.inkandwit.app; site=https://inkandwit.app ;;
+            *) api=https://api.stage.inkandwit.app; mcp=https://mcp.stage.inkandwit.app; bench=https://bench.stage.inkandwit.app; site=https://stage.inkandwit.app ;;
           esac
-          for url in "$api/health" "$mcp/health"; do
+          for url in "$api/health" "$mcp/health" "$bench/health"; do
             echo "$url: $(curl -fsS --retry 5 --retry-delay 5 "$url")" | tee -a "$GITHUB_STEP_SUMMARY"
           done
           commit=$(curl -fsS --retry 5 --retry-delay 5 "$site" | grep -o 'name="library-commit" content="[^"]*"' | cut -d'"' -f4)
