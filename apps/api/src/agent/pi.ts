@@ -543,27 +543,54 @@ export class Librarian extends DurableObject<Env> {
    * written to `run_scores` and to the trace. Called when the run settles; a second call does
    * nothing.
    */
-  private finishRun(runId: string, status: string, reason?: string): Promise<void> {
+  private finishRun(runId: string, status: string, reason?: string, text?: string): Promise<void> {
     // The run's end is seen twice (when it settles and by whoever waits on it): score it once.
     let scoring = this.scoring.get(runId);
     if (!scoring) {
-      scoring = this.givePendingBack(runId, status)
+      scoring = (async () => {
+        // A Chat answer that could not be settled keeps the run unscored, so `scoreFinished`
+        // settles it again later: the error goes to the callers, who log it.
+        await this.settleChat(runId, status, reason, text);
         // Giving back is best effort: a failure is logged and never keeps the run from its score.
-        .catch((error) =>
+        await this.givePendingBack(runId, status).catch((error) =>
           console.error("giving back a compile run's material failed", runId, error),
-        )
-        .then(() => this.scoreRun(runId, status, reason))
+        );
+        await this.scoreRun(runId, status, reason);
         // What the run's tools counted is not needed once it has ended (issue #257).
-        .then(() => {
-          this.ctx.storage.sql.exec("DELETE FROM librarian_run_notes WHERE run_id = ?", runId);
-        })
-        .finally(() => this.scoring.delete(runId));
+        this.ctx.storage.sql.exec("DELETE FROM librarian_run_notes WHERE run_id = ?", runId);
+      })().finally(() => this.scoring.delete(runId));
       this.scoring.set(runId, scoring);
     }
     return scoring;
   }
 
   private readonly scoring = new Map<string, Promise<void>>();
+
+  /**
+   * A Chat run that has ended leaves its answer done or failed, never still being written (issue
+   * #259): its final words, if the hook did not write them already, or the reason it has none. Also
+   * when the run's end is seen only by `scoreFinished`, after an eviction.
+   */
+  private async settleChat(
+    runId: string,
+    status: string,
+    reason?: string,
+    text?: string,
+  ): Promise<void> {
+    const row = this.ctx.storage.sql
+      .exec<{ chat_message_id: string | null }>(
+        "SELECT chat_message_id FROM librarian_runs WHERE id = ? AND scored_at IS NULL",
+        runId,
+      )
+      .toArray()[0];
+    if (!row?.chat_message_id) return;
+    const chat = new Chat(this.hostEnv().DB, this.userId());
+    if (status === "done" && text) return chat.finish(row.chat_message_id, text);
+    if (status !== "done")
+      console.warn("a Chat answer's run ended without an answer", { runId, reason });
+    // A no-op when the answer was written as the run went (`Chat.fail` leaves a done one alone).
+    await chat.fail(row.chat_message_id, chatFailure(reason ? { reason } : {}));
+  }
 
   /** Work in flight by key, so calls for one key run one after another (`serially`). */
   private readonly flights = new Map<string, Promise<unknown>>();
@@ -656,11 +683,11 @@ export class Librarian extends DurableObject<Env> {
     // At most 20 a call; a run still busy is passed over, so it never holds back the ones after it.
     for (const row of rows) {
       if (scored >= 20) break;
-      let status: string;
+      let end: { status: string; reason?: string; text?: string };
       try {
         const session = this.harness.session(row.session);
         if (await session.busy()) continue;
-        status = (await session.wait(row.operation_id)).status;
+        end = await session.wait(row.operation_id);
       } catch (error) {
         // A run whose session cannot be read is given up on: marked scored without a score, so
         // it is not picked again and does not hold back the ones after it.
@@ -673,7 +700,7 @@ export class Librarian extends DurableObject<Env> {
         continue;
       }
       try {
-        await this.finishRun(row.id, status);
+        await this.finishRun(row.id, end.status, end.reason, end.text);
         scored++;
       } catch (error) {
         // Writing the score failed (D1 busy, say): it stays unscored and is tried again later.
@@ -881,7 +908,7 @@ export class Librarian extends DurableObject<Env> {
               kind,
               reason,
             });
-          return this.finishRun(runId, result.status, reason);
+          return this.finishRun(runId, result.status, reason, result.text);
         })
         .catch((error) => console.error("scoring a run failed", runId, error)),
     );
@@ -1305,30 +1332,13 @@ export class Librarian extends DurableObject<Env> {
       { chatMessageId: answerId },
     );
     await chat.started(answerId, receipt.runId);
-    // Best effort: a run that ends without an answer marks the message failed. An evicted run
-    // resumes on its own and writes its answer through the hook.
+    // An evicted run resumes on its own and writes its answer through the hook.
     const row = this.ctx.storage.sql
       .exec<{ session: string }>("SELECT session FROM librarian_runs WHERE id = ?", receipt.runId)
       .toArray()[0];
     // The answer is written into the message word by word while it is generated (decision 324).
     if (row) this.ctx.waitUntil(this.streamAnswer(row.session, operationId, answerId));
-    if (row)
-      this.ctx.waitUntil(
-        this.harness
-          .session(row.session)
-          .wait(operationId)
-          .then(async (result) => {
-            if (result.status === "done" && result.text) await chat.finish(answerId, result.text);
-            else if (result.status !== "done") {
-              console.warn("a Chat answer's run ended without an answer", {
-                answerId,
-                reason: result.reason,
-              });
-              await chat.fail(answerId, chatFailure(result));
-            }
-          })
-          .catch(() => {}),
-      );
+    // When the run ends, `finishRun` leaves the answer done or failed (`settleChat`).
     return receipt;
   }
 
@@ -1618,7 +1628,7 @@ export class Librarian extends DurableObject<Env> {
     if (!row) return { status: "missing" };
     const result = await this.harness.session(row.session).wait(row.operation_id);
     // Scoring is a side record: a failure is logged and leaves the run for scoreFinished.
-    await this.finishRun(runId, result.status).catch((e) =>
+    await this.finishRun(runId, result.status, result.reason, result.text).catch((e) =>
       console.error("scoring a run failed", runId, e),
     );
     return {
