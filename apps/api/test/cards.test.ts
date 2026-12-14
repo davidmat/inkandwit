@@ -228,6 +228,17 @@ describe("automatic work", () => {
     ).toMatch(/same things/);
     // One shared item is not.
     expect(await cards.repeats("contradiction", [ref("item", "i1"), ref("page", "p9")])).toBeNull();
+    // Not even when an earlier card listed it twice.
+    const twice = await cards.post({
+      kind: "contradiction",
+      body: "Twice the same.",
+      refs: [ref("item", "i5"), ref("item", "i5")],
+    });
+    expect(
+      await cards.repeats("contradiction", [ref("item", "i5"), ref("page", "p9")]),
+    ).not.toMatch(/same things/);
+    // Off the board, so the two-on-the-board limit stays out of the checks below.
+    await env.DB.prepare("UPDATE cards SET state = 'dismissed' WHERE id = ?").bind(twice).run();
     // Connections are kept apart from contradictions, and checked the same way.
     expect(
       await cards.repeats("connection", [ref("highlight", "h1"), ref("item", "i2")]),

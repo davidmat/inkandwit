@@ -264,7 +264,9 @@ export class Cards {
       const shared = (JSON.parse(row.refs) as { type: CardRef["type"]; id: string }[]).filter((r) =>
         anchors.has(`${r.type}:${r.id}`),
       );
-      if (shared.some((r) => r.type === "highlight") || shared.length >= 2) {
+      // Distinct anchors: a card may list the same thing twice.
+      const distinct = new Set(shared.map((r) => `${r.type}:${r.id}`)).size;
+      if (shared.some((r) => r.type === "highlight") || distinct >= 2) {
         const when = new Date(row.created_at).toISOString().slice(0, 10);
         const where = ON_BOARD.includes(row.state) ? "is on the board" : `was ${row.state}`;
         return `a ${kind} card about the same things, from ${when}, ${where}: “${row.body.slice(0, 160)}”. Raise a ${kind} only about something no earlier card covers`;
