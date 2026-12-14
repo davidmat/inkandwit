@@ -57,9 +57,22 @@ export async function hashObject(bucket: R2Bucket, key: string): Promise<string>
 
 export { sha256Hex };
 
-/** A file's name from its address or upload name, without the extension, as a first title. */
-export function titleFromName(name: string): string {
-  const last = decodeURIComponent(name.split(/[/:]/).pop() ?? name);
+/** Percent-decoded text, or the text as it is when it does not decode (`100% done`). */
+function decodedOr(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
+/**
+ * A file's name from its address or upload name, without the extension, as a first title. An
+ * address is percent-decoded; an upload's name, already decoded, is taken as it is (#264).
+ */
+export function titleFromName(name: string, encoded = true): string {
+  const raw = name.split(/[/:]/).pop() ?? name;
+  const last = encoded ? decodedOr(raw) : raw;
   return (
     last
       .replace(/\.[a-z0-9]{2,5}$/i, "")

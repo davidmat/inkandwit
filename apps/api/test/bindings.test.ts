@@ -40,6 +40,7 @@ describe("bindings", () => {
       "0040_passkey_invites.sql",
       "0041_extension_sessions.sql",
       "0042_x_captures.sql",
+      "0043_expiry_indexes.sql",
     ]);
   });
 
