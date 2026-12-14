@@ -1,21 +1,13 @@
 /**
- * Registers the service worker and tells the app when a new version waits (epic #131, part 2;
- * decision 524). Only a production build registers it (`main.tsx`); `vite dev`, the screens
+ * Registers the service worker and brings new versions in quietly (epic #131, part 2; decisions
+ * 524, 601 and 602). Only a production build registers it (`main.tsx`); `vite dev`, the screens
  * harness and the tests never do. A new version found while the app is starting, before the
  * owner has touched it, takes over at once (decision 601): a browser reload alone never hands
  * over, as the old page and the new one overlap. Once the owner is using a screen, a new version
- * never swaps it: the app shows "A new version is ready", and Reload hands over and reloads.
+ * never swaps it and nothing is shown: it waits, and takes over at the owner's next move to
+ * another screen, which loads that screen from the new version (decision 602), or at the next
+ * start.
  */
-import { useEffect, useState } from "react";
-
-type Update = { reload: () => void } | null;
-
-let update: Update = null;
-const listeners = new Set<() => void>();
-const set = (next: Update) => {
-  update = next;
-  for (const listener of listeners) listener();
-};
 
 /** How often an open app asks whether a new version is out, besides when it comes to the front. */
 export const UPDATE_CHECK_MS = 30 * 60_000;
@@ -23,29 +15,25 @@ export const UPDATE_CHECK_MS = 30 * 60_000;
 /** The first check, a moment after the app starts (Chrome skips one made while it loads). */
 export const START_CHECK_MS = 2_000;
 
-/** "A new version is ready", with the Reload that brings it, while one waits. */
-export function useUpdate(): Update {
-  const [state, setState] = useState<Update>(update);
-  useEffect(() => {
-    const listener = () => setState(update);
-    listeners.add(listener);
-    listener();
-    return () => {
-      listeners.delete(listener);
-    };
-  }, []);
-  return state;
-}
+/** How long a hand-over waits for the new version to take over before loading the page anyway. */
+export const HAND_OVER_MS = 3_000;
 
-// The screens harness draws the notice with this event; it has no service worker.
-if (typeof window !== "undefined") {
-  window.addEventListener("library:update-ready", () => set({ reload: () => location.reload() }));
+/** Hands a waiting version over and loads `href` from it; set once the app has registered. */
+let handOverTo: ((href: string) => boolean) | null = null;
+
+/**
+ * Called by the app's link handling (`links.ts`) as the owner moves to another screen: when a new
+ * version waits, it takes over and the screen is loaded from it, and this returns true.
+ */
+export function takeUpdate(href: string): boolean {
+  return handOverTo?.(href) ?? false;
 }
 
 export async function registerServiceWorker(): Promise<void> {
   if (!("serviceWorker" in navigator)) return;
   const container = navigator.serviceWorker;
-  let reloading = false;
+  // Where to go once this window has asked for the new version; null until then.
+  let target: string | null = null;
   // While the app starts, until the owner presses a key, touches the page or turns its wheel,
   // nothing on it is theirs to lose. The start ends with the first update check.
   // A window opened with a file ("Open with") counts as in use from the start: the browser hands
@@ -56,20 +44,45 @@ export async function registerServiceWorker(): Promise<void> {
   };
   for (const type of ["pointerdown", "keydown", "wheel", "touchstart"])
     window.addEventListener(type, markUsed, { capture: true, once: true, passive: true });
-  const offer = (worker: ServiceWorker) => {
-    const reload = () => {
-      reloading = true;
-      worker.postMessage({ type: "skip-waiting" });
-    };
-    if (!used) reload();
-    else set({ reload });
+  // The latest place asked for wins: a click while a hand-over is under way changes where it goes.
+  const handOver = (worker: ServiceWorker, href: string) => {
+    const asked = target !== null;
+    target = href;
+    if (!asked) worker.postMessage({ type: "skip-waiting" });
   };
-  // Reload only when this window asked for the new version, never by itself.
+  // A version that waits takes over by itself only while nothing on the page is the owner's yet.
+  const offer = (worker: ServiceWorker) => {
+    if (!used) handOver(worker, location.href);
+  };
+  // Load only when this window asked for the new version, never by itself.
+  let gone = false;
+  const go = (href: string) => {
+    if (gone) return;
+    gone = true;
+    if (new URL(href, location.href).href === location.href) location.reload();
+    else location.assign(href);
+  };
   container.addEventListener("controllerchange", () => {
-    if (reloading) location.reload();
+    if (target !== null) go(target);
   });
 
   const registration = await container.register("/sw.js", { updateViaCache: "none" });
+  // Asked as the owner moves to another screen: the waiting version, if any, is read then.
+  let timed = false;
+  handOverTo = (href) => {
+    const worker = registration.waiting;
+    if (!worker || !container.controller || gone) return false;
+    handOver(worker, href);
+    // The new version takes over once the old one has answered what this page is still loading
+    // (a slow picture can hold it). Past a moment the screen is loaded anyway; if the old version
+    // answers it, the new one takes over as that page starts, untouched. Only here, never at the
+    // start, so a picture that never answers cannot make the app load again and again.
+    if (!timed) {
+      timed = true;
+      setTimeout(() => go(target ?? href), HAND_OVER_MS);
+    }
+    return true;
+  };
   // A version that waits is new only when an older one controls this window.
   const watch = (worker: ServiceWorker) =>
     worker.addEventListener("statechange", () => {

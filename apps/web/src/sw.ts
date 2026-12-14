@@ -6,8 +6,9 @@
  *   a network. A navigation is answered with the kept `index.html`; files over 500 KB are kept
  *   the first time they are used.
  * - A new version waits: it takes over when no window of the old one is left, or when the app
- *   asks (Reload on "A new version is ready"). The previous version's files are kept too, so a
- *   window still on it can open a screen it had not loaded yet.
+ *   asks (at its start, or as the owner moves to another screen; decisions 601 and 602). The
+ *   previous version's files are kept too, so a window still on it can open a screen it had not
+ *   loaded yet.
  * - Reads from the API go to the network first and are kept under the signed-in user's id;
  *   without a network the kept answer is used (part 3, decision 525). Only routes on the kept
  *   list are kept; the rest, streams and changes pass through. The user is learnt from `GET /me`: another user's

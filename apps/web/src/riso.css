@@ -1548,7 +1548,7 @@ textarea.draft-body {
   margin-right: auto;
 }
 
-/* "A new version is ready" (epic #131): a quiet card at the foot of the screen, above the tab bar. */
+/* A quiet card at the foot of the screen, above the tab bar (the outbox notice; epic #131). */
 .update-notice {
   align-items: center;
   background: var(--paper-raised);

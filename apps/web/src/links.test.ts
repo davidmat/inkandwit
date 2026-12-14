@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { appHref, handleAppLinks } from "./links";
+import * as serviceWorker from "./service-worker";
 
 function anchor(html: string) {
   document.body.innerHTML = html;
@@ -55,5 +56,28 @@ describe("handleAppLinks", () => {
     link.addEventListener("click", (event) => event.preventDefault());
     link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     expect(router.navigate).not.toHaveBeenCalled();
+  });
+
+  it("lets a waiting version take over only on a move to another screen (decision 602)", () => {
+    const router = { navigate: vi.fn(async () => {}), preloadRoute: vi.fn(async () => {}) };
+    stop = handleAppLinks(router);
+    const take = vi.spyOn(serviceWorker, "takeUpdate").mockReturnValue(true);
+    const click = (href: string) =>
+      anchor(`<a href="${href}">x</a>`).dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }),
+      );
+    // The same screen with another query (a tab, a filter): the app routes it, nothing is lost.
+    click(`${location.pathname}?history=true`);
+    expect(take).not.toHaveBeenCalled();
+    expect(router.navigate).toHaveBeenCalledWith({ href: `${location.pathname}?history=true` });
+    // Another screen, with a version waiting: it takes over and loads that screen.
+    click("/encyclopedia");
+    expect(take).toHaveBeenCalledWith("/encyclopedia");
+    expect(router.navigate).toHaveBeenCalledTimes(1);
+    // Nothing waits: the router moves as always.
+    take.mockReturnValue(false);
+    click("/collections");
+    expect(router.navigate).toHaveBeenLastCalledWith({ href: "/collections" });
+    take.mockRestore();
   });
 });
