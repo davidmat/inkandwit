@@ -78,7 +78,9 @@ async function registration(): Promise<ServiceWorkerRegistration> {
 
 /** This browser's subscription, when it has one. */
 export async function currentSubscription(): Promise<PushSubscription | null> {
-  if (pushSupport() !== "supported") return null;
+  // Asked as if installed: in Safari's tab an iPhone can have no subscription, and in the Home
+  // Screen app it must find its own, so the "home-screen-only" answer must not hide it (#270).
+  if (pushSupport(globalThis as never, true) !== "supported") return null;
   const found = await navigator.serviceWorker.getRegistration();
   return (await found?.pushManager.getSubscription()) ?? null;
 }
