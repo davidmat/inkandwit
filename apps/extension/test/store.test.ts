@@ -54,6 +54,38 @@ describe("the store build", () => {
     expect(JSON.stringify(manifest)).not.toContain("<all_urls>");
   });
 
+  it("names no site anywhere in the store manifest but the API (decision 506)", async () => {
+    const manifest = await manifestOf(
+      await buildExtension({
+        ...options,
+        outdir: await mkdtemp(join(tmpdir(), "library-store-")),
+        storeBuild: 1,
+      }),
+    );
+    // Every place the store counts as site access: host and optional host permissions, content
+    // script matches, web-accessible resources, externally_connectable and network rules.
+    for (const key of [
+      "optional_host_permissions",
+      "content_scripts",
+      "web_accessible_resources",
+      "externally_connectable",
+      "declarative_net_request",
+      "options_ui",
+    ])
+      expect(manifest[key], key).toBeUndefined();
+    const patterns: string[] = [];
+    const walk = (value: unknown): void => {
+      if (typeof value === "string") {
+        if (value.includes("://") || value.includes("<all_urls>") || value.includes("*"))
+          patterns.push(value);
+      } else if (value && typeof value === "object") Object.values(value).forEach(walk);
+    };
+    walk(manifest);
+    expect(patterns).toEqual(["https://api.inkandwit.app/*"]);
+    expect(manifest.permissions).not.toContain("tabs");
+    expect(manifest.permissions).not.toContain("webRequest");
+  });
+
   it("gives every later commit a higher version", () => {
     expect(storeVersion("0.4.0", 181)).toBe("0.4.0.181");
     expect(() => storeVersion("0.4.0", 65536)).toThrow();
