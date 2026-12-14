@@ -137,8 +137,9 @@ const SHORT_QUOTE = 16;
  * The most work a fuzzy search may do, in text characters times 32-character words of the quote.
  * The matcher is bit-parallel, about 4 ms per million in Node, so the budget keeps one search to
  * about 0.2 seconds on the main thread. A book of a million characters with a quote of 1,600
- * characters fits; beyond it the passage counts as lost rather than freezing the reader (#252).
- * Exported for its test.
+ * characters fits. Beyond it only the stretch of text around the passage's old position that fits
+ * the budget is searched, and a passage not found there counts as lost rather than freezing the
+ * reader (#252). Exported for its test.
  */
 export const FUZZY_BUDGET = 50_000_000;
 
@@ -166,11 +167,23 @@ export function anchor(text: string, selector: Selector): Position | null {
 
   const maxErrors = Math.floor(quote.length * MAX_ERROR_RATE);
   if (maxErrors === 0) return null;
-  if (text.length * Math.ceil(quote.length / 32) > FUZZY_BUDGET) return null;
-  const fuzzy = search(text, quote, maxErrors).filter(
-    (match) =>
-      quote.length >= SHORT_QUOTE || contextScore(text, selector, match.start, match.end) === 2,
-  );
+  // Past the budget, only the stretch around the passage's old place is searched, as much of it
+  // as the budget allows: a passage that moved a little is still found, one that moved far is not.
+  const room = Math.floor(FUZZY_BUDGET / Math.ceil(quote.length / 32));
+  let from = 0;
+  let to = text.length;
+  if (text.length > room) {
+    if (!position || room < quote.length * 2) return null;
+    const middle = Math.floor((position.start + position.end) / 2);
+    from = Math.max(0, Math.min(text.length - room, middle - Math.floor(room / 2)));
+    to = from + room;
+  }
+  const fuzzy = search(text.slice(from, to), quote, maxErrors)
+    .map((match) => ({ ...match, start: match.start + from, end: match.end + from }))
+    .filter(
+      (match) =>
+        quote.length >= SHORT_QUOTE || contextScore(text, selector, match.start, match.end) === 2,
+    );
   const fuzzyBest = best(text, selector, fuzzy);
   return fuzzyBest ? { start: fuzzyBest.start, end: fuzzyBest.end } : null;
 }

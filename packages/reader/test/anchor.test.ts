@@ -120,6 +120,19 @@ describe("fuzzy anchoring's budget (#252)", () => {
     expect(performance.now() - start).toBeLessThan(2_000);
   });
 
+  it("past the budget, still finds a passage that moved a little from its old place", () => {
+    const quote = changed.repeat(60);
+    const words = Math.ceil(quote.length / 32);
+    const lead = "filler words go here ".repeat(1_000);
+    const text = `${lead}${passage.repeat(60)}`.padEnd(Math.ceil(FUZZY_BUDGET / words) * 3, " ");
+    // Stored before 500 characters were added ahead of it.
+    const position = { start: lead.length - 500, end: lead.length - 500 + quote.length };
+    const start = performance.now();
+    const found = anchor(text, { quote, prefix: "", suffix: "", position });
+    expect(found?.start).toBe(lead.length);
+    expect(performance.now() - start).toBeLessThan(2_000);
+  });
+
   it("counts a passage as lost past the budget, without searching", () => {
     const quote = changed.repeat(60);
     const text = `${"filler words go here ".repeat(1_000)}${passage.repeat(60)}`;
