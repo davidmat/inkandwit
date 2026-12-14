@@ -102,7 +102,11 @@ export function replaceSection(
   const parts = sections(body);
   const at = parts.findIndex((s) => sameHeading(s.heading, heading));
   const next = { heading: (rename?.trim() || heading).trim(), text: text.trim() };
-  if (at < 0) return next.text ? joinSections([...parts, next]) : body;
+  if (at < 0) {
+    if (!next.text) return body;
+    // A page that opens with a section has no lead: a new lead goes before it, not at the end.
+    return joinSections(next.heading ? [...parts, next] : [next, ...parts]);
+  }
   if (!next.text) return joinSections(parts.filter((_, i) => i !== at));
   const current = parts[at]?.heading ?? next.heading;
   parts[at] = { heading: current && rename?.trim() ? rename.trim() : current, text: next.text };

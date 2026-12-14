@@ -125,9 +125,23 @@ export async function keepOnly(user: string | null): Promise<void> {
   changed();
 }
 
-/** Every change of the user is thrown away: the owner chose to discard them at sign-out. */
+/**
+ * Every change of the user is thrown away, with the notices of those the Library refused: the
+ * owner chose to discard them at sign-out.
+ */
 export async function discard(user: string): Promise<void> {
   for (const change of await waiting(user)) if (change.seq !== undefined) await remove(change.seq);
+  await clearRefused(user);
+}
+
+/**
+ * After sign-out: the map of waiting ids to real ones goes once no change of anyone still needs it
+ * (#249). The user's refused changes stay, like their waiting ones, until they are shown after the
+ * same user signs in again, the owner discards them, or another user signs in (`keepOnly`).
+ */
+export async function forgetIds(): Promise<void> {
+  const left = (await request((await store("changes", "readonly")).count())) as number;
+  if (left === 0) await request((await store("ids", "readwrite")).clear());
 }
 
 export async function refusedList(user: string): Promise<Refused[]> {

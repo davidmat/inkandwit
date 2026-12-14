@@ -2,10 +2,12 @@ import { describe, expect, it, vi } from "vitest";
 import {
   currentSubscription,
   deviceName,
+  endThisSubscription,
   keyBytes,
-  leaveThisDevice,
   pushSupport,
   readNotice,
+  removeThisDevice,
+  restoreThisDevice,
   setBadge,
 } from "./push";
 import { applyBadge, openFrom } from "./push-notice";
@@ -68,7 +70,8 @@ describe("push notifications in the app (decision 528)", () => {
       unsubscribe: vi.fn(async () => true),
     };
     const scope = { setAppBadge: vi.fn(async () => {}), clearAppBadge: vi.fn(async () => {}) };
-    await leaveThisDevice(api, subscription, scope);
+    await removeThisDevice(api, subscription);
+    await endThisSubscription(subscription, scope);
     expect(api.removePushDevice).toHaveBeenCalledWith("mine");
     expect(api.removePushDevice).toHaveBeenCalledTimes(1);
     expect(subscription.unsubscribe).toHaveBeenCalled();
@@ -83,8 +86,38 @@ describe("push notifications in the app (decision 528)", () => {
       endpoint: "https://fcm.googleapis.com/a",
       unsubscribe: vi.fn(async () => true),
     };
-    await leaveThisDevice(offline, again, scope);
+    await removeThisDevice(offline, again);
+    await endThisSubscription(again, scope);
     expect(again.unsubscribe).toHaveBeenCalled();
+  });
+
+  it("puts a removed device back as it was when the sign-out fails (#249)", async () => {
+    const mine = {
+      id: "mine",
+      name: "Chrome on macOS",
+      timeZone: "Europe/Amsterdam",
+      endpoint: "https://fcm.googleapis.com/a",
+      createdAt: 1,
+      lastPushAt: null,
+    };
+    const api = {
+      pushDevices: vi.fn(async () => ({ devices: [mine] })),
+      removePushDevice: vi.fn(async () => {}),
+      addPushDevice: vi.fn(async () => mine),
+    };
+    const subscription = {
+      endpoint: "https://fcm.googleapis.com/a",
+      toJSON: () => ({ keys: { p256dh: "p", auth: "a" } }),
+    };
+    const removed = await removeThisDevice(api, subscription);
+    expect(removed).toEqual(mine);
+    await restoreThisDevice(api, subscription as never, removed);
+    expect(api.addPushDevice).toHaveBeenCalledWith({
+      endpoint: "https://fcm.googleapis.com/a",
+      keys: { p256dh: "p", auth: "a" },
+      timeZone: mine.timeZone,
+      name: mine.name,
+    });
   });
 
   it("finds this iPhone's subscription in the Home Screen app (#270)", async () => {
