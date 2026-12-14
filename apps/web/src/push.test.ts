@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { deviceName, keyBytes, leaveThisDevice, pushSupport, readNotice, setBadge } from "./push";
+import {
+  currentSubscription,
+  deviceName,
+  keyBytes,
+  leaveThisDevice,
+  pushSupport,
+  readNotice,
+  setBadge,
+} from "./push";
 import { applyBadge, openFrom } from "./push-notice";
 
 const IPHONE =
@@ -77,6 +85,25 @@ describe("push notifications in the app (decision 528)", () => {
     };
     await leaveThisDevice(offline, again, scope);
     expect(again.unsubscribe).toHaveBeenCalled();
+  });
+
+  it("finds this iPhone's subscription in the Home Screen app (#270)", async () => {
+    const subscription = { endpoint: "https://web.push.apple.com/a" };
+    vi.stubGlobal("navigator", {
+      userAgent: IPHONE,
+      serviceWorker: {
+        getRegistration: async () => ({
+          pushManager: { getSubscription: async () => subscription },
+        }),
+      },
+    });
+    vi.stubGlobal("PushManager", class {});
+    vi.stubGlobal("Notification", class {});
+    try {
+      expect(await currentSubscription()).toBe(subscription);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("reads a Declarative Web Push and opens only the Library", () => {
