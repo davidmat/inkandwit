@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   type Api,
+  copySecrets,
   ensureSecrets,
   GENERATED_SECRETS,
   liveDatabase,
@@ -318,5 +319,19 @@ describe("ensureSecrets (decision 489)", () => {
     );
     expect(jwk).toMatchObject({ kty: "EC", crv: "P-256" });
     expect(Object.keys(jwk).sort()).toEqual(["crv", "d", "kty", "x", "y"]);
+  });
+
+  it("copies the X API token from GitHub on every deploy, only to the API Worker", async () => {
+    const api = fake({ status: 200, names: [] });
+    await copySecrets(api.api, "library-api-staging", () => {}, { X_API_BEARER_TOKEN: "t" });
+    expect(api.calls).toEqual([
+      "PUT /workers/scripts/library-api-staging/secrets X_API_BEARER_TOKEN",
+    ]);
+    const unset = fake({ status: 200, names: [] });
+    await copySecrets(unset.api, "library-api-staging", () => {}, {});
+    expect(unset.calls).toEqual([]);
+    const other = fake({ status: 200, names: [] });
+    await copySecrets(other.api, "library-mcp-staging", () => {}, { X_API_BEARER_TOKEN: "t" });
+    expect(other.calls).toEqual([]);
   });
 });

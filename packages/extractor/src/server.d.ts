@@ -20,3 +20,35 @@ export declare function feedBlocks(html: string, baseUrl: string): Block[];
 /** Words in a list of blocks. */
 export declare function blockWords(blocks: Block[]): number;
 export declare const EXTRACTOR_VERSION: string;
+
+/** A run of an X post's text; `href` when it is a link (decision 116). */
+export interface XRun {
+  text: string;
+  href?: string;
+}
+export interface XMedia {
+  kind: "image" | "video";
+  src: string;
+  alt: string;
+}
+/** An X Article: title, cover and body as cleaned HTML. */
+export interface XArticle {
+  title: string | null;
+  cover: string | null;
+  html: string;
+}
+/** One X post as the extension reads it and the X API reader makes it (decision 641). */
+export interface XPostData {
+  id: string;
+  url: string;
+  handle: string;
+  name: string | null;
+  time: string | null;
+  text: XRun[][];
+  media: XMedia[];
+  card: { url: string; title: string | null } | null;
+  article?: XArticle | null;
+  quoted: Omit<XPostData, "quoted"> | null;
+}
+/** The capture document for an X thread: readable HTML with the posts as JSON. */
+export declare function renderXCapture(thread: XPostData[], url: string): string;

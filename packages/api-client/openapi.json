@@ -3731,7 +3731,8 @@
           "encyclopedia",
           "bulletin",
           "summaries",
-          "push"
+          "push",
+          "x-compliance"
         ]
       },
       "JobRun": {

@@ -54,9 +54,9 @@ Two deploys never run at once, and a deploy in progress always finishes.
 
 Configuration comes from environment bindings and variables (`apps/*/wrangler.jsonc`), never from code. The deploy fills in the D1 IDs, which the repository keeps as `PROVISIONED_IN_CI`.
 
-- **GitHub Actions secrets:** `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLAUDE_CODE_OAUTH_TOKEN` (the code review).
+- **GitHub Actions secrets:** `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLAUDE_CODE_OAUTH_TOKEN` (the code review), and `X_API_BEARER_TOKEN`, the bearer token of the owner's X developer app, which every deploy copies to the API Worker (decision 641). Set its monthly spending limit in X's Developer Console.
 - **GitHub environment variables** (`staging`, `production`): `WEBMCP_TRIAL_TOKEN`, the WebMCP origin-trial token for that environment's web host ([Cloud setup](cloud-setup.md)).
 - **Repository variable:** `SERVICE_WORKER=off` builds a web app whose service worker removes itself (decision 524).
 - **Chrome Web Store:** the secret `CHROME_WEB_STORE_SERVICE_ACCOUNT` (the service account's JSON key) and the variables `CHROME_WEB_STORE_PUBLISHER_ID` and `CHROME_WEB_STORE_ITEM_ID`, read only by the Chrome Web Store workflow's upload step; the item ID also lets production's API accept the store extension (decisions 501 and 502).
-- **Worker secrets** made by provisioning: `VAPID_KEY` for pushes, made once and never replaced, because a new key ends every push subscription (decision 528).
+- **Worker secrets** made by provisioning: `VAPID_KEY` for pushes, made once and never replaced, because a new key ends every push subscription (decision 528). `X_API_BEARER_TOKEN` is copied from the GitHub secret on every deploy (`copySecrets` in `scripts/provision.ts`); when it is unset, the Worker's copy is left as it is, and without one X is read as a page.
 - **AI Gateway:** the provider keys (Anthropic, OpenAI, Google, Exa) are stored in the gateway under the alias `default`. Which model each workload uses is set on the web app's admin page (decision 179).

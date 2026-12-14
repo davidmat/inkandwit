@@ -75,6 +75,17 @@ export const JOBS: Record<
       gone: ["device removed", "devices removed"],
     },
   },
+  "x-compliance": {
+    name: "X compliance",
+    does: "Once a day, asks X which of the posts read through the X API were deleted, made private or withheld, and removes those copies, as X's terms ask. Off when no X API token is set.",
+    counts: {
+      started: ["check started", "checks started"],
+      posts: ["post sent to X", "posts sent to X"],
+      captures: ["capture removed", "captures removed"],
+      items: ["item emptied", "items emptied"],
+      failed: ["check failed at X", "checks failed at X"],
+    },
+  },
 };
 
 const time = (at: number) =>

@@ -35,6 +35,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Create missing Cloudflare resources
+        env:
+          # Copied to the API Worker on every deploy (decision 641); unset leaves it as it is.
+          X_API_BEARER_TOKEN: ${{ secrets.X_API_BEARER_TOKEN }}
         run: |
           node scripts/provision.ts ${{ inputs.environment }} apps/api/wrangler.jsonc
           node scripts/provision.ts ${{ inputs.environment }} apps/mcp/wrangler.jsonc

@@ -1,0 +1,186 @@
+/**
+ * X's developer policy asks that posts kept from the API be removed once they are deleted, made
+ * private or withheld on X, within 24 hours. The cron step `x-compliance` (decision 643) sends the
+ * IDs of every kept post to X's batch compliance endpoint once a day and, when the job is done,
+ * removes each capture that holds a post X reports, and the copy in every item saved from it.
+ *
+ * Only what came from the API is touched: an item saved with the extension holds the page as the
+ * member saw it (decision 11) and keeps it.
+ */
+import type { Block } from "@library/schema";
+import { xPost } from "@library/schema/urls";
+import { Library } from "./library";
+import type { XApi } from "./x-api";
+
+/** How often a compliance job is started. */
+export const COMPLIANCE_EVERY_MS = 24 * 3600_000;
+
+const NOTICE =
+  "This post was deleted, made private or withheld on X. Ink & Wit read it through the X API, and X's terms ask for that copy to be removed, so it has been.";
+
+export const REMOVED_BLOCKS: Block[] = [
+  { type: "heading", level: 1, content: [{ text: "Removed from X" }] },
+  { type: "paragraph", content: [{ text: NOTICE }] },
+];
+
+const REMOVED_HTML = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Removed from X</title></head><body><p>${NOTICE}</p></body></html>`;
+
+interface JobAnswer {
+  data?: { id: string; status: string; upload_url?: string; download_url?: string };
+}
+
+interface ComplianceResult {
+  id: string;
+  action?: string;
+  reason?: string;
+}
+
+/** What X's compliance file says to do with a post: anything but scrubbing location removes it. */
+export function removedIds(file: string): string[] {
+  const ids: string[] = [];
+  for (const line of file.split("\n")) {
+    if (!line.trim()) continue;
+    try {
+      const result = JSON.parse(line) as ComplianceResult;
+      if (result.id && result.action !== "scrub_geo") ids.push(result.id);
+    } catch {
+      // A line X could not write is skipped; the next day's job covers the post again.
+    }
+  }
+  return ids;
+}
+
+/**
+ * One run of the step: collect a finished job, or start the day's job. Safe to run twice: a job
+ * is applied once (its row moves to `done`), and a new one starts only a day after the last.
+ */
+export async function runXCompliance(
+  env: Pick<Env, "DB" | "SNAPSHOTS">,
+  api: XApi | null,
+  fetchImpl: typeof fetch = fetch,
+  force = false,
+  now = Date.now(),
+): Promise<Record<string, number>> {
+  if (!api) return { skipped: 1 };
+  const pending = await env.DB.prepare(
+    "SELECT id, download_url FROM x_compliance_jobs WHERE status = 'uploaded' ORDER BY created_at LIMIT 1",
+  ).first<{ id: string; download_url: string }>();
+  if (pending) return collect(env, api, fetchImpl, pending, now);
+
+  const last = await env.DB.prepare("SELECT MAX(created_at) AS at FROM x_compliance_jobs").first<{
+    at: number | null;
+  }>();
+  if (!force && last?.at && now - last.at < COMPLIANCE_EVERY_MS) return { waiting: 1 };
+
+  const rows = await env.DB.prepare("SELECT all_ids FROM x_captures WHERE removed_at IS NULL").all<{
+    all_ids: string;
+  }>();
+  const ids = new Set<string>();
+  for (const row of rows.results) for (const id of JSON.parse(row.all_ids) as string[]) ids.add(id);
+  if (!ids.size) return { posts: 0 };
+
+  const job = (await api.createComplianceJob()) as JobAnswer;
+  const created = job.data;
+  if (!created?.id || !created.upload_url || !created.download_url)
+    throw new Error("X did not answer the compliance job with its upload and download addresses");
+  const upload = await fetchImpl(created.upload_url, {
+    method: "PUT",
+    headers: { "Content-Type": "text/plain" },
+    body: `${[...ids].join("\n")}\n`,
+  });
+  if (!upload.ok) throw new Error(`X's compliance upload answered ${upload.status}`);
+  await env.DB.prepare(
+    "INSERT INTO x_compliance_jobs (id, status, download_url, post_count, created_at) VALUES (?, 'uploaded', ?, ?, ?)",
+  )
+    .bind(created.id, created.download_url, ids.size, now)
+    .run();
+  return { started: 1, posts: ids.size };
+}
+
+async function collect(
+  env: Pick<Env, "DB" | "SNAPSHOTS">,
+  api: XApi,
+  fetchImpl: typeof fetch,
+  job: { id: string; download_url: string },
+  now: number,
+): Promise<Record<string, number>> {
+  const state = (await api.get(`/compliance/jobs/${job.id}`, {})) as JobAnswer;
+  const status = state.data?.status;
+  if (status === "failed" || status === "expired") {
+    await env.DB.prepare(
+      "UPDATE x_compliance_jobs SET status = 'failed', error = ?, finished_at = ? WHERE id = ?",
+    )
+      .bind(`X reported the job ${status}`, now, job.id)
+      .run();
+    return { failed: 1 };
+  }
+  if (status !== "complete") return { running: 1 };
+  const download = await fetchImpl(job.download_url);
+  if (!download.ok) throw new Error(`X's compliance download answered ${download.status}`);
+  const removed = await removeCaptures(env, removedIds(await download.text()), now);
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE x_compliance_jobs SET status = 'done', removed = ?, finished_at = ? WHERE id = ?",
+    ).bind(removed.captures, now, job.id),
+    env.DB.prepare("UPDATE x_captures SET checked_at = ? WHERE removed_at IS NULL").bind(now),
+  ]);
+  return { applied: 1, ...removed };
+}
+
+/** Removes every capture holding one of `ids`, and the copy in each item saved from it. */
+export async function removeCaptures(
+  env: Pick<Env, "DB" | "SNAPSHOTS">,
+  ids: string[],
+  now = Date.now(),
+): Promise<{ captures: number; items: number }> {
+  if (!ids.length) return { captures: 0, items: 0 };
+  const gone = new Set(ids);
+  const captures = await env.DB.prepare(
+    "SELECT post_id, post_ids, all_ids FROM x_captures WHERE removed_at IS NULL",
+  ).all<{ post_id: string; post_ids: string; all_ids: string }>();
+  const hit = captures.results.filter((row) =>
+    (JSON.parse(row.all_ids) as string[]).some((id) => gone.has(id)),
+  );
+  if (!hit.length) return { captures: 0, items: 0 };
+  const threadIds = new Set(hit.flatMap((row) => JSON.parse(row.post_ids) as string[]));
+  await env.DB.batch(
+    hit.map((row) =>
+      env.DB.prepare("UPDATE x_captures SET thread = NULL, removed_at = ? WHERE post_id = ?").bind(
+        now,
+        row.post_id,
+      ),
+    ),
+  );
+  // Items saved from a link (a server snapshot) whose address is a post of a removed capture.
+  const items = await env.DB.prepare(
+    `SELECT i.id, i.user_id, i.url, s.r2_key FROM items i
+     JOIN snapshots s ON s.item_id = i.id AND s.user_id = i.user_id AND s.deleted_at IS NULL
+     WHERE i.deleted_at IS NULL AND s.capture_method = 'server'
+       AND (i.url LIKE '%x.com/%/status%' OR i.url LIKE '%twitter.com/%/status%')`,
+  ).all<{ id: string; user_id: string; url: string; r2_key: string }>();
+  let count = 0;
+  for (const item of items.results) {
+    let target: { id: string } | null = null;
+    try {
+      target = xPost(new URL(item.url));
+    } catch {
+      continue;
+    }
+    if (!target || !threadIds.has(target.id)) continue;
+    await env.SNAPSHOTS.put(item.r2_key, REMOVED_HTML, {
+      httpMetadata: { contentType: "text/html; charset=utf-8" },
+      customMetadata: { url: item.url, captureMethod: "server", removed: "x-compliance" },
+    });
+    await new Library(env.DB, item.user_id).recordContent(item.id, {
+      blocks: REMOVED_BLOCKS,
+      extractor: { name: "x-compliance", version: "1" },
+      quality: 0,
+      trace: { removedBy: "x-compliance" },
+      title: "Removed from X",
+      author: null,
+      language: "en",
+    });
+    count++;
+  }
+  return { captures: hit.length, items: count };
+}
