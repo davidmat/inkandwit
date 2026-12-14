@@ -10,7 +10,7 @@ import { AssistantService, SIGN_IN_PARAM, SIGN_IN_TTL_MS } from "../src/assistan
 import { EncyclopediaActions } from "../src/encyclopedia/actions";
 import { Library } from "../src/library";
 import { faux, replay } from "./agent";
-import { call, createUser, testEnv } from "./helpers";
+import { call, createUser, testEnv, vectors } from "./helpers";
 
 const ctx = {
   waitUntil() {},
@@ -235,7 +235,16 @@ describe("the assistant's library", () => {
     );
     expect(log.activities.find((a) => a.action === "annotate")?.reason).toBe("Asked in Claude");
 
-    // Each can be undone by the owner.
+    // Each can be undone by the owner, and what an undo removes leaves no vector behind (#261).
+    const { results: written } = await env.DB.prepare(
+      `SELECT 'highlight' AS kind, id FROM highlights WHERE user_id = ?1
+       UNION ALL SELECT 'note' AS kind, id FROM notes WHERE user_id = ?1`,
+    )
+      .bind(owner.id)
+      .all<{ kind: string; id: string }>();
+    expect(written.length).toBeGreaterThan(0);
+    for (const { kind, id } of written)
+      vectors.vectors.set(`${owner.id}|${kind}:${id}`, { id: `${kind}:${id}`, values: [1] });
     for (const activity of log.activities) {
       const undone = await call(`/activity/${activity.id}/undo`, {
         method: "POST",
@@ -254,6 +263,8 @@ describe("the assistant's library", () => {
       .bind(owner.id, saved.itemId)
       .first();
     expect(left).toEqual({ saved: 0, highlights: 0, notes: 0, tags: 0, memberships: 0 });
+    for (const { kind, id } of written)
+      expect(vectors.vectors.has(`${owner.id}|${kind}:${id}`), `${kind} vector`).toBe(false);
     // Undone the way the owner deletes (#261): the item is in Deleted, its removal is synced, and
     // the highlight and note are out of keyword search.
     const after = await env.DB.prepare(

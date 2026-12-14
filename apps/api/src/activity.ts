@@ -322,6 +322,17 @@ export class Activities {
       const { embedPage } = await import("./encyclopedia/embed");
       for (const pageId of pages) await embedPage(env, this.userId, pageId);
     }
+    // A highlight or note the undo removed leaves meaning-based search too (#261).
+    const removed = steps
+      .filter((s) => s.op === "remove" && (s.table === "highlights" || s.table === "notes"))
+      .map((s) => ({
+        kind: s.table === "highlights" ? ("highlight" as const) : ("note" as const),
+        id: s.id,
+      }));
+    if (removed.length && env) {
+      const { deleteVectors } = await import("./vectors");
+      await deleteVectors(env.VECTORS, removed);
+    }
     // The change log gets each touched row as it is now.
     const changes: D1PreparedStatement[] = [];
     for (const { table, id: rowId } of touched.values()) {
