@@ -5,7 +5,7 @@
  * It is in its summary's language: English since decision 550, the item's own for summaries an
  * older prompt wrote that the `summaries` job has not rewritten yet (decisions 256 and 551).
  */
-import { EncyclopediaActions } from "./actions";
+import { EncyclopediaActions, retryOnPageChange } from "./actions";
 import { sourcePageInsert } from "./pending";
 import { problemCount } from "./text";
 
@@ -39,11 +39,12 @@ export function sourcePageBody(
  * Writes an item's source page from what enrichment produced, creating the page if the item has
  * none yet. A new revision is written only when the body or title changed.
  */
-export async function writeSourcePage(
-  db: D1Database,
-  userId: string,
-  itemId: string,
-): Promise<void> {
+export function writeSourcePage(db: D1Database, userId: string, itemId: string): Promise<void> {
+  // A revision saved between the read and the write is read again and the page written over it.
+  return retryOnPageChange(() => writeSourcePageOnce(db, userId, itemId));
+}
+
+async function writeSourcePageOnce(db: D1Database, userId: string, itemId: string): Promise<void> {
   const item = await db
     .prepare(
       `SELECT i.id, i.title, i.url, i.created_at,

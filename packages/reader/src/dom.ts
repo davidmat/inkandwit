@@ -2,7 +2,7 @@
  * Maps between DOM positions in rendered content and positions in its text model, and paints
  * highlights. See render.ts for the leaf and atom conventions.
  */
-import type { Position } from "./text";
+import { type Position, snapToCharacter } from "./text";
 
 const TEXT_NODE = 3;
 const ELEMENT_NODE = 1;
@@ -183,8 +183,13 @@ export function paint(
       continue;
     }
     let text = piece.node as Text;
-    const from = Math.max(position.start, piece.start) - piece.start;
-    const to = Math.min(position.end, piece.end) - piece.start;
+    // A split inside a surrogate pair would break the character in two glyphs.
+    const from = snapToCharacter(
+      text.data,
+      Math.max(position.start, piece.start) - piece.start,
+      -1,
+    );
+    const to = snapToCharacter(text.data, Math.min(position.end, piece.end) - piece.start, 1);
     if (from > 0) text = text.splitText(from);
     if (to - from < text.data.length) text.splitText(to - from);
     wrap(text);
