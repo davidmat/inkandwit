@@ -59,22 +59,27 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 export async function captureXThread(url: string, settleMs = 350): Promise<string | null> {
   const start = window.scrollY;
-  let posts = readXPosts(document);
-  window.scrollTo(0, 0);
-  await wait(settleMs);
-  let idle = 0;
-  for (let step = 0; step < 80; step++) {
-    const before = posts.length;
-    posts = mergeXPosts(posts, readXPosts(document));
-    if (threadEnded(posts, url)) break;
-    const root = document.scrollingElement ?? document.documentElement;
-    const atBottom = window.innerHeight + window.scrollY >= root.scrollHeight - 2;
-    idle = posts.length === before ? idle + 1 : 0;
-    if ((atBottom && idle >= 3) || idle >= 8) break;
-    window.scrollBy(0, Math.round(window.innerHeight * 0.8));
+  let posts: ReturnType<typeof readXPosts> = [];
+  try {
+    // Read from the top only: a reply in view where the owner had scrolled to would otherwise
+    // be read first and end the thread before its middle is reached (#269).
+    window.scrollTo(0, 0);
     await wait(settleMs);
+    let idle = 0;
+    for (let step = 0; step < 80; step++) {
+      const before = posts.length;
+      posts = mergeXPosts(posts, readXPosts(document));
+      if (threadEnded(posts, url)) break;
+      const root = document.scrollingElement ?? document.documentElement;
+      const atBottom = window.innerHeight + window.scrollY >= root.scrollHeight - 2;
+      idle = posts.length === before ? idle + 1 : 0;
+      if ((atBottom && idle >= 3) || idle >= 8) break;
+      window.scrollBy(0, Math.round(window.innerHeight * 0.8));
+      await wait(settleMs);
+    }
+  } finally {
+    window.scrollTo(0, start);
   }
-  window.scrollTo(0, start);
   const thread = selectThread(posts, url);
   return thread.length ? renderXCapture(thread, url) : null;
 }
