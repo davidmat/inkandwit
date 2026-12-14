@@ -71,6 +71,7 @@ export class PageUi {
   readonly host: HTMLElement;
   private readonly root: ShadowRoot;
   private confirmation: HTMLElement | null = null;
+  private confirmationTimer: ReturnType<typeof setTimeout> | undefined;
   private highlightButton: HTMLButtonElement | null = null;
   private lostPanel: HTMLElement | null = null;
 
@@ -121,6 +122,8 @@ export class PageUi {
   }): void {
     this.mount();
     this.confirmation?.remove();
+    // The card it replaces no longer goes away by itself (#268).
+    clearTimeout(this.confirmationTimer);
     const selected = new Set(options.selected);
     const status = this.el("div", { className: "status" });
     const chips = this.el("div", { className: "chips", role: "group" });
@@ -185,11 +188,20 @@ export class PageUi {
     const note = this.el("textarea", { placeholder: "Add a note" });
     note.setAttribute("aria-label", "Note");
     let noteSaved = "";
+    let noteSaving: string | null = null;
     const saveNote = () => {
       const body = note.value.trim();
-      if (!body || body === noteSaved) return;
-      noteSaved = body;
-      report(options.onNote(body), "Note saved.");
+      if (!body || body === noteSaved || body === noteSaving) return;
+      // Counted as saved only once it is: a failed save can be tried again (#268).
+      noteSaving = body;
+      const saving = options.onNote(body).then(() => {
+        noteSaved = body;
+      });
+      const settle = () => {
+        if (noteSaving === body) noteSaving = null;
+      };
+      saving.then(settle, settle);
+      report(saving, "Note saved.");
     };
     note.addEventListener("blur", (event) => {
       if (event.isTrusted) saveNote();
@@ -241,6 +253,7 @@ export class PageUi {
     const arm = (ms: number) => {
       clearTimeout(timer);
       timer = setTimeout(dismiss, ms);
+      this.confirmationTimer = timer;
     };
     card.addEventListener("pointerenter", () => {
       pointerInside = true;
