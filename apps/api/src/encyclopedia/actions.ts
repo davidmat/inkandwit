@@ -40,6 +40,21 @@ export function pageChanged(error: unknown): boolean {
   return /constraint failed: page_revisions\.(revision|page_id)/.test(String(error));
 }
 
+/**
+ * Runs a writer that reads its pages and then revises them, again from the start when a page
+ * changed in between (a Librarian revision landing first): for system writers, which have no
+ * model to tell to read the page again (issue #258).
+ */
+export async function retryOnPageChange<T>(work: () => Promise<T>, tries = 3): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await work();
+    } catch (error) {
+      if (attempt >= tries || !pageChanged(error)) throw error;
+    }
+  }
+}
+
 /** The page columns an undo puts back. */
 function pageState(page: PageRow): Record<string, string | number | null> {
   return {

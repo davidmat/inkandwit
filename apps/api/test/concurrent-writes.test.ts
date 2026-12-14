@@ -3,9 +3,9 @@
  * at a time within a turn, a page revision written over a page that changed since it was read
  * fails cleanly, and two standing instructions in one turn are both kept.
  */
-import { env } from "cloudflare:test";
+import { env, runInDurableObject } from "cloudflare:test";
 import { Membership } from "@library/schema";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { cardTools } from "../src/agent/cards";
 import { encyclopediaTools } from "../src/agent/encyclopedia";
 import { oneAtATime, READ_ONLY_TOOLS } from "../src/agent/gate";
@@ -13,6 +13,7 @@ import { memoryRunNotes } from "../src/agent/run-notes";
 import { librarianTools } from "../src/agent/tools";
 import { EncyclopediaActions, PAGE_CHANGED, pageChanged } from "../src/encyclopedia/actions";
 import { InstructedActions } from "../src/encyclopedia/items";
+import { withdrawSources } from "../src/encyclopedia/lifecycle";
 import { call, createUser, testEnv } from "./helpers";
 import { article, saveAndProcess } from "./intelligence";
 
@@ -36,6 +37,31 @@ describe("tools in one model turn", () => {
     expect(tools.map((t) => t.name)).toEqual(
       expect.arrayContaining(["write_section", "propose_acquisition", "post_card", "post_recall"]),
     );
+  });
+
+  it("run one at a time in the toolsets the Librarian is given", async () => {
+    const { id: userId } = await createUser();
+    const stub = env.LIBRARIAN.get(env.LIBRARIAN.idFromName(userId));
+    const seen = await runInDurableObject(stub, (instance) => {
+      type Tools = { tools?: { name: string; executionMode?: string }[] };
+      const extensions = (
+        instance as unknown as { installExtension(): Record<string, Tools> }
+      ).installExtension();
+      const modes: Record<string, string | undefined> = {};
+      for (const name of ["librarian", "recall", "owner"])
+        for (const tool of extensions[name]?.tools ?? []) modes[tool.name] = tool.executionMode;
+      return modes;
+    });
+    expect(Object.keys(seen)).toEqual(
+      expect.arrayContaining([
+        "write_section",
+        "post_recall",
+        "remember_instruction",
+        "compile_now",
+      ]),
+    );
+    for (const [name, mode] of Object.entries(seen))
+      expect(mode, name).toBe(READ_ONLY_TOOLS.has(name) ? undefined : "sequential");
   });
 });
 
@@ -86,6 +112,95 @@ describe("a page revised by two writers", () => {
     expect(page?.body).toContain("## History");
     expect(page?.body).not.toContain("## Causes");
     expect(PAGE_CHANGED).toMatch(/read it again/);
+  });
+
+  it("tells the Librarian to read the page again when write_section lands on a changed page", async () => {
+    const { id: userId, cookie } = await createUser();
+    const itemId = await saveAndProcess(
+      cookie,
+      "https://example.com/stale-section",
+      article("Bit rot", ["Stored data decays a little every year."]),
+    );
+    const actions = new EncyclopediaActions(env.DB, userId);
+    const created = await actions.createPage({
+      kind: "concept",
+      title: "Bit rot",
+      summary: "Stored data that decays.",
+      body: `Stored data decays a little every year [item:${itemId}].`,
+      reason: "test",
+    });
+    if ("error" in created) throw new Error(created.error);
+    const stale = await actions.pages.row(created.pageId);
+    if (!stale) throw new Error("no page");
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    const first = await actions.writeSection({
+      pageId: created.pageId,
+      heading: "History",
+      text: `Data decays every year [item:${itemId}].`,
+      reason: "test",
+    });
+    expect(first).toMatchObject({ ok: true });
+    // The second write read the page before the first was saved.
+    const read = vi.spyOn(actions.pages, "row").mockResolvedValueOnce(stale);
+    const second = await actions.writeSection({
+      pageId: created.pageId,
+      heading: "Causes",
+      text: `Stored data decays [item:${itemId}].`,
+      reason: "test",
+    });
+    read.mockRestore();
+    expect(second).toEqual({ error: PAGE_CHANGED });
+    const page = await actions.pages.row(created.pageId);
+    expect(page?.body).toContain("## History");
+    expect(page?.body).not.toContain("## Causes");
+  });
+
+  it("is withdrawn again from what it says now when it changed during an owner's delete", async () => {
+    const { id: userId, cookie } = await createUser();
+    const itemId = await saveAndProcess(
+      cookie,
+      "https://example.com/withdrawn",
+      article("Link decay", ["Links stop working within a decade."]),
+    );
+    const otherId = await saveAndProcess(
+      cookie,
+      "https://example.com/kept",
+      article("Server moves", ["Servers move and their links break."]),
+    );
+    const actions = new EncyclopediaActions(env.DB, userId);
+    const created = await actions.createPage({
+      kind: "concept",
+      title: "Link decay",
+      summary: "Links that stop working.",
+      body: `Links stop working within a decade [item:${itemId}]. Servers move [item:${otherId}].`,
+      reason: "test",
+    });
+    if ("error" in created) throw new Error(created.error);
+    // The first batch fails as if a Librarian revision had landed between the read and the write.
+    let failed = false;
+    const db = new Proxy(env.DB, {
+      get(target, key) {
+        if (key === "batch" && !failed)
+          return async () => {
+            failed = true;
+            throw new Error(
+              "D1_ERROR: UNIQUE constraint failed: page_revisions.page_id, page_revisions.revision: SQLITE_CONSTRAINT",
+            );
+          };
+        const value = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const withdrawal = await withdrawSources(db, userId, new Set([`item:${itemId}`]), {
+      type: "item",
+      id: itemId,
+      label: "Link decay",
+    });
+    expect(failed).toBe(true);
+    expect(withdrawal.revised).toEqual([{ id: created.pageId, title: "Link decay" }]);
+    const page = await actions.pages.row(created.pageId);
+    expect(page?.body).not.toContain(itemId);
+    expect(page?.body).toContain(otherId);
   });
 });
 
