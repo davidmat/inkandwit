@@ -62,7 +62,7 @@ import { newId, now } from "../util";
 import { OUTSIDE_MARK } from "./answer";
 import { cardTools, instructionOf } from "./cards";
 import { encyclopediaTools } from "./encyclopedia";
-import { questionOnly } from "./gate";
+import { oneAtATime, questionOnly } from "./gate";
 import { agentHost } from "./host";
 import { withOutputLimit } from "./output-limit";
 import { contextSections, LIBRARIAN_INSTRUCTIONS, OWNER_INSTRUCTIONS } from "./prompts";
@@ -409,11 +409,15 @@ export class Librarian extends DurableObject<Env> {
       },
     };
     // An outside assistant's Chat question may only read (decision 221; gate.ts).
-    const librarianToolset = questionOnly(toolHost, [
-      ...librarianTools(toolHost),
-      ...encyclopediaTools(toolHost),
-      ...cardTools(toolHost),
-    ]);
+    // Tools that write run one at a time within a turn (issue #258; gate.ts).
+    const librarianToolset = questionOnly(
+      toolHost,
+      oneAtATime([
+        ...librarianTools(toolHost),
+        ...encyclopediaTools(toolHost),
+        ...cardTools(toolHost),
+      ]),
+    );
     this.extensions = {
       metering: defineExtension({
         name: "metering",
@@ -470,7 +474,7 @@ export class Librarian extends DurableObject<Env> {
         ],
         tools: [
           ...librarianToolset.filter((t) => OWNER_TOOLS.has(t.name)),
-          this.compileNowTool(runOf),
+          ...oneAtATime([this.compileNowTool(runOf)]),
         ],
       }),
       publicist: defineExtension({
@@ -1225,6 +1229,8 @@ export class Librarian extends DurableObject<Env> {
     if (!highlight) return { runId: "", status: "skipped", reason: "no such highlight" };
     const item = await new Library(env.DB, userId).getItem(highlight.itemId);
     if (!item) return { runId: "", status: "skipped", reason: "nothing to read" };
+    // The passage is the item's content, so a "do not process" item's references are not followed.
+    if (item.doNotProcess) return { runId: "", status: "skipped", reason: "do not process" };
     const fresh = await freshReferences(env.DB, userId, highlightId);
     if (!fresh.length) return { runId: "", status: "skipped", reason: "no new references" };
     if (!(await this.admits("references")))
@@ -1415,7 +1421,7 @@ export class Librarian extends DurableObject<Env> {
         `SELECT h.id, h.quote, h.item_id, COALESCE(NULLIF(TRIM(i.title), ''), i.url) AS title, n.id AS note_id, n.body AS note
          FROM highlights h JOIN items i ON i.id = h.item_id
          LEFT JOIN notes n ON n.target_type = 'highlight' AND n.target_id = h.id AND n.deleted_at IS NULL
-         WHERE h.user_id = ? AND h.deleted_at IS NULL AND h.created_at > ? AND ${publishableItemSql("i")}
+         WHERE h.user_id = ? AND h.deleted_at IS NULL AND h.created_at > ? AND ${publishableItemSql("i")} AND i.do_not_process = 0
          ORDER BY h.created_at DESC LIMIT ?`,
       )
         .bind(userId, since, MATERIAL_PER_RUN)
@@ -1430,7 +1436,7 @@ export class Librarian extends DurableObject<Env> {
       env.DB.prepare(
         `SELECT n.id, n.body, n.item_id, COALESCE(NULLIF(TRIM(i.title), ''), i.url) AS title
          FROM notes n JOIN items i ON i.id = n.item_id
-         WHERE n.user_id = ? AND n.target_type = 'item' AND n.deleted_at IS NULL AND n.created_at > ? AND ${publishableItemSql("i")}
+         WHERE n.user_id = ? AND n.target_type = 'item' AND n.deleted_at IS NULL AND n.created_at > ? AND ${publishableItemSql("i")} AND i.do_not_process = 0
          ORDER BY n.created_at DESC LIMIT 20`,
       )
         .bind(userId, since)

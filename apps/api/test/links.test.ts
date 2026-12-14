@@ -93,6 +93,25 @@ describe("typed links", () => {
     ).toHaveLength(0);
   });
 
+  it('never offers a passage from an item marked "do not process" as a link candidate (#244)', async () => {
+    const { cookie } = await createUser();
+    const first = await saveAndProcess(cookie, "https://example.com/link-rot", FIRST);
+    const second = await saveAndProcess(cookie, "https://example.com/archives", SECOND);
+    await highlightPassage(cookie, first, Q1);
+    await env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?").bind(first).run();
+    gateway.answers.relation_ = {
+      choice: "supports",
+      confidence: 0.92,
+      probabilities: { supports: 0.92 },
+    };
+    gateway.calls.length = 0;
+    const { highlight } = await highlightPassage(cookie, second, Q2);
+    expect(JSON.stringify(gateway.calls.map((c) => c.body))).not.toContain(Q1.slice(0, 40));
+    expect(
+      (await linksOf(cookie, highlight.id)).filter((l) => l.target.type === "highlight"),
+    ).toEqual([]);
+  });
+
   it("escalates an uncertain relation decision to the relate alias", async () => {
     const { cookie } = await createUser();
     const first = await saveAndProcess(cookie, "https://example.com/link-rot", FIRST);

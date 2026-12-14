@@ -6280,6 +6280,9 @@
           },
           "score": {
             "type": "number"
+          },
+          "withheld": {
+            "type": "boolean"
           }
         },
         "required": [

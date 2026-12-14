@@ -12,7 +12,9 @@ description = "Saved third-party feeds in the feed corpus: tracking IDs in links
 paths = ['''^feed-corpus/[^/]+/(source\.(xml|json)|expected\.json)$''']
 
 [[allowlists]]
-description = "The Chrome extension's public key, which fixes its ID"
+description = "The Chrome extension's public key, which fixes its ID, in its manifest only"
+condition = "AND"
+paths = ['''^apps/extension/manifest\.json$''']
 regexTarget = "line"
 regexes = ['''^\s*"key": "MIIB''']
 
