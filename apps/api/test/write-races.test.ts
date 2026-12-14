@@ -1,0 +1,143 @@
+/**
+ * Writes that check, then act, in separate calls (#263): each holds only while what it read
+ * still stands, so two at once neither lose nor repeat a change.
+ */
+import { env } from "cloudflare:test";
+import { beforeEach, describe, expect, it } from "vitest";
+import { Activities } from "../src/activity";
+import { fadeCards, reportChanges } from "../src/cards";
+import { Collections } from "../src/collections";
+import { Deletion } from "../src/deletion";
+import { now } from "../src/util";
+import { call, createUser, resetModels, testEnv } from "./helpers";
+import { article, clearQueue, saveAndProcess } from "./intelligence";
+
+beforeEach(() => {
+  resetModels();
+  clearQueue();
+});
+
+/** The database, running `before` once just ahead of the first batch. */
+function racing(before: () => Promise<unknown>): D1Database {
+  let ran = false;
+  return new Proxy(env.DB, {
+    get(target, key) {
+      if (key === "batch")
+        return async (statements: D1PreparedStatement[]) => {
+          if (!ran) {
+            ran = true;
+            await before();
+          }
+          return target.batch(statements);
+        };
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
+async function savedItem(cookie: string, name: string) {
+  return saveAndProcess(
+    cookie,
+    `https://example.com/${name}`,
+    article(name, [`A paragraph about ${name}, long enough to be kept as the item's text.`]),
+  );
+}
+
+describe("writes at the same time", () => {
+  it("does not purge an item restored between the check and the purge", async () => {
+    const { id: user, cookie } = await createUser();
+    const itemId = await savedItem(cookie, "restored-meanwhile");
+    await call(`/items/${itemId}`, { method: "DELETE", cookie });
+    const purge = new Deletion(
+      racing(() => new Deletion(env.DB, user).restore(itemId)),
+      user,
+    ).purge(testEnv, itemId);
+    expect(await purge).toBe("not deleted");
+    const row = await env.DB.prepare("SELECT deleted_at FROM items WHERE id = ?")
+      .bind(itemId)
+      .first<{ deleted_at: number | null }>();
+    expect(row).toEqual({ deleted_at: null });
+  });
+
+  it("applies an undo once when two arrive together", async () => {
+    const { id: user } = await createUser();
+    const collections = new Collections(env.DB, user);
+    const { collection } = await collections.create("Once");
+    const activities = new Activities(env.DB, user);
+    const recorded = activities.record({
+      action: "rename_collection",
+      targetType: "collection",
+      targetId: collection.id,
+      summary: "Renamed a Collection",
+      reason: "test",
+      undo: [{ op: "set", table: "collections", id: collection.id, values: { name: "Before" } }],
+    });
+    await env.DB.batch(recorded.statements);
+    const both = await Promise.all([activities.undo(recorded.id), activities.undo(recorded.id)]);
+    expect(both.filter((r) => r === "already")).toHaveLength(1);
+    const changes = await env.DB.prepare(
+      "SELECT count(*) AS n FROM changes WHERE user_id = ? AND entity = 'activity' AND entity_id = ? AND json_extract(fields, '$.undoneAt') IS NOT NULL",
+    )
+      .bind(user, recorded.id)
+      .first<{ n: number }>();
+    expect(changes?.n).toBe(1);
+  });
+
+  it("keeps both Collections when an item is added to two at once", async () => {
+    const { id: user, cookie } = await createUser();
+    const itemId = await savedItem(cookie, "two-collections");
+    const collections = new Collections(env.DB, user);
+    const a = (await collections.create("A")).collection.id;
+    const b = (await collections.create("B")).collection.id;
+    await Promise.all([collections.addItem(a, itemId), collections.addItem(b, itemId)]);
+    await Promise.all([collections.addItem(a, itemId), collections.addItem(a, itemId)]);
+    expect((await collections.ofItem(itemId)).sort()).toEqual([a, b].sort());
+    await collections.removeItem(a, itemId);
+    expect(await collections.ofItem(itemId)).toEqual([b]);
+  });
+
+  it("does not fade a card acted on in the meantime", async () => {
+    const { id: user } = await createUser();
+    const at = now();
+    const cardId = crypto.randomUUID();
+    await env.DB.prepare(
+      `INSERT INTO cards (id, user_id, kind, body, data, state, fades_at, created_at, updated_at)
+       VALUES (?, ?, 'recommendation', 'Read this', '{}', 'new', ?, ?, ?)`,
+    )
+      .bind(cardId, user, at - 1, at - 10, at - 10)
+      .run();
+    const act = () =>
+      env.DB.prepare("UPDATE cards SET state = 'acted' WHERE id = ?").bind(cardId).run();
+    await fadeCards(racing(act), at, user);
+    const card = await env.DB.prepare("SELECT state FROM cards WHERE id = ?")
+      .bind(cardId)
+      .first<{ state: string }>();
+    expect(card?.state).toBe("acted");
+  });
+
+  it("reports the day's changes on one card when two reports race", async () => {
+    const { id: user } = await createUser();
+    const activities = new Activities(env.DB, user);
+    const recorded = activities.record({
+      action: "set_tags",
+      targetType: "item",
+      targetId: "x",
+      summary: "Tagged something",
+      reason: "test",
+      undo: [],
+    });
+    await env.DB.batch(recorded.statements);
+    const both = await Promise.all([reportChanges(env.DB, user), reportChanges(env.DB, user)]);
+    expect(new Set(both.filter(Boolean)).size).toBe(1);
+    const cards = await env.DB.prepare(
+      "SELECT data FROM cards WHERE user_id = ? AND kind = 'changes'",
+    )
+      .bind(user)
+      .all<{ data: string }>();
+    expect(cards.results).toHaveLength(1);
+    expect((JSON.parse(cards.results[0]?.data ?? "{}") as { lines: unknown[] }).lines).toHaveLength(
+      1,
+    );
+  });
+});

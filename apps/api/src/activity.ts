@@ -276,13 +276,29 @@ export class Activities {
         );
       }
     }
-    statements.push(
-      this.db
-        .prepare("UPDATE activities SET undone_at = ?, updated_at = ? WHERE user_id = ? AND id = ?")
-        .bind(at, at, this.userId, id),
-      changeRow(this.db, this.userId, "activity", id, { undoneAt: at }),
-    );
-    await this.db.batch(statements);
+    // Claimed first, alone: of two undos at once, only the one that marks it applies its steps
+    // (#263). If the steps then fail, the mark is taken back.
+    const claimed = await this.db
+      .prepare(
+        "UPDATE activities SET undone_at = ?, updated_at = ? WHERE user_id = ? AND id = ? AND undone_at IS NULL",
+      )
+      .bind(at, at, this.userId, id)
+      .run();
+    if (!claimed.meta.changes) return "already";
+    statements.push(changeRow(this.db, this.userId, "activity", id, { undoneAt: at }));
+    try {
+      await this.db.batch(statements);
+    } catch (error) {
+      await this.db.batch([
+        this.db
+          .prepare(
+            "UPDATE activities SET undone_at = NULL, updated_at = ? WHERE user_id = ? AND id = ? AND undone_at = ?",
+          )
+          .bind(now(), this.userId, id, at),
+        changeRow(this.db, this.userId, "activity", id, { undoneAt: null }),
+      ]);
+      throw error;
+    }
     if (restoreItems.length) {
       const { restoreItem } = await import("./encyclopedia/items");
       for (const itemId of restoreItems) await restoreItem(this.db, this.userId, itemId);

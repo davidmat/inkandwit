@@ -587,9 +587,23 @@ export async function fadeCards(db: D1Database, at = now(), userId?: string): Pr
     .bind(at, userId ?? null, userId ?? null)
     .all<{ id: string; user_id: string; subject_type: string | null; subject_id: string | null }>();
   if (!results.length) return 0;
+  const withdrawnNow =
+    "EXISTS (SELECT 1 FROM acquisitions WHERE id = ? AND state = 'withdrawn' AND updated_at = ?)";
   const statements: D1PreparedStatement[] = [];
   for (const card of results) {
-    statements.push(...new Cards(db, card.user_id).stateStatements(card.id, "faded", null, at));
+    // Each write holds only while what was read still stands: a card acted on, or an
+    // Acquisition being accepted, in the meantime is left as it is (#263).
+    statements.push(
+      db
+        .prepare(
+          "UPDATE cards SET state = 'faded', updated_at = ? WHERE user_id = ? AND id = ? AND state IN ('new', 'seen')",
+        )
+        .bind(at, card.user_id, card.id),
+      changeRow(db, card.user_id, "card", card.id, { state: "faded", updatedAt: at }, "upsert", {
+        sql: "EXISTS (SELECT 1 FROM cards WHERE id = ? AND state = 'faded' AND updated_at = ?)",
+        bind: [card.id, at],
+      }),
+    );
     if (card.subject_type !== "acquisition" || !card.subject_id) continue;
     const acquisition = await db
       .prepare("SELECT state, entry_id FROM acquisitions WHERE user_id = ? AND id = ?")
@@ -599,22 +613,41 @@ export async function fadeCards(db: D1Database, at = now(), userId?: string): Pr
     statements.push(
       db
         .prepare(
-          "UPDATE acquisitions SET state = 'withdrawn', updated_at = ? WHERE user_id = ? AND id = ?",
+          "UPDATE acquisitions SET state = 'withdrawn', updated_at = ? WHERE user_id = ? AND id = ? AND state = 'pending' AND claimed_at IS NULL",
         )
         .bind(at, card.user_id, card.subject_id),
-      changeRow(db, card.user_id, "acquisition", card.subject_id, { state: "withdrawn" }),
+      changeRow(
+        db,
+        card.user_id,
+        "acquisition",
+        card.subject_id,
+        { state: "withdrawn" },
+        "upsert",
+        {
+          sql: withdrawnNow,
+          bind: [card.subject_id, at],
+        },
+      ),
     );
     if (acquisition.entry_id)
       statements.push(
         db
           .prepare(
-            "UPDATE entries SET state = 'read', updated_at = ? WHERE user_id = ? AND id = ? AND state = 'promoted'",
+            `UPDATE entries SET state = 'read', updated_at = ? WHERE user_id = ? AND id = ? AND state = 'promoted' AND ${withdrawnNow}`,
           )
-          .bind(at, card.user_id, acquisition.entry_id),
-        changeRow(db, card.user_id, "entry", acquisition.entry_id, {
-          state: "read",
-          updatedAt: at,
-        }),
+          .bind(at, card.user_id, acquisition.entry_id, card.subject_id, at),
+        changeRow(
+          db,
+          card.user_id,
+          "entry",
+          acquisition.entry_id,
+          { state: "read", updatedAt: at },
+          "upsert",
+          {
+            sql: "EXISTS (SELECT 1 FROM entries WHERE id = ? AND state = 'read' AND updated_at = ?)",
+            bind: [acquisition.entry_id, at],
+          },
+        ),
       );
   }
   await db.batch(statements);
@@ -631,6 +664,17 @@ export async function reportChanges(
   userId: string,
   at = now(),
 ): Promise<string | null> {
+  // The cron, the daily review and a delete may report at once (#263): the one that loses the
+  // race to post the day's card reads it again and adds its lines to it.
+  try {
+    return await reportChangesOnce(db, userId, at);
+  } catch (error) {
+    if (!/UNIQUE constraint failed/i.test(String(error))) throw error;
+    return reportChangesOnce(db, userId, at);
+  }
+}
+
+async function reportChangesOnce(db: D1Database, userId: string, at: number) {
   const { results } = await db
     .prepare(
       `SELECT id, summary FROM activities
@@ -652,7 +696,10 @@ export async function reportChanges(
   const data: CardData = existing ? (JSON.parse(existing.data) as CardData) : {};
   const lines = [...(data.lines ?? [])];
   let more = data.more ?? 0;
+  // A line another report put on the card meanwhile is not added twice.
+  const listed = new Set(lines.map((line) => line.activityId));
   for (const r of results) {
+    if (listed.has(r.id)) continue;
     if (lines.length < LINES_PER_CARD) lines.push({ activityId: r.id, summary: r.summary });
     else more++;
   }
