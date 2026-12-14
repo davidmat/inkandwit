@@ -3,6 +3,7 @@
  * the save confirmation, the highlight button and the list of highlights not found on the page.
  */
 import type { Collection } from "@library/schema";
+import { OPEN_SHADOW } from "./config";
 
 /** The Riso look (decision 194, docs/design/riso-tokens.json), light and dark with the system. */
 const STYLE = `
@@ -75,7 +76,10 @@ export class PageUi {
 
   constructor(document: Document) {
     this.host = document.createElement(UI_TAG);
-    this.root = this.host.attachShadow({ mode: "open" });
+    // Closed, so the page's own scripts cannot read the owner's Collections, notes and lost
+    // highlights here; every action also needs a real click or key press (#247). Test builds keep
+    // it open, because Playwright reaches only into open shadow roots.
+    this.root = this.host.attachShadow({ mode: OPEN_SHADOW ? "open" : "closed" });
     const style = document.createElement("style");
     style.textContent = STYLE;
     this.root.append(style);
@@ -139,7 +143,8 @@ export class PageUi {
       );
       if (isSuggested) button.title = "Suggested";
       button.setAttribute("aria-pressed", String(selected.has(collection.id)));
-      button.addEventListener("click", () => {
+      button.addEventListener("click", (event) => {
+        if (!event.isTrusted) return;
         if (selected.has(collection.id)) selected.delete(collection.id);
         else selected.add(collection.id);
         button.setAttribute("aria-pressed", String(selected.has(collection.id)));
@@ -159,7 +164,7 @@ export class PageUi {
     });
     create.setAttribute("aria-label", "New Collection");
     create.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter" || !create.value.trim()) return;
+      if (!event.isTrusted || event.key !== "Enter" || !create.value.trim()) return;
       event.preventDefault();
       const name = create.value.trim();
       create.value = "";
@@ -183,9 +188,11 @@ export class PageUi {
       noteSaved = body;
       report(options.onNote(body), "Note saved.");
     };
-    note.addEventListener("blur", saveNote);
+    note.addEventListener("blur", (event) => {
+      if (event.isTrusted) saveNote();
+    });
     note.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) saveNote();
+      if (event.isTrusted && event.key === "Enter" && (event.metaKey || event.ctrlKey)) saveNote();
     });
 
     const card = this.el(
@@ -253,7 +260,8 @@ export class PageUi {
     card.setAttribute("role", "status");
     if (action) {
       const button = this.el("button", { className: "action", type: "button" }, action.label);
-      button.addEventListener("click", () => {
+      button.addEventListener("click", (event) => {
+        if (!event.isTrusted) return;
         card.remove();
         action.onClick();
       });
@@ -275,7 +283,8 @@ export class PageUi {
     button.style.left = `${Math.max(4, rect.left + (view?.scrollX ?? 0))}px`;
     // Keep the selection: a mousedown on the button would otherwise clear it.
     button.addEventListener("mousedown", (event) => event.preventDefault());
-    button.addEventListener("click", () => {
+    button.addEventListener("click", (event) => {
+      if (!event.isTrusted) return;
       this.hideHighlightButton();
       onClick();
     });

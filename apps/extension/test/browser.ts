@@ -50,6 +50,7 @@ export async function launch(
     webUrl: "https://library.test",
     outdir,
     everySite: options.everySite ?? true,
+    openShadow: true,
     ...(options.apiSite ? { sites: [`${apiUrl}/*`] } : {}),
   });
 
