@@ -102,15 +102,15 @@ export function webMcpTools(api: Api, path: () => string): ModelContextTool[] {
         });
         return {
           results: results
-            // The owner's notes on pages are theirs alone and never reach a model (decision 213).
-            .filter((r) => !(r.kind === "note" && !r.itemId))
+            // The owner's notes on pages are theirs alone and never reach a model (decision 213),
+            // and an item marked "do not process" sends nothing to one, not even its title (#244).
+            .filter((r) => !(r.kind === "note" && !r.itemId) && !r.withheld)
             .map((r) => ({
               kind: r.kind,
               id: r.id,
               itemId: r.itemId,
               title: r.title,
-              // An item marked "do not process" sends none of its content to a model (#244).
-              snippet: r.withheld ? null : r.snippet,
+              snippet: r.snippet,
             })),
         };
       },

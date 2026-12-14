@@ -220,6 +220,9 @@ describe("WebMCP", () => {
     expect(called).not.toContain("listHighlights");
     const found = JSON.stringify(await tools.search_library?.execute({ query: "x" }));
     expect(found).not.toContain("secret text");
+    // Not even its title or id.
+    expect(found).not.toContain("Private");
+    expect(found).not.toContain('"i1"');
     expect(found).not.toContain("my page note");
     expect(found).toContain("open text");
   });
