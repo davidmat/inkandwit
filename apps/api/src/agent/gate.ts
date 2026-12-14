@@ -24,6 +24,14 @@ export const READ_ONLY_TOOLS = new Set([
   "list_page_kinds",
 ]);
 
+/**
+ * Runs whose prompt carries text from outside the library: Periodicals entries, web search results
+ * and the link text of cited references. A prompt injection there must not reach the library, so
+ * these runs read and suggest Acquisitions, and every other tool refuses (#246, decision 702).
+ */
+export const OUTSIDE_TEXT_RUNS = new Set(["periodicals", "discover", "references"]);
+const OUTSIDE_TEXT_TOOLS = new Set([...READ_ONLY_TOOLS, "propose_acquisition"]);
+
 /** What a run answering an outside assistant's comment may still do: answer it, on its page. */
 function commentAnswer(name: string, args: unknown, pageId: string): boolean {
   if (name === "answer_comment") return true;
@@ -36,8 +44,9 @@ const refused = (text: string) => ({
 });
 
 /**
- * Wraps every tool that writes so it refuses in a run answering an outside assistant: in Chat,
- * all of them; for a comment, all but the answer on the commented page.
+ * Wraps every tool that writes so it refuses in a run answering an outside assistant (in Chat, all
+ * of them; for a comment, all but the answer on the commented page) and in a run that reads text
+ * from outside the library (all but `propose_acquisition`).
  */
 export function questionOnly(host: ToolHost, tools: ToolRegistration[]): ToolRegistration[] {
   return tools.map((tool) => {
@@ -47,6 +56,10 @@ export function questionOnly(host: ToolHost, tools: ToolRegistration[]): ToolReg
       ...tool,
       async execute(args, api, ...rest) {
         const run = host.run(String(api.conversationId));
+        if (run && OUTSIDE_TEXT_RUNS.has(run.kind) && !OUTSIDE_TEXT_TOOLS.has(tool.name))
+          return refused(
+            "Not done: this run reads text from outside the library, so it may only read and suggest Acquisitions with propose_acquisition.",
+          );
         if (run?.kind === "chat" || run?.kind === "comment") {
           const words = await instructionOf(host.env().DB, host.userId(), run);
           if (run.kind === "chat" && words?.author !== "owner")
