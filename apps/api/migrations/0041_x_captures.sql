@@ -11,6 +11,13 @@ CREATE TABLE x_captures (
   removed_at INTEGER                   -- X reported a post in it deleted, protected or withheld
 );
 
+-- Which capture holds a post: a save looks a post up here by its primary key, instead of reading
+-- every capture's post_ids.
+CREATE TABLE x_capture_posts (
+  post_id TEXT PRIMARY KEY,
+  capture_id TEXT NOT NULL REFERENCES x_captures(post_id)
+);
+
 -- X's batch compliance jobs (decision 643): one a day, started and collected by the cron step
 -- `x-compliance` across runs.
 CREATE TABLE x_compliance_jobs (

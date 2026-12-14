@@ -311,9 +311,7 @@ describe("saving a link to an X post", () => {
     await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
     await drainQueue(deps);
     expect(fetched).toEqual([`https://x.com/adalovelace/status/${id}`]);
-    const kept = await env.DB.prepare(
-      "SELECT COUNT(*) AS n FROM x_captures WHERE EXISTS (SELECT 1 FROM json_each(post_ids) WHERE value = ?)",
-    )
+    const kept = await env.DB.prepare("SELECT COUNT(*) AS n FROM x_capture_posts WHERE post_id = ?")
       .bind(id)
       .first<{ n: number }>();
     expect(kept?.n).toBe(0);

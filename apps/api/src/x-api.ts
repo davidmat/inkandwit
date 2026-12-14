@@ -487,11 +487,11 @@ export async function xCapture(
 ): Promise<string | null> {
   const target = xPost(new URL(url));
   if (!target || !api) return null;
+  // An indexed lookup by post id: the table is shared by every member and only grows.
   const cached = await db
     .prepare(
-      `SELECT thread FROM x_captures
-       WHERE removed_at IS NULL AND EXISTS (SELECT 1 FROM json_each(x_captures.post_ids) WHERE value = ?)
-       ORDER BY fetched_at DESC LIMIT 1`,
+      `SELECT c.thread FROM x_capture_posts p JOIN x_captures c ON c.post_id = p.capture_id
+       WHERE p.post_id = ? AND c.removed_at IS NULL`,
     )
     .bind(target.id)
     .first<CaptureRow>();
@@ -508,21 +508,31 @@ export async function xCapture(
   // A thread cut at the cap is saved for this member but not kept for others (decision 642).
   if (!read?.complete) return renderXCapture(thread, url);
   const threadIds = thread.map((p) => p.id);
-  await db
-    .prepare(
-      `INSERT INTO x_captures (post_id, thread, post_ids, all_ids, fetched_at, checked_at, removed_at)
-       VALUES (?, ?, ?, ?, ?, NULL, NULL)
-       ON CONFLICT (post_id) DO UPDATE SET thread = excluded.thread, post_ids = excluded.post_ids,
-         all_ids = excluded.all_ids, fetched_at = excluded.fetched_at, removed_at = NULL`,
-    )
-    .bind(
-      target.id,
-      JSON.stringify(thread),
-      JSON.stringify(threadIds),
-      JSON.stringify(captureIds(thread)),
-      now,
-    )
-    .run();
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO x_captures (post_id, thread, post_ids, all_ids, fetched_at, checked_at, removed_at)
+         VALUES (?, ?, ?, ?, ?, NULL, NULL)
+         ON CONFLICT (post_id) DO UPDATE SET thread = excluded.thread, post_ids = excluded.post_ids,
+           all_ids = excluded.all_ids, fetched_at = excluded.fetched_at, removed_at = NULL`,
+      )
+      .bind(
+        target.id,
+        JSON.stringify(thread),
+        JSON.stringify(threadIds),
+        JSON.stringify(captureIds(thread)),
+        now,
+      ),
+    // Each of the thread's posts points at this capture (the newest read wins).
+    ...threadIds.map((postId) =>
+      db
+        .prepare(
+          `INSERT INTO x_capture_posts (post_id, capture_id) VALUES (?, ?)
+           ON CONFLICT (post_id) DO UPDATE SET capture_id = excluded.capture_id`,
+        )
+        .bind(postId, target.id),
+    ),
+  ]);
   return renderXCapture(thread, url);
 }
 
