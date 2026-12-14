@@ -17,6 +17,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cardTools } from "../src/agent/cards";
 import { groundingTools, publicistTools } from "../src/agent/publicist";
+import { memoryRunNotes } from "../src/agent/run-notes";
 import { agentRuntime } from "../src/agent/runtime";
 import { publicistSchedule } from "../src/agent/schedule";
 import { librarianTools } from "../src/agent/tools";
@@ -917,6 +918,33 @@ describe("starter drafts", () => {
     expect(log[0]).toMatchObject({ role: "publicist", action: "write_draft", targetId: draft.id });
   });
 
+  it("are written once when the owner asks twice at the same time (#257)", async () => {
+    const { id: userId, cookie } = await createUser();
+    const { highlightIds } = await busyWeek(userId);
+    const pitchId = await shownPitch(userId, { highlightId: highlightIds[0] as string });
+    recorded([
+      {
+        tools: [
+          {
+            name: "write_draft",
+            arguments: {
+              title: "Bounded queues",
+              body: `Slow consumers need bounded queues [highlight:${highlightIds[0]}].`,
+            },
+          },
+        ],
+      },
+      { text: "Saved the draft." },
+    ]);
+    const [first, second] = await Promise.all([
+      json(`/pitches/${pitchId}/draft`, cookie, Draft, { method: "POST" }),
+      json(`/pitches/${pitchId}/draft`, cookie, Draft, { method: "POST" }),
+    ]);
+    expect(second.id).toBe(first.id);
+    const runs = await librarian(userId).runs();
+    expect(runs.filter((r) => r.kind === "draft")).toHaveLength(1);
+  });
+
   it("start a long-form article with an outline", async () => {
     const { id: userId, cookie } = await createUser();
     const { highlightIds } = await busyWeek(userId);
@@ -1153,7 +1181,12 @@ describe("nothing can post to an external platform", () => {
     for (const name of names)
       expect(name).not.toMatch(/post|publish|share|send|tweet|upload|email/);
     // The Librarian's only "posts" write to the owner's own Bulletin: a card, and a recall card.
-    const librarianHost = { env: () => testEnv, userId: () => "nobody", run: () => null };
+    const librarianHost = {
+      env: () => testEnv,
+      userId: () => "nobody",
+      run: () => null,
+      notes: memoryRunNotes(),
+    };
     const librarian = [...librarianTools(librarianHost), ...cardTools(librarianHost)].map(
       (t) => t.name,
     );

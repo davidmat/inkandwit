@@ -22,6 +22,7 @@ import pkg from "../package.json";
 import { Activities } from "../src/activity";
 import { encyclopediaTools } from "../src/agent/encyclopedia";
 import type { Librarian } from "../src/agent/pi";
+import { memoryRunNotes } from "../src/agent/run-notes";
 import { agentRuntime } from "../src/agent/runtime";
 import { isoWeek, librarianSchedule } from "../src/agent/schedule";
 import { librarianTools, SEARCHES_PER_RUN } from "../src/agent/tools";
@@ -545,7 +546,12 @@ describe("the activity log and undo", () => {
   });
 
   it("has no tool that can delete permanently", () => {
-    const host = { env: () => testEnv, userId: () => "nobody", run: () => null };
+    const host = {
+      env: () => testEnv,
+      userId: () => "nobody",
+      run: () => null,
+      notes: memoryRunNotes(),
+    };
     const tools = [...librarianTools(host), ...encyclopediaTools(host)];
     // move_to_deleted only moves an item to Deleted, which the owner can restore; emptying
     // Deleted stays the owner's click (decisions 224 and 227).
@@ -570,7 +576,9 @@ describe("the activity log and undo", () => {
     );
     expect(Object.keys(sources).length).toBeGreaterThanOrEqual(10);
     for (const [file, text] of Object.entries(sources)) {
-      expect(text, file).not.toMatch(/DELETE\s+FROM/i);
+      // The Librarian's own run records in its object's storage are pruned (issue #257): they
+      // are bookkeeping, not library data.
+      expect(text, file).not.toMatch(/DELETE\s+FROM\s+(?!librarian_run_notes\b|librarian_runs\b)/i);
       expect(text, file).not.toMatch(/SNAPSHOTS\.delete|VECTORS\.deleteByIds/);
     }
   });
@@ -917,6 +925,7 @@ describe("web search", () => {
       librarianTools({
         env: () => testEnv,
         userId: () => userId,
+        notes: memoryRunNotes(),
         run: () => ({ id: `run-${kind}`, kind: kind as never, highlightId: null }),
       });
     const search = (kind: string) => {
