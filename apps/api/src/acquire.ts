@@ -8,6 +8,7 @@ import { startProcessing } from "./actions";
 import { Acquisitions } from "./bulletin";
 import { Library } from "./library";
 import { Periodicals } from "./periodicals";
+import { newId } from "./util";
 
 type Extra = (item: Item) => D1PreparedStatement[];
 
@@ -27,10 +28,26 @@ export async function saveEntry(
   if (!entry) return "missing";
   if (entry.itemId && (await library.getItem(entry.itemId)))
     return { entry, itemId: entry.itemId, created: false };
-  const item = await library.createItem(entry.url, {
-    origin: { from: "periodicals", entryId: entry.id, sourceId: entry.sourceId, ...origin },
-    ...(extra ? { extra } : {}),
-  });
+  // The entry is taken for the new item in the item's own batch, so two saves at once make one
+  // item; the save that loses returns the item the other one made (issue #260).
+  const itemId = newId();
+  let item: Item;
+  try {
+    item = await library.createItem(entry.url, {
+      id: itemId,
+      origin: { from: "periodicals", entryId: entry.id, sourceId: entry.sourceId, ...origin },
+      extra: (made) => [
+        ...periodicals.saveClaimStatements(entry.id, itemId),
+        ...(extra ? extra(made) : []),
+      ],
+    });
+  } catch (error) {
+    const taken = String(error).includes("malformed JSON")
+      ? await periodicals.getEntry(entryId)
+      : null;
+    if (!taken?.itemId) throw error;
+    return { entry: taken, itemId: taken.itemId, created: false };
+  }
   const saved = await periodicals.markSaved(entry.id, item.id);
   const failed = await startProcessing(env, library, item.id);
   if (failed) return { error: failed, itemId: item.id };
