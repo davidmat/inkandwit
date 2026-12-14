@@ -57,7 +57,7 @@ There is no extension on a phone, so everything saved from the iPhone Shortcut o
 
 ## When X removes a post
 
-X's terms ask that posts read through its API be removed once they are deleted, made private or withheld on X. Once a day the library asks X about every post it read that way, and an item saved from a link to such a post is emptied to a short note saying so (decision 643). An item saved with the extension keeps the page as you saw it.
+X's terms ask that posts read through its API be removed once they are deleted, made private or withheld on X. Once a day the library asks X about every post it read that way, and an item saved from a link to such a post is emptied to a short note saying so (decision 643). An item saved with the extension keeps the page as you saw it. Your highlights and notes on an emptied item stay, because they are your own writing, and so do Encyclopedia pages that cite them; delete them yourself if you would rather not keep them.
 
 ## Saving again
 
