@@ -196,7 +196,14 @@ class Renderer {
     element.dataset.l = String(latex.length);
     element.title = latex;
     try {
-      katex.render(latex, element, { displayMode, throwOnError: false, output: "htmlAndMathml" });
+      // `maxSize` caps what `\rule` and sizing commands may draw, in em (#252).
+      katex.render(latex, element, {
+        displayMode,
+        throwOnError: false,
+        output: "htmlAndMathml",
+        maxSize: 20,
+        maxExpand: 500,
+      });
     } catch {
       element.textContent = latex;
     }

@@ -4,6 +4,7 @@
  * the API contract (`./contract.ts`, decision 204).
  */
 import { z } from "zod";
+import { boundedRecord } from "./bounded";
 import { RelationType } from "./knowledge";
 import { AcquisitionState } from "./librarian";
 
@@ -31,8 +32,9 @@ export type PasskeyChallenge = z.infer<typeof PasskeyChallenge>;
 
 /** Body of `POST /auth/sign-in/verify`: the browser's answer to a challenge. */
 export const PasskeyVerifyRequest = z.object({
-  challengeId: z.string(),
-  response: z.record(z.string(), z.unknown()),
+  challengeId: z.string().max(100),
+  // A WebAuthn response has a handful of fields; anyone may send one, so it is bounded (#252).
+  response: boundedRecord(z.unknown(), 20),
 });
 export type PasskeyVerifyRequest = z.infer<typeof PasskeyVerifyRequest>;
 

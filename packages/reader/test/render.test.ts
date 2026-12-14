@@ -85,6 +85,32 @@ describe("reading view", () => {
   });
 });
 
+describe("math limits (#252)", () => {
+  const shown = (latex: string) =>
+    mount([{ type: "math", latex }]).root.querySelector(".reader-math-block") as HTMLElement;
+
+  it("draws an oversized rule no larger than the limit", () => {
+    const math = shown("\\rule{1000em}{1000em}");
+    const drawn = math.querySelector(".katex-html")?.innerHTML ?? "";
+    expect(drawn).toContain("border-top-width: 20em");
+    expect(drawn).not.toContain("1000em");
+  });
+
+  it("stops a macro that expands without end, quickly", () => {
+    const start = performance.now();
+    const math = shown("\\def\\a{\\a\\a}\\a");
+    expect(math.querySelector(".katex-error")).not.toBeNull();
+    expect(performance.now() - start).toBeLessThan(2_000);
+  });
+
+  it("still draws a long real formula", () => {
+    const terms = Array.from({ length: 120 }, (_, i) => `\\frac{x_{${i}}^2}{${i + 1}}`).join(" + ");
+    const math = shown(`\\sum_{k=0}^{n} a_k = ${terms}`);
+    expect(math.querySelector(".katex-error")).toBeNull();
+    expect(math.querySelector(".katex-display")).not.toBeNull();
+  });
+});
+
 // One test per page: each renders a whole page (highlighting and math included) in jsdom.
 describe("corpus pages", () => {
   const corpus = join(process.cwd(), "../../corpus");
