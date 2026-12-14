@@ -67,15 +67,18 @@ export function libraryOf(env: Env): AssistantApi {
  * (#281). Answers the library gives on purpose (`{ error }`) pass through as before.
  */
 export function guarded(library: AssistantApi): AssistantApi {
-  return new Proxy(library, {
-    get(target, name, receiver) {
-      const value = Reflect.get(target, name, receiver);
-      if (typeof value !== "function") return value;
+  // The binding's stub is not wrapped itself: a stub answers every property name and refuses a
+  // foreign receiver, so each method is called on the stub as `library[name](...)`, and `then`
+  // stays undefined so the guarded library is not mistaken for a promise.
+  const calls = library as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+  return new Proxy({} as AssistantApi, {
+    get(_target, name) {
+      if (typeof name !== "string" || name === "then") return undefined;
       return async (...args: unknown[]) => {
         try {
-          return await value.apply(target, args);
+          return await calls[name]?.(...args);
         } catch (error) {
-          console.error("library call failed", String(name), error);
+          console.error("library call failed", name, error);
           throw new Error("The library could not answer just now. Try again in a minute.");
         }
       };
