@@ -212,7 +212,30 @@ describe("saving", () => {
     expect(job?.status).toBe("done");
   });
 
-  it("answers with the item when the server's capture of the page is still being processed", async () => {
+  it("never answers a browser save with a deleted item or another member's (#266)", async () => {
+    const owner = await createUser();
+    const other = await createUser();
+    const url = "https://example.com/shared-page";
+    const theirs = SaveResponse.parse(
+      await (await save(other.cookie, { url, html: ARTICLE })).json(),
+    );
+    await drainQueue();
+    const first = SaveResponse.parse(
+      await (await save(owner.cookie, { url, html: ARTICLE })).json(),
+    );
+    expect(first.id).not.toBe(theirs.id);
+    await drainQueue();
+    await env.DB.prepare("UPDATE items SET deleted_at = ? WHERE id = ?")
+      .bind(Date.now(), first.id)
+      .run();
+    const again = SaveResponse.parse(
+      await (await save(owner.cookie, { url, html: ARTICLE })).json(),
+    );
+    expect(again.id).not.toBe(first.id);
+    await drainQueue();
+  });
+
+  it("makes a new item when the server's capture of the page is still being processed", async () => {
     const { id: userId, cookie } = await createUser();
     const url = "https://example.com/in-flight";
     const first = SaveResponse.parse(await (await save(cookie, { url })).json());
@@ -227,7 +250,7 @@ describe("saving", () => {
       status: "extracting",
     });
     const second = SaveResponse.parse(await (await save(cookie, { url, html: ARTICLE })).json());
-    expect(second.id).toBe(first.id);
+    expect(second.id).not.toBe(first.id);
     await drainQueue({ fetchPage: async () => ARTICLE });
   });
 

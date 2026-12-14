@@ -218,7 +218,18 @@ api.post("/items", async (c) => {
   // The page as the owner's browser shows it replaces the server's capture of the same page
   // (a paywall, a bot wall) instead of making a second item (decision 466).
   const html = body.data.html;
-  const found = html !== undefined ? await library.findRecapturable(body.data.url) : null;
+  const known = html !== undefined ? await library.savedPage(body.data.url) : null;
+  // A finished item from the browser, or a file it keeps: answered as it is (#266, decision 706).
+  if (known?.action === "same")
+    return c.json(
+      {
+        id: known.item.id,
+        type: known.item.type,
+        status: known.item.status,
+      } satisfies SaveResponse,
+      202,
+    );
+  const found = known?.action === "recapture" ? known.item : null;
   if (found && html !== undefined && (await library.restartCapture(found.id))) {
     try {
       await c.env.SNAPSHOTS.put(incomingKey(library.userId, found.id), html, {
@@ -239,14 +250,6 @@ api.post("/items", async (c) => {
     }
     return c.json({ id: found.id, type: found.type, status: "queued" } satisfies SaveResponse, 202);
   }
-  // The extension's save of a page already kept, and kept well, is that item: a second click on
-  // the toolbar button must not make a copy with none of its highlights or Collections (#266).
-  const saved = html !== undefined ? await library.findSaved(body.data.url) : null;
-  if (saved)
-    return c.json(
-      { id: saved.id, type: saved.type, status: saved.status } satisfies SaveResponse,
-      202,
-    );
   const item = await library.createItem(body.data.url);
   const failed = await startProcessing(c.env, library, item.id, html);
   if (failed) return c.json({ error: failed, id: item.id }, 503);

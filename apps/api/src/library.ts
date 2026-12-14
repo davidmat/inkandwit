@@ -338,11 +338,11 @@ export class Library {
   }
 
   /**
-   * An item for the same page that a page sent by the owner's browser should replace rather than
-   * duplicate (decision 466): one that failed, or one whose page the server fetched (and may have
-   * hit a paywall). Only a finished item is taken, so no earlier stage is still running on it.
+   * What a save that carries the page (the extension) does with an address the owner already
+   * keeps (decisions 466 and 706): `recapture` an item to take the new page into, `same` a
+   * finished item answered as it is, or null to make a new item.
    */
-  async findRecapturable(url: string): Promise<Item | null> {
+  async savedPage(url: string): Promise<{ action: "recapture" | "same"; item: Item } | null> {
     let site: string;
     try {
       site = siteOf(url);
@@ -361,35 +361,26 @@ export class Library {
       )
       .bind(this.userId, site)
       .all<{ id: string; url: string; status: ItemStatus; capture: string | null }>();
-    const match = rows.results.find(
-      (row) =>
-        pageKey(row.url) === key &&
-        // A failed item, however it was captured (a page saved while a bot check showed), or a
-        // ready one whose page the server fetched. A file the server stored (a PDF, an episode's
-        // audio) is kept, and an item still in the pipeline is left alone.
-        (row.status === "failed" ||
-          (row.status === "ready" && row.capture?.startsWith("server text/html") === true)),
-    );
-    return match ? this.getItem(match.id) : null;
-  }
-
-  /** The item already saved for this page, whatever its state, if any (#266). */
-  async findSaved(url: string): Promise<Item | null> {
-    let site: string;
-    try {
-      site = siteOf(url);
-    } catch {
-      return null;
-    }
-    const key = pageKey(url);
-    const { results } = await this.db
-      .prepare(
-        "SELECT id, url FROM items WHERE user_id = ? AND site = ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 200",
-      )
-      .bind(this.userId, site)
-      .all<{ id: string; url: string }>();
-    const match = results.find((row) => pageKey(row.url) === key);
-    return match ? this.getItem(match.id) : null;
+    const row = rows.results.find((r) => pageKey(r.url) === key);
+    if (!row) return null;
+    const [method, type] = (row.capture ?? "").split(" ");
+    let action: "recapture" | "same" | null = null;
+    // A failed item, however it was captured (a page saved while a bot check showed), and a ready
+    // one whose page the server fetched take the browser's page (decision 466).
+    if (
+      row.status === "failed" ||
+      (row.status === "ready" && method === "server" && type === "text/html")
+    )
+      action = "recapture";
+    // A ready item from the browser, or a file the server stored (a PDF, an episode's audio), is
+    // answered as it is: the toolbar button is also how the owner brings back highlights, and
+    // every load of a page differs a little, so a click must neither copy nor re-read it (#266).
+    else if (row.status === "ready") action = "same";
+    // An item still in the pipeline is left alone, and the save makes a new item, so the page
+    // the browser sent is never dropped (decision 466).
+    if (!action) return null;
+    const item = await this.getItem(row.id);
+    return item ? { action, item } : null;
   }
 
   /**
