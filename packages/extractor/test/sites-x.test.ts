@@ -1,7 +1,15 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { extract, parseDocument } from "../src/index";
-import { mergeXPosts, readXPosts, renderXCapture, selectThread, threadEnded } from "../src/sites/x";
+import {
+  mergeXPosts,
+  readXPosts,
+  renderXCapture,
+  selectThread,
+  threadBlocks,
+  threadEnded,
+  type XPostData,
+} from "../src/sites/x";
 import { contentText } from "./text";
 
 const fixture = (name: string) =>
@@ -195,5 +203,47 @@ describe("X threads", () => {
       "https://pbs.twimg.com/media/COVER2.jpg",
       "https://pbs.twimg.com/amplify_video_thumb/1/img/POSTER1.jpg",
     ]);
+  });
+});
+
+describe("an X Article's body (#250)", () => {
+  const post: XPostData = {
+    id: "1",
+    url: "https://x.com/a/status/1",
+    handle: "a",
+    name: "A",
+    time: null,
+    text: [],
+    media: [],
+    card: null,
+    article: { title: "T", cover: null, html: '<p>Body text</p><img src="x" onerror="alert(1)">' },
+    quoted: null,
+  };
+
+  it("is parsed in an inert document, never in the page's own", () => {
+    const inert = parseDocument("<html><body></body></html>");
+    const page = {
+      implementation: { createHTMLDocument: () => inert },
+      createElement: () => {
+        throw new Error("parsed in the live page");
+      },
+    } as unknown as Document;
+    expect(JSON.stringify(threadBlocks([post], page))).toContain("Body text");
+  });
+
+  it("is left out rather than parsed in the live page when no inert document can be made", () => {
+    const live = {
+      createElement: () => {
+        throw new Error("parsed in the live page");
+      },
+    } as unknown as Document;
+    const scope = globalThis as { document?: Document | undefined };
+    const saved = scope.document;
+    scope.document = live;
+    try {
+      expect(JSON.stringify(threadBlocks([post]))).not.toContain("Body text");
+    } finally {
+      scope.document = saved;
+    }
   });
 });
