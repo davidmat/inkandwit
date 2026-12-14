@@ -3,6 +3,8 @@
  * sends it no cookie for the API: it keeps a token in extension storage, which no page can read,
  * and sends it with every call. The owner gets it by connecting once (src/connect.ts).
  */
+import { forgetPages } from "./page-index";
+
 const KEY = "session";
 
 export async function sessionToken(): Promise<string | null> {
@@ -14,6 +16,7 @@ export async function keepSession(session: { token: string; expiresAt: number })
   await chrome.storage.local.set({ [KEY]: session });
 }
 
+/** Forgets the session, and the pages known saved by its account (page-index.ts, #268). */
 export async function forgetSession(): Promise<void> {
-  await chrome.storage.local.remove(KEY);
+  await Promise.all([chrome.storage.local.remove(KEY), forgetPages()]);
 }

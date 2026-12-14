@@ -159,6 +159,100 @@ describe("saving", () => {
     await page.close();
   });
 
+  it("delivers each command once, and a second note edits the first (#268)", async () => {
+    const url = "https://blog.example.test/posts/once";
+    await serve(session.context, url, await fixture("article-v1.html"));
+    const page = await session.context.newPage();
+    await page.goto(url);
+    // The page already has the content script: nothing is injected again, so nothing is shown twice.
+    await session.worker.evaluate(() => {
+      const scope = globalThis as unknown as { injections: number };
+      scope.injections = 0;
+      const original = chrome.scripting.executeScript.bind(chrome.scripting);
+      chrome.scripting.executeScript = ((...args: Parameters<typeof original>) => {
+        scope.injections++;
+        return original(...args);
+      }) as typeof chrome.scripting.executeScript;
+    });
+    const itemId = await clickSave(session, page);
+    const card = ui(page).locator(".confirmation");
+    await expect.poll(() => card.isVisible()).toBe(true);
+    expect(
+      await session.worker.evaluate(
+        () => (globalThis as unknown as { injections: number }).injections,
+      ),
+    ).toBe(0);
+
+    const notes = session.api.notes.length;
+    await card.locator("textarea").fill("First thought.");
+    await card.locator("textarea").blur();
+    await expect.poll(() => session.api.notes.length).toBe(notes + 1);
+    await card.locator("textarea").fill("Second thought.");
+    await card.locator("textarea").blur();
+    await expect
+      .poll(() => session.api.notes.filter((n) => n.targetId === itemId).map((n) => n.body))
+      .toEqual(["Second thought."]);
+    expect(session.api.extensionRequests("PATCH", /^\/notes\//)).toHaveLength(1);
+
+    // A page saved again gets a new card, whose note is a new note: the first is left as it is.
+    await clickSave(session, page);
+    await card.locator("textarea").fill("Another day.");
+    await card.locator("textarea").blur();
+    await expect
+      .poll(() => session.api.notes.filter((n) => n.targetId === itemId).map((n) => n.body))
+      .toEqual(["Second thought.", "Another day."]);
+    await page.close();
+  });
+
+  it("changes the note being added when it is edited before the first save answers (#268)", async () => {
+    const url = "https://blog.example.test/posts/slow-note";
+    await serve(session.context, url, await fixture("article-v1.html"));
+    const page = await session.context.newPage();
+    await page.goto(url);
+    const itemId = await clickSave(session, page);
+    const card = ui(page).locator(".confirmation");
+    session.api.slowMs = 1500;
+    try {
+      await card.locator("textarea").fill("Slow first.");
+      await card.locator("textarea").blur();
+      await card.locator("textarea").fill("Slow second.");
+      await card.locator("textarea").blur();
+      await expect
+        .poll(() => session.api.notes.filter((n) => n.targetId === itemId).map((n) => n.body), {
+          timeout: 10_000,
+        })
+        .toEqual(["Slow second."]);
+    } finally {
+      session.api.slowMs = 0;
+    }
+    await page.close();
+  });
+
+  it("does not keep pages a pull read for an account whose session ended meanwhile (#268)", async () => {
+    session.api.slowMs = 1500;
+    try {
+      const stored = await session.worker.evaluate(async () => {
+        const library = (
+          globalThis as unknown as {
+            library: { sync(): Promise<unknown>; forgetSession(): Promise<void> };
+          }
+        ).library;
+        await chrome.storage.local.remove("pageIndex");
+        const pulling = library.sync();
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        const session = (await chrome.storage.local.get("session")).session;
+        await library.forgetSession();
+        await pulling;
+        const left = (await chrome.storage.local.get("pageIndex")).pageIndex ?? null;
+        if (session) await chrome.storage.local.set({ session });
+        return left;
+      });
+      expect(stored).toBeNull();
+    } finally {
+      session.api.slowMs = 0;
+    }
+  });
+
   it("saving a saved page again keeps its item and starts from its Collections (#266)", async () => {
     const url = "https://blog.example.test/posts/saved-twice";
     await serve(session.context, url, await fixture("article-v1.html"));
@@ -223,6 +317,29 @@ describe("X threads", () => {
     </script>`;
     return page.replace("</body>", `${script}</body>`);
   }
+
+  it("captures the whole thread when the owner had scrolled down to the replies (#269)", async () => {
+    await serve(session.context, THREAD, await virtualisedThread());
+    const page = await session.context.newPage();
+    await page.goto(THREAD);
+    await page.locator("article").first().waitFor();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(400);
+    const scrolled = await page.evaluate(() => window.scrollY);
+    expect(scrolled).toBeGreaterThan(0);
+
+    const itemId = await clickSave(session, page);
+    const item = session.api.items.get(itemId as string);
+    const captured = JSON.parse(
+      /<script type="application\/json" id="library-x-thread">([\s\S]*?)<\/script>/.exec(
+        item?.html ?? "",
+      )?.[1] ?? "null",
+    ) as { posts: { id: string }[] };
+    expect(captured.posts.map((post) => post.id.slice(-2))).toEqual(["01", "02", "03", "04"]);
+    // The page is left where the owner was reading.
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+    await page.close();
+  });
 
   it("captures the whole thread, quoted posts and media as one item", async () => {
     await serve(session.context, THREAD, await virtualisedThread());
@@ -365,6 +482,15 @@ describe("highlights on the live page", () => {
     expect(await lost.locator("blockquote").allTextContents()).toEqual([CHANGED_QUOTE]);
     // Nothing is lost: the highlight is still in the library.
     expect(session.api.highlights.map((h) => h.quote)).toContain(CHANGED_QUOTE);
+
+    // A single-page app moving to another address takes this page's highlights with it (#269).
+    await page.evaluate(() => {
+      history.pushState({}, "", "/posts/another-article");
+      const article = document.querySelector("article");
+      if (article) article.innerHTML = "<h1>Another article</h1><p>Nothing saved here yet.</p>";
+    });
+    await expect.poll(() => lost.isVisible()).toBe(false);
+    await expect.poll(async () => (await drawnHighlights(page)).length).toBe(0);
     await page.close();
   });
 });
@@ -418,6 +544,9 @@ describe("capturing an image on a live page (milestone 14)", () => {
     await expect
       .poll(() => ui(page).locator(".message").textContent())
       .toContain("Image captured to Ink & Wit");
+    // The capture is not a passage to find on the page, so it is never listed as lost (#269).
+    await page.waitForTimeout(1000);
+    expect(await ui(page).locator(".lost").count()).toBe(0);
 
     // A second capture on the same page does not save it again.
     expect(await captureImage(page, `${api.url}/static/chart.svg`)).toBe(true);
