@@ -4,7 +4,8 @@
  * also answers the content script's requests for a page's highlights and for changes.
  */
 
-import { ApiError, api, pageImage } from "./api";
+import { MAX_CAPTURE_ALT, MAX_CAPTURE_SOURCE } from "@library/schema/inline";
+import { ApiError, api, pageImage, readImageInPage } from "./api";
 import type { Command, PageHighlights, Reply, Request } from "./messages";
 import { lookup, remember, sync } from "./page-index";
 
@@ -79,9 +80,20 @@ export async function saveTab(tab: chrome.tabs.Tab): Promise<string | null> {
   }
 }
 
-/** The longest image address and alt text `POST /items/:id/captures` takes. */
-const MAX_SOURCE = 4000;
-const MAX_ALT = 2000;
+/**
+ * The source of an image whose address is too long to send (an inline `data:` image): the page's
+ * address with a fragment naming the image by a hash of its address, so two inline images of one
+ * page stay apart (#267). It never matches an `<img>`, so the reader cannot mark it as captured.
+ */
+export async function inlineImageSource(pageUrl: string, src: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(src));
+  const hash = Array.from(new Uint8Array(digest).slice(0, 8), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+  const page = new URL(pageUrl);
+  const named = `${page.origin}${page.pathname}#inline-image-${hash}`;
+  return named.length <= MAX_CAPTURE_SOURCE ? named : `${page.origin}/#inline-image-${hash}`;
+}
 
 /** How long a just-saved page may take to be ready for a capture, and how often to look. */
 const CAPTURE_WAIT_MS = 60_000;
@@ -112,8 +124,9 @@ export async function captureImage(tab: chrome.tabs.Tab, src: string): Promise<b
     .catch(() => "");
   const image = await pageImage(tabId, src);
   // The API takes an address of up to 4,000 characters and alt text of up to 2,000 (#267): an
-  // inline image read from the page is sent with the page's address as its source instead.
-  const source = src.length <= MAX_SOURCE ? src : image ? url : null;
+  // inline image read from the page is sent with a source made from the page's address instead.
+  const source =
+    src.length <= MAX_CAPTURE_SOURCE ? src : image ? await inlineImageSource(url, src) : null;
   if (!source) {
     await tell(false, "This image could not be read from the page.");
     return false;
@@ -121,7 +134,7 @@ export async function captureImage(tab: chrome.tabs.Tab, src: string): Promise<b
   const body = {
     kind: "image" as const,
     source,
-    alt: alt.slice(0, MAX_ALT),
+    alt: alt.slice(0, MAX_CAPTURE_ALT),
     ...(image ? { image } : {}),
   };
   const until = Date.now() + CAPTURE_WAIT_MS;
@@ -220,4 +233,4 @@ chrome.runtime.onInstalled.addListener((details) => {
 });
 
 /** For tests, which cannot click the toolbar button: the same code path as a click. */
-Object.assign(globalThis, { library: { saveTab, sync, captureImage } });
+Object.assign(globalThis, { library: { saveTab, sync, captureImage, readImageInPage } });

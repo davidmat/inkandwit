@@ -10,12 +10,11 @@ import {
   selectThread,
   threadEnded,
 } from "@library/extractor/x";
+import { MAX_PAGE_HTML } from "@library/schema/inline";
 import { xPost } from "@library/schema/urls";
 
 /** Captures above this size drop their scripts and styles (the API accepts up to 20 MB). */
 const MAX_CAPTURE = 15_000_000;
-/** The most `POST /items` takes; a larger capture is not sent, and the server fetches the page. */
-const MAX_SENT = 20_000_000;
 
 function openShadowRoots(root: ParentNode, found: ShadowRoot[] = []): ShadowRoot[] {
   for (const el of Array.from(root.querySelectorAll("*"))) {
@@ -48,7 +47,7 @@ export function serialiseDocument(document: Document, exclude: Element | null): 
     let html = `<!DOCTYPE html>\n<html${attributes}>${inner}</html>`;
     if (html.length > MAX_CAPTURE) html = html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, "");
     // Still too large: the page is saved by its address instead of failing (#267).
-    return html.length > MAX_SENT ? null : html;
+    return html.length > MAX_PAGE_HTML ? null : html;
   } finally {
     if (exclude && parent) parent.insertBefore(exclude, next);
   }
