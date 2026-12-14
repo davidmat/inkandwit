@@ -8,6 +8,7 @@ const sections = [
     text: "Guides",
     items: [
       { text: "Getting started", link: "/getting-started" },
+      { text: "Link or extension", link: "/link-or-extension" },
       { text: "Connect an assistant", link: "/assistants" },
       { text: "Accounts, invites and passkeys", link: "/accounts" },
     ],
