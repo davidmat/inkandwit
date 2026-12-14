@@ -1,5 +1,13 @@
 import { env } from "cloudflare:test";
-import { ChangePage, Item, ItemHighlights, ItemList, SearchResponse } from "@library/schema";
+import { contentText, describe as describeSpan } from "@library/reader/text";
+import {
+  ChangePage,
+  Item,
+  ItemContent,
+  ItemHighlights,
+  ItemList,
+  SearchResponse,
+} from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { call, createUser, resetModels, vectors } from "./helpers";
 import { article, clearQueue, highlightPassage, saveAndProcess } from "./intelligence";
@@ -52,11 +60,25 @@ describe("deleting an item", () => {
     const id = await saveAndProcess(cookie, "https://example.com/tide-pools", PAGE);
     const { highlight, note } = await highlightPassage(cookie, id, QUOTE, "Visit at low tide");
     expect(await searchIds(cookie, "anemones")).toContain(id);
+    const content = ItemContent.parse(
+      await (await call(`/items/${id}/content`, { cookie })).json(),
+    );
+    const text = contentText(content.blocks);
+    const start = text.indexOf("periwinkles grazing on algae");
+    const selector = describeSpan(text, { start, end: start + 28 });
 
     expect((await remove(cookie, id)).status).toBe(204);
     expect(await list(cookie)).not.toContain(id);
     expect(await list(cookie, "deleted")).toEqual([id]);
     expect((await call(`/items/${id}`, { cookie })).status).toBe(404);
+    // Its text is not served, and it takes no new highlights (#255).
+    expect((await call(`/items/${id}/content`, { cookie })).status).toBe(404);
+    const late = await call(`/items/${id}/highlights`, {
+      method: "POST",
+      cookie,
+      body: JSON.stringify(selector),
+    });
+    expect(late.status).toBe(404);
     expect(await searchIds(cookie, "anemones")).toEqual([]);
     const rows = await env.DB.prepare(
       "SELECT (SELECT deleted_at FROM highlights WHERE id = ?) AS h, (SELECT deleted_at FROM notes WHERE id = ?) AS n",
