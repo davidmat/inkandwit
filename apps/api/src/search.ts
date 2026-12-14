@@ -105,7 +105,14 @@ export interface SearchFilters {
 interface Hit {
   kind: SearchKind;
   id: string;
+  /** For a keyword hit, the indexed words around the match: read with it, never by a scan (#265). */
+  body?: string;
+  /** The keyword match is in the body: `body` is the text around it. */
+  inBody?: boolean;
 }
+
+/** Marks the start of a match in an FTS5 excerpt; removed before anything is shown. */
+const MARK = "\u0002";
 
 export async function search(
   db: D1Database,
@@ -204,13 +211,21 @@ async function keywordHits(
   if (!match) return [];
   const { results } = await db
     .prepare(
-      `SELECT kind, target_id FROM search_index
+      // Only the words around the match, not the whole article, are read for the snippet. The
+      // match is marked, so a hit in the title alone (whose body excerpt is just its start) and
+      // one found through a stem or a diacritic are told apart from a literal one.
+      `SELECT kind, target_id, snippet(search_index, 1, '${MARK}', '', ' ', 48) AS body FROM search_index
        WHERE search_index MATCH ? AND user_id = ? ${kind ? "AND kind = ?" : ""}
        ORDER BY bm25(search_index, 5.0, 1.0) LIMIT ?`,
     )
     .bind(...[match, userId, ...(kind ? [kind] : []), limit])
-    .all<{ kind: SearchKind; target_id: string }>();
-  return results.map((row) => ({ kind: row.kind, id: row.target_id }));
+    .all<{ kind: SearchKind; target_id: string; body: string }>();
+  return results.map((row) => ({
+    kind: row.kind,
+    id: row.target_id,
+    body: row.body.replaceAll(MARK, ""),
+    inBody: row.body.includes(MARK),
+  }));
 }
 
 /**
@@ -325,14 +340,18 @@ async function describeHit(
       )
       .bind(userId, itemId)
       .first<{ data: string }>();
-    const indexed = await db
-      .prepare(
-        "SELECT body FROM search_index WHERE user_id = ? AND kind = 'item' AND target_id = ?",
-      )
-      .bind(userId, itemId)
-      .first<{ body: string }>();
-    text = indexed?.body ?? "";
-    fallback = summary ? String(JSON.parse(summary.data)) : "";
+    // The full-text table cannot be looked up by item without reading all of it (its ids are
+    // unindexed), so a hit found by meaning alone shows the summary (#265).
+    const summaryText = summary ? String(JSON.parse(summary.data)) : "";
+    if (hit.inBody) {
+      // The excerpt around the match, even when the query's words are not in it as typed.
+      text = hit.body ?? "";
+      fallback = text;
+    } else {
+      // Matched by its title or by meaning: the summary says more than the body's first words.
+      text = "";
+      fallback = summaryText || (hit.body ?? "");
+    }
   }
   return {
     kind: hit.kind,
