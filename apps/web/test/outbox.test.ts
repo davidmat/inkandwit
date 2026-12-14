@@ -6,7 +6,7 @@
  */
 import type { Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { type BuiltApp, openControlled, startBuiltApp } from "./built-app";
+import { type BuiltApp, cached, openControlled, startBuiltApp } from "./built-app";
 
 vi.setConfig({ testTimeout: 90_000 });
 
@@ -45,6 +45,21 @@ async function openItem() {
   await opened.page.locator(".reader p").last().waitFor();
   return opened;
 }
+
+/** The API URLs kept for the signed-in user, as cache and path. */
+async function keptPaths(page: Page) {
+  return Object.entries(await cached(page))
+    .filter(([name]) => /^library-(api|files|images)-/.test(name))
+    .flatMap(([name, urls]) => urls.map((u) => `${name} ${new URL(u).pathname}`))
+    .sort();
+}
+
+/** This browser's push subscription endpoint, or null. */
+const pushEndpoint = (page: Page) =>
+  page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.ready;
+    return (await registration.pushManager.getSubscription())?.endpoint ?? null;
+  });
 
 /** Highlights a word of the article's last paragraph: selects it, then presses Highlight. */
 async function highlightWord(page: Page) {
@@ -263,11 +278,17 @@ describe("changes made offline", () => {
       await page.getByRole("button", { name: "Stay signed in" }).click();
       expect(await waitingChanges(page)).toBe(1);
       // Discarding offline cannot sign out: it says so, and the change is not thrown away (#249).
+      const keptBefore = await keptPaths(page);
+      expect(keptBefore.length).toBeGreaterThan(0);
+      const subscriptionBefore = await pushEndpoint(page);
       await page.getByRole("button", { name: /Dana/ }).first().click();
       await page.getByRole("button", { name: "Sign out" }).click();
       await page.getByRole("button", { name: "Discard and sign out" }).click();
       await page.getByRole("alert").filter({ hasText: "Could not sign out" }).waitFor();
       expect(await waitingChanges(page)).toBe(1);
+      // The kept copies and the push subscription are as they were too.
+      expect(await keptPaths(page)).toEqual(keptBefore);
+      expect(await pushEndpoint(page)).toBe(subscriptionBefore);
 
       // The session expires: nothing is sent or lost; the same user signing in sends it.
       app.signIn(null);

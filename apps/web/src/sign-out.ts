@@ -3,7 +3,8 @@
  * account's push devices while the session still allows it; then the API signs out, and until it
  * confirms nothing else on the device changes, so a failed sign-out (offline, a 5xx) leaves the
  * owner signed in with their waiting changes, kept copies and push subscription as they were, and
- * the device is put back on the account.
+ * the device is added to the account again as a new device with the same subscription, name and
+ * time zone.
  */
 import type { Api } from "./api";
 import { removeOfflineCopies } from "./offline";
@@ -21,7 +22,7 @@ export interface SignOutSteps {
    * still do it; it is harmless offline, where the sign-out then fails anyway.
    */
   removeDevice: () => Promise<void>;
-  /** Puts the device back when the sign-out then fails, so pushes keep coming. */
+  /** Adds the device again (a new row, same subscription) when the sign-out then fails. */
   restoreDevice: () => Promise<void>;
   signOut: () => Promise<unknown>;
   /** Ends this browser's push subscription and clears the badge, once signed out. */
@@ -38,7 +39,10 @@ export async function signOutHere(steps: SignOutSteps, discardWaiting: boolean):
   } catch (error) {
     // A 401: the session had already ended elsewhere, so this is signed out too.
     if ((error as { status?: unknown }).status !== 401) {
-      await steps.restoreDevice().catch(() => {});
+      await steps.restoreDevice().catch((failure: unknown) => {
+        // Pushes stop until the owner turns them on again in Settings; nothing else is lost.
+        console.warn("Could not add this device back to the account's push devices", failure);
+      });
       return false;
     }
   }

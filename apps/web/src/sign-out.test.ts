@@ -16,11 +16,24 @@ describe("signing out here (decision 705)", () => {
     expect(await signOutHere(failed, true)).toBe(false);
     // Pushes, waiting changes and kept copies are all as they were.
     expect(failed.leaveDevice).not.toHaveBeenCalled();
-    // The device's push row was taken off before the API was asked, and is put back.
+    // The device's push row was taken off before the API was asked, and is added again.
     expect(failed.removeDevice).toHaveBeenCalled();
     expect(failed.restoreDevice).toHaveBeenCalled();
     expect(failed.discardWaiting).not.toHaveBeenCalled();
     expect(failed.forget).not.toHaveBeenCalled();
+  });
+
+  it("logs a device that cannot be added again, and still reports the failed sign-out", async () => {
+    const failed = steps(async () => Promise.reject(new Error("offline")));
+    failed.restoreDevice.mockRejectedValueOnce(new Error("503"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(await signOutHere(failed, false)).toBe(false);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("push devices"), expect.any(Error));
+      expect(failed.leaveDevice).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("ends the device's pushes, discards only if asked, and forgets, once signed out", async () => {

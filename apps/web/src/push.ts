@@ -141,7 +141,7 @@ export async function endThisSubscription(
 
 /**
  * Removes this browser's device from the account, while the session still allows it. Returns the
- * device it removed, so a sign-out that then fails can put it back (`restoreThisDevice`).
+ * device it removed, so a sign-out that then fails can add it again (`restoreThisDevice`).
  */
 export async function removeThisDevice(
   api: Pick<Api, "pushDevices" | "removePushDevice">,
@@ -160,7 +160,7 @@ export async function removeThisDevice(
   }
 }
 
-/** Puts a removed device back, with the same subscription, name and time zone. */
+/** Adds a removed device again, as a new device with the same subscription, name and time zone. */
 export async function restoreThisDevice(
   api: Pick<Api, "addPushDevice">,
   subscription: Pick<PushSubscription, "endpoint" | "toJSON"> | null,
