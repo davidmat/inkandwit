@@ -13,7 +13,7 @@ import {
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
-import { BulletinPage, bulletinViewFrom, ChatPage } from "./Librarian";
+import { BulletinPage, bulletinViewFrom, ChatPage, outcomeOf } from "./Librarian";
 import { emptyApi } from "./testing";
 
 afterEach(() => {
@@ -316,6 +316,23 @@ describe("a card's references", () => {
     expect(within(accepted as HTMLElement).getByText("Accepted")).toBeTruthy();
     expect(declined?.getAttribute("data-outcome")).toBe("no");
     expect(within(declined as HTMLElement).getByText("Declined")).toBeTruthy();
+  });
+});
+
+describe("how a card that left the board ended", () => {
+  it("names every ending, with a no only for a decline or a forgotten recall", () => {
+    const ended = (state: Card["state"], actedWith: string | null = null) =>
+      outcomeOf(card({ state, actedWith }));
+    expect(ended("new")).toBeNull();
+    expect(ended("seen")).toBeNull();
+    expect(ended("acted", "accept")).toEqual({ tone: "yes", label: "Accepted" });
+    expect(ended("acted", "decline")).toEqual({ tone: "no", label: "Declined" });
+    expect(ended("acted", "forgot")).toEqual({ tone: "no", label: "Forgotten" });
+    // Undoing a change is the owner's correction, not a refusal.
+    expect(ended("acted", "undo:ac1")).toEqual({ tone: "noted", label: "Undone" });
+    expect(ended("acted", "something-new")).toEqual({ tone: "noted", label: "Done" });
+    expect(ended("dismissed")).toEqual({ tone: "set-aside", label: "Dismissed" });
+    expect(ended("faded")).toEqual({ tone: "set-aside", label: "Faded" });
   });
 });
 

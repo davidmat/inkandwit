@@ -308,7 +308,7 @@ export function outcomeOf(card: Card): { tone: Tone; label: string } | null {
   const key = card.actedWith ?? "";
   const known = OUTCOMES[key];
   if (known) return { tone: known[0], label: known[1] };
-  if (key.startsWith("undo:")) return { tone: "no", label: "Undone" };
+  if (key.startsWith("undo:")) return { tone: "noted", label: "Undone" };
   return { tone: "noted", label: "Done" };
 }
 
