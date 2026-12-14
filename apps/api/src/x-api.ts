@@ -86,7 +86,9 @@ export class XApiError extends Error {}
 export class XApi {
   constructor(
     private readonly token: string,
-    private readonly fetchImpl: typeof fetch = fetch,
+    // The global fetch called as a method of this object throws "Illegal invocation" in workerd,
+    // so the default calls it as a plain function.
+    private readonly fetchImpl: typeof fetch = (input, init) => fetch(input, init),
   ) {}
 
   async get(path: string, params: Record<string, string>): Promise<ApiAnswer> {

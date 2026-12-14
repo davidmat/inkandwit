@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { SaveResponse } from "@library/schema";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type ApiAnswer, type ApiPost, textRuns, threadOf, XApi, xCapture } from "../src/x-api";
 import { REMOVED_BLOCKS, removedIds, runXCompliance } from "../src/x-compliance";
 import { call, createUser, drainQueue, noFetch, queued, resetModels, testEnv } from "./helpers";
@@ -89,6 +89,23 @@ describe("an X post's text from the API", () => {
       ],
       [{ text: "See" }],
     ]);
+  });
+});
+
+describe("the X API client", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("calls the global fetch as a plain function by default", async () => {
+    const seen: string[] = [];
+    vi.stubGlobal("fetch", function (this: unknown, input: RequestInfo | URL) {
+      // workerd's fetch refuses any `this` but the global one.
+      if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+      seen.push(String(input));
+      return Promise.resolve(Response.json({ data: [] }));
+    });
+    await new XApi("t").lookup("1");
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toContain("https://api.x.com/2/tweets?ids=1");
   });
 });
 
