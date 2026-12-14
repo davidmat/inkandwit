@@ -351,6 +351,13 @@ describe("the X compliance step", () => {
     const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
     await drainQueue({ ...noFetch, xApi: reader.api });
     expect(await blocksOf(saved.id)).toContain("Soon to be deleted.");
+    // Another member saved it too, then moved it to Deleted: its copy goes as well.
+    const grace = await createUser();
+    const trashed = await saveLink(grace.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue({ ...noFetch, xApi: reader.api });
+    await testEnv.DB.prepare("UPDATE items SET deleted_at = ? WHERE id = ?")
+      .bind(Date.now(), trashed.id)
+      .run();
 
     let uploaded = "";
     let status = "in_progress";
@@ -386,9 +393,10 @@ describe("the X compliance step", () => {
     expect(await runXCompliance(testEnv, x.api, files, false, at + 120_000)).toMatchObject({
       applied: 1,
       captures: 1,
-      items: 1,
+      items: 2,
     });
     expect(JSON.parse(await blocksOf(saved.id))).toEqual(REMOVED_BLOCKS);
+    expect(JSON.parse(await blocksOf(trashed.id))).toEqual(REMOVED_BLOCKS);
     const snapshot = await env.DB.prepare("SELECT r2_key FROM snapshots WHERE item_id = ?")
       .bind(saved.id)
       .first<{ r2_key: string }>();

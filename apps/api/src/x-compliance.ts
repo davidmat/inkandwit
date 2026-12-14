@@ -185,30 +185,35 @@ export async function removeCaptures(
   );
   if (!hit.length) return { captures: 0, items: 0 };
   const threadIds = new Set(hit.flatMap((row) => JSON.parse(row.post_ids) as string[]));
-  // Items whose current snapshot came from a link (a server snapshot) and whose address is a post
-  // of a removed capture. An item captured again with the extension since keeps that capture.
-  const items = await env.DB.prepare(
-    `SELECT i.id, i.user_id, i.url, s.r2_key FROM items i
-     JOIN snapshots s ON s.id = (
-       SELECT id FROM snapshots WHERE item_id = i.id AND user_id = i.user_id AND deleted_at IS NULL
-       ORDER BY created_at DESC LIMIT 1)
-     WHERE i.deleted_at IS NULL AND s.capture_method = 'server'
+  // Every server snapshot (a link save) of an item whose address is a post of a removed capture,
+  // trashed items and older snapshots included: each stored copy of the API's text is overwritten.
+  // The item's content is replaced only when its current snapshot is one of these; an item
+  // captured again with the extension since keeps that capture.
+  const rows = await env.DB.prepare(
+    `SELECT i.id, i.user_id, i.url, s.r2_key, s.capture_method AS method,
+       (SELECT id FROM snapshots WHERE item_id = i.id AND user_id = i.user_id AND deleted_at IS NULL
+        ORDER BY created_at DESC LIMIT 1) = s.id AS current
+     FROM items i JOIN snapshots s ON s.item_id = i.id AND s.user_id = i.user_id
+     WHERE s.capture_method = 'server'
        AND (i.url LIKE '%x.com/%/status%' OR i.url LIKE '%twitter.com/%/status%')`,
-  ).all<{ id: string; user_id: string; url: string; r2_key: string }>();
-  let count = 0;
-  for (const item of items.results) {
+  ).all<{ id: string; user_id: string; url: string; r2_key: string; current: number }>();
+  const scrub = new Map<string, string>(); // item id -> its user, when its content goes
+  for (const row of rows.results) {
     let target: { id: string } | null = null;
     try {
-      target = xPost(new URL(item.url));
+      target = xPost(new URL(row.url));
     } catch {
       continue;
     }
     if (!target || !threadIds.has(target.id)) continue;
-    await env.SNAPSHOTS.put(item.r2_key, REMOVED_HTML, {
+    await env.SNAPSHOTS.put(row.r2_key, REMOVED_HTML, {
       httpMetadata: { contentType: "text/html; charset=utf-8" },
-      customMetadata: { url: item.url, captureMethod: "server", removed: "x-compliance" },
+      customMetadata: { url: row.url, captureMethod: "server", removed: "x-compliance" },
     });
-    await new Library(env.DB, item.user_id).recordContent(item.id, {
+    if (row.current) scrub.set(row.id, row.user_id);
+  }
+  for (const [itemId, userId] of scrub) {
+    await new Library(env.DB, userId).recordContent(itemId, {
       blocks: REMOVED_BLOCKS,
       extractor: { name: "x-compliance", version: "1" },
       quality: 0,
@@ -222,11 +227,11 @@ export async function removeCaptures(
     await env.DB.prepare(
       "UPDATE renditions SET data = NULL, deleted_at = ?, updated_at = ? WHERE user_id = ? AND item_id = ? AND deleted_at IS NULL",
     )
-      .bind(now, now, item.user_id, item.id)
+      .bind(now, now, userId, itemId)
       .run();
-    await deleteVectors(env.VECTORS, [{ kind: "item", id: item.id }]);
-    count++;
+    await deleteVectors(env.VECTORS, [{ kind: "item", id: itemId }]);
   }
+  const count = scrub.size;
   // The captures are marked removed last: if this run stops part way, the job is collected again
   // and finds them still, and scrubbing an item twice does no harm.
   await env.DB.batch(
