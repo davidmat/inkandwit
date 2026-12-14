@@ -4,6 +4,7 @@
  * the same for every connector kind.
  */
 import { z } from "zod";
+import { boundedRecord } from "./bounded";
 import { Block } from "./content";
 
 /** One field of a connector's subscription form, rendered by clients without knowing the connector. */
@@ -40,7 +41,7 @@ export type ConnectorList = z.infer<typeof ConnectorList>;
 /** Body of `POST /sources`: the connector and its subscription form's values. */
 export const Subscribe = z.object({
   kind: z.string().min(1).max(40),
-  settings: z.record(z.string(), z.string().max(2000)),
+  settings: boundedRecord(z.string().max(2000)),
 });
 export type Subscribe = z.infer<typeof Subscribe>;
 

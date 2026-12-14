@@ -222,3 +222,16 @@ describe("the session check (decision 412)", () => {
     expect((await call("/items", { cookie })).status).toBe(401);
   });
 });
+
+describe("passkey answers anyone may post (#252)", () => {
+  it("refuses a sign-in answer with more fields than a passkey response has", async () => {
+    const response = Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`f${i}`, 1]));
+    const answer = await call("/auth/sign-in/verify", {
+      method: "POST",
+      body: JSON.stringify({ challengeId: "c", response }),
+    });
+    expect(answer.status).toBe(400);
+    // Refused by its shape, before any challenge is looked up.
+    expect(await answer.json()).toEqual({ error: "invalid request" });
+  });
+});
