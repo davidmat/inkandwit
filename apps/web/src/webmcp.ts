@@ -136,7 +136,7 @@ export function webMcpTools(api: Api, path: () => string): ModelContextTool[] {
     {
       name: "read_open_item",
       description:
-        "Reads the item the owner has open in the reader: its title, address, text and the owner's highlights and notes on it.",
+        'Reads the item the owner has open in the reader: its title, address, text and the owner\'s highlights and notes on it. For an item the owner marked "do not process" it returns only the title and address, with doNotProcess: true.',
       inputSchema: { type: "object", properties: {} },
       annotations: { readOnlyHint: true, untrustedContentHint: true },
       async execute() {
