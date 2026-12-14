@@ -18,7 +18,14 @@ import { counterConnector } from "@library/sources/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 import { cardTools } from "../src/agent/cards";
 import { AssistantService } from "../src/assistant-service";
-import { CARD_FADE_MS, Cards, fadeCards, NOTABILITY_THRESHOLD, reportChanges } from "../src/cards";
+import {
+  CARD_FADE_MS,
+  Cards,
+  fadeCards,
+  NOTABILITY_THRESHOLD,
+  RAISED_WINDOW_MS,
+  reportChanges,
+} from "../src/cards";
 import { LibrarianActions } from "../src/librarian";
 import { AGE_AFTER_MS, dailyReview } from "../src/review";
 import { newId } from "../src/util";
@@ -138,6 +145,124 @@ describe("automatic work", () => {
     });
     // Nothing reached Chat.
     expect((await json("/chat", cookie, ChatHistory)).messages).toEqual([]);
+  });
+
+  it("raises a contradiction once, and keeps at most two on the board (decision 513)", async () => {
+    const { id: userId, cookie } = await createUser();
+    const [a, b, c, d, e, f] = await Promise.all(
+      [
+        "Retries need jitter",
+        "Retries without jitter",
+        "Backoff in queues",
+        "Queues never back off",
+        "Raft in practice",
+        "Paxos made live",
+      ].map((title) => addItem(userId, title)),
+    );
+    const contradiction = (body: string, ...ids: (string | undefined)[]) =>
+      tool(userId, "post_card", {
+        kind: "contradiction",
+        body,
+        refs: ids.map((id) => ({ type: "item", id })),
+        notability: 0.9,
+      });
+    expect(
+      (await contradiction("“Retries need jitter” and “Retries without jitter” disagree.", a, b))
+        .error,
+    ).toBe(false);
+    // The same two saves again, worded differently: already raised.
+    const again = await contradiction(
+      "“Retries without jitter” says the opposite of “Retries need jitter”.",
+      b,
+      a,
+    );
+    expect(again).toMatchObject({
+      error: true,
+      text: expect.stringMatching(/same things.*on the board/),
+    });
+    // Dealt with is still raised: Noted does not invite it back.
+    const [first] = await board(cookie);
+    await act(cookie, first?.id ?? "", "noted");
+    expect(
+      (
+        await contradiction(
+          "“Retries need jitter” is contradicted by “Retries without jitter”.",
+          a,
+          b,
+        )
+      ).error,
+    ).toBe(true);
+
+    expect(
+      (await contradiction("“Backoff in queues” and “Queues never back off” disagree.", c, d))
+        .error,
+    ).toBe(false);
+    expect(
+      (await contradiction("“Raft in practice” and “Paxos made live” disagree on leaders.", e, f))
+        .error,
+    ).toBe(false);
+    const third = await contradiction(
+      "“Paxos made live” and “Retries need jitter” disagree on timeouts.",
+      f,
+      a,
+    );
+    expect(third).toMatchObject({
+      error: true,
+      text: expect.stringMatching(/2 contradiction cards already wait/),
+    });
+    expect((await board(cookie)).filter((card) => card.kind === "contradiction")).toHaveLength(2);
+  });
+
+  it("counts a shared highlight, looks back 180 days, and treats connections alike (decision 513)", async () => {
+    const { id: userId } = await createUser();
+    const cards = new Cards(env.DB, userId);
+    const ref = (type: "highlight" | "item" | "page", id: string) => ({ type, id });
+    await cards.post({
+      kind: "contradiction",
+      body: "Old one.",
+      refs: [ref("highlight", "h1"), ref("item", "i1")],
+    });
+    // One shared highlight is enough, whatever else it cites.
+    expect(
+      await cards.repeats("contradiction", [ref("highlight", "h1"), ref("page", "p9")]),
+    ).toMatch(/same things/);
+    // One shared item is not.
+    expect(await cards.repeats("contradiction", [ref("item", "i1"), ref("page", "p9")])).toBeNull();
+    // Not even when an earlier card listed it twice.
+    const twice = await cards.post({
+      kind: "contradiction",
+      body: "Twice the same.",
+      refs: [ref("item", "i5"), ref("item", "i5")],
+    });
+    expect(
+      await cards.repeats("contradiction", [ref("item", "i5"), ref("page", "p9")]),
+    ).not.toMatch(/same things/);
+    // Off the board, so the two-on-the-board limit stays out of the checks below.
+    await env.DB.prepare("UPDATE cards SET state = 'dismissed' WHERE id = ?").bind(twice).run();
+    // Connections are kept apart from contradictions, and checked the same way.
+    expect(
+      await cards.repeats("connection", [ref("highlight", "h1"), ref("item", "i2")]),
+    ).toBeNull();
+    await cards.post({
+      kind: "connection",
+      body: "A connection.",
+      refs: [ref("item", "i2"), ref("page", "p2")],
+    });
+    expect(await cards.repeats("connection", [ref("page", "p2"), ref("item", "i2")])).toMatch(
+      /same things/,
+    );
+    // A card older than the window no longer counts.
+    await cards.post(
+      {
+        kind: "contradiction",
+        body: "Long ago.",
+        refs: [ref("item", "i7"), ref("item", "i8")],
+      },
+      Date.now() - RAISED_WINDOW_MS - DAY,
+    );
+    expect(await cards.repeats("contradiction", [ref("item", "i7"), ref("item", "i8")])).toBeNull();
+    // Other kinds are never held back by it.
+    expect(await cards.repeats("insight", [ref("highlight", "h1")])).toBeNull();
   });
 
   it("stops insight and discovery cards at 80% of the budget; questions go on", async () => {

@@ -1826,11 +1826,121 @@ button.link {
 
 /* The Bulletin's cards and Chat (milestone 13; laid out again in milestone 15). */
 
-.bulletin-card[data-state="acted"],
-.bulletin-card[data-state="dismissed"],
-.bulletin-card[data-state="faded"] {
+/*
+ * A card that left the board looks done (Bulletin round 2): flat on the paper, a dashed frame, its
+ * words quieted, and a coloured edge and stamp that say how it ended.
+ */
+.card.bulletin-card[data-outcome] {
+  --outcome: var(--ink-line);
+  --outcome-ink: var(--ink-muted);
+  background: var(--paper);
+  border-color: var(--hairline);
+  border-style: dashed;
   box-shadow: none;
-  opacity: 0.8;
+  padding-left: 24px;
+  position: relative;
+}
+
+.bulletin-card[data-outcome]::before {
+  background: var(--outcome);
+  border-radius: 2px;
+  bottom: 12px;
+  content: "";
+  left: 8px;
+  position: absolute;
+  top: 12px;
+  width: 5px;
+}
+
+.card.bulletin-card[data-outcome="yes"] {
+  --outcome: var(--success);
+  --outcome-ink: var(--success);
+}
+
+.card.bulletin-card[data-outcome="no"] {
+  --outcome: var(--danger);
+  --outcome-ink: var(--danger);
+}
+
+.card.bulletin-card[data-outcome="noted"] {
+  --outcome-ink: var(--ink);
+}
+
+.card.bulletin-card[data-outcome="set-aside"] {
+  --outcome: var(--hairline);
+}
+
+.bulletin-card[data-outcome] .prose,
+.bulletin-card[data-outcome] .card-quotes blockquote {
+  color: var(--ink-muted);
+}
+
+/* Where a card came from: a note in the head, never a pill that could pass for a button. */
+.card-origin {
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-style: italic;
+  font-weight: 600;
+}
+
+.card-outcome {
+  border: 2px solid var(--outcome-ink);
+  border-radius: 4px;
+  color: var(--outcome-ink);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 2px 8px;
+  text-transform: uppercase;
+  transform: rotate(-2deg);
+}
+
+/* What a card quotes from the owner's highlights, and the quiet line of what it is about. */
+.card-quotes {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.card-quotes blockquote {
+  border-left: 3px solid var(--pink);
+  color: var(--ink-reading);
+  font-family: var(--font-reading);
+  font-size: 15px;
+  font-style: italic;
+  line-height: 1.45;
+  margin: 0;
+  padding: 2px 0 2px 12px;
+}
+
+.card-quotes .quiet-action {
+  font-size: 12px;
+  margin-left: 9px;
+}
+
+.card-refs {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 4px 16px;
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.card-refs small {
+  color: var(--ink-muted);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.card-refs a {
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .card-lines {

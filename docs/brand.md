@@ -311,7 +311,7 @@ The app mark is described in [design-system.md](design-system.md). It has no let
 - Do not blur, fade or soften the pink, and do not add a real shadow, a glow, a gradient or an outline.
 - Do not recolour either ink, and do not add a third.
 - Do not stack it on two lines, and do not replace or enlarge the ampersand.
-- Do not stretch, rotate, tilt or animate the letters. The shift moves in two places only: on the membership card, where it follows the tilt, and once as the landing page loads, where the pink plate is laid down and the blue lands in register (decision 642).
+- Do not stretch, rotate, tilt or animate the letters. The shift moves in two places only: on the membership card, where it follows the tilt, and once as the landing page loads, where the pink plate is laid down and the blue lands in register (decision 662).
 - Do not place it on a photograph, a halftone image or a busy ground. Give it flat `paper`, `paper-raised` or `plate`.
 - Do not use the wordmark inside a sentence in place of the name.
 - Do not rebuild the lockup with a different order, a different tagline or without its frame.
@@ -458,7 +458,7 @@ Motion is brief and physical: paper and print, not liquid and light.
 
 - Changes are short cross-fades or small movements, around 150 to 250 milliseconds. Nothing bounces, and nothing loops for attention.
 - A pressed card or button moves into its hard shadow, as if pushed onto the page.
-- The misregistration is still. It does not wobble or animate, except on the membership card, where it follows the tilt, and on the landing page, which prints itself once as it loads and as each part scrolls into view, then stays still (decision 642).
+- The misregistration is still. It does not wobble or animate, except on the membership card, where it follows the tilt, and on the landing page, which prints itself once as it loads and as each part scrolls into view, then stays still (decision 662).
 - Loading is a still halftone skeleton, not a spinner or a shimmer.
 - With "reduce motion" set, changes of screen do not cross-fade, the membership card is drawn flat and still and turns over without animation, and nothing moves on its own.
 - No motion carries meaning by itself. Whatever an animation shows is also in the text.
@@ -556,7 +556,7 @@ Tool descriptions keep saying "the user's library" in lowercase for what is held
 
 The public page at the apex, `https://inkandwit.app` (issue [#198](https://github.com/davidmat/library/issues/198), decisions 590 to 596), is built to this brief in `apps/site`. The app itself is at `members.inkandwit.app`. The privacy policy is its page `https://inkandwit.app/privacy`.
 
-The page is a poster, not a screen of the app, so it takes the licence the inks give a cover or a poster ([#225](https://github.com/davidmat/library/issues/225), decisions 640 to 645): it floods plates and pink fields, and it is louder than anything inside the app.
+The page is a poster, not a screen of the app, so it takes the licence the inks give a cover or a poster ([#225](https://github.com/davidmat/library/issues/225), decisions 660 to 665): it floods plates and pink fields, and it is louder than anything inside the app.
 
 - It opens with the full lockup at poster scale on `paper`, as the cover sheet of a print run: a frame with crop marks and registration targets, a pink stamp ("By invitation · Est. 2026 · Sapere aude") across the corner, and the pink Sign in button straddling the frame's foot, with "Membership is by invitation." under it.
 - A pink running band of the product's vocabulary follows, then the manifesto, "Don't outsource understanding.", at monumental size on the plate with its halftone.

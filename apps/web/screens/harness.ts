@@ -87,6 +87,7 @@ export const SCREENS: Screen[] = [
   { name: "collection", path: "/collections/c1", states: ["ready", "empty"] },
   { name: "chat", path: "/chat", states: ["ready", "empty", "error"] },
   { name: "bulletin", path: "/bulletin", states: ["ready", "empty", "error"] },
+  { name: "bulletin-history", path: "/bulletin?history=true", states: ["ready"] },
   {
     name: "bulletin-recall-answer",
     path: "/bulletin",
