@@ -2,9 +2,10 @@ import { env } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { gatewayRunner, modelsFor, workloadConfig } from "../src/ai";
 import { Library, STAGE_LEASE_MS } from "../src/library";
-import { StageSkipped, storeMedia } from "../src/media";
+import { StageSkipped, storeMedia, transcribeStored } from "../src/media";
 import {
   BUSY_RETRY_SECONDS,
+  fetchFile,
   fetchPage,
   handleBatch,
   MAX_ATTEMPTS,
@@ -101,6 +102,34 @@ describe("server fetch", () => {
     const html = await fetchPage({ BROWSER: browser as never }, "https://example.com/", endless);
     expect(html).toBe(longPage);
     expect(pulled).toBeLessThan(15);
+  });
+});
+
+describe("files fetched by the server (#248)", () => {
+  it("skips a file that is not on a public host, without fetching it", async () => {
+    await expect(fetchFile("http://10.0.0.7/paper.pdf")).rejects.toBeInstanceOf(StageSkipped);
+    await expect(fetchFile("file:///etc/passwd")).rejects.toBeInstanceOf(StageSkipped);
+  });
+
+  it("stops transcribing when the stored file ends before its size", async () => {
+    const transcribe = vi.fn(async () => ({ cues: [], language: null, duration: 1 }));
+    const bucket = {
+      head: async () => ({ size: 1000, httpMetadata: { contentType: "audio/mpeg" } }),
+      get: async (key: string) =>
+        key.includes("partial") ? null : { arrayBuffer: async () => new ArrayBuffer(0) },
+      put: async () => {},
+      delete: async () => {},
+    };
+    await expect(
+      transcribeStored(
+        bucket as never,
+        { transcribeChunkBytes: 100, transcribe } as never,
+        "user",
+        "item",
+        "media/key",
+      ),
+    ).rejects.toThrow(/ended before its size/);
+    expect(transcribe).not.toHaveBeenCalled();
   });
 });
 
