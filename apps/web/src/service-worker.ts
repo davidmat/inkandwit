@@ -44,10 +44,11 @@ export async function registerServiceWorker(): Promise<void> {
   };
   for (const type of ["pointerdown", "keydown", "wheel", "touchstart"])
     window.addEventListener(type, markUsed, { capture: true, once: true, passive: true });
+  // The latest place asked for wins: a click while a hand-over is under way changes where it goes.
   const handOver = (worker: ServiceWorker, href: string) => {
-    if (target !== null) return;
+    const asked = target !== null;
     target = href;
-    worker.postMessage({ type: "skip-waiting" });
+    if (!asked) worker.postMessage({ type: "skip-waiting" });
   };
   // A version that waits takes over by itself only while nothing on the page is the owner's yet.
   const offer = (worker: ServiceWorker) => {
@@ -67,15 +68,19 @@ export async function registerServiceWorker(): Promise<void> {
 
   const registration = await container.register("/sw.js", { updateViaCache: "none" });
   // Asked as the owner moves to another screen: the waiting version, if any, is read then.
+  let timed = false;
   handOverTo = (href) => {
     const worker = registration.waiting;
-    if (!worker || !container.controller) return false;
+    if (!worker || !container.controller || gone) return false;
     handOver(worker, href);
     // The new version takes over once the old one has answered what this page is still loading
     // (a slow picture can hold it). Past a moment the screen is loaded anyway; if the old version
     // answers it, the new one takes over as that page starts, untouched. Only here, never at the
     // start, so a picture that never answers cannot make the app load again and again.
-    setTimeout(() => go(href), HAND_OVER_MS);
+    if (!timed) {
+      timed = true;
+      setTimeout(() => go(target ?? href), HAND_OVER_MS);
+    }
     return true;
   };
   // A version that waits is new only when an older one controls this window.

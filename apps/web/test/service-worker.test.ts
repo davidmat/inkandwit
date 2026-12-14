@@ -14,6 +14,7 @@ import { type Browser, chromium, type Page } from "playwright";
 import { build } from "vite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { SCREENS, startHarness } from "../screens/harness.ts";
+import { HAND_OVER_MS } from "../src/service-worker.ts";
 import { keptAhead, LARGE, serviceWorkerPlugin } from "../sw-plugin.ts";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -21,6 +22,8 @@ vi.setConfig({ testTimeout: 60_000 });
 const root = fileURLToPath(new URL("..", import.meta.url));
 const dirs: Record<"a" | "b" | "off", string> = { a: "", b: "", off: "" };
 let served: keyof typeof dirs = "a";
+/** Requests for `/held.svg`, left unanswered until a test lets them go (a slow picture). */
+const held: import("node:http").ServerResponse[] = [];
 let web: Server;
 let api: Server;
 let origin = "";
@@ -43,6 +46,7 @@ const TYPES: Record<string, string> = {
 function serveWeb(): Server {
   return createServer((request, response) => {
     const path = decodeURIComponent(new URL(request.url ?? "/", "http://x").pathname);
+    if (path === "/held.svg") return void held.push(response);
     const dir = dirs[served];
     let file = normalize(join(dir, path === "/" ? "index.html" : path));
     let exists = file.startsWith(dir) && statSync(file, { throwIfNoEntry: false })?.isFile();
@@ -128,6 +132,7 @@ beforeAll(async () => {
 }, 180_000);
 
 afterAll(async () => {
+  for (const response of held.splice(0)) response.end();
   await browser?.close();
   web?.close();
   api?.close();
@@ -204,6 +209,33 @@ describe("the service worker", () => {
     );
     expect(new URL(page.url()).pathname).toBe("/encyclopedia");
     await page.getByRole("heading", { name: "Encyclopedia", level: 1 }).waitFor();
+    await context.close();
+  });
+
+  it("loads the screen anyway when something slow holds the hand-over, and takes over after", async () => {
+    const { context, page } = await visit();
+    await page.keyboard.press("Shift");
+    served = "b";
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.update()));
+    await waiting(page);
+    // A picture the old version is still fetching holds the new one back.
+    await page.evaluate(() => void fetch("/held.svg").catch(() => {}));
+    await expect.poll(() => held.length).toBe(1);
+    await page.getByRole("link", { name: "Encyclopedia" }).first().click();
+    // The click went where it was asked, within the hand-over's wait, though the old version
+    // still answered it.
+    await page.waitForURL(/\/encyclopedia$/, { timeout: HAND_OVER_MS + 5_000 });
+    await page.getByRole("heading", { name: "Encyclopedia", level: 1 }).waitFor();
+    for (const response of held.splice(0)) response.writeHead(200).end("<svg/>");
+    // Once let go, the new version takes over as that page started untouched.
+    await page.waitForFunction(
+      () =>
+        document.querySelector('meta[name="library-commit"]')?.getAttribute("content") ===
+        "bbbbbbb",
+      undefined,
+      { timeout: 30_000 },
+    );
+    expect(new URL(page.url()).pathname).toBe("/encyclopedia");
     await context.close();
   });
 
