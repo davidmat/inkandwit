@@ -36,8 +36,9 @@ export function handleAppLinks(router: LinkRouter, root: Document = document): (
     if (!href) return;
     event.preventDefault();
     last = null;
-    // A new version that waits takes over here, and loads this screen (decision 602).
-    if (takeUpdate(href)) return;
+    // A new version that waits takes over here, and loads the next screen (decision 602). A link
+    // within the same screen (a tab, a filter, ?add) stays in the app: what is open is kept.
+    if (new URL(href, here.href).pathname !== here.pathname && takeUpdate(href)) return;
     void router.navigate({ href });
   };
   const onPoint = (event: Event) => {
