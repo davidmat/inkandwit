@@ -92,8 +92,11 @@ export function defaultDeps(env: Env): StageDeps {
 const PAGE_TIMEOUT_MS = 20_000;
 /** A saved page's HTML is read up to this size. */
 const MAX_PAGE_BYTES = 10 * 1024 * 1024;
-/** A file (captions, a PDF, audio, video) is fetched within this long, body included. */
-const FILE_TIMEOUT_MS = 5 * 60_000;
+/**
+ * A file (captions, a PDF, audio, video) is given up on when nothing of it arrives for this long:
+ * a 240 MB episode from a slow server may take far longer in all, and is not cut off.
+ */
+const FILE_IDLE_MS = 60_000;
 
 /**
  * Fetches a file from the internet on a public host, following redirects and checking each hop
@@ -103,7 +106,8 @@ export async function fetchFile(url: string): Promise<Response> {
   try {
     const { response } = await publicFetch(url, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; LibraryBot/1.0)" },
-      timeoutMs: FILE_TIMEOUT_MS,
+      timeoutMs: FILE_IDLE_MS,
+      deadline: "idle",
     });
     return response;
   } catch (error) {

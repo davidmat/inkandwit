@@ -117,6 +117,38 @@ describe("publicFetch (#248)", () => {
       publicFetch("https://a.example/", { timeoutMs: 20, fetch: never }),
     ).rejects.toMatchObject({ failure: "timeout" });
   });
+
+  it("with an idle deadline, lets a slow body that keeps coming finish, and stops one that stalls", async () => {
+    const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    // Five parts 30 ms apart: 150 ms in all, never 50 ms without a part.
+    const trickle = (stallAfter: number | null): typeof fetch =>
+      (async (_input: unknown, init?: RequestInit) =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            async start(controller) {
+              init?.signal?.addEventListener("abort", () => controller.error(init.signal?.reason));
+              for (let i = 0; i < 5; i++) {
+                if (stallAfter === i) return;
+                await pause(30);
+                controller.enqueue(new Uint8Array([i]));
+              }
+              controller.close();
+            },
+          }),
+        )) as typeof fetch;
+    const steady = await publicFetch("https://a.example/", {
+      timeoutMs: 50,
+      deadline: "idle",
+      fetch: trickle(null),
+    });
+    expect([...(await readCapped(steady.response, 100))]).toEqual([0, 1, 2, 3, 4]);
+    const stalled = await publicFetch("https://a.example/", {
+      timeoutMs: 50,
+      deadline: "idle",
+      fetch: trickle(2),
+    });
+    await expect(readCapped(stalled.response, 100)).rejects.toMatchObject({ failure: "timeout" });
+  });
 });
 
 describe("readCapped (#248)", () => {

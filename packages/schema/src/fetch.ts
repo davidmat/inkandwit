@@ -115,8 +115,14 @@ function v6Groups(host: string): number[] | null {
 
 export interface PublicFetchOptions {
   headers?: HeadersInit;
-  /** The whole fetch, body included, is aborted after this long. */
+  /** With `deadline` "total" (the default), the whole fetch, body included, is aborted after this
+   * long; with "idle", it is aborted when nothing arrives for this long. */
   timeoutMs: number;
+  /**
+   * "idle" is for large files from slow servers: the wait is counted afresh for the answer to each
+   * hop and for every part of the body, so a long download that keeps coming is never cut off.
+   */
+  deadline?: "total" | "idle";
   /** Tests answer with their own fetch. */
   fetch?: typeof fetch;
 }
@@ -131,7 +137,8 @@ export async function publicFetch(
   options: PublicFetchOptions,
 ): Promise<{ response: Response; url: URL }> {
   const fetchImpl = options.fetch ?? fetch;
-  const signal = AbortSignal.timeout(options.timeoutMs);
+  const idle = options.deadline === "idle" ? idleDeadline(options.timeoutMs) : null;
+  const signal = idle?.signal ?? AbortSignal.timeout(options.timeoutMs);
   let url: URL;
   try {
     url = new URL(address);
@@ -144,6 +151,7 @@ export async function publicFetch(
     if (!isPublicHost(url.hostname))
       throw new FetchError("the address is not on a public host", "host");
     let response: Response;
+    idle?.arm();
     try {
       response = await fetchImpl(url.href, {
         ...(options.headers ? { headers: options.headers } : {}),
@@ -161,7 +169,7 @@ export async function publicFetch(
     }
     const location =
       response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
-    if (!location) return { response, url };
+    if (!location) return { response: idle ? idle.watch(response) : response, url };
     await response.body?.cancel().catch(() => {});
     try {
       url = new URL(location, url);
@@ -170,6 +178,47 @@ export async function publicFetch(
     }
   }
   throw new FetchError("the address redirects too often", "redirects");
+}
+
+/** An abort signal that fires when `arm` is not called again within `ms`. */
+function idleDeadline(ms: number) {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const arm = () => {
+    clearTimeout(timer);
+    timer = setTimeout(
+      () => controller.abort(new DOMException("nothing arrived in time", "TimeoutError")),
+      ms,
+    );
+  };
+  return {
+    signal: controller.signal,
+    arm,
+    /** The response, with its body arming the deadline again at every part, and clearing it at the end. */
+    watch(response: Response): Response {
+      if (!response.body) {
+        clearTimeout(timer);
+        return response;
+      }
+      arm();
+      const body = response.body.pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          transform(chunk, out) {
+            arm();
+            out.enqueue(chunk);
+          },
+          flush() {
+            clearTimeout(timer);
+          },
+        }),
+      );
+      return new Response(body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
+    },
+  };
 }
 
 /**
