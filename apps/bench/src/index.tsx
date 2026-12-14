@@ -117,14 +117,27 @@ async function settleAbandoned(env: Env, runId: string): Promise<void> {
  * month's budget locked (#280). Asked where the month's budget is read or spent.
  */
 async function settleAllAbandoned(env: Env): Promise<void> {
+  const now = Date.now();
+  // The runs checked longest ago, at most a few a request, and none checked in the last five
+  // minutes: healthy long runs take their turn instead of filling every check.
   const { results } = await env.DB.prepare(
     `SELECT id FROM runs WHERE status IN (${ACTIVE.map(() => "?").join(", ")}) AND created_at < ?
-     ORDER BY created_at LIMIT 20`,
+     AND (checked_at IS NULL OR checked_at < ?)
+     ORDER BY COALESCE(checked_at, 0), created_at LIMIT ${CHECKS_PER_REQUEST}`,
   )
-    .bind(...ACTIVE, Date.now() - 60_000)
+    .bind(...ACTIVE, now - 60_000, now - 5 * 60_000)
     .all<{ id: string }>();
+  if (results.length === 0) return;
+  await env.DB.prepare(
+    `UPDATE runs SET checked_at = ? WHERE id IN (${results.map(() => "?").join(", ")})`,
+  )
+    .bind(now, ...results.map(({ id }) => id))
+    .run();
   await Promise.all(results.map(({ id }) => settleAbandoned(env, id)));
 }
+
+/** How many active runs one page load asks Workflows about. */
+const CHECKS_PER_REQUEST = 5;
 
 app.get("/", async (c) => {
   await settleAllAbandoned(c.env);

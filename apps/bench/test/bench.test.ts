@@ -515,6 +515,53 @@ describe("the site", () => {
     expect(held?.n).toBe(0);
   });
 
+  it("checks the runs checked longest ago, so live runs cannot hide an abandoned one (#280)", async () => {
+    const cookie = await signIn();
+    await env.DB.prepare(
+      "UPDATE runs SET status = 'done' WHERE status IN ('queued', 'running', 'stopping')",
+    ).run();
+    const live: string[] = [];
+    for (let n = 0; n < 22; n++) {
+      const id = await newRun(5);
+      await env.DB.prepare("UPDATE runs SET status = 'running', created_at = ? WHERE id = ?")
+        .bind(Date.now() - 7_200_000 + n, id)
+        .run();
+      live.push(id);
+    }
+    const abandoned = await newRun(5);
+    await env.DB.prepare("UPDATE runs SET status = 'running', created_at = ? WHERE id = ?")
+      .bind(Date.now() - 3_600_000, abandoned)
+      .run();
+    const asked: string[] = [];
+    const workflows = {
+      ...testEnv(),
+      RUNS: {
+        async get(id: string) {
+          asked.push(id);
+          return {
+            status: async () =>
+              id === abandoned
+                ? { status: "errored", error: { message: "boom" } }
+                : { status: "running" },
+          };
+        },
+      },
+    } as unknown as Env;
+    for (let load = 0; load < 6 && (await getRun(env.DB, abandoned))?.status !== "failed"; load++) {
+      const page = await app.request(
+        new URL("/", ORIGIN).href,
+        { headers: { Cookie: cookie } },
+        workflows,
+      );
+      expect(page.status).toBe(200);
+    }
+    expect((await getRun(env.DB, abandoned))?.status).toBe("failed");
+    // No run is asked about twice within five minutes, and each load asks about at most five.
+    expect(new Set(asked).size).toBe(asked.length);
+    expect(asked.length).toBeLessThanOrEqual(25);
+    for (const id of live) expect((await getRun(env.DB, id))?.status).toBe("running");
+  });
+
   it("refuses a run request naming an unknown workload, an unknown field or a budget below zero", () => {
     const ok = { workloads: { repair: { models: ["@cf/test/chat"] } }, budgetEur: 3 };
     expect(RunRequestInput.safeParse(ok).success).toBe(true);
