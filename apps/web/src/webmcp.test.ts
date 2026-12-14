@@ -193,6 +193,40 @@ describe("WebMCP", () => {
     expect(await tool(recordingApi().api)?.execute({})).toMatchObject({ contentAvailable: true });
   });
 
+  it("shares nothing of an item marked do not process, nor the owner's page notes (#244)", async () => {
+    const { api, called } = recordingApi({
+      getItem: makeItem({ id: "i1", title: "Private", doNotProcess: true }),
+      search: {
+        results: [
+          {
+            kind: "item",
+            id: "i1",
+            itemId: "i1",
+            title: "Private",
+            snippet: "secret text",
+            withheld: true,
+          },
+          { kind: "note", id: "n9", itemId: null, title: "Page", snippet: "my page note" },
+          { kind: "item", id: "i2", itemId: "i2", title: "Open", snippet: "open text" },
+        ],
+        meaning: true,
+      },
+    } as never);
+    const tools = Object.fromEntries(webMcpTools(api, () => "/items/i1").map((t) => [t.name, t]));
+    const item = await tools.read_open_item?.execute({});
+    expect(item).toMatchObject({ doNotProcess: true });
+    expect(item).not.toHaveProperty("text");
+    expect(called).not.toContain("getContent");
+    expect(called).not.toContain("listHighlights");
+    const found = JSON.stringify(await tools.search_library?.execute({ query: "x" }));
+    expect(found).not.toContain("secret text");
+    // Not even its title or id.
+    expect(found).not.toContain("Private");
+    expect(found).not.toContain('"i1"');
+    expect(found).not.toContain("my page note");
+    expect(found).toContain("open text");
+  });
+
   it("knows the open item or page from the address", () => {
     expect(openTarget("/items/abc")).toEqual({ item: "abc" });
     expect(openTarget("/encyclopedia/p%201")).toEqual({ page: "p 1" });
