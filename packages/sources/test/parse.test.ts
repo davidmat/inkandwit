@@ -327,3 +327,21 @@ describe("full, excerpt or none (decision 440)", () => {
     ).toBe("full");
   });
 });
+
+describe("JSON Feed entries of pictures alone (#277)", () => {
+  it("keeps the picture and counts the entry as whole", () => {
+    const parsed = parseFeed(
+      JSON.stringify({
+        version: "https://jsonfeed.org/version/1.1",
+        title: "Comics",
+        items: [
+          { id: "1", url: "https://comics.example.com/1", content_html: '<img src="/1.png">' },
+        ],
+      }),
+      "https://comics.example.com/feed.json",
+    );
+    if (parsed.format === "html") throw new Error("parsed as a page");
+    expect(parsed.items[0]).toMatchObject({ content: null, fullContent: true });
+    expect(parsed.items[0]?.html).toContain("https://comics.example.com/1.png");
+  });
+});

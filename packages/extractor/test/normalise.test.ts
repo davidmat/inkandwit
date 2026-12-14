@@ -209,3 +209,38 @@ describe("MathML to LaTeX", () => {
     expect(latex("<mi>sin</mi><mi>x</mi>")).toBe("\\sin x");
   });
 });
+
+describe("review fixes (#277)", () => {
+  it("keeps a page whose in-page link has a stray percent sign", () => {
+    expect(() => prepared(`<p><a href="#50%-off">Sale</a></p><p id="x">Text</p>`)).not.toThrow();
+  });
+
+  it("looks past a code label that names no language", () => {
+    const document = parseDocument(
+      `<div class="highlight-python3"><pre class="highlight-default"><code>x = 1</code></pre></div>`,
+    );
+    expect(codeLanguage(document.querySelector("pre") as Element)).toBe("python3");
+  });
+
+  it("takes a lazy image's real address over an empty or placeholder src", () => {
+    const blocks = htmlToBlocks(
+      parseDocument(
+        `<html><body><p>Before</p><img src="data:image/gif;base64,R0lGOD" data-src="https://example.com/a.png" alt="A"><img src="" srcset="  https://example.com/b.png 2x" alt="B"></body></html>`,
+      ).body,
+      { baseUrl: "https://example.com/" },
+    );
+    expect(blocks.filter((block) => block.type === "image").map((block) => block.src)).toEqual([
+      "https://example.com/a.png",
+      "https://example.com/b.png",
+    ]);
+  });
+
+  it("skips hidden text inside a paragraph", () => {
+    const blocks = htmlToBlocks(
+      parseDocument(
+        `<html><body><p>Seen <span aria-hidden="true">twice</span><span hidden>gone</span>once</p></body></html>`,
+      ).body,
+    );
+    expect(JSON.stringify(blocks)).not.toMatch(/twice|gone/);
+  });
+});

@@ -180,6 +180,7 @@ function blockToMarkdown(block: Block): string {
       // Expected files hold an image's caption as a paragraph (decision 187).
       return block.caption ? inlineMarkdown(block.caption) : "";
     case "table": {
+      if (!block.rows.length) return "";
       const width = Math.max(...block.rows.map((row) => row.cells.length));
       const line = (cells: string[]) =>
         `| ${Array.from({ length: width }, (_, i) => cells[i] ?? "").join(" | ")} |`;

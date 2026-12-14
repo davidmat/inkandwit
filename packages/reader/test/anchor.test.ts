@@ -95,3 +95,16 @@ describe("anchoring", () => {
     expect(anchor(contentText([para("The bat sat there, somewhere else.")]), selector)).toBeNull();
   });
 });
+
+describe("context around emoji (#277)", () => {
+  it("never keeps half of a character in a stored prefix or suffix", () => {
+    // 32 code units either side of the quote fall between the two halves of an emoji.
+    const text = `${"🙂".repeat(20)}ab quote ${"🙂".repeat(20)}`;
+    const start = text.indexOf("quote");
+    const selector = describeSpan(text, { start, end: start + 5 });
+    const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+    expect(selector.prefix).not.toMatch(lone);
+    expect(selector.suffix).not.toMatch(lone);
+    expect(selector.prefix.endsWith("ab ")).toBe(true);
+  });
+});
