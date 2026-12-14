@@ -33,14 +33,6 @@ export const KIND_LABEL: Record<Card["kind"], string> = {
   recall: "Recall",
 };
 
-const STATE_LABEL: Record<Card["state"], string> = {
-  new: "New",
-  seen: "Seen",
-  acted: "Acted on",
-  dismissed: "Dismissed",
-  faded: "Faded",
-};
-
 const ORIGIN_LABEL: Record<NonNullable<Card["acquisition"]>["origin"], string> = {
   periodicals: "From Periodicals",
   reference: "Cited in a highlight",
@@ -71,36 +63,66 @@ function refHref(ref: CardRef): string | null {
   return null;
 }
 
-function Refs({ refs }: { refs: CardRef[] }) {
-  // Highlights are the evidence for a card about an item, and the card's words already say what
-  // in them it means: with an item named, they are not shown again as loose quotes under it
-  // (acceptance round 1). A card that names only highlights (two passages that disagree) shows them.
-  const fold = refs.some((ref) => ref.type === "item");
-  const shown = refs.filter(
-    (ref) =>
-      ref.type !== "acquisition" &&
-      !(fold && ref.type === "highlight") &&
-      (ref.label || refHref(ref)),
-  );
-  if (shown.length === 0) return null;
+/** A highlight quoted on a card is cut to this many characters until the owner asks for all of it. */
+const QUOTE_SHOWN = 220;
+
+/** A highlight a card quotes: a quotation, never a button-like chip (Bulletin round 2). */
+function Quote({ text }: { text: string }) {
+  const [whole, setWhole] = useState(false);
+  const long = text.length > QUOTE_SHOWN;
+  const shown = long && !whole ? `${text.slice(0, QUOTE_SHOWN).replace(/\s+\S*$/, "")}…` : text;
   return (
-    <ul aria-label="Referenced" className="chips">
-      {shown.map((ref) => {
-        const href = refHref(ref);
-        const label = ref.label ?? ref.type;
-        return (
-          <li key={`${ref.type}:${ref.id}`}>
-            {href ? (
-              <a className="chip" href={href}>
-                {label}
-              </a>
-            ) : (
-              <q className="chip">{label}</q>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+    <li>
+      <blockquote>{shown}</blockquote>
+      {long ? (
+        <button type="button" className="quiet-action" onClick={() => setWhole(!whole)}>
+          {whole ? "Show less" : "Show the whole passage"}
+        </button>
+      ) : null}
+    </li>
+  );
+}
+
+const REF_KIND: Partial<Record<CardRef["type"], string>> = {
+  item: "Item",
+  page: "Page",
+  topic: "Topic",
+  collection: "Collection",
+  entry: "Periodicals",
+};
+
+/**
+ * What a card is about. Highlights it names are quoted under the card's words, as quotations; the
+ * items, pages and Topics it names are a quiet line of links under them, so neither looks like the
+ * card's buttons (Bulletin round 2). Highlights are the evidence for a card about an item, and the
+ * card's words already say what in them it means: with an item named, they are not quoted again
+ * (acceptance round 1).
+ */
+function Refs({ refs }: { refs: CardRef[] }) {
+  const fold = refs.some((ref) => ref.type === "item");
+  const quotes = fold ? [] : refs.filter((ref) => ref.type === "highlight" && ref.label);
+  const links = refs.filter(
+    (ref) => ref.type !== "acquisition" && ref.type !== "highlight" && ref.label && refHref(ref),
+  );
+  return (
+    <>
+      {quotes.length ? (
+        <ul aria-label="Your highlights" className="card-quotes">
+          {quotes.map((ref) => (
+            <Quote key={ref.id} text={ref.label ?? ""} />
+          ))}
+        </ul>
+      ) : null}
+      {links.length ? (
+        <ul aria-label="Referenced" className="card-refs">
+          {links.map((ref) => (
+            <li key={`${ref.type}:${ref.id}`}>
+              <small>{REF_KIND[ref.type] ?? ""}</small> <a href={refHref(ref) ?? ""}>{ref.label}</a>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </>
   );
 }
 
@@ -149,11 +171,13 @@ export function CardView({
   );
   const acquisition = shown.acquisition;
   const hidden = shown.kind === "recall" && onBoard && !revealed;
+  const outcome = outcomeOf(shown);
   return (
     <article
       aria-label={KIND_LABEL[shown.kind]}
       className="card bulletin-card"
       data-state={shown.state}
+      data-outcome={outcome?.tone}
     >
       <div className="card-head">
         <span className="card-kind">
@@ -164,9 +188,16 @@ export function CardView({
           ) : null}
           {KIND_LABEL[shown.kind]}
         </span>
-        {shown.origin === "chat" ? <span className="chip">Asked in Chat</span> : null}
-        {acquisition ? <span className="chip">{ORIGIN_LABEL[acquisition.origin]}</span> : null}
-        {!onBoard ? <span className="chip">{STATE_LABEL[shown.state]}</span> : null}
+        {shown.origin === "chat" ? <span className="card-origin">Asked in Chat</span> : null}
+        {acquisition ? (
+          <span className="card-origin">{ORIGIN_LABEL[acquisition.origin]}</span>
+        ) : null}
+        {outcome ? (
+          <span className="card-outcome">
+            <span aria-hidden="true">{OUTCOME_MARK[outcome.tone]} </span>
+            {outcome.label}
+          </span>
+        ) : null}
         {compact ? null : <time className="card-time">{DATE.format(shown.createdAt)}</time>}
       </div>
       {acquisition ? (
@@ -239,16 +270,10 @@ export function CardView({
             Dismiss
           </button>
         </div>
-      ) : shown.actedWith ? (
+      ) : note ? (
         <p>
           <small>
-            {shown.state === "acted" ? `You chose “${actedLabel(shown)}”.` : null}
-            {note ? (
-              <>
-                {" "}
-                <a href={note}>Open the item</a>
-              </>
-            ) : null}
+            <a href={note}>Open the item</a>
           </small>
         </p>
       ) : null}
@@ -257,18 +282,34 @@ export function CardView({
   );
 }
 
-function actedLabel(card: Card): string {
+type Tone = "yes" | "no" | "noted" | "set-aside";
+const OUTCOME_MARK: Record<Tone, string> = { yes: "✓", no: "✕", noted: "•", "set-aside": "–" };
+const OUTCOMES: Record<string, [Tone, string]> = {
+  accept: ["yes", "Accepted"],
+  decline: ["no", "Declined"],
+  read: ["yes", "Back to Reading"],
+  subscribe: ["yes", "Subscribed"],
+  add: ["yes", "Added to the Collection"],
+  keep: ["yes", "Kept"],
+  noted: ["noted", "Noted"],
+  remembered: ["yes", "Remembered"],
+  forgot: ["no", "Forgotten"],
+};
+
+/**
+ * How a card that left the board ended, shown as a stamp and a coloured edge on a quieted card
+ * (Bulletin round 2): a yes in the success colour, a no in the danger colour, Noted in ink, and
+ * Dismissed or Faded set aside.
+ */
+export function outcomeOf(card: Card): { tone: Tone; label: string } | null {
+  if (card.state === "dismissed") return { tone: "set-aside", label: "Dismissed" };
+  if (card.state === "faded") return { tone: "set-aside", label: "Faded" };
+  if (card.state !== "acted") return null;
   const key = card.actedWith ?? "";
-  const labels: Record<string, string> = {
-    accept: "Accept",
-    decline: "Decline",
-    read: "Back to Reading",
-    subscribe: "Subscribe",
-    add: "Add to the Collection",
-    keep: "Keep all",
-    noted: "Noted",
-  };
-  return labels[key] ?? (key.startsWith("undo:") ? "Undo" : key);
+  const known = OUTCOMES[key];
+  if (known) return { tone: known[0], label: known[1] };
+  if (key.startsWith("undo:")) return { tone: "noted", label: "Undone" };
+  return { tone: "noted", label: "Done" };
 }
 
 /** Chat and the Bulletin are the Librarian's two places; a switch at the top joins them. */
