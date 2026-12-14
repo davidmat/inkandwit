@@ -77,7 +77,7 @@ export const JOBS: Record<
   },
   "x-compliance": {
     name: "X compliance",
-    does: "Every six hours, asks X which of the posts read through the X API were deleted, made private or withheld, and removes those copies, as X's terms ask. Off when no X API token is set.",
+    does: "Every six hours, asks X which of the posts read through the X API were deleted, made private, or its account deactivated or suspended, and removes those copies, as X's terms ask. Off when no X API token is set.",
     counts: {
       started: ["check started", "checks started"],
       posts: ["post sent to X", "posts sent to X"],

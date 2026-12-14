@@ -1,6 +1,6 @@
 /**
  * X's developer policy asks that posts kept from the API be removed once they are deleted, made
- * private or withheld on X, within 24 hours. The cron step `x-compliance` (decision 668) sends the
+ * private, or their account deactivated or suspended on X, within 24 hours. The cron step `x-compliance` (decision 668) sends the
  * IDs of every kept post to X's batch compliance endpoint every six hours and, when the job is done,
  * removes each capture that holds a post X reports, and the copy in every item saved from it.
  *
@@ -25,7 +25,7 @@ export const COMPLIANCE_EVERY_MS = 6 * 3600_000;
 export const JOB_GIVEN_UP_AFTER_MS = 6 * 3600_000;
 
 const NOTICE =
-  "This post was deleted, made private or withheld on X. Ink & Wit read it through the X API, and X's terms ask for that copy to be removed, so it has been.";
+  "This post was deleted or made private on X, or its account was closed. Ink & Wit read it through the X API, and X's terms ask for that copy to be removed, so it has been.";
 
 export const REMOVED_BLOCKS: Block[] = [
   { type: "heading", level: 1, content: [{ text: "Removed from X" }] },
@@ -44,14 +44,18 @@ interface ComplianceResult {
   reason?: string;
 }
 
-/** What X's compliance file says to do with a post: anything but scrubbing location removes it. */
+/**
+ * The posts X's compliance file says to remove: the `delete` action, whatever its reason (deleted,
+ * protected, deactivated, suspended). Only that action removes: `rehydrate` (an edited post) and
+ * `scrub_geo` (no location is kept) leave the copy, and so does any action X adds later.
+ */
 export function removedIds(file: string): string[] {
   const ids: string[] = [];
   for (const line of file.split("\n")) {
     if (!line.trim()) continue;
     try {
       const result = JSON.parse(line) as ComplianceResult;
-      if (result.id && result.action !== "scrub_geo") ids.push(result.id);
+      if (result.id && result.action === "delete") ids.push(result.id);
     } catch {
       // A line X could not write is skipped; the next job covers the post again.
     }

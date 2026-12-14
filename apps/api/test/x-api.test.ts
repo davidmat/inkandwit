@@ -473,17 +473,20 @@ describe("saving a link to an X post", () => {
 });
 
 describe("the X compliance step", () => {
-  it("reads X's file: everything but location scrubbing removes", () => {
+  it("reads X's file: only the delete action removes", () => {
     expect(
       removedIds(
         [
           '{"id":"1","action":"delete","reason":"deleted"}',
           '{"id":"2","action":"scrub_geo","reason":"scrub_geo"}',
           '{"id":"3","action":"delete","reason":"protected"}',
+          '{"id":"4","action":"rehydrate","reason":"tweet_edited"}',
+          '{"id":"5","action":"delete","reason":"suspended"}',
+          '{"id":"6","action":"something_new"}',
           "",
         ].join("\n"),
       ),
-    ).toEqual(["1", "3"]);
+    ).toEqual(["1", "3", "5"]);
   });
 
   it("sends the kept post IDs every six hours and removes the copies X reports", async () => {

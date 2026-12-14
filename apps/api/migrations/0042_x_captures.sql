@@ -8,7 +8,7 @@ CREATE TABLE x_captures (
   all_ids TEXT NOT NULL,               -- JSON array: post_ids plus quoted posts, for the compliance check
   fetched_at INTEGER NOT NULL,
   checked_at INTEGER,                  -- the last compliance job that covered it
-  removed_at INTEGER                   -- X reported a post in it deleted, protected or withheld
+  removed_at INTEGER                   -- X reported a post in it deleted, protected, deactivated or suspended
 );
 
 -- Which capture holds a post: a save looks a post up here by its primary key, instead of reading
