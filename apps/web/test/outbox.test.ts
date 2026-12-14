@@ -77,6 +77,23 @@ async function addNote(page: Page, body: string) {
   await page.getByRole("button", { name: "Save note" }).click();
 }
 
+/** How many records an outbox store holds. */
+async function storeCount(page: Page, name: "changes" | "refused" | "ids") {
+  return page.evaluate(
+    (store) =>
+      new Promise<number>((resolve, reject) => {
+        const open = indexedDB.open("library-outbox");
+        open.onsuccess = () => {
+          const all = open.result.transaction(store).objectStore(store).count();
+          all.onsuccess = () => resolve(all.result);
+          all.onerror = () => reject(all.error);
+        };
+        open.onerror = () => reject(open.error);
+      }),
+    name,
+  );
+}
+
 async function waitingChanges(page: Page) {
   return page.evaluate(
     () =>
@@ -255,6 +272,51 @@ describe("changes made offline", () => {
       await context.setOffline(false);
       await page.getByText("1 change could not be applied").waitFor({ timeout: 15_000 });
       expect(changes().filter((c) => c.path === "/items/a1/shelf")).toHaveLength(1);
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
+  it("discards waiting and refused changes when the owner chooses, and forgets the waiting ids (#249)", async () => {
+    app.signIn("u1");
+    answerNotes();
+    // The API is busy: the highlight stays waiting, online.
+    app.answer = (method, path) =>
+      method === "POST" && path === "/items/a1/highlights"
+        ? { status: 503, body: { error: "Busy" }, headers: { "Retry-After": "600" } }
+        : undefined;
+    const { context, page } = await openItem();
+    try {
+      await highlightWord(page);
+      await expect.poll(() => waitingChanges(page)).toBe(1);
+      // A change refused earlier, and a waiting id the API gave a real id for.
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            const open = indexedDB.open("library-outbox");
+            open.onsuccess = () => {
+              const tx = open.result.transaction(["refused", "ids"], "readwrite");
+              tx.objectStore("refused").add({
+                user: "u1",
+                key: "k-refused",
+                label: "Note “Gone”",
+                error: "what it was on could not be saved",
+                at: 1,
+              });
+              tx.objectStore("ids").put("h-real", "waiting-old");
+              tx.oncomplete = () => resolve();
+              tx.onerror = () => reject(tx.error);
+            };
+            open.onerror = () => reject(open.error);
+          }),
+      );
+      await page.getByRole("button", { name: /Dana/ }).first().click();
+      await page.getByRole("button", { name: "Sign out" }).click();
+      await page.getByRole("button", { name: "Discard and sign out" }).click();
+      await expect.poll(() => storeCount(page, "changes"), { timeout: 15_000 }).toBe(0);
+      expect(await storeCount(page, "refused")).toBe(0);
+      expect(await storeCount(page, "ids")).toBe(0);
     } finally {
       app.answer = undefined;
       await context.close();

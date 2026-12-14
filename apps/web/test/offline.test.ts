@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { makePdf } from "../../../packages/extractor/test/make-pdf.ts";
-import { keptRoute, OFFLINE_MESSAGE } from "../src/offline-rules";
+import { FILE_LIMIT, FILES_LIMIT, keptRoute, OFFLINE_MESSAGE } from "../src/offline-rules";
 import { type BuiltApp, cached, openControlled, startBuiltApp } from "./built-app";
 
 vi.setConfig({ testTimeout: 90_000 });
@@ -154,6 +154,102 @@ describe("offline reading", () => {
     await expect.poll(() => session.page.getByText(/You are offline/).count()).toBeGreaterThan(0);
     expect(await session.page.getByText("The bitter lesson, revisited").count()).toBe(0);
     await session.context.close();
+  });
+
+  it("forgets the user in the worker too when sign-out answers 401 (#249)", async () => {
+    app.signIn("u1");
+    const { context, page } = await openControlled(app);
+    try {
+      await readAhead(page);
+      // The session had already ended: the API answers the sign-out, and everything, with 401.
+      app.signIn(null);
+      app.answer = (method, path) =>
+        method === "POST" && path === "/auth/sign-out"
+          ? { status: 401, body: { error: "Sign in" } }
+          : undefined;
+      await page.locator(".account-button").click();
+      await page.getByRole("button", { name: "Sign out" }).click();
+      await expect.poll(() => keptPaths(page)).toEqual([]);
+      await expect
+        .poll(async () => (await cached(page))["library-meta"]?.some((u) => u.endsWith("/user")))
+        .toBeFalsy();
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
+  it("keeps a file opened again when its own earlier copy fills the room (#249)", async () => {
+    app.signIn("u1");
+    const { context, page } = await openControlled(app);
+    try {
+      await readAhead(page);
+      // The kept copy of the PDF says it takes all but a few bytes of the 500 MB.
+      const file = `${app.apiUrl}/items/p1/file`;
+      await page.evaluate(
+        async ({ url, bytes }) => {
+          const cache = await caches.open("library-files-u1");
+          await cache.put(
+            url,
+            new Response("old", { headers: { "x-library-bytes": String(bytes) } }),
+          );
+        },
+        { url: file, bytes: FILES_LIMIT - 10 },
+      );
+      await page.evaluate(
+        (url) => fetch(url, { credentials: "include" }).then((r) => r.arrayBuffer()),
+        file,
+      );
+      await expect
+        .poll(() =>
+          page.evaluate(async (url) => {
+            const kept = await (await caches.open("library-files-u1")).match(url);
+            return Number(kept?.headers.get("x-library-bytes") ?? 0);
+          }, file),
+        )
+        .toBeLessThan(1024 * 1024);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("does not keep a file whose Content-Length is over the limit (#249)", async () => {
+    app.signIn("u1");
+    const { context, page } = await openControlled(app);
+    try {
+      await readAhead(page);
+      const file = `${app.apiUrl}/items/p1/file`;
+      app.answer = (method, path) =>
+        method === "GET" && path === "/items/p1/file"
+          ? {
+              status: 200,
+              body: "",
+              headers: {
+                "Content-Length": String(FILE_LIMIT + 1),
+                "Content-Type": "application/pdf",
+              },
+            }
+          : undefined;
+      await page.evaluate(
+        (url) =>
+          fetch(url)
+            .then((r) => r.arrayBuffer())
+            .catch(() => null),
+        file,
+      );
+      // A mark is kept in its place, never the file.
+      await expect
+        .poll(() =>
+          page.evaluate(async (url) => {
+            const kept = await (await caches.open("library-files-u1")).match(url);
+            return kept?.headers.get("x-library-not-kept") ?? null;
+          }, file),
+        )
+        .toBe("1");
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
   });
 
   it('shows the storage used on "This device", and "Remove offline copies" empties it', async () => {

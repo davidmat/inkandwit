@@ -213,10 +213,13 @@ async function forgetUser() {
   for (const key of await caches.keys()) if (isUserCache(key)) await caches.delete(key);
 }
 
-/** Signing out removes every kept answer, file and picture. */
+/**
+ * Signing out removes every kept answer, file and picture. A 401 means the session had already
+ * ended, which the app also counts as signed out (decision 705), so the worker forgets the user too.
+ */
 async function signOut(request: Request): Promise<Response> {
   const response = await fetch(request);
-  if (response.ok) await forgetUser();
+  if (response.ok || response.status === 401) await forgetUser();
   return response;
 }
 
