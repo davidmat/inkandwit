@@ -182,6 +182,23 @@ describe("EPUB limits (#251)", () => {
     const book = extractEpub(twoChapters(), small({ chapters: 1, images: 0 }));
     expect(book.blocks).toEqual([{ type: "paragraph", content: [{ text: "One." }] }]);
     expect(book.images).toEqual([]);
+    // The chapter past the limit is counted, so the trace and the log say the book was cut.
+    expect(book.chaptersLeftOut).toBe(1);
+  });
+
+  it("leaves out a chapter that would not fit in what is left of the total, and keeps the rest", () => {
+    const data = rawBook(
+      `<item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="b" href="b.xhtml" media-type="application/xhtml+xml"/>`,
+      `<itemref idref="a"/><itemref idref="b"/>`,
+      { "a.xhtml": chapter(`<p>${"x".repeat(4000)}</p>`), "b.xhtml": chapter("<p>Kept.</p>") },
+    );
+    // Under the chapter limit, but five times its size does not fit beside the book itself.
+    const book = extractEpub(
+      data,
+      small({ chapterBytes: 8000, totalBytes: data.byteLength + 5 * 1000 }),
+    );
+    expect(book.blocks).toEqual([{ type: "paragraph", content: [{ text: "Kept." }] }]);
+    expect(book.chaptersLeftOut).toBe(1);
   });
 
   it("keeps room for the text: images never use up what a later chapter needs", () => {
@@ -221,10 +238,10 @@ describe("EPUB limits (#251)", () => {
       blocks: [],
       chaptersLeftOut: 1,
     });
-    // Parsing it would pass the total, though its bytes alone would not.
-    expect(() =>
+    // Parsing it would pass the total, though its bytes alone would not: left out, not refused.
+    expect(
       extractEpub(fits, small({ chapterBytes: limit, totalBytes: fits.byteLength + 2 * limit })),
-    ).toThrow(/too large unpacked/);
+    ).toMatchObject({ blocks: [], chaptersLeftOut: 1 });
   });
 
   it("counts the book itself toward the total, and leaves out an image that would pass it", () => {

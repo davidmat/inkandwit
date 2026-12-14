@@ -244,7 +244,10 @@ function archive(
   file: (path: string) => Uint8Array | null;
   image: (path: string) => Uint8Array | null;
   fits: (path: string) => boolean;
-  /** Whether a markup file is over the chapter limit, so it is left out rather than read. */
+  /**
+   * Whether a markup file is over the chapter limit, or would not fit in what is left of the
+   * total, so it is left out rather than read (and the rest of the book kept).
+   */
   tooLarge: (path: string) => boolean;
 } {
   const entries = directory(data, limits);
@@ -257,7 +260,10 @@ function archive(
     const size = entries.get(path)?.size ?? 0;
     return size <= limits.fileBytes && held + size + chapterRoom <= limits.totalBytes;
   };
-  const tooLarge = (path: string) => (entries.get(path)?.size ?? 0) > limits.chapterBytes;
+  const tooLarge = (path: string) => {
+    const size = entries.get(path)?.size ?? 0;
+    return size > limits.chapterBytes || held + PARSED_COST * size > limits.totalBytes;
+  };
   const read = (path: string, keep: boolean) => {
     const entry = entries.get(path);
     if (!entry) return null;
@@ -326,13 +332,19 @@ export function extractEpub(data: Uint8Array, limits: EpubLimits = EPUB_LIMITS):
     return `${EPUB_IMAGE_PREFIX}${image.name}`;
   };
   const chapters = new Set<string>();
+  // Chapters past the number limit, by path: counted once each as left out.
+  const pastLimit = new Set<string>();
   let chaptersLeftOut = 0;
   for (const ref of byLocalName(opf, "itemref")) {
     if (ref.getAttribute("linear") === "no") continue;
     const entry = manifest.get(ref.getAttribute("idref") ?? "");
     // A chapter is read once, however often the spine names it.
     if (!entry || !/html/.test(entry.type) || chapters.has(entry.href)) continue;
-    if (chapters.size >= limits.chapters) break;
+    if (chapters.size >= limits.chapters) {
+      if (!pastLimit.has(entry.href)) chaptersLeftOut++;
+      pastLimit.add(entry.href);
+      continue;
+    }
     chapters.add(entry.href);
     // A chapter past the limit is left out, and the rest of the book kept (decision 710).
     if (tooLarge(entry.href)) {
