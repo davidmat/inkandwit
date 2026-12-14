@@ -6,7 +6,7 @@ const hostOf = (address: string) => new URL(address).hostname;
 
 describe("isPublicHost (#248)", () => {
   it("allows public names and addresses", () => {
-    for (const host of ["example.com", "93.184.216.34", "[2606:4700::6810:84e5]"])
+    for (const host of ["example.com", "0xproject.com", "93.184.216.34", "[2606:4700::6810:84e5]"])
       expect(isPublicHost(hostOf(`https://${host}/`)), host).toBe(true);
   });
 

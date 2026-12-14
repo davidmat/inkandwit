@@ -37,7 +37,8 @@ export function isPublicHost(hostname: string): boolean {
     return false;
   if (!host.includes(".") && !host.includes(":")) return false;
   if (host.includes(":")) return isPublicV6(host);
-  if (/^[\d.]+$/.test(host) || /^0x/i.test(host)) return isPublicV4(host);
+  // A URL already writes hex, octal and shorthand IPv4 forms as dotted quads.
+  if (/^[\d.]+$/.test(host)) return isPublicV4(host);
   return true;
 }
 
