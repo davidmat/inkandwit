@@ -107,6 +107,19 @@ describe("fuzzy anchoring's budget (#252)", () => {
     expect(anchor(text, { quote: changed, prefix: "", suffix: "", position: null })).not.toBeNull();
   });
 
+  it("searches a text just under the budget quickly", () => {
+    const quote = changed.repeat(4);
+    const words = Math.ceil(quote.length / 32);
+    const text = `${"filler words go here ".repeat(1_000)}${passage.repeat(4)}`.padEnd(
+      Math.floor(FUZZY_BUDGET / words) - 1,
+      " ",
+    );
+    const start = performance.now();
+    expect(anchor(text, { quote, prefix: "", suffix: "", position: null })).not.toBeNull();
+    // About 0.2 s on a laptop; the bound leaves room for a slow CI runner.
+    expect(performance.now() - start).toBeLessThan(2_000);
+  });
+
   it("counts a passage as lost past the budget, without searching", () => {
     const quote = changed.repeat(60);
     const text = `${"filler words go here ".repeat(1_000)}${passage.repeat(60)}`;

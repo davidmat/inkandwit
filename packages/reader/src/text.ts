@@ -134,12 +134,13 @@ export const MAX_ERROR_RATE = 0.25;
 const SHORT_QUOTE = 16;
 
 /**
- * The most work a fuzzy search may do, in text characters times 32-character words of the quote
- * (the matcher is bit-parallel, about a second per billion). A long book (2 million characters)
- * with a quote of 15,000 characters fits; beyond it the passage counts as lost rather than freezing
- * the reader (#252). Exported for its test.
+ * The most work a fuzzy search may do, in text characters times 32-character words of the quote.
+ * The matcher is bit-parallel, about 4 ms per million in Node, so the budget keeps one search to
+ * about 0.2 seconds on the main thread. A book of a million characters with a quote of 1,600
+ * characters fits; beyond it the passage counts as lost rather than freezing the reader (#252).
+ * Exported for its test.
  */
-export const FUZZY_BUDGET = 1_000_000_000;
+export const FUZZY_BUDGET = 50_000_000;
 
 /**
  * Finds a selector's passage in a text model: at its old position if the quote and context are
