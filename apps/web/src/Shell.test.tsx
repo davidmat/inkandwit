@@ -60,6 +60,41 @@ describe("Shell", () => {
     expect(document.activeElement).toBe(more);
   });
 
+  it("closes the drawer and its Tab trap when the window grows past the phone's width (#276)", async () => {
+    let matches = true;
+    const listeners = new Set<() => void>();
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      get matches() {
+        return query === "(max-width: 800px)" ? matches : false;
+      },
+      media: query,
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    })) as unknown as typeof window.matchMedia;
+    try {
+      await renderShell("/");
+      const more = screen.getByRole("button", { name: "More" });
+      fireEvent.click(more);
+      expect(more.getAttribute("aria-expanded")).toBe("true");
+      matches = false;
+      act(() => {
+        for (const listener of listeners) listener();
+      });
+      expect(more.getAttribute("aria-expanded")).toBe("false");
+      // Tab is the browser's again: nothing is moved or held.
+      const outside = document.createElement("button");
+      document.body.append(outside);
+      outside.focus();
+      const tab = fireEvent.keyDown(window, { key: "Tab" });
+      expect(tab).toBe(true);
+      expect(document.activeElement).toBe(outside);
+      outside.remove();
+    } finally {
+      window.matchMedia = matchMedia;
+    }
+  });
+
   it("gives focus back to More when a link in the drawer is followed (#276)", async () => {
     const a = api();
     let view: ReturnType<typeof render> | undefined;

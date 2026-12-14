@@ -230,6 +230,9 @@ function useCounts(api: Api, me: Me | null | undefined): Partial<Counts> {
   return counts;
 }
 
+/** The width under which riso.css makes the sidebar a drawer behind More (keep the two in step). */
+const PHONE = "(max-width: 800px)";
+
 export function Shell({
   api,
   path,
@@ -331,8 +334,16 @@ export function Shell({
       }
     };
     window.addEventListener("keydown", onKey);
+    // The window grew past the phone's width (a tablet turned, a window widened): the sidebar is
+    // the desktop's again, so the drawer and its Tab trap close.
+    const phone = typeof window.matchMedia === "function" ? window.matchMedia(PHONE) : null;
+    const widened = () => {
+      if (!phone?.matches) setDrawer(false);
+    };
+    phone?.addEventListener("change", widened);
     return () => {
       window.removeEventListener("keydown", onKey);
+      phone?.removeEventListener("change", widened);
       // Closed with focus inside (a link followed): it would fall to the page's start once the
       // drawer is hidden, so it goes back to More.
       if (nav?.contains(document.activeElement)) more.current?.focus();
