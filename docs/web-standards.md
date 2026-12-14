@@ -99,7 +99,7 @@ Cost: none on Cloudflare; the files are static assets.
 A service worker keeps the app's own files (the shell: HTML, scripts, styles, fonts, icons) on the device, so the app opens at once and opens without a network. It is the base for parts 3 to 6.
 
 - The service worker is the web app's own source file (`apps/web/src/sw.ts`), built by Vite, with the list of build files and their hashes written into it at build time.
-- Every build file is kept ahead of use, except files over 500 KB (PDF.js), which are kept at first use. This also ends the failure after a deploy: an open tab has every file of its own version.
+- Every build file is kept ahead of use, except files over 500 KB (PDF.js), which are kept at first use. The running version's files are served before the previous version's, which is kept for tabs still on it (decision 730). This also ends the failure after a deploy: an open tab has every file of its own version.
 - A navigation is answered with the kept `index.html`. Requests for the API and for other sites pass through untouched in this part.
 - A new version is fetched in the background and waits. Found as the app starts, before the owner has touched the page, it takes over at once (decision 601). Found later, nothing is shown and it never swaps under a screen being used: the next link the owner follows in the app to another screen hands over and loads that screen from the new version (decision 602; a tab or filter on the same screen does not; Back and Forward stay within the old version). A hand-over waits three seconds at most for the old version to finish what the page is loading, then loads the screen anyway.
 - There is a way back: built with `VITE_SERVICE_WORKER=off`, the service worker's file removes itself and its caches, so one deploy turns the feature off for every device.
@@ -117,10 +117,11 @@ The reason to have a service worker at all. On a device where it runs:
 - Never kept: anything under `/auth`, `/admin`, `/chat`, `/search`, `/webmcp`, `/usage`, the sign-in tickets (`/assistant-sign-in`, `/bench-sign-in`) and any answer that streams. The list is one constant in the service worker, and a new route is kept only if it is not on it.
 - What is kept is kept under the signed-in user's id. The app tells the service worker who is signed in; an answer is never served to another user, and a different user signing in removes the first one's copies.
 - The Reading shelf is kept ahead of reading: after the app starts, it fetches the item, its content and its highlights for the newest 100 items on the Reading shelf that are not Done. PDF and EPUB files up to 25 MB each are kept too, up to 500 MB in all.
+- Pictures the API serves (an EPUB's images, a capture's media) are read by the service worker with CORS and the session, so they are kept like files, even though the page shows them with a plain `<img>` (decision 730).
 - Images in an article stay on their own sites. They are kept when the site allows a cross-origin read, and show their caption or alternative text when missing. An image proxy would close this gap and is not in this epic.
 - Not offline: Search, Chat, the Librarian's work, video and audio, the admin page. Periodicals entries are available when they were opened, and are not fetched ahead.
 - A screen with nothing kept shows the shared failure state with "You are offline, and this is not kept on this device". The shell shows "Offline" while the network is away.
-- Kept data belongs to the signed-in user: signing out removes every kept answer and file from the device. Queued changes (part 4) are never thrown away silently: the outbox is kept under the user's id, signing out with changes still waiting asks first ("3 changes have not been sent": send them now when there is a network, else stay signed in or discard them), a session that expired leaves them to be sent after the same user signs in again, and they are discarded only when a different user signs in.
+- Kept data belongs to the signed-in user: signing out removes every kept answer and file from the device, and so does a session that ends elsewhere (the API answers 401 to a kept read made for the user still signed in on the device; decision 705). Signing out needs the network: the API is asked first, and offline the app says "Could not sign out: signing out needs the network" and changes nothing. Queued changes (part 4) are never thrown away silently: the outbox is kept under the user's id, signing out with changes still waiting asks first ("3 changes have not been sent": send them now, or discard them and sign out, or stay signed in), a session that expired leaves them to be sent after the same user signs in again, and they are discarded only when a different user signs in.
 - "This device" on Membership shows how much is kept, has "Remove offline copies", and asks the browser for persistent storage (`navigator.storage.persist()`). In a Safari tab it says that Safari deletes the copies after seven days without a visit, and that the installed app keeps them.
 
 Cost: none on Cloudflare beyond the reads the app makes ahead (at most 300 small API calls per start, only for items not yet kept).
@@ -235,6 +236,8 @@ Part 3, offline reading:
 - A PDF under 25 MB on the Reading shelf opens offline.
 - A screen with nothing kept shows the offline state, and the shell shows "Offline"; both are in the screens harness.
 - Signing out leaves no kept answer or file on the device, and a second user signing in on the same device is never shown the first one's.
+- A session that ends elsewhere (a 401) removes the kept copies, so offline the app shows the offline state and none of the old session's reading.
+- Offline, signing out is refused with a notice and changes nothing on the device: waiting changes, kept copies and the push subscription stay.
 - After a visit to Search, Chat and the admin page, nothing from the routes on the never-kept list is in Cache Storage.
 - "This device" shows the storage used, and "Remove offline copies" empties it.
 
