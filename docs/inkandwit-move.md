@@ -1,8 +1,10 @@
 # Moving to inkandwit.app
 
+A migration guide: a one-off change, written as steps in order, kept as the record of how it was done once it is finished (decision 631).
+
 The step-by-step guide for moving the app, staging included, from `davidmat.com` to `inkandwit.app` and renaming its GitHub repository (decisions 573 to 579, issue [#195](https://github.com/davidmat/library/issues/195)). A step has happened only where the status below says so.
 
-Status on 11/12/2026: the domain is bought (steps 3 to 5), the `docs` record is in the zone (step 6), and the cutover is merged and deployed to staging and production, with the old custom domains gone (steps 9 and 10, [#203](https://github.com/davidmat/library/pull/203)). The app is live at `members.inkandwit.app`, and the landing page at `inkandwit.app` goes live with the deploy of [#208](https://github.com/davidmat/library/pull/208). On 14/12/2026 the docs moved to `https://docs.inkandwit.app` (step 8, decision 614). Not done yet: the account-level domain verification (step 7), which the custom domain does not need but which stops another GitHub account claiming `inkandwit.app`, and the owner's steps from 11 on.
+Status on 14/12/2026: the domain is bought (steps 3 to 5), the `docs` record is in the zone (step 6), and the cutover is merged and deployed to staging and production, with the old custom domains gone (steps 9 and 10, [#203](https://github.com/davidmat/library/pull/203)). The app is live at `members.inkandwit.app`, and the landing page at `inkandwit.app` goes live with the deploy of [#208](https://github.com/davidmat/library/pull/208). On 14/12/2026 the docs moved to `https://docs.inkandwit.app` (step 8, decision 614). Not done yet: the account-level domain verification (step 7), which the custom domain does not need but which stops another GitHub account claiming `inkandwit.app`, and the owner's steps from 11 on.
 
 The move is a clean cutover. Nothing redirects from the old addresses: they stop working, and every client is set up again once (decision 575).
 
@@ -58,7 +60,7 @@ Do this for production, then for staging.
 
 ## 6. Clients
 
-16. **Owner.** The Claude and ChatGPT connectors: remove the old Library connector and add `https://mcp.inkandwit.app/mcp`, then sign in once ([Connect an assistant](assistants.md)). The OAuth issuer is the API host, so the old connection cannot be carried over.
+16. **Owner.** The Claude and ChatGPT connectors: remove the old connector (named Library) and add `https://mcp.inkandwit.app/mcp`, then sign in once ([Connect an assistant](assistants.md)). The OAuth issuer is the API host, so the old connection cannot be carried over.
 17. **Owner.** The Chrome extension: download `inkandwit-extension-production` from the last Deploy run's artifacts, remove the old unpacked extension in `chrome://extensions`, then load the new folder unpacked. It keeps the same extension ID. A Chrome Web Store build ([#180](https://github.com/davidmat/library/issues/180)) is made from the new addresses too.
 18. **Owner.** An installed web app (PWA) or a Home Screen icon for the old address no longer opens: remove it and install the app again from `https://members.inkandwit.app`. Update bookmarks.
 19. **Owner.** The model test bench: sign in once at `https://bench.inkandwit.app`.

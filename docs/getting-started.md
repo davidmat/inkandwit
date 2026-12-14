@@ -1,0 +1,62 @@
+# Getting started
+
+A guide for a member with an invitation. It takes you from the invitation link to saving from every device you use. What each part of the app does is in the [product spec](product-spec.md); this page is only about getting set up.
+
+## 1. Sign in
+
+Membership is by invitation. Open the link you were sent, type your name and create a passkey. That is the whole account: there is no password and no e-mail.
+
+After that, open `https://members.inkandwit.app` and choose **Sign in with a passkey**. A passkey belongs to that address, so one made on staging (`members.stage.inkandwit.app`) is never offered on production.
+
+Lost your passkey, or need one on a device your passkey manager does not reach? The admin can send a link that adds one to your account: see [Accounts, invites and passkeys](accounts.md).
+
+## 2. Install the app
+
+The web app installs like an app and then opens without a browser bar, and without a network for what you have read.
+
+- **Chrome or Edge (Mac, Windows, ChromeOS, Android):** Membership, then **This device**, then **Install**. The install button in the address bar does the same.
+- **Safari on the Mac:** File, then **Add to Dock**.
+- **iPhone and iPad:** in Safari, Share, then **Add to Home Screen**.
+
+The app never asks to be installed by itself. Its icon offers Add, Search, Chat and Periodicals as shortcuts.
+
+## 3. Save things
+
+In the app, press `n` (or Add) and paste one or more links, or drop a PDF or EPUB on it. Dragging links or files over the Library, the Encyclopedia or a Collection saves them too. Press `/` to search.
+
+### From Chrome: the extension
+
+The extension saves the page as you see it, paywalled and script-heavy pages included, and lets you highlight on the live page.
+
+1. On GitHub, open Actions, then the latest successful **Deploy** run, and download the artifact `inkandwit-extension-production` (`inkandwit-extension-staging` for staging).
+2. Unzip it. In Chrome, open `chrome://extensions`, turn on Developer mode and choose **Load unpacked** with the unzipped folder.
+3. Sign in to the web app in the same Chrome profile. The extension uses that sign-in; if it says "Sign in to Ink & Wit to save", follow its link.
+
+Both builds have the same extension ID, so only one is installed at a time. A Chrome Web Store listing is planned ([#180](https://github.com/davidmat/library/issues/180)); this section changes when it is live.
+
+### From Android and ChromeOS
+
+Once the app is installed, it is in the share sheet. Sharing a link to it opens Add with the link filled in; nothing is saved until you press Save.
+
+### From the iPhone: the "Save to Library" Shortcut
+
+Safari has no share target, so a Shortcut puts the app in the share sheet. It opens the Add dialog with the link filled in; nothing is saved until Save is pressed. Make it once, in the Shortcuts app:
+
+1. Open Shortcuts and tap + to make a new shortcut. Name it "Save to Library".
+2. Tap the shortcut's information button (ⓘ), turn on "Show in Share Sheet", and under "Share Sheet Types" keep only URLs and Safari web pages.
+3. Add the action "URL Encode" and set its input to "Shortcut Input".
+4. Add the action "Text" and type `https://members.inkandwit.app/share?url=`, then insert the variable "URL Encoded Text" right after the `=`.
+5. Add the action "Open URLs" with "Text" as its input.
+6. In Safari (or any app with a link), tap Share, then "Save to Library", then Save in the app.
+
+For staging, use `https://members.stage.inkandwit.app/share?url=` in step 4. A Shortcut made before the move to `inkandwit.app` must be edited once to the new address, because the old one no longer answers. The link opens in Safari, or in the installed app where iOS hands it over; both end in the same dialog.
+
+## 4. Turn on what you want
+
+- **Notifications:** at most one a day, about the Bulletin. Turn on "At most one push notification a day" in Membership, then **Notifications** in **This device** on each device that should receive them.
+- **Notes to the Librarian:** in Membership, tell the Librarian what you care about and what to leave alone.
+- **Periodicals:** subscribe to feeds, or import an OPML file from another reader.
+
+## 5. Connect an assistant
+
+Claude, ChatGPT and other assistants can search and add to your library through the Ink & Wit connector: see [Connect an assistant](assistants.md).

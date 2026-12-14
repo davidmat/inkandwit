@@ -1,0 +1,60 @@
+# Deploys and workflows
+
+How code gets from a pull request to production, and every GitHub Actions workflow the repository has. Threads never deploy: everything below runs in GitHub Actions, with the Cloudflare credentials that live only there.
+
+## Environments
+
+| What | Production | Staging |
+|---|---|---|
+| Landing page | `https://inkandwit.app` | `https://stage.inkandwit.app` |
+| Web app | `https://members.inkandwit.app` | `https://members.stage.inkandwit.app` |
+| API | `https://api.inkandwit.app` | `https://api.stage.inkandwit.app` |
+| MCP server | `https://mcp.inkandwit.app/mcp` | `https://mcp.stage.inkandwit.app/mcp` |
+| Model test bench | `https://bench.inkandwit.app` | `https://bench.stage.inkandwit.app` |
+| Docs site | `https://docs.inkandwit.app` | none |
+
+Locally, `pnpm dev` runs the API on port 8787 (with its D1 migrated first), the MCP Worker on 8788, the web app on 5173, and `pnpm --filter @library/docs dev` the docs on 5174.
+
+## From pull request to production
+
+1. **CI** runs on every pull request: "Lint, type-check and test" (Biome, type-check, tests and build of what changed, the boundary tests and the MCP conformance suite), the docs build (which fails on a dead link), and the secret scan. `main` is protected: a pull request, a green check, squash merges only.
+2. **Claude code review** reviews every pull request with inline comments and one summary. The thread that owns the pull request answers each comment before it merges.
+3. **The owner's merge is the approval** (decision 69). Merging to `main` starts **Deploy**:
+   - it runs CI again on `main`;
+   - it deploys staging: creates any missing Cloudflare resources (`scripts/provision.ts`), applies the D1 migrations, deploys the API, the MCP Worker, the bench, the web app and the landing page, then checks in a browser that each one reports this commit (`scripts/check-deploy.ts`);
+   - only when staging passed, it deploys production the same way;
+   - each environment's run attaches the Chrome extension built for it, as `inkandwit-extension-staging` and `inkandwit-extension-production`.
+4. **Docs** publishes this site to GitHub Pages when a merge touches `docs/` or `skills/`.
+
+Two deploys never run at once, and a deploy in progress always finishes.
+
+## When a deploy goes wrong
+
+- **A step failed on a transient Cloudflare error** (for example API code 10013): re-run the failed job once from the run's page.
+- **Production is broken after a deploy:** run **Roll back** from the Actions tab, with the environment and a reason. It puts the web app, the MCP Worker, the API and the landing page back on the version each ran before its latest deploy (`wrangler rollback`); run it twice to go back two deploys. D1 migrations are not undone, so a rollback is safe only while migrations only add columns and tables. Then fix forward with a pull request.
+- **Never roll back past a database move** (decision 410): the API would read the old database, which stopped taking writes at the move. Fix forward instead.
+
+## Every workflow
+
+| Workflow | Runs | What it does |
+|---|---|---|
+| CI | Every pull request, and inside Deploy | Lint, type-check, tests, build, boundary tests, MCP conformance |
+| Secret scan | Every pull request, by hand | gitleaks over the whole history (decision 238) |
+| Claude code review | Every pull request | An independent review by Claude (decisions 236 and 279) |
+| Capture corpus pages | A pull request with the label `capture` | Fetches the pages in `corpus/capture.txt` and the feeds in `feed-corpus/capture.txt` and commits them to the branch ([Test corpus](test-corpus.md), [Feed corpus](feed-corpus.md)) |
+| Deploy | Every merge to `main`, by hand | Staging, the smoke check, then production (above) |
+| Deploy one environment | Called by Deploy | The steps for one environment |
+| Roll back | By hand | One environment back one version (above) |
+| Docs | Merges that touch `docs/` or `skills/`, by hand | Builds and publishes this site, with the Agent Skill as `library-skill.zip` |
+| Create first invite | By hand | The first account of an environment, or a passkey for an existing account ([Accounts](accounts.md)) |
+| Bench run | By hand | Starts a run on the model test bench and reports its comparison ([Model test bench](test-bench.md)) |
+
+## Configuration and secrets
+
+Configuration comes from environment bindings and variables (`apps/*/wrangler.jsonc`), never from code. The deploy fills in the D1 IDs, which the repository keeps as `PROVISIONED_IN_CI`.
+
+- **GitHub Actions secrets:** `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLAUDE_CODE_OAUTH_TOKEN` (the code review).
+- **GitHub environment variables** (`staging`, `production`): `WEBMCP_TRIAL_TOKEN`, the WebMCP origin-trial token for that environment's web host ([Cloud setup](cloud-setup.md)).
+- **Repository variable:** `SERVICE_WORKER=off` builds a web app whose service worker removes itself (decision 524).
+- **Worker secrets** made by provisioning: `VAPID_KEY` for pushes, made once and never replaced, because a new key ends every push subscription (decision 528).
+- **AI Gateway:** the provider keys (Anthropic, OpenAI, Google, Exa) are stored in the gateway under the alias `default`. Which model each workload uses is set on the web app's admin page (decision 179).

@@ -1,7 +1,5 @@
 # Brand guide: Ink & Wit
 
-Last updated: 11/12/2026
-
 This is the identity, brand and visual guide for Ink & Wit, the app that was called Library until 11/12/2026 (decisions 570 and 580). It says how the name is written, what it means, how the app speaks, and how the wordmark, the two inks and the Riso print style are used in the app and outside it.
 
 The guide builds on the Riso design system in [design-system.md](design-system.md) and its tokens in `docs/design/riso-tokens.json`. It adds no colour values. Where this guide names a colour, it names a token.

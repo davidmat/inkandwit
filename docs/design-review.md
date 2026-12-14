@@ -1,8 +1,6 @@
 # Design review and redesign (milestones 15 and 18)
 
-Last updated: 10/12/2026
-
-Milestone 15 rethinks every screen and flow of the web app and the extension (decision 233). This file is the review of the app as milestones 11 to 14 left it, and the design that replaces it. The designs are drawn on the "Library design" canvas, https://claude.ai/artifact/XvnCF81E4hUbxXo1hG9Tso, one page per area, for phone and desktop, in light and dark, with the empty, loading and error states. Decisions 292 onwards in `docs/decisions.md` record the choices.
+Milestone 15 rethought every screen and flow of the web app and the extension (decision 233). This file is the review of the app as milestones 11 to 14 left it, and the design that replaces it. The designs are drawn on the "Library design" canvas, https://claude.ai/artifact/XvnCF81E4hUbxXo1hG9Tso, one page per area, for phone and desktop, in light and dark, with the empty, loading and error states. Decisions 292 onwards in `docs/decisions.md` record the choices.
 
 The screens on the canvas are drawn by the screen harness: `pnpm --filter @library/web screens <dir> [screen]` renders every screen of the real web app on demo data (`apps/web/screens/`), at desktop (1440×900) and phone (390×844) size, in both themes and in each state (decision 293).
 

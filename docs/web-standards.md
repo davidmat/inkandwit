@@ -1,8 +1,6 @@
 # Modern web standards
 
-Last updated: 13/12/2026
-
-The analysis and the specification for the epic "Modern web standards (PWA and more)" ([#131](https://github.com/davidmat/library/issues/131), decision 380). The build is six pull requests, each with its own issue (see "How to build it"); "Built so far" says which are on `main`. The rest of the page is the specification, written before the build.
+The analysis and the specification for the epic "Modern web standards (PWA and more)" ([#131](https://github.com/davidmat/library/issues/131), decision 380). The build is six pull requests, each with its own issue (see "How to build it"); all six are on `main`, and "Built so far" lists them. The rest of the page is the specification, written before the build.
 
 The owner asked on 09/12/2026 for the web app to adopt modern web standards, "PWA etc.", after an analysis. This page is that analysis: what each standard would give the Library, where it works today, what it costs on Cloudflare Workers, and a recommendation. The scope and the acceptance criteria were written under the owner's standing instruction to decide on his own, and he confirmed them on 10/12/2026 (decisions 480 to 493).
 
@@ -17,16 +15,7 @@ The owner asked on 09/12/2026 for the web app to adopt modern web standards, "PW
 
 ## The iPhone Shortcut: "Save to Library"
 
-Safari has no share target, so on the iPhone a Shortcut puts the Library in the share sheet. It opens the Add dialog with the link filled in; nothing is saved until Save is pressed. Make it once, in the Shortcuts app:
-
-1. Open Shortcuts and tap + to make a new shortcut. Name it "Save to Library".
-2. Tap the shortcut's information button (ⓘ), turn on "Show in Share Sheet", and under "Share Sheet Types" keep only URLs and Safari web pages.
-3. Add the action "URL Encode" and set its input to "Shortcut Input".
-4. Add the action "Text" and type `https://members.inkandwit.app/share?url=`, then insert the variable "URL Encoded Text" right after the `=`.
-5. Add the action "Open URLs" with "Text" as its input.
-6. In Safari (or any app with a link), tap Share, then "Save to Library", then Save in the Library.
-
-For staging, use `https://members.stage.inkandwit.app/share?url=` in step 4. A Shortcut made before the move to `inkandwit.app` (decisions 574 and 575, no redirects) must be edited once to the new address. The link opens in Safari, or in the installed app where iOS hands it over; both end in the same dialog. Which one it is on the owner's phone is part of the acceptance round's checks.
+Safari has no share target, so on the iPhone a Shortcut puts the app in the share sheet and opens the Add dialog with the link filled in. The steps to make it are in [Getting started](getting-started.md#from-the-iphone-the-save-to-library-shortcut). Which of Safari or the installed app the link opens in on the owner's phone is part of the acceptance round's checks.
 
 ## The short version
 

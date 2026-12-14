@@ -1,7 +1,5 @@
 # Feed corpus
 
-Last updated: 09/12/2026
-
 Periodicals is only as good as its reading of real feeds, and real feeds bend every rule of RSS, Atom and JSON Feed. So the parser is tested against 120 real feeds from the technical sphere, saved in the repository in `feed-corpus/`, the way extraction is tested against the pages in `corpus/` ([test corpus](test-corpus.md)). The owner asked for it on 09/12/2026 with the feed reader ([#152](https://github.com/davidmat/library/issues/152), [specification](periodicals-reader.md)); decision 436.
 
 The synthetic fixtures in `packages/sources/test/fixtures` stay: they hold the malformed cases (a truncated file, undeclared entities, Latin-1) that no live feed can be relied on to show.
