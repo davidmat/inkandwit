@@ -9,7 +9,7 @@ import {
   type OAuthClientProvider,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { handle } from "../src/index";
 import { formActionSource, SIGN_IN_PARAM } from "../src/oauth";
 import { READ_TOOLS, WRITE_TOOLS } from "../src/server";
@@ -24,7 +24,13 @@ const ctx = {
 } as unknown as ExecutionContext;
 
 const library = new FakeLibrary();
-const testEnv = { ...env, LIBRARY: library } as unknown as Env;
+/** Addresses over their registration limit; every other address may register. */
+const throttled = new Set<string>();
+const testEnv = {
+  ...env,
+  LIBRARY: library,
+  REGISTER_LIMIT: { limit: async ({ key }: { key: string }) => ({ success: !throttled.has(key) }) },
+} as unknown as Env;
 
 /** Fetch into the Worker, as an MCP client or a browser would (over HTTP, with a Host header). */
 const worker = (input: string | URL | Request, init?: RequestInit) => {
@@ -397,6 +403,44 @@ describe("OAuth", () => {
     expect(library.calls.filter((c) => c.method === "tag" && c.caller !== owner)).toEqual([]);
   });
 
+  it("limits client registrations per address (#281)", async () => {
+    throttled.add("203.0.113.9");
+    const register = (ip: string) =>
+      worker(`${ORIGIN}/oauth/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip },
+        body: JSON.stringify(new TestClient().clientMetadata),
+      });
+    const refused = await register("203.0.113.9");
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("Retry-After")).toBe("60");
+    expect((await register("203.0.113.10")).status).toBe(201);
+  });
+
+  it("answers a consent post that is not a form with 400 (#281)", async () => {
+    const response = await worker(`${ORIGIN}/authorize`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it("asks for the write scope before a question to the Librarian (#281)", async () => {
+    const owner = library.addUser(crypto.randomUUID());
+    const { client, provider } = await connect(owner, { write: false });
+    provider.authorizationUrl = null;
+    await expect(
+      client.callTool({ name: "ask_librarian", arguments: { question: "What about ponds?" } }),
+    ).rejects.toThrow();
+    expect((provider.authorizationUrl as URL | null)?.searchParams.get("scope")).toContain(
+      "library:write",
+    );
+    expect(
+      library.calls.filter((c) => c.method === "ask" && JSON.stringify(c.caller).includes(owner)),
+    ).toEqual([]);
+  });
+
   it("keeps a removed user's tokens from working", async () => {
     const owner = library.addUser(crypto.randomUUID());
     const { client } = await connect(owner);
@@ -508,6 +552,22 @@ describe("the tools", () => {
       url: "https://example.com/essay",
       reason: "Asked to keep it",
     });
+  });
+
+  it("tells the assistant plainly when the library fails, without its internal message (#281)", async () => {
+    const owner = library.addUser(crypto.randomUUID());
+    const { client } = await connect(owner);
+    const search = vi.spyOn(library, "search").mockRejectedValueOnce(new Error("D1_ERROR: secret"));
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const result = (await client.callTool({
+      name: "search",
+      arguments: { query: "ponds" },
+    })) as ToolText;
+    search.mockRestore();
+    error.mockRestore();
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("could not answer just now");
+    expect(textOf(result)).not.toContain("secret");
   });
 
   it("comment, accept, subscribe and save entries as the user and the client", async () => {
