@@ -6,7 +6,8 @@
 
 import { ApiError, api, pageImage } from "./api";
 import type { Command, PageHighlights, Reply, Request } from "./messages";
-import { lookup, remember, sync } from "./page-index";
+import { forgetPages, lookup, remember, sync } from "./page-index";
+import { forgetSession } from "./session";
 
 /** How long the confirmation stays when the owner does not touch it. */
 const DISMISS_AFTER_MS = 5000;
@@ -15,11 +16,21 @@ async function send(tabId: number, command: Command): Promise<unknown> {
   return chrome.tabs.sendMessage(tabId, command);
 }
 
-/** Sends a command to the tab's content script, injecting it first in a tab opened before install. */
+/** Whether a message found no content script in the tab, so the script is not there yet. */
+function noReceiver(error: unknown): boolean {
+  return /Receiving end does not exist|Could not establish connection/i.test(String(error));
+}
+
+/**
+ * Sends a command to the tab's content script, injecting it first when the tab has none (the
+ * extension reaches a page only when the owner acts, decision 506). Any other failure is not
+ * retried, so a command is never delivered twice (#268).
+ */
 async function sendToPage(tabId: number, command: Command): Promise<unknown> {
   try {
     return await send(tabId, command);
-  } catch {
+  } catch (error) {
+    if (!noReceiver(error)) throw error;
     await chrome.scripting.executeScript({ target: { tabId }, files: ["content.js"] });
     await chrome.scripting.insertCSS({ target: { tabId }, files: ["content.css"] });
     return send(tabId, command);
@@ -163,10 +174,14 @@ async function handle(request: Request): Promise<unknown> {
       return api.setItemCollections(request.itemId, request.collectionIds);
     case "add-note":
       return api.addNote(request.itemId, request.body);
+    case "edit-note":
+      return api.editNote(request.noteId, request.body);
     case "connect":
       return openConnectPage();
     case "redeem":
       await api.connect(request.code);
+      // Another account may have been connected before: its pages are not this one's.
+      await forgetPages();
       // The pages saved before, so a saved page is known from the first click.
       sync().catch(() => {});
       return null;
@@ -190,17 +205,27 @@ chrome.action.onClicked.addListener((tab) => {
   void saveTab(tab);
 });
 
+const BADGE_COLOR = "#3d6b4f";
+
 chrome.runtime.onInstalled.addListener((details) => {
   // A fresh install has no session yet: show where to connect, once.
   if (details.reason === "install") void openConnectPage();
-  void chrome.action.setBadgeBackgroundColor({ color: "#3d6b4f" });
-  chrome.contextMenus?.create({
-    id: CAPTURE_MENU,
-    title: "Capture image to Ink & Wit",
-    contexts: ["image"],
+  void chrome.action.setBadgeBackgroundColor({ color: BADGE_COLOR });
+  // An update keeps the menu item from before: made again, never twice (#268).
+  chrome.contextMenus?.removeAll(() => {
+    chrome.contextMenus.create({
+      id: CAPTURE_MENU,
+      title: "Capture image to Ink & Wit",
+      contexts: ["image"],
+    });
   });
   sync().catch(() => {});
 });
 
+// The badge's colour is not kept when the browser restarts.
+chrome.runtime.onStartup.addListener(() => {
+  void chrome.action.setBadgeBackgroundColor({ color: BADGE_COLOR });
+});
+
 /** For tests, which cannot click the toolbar button: the same code path as a click. */
-Object.assign(globalThis, { library: { saveTab, sync, captureImage } });
+Object.assign(globalThis, { library: { saveTab, sync, captureImage, forgetSession } });
