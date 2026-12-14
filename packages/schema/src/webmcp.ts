@@ -9,7 +9,8 @@ import { Highlight, Item, Note } from "./library";
 const reason = z.string().trim().max(500).optional();
 
 /** Body of `POST /webmcp/items`: save a link. */
-export const WebMcpSave = z.object({ url: z.string().url().max(2000), reason });
+// Only web pages: like `SaveRequest`, never `file:`, `data:`, `javascript:` or `upload:` (#250).
+export const WebMcpSave = z.object({ url: z.url({ protocol: /^https?$/ }).max(2000), reason });
 export type WebMcpSave = z.infer<typeof WebMcpSave>;
 
 export const WebMcpSaved = z.object({ item: Item, existing: z.boolean() });
