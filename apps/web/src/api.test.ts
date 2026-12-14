@@ -127,4 +127,26 @@ describe("server-sent events (#275)", () => {
     expect(all).toEqual(["one"]);
     expect(ended.body.locked).toBe(false);
   });
+
+  it("stops following an answer when the page leaves, without reading the conversation", async () => {
+    const paths: string[] = [];
+    const cancel = vi.fn();
+    const fetchImpl = vi.fn(async (request: Request) => {
+      paths.push(new URL(request.url).pathname);
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encode("data: {}\n\n"));
+        },
+        cancel,
+      });
+      return new Response(body, { headers: { "Content-Type": "text/event-stream" } });
+    });
+    const api = createApi("https://api.test", undefined, fetchImpl);
+    const leaving = new AbortController();
+    const followed = api.followAnswer("m1", () => {}, leaving.signal);
+    setTimeout(() => leaving.abort(), 20);
+    await expect(followed).rejects.toMatchObject({ name: "AbortError" });
+    expect(cancel).toHaveBeenCalled();
+    expect(paths).toEqual(["/chat/m1/stream"]);
+  });
 });
