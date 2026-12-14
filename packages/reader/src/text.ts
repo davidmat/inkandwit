@@ -59,6 +59,17 @@ export interface Selector {
   position: Position | null;
 }
 
+/**
+ * An offset moved off the middle of a surrogate pair (an emoji, a math letter), one code unit
+ * forward or back, so a slice never keeps half a character (stored, it becomes U+FFFD).
+ */
+export function snapToCharacter(text: string, offset: number, direction: 1 | -1): number {
+  const low = text.charCodeAt(offset);
+  const high = text.charCodeAt(offset - 1);
+  const inside = low >= 0xdc00 && low <= 0xdfff && high >= 0xd800 && high <= 0xdbff;
+  return inside ? offset + direction : offset;
+}
+
 /** Characters of context stored on each side of a quote. */
 export const CONTEXT_LENGTH = 32;
 
@@ -66,8 +77,14 @@ export const CONTEXT_LENGTH = 32;
 export function describe(text: string, position: Position): Selector {
   return {
     quote: text.slice(position.start, position.end),
-    prefix: text.slice(Math.max(0, position.start - CONTEXT_LENGTH), position.start),
-    suffix: text.slice(position.end, position.end + CONTEXT_LENGTH),
+    prefix: text.slice(
+      snapToCharacter(text, Math.max(0, position.start - CONTEXT_LENGTH), 1),
+      position.start,
+    ),
+    suffix: text.slice(
+      position.end,
+      snapToCharacter(text, Math.min(text.length, position.end + CONTEXT_LENGTH), -1),
+    ),
     position: { start: position.start, end: position.end },
   };
 }
