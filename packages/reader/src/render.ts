@@ -276,7 +276,16 @@ const SAFE_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
  */
 export function safeImageSrc(src: string | undefined | null): string | undefined {
   if (!src) return undefined;
-  if (src.startsWith("/") && !src.startsWith("//")) return src;
+  // A path stays on this host only if resolving it keeps the origin: browsers read `\` as `/` and
+  // drop tabs and newlines, so `/\evil.example/x.png` would otherwise load from another host.
+  if (src.startsWith("/"))
+    try {
+      return new URL(src, "https://reader.invalid").origin === "https://reader.invalid"
+        ? src
+        : undefined;
+    } catch {
+      return undefined;
+    }
   if (/^data:image\//i.test(src)) return src;
   try {
     const { protocol } = new URL(src);

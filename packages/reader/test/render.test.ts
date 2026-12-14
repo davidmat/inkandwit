@@ -158,6 +158,9 @@ describe("links and code labels from saved pages", () => {
       "javascript:alert(1)",
       "file:///etc/passwd",
       "//evil.example/x.png",
+      "/\\evil.example/x.png",
+      "/\t/evil.example/x.png",
+      "/\n/evil.example/x.png",
       "mailto:a@example.com",
     ];
     const view = mount(srcs.map((src) => ({ type: "image" as const, src, alt: "" })));
