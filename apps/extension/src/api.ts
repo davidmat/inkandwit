@@ -88,6 +88,8 @@ export const api = {
     Note.parse(
       await unwrap(client.POST("/notes", { body: { targetType: "item", targetId: itemId, body } })),
     ),
+  editNote: async (noteId: string, body: string) =>
+    Note.parse(await unwrap(client.PATCH("/notes/{id}", { ...id(noteId), body: { body } }))),
   changes: async (cursor: number) =>
     ChangePage.parse(
       await unwrap(client.GET("/changes", { params: { query: { cursor, limit: 500 } } })),
