@@ -187,20 +187,24 @@ export class PageUi {
 
     const note = this.el("textarea", { placeholder: "Add a note" });
     note.setAttribute("aria-label", "Note");
+    // The last body sent (or being sent), and the last the API took. A body equal to the last one
+    // sent is not sent again; a failed save goes back to what was taken, so it can be tried again
+    // (#268). Comparing with the last sent, not the last taken, keeps A, B, A from ending at B.
     let noteSaved = "";
-    let noteSaving: string | null = null;
+    let noteLatest = "";
     const saveNote = () => {
       const body = note.value.trim();
-      if (!body || body === noteSaved || body === noteSaving) return;
-      // Counted as saved only once it is: a failed save can be tried again (#268).
-      noteSaving = body;
-      const saving = options.onNote(body).then(() => {
-        noteSaved = body;
-      });
-      const settle = () => {
-        if (noteSaving === body) noteSaving = null;
-      };
-      saving.then(settle, settle);
+      if (!body || body === noteLatest) return;
+      noteLatest = body;
+      const saving = options.onNote(body).then(
+        () => {
+          noteSaved = body;
+        },
+        (error) => {
+          if (noteLatest === body) noteLatest = noteSaved;
+          throw error;
+        },
+      );
       report(saving, "Note saved.");
     };
     note.addEventListener("blur", (event) => {
