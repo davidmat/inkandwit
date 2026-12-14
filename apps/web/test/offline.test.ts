@@ -150,7 +150,8 @@ describe("offline reading", () => {
     // Offline, nothing kept for the old session is served.
     await session.context.setOffline(true);
     await session.page.reload();
-    await session.page.waitForTimeout(1000);
+    // The app loaded and says it is offline: nothing was served, rather than nothing rendered.
+    await expect.poll(() => session.page.getByText(/You are offline/).count()).toBeGreaterThan(0);
     expect(await session.page.getByText("The bitter lesson, revisited").count()).toBe(0);
     await session.context.close();
   });

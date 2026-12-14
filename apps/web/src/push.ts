@@ -142,6 +142,16 @@ export async function leaveThisDevice(
 ): Promise<void> {
   setBadge(0, scope);
   if (!subscription) return;
+  await removeThisDevice(api, subscription);
+  await subscription.unsubscribe().catch(() => false);
+}
+
+/** Removes this browser's device from the account, while the session still allows it. */
+export async function removeThisDevice(
+  api: Pick<Api, "pushDevices" | "removePushDevice">,
+  subscription: Pick<PushSubscription, "endpoint"> | null,
+): Promise<void> {
+  if (!subscription) return;
   try {
     const { devices } = await api.pushDevices();
     const mine = devices.find((device) => device.endpoint === subscription.endpoint);
@@ -149,7 +159,6 @@ export async function leaveThisDevice(
   } catch {
     // Offline, or the session is gone: the push service will report the subscription ended.
   }
-  await subscription.unsubscribe().catch(() => false);
 }
 
 /**

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { signOutHere } from "./sign-out";
 
 const steps = (signOut: () => Promise<unknown>) => ({
+  removeDevice: vi.fn(async () => {}),
   signOut: vi.fn(signOut),
   leaveDevice: vi.fn(async () => {}),
   discardWaiting: vi.fn(async () => {}),
@@ -14,6 +15,8 @@ describe("signing out here (decision 705)", () => {
     expect(await signOutHere(failed, true)).toBe(false);
     // Pushes, waiting changes and kept copies are all as they were.
     expect(failed.leaveDevice).not.toHaveBeenCalled();
+    // Only the device's push row was tried, before the API was asked.
+    expect(failed.removeDevice).toHaveBeenCalled();
     expect(failed.discardWaiting).not.toHaveBeenCalled();
     expect(failed.forget).not.toHaveBeenCalled();
   });
@@ -21,6 +24,10 @@ describe("signing out here (decision 705)", () => {
   it("ends the device's pushes, discards only if asked, and forgets, once signed out", async () => {
     const done = steps(async () => {});
     expect(await signOutHere(done, false)).toBe(true);
+    // The device leaves the account while the session can still do it (#249).
+    expect(done.removeDevice.mock.invocationCallOrder[0]).toBeLessThan(
+      done.signOut.mock.invocationCallOrder[0] as number,
+    );
     expect(done.leaveDevice).toHaveBeenCalled();
     expect(done.discardWaiting).not.toHaveBeenCalled();
     expect(done.forget).toHaveBeenCalled();

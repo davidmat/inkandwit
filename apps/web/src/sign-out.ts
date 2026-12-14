@@ -1,16 +1,22 @@
 /**
- * Signing out of the app on this device (decisions 483, 484 and 705). The API is asked first:
- * until it confirms, nothing on the device changes, so a failed sign-out (offline, a 5xx) leaves
- * the owner signed in with their waiting changes and this device's pushes as they were.
+ * Signing out of the app on this device (decisions 483, 484 and 705). The device is taken off the
+ * account's push devices while the session still allows it; then the API signs out, and until it
+ * confirms nothing else on the device changes, so a failed sign-out (offline, a 5xx) leaves the
+ * owner signed in with their waiting changes, kept copies and push subscription as they were.
  */
 import type { Api } from "./api";
 import { removeOfflineCopies } from "./offline";
 import { discard, forgetUser } from "./outbox";
-import { currentSubscription, leaveThisDevice } from "./push";
+import { currentSubscription, removeThisDevice, setBadge } from "./push";
 
 export interface SignOutSteps {
+  /**
+   * Removes this device from the account's push devices. It runs first, while the session can
+   * still do it; it is harmless offline, where the sign-out then fails anyway.
+   */
+  removeDevice: () => Promise<void>;
   signOut: () => Promise<unknown>;
-  /** Ends this browser's push subscription; the push service then reports it gone to the API. */
+  /** Ends this browser's push subscription and clears the badge, once signed out. */
   leaveDevice: () => Promise<void>;
   discardWaiting: () => Promise<void>;
   forget: () => Promise<void>;
@@ -18,6 +24,7 @@ export interface SignOutSteps {
 
 /** Returns false, having changed nothing on the device, when the API did not sign out. */
 export async function signOutHere(steps: SignOutSteps, discardWaiting: boolean): Promise<boolean> {
+  await steps.removeDevice().catch(() => {});
   try {
     await steps.signOut();
   } catch {
@@ -31,11 +38,14 @@ export async function signOutHere(steps: SignOutSteps, discardWaiting: boolean):
 
 /** The steps for the app's API and this browser. */
 export function signOutSteps(api: Api, userId: string): SignOutSteps {
+  const subscription = currentSubscription().catch(() => null);
   return {
+    removeDevice: async () => removeThisDevice(api, await subscription),
     signOut: () => api.signOut(),
-    // Signed out by now, so the device's row is not removed here: ending the subscription makes
-    // the push service answer 410, and the API removes the device at its next push.
-    leaveDevice: async () => leaveThisDevice(api, await currentSubscription().catch(() => null)),
+    leaveDevice: async () => {
+      setBadge(0);
+      await (await subscription)?.unsubscribe().catch(() => false);
+    },
     discardWaiting: () => discard(userId),
     forget: async () => {
       await forgetUser(userId);

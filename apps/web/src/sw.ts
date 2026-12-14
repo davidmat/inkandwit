@@ -232,6 +232,7 @@ function offline(): Response {
 
 /** An API read: the network, kept; else the kept answer; else "offline". */
 async function apiRead(event: FetchEvent, request: Request, url: URL): Promise<Response> {
+  const askedAs = await currentUser();
   let response: Response;
   try {
     response = await fetch(request);
@@ -246,9 +247,10 @@ async function apiRead(event: FetchEvent, request: Request, url: URL): Promise<R
     return offline();
   }
   // The session ended (expired, or signed out elsewhere): what was kept for it must not be
-  // served offline as if it were still signed in (#249).
+  // served offline as if it were still signed in (#249). A late answer to a request made for an
+  // earlier user leaves the user signed in since alone.
   if (response.status === 401) {
-    await forgetUser().catch(() => {});
+    if (askedAs && askedAs === (await currentUser())) await forgetUser().catch(() => {});
     return response;
   }
   if (!response.ok) return response;

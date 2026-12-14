@@ -128,7 +128,7 @@ function AccountMenu({ api, me, path }: { api: Api; me: Me; path: string }) {
         />
       ) : null}
       {signOutFailed ? (
-        <p role="alert" className="sign-out-failed">
+        <p role="alert" className="failure sign-out-failed">
           Could not sign out: signing out needs the network. Try again when you are online.
         </p>
       ) : null}
