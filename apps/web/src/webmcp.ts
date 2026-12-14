@@ -101,13 +101,17 @@ export function webMcpTools(api: Api, path: () => string): ModelContextTool[] {
           limit: 20,
         });
         return {
-          results: results.map((r) => ({
-            kind: r.kind,
-            id: r.id,
-            itemId: r.itemId,
-            title: r.title,
-            snippet: r.snippet,
-          })),
+          results: results
+            // The owner's notes on pages are theirs alone and never reach a model (decision 213).
+            .filter((r) => !(r.kind === "note" && !r.itemId))
+            .map((r) => ({
+              kind: r.kind,
+              id: r.id,
+              itemId: r.itemId,
+              title: r.title,
+              // An item marked "do not process" sends none of its content to a model (#244).
+              snippet: r.withheld ? null : r.snippet,
+            })),
         };
       },
     },
@@ -137,8 +141,17 @@ export function webMcpTools(api: Api, path: () => string): ModelContextTool[] {
       annotations: { readOnlyHint: true, untrustedContentHint: true },
       async execute() {
         const id = openItem();
-        const [item, content, marks] = await Promise.all([
-          api.getItem(id),
+        const item = await api.getItem(id);
+        // An item marked "do not process" sends none of its content to a model (#244).
+        if (item.doNotProcess)
+          return {
+            id: item.id,
+            title: item.title,
+            url: item.url,
+            doNotProcess: true,
+            note: "The owner marked this item “do not process”: its text, highlights and notes are not shared.",
+          };
+        const [content, marks] = await Promise.all([
           // Only "no content yet" (an item still being read in) is an answer; other errors throw.
           api.getContent(id).catch((error: unknown) => {
             if (error instanceof ApiError && error.status === 404) return null;

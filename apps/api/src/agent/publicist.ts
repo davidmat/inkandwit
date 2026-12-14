@@ -98,7 +98,7 @@ const text = (value: unknown, isError = false): Output => ({
 
 const RefArg = obj({ type: oneOf(["highlight", "note", "item"] as const), id: str() });
 
-/** Items of this user that may be published, out of `ids`. */
+/** Items of this user that may be published and shown to a model, out of `ids` (#244). */
 async function publishableItems(
   db: D1Database,
   userId: string,
@@ -107,7 +107,7 @@ async function publishableItems(
   if (!ids.length) return new Set();
   const { results } = await db
     .prepare(
-      `SELECT i.id FROM items i WHERE i.user_id = ? AND i.id IN (${ids.map(() => "?").join(", ")}) AND ${publishableItemSql("i")}`,
+      `SELECT i.id FROM items i WHERE i.user_id = ? AND i.id IN (${ids.map(() => "?").join(", ")}) AND ${publishableItemSql("i")} AND i.do_not_process = 0`,
     )
     .bind(userId, ...ids)
     .all<{ id: string }>();

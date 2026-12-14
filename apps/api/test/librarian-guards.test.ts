@@ -9,6 +9,7 @@ import { ChatHistory, Membership } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { instructionOf } from "../src/agent/cards";
 import { encyclopediaTools } from "../src/agent/encyclopedia";
+import { groundingTools } from "../src/agent/publicist";
 import { librarianTools } from "../src/agent/tools";
 import { AssistantService } from "../src/assistant-service";
 import { EncyclopediaActions } from "../src/encyclopedia/actions";
@@ -278,6 +279,19 @@ describe("an item marked do not process", () => {
     const page = (await run("read_page", { pageId: created.pageId })).output[0]?.text ?? "";
     expect(page).toContain(`[highlight:${highlight.id}]`);
     expect(page).not.toMatch(/"quote":"Dead letter queues"/);
+    // The Publicist and the grounding check never read it either (#244).
+    const grounding = groundingTools({ env: () => testEnv, userId: () => userId } as never);
+    const publicistRead = (await grounding
+      .find((t) => t.name === "read_item")
+      ?.execute({ itemId } as never, { conversationId: "c" } as never, {} as never)) as {
+      output: { text: string }[];
+    };
+    expect(publicistRead.output[0]?.text).not.toMatch(/poison message|Dead letter/);
+    // Search says which results are withheld, so WebMCP can drop their snippets.
+    const searched = (await (await call("/search?q=poison", { cookie })).json()) as {
+      results: { itemId: string | null; withheld?: boolean }[];
+    };
+    expect(searched.results.find((r) => r.itemId === itemId)?.withheld).toBe(true);
   });
 });
 

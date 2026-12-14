@@ -159,6 +159,17 @@ export async function search(
         score: Number(entry.score.toFixed(6)),
       });
   }
+  const itemIds = [...new Set(results.flatMap((r) => (r.itemId ? [r.itemId] : [])))];
+  if (itemIds.length) {
+    const { results: marked } = await db
+      .prepare(
+        "SELECT id FROM items WHERE user_id = ? AND do_not_process = 1 AND id IN (SELECT value FROM json_each(?))",
+      )
+      .bind(userId, JSON.stringify(itemIds))
+      .all<{ id: string }>();
+    const withheld = new Set(marked.map((m) => m.id));
+    for (const r of results) if (r.itemId && withheld.has(r.itemId)) r.withheld = true;
+  }
   return { results, meaning: usedMeaning };
 }
 
