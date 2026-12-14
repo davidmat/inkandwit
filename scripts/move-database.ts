@@ -65,6 +65,40 @@ export function copyOrder(tables: string[], references: Record<string, string[]>
   return order;
 }
 
+/** One foreign key of a table: the table it points to, its column, and whether it may be null. */
+export type ForeignKey = { parent: string; column: string; required: boolean };
+
+/**
+ * The order to copy tables in, and the nullable key columns to fill in after every table is
+ * copied (#279). Required keys decide the order; a nullable key that points to a table copied
+ * later (a cycle, such as invites.user_id and users.invite_id, or a table pointing to itself) is
+ * left null at first. A cycle of required keys cannot be copied row by row, and stops the move.
+ */
+export function keyOrder(tables: string[], keys: Record<string, ForeignKey[]>) {
+  const required: Record<string, string[]> = {};
+  for (const table of tables)
+    required[table] = (keys[table] ?? [])
+      .filter((key) => key.required && key.parent !== table)
+      .map((key) => key.parent);
+  const order = copyOrder(tables, required);
+  const at = new Map(order.map((name, i) => [name, i]));
+  const deferred: Record<string, string[]> = {};
+  for (const table of order)
+    for (const key of keys[table] ?? []) {
+      const parent = at.get(key.parent);
+      if (parent === undefined || parent < (at.get(table) as number)) continue;
+      if (key.required && key.parent !== table)
+        throw new Error(`${table}.${key.column} and ${key.parent} form a cycle of required keys`);
+      if (key.required) continue;
+      deferred[table] = [...(deferred[table] ?? []), key.column];
+    }
+  return { order, deferred };
+}
+
+/** A value sent as its SQLite type and a JSON-safe form, back as that type. */
+const decode = (type: string, value: string) =>
+  `CASE ${type} WHEN 'blob' THEN unhex(${value}) WHEN 'integer' THEN CAST(${value} AS INTEGER) WHEN 'real' THEN CAST(${value} AS REAL) ELSE ${value} END`;
+
 type Raw = { columns: string[]; rows: unknown[][] };
 type Statement = { sql: string; params?: unknown[] };
 
@@ -106,19 +140,25 @@ export async function copyDatabase(
 
   await to.batch(tables.map((row) => ({ sql: row.sql })));
 
-  const references: Record<string, string[]> = {};
+  const keys: Record<string, ForeignKey[]> = {};
   for (const table of tables) {
-    const keys = await from.rows(`SELECT "table" FROM pragma_foreign_key_list(?)`, [table.name]);
-    references[table.name] = keys.rows.map(([parent]) => String(parent));
+    const found = await from.rows(
+      `SELECT k."table", k."from", c."notnull" FROM pragma_foreign_key_list(?1) AS k
+       JOIN pragma_table_info(?1) AS c ON c.name = k."from"`,
+      [table.name],
+    );
+    keys[table.name] = found.rows.map(([parent, column, notnull]) => ({
+      parent: String(parent),
+      column: String(column),
+      required: Number(notnull) === 1,
+    }));
   }
   const names = tables.map((t) => t.name);
-  const order = [
-    ...copyOrder(
-      names.filter((n) => !virtual.has(n)),
-      references,
-    ),
-    ...names.filter((n) => virtual.has(n)),
-  ];
+  const { order: copied, deferred } = keyOrder(
+    names.filter((n) => !virtual.has(n)),
+    keys,
+  );
+  const order = [...copied, ...names.filter((n) => virtual.has(n))];
 
   const columnsOf = async (table: string) =>
     (await from.rows("SELECT name FROM pragma_table_info(?)", [table])).rows.map(([name]) =>
@@ -138,10 +178,14 @@ export async function copyDatabase(
           `typeof(${c}), CASE typeof(${c}) WHEN 'blob' THEN hex(${c}) WHEN 'integer' THEN CAST(${c} AS TEXT) ELSE ${c} END`,
       )
       .join(", ");
+    const later = new Set((deferred[table] ?? []).map(quoteName));
     const values = columns
-      .map((_, i) => {
+      .map((column, i) => {
         const [type, value] = [`?${2 * i + 1}`, `?${2 * i + 2}`];
-        return `CASE ${type} WHEN 'blob' THEN unhex(${value}) WHEN 'integer' THEN CAST(${value} AS INTEGER) WHEN 'real' THEN CAST(${value} AS REAL) ELSE ${value} END`;
+        // A key into a table copied later is written once that table is there (#279). Both
+        // parameters stay in the statement, so the row binds as every other row does.
+        if (later.has(column)) return `CASE ${type} WHEN '' THEN ${value} END`;
+        return decode(type, value);
       })
       .join(", ");
     const insert = `INSERT INTO ${quoteName(table)} (${columns.join(", ")}) VALUES (${values})`;
@@ -171,6 +215,34 @@ export async function copyDatabase(
       after = String(last[1]);
     }
     log(`  ${table}: ${copied} rows`);
+  }
+
+  // The keys left out above, now that the rows they point to are copied; before the triggers, so
+  // none fires for a copied row.
+  for (const [table, columns] of Object.entries(deferred)) {
+    const quoted = columns.map(quoteName);
+    const encoded = quoted
+      .map(
+        (c) =>
+          `typeof(${c}), CASE typeof(${c}) WHEN 'blob' THEN hex(${c}) WHEN 'integer' THEN CAST(${c} AS TEXT) ELSE ${c} END`,
+      )
+      .join(", ");
+    const set = quoted.map((c, i) => `${c} = ${decode(`?${2 * i + 2}`, `?${2 * i + 3}`)}`);
+    const update = `UPDATE ${quoteName(table)} SET ${set.join(", ")} WHERE rowid = CAST(?1 AS INTEGER)`;
+    const filled = quoted.map((c) => `${c} IS NOT NULL`).join(" OR ");
+    let restored = 0;
+    for (let after = "-9223372036854775808"; ; ) {
+      const page = await from.rows(
+        `SELECT CAST(rowid AS TEXT), ${encoded} FROM ${quoteName(table)} WHERE rowid > CAST(? AS INTEGER) AND (${filled}) ORDER BY rowid LIMIT ${PAGE}`,
+        [after],
+      );
+      await to.batch(page.rows.map((row) => ({ sql: update, params: row })));
+      restored += page.rows.length;
+      const last = page.rows.at(-1);
+      if (!last || page.rows.length < PAGE) break;
+      after = String(last[0]);
+    }
+    log(`  ${table}: ${restored} rows given ${columns.join(", ")}`);
   }
 
   await to.batch(after.map((row) => ({ sql: row.sql })));
