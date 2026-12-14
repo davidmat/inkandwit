@@ -78,10 +78,8 @@ export function encyclopediaTools(host: ToolHost): ToolRegistration[] {
     if ("ok" in result) await embedPage(host.env(), host.userId(), result.pageId);
     return acted(result);
   };
-  const reads = new Map<string, number>();
-  // The open comments each run has been shown by read_page: a compile or upkeep run may answer
-  // those, a comment run only its own (issue #88).
-  const shown = new Map<string, Set<string>>();
+  // The open comments each run has been shown by read_page ("shown"): a compile or upkeep run may
+  // answer those, a comment run only its own (issue #88).
 
   const PageArgs = obj({ pageId: str() });
   const readPage: ToolRegistration<typeof PageArgs> = {
@@ -92,19 +90,16 @@ export function encyclopediaTools(host: ToolHost): ToolRegistration[] {
     replay: "safe",
     async execute({ pageId }, api) {
       const run = runOf(api.conversationId);
-      if (run) {
-        const made = reads.get(run.id) ?? 0;
-        if (made >= PAGE_READS_PER_RUN)
-          return text(`Not done: at most ${PAGE_READS_PER_RUN} pages are read in one run.`, true);
-        reads.set(run.id, made + 1);
-      }
+      if (run && !host.notes.take(run.id, "read", PAGE_READS_PER_RUN))
+        return text(`Not done: at most ${PAGE_READS_PER_RUN} pages are read in one run.`, true);
       const page = await new Encyclopedia(db(), host.userId()).get(pageId);
       if (!page) return text("No such page.", true);
-      if (run) {
-        const seen = shown.get(run.id) ?? new Set<string>();
-        for (const c of page.comments) if (c.state !== "answered") seen.add(c.id);
-        shown.set(run.id, seen);
-      }
+      if (run)
+        host.notes.add(
+          run.id,
+          "shown",
+          page.comments.filter((c) => c.state !== "answered").map((c) => c.id),
+        );
       // A highlight in an item marked "do not process" (perhaps after the page was written) is
       // cited by reference only: its quote never reaches a model (decision 285).
       const withheld = await doNotProcess(
@@ -346,7 +341,7 @@ export function encyclopediaTools(host: ToolHost): ToolRegistration[] {
       const allowed =
         run?.kind === "comment"
           ? run.commentId === commentId
-          : run?.kind !== "chat" && !!shown.get(run?.id ?? "")?.has(commentId);
+          : !!run && run.kind !== "chat" && host.notes.has(run.id, "shown", commentId);
       if (!allowed)
         return text(
           "Not done: answer only the comment this run was asked about, or an open comment you read on a page in this run.",
