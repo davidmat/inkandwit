@@ -91,10 +91,23 @@ export class XApiError extends Error {
 
 /**
  * Worth trying again later: a rate limit, X being down, or no answer at all. Anything else (the
- * post gone, the token refused) is final, and the save falls back to the page.
+ * post gone, the token refused, or a bug of ours in reading the answer) is final, and the save
+ * falls back to the page, so a retry never pays for a read that cannot succeed.
  */
 export function transientXError(error: unknown): boolean {
-  return !(error instanceof XApiError) || error.status === 429 || error.status >= 500;
+  return (
+    error instanceof XApiError &&
+    (error.status === 0 || error.status === 429 || error.status >= 500)
+  );
+}
+
+/** X's fetch, with a dropped connection or a timeout reported as an `XApiError` of status 0. */
+async function reach(fetchImpl: typeof fetch, url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetchImpl(url, init);
+  } catch (error) {
+    throw new XApiError(`X API could not be reached: ${(error as Error).message}`, 0);
+  }
 }
 
 /** Another save is still reading this post from X: the stage is retried, and finds its capture. */
@@ -112,7 +125,7 @@ export class XApi {
   async get(path: string, params: Record<string, string>): Promise<ApiAnswer> {
     const url = new URL(`${API}${path}`);
     for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
-    const response = await this.fetchImpl(url.toString(), {
+    const response = await reach(this.fetchImpl, url.toString(), {
       headers: { Authorization: `Bearer ${this.token}` },
     });
     const body = (await response.json().catch(() => null)) as ApiAnswer | null;
@@ -129,7 +142,7 @@ export class XApi {
    * creates a job that checks the posts the library keeps, and never posts anything.
    */
   async createComplianceJob(): Promise<ApiAnswer> {
-    const response = await this.fetchImpl(`${API}/compliance/jobs`, {
+    const response = await reach(this.fetchImpl, `${API}/compliance/jobs`, {
       method: "POST",
       headers: { Authorization: `Bearer ${this.token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ type: "tweets" }),

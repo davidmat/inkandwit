@@ -171,12 +171,19 @@ async function collect(
     return { failed: 1 };
   }
   if (status !== "complete") return { running: 1 };
-  const download = await fetchImpl(job.download_url);
+  // A dropped connection or a timeout: the file is fetched again on the next run.
+  const unreachable = (error: unknown) =>
+    new Transient(`X's compliance download failed: ${(error as Error).message}`);
+  const download = await fetchImpl(job.download_url).catch((error) => {
+    throw unreachable(error);
+  });
   if (!download.ok) {
     const message = `X's compliance download answered ${download.status}`;
     throw transient(download.status) ? new Transient(message) : new Error(message);
   }
-  const file = await download.text();
+  const file = await download.text().catch((error) => {
+    throw unreachable(error);
+  });
   // Applying is ours to finish: an error here (D1, R2) leaves the job `uploaded`, so the next run
   // collects it again instead of dropping what X reported (removal is safe to repeat).
   let removed: { captures: number; items: number };

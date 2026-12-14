@@ -6,7 +6,9 @@ import {
   type ApiPost,
   textRuns,
   threadOf,
+  transientXError,
   XApi,
+  XApiError,
   XReadInProgress,
   xCapture,
 } from "../src/x-api";
@@ -323,6 +325,18 @@ describe("saving a link to an X post", () => {
       .bind(id)
       .first<{ n: number }>();
     expect(claims?.n).toBe(0);
+  });
+
+  it("retries when X cannot be reached, but not for an answer it cannot read", async () => {
+    const url = `https://x.com/adalovelace/status/${newPostId()}`;
+    const down = new XApi("token", (async () => {
+      throw new TypeError("Network connection lost");
+    }) as typeof fetch);
+    await expect(xCapture(env.DB, down, url)).rejects.toThrow("could not be reached");
+    // A bug of ours in reading an answer is final: a retry would pay for the same read again.
+    expect(transientXError(new TypeError("Cannot read properties of undefined"))).toBe(false);
+    expect(transientXError(new XApiError("busy", 503))).toBe(true);
+    expect(transientXError(new XApiError("gone", 404))).toBe(false);
   });
 
   it("leaves another save's claim alone, and is retried, when that save is still reading", async () => {
