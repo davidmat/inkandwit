@@ -101,11 +101,15 @@ describe("the Bulletin", () => {
     expect(within(insight).queryByLabelText("Reply")).toBeNull(); // threaded replies are gone
     fireEvent.click(within(insight).getByRole("button", { name: "Noted" }));
     await waitFor(() => expect(actOnCard).toHaveBeenCalledWith("c1", "noted"));
-    expect(await within(insight).findByText("Acted on", {}, { timeout: 5000 })).toBeTruthy();
+    // Done shows as a stamp on a quieted card, not an "Acted on" label (Bulletin round 2).
+    expect(await within(insight).findByText("Noted", {}, { timeout: 5000 })).toBeTruthy();
+    expect(insight.getAttribute("data-outcome")).toBe("noted");
+    expect(within(insight).queryByRole("button", { name: "Noted" })).toBeNull();
 
     const contradiction = screen.getByRole("article", { name: "Contradiction" });
     fireEvent.click(within(contradiction).getByRole("button", { name: "Dismiss" }));
     expect(await within(contradiction).findByText("Dismissed")).toBeTruthy();
+    expect(contradiction.getAttribute("data-outcome")).toBe("set-aside");
     expect(dismissCard).toHaveBeenCalledWith("c2");
     // Its role queries over several cards are slow in jsdom when the suite runs in parallel.
   }, 15_000);
@@ -269,13 +273,49 @@ describe("a card's references", () => {
         api={{ ...emptyApi(), bulletin: async () => ({ cards: [about, disagree], next: null }) }}
       />,
     );
-    const [first, second] = await screen.findAllByRole("list", { name: "Referenced" });
+    const about2 = await screen.findByRole("article", { name: "Insight" });
     expect(
-      within(first as HTMLElement)
-        .getAllByRole("listitem")
-        .map((li) => li.textContent),
+      within(within(about2).getByRole("list", { name: "Referenced" }))
+        .getAllByRole("link")
+        .map((a) => a.textContent),
     ).toEqual(["The Bitter Lesson"]);
-    expect(within(second as HTMLElement).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(about2).queryByRole("list", { name: "Your highlights" })).toBeNull();
+    // Two passages that disagree are quoted, as quotations and not as buttons (Bulletin round 2).
+    const pair = screen.getByRole("article", { name: "Contradiction" });
+    const quotes = within(pair).getByRole("list", { name: "Your highlights" });
+    expect(quotes.querySelectorAll("blockquote")).toHaveLength(2);
+    expect(within(pair).queryByRole("list", { name: "Referenced" })).toBeNull();
+  });
+
+  it("cuts a long highlight until asked, and shows how a card that left the board ended", async () => {
+    const long = "To get there, some people like to call this a software factory ".repeat(6).trim();
+    const cards = [
+      card({
+        id: "c4",
+        kind: "contradiction",
+        body: "Two passages disagree.",
+        refs: [
+          { type: "highlight", id: "h5", label: long },
+          { type: "page", id: "p1", label: "Artificial Intelligence" },
+        ],
+      }),
+      card({ id: "c5", kind: "acquisition", state: "acted", actedWith: "accept", actions: [] }),
+      card({ id: "c6", kind: "acquisition", state: "acted", actedWith: "decline", actions: [] }),
+    ];
+    render(<BulletinPage api={{ ...emptyApi(), bulletin: async () => ({ cards, next: null }) }} />);
+    const pair = await screen.findByRole("article", { name: "Contradiction" });
+    const quote = within(pair).getByRole("list", { name: "Your highlights" });
+    expect(quote.textContent?.length).toBeLessThan(long.length);
+    fireEvent.click(within(pair).getByRole("button", { name: "Show the whole passage" }));
+    expect(quote.textContent).toContain(long);
+    expect(
+      within(pair).getByRole("link", { name: "Artificial Intelligence" }).getAttribute("href"),
+    ).toBe("/encyclopedia/p1");
+    const [accepted, declined] = screen.getAllByRole("article", { name: "Acquisition" });
+    expect(accepted?.getAttribute("data-outcome")).toBe("yes");
+    expect(within(accepted as HTMLElement).getByText("Accepted")).toBeTruthy();
+    expect(declined?.getAttribute("data-outcome")).toBe("no");
+    expect(within(declined as HTMLElement).getByText("Declined")).toBeTruthy();
   });
 });
 
@@ -450,7 +490,8 @@ describe("Chat", () => {
     const shown = screen.getByRole("article", { name: "Collection suggestion" });
     expect(within(shown).getByText("Asked in Chat")).toBeTruthy();
     fireEvent.click(within(shown).getByRole("button", { name: "Add to the Collection" }));
-    expect(await within(shown).findByText("Acted on")).toBeTruthy();
+    expect(await within(shown).findByText("Added to the Collection")).toBeTruthy();
+    expect(shown.getAttribute("data-outcome")).toBe("yes");
     expect(actOnCard).toHaveBeenCalledWith("c5", "add");
   });
 });

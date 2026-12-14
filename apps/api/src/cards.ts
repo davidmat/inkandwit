@@ -47,6 +47,17 @@ export const OPTIONAL_KINDS = new Set<CardKind>([
   "encyclopedia_update",
   "source_suggestion",
 ]);
+/**
+ * Contradictions and connections weigh two sources against each other; the board holds at most this
+ * many of each kind at once, so they do not crowd out everything else (decision 513).
+ */
+export const PAIRS_ON_BOARD = 2;
+/** A contradiction or connection raised this recently is not raised again (decision 513). */
+export const RAISED_WINDOW_MS = 180 * DAY;
+const PAIR_KINDS = new Set<CardKind>(["contradiction", "connection"]);
+/** The refs that say what a contradiction or connection is about. */
+const ANCHOR_TYPES = new Set<CardRef["type"]>(["item", "page", "highlight"]);
+
 /** A changes card lists at most this many actions; the rest are in the activity log. */
 const LINES_PER_CARD = 60;
 /** Most recommendation cards in one day: recommendations are news, never a reading list. */
@@ -229,6 +240,40 @@ export class Cards {
     const { id, statements } = this.postStatements(draft, at);
     await this.db.batch(statements);
     return id;
+  }
+
+  /**
+   * Why a contradiction or connection would repeat the board, or null (decision 513). One is the
+   * same as one raised in the last 180 days, in any state, when the two share a highlight or two
+   * of the items and pages they cite; and the board holds at most two of each kind at once.
+   */
+  async repeats(kind: CardKind, refs: { type: CardRef["type"]; id: string }[]) {
+    if (!PAIR_KINDS.has(kind)) return null;
+    const { results } = await this.db
+      .prepare(
+        `SELECT id, state, body, refs, created_at FROM cards
+         WHERE user_id = ? AND kind = ? AND deleted_at IS NULL AND created_at > ?
+         ORDER BY created_at DESC LIMIT 500`,
+      )
+      .bind(this.userId, kind, now() - RAISED_WINDOW_MS)
+      .all<{ id: string; state: CardState; body: string; refs: string; created_at: number }>();
+    const anchors = new Set(
+      refs.filter((r) => ANCHOR_TYPES.has(r.type)).map((r) => `${r.type}:${r.id}`),
+    );
+    for (const row of results) {
+      const shared = (JSON.parse(row.refs) as { type: CardRef["type"]; id: string }[]).filter((r) =>
+        anchors.has(`${r.type}:${r.id}`),
+      );
+      if (shared.some((r) => r.type === "highlight") || shared.length >= 2) {
+        const when = new Date(row.created_at).toISOString().slice(0, 10);
+        const where = ON_BOARD.includes(row.state) ? "is on the board" : `was ${row.state}`;
+        return `a ${kind} card about the same things, from ${when}, ${where}: “${row.body.slice(0, 160)}”. Raise a ${kind} only about something no earlier card covers`;
+      }
+    }
+    const waiting = results.filter((row) => ON_BOARD.includes(row.state)).length;
+    if (waiting >= PAIRS_ON_BOARD)
+      return `${waiting} ${kind} cards already wait on the board; post another once the owner has dealt with them`;
+    return null;
   }
 
   /** The board (new and seen cards), or the history (acted on, dismissed, faded), newest first. */

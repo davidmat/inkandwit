@@ -140,6 +140,72 @@ describe("automatic work", () => {
     expect((await json("/chat", cookie, ChatHistory)).messages).toEqual([]);
   });
 
+  it("raises a contradiction once, and keeps at most two on the board (decision 513)", async () => {
+    const { id: userId, cookie } = await createUser();
+    const [a, b, c, d, e, f] = await Promise.all(
+      [
+        "Retries need jitter",
+        "Retries without jitter",
+        "Backoff in queues",
+        "Queues never back off",
+        "Raft in practice",
+        "Paxos made live",
+      ].map((title) => addItem(userId, title)),
+    );
+    const contradiction = (body: string, ...ids: (string | undefined)[]) =>
+      tool(userId, "post_card", {
+        kind: "contradiction",
+        body,
+        refs: ids.map((id) => ({ type: "item", id })),
+        notability: 0.9,
+      });
+    expect(
+      (await contradiction("“Retries need jitter” and “Retries without jitter” disagree.", a, b))
+        .error,
+    ).toBe(false);
+    // The same two saves again, worded differently: already raised.
+    const again = await contradiction(
+      "“Retries without jitter” says the opposite of “Retries need jitter”.",
+      b,
+      a,
+    );
+    expect(again).toMatchObject({
+      error: true,
+      text: expect.stringMatching(/same things.*on the board/),
+    });
+    // Dealt with is still raised: Noted does not invite it back.
+    const [first] = await board(cookie);
+    await act(cookie, first?.id ?? "", "noted");
+    expect(
+      (
+        await contradiction(
+          "“Retries need jitter” is contradicted by “Retries without jitter”.",
+          a,
+          b,
+        )
+      ).error,
+    ).toBe(true);
+
+    expect(
+      (await contradiction("“Backoff in queues” and “Queues never back off” disagree.", c, d))
+        .error,
+    ).toBe(false);
+    expect(
+      (await contradiction("“Raft in practice” and “Paxos made live” disagree on leaders.", e, f))
+        .error,
+    ).toBe(false);
+    const third = await contradiction(
+      "“Paxos made live” and “Retries need jitter” disagree on timeouts.",
+      f,
+      a,
+    );
+    expect(third).toMatchObject({
+      error: true,
+      text: expect.stringMatching(/2 contradiction cards already wait/),
+    });
+    expect((await board(cookie)).filter((card) => card.kind === "contradiction")).toHaveLength(2);
+  });
+
   it("stops insight and discovery cards at 80% of the budget; questions go on", async () => {
     const { id: userId, cookie } = await createUser();
     await setSpent(userId, 0.85);
