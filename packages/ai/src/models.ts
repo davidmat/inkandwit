@@ -543,6 +543,9 @@ type RawAnswer = {
 export function normaliseAnswer(question: Question, raw: RawAnswer): Answer {
   if (question.type === "noul") {
     const p = typeof raw.noul === "number" ? raw.noul : 0.5;
+    // A probability that is not one (NaN, infinite, outside 0..1) is no answer (#265).
+    if (!Number.isFinite(p) || p < 0 || p > 1)
+      return { value: false, confidence: 0, invalid: true };
     return { value: p >= 0.5, confidence: Math.max(p, 1 - p) };
   }
   // An answer outside the question (a choice not offered, a score off the scale or not a number)

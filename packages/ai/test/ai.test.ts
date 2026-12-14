@@ -304,6 +304,14 @@ describe("models", () => {
       value: 1,
       confidence: 0.8,
     });
+    // A yes/no probability outside 0..1, or not a number at all, is no answer.
+    const noul = { type: "noul" as const, instructions: "" };
+    for (const p of [5, -3, Number.NaN, Number.POSITIVE_INFINITY])
+      expect(normaliseAnswer(noul, { noul: p }), String(p)).toMatchObject({
+        confidence: 0,
+        invalid: true,
+      });
+    expect(normaliseAnswer(noul, { noul: 0.9 })).toEqual({ value: true, confidence: 0.9 });
   });
 
   it("counts Gemini's thinking as output, and a paid empty reply before its fallback (#265)", async () => {
