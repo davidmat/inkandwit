@@ -1252,9 +1252,13 @@ api.post("/chat/:id/page", async (c) => {
   const question = answer.replyTo ? await chat.message(answer.replyTo) : null;
   const saved = await saveAnswerPage(c.env.DB, c.var.userId, answer, question?.body ?? "");
   if ("error" in saved) return c.json({ error: saved.error }, 422);
-  await chat.savedAs(answer.id, saved.pageId);
+  // Two saves at once (a double tap) each made a page: the first recorded keeps it, and the other
+  // page is taken back by undoing its creation, so no second page is left to bring back (#262).
+  if (!(await chat.savedAs(answer.id, saved.pageId)))
+    await new Activities(c.env.DB, c.var.userId).undo(saved.activityId);
   const message = (await chat.message(answer.id)) ?? answer;
-  return c.json({ pageId: saved.pageId, message } satisfies ChatSaved, 201);
+  const pageId = message.pageId ?? saved.pageId;
+  return c.json({ pageId, message } satisfies ChatSaved, 201);
 });
 
 /** Acquisitions: what the Librarian suggests, pending first. */

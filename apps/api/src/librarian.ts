@@ -20,6 +20,7 @@ import { changeRow } from "./changes";
 import { Highlights } from "./highlights";
 import { Library } from "./library";
 import { Members } from "./membership";
+import { unindexStatement } from "./search";
 import { anchorRefs } from "./specific";
 import { newId, now } from "./util";
 
@@ -194,6 +195,17 @@ export class LibrarianActions {
     reason: string,
     at = now(),
   ): Promise<ActionResult> {
+    // A page that cites the merged item and is revised meanwhile fails the batch: read again.
+    const { retryOnPageChange } = await import("./encyclopedia/actions");
+    return retryOnPageChange(() => this.mergeItemsOnce(fromId, intoId, reason, at));
+  }
+
+  private async mergeItemsOnce(
+    fromId: string,
+    intoId: string,
+    reason: string,
+    at: number,
+  ): Promise<ActionResult> {
     if (fromId === intoId) return { error: "an item cannot be merged into itself" };
     const [from, into] = await Promise.all([this.item(fromId), this.item(intoId)]);
     if (!from || !into) return { error: "no such item" };
@@ -277,6 +289,11 @@ export class LibrarianActions {
             "UPDATE notes SET item_id = ?, target_id = ?, updated_at = ? WHERE user_id = ? AND id = ?",
           )
           .bind(intoId, onItem ? intoId : note.targetId, at, this.userId, note.id),
+        this.db
+          .prepare(
+            "UPDATE search_index SET item_id = ? WHERE user_id = ? AND kind = 'note' AND target_id = ?",
+          )
+          .bind(intoId, this.userId, note.id),
         changeRow(this.db, this.userId, "note", note.id, {
           itemId: intoId,
           targetId: onItem ? intoId : note.targetId,
@@ -333,6 +350,40 @@ export class LibrarianActions {
       changeRow(this.db, this.userId, "item", fromId, {}, "delete"),
     );
     undo.push({ op: "restore", table: "items", id: fromId });
+    // The Encyclopedia follows (#262). Pages that cite the merged item cite the kept one instead,
+    // as revisions of this action that its undo puts back; citations of the moved highlights and
+    // notes name the kept item (after those revisions, which wrote them with the merged one); and
+    // the merged item's source page is retired with it (undo brings it back).
+    const activityId = newId();
+    const { repointStatements } = await import("./encyclopedia/lifecycle");
+    const repointed = await repointStatements(this.db, this.userId, fromId, intoId, activityId, at);
+    statements.push(...repointed.statements);
+    undo.push(...repointed.undo);
+    statements.push(
+      this.db
+        .prepare(
+          "UPDATE page_citations SET item_id = ? WHERE user_id = ? AND item_id = ? AND target_type IN ('highlight', 'note')",
+        )
+        .bind(intoId, this.userId, fromId),
+    );
+    const source = await this.db
+      .prepare(
+        "SELECT id FROM pages WHERE user_id = ? AND item_id = ? AND kind = 'source' AND status = 'active' AND deleted_at IS NULL",
+      )
+      .bind(this.userId, fromId)
+      .first<{ id: string }>();
+    if (source) {
+      statements.push(
+        this.db
+          .prepare(
+            "UPDATE pages SET status = 'retired', updated_at = ? WHERE user_id = ? AND id = ?",
+          )
+          .bind(at, this.userId, source.id),
+        changeRow(this.db, this.userId, "page", source.id, { status: "retired", updatedAt: at }),
+        unindexStatement(this.db, this.userId, "page", source.id),
+      );
+      undo.push({ op: "set", table: "pages", id: source.id, values: { status: "active" } });
+    }
     return this.commit(
       statements,
       {
@@ -342,6 +393,7 @@ export class LibrarianActions {
         summary: `Merged “${itemLabel(from)}” into “${itemLabel(into)}” (${moving.length} highlights)`,
         reason,
         undo,
+        id: activityId,
       },
       at,
     );

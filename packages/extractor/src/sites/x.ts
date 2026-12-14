@@ -539,9 +539,14 @@ function articleBlocks(article: XArticle, doc?: Document): Block[] {
   if (!article.html) return blocks;
   const owner = doc ?? (globalThis as { document?: Document }).document;
   if (!owner) return blocks;
-  // Parsed in the page's own document (linkedom on the server), never run: no scripts survive
-  // cleanArticleHtml, and a detached element runs nothing.
-  const root = owner.createElement("div");
+  // Parsed in an inert document made for it, never in a live page's: a detached element of a live
+  // document still loads its pictures and so runs handlers such as `onerror` (#250).
+  // A document handed in without one (linkedom, on the server) runs no handlers and is used as it
+  // is; the live page's own document never is: without an inert one, the body is left out.
+  const live = owner === (globalThis as { document?: Document }).document;
+  const inert = owner.implementation?.createHTMLDocument?.("") ?? (live ? null : owner);
+  if (!inert) return blocks;
+  const root = inert.createElement("div");
   root.innerHTML = article.html;
   blocks.push(...htmlToBlocks(root, { baseUrl: ORIGIN }));
   return blocks;
