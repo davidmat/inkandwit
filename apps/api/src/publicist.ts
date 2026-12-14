@@ -60,7 +60,8 @@ export interface PitchQuota {
 /**
  * Pitch volume follows reading and highlighting (decision 51): over the last seven days, each
  * highlight and each note is a point and each item read to the end two; every five points earn a
- * pitch, up to the Membership cap. A week with no reading and no highlighting earns none.
+ * pitch, up to the Membership cap. A week with no reading and no highlighting earns none. What
+ * was deleted since does not count (#262).
  */
 export async function pitchQuota(
   db: D1Database,
@@ -72,8 +73,10 @@ export async function pitchQuota(
   const row = await db
     .prepare(
       `SELECT
-         (SELECT COUNT(*) FROM highlights WHERE user_id = ?1 AND created_at > ?2 AND created_at <= ?3) AS highlights,
-         (SELECT COUNT(*) FROM notes WHERE user_id = ?1 AND created_at > ?2 AND created_at <= ?3) AS notes,
+         (SELECT COUNT(*) FROM highlights WHERE user_id = ?1 AND created_at > ?2 AND created_at <= ?3
+            AND deleted_at IS NULL) AS highlights,
+         (SELECT COUNT(*) FROM notes WHERE user_id = ?1 AND created_at > ?2 AND created_at <= ?3
+            AND deleted_at IS NULL) AS notes,
          (SELECT COUNT(DISTINCT target_id) FROM events WHERE user_id = ?1 AND kind = 'progress'
             AND created_at > ?2 AND created_at <= ?3 AND json_extract(data, '$.to') = 'done') AS finished,
          (SELECT COUNT(*) FROM pitches WHERE user_id = ?1 AND created_at > ?2 AND deleted_at IS NULL) AS written`,

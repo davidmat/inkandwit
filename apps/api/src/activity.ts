@@ -287,6 +287,21 @@ export class Activities {
       const { restoreItem } = await import("./encyclopedia/items");
       for (const itemId of restoreItems) await restoreItem(this.db, this.userId, itemId);
     }
+    // A highlight or note moved back to its item (an undone merge) is searched under it again.
+    const moved = [...touched.values()].filter(
+      (t) => t.table === "highlights" || t.table === "notes",
+    );
+    if (moved.length)
+      await this.db.batch(
+        moved.map((t) =>
+          this.db
+            .prepare(
+              `UPDATE search_index SET item_id = (SELECT item_id FROM ${t.table} WHERE user_id = ?1 AND id = ?2)
+               WHERE user_id = ?1 AND kind = ?3 AND target_id = ?2`,
+            )
+            .bind(this.userId, t.id, t.table === "highlights" ? "highlight" : "note"),
+        ),
+      );
     // Pages are searched by their current revision: put the index back in step with it.
     const pages = [...touched.values()].filter((t) => t.table === "pages").map((t) => t.id);
     if (pages.length)

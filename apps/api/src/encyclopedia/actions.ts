@@ -28,7 +28,14 @@ import {
 const ANSWER_KIND = "answer";
 
 export type PageActionResult =
-  | { ok: true; activityId: string; summary: string; pageId: string }
+  | {
+      ok: true;
+      activityId: string;
+      summary: string;
+      pageId: string;
+      /** Other pages the action wrote (a split's parts), to embed beside `pageId`. */
+      alsoWrote?: string[];
+    }
   | { error: string };
 
 /** The page columns an undo puts back. */
@@ -405,11 +412,29 @@ export class EncyclopediaActions {
     const kept = await this.check(input.body, { before: page.body });
     if (problemCount(kept.problems))
       return { error: `the page: ${describeProblems(kept.problems)}` };
+    // Two parts with one title would make the second fail its insert (#262).
+    const titles = new Set(input.parts.map((p) => `${p.kind}\n${p.title.trim().toLowerCase()}`));
+    if (titles.size < input.parts.length) return { error: "two parts have the same title" };
     const at = now();
     const partIds = input.parts.map(() => newId());
+    // Each part's link to the page is made first, so the undo below removes it too (#262).
+    const links: { id: string; statements: D1PreparedStatement[] }[] = [];
+    for (const id of partIds) {
+      const link = await this.linkStatements(
+        id,
+        page.id,
+        "part_of",
+        `Split out of “${page.title}”.`,
+        at,
+        true,
+      );
+      if ("error" in link) return link;
+      links.push(link);
+    }
     const undo: UndoStep[] = [
       { op: "set", table: "pages", id: page.id, values: pageState(page) },
       ...partIds.map((id) => ({ op: "remove" as const, table: "pages" as const, id })),
+      ...links.map((l) => ({ op: "remove" as const, table: "page_links" as const, id: l.id })),
     ];
     const { id: activityId, statements: log } = this.record(
       {
@@ -451,16 +476,7 @@ export class EncyclopediaActions {
           )
         ).statements,
       );
-      const link = await this.linkStatements(
-        id,
-        page.id,
-        "part_of",
-        `Split out of “${page.title}”.`,
-        at,
-        true,
-      );
-      if ("error" in link) return link;
-      statements.push(...link.statements);
+      statements.push(...(links[i]?.statements ?? []));
     }
     statements.push(
       ...(
@@ -479,7 +495,13 @@ export class EncyclopediaActions {
       ).statements,
     );
     await this.db.batch([...statements, ...log]);
-    return { ok: true, activityId, summary: `Split “${page.title}”`, pageId: page.id };
+    return {
+      ok: true,
+      activityId,
+      summary: `Split “${page.title}”`,
+      pageId: page.id,
+      alsoWrote: partIds,
+    };
   }
 
   /**
@@ -521,7 +543,11 @@ export class EncyclopediaActions {
         op: "set" as const,
         table: "page_links" as const,
         id: l.id,
-        values: { source_page_id: l.source_page_id, target_page_id: l.target_page_id },
+        values: {
+          source_page_id: l.source_page_id,
+          target_page_id: l.target_page_id,
+          deleted_at: null,
+        },
       })),
     ];
     const { id: activityId, statements: log } = this.record(
@@ -573,17 +599,37 @@ export class EncyclopediaActions {
       const target = link.target_page_id === from.id ? into.id : link.target_page_id;
       // A link that would point the kept page at itself is dropped from view by moving it as is.
       if (source === target) continue;
+      // The kept page may already have the same link: then the moved one is a duplicate, and it
+      // is deleted instead (#262). Each change row says which happened.
+      const stayed = {
+        sql: "EXISTS (SELECT 1 FROM page_links WHERE id = ? AND deleted_at IS NULL AND (source_page_id = ? OR target_page_id = ?))",
+        bind: [link.id, from.id, from.id],
+      };
       statements.push(
         this.db
           .prepare(
             "UPDATE OR IGNORE page_links SET source_page_id = ?, target_page_id = ?, updated_at = ? WHERE user_id = ? AND id = ?",
           )
           .bind(source, target, at, this.userId, link.id),
-        changeRow(this.db, this.userId, "page_link", link.id, {
-          sourcePageId: source,
-          targetPageId: target,
-          updatedAt: at,
-        }),
+        changeRow(
+          this.db,
+          this.userId,
+          "page_link",
+          link.id,
+          { sourcePageId: source, targetPageId: target, updatedAt: at },
+          "upsert",
+          {
+            sql: "EXISTS (SELECT 1 FROM page_links WHERE id = ? AND source_page_id = ? AND target_page_id = ?)",
+            bind: [link.id, source, target],
+          },
+        ),
+        changeRow(this.db, this.userId, "page_link", link.id, {}, "delete", stayed),
+        this.db
+          .prepare(
+            `UPDATE page_links SET deleted_at = ?, updated_at = ?
+             WHERE user_id = ? AND id = ? AND deleted_at IS NULL AND (source_page_id = ? OR target_page_id = ?)`,
+          )
+          .bind(at, at, this.userId, link.id, from.id, from.id),
       );
     }
     await this.db.batch([...statements, ...log]);

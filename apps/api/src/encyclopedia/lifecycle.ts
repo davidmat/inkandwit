@@ -285,3 +285,48 @@ export async function withdrawMark(
     label: mark.label,
   });
 }
+
+/**
+ * Rewrites every page whose current revision cites `[item:fromId]` to cite `[item:intoId]`, after
+ * the Librarian merged the one into the other (#262): a citation of an item in Deleted would make
+ * every later revision of the page fail its check.
+ */
+export async function repointItem(
+  db: D1Database,
+  userId: string,
+  fromId: string,
+  intoId: string,
+): Promise<number> {
+  const actions = new EncyclopediaActions(db, userId);
+  const { results: pages } = await db
+    .prepare(
+      `SELECT DISTINCT ${pageColumns("p")} FROM page_citations c
+       JOIN pages p ON p.id = c.page_id AND p.revision = c.revision
+       WHERE c.user_id = ? AND c.target_type = 'item' AND c.target_id = ?
+         AND p.deleted_at IS NULL AND p.kind <> 'source'
+       LIMIT 200`,
+    )
+    .bind(userId, fromId)
+    .all<PageRow>();
+  const at = now();
+  for (const page of pages) {
+    const body = page.body.split(`[item:${fromId}]`).join(`[item:${intoId}]`);
+    if (body === page.body) continue;
+    const sources = await actions.pages.resolve(citationsIn(body));
+    const { statements } = await actions.revisionStatements(
+      page,
+      {
+        title: page.title,
+        summary: page.summary,
+        body,
+        cause: "merge",
+        activityId: null,
+        status: page.status,
+      },
+      sources,
+      at,
+    );
+    await db.batch(statements);
+  }
+  return pages.length;
+}

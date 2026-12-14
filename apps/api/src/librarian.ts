@@ -20,6 +20,7 @@ import { changeRow } from "./changes";
 import { Highlights } from "./highlights";
 import { Library } from "./library";
 import { Members } from "./membership";
+import { unindexStatement } from "./search";
 import { anchorRefs } from "./specific";
 import { newId, now } from "./util";
 
@@ -277,6 +278,11 @@ export class LibrarianActions {
             "UPDATE notes SET item_id = ?, target_id = ?, updated_at = ? WHERE user_id = ? AND id = ?",
           )
           .bind(intoId, onItem ? intoId : note.targetId, at, this.userId, note.id),
+        this.db
+          .prepare(
+            "UPDATE search_index SET item_id = ? WHERE user_id = ? AND kind = 'note' AND target_id = ?",
+          )
+          .bind(intoId, this.userId, note.id),
         changeRow(this.db, this.userId, "note", note.id, {
           itemId: intoId,
           targetId: onItem ? intoId : note.targetId,
@@ -333,7 +339,34 @@ export class LibrarianActions {
       changeRow(this.db, this.userId, "item", fromId, {}, "delete"),
     );
     undo.push({ op: "restore", table: "items", id: fromId });
-    return this.commit(
+    // The Encyclopedia follows (#262): citations of the moved highlights and notes name the kept
+    // item, and the merged item's source page is retired with it (undo brings it back).
+    statements.push(
+      this.db
+        .prepare(
+          "UPDATE page_citations SET item_id = ? WHERE user_id = ? AND item_id = ? AND target_type IN ('highlight', 'note')",
+        )
+        .bind(intoId, this.userId, fromId),
+    );
+    const source = await this.db
+      .prepare(
+        "SELECT id FROM pages WHERE user_id = ? AND item_id = ? AND kind = 'source' AND status = 'active' AND deleted_at IS NULL",
+      )
+      .bind(this.userId, fromId)
+      .first<{ id: string }>();
+    if (source) {
+      statements.push(
+        this.db
+          .prepare(
+            "UPDATE pages SET status = 'retired', updated_at = ? WHERE user_id = ? AND id = ?",
+          )
+          .bind(at, this.userId, source.id),
+        changeRow(this.db, this.userId, "page", source.id, { status: "retired", updatedAt: at }),
+        unindexStatement(this.db, this.userId, "page", source.id),
+      );
+      undo.push({ op: "set", table: "pages", id: source.id, values: { status: "active" } });
+    }
+    const result = await this.commit(
       statements,
       {
         action: "merge_items",
@@ -345,6 +378,12 @@ export class LibrarianActions {
       },
       at,
     );
+    // Pages that cite the merged item cite the kept one instead, so they can still be revised.
+    if (!("error" in result)) {
+      const { repointItem } = await import("./encyclopedia/lifecycle");
+      await repointItem(this.db, this.userId, fromId, intoId);
+    }
+    return result;
   }
 
   /**
