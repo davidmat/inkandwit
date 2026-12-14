@@ -110,6 +110,14 @@ describe("merging duplicate items", () => {
       reason: "test",
     });
     if ("error" in created) throw new Error(created.error);
+    const untouched = await pages.createPage({
+      kind: "concept",
+      title: "Backpressure",
+      summary: "Telling a producer to wait.",
+      body: `Backpressure tells a fast producer to wait [item:${dup}].`,
+      reason: "test",
+    });
+    if ("error" in untouched) throw new Error(untouched.error);
     const citedItem = () =>
       env.DB.prepare(
         "SELECT item_id FROM page_citations WHERE user_id = ? AND target_type = 'note' AND target_id = ? ORDER BY revision DESC",
@@ -153,8 +161,12 @@ describe("merging duplicate items", () => {
     await undo(cookie, merged.activityId);
     expect((await pages.pages.row(source?.id ?? ""))?.status).toBe("active");
     expect((await indexed())?.item_id).toBe(dup);
-    // Undo puts the page and the note's citations back on the merged item (#262).
-    expect((await pages.pages.row(created.pageId))?.body).toContain(`[item:${dup}]`);
+    // Undo puts a page not revised since and the note's citations back on the merged item (#262);
+    // the page revised after the merge keeps its later revision, citing the kept item.
+    expect((await pages.pages.row(untouched.pageId))?.body).toContain(`[item:${dup}]`);
+    const revisedSince = (await pages.pages.row(created.pageId))?.body ?? "";
+    expect(revisedSince).toContain("Queues grow until memory runs out");
+    expect(revisedSince).toContain(`[item:${kept}]`);
     expect((await citedItem())?.item_id).toBe(dup);
   });
 

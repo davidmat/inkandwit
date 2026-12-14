@@ -299,7 +299,8 @@ export async function withdrawMark(
 /**
  * The revisions that make pages citing a merged item cite the kept one (#262), with the undo steps
  * that put each page back. They run in the merge's own batch, so the merge and its re-pointed pages
- * are one action that one undo reverses; a page revised meanwhile fails the batch (`PageChanged`).
+ * are one action that one undo reverses, except on a page revised since; a page revised meanwhile
+ * fails the batch (`PageChanged`).
  */
 export async function repointStatements(
   db: D1Database,
@@ -339,7 +340,14 @@ export async function repointStatements(
       at,
     );
     statements.push(...revised.statements);
-    undo.push({ op: "set", table: "pages", id: page.id, values: pageState(page) });
+    // A page revised after the merge keeps that revision: it cites the kept item, which stays.
+    undo.push({
+      op: "set",
+      table: "pages",
+      id: page.id,
+      values: pageState(page),
+      atRevision: revised.revision,
+    });
   }
   return { statements, undo };
 }

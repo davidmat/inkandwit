@@ -72,7 +72,17 @@ const SOFT_DELETE = new Set<UndoTable>([
 
 export type UndoStep =
   /** Put back the values columns had before the action (column names as in the table). */
-  | { op: "set"; table: UndoTable; id: string; values: Record<string, string | number | null> }
+  | {
+      op: "set";
+      table: UndoTable;
+      id: string;
+      values: Record<string, string | number | null>;
+      /**
+       * A page put back only while it is still at this revision: one revised since keeps the later
+       * revision (a page an item merge re-pointed, #262).
+       */
+      atRevision?: number;
+    }
   /** Soft-delete a row the action created. */
   | { op: "remove"; table: UndoTable; id: string }
   /** Undelete a row the action soft-deleted. */
@@ -263,12 +273,18 @@ export class Activities {
       } else if (step.op === "set") {
         const columns = Object.keys(step.values).filter((c) => /^[a-z_]+$/.test(c));
         if (!columns.length) continue;
+        const guarded = step.table === "pages" && step.atRevision !== undefined;
         statements.push(
           this.db
             .prepare(
-              `UPDATE ${step.table} SET ${columns.map((c) => `${c} = ?`).join(", ")}, updated_at = ? WHERE ${scope}`,
+              `UPDATE ${step.table} SET ${columns.map((c) => `${c} = ?`).join(", ")}, updated_at = ? WHERE ${scope}${guarded ? " AND revision = ?" : ""}`,
             )
-            .bind(...columns.map((c) => step.values[c] ?? null), at, ...keys),
+            .bind(
+              ...columns.map((c) => step.values[c] ?? null),
+              at,
+              ...keys,
+              ...(guarded ? [step.atRevision] : []),
+            ),
         );
       } else if (SOFT_DELETE.has(step.table)) {
         statements.push(
