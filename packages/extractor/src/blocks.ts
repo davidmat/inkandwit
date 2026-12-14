@@ -598,7 +598,7 @@ class Converter {
     const url = [
       el.getAttribute("src"),
       el.getAttribute("data-src"),
-      el.getAttribute("srcset")?.trim().split(/\s+/)[0],
+      ...srcsetUrls(el.getAttribute("srcset") ?? ""),
     ]
       .map((src) => absoluteUrl(src?.trim() || null, this.baseUrl))
       .find((src) => src && !src.startsWith("data:"));
@@ -633,6 +633,28 @@ function wrap(el: Element): Element {
   const holder = el.ownerDocument.createElement("div");
   holder.appendChild(el.cloneNode(true));
   return holder;
+}
+
+/**
+ * The addresses in a `srcset`, in order, as the HTML standard splits it: an address runs to the
+ * next whitespace (so a `data:` address keeps its commas), a comma ending it ends its candidate,
+ * and a descriptor (`2x`, `640w`) runs to the next comma.
+ */
+export function srcsetUrls(srcset: string): string[] {
+  const urls: string[] = [];
+  let rest = srcset;
+  for (;;) {
+    rest = rest.replace(/^[\s,]+/, "");
+    const url = /^\S+/.exec(rest)?.[0];
+    if (!url) return urls;
+    rest = rest.slice(url.length);
+    if (url.endsWith(",")) urls.push(url.replace(/,+$/, ""));
+    else {
+      urls.push(url);
+      const comma = rest.indexOf(",");
+      rest = comma < 0 ? "" : rest.slice(comma + 1);
+    }
+  }
 }
 
 /** Inline content of an element, flattening any blocks inside it to text with line breaks. */

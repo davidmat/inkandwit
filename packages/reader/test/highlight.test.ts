@@ -103,6 +103,23 @@ describe("highlighter", () => {
     expect(onHighlightClick).toHaveBeenCalledWith("q", mark);
   });
 
+  it("leaves a drag that ends on a highlight as a selection (#277)", () => {
+    const onHighlightClick = vi.fn();
+    const view = mount(ALL_BLOCKS, { onHighlightClick });
+    const selector = view.selectorFor(rangeBetween(view.root, "A quoted", "line"));
+    view.show({ id: "q", position: selector?.position ?? { start: 0, end: 0 } });
+    const mark = view.markOf("q") as HTMLElement;
+    // The owner drags from before the highlight into it: the click that ends the drag selects.
+    const selection = document.getSelection() as Selection;
+    selection.removeAllRanges();
+    selection.addRange(rangeBetween(view.root, "A quoted", "line"));
+    mark.click();
+    expect(onHighlightClick).not.toHaveBeenCalled();
+    selection.removeAllRanges();
+    mark.click();
+    expect(onHighlightClick).toHaveBeenCalledWith("q", mark);
+  });
+
   it("opens a highlight inside a link without following the link", () => {
     const onHighlightClick = vi.fn();
     const view = mount(

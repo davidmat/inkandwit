@@ -4,7 +4,7 @@
  * on real pages; these tests pin each rule on a small page.
  */
 import { describe, expect, it } from "vitest";
-import { codeLanguage, codeText, htmlToBlocks } from "../src/blocks";
+import { codeLanguage, codeText, htmlToBlocks, srcsetUrls } from "../src/blocks";
 import { parseDocument, prepareForExtraction } from "../src/dom";
 import { mathmlToLatex } from "../src/mathml";
 
@@ -233,6 +233,24 @@ describe("review fixes (#277)", () => {
       "https://example.com/a.png",
       "https://example.com/b.png",
     ]);
+  });
+
+  it("reads a srcset's addresses as the standard splits them", () => {
+    expect(srcsetUrls("a.png, b.png 2x")).toEqual(["a.png", "b.png"]);
+    expect(srcsetUrls("a.png 1x,b.png 2x")).toEqual(["a.png", "b.png"]);
+    expect(srcsetUrls("  data:image/gif;base64,R0,lGOD 1x, c.png 2x")).toEqual([
+      "data:image/gif;base64,R0,lGOD",
+      "c.png",
+    ]);
+  });
+
+  it("keeps a formula whose display-style braces are not one group", () => {
+    const blocks = htmlToBlocks(
+      parseDocument(
+        '<html><body><p><math><semantics><mrow/><annotation encoding="application/x-tex">{\\displaystyle a} + {\\displaystyle b}</annotation></semantics></math></p></body></html>',
+      ).body,
+    );
+    expect(JSON.stringify(blocks)).toContain("{\\\\displaystyle a} + {\\\\displaystyle b}");
   });
 
   it("skips hidden text inside a paragraph", () => {
