@@ -1,11 +1,11 @@
 /** The Librarian's upkeep of the library itself: merging duplicates and growing the link catalogue (decision 201). */
 import { env } from "cloudflare:test";
-import { Activity, ItemHighlights, RelationType } from "@library/schema";
+import { Activity, ItemHighlights, RelationType, SaveResponse } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { duplicateGroups, sameAddress } from "../src/agent/tools";
 import { activeRelationTypes } from "../src/connect";
 import { LibrarianActions } from "../src/librarian";
-import { call, createUser, resetModels } from "./helpers";
+import { call, createUser, drainQueue, resetModels } from "./helpers";
 import { article, clearQueue, highlightPassage, saveAndProcess } from "./intelligence";
 
 beforeEach(() => {
@@ -18,6 +18,13 @@ const PAGE = article("Backpressure", [
   "Without it, queues grow until memory runs out and the whole system falls over at once.",
 ]);
 
+const saveOnly = async (cookie: string, url: string, html: string) =>
+  SaveResponse.parse(
+    await (
+      await call("/items", { method: "POST", cookie, body: JSON.stringify({ url, html }) })
+    ).json(),
+  ).id;
+
 const undo = async (cookie: string, id: string) => {
   const response = await call(`/activity/${id}/undo`, { method: "POST", cookie });
   expect(response.status).toBe(200);
@@ -29,12 +36,15 @@ const highlightsOf = async (cookie: string, itemId: string) =>
 describe("merging duplicate items", () => {
   it("finds an article saved twice and merges its highlights, notes and Collections, undoably", async () => {
     const { id: userId, cookie } = await createUser();
-    const kept = await saveAndProcess(cookie, "https://www.example.com/backpressure/", PAGE);
-    const dup = await saveAndProcess(
+    // Two saves of the same page while the first is still in the pipeline make two items
+    // (decision 706); a finished item would be answered as it is.
+    const kept = await saveOnly(cookie, "https://www.example.com/backpressure/", PAGE);
+    const dup = await saveOnly(
       cookie,
       "https://example.com/backpressure?utm_source=feed#top",
       PAGE,
     );
+    await drainQueue();
     expect(sameAddress("https://www.example.com/backpressure/")).toBe(
       sameAddress("https://example.com/backpressure?utm_source=feed#top"),
     );
