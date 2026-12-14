@@ -17,7 +17,7 @@ Locally, `pnpm dev` runs the API on port 8787 (with its D1 migrated first), the 
 
 ## From pull request to production
 
-1. **CI** runs on every pull request: "Lint, type-check and test" (Biome, type-check, tests and build of what changed, the boundary tests and the MCP conformance suite), the docs build (which fails on a dead link), and the secret scan. `main` is protected: a pull request, a green check, squash merges only.
+1. **CI** runs on every pull request: "Lint, type-check and test" (Biome, type-check, tests and build of what changed, the boundary tests and the MCP conformance suite), the docs build (which fails on a dead link), and the secret scan. `main` is protected: a change needs a pull request and a passing "Lint, type-check and test" check.
 2. **Claude code review** reviews every pull request with inline comments and one summary. The thread that owns the pull request answers each comment before it merges.
 3. **The owner's merge is the approval** (decision 69). Merging to `main` starts **Deploy**:
    - it runs CI again on `main`;
