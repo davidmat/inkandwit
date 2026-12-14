@@ -1,7 +1,5 @@
 # Architecture
 
-Last updated: 09/12/2026
-
 This file describes the target agreed on 08/12/2026 (decisions 203 to 232). Shelves, Up next, aging and the generated API client are built (milestone 11), and so are the Encyclopedia (milestone 12), Chat with Bulletin cards (milestone 13) and media captures (milestone 14). WebMCP, the last part that changed with it, is built too (milestone 17, decision 323).
 
 ## Principles
@@ -39,7 +37,7 @@ Postgres (PlanetScale, created and billed through Cloudflare, reached with Hyper
 - **Staging:** `members.stage.inkandwit.app`, `api.stage.inkandwit.app`, `mcp.stage.inkandwit.app` and `bench.stage.inkandwit.app` (decisions 183, 331 and 574), and the landing page at `stage.inkandwit.app` (decision 591). Deployed automatically on merge to `main`.
 - **Production:** `members.inkandwit.app`, `api.inkandwit.app`, `mcp.inkandwit.app` and `bench.inkandwit.app`, and the landing page at `inkandwit.app`. Deployed by GitHub Actions on merge to `main`, after the staging deploy and its smoke test pass. The owner's merge is the approval.
 
-Coding agents never hold Cloudflare credentials. Deployment happens only in GitHub Actions.
+Coding agents never hold Cloudflare credentials. Deployment happens only in GitHub Actions. How a merge reaches production, rollbacks and every workflow are in [Deploys and workflows](operations.md).
 
 The Chrome extension is built for each environment and attached to its Deploy run, to load unpacked. After production, the Chrome Web Store workflow uploads the production build to the store, unlisted, when it changed, and the store updates every Chrome that installed it. Until the owner has created the store item and added its credentials, the workflow only builds the package ([Chrome Web Store](chrome-web-store.md), decisions 500 to 504). Like deploys, store uploads happen only in GitHub Actions.
 
@@ -65,7 +63,7 @@ packages/
   sources/      Source connector framework and the feed connector
 corpus/         Saved pages and expected output for extraction tests
 scripts/        Deploy, provisioning, icon and conformance scripts (TypeScript run by Node)
-skills/         The Agent Skill for the Library connector (decision 326)
+skills/         The Agent Skill for the Ink & Wit connector (decision 326)
 docs/           These documents, also published as the docs site (decision 240)
 ```
 
@@ -81,7 +79,7 @@ The web app is a single-page app. Its links are plain `<a href>` elements, and o
 
 The web app is installable (epic #131, part 1). Its manifest is written at build time by a Vite plugin (`apps/web/manifest.ts`), named from the build variable `VITE_APP_NAME` that the deploy sets per environment, so the web Worker stays without a script; its screenshots are drawn by the screens harness (decision 520). `/share` opens the Add dialog and is the "Add" shortcut. A change of screen is a view transition of type `screen`, started by the router (decision 522).
 
-A service worker keeps the web app on the device (part 2, decision 524). `apps/web/sw-plugin.ts` bundles `apps/web/src/sw.ts` in `vite build` with the list of files to keep and a version from their contents; the web Worker serves `sw.js` as a static asset. Navigations are answered with the kept `index.html`, and the app's own files from the kept copies of this version and the one before; what it does with API reads and pictures from other sites is in the next paragraph. A new version waits until the owner presses Reload on "A new version is ready" or no window of the old one is left. Building with the repository variable `SERVICE_WORKER=off` (`VITE_SERVICE_WORKER`) gives a service worker that removes itself and its caches. `vite dev`, the screens harness and the tests have none.
+A service worker keeps the web app on the device (part 2, decision 524). `apps/web/sw-plugin.ts` bundles `apps/web/src/sw.ts` in `vite build` with the list of files to keep and a version from their contents; the web Worker serves `sw.js` as a static asset. Navigations are answered with the kept `index.html`, and the app's own files from the kept copies of this version and the one before; what it does with API reads and pictures from other sites is in the next paragraph. A new version found while the app starts, before the owner has touched the page, takes over at once (not in a window opened with a file); one found later waits until the owner presses Reload on "A new version is ready", the app is opened again, or no window of the old one is left (decision 601). Building with the repository variable `SERVICE_WORKER=off` (`VITE_SERVICE_WORKER`) gives a service worker that removes itself and its caches. `vite dev`, the screens harness and the tests have none.
 
 The same service worker keeps API reads for offline reading (part 3, decision 525). A `GET` to the API on the kept list (`KEPT` in `apps/web/src/offline-rules.ts`, an allow-list: a test fails until every read in the contract is on it or on `NOT_KEPT`) goes to the network first and its answer is kept in caches named after the signed-in user, which the worker learns from `GET /me` and from the app's `signed-in` message; without a network the kept answer is used, else a 503 with the offline message. Sign-out, or another user signing in, removes the copies. After start the app reads the Reading shelf ahead through the same route (`apps/web/src/offline.ts`), so the API sees ordinary reads. Changes go through an outbox (part 4, decisions 485 and 526): the app writes them to IndexedDB and sends them in order with an `Idempotency-Key`, each naming the account it was made in (`Library-User`, refused with 401 by any other session); the service worker sends the same outbox on Background Sync. The API keeps each key with its answer for seven days (`apps/api/src/idempotency.ts`, table `idempotency_keys`) on the routes the outbox uses, so a repeat gets the kept answer. A picture from another site, on a reader's screen, is read again with CORS and kept when the site allows it; a site that refuses is not asked again while the worker runs. Sharing into the app goes to `/share` (part 5, decision 527): the manifest's `share_target` sends title, text and address there with `GET`, and its `file_handlers` send PDF and EPUB files to `/share?open=file`, which the app reads from the launch queue (`apps/web/src/launch.ts`) and uploads through the Add dialog; nothing is saved from an address alone. Sharing out uses the Web Share API, else the clipboard (`apps/web/src/share.ts`). Pushes for the Bulletin (part 6, decision 528) are sent by the API Worker with Web Crypto (`apps/api/src/web-push.ts`: RFC 8291 encryption, VAPID signature) from the cron step `push` (`apps/api/src/push.ts`), to the devices stored in `push_devices`; the VAPID key is the Worker secret `VAPID_KEY`, which provisioning creates once and never replaces. The service worker shows a push, opens its page on a click and sets the app badge it carries.
 

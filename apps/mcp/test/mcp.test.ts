@@ -11,7 +11,7 @@ import {
 } from "@modelcontextprotocol/client";
 import { describe, expect, it } from "vitest";
 import { handle } from "../src/index";
-import { SIGN_IN_PARAM } from "../src/oauth";
+import { formActionSource, SIGN_IN_PARAM } from "../src/oauth";
 import { READ_TOOLS, WRITE_TOOLS } from "../src/server";
 import { FakeLibrary } from "./library";
 
@@ -101,6 +101,16 @@ async function signIn(authorizationUrl: URL, userId: string): Promise<URL> {
   return back;
 }
 
+/** The sources a page's Content-Security-Policy allows a submitted form to go to. */
+function formActions(response: Response): string[] {
+  const csp = response.headers.get("Content-Security-Policy") ?? "";
+  const directive = csp
+    .split(";")
+    .map((part) => part.trim().split(/\s+/))
+    .find(([name]) => name === "form-action");
+  return directive?.slice(1) ?? [];
+}
+
 /** Signs in, opens the consent page and answers it. Returns the page and the client's callback. */
 async function consent(
   provider: TestClient,
@@ -139,7 +149,10 @@ async function consent(
     redirect: "manual",
   });
   expect(sent.status).toBe(302);
-  return { page, callback: new URL(sent.headers.get("Location") ?? "") };
+  const callback = new URL(sent.headers.get("Location") ?? "");
+  // Browsers hold the answer's redirect to the page's form-action too (issue #232).
+  expect(formActions(shown)).toContain(callback.origin);
+  return { page, callback };
 }
 
 /** Connects a client for a user through the whole OAuth flow, as Claude or ChatGPT would. */
@@ -173,6 +186,12 @@ describe("the MCP Worker", () => {
 });
 
 describe("OAuth", () => {
+  it("lets the consent form's answer reach any kind of callback", () => {
+    expect(formActionSource("https://claude.ai/api/mcp/auth_callback")).toBe("https://claude.ai");
+    expect(formActionSource("http://127.0.0.1:33418/callback")).toBe("http://127.0.0.1:33418");
+    expect(formActionSource("cursor://anysphere.cursor-mcp/oauth/callback")).toBe("cursor:");
+  });
+
   it("publishes discovery for the MCP server and its authorisation server", async () => {
     const resource = await worker(new URL("/.well-known/oauth-protected-resource/mcp", ORIGIN));
     expect(await resource.json()).toMatchObject({

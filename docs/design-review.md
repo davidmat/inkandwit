@@ -1,8 +1,6 @@
 # Design review and redesign (milestones 15 and 18)
 
-Last updated: 10/12/2026
-
-Milestone 15 rethinks every screen and flow of the web app and the extension (decision 233). This file is the review of the app as milestones 11 to 14 left it, and the design that replaces it. The designs are drawn on the "Library design" canvas, https://claude.ai/artifact/XvnCF81E4hUbxXo1hG9Tso, one page per area, for phone and desktop, in light and dark, with the empty, loading and error states. Decisions 292 onwards in `docs/decisions.md` record the choices.
+Milestone 15 rethought every screen and flow of the web app and the extension (decision 233). This file is the review of the app as milestones 11 to 14 left it, and the design that replaces it. The designs are drawn on the "Library design" canvas, https://claude.ai/artifact/XvnCF81E4hUbxXo1hG9Tso, one page per area, for phone and desktop, in light and dark, with the empty, loading and error states. Decisions 292 onwards in `docs/decisions.md` record the choices.
 
 The screens on the canvas are drawn by the screen harness: `pnpm --filter @library/web screens <dir> [screen]` renders every screen of the real web app on demo data (`apps/web/screens/`), at desktop (1440×900) and phone (390×844) size, in both themes and in each state (decision 293).
 
@@ -43,7 +41,7 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 - Interaction: three action pills on every row; no keyboard way to move along rows; Delete only on Stacks rows; the All view had no filters (decision 255; added in decision 309).
 - Hierarchy: the Up next rail is five big offset cards competing with the list; the list rows are as loud as Up next. Counts are on the tabs, which is right.
 - Feel: busy. GoodLinks and Feedbin both show a list as quiet rows with hairline dividers.
-- Design: rows are plain, separated by hairlines: title, then site, type and age in muted ink, then the thin progress bar. On hover or focus a row shows its one primary move (Done on Reading, Move to Reading on Stacks) and a More menu with the rest (Archive, Keep as reference, Add to Collection, Delete). On a phone the More button is always there and the primary move is in the menu. Up next becomes one quiet rail with numbered entries and its reason; only the first entry gets the offset card. The All view gets the filters of decision 255 as a row of chips (shelf, type) above the list. The build commits move to Membership (since decision 600, to the admin page).
+- Design: rows are plain, separated by hairlines: title, then site, type and age in muted ink, then the thin progress bar. On hover or focus a row shows its one primary move (Done on Reading, Move to Reading on Stacks) and a More menu with the rest (Archive, Keep as reference, Add to Collection, Delete). On a phone the More button is always there and the primary move is in the menu. Up next becomes one quiet rail with numbered entries and its reason; only the first entry gets the offset card. The All view gets the filters of decision 255 as a row of chips (shelf, type) above the list. The build commits move to Membership (since decision 600, to the admin page; since decision 601, to no page).
 - States: loading shows six skeleton rows; an error shows a notice with Try again; empty shows one line and the Add button.
 
 ### Add (dialog and drop)
@@ -116,7 +114,7 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 ### Membership
 
 - Interaction: one long form with a floating Save; the build commits are elsewhere.
-- Design: sections on hairlines with a contents list beside them on desktop and a chip row on phones (Appearance, Reading, The Librarian, The Publicist, Budget, Connectors, Interest profile, Keyboard shortcuts; About this build until decision 600 moved it to the admin page). Save sits in a bar at the end of the form that says whether anything changed; with changes it stays at the bottom of the screen, without them Save is off (decision 305).
+- Design: sections on hairlines with a contents list beside them on desktop and a chip row on phones (Appearance, Reading, The Librarian, The Publicist, Budget, Connectors, Interest profile, Keyboard shortcuts; About this build until decision 600 moved it to the admin page and decision 601 removed it). Save sits in a bar at the end of the form that says whether anything changed; with changes it stays at the bottom of the screen, without them Save is off (decision 305).
 
 ### Activity
 

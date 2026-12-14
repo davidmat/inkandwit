@@ -168,6 +168,9 @@ describe("the service worker", () => {
     await page.evaluate(() => {
       (window as unknown as { untouched: boolean }).untouched = true;
     });
+    // The app has started and the screen is open, even untouched: a new version found now waits
+    // for the owner (decision 601).
+    await page.waitForFunction(() => "appStarted" in document.documentElement.dataset);
     served = "b";
     await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.update()));
     await page.getByText("A new version is ready.").waitFor();
@@ -189,6 +192,97 @@ describe("the service worker", () => {
         "bbbbbbb",
     );
     expect(await commitOf(page)).toBe("bbbbbbb");
+    await context.close();
+  });
+
+  it("takes over at the next load when a new version waits, with no notice (decision 601)", async () => {
+    const { context, page } = await visit();
+    await page.keyboard.press("Shift");
+    served = "b";
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.update()));
+    await page.getByText("A new version is ready.").waitFor();
+    // The owner reloads the page instead of pressing Reload: a browser reload alone used to
+    // keep the old version and the notice for ever.
+    await page.reload();
+    await page.waitForFunction(
+      () =>
+        document.querySelector('meta[name="library-commit"]')?.getAttribute("content") ===
+        "bbbbbbb",
+      undefined,
+      { timeout: 30_000 },
+    );
+    await page.getByText("Dana").first().waitFor();
+    expect(await page.getByText("A new version is ready.").count()).toBe(0);
+    await context.close();
+  });
+
+  it("brings a version deployed since the last visit as the app opens, untouched (decision 601)", async () => {
+    const { context, page } = await visit();
+    // A deploy happened while the app was closed; the owner opens it and does nothing.
+    served = "b";
+    await page.reload();
+    await page.waitForFunction(
+      () =>
+        document.querySelector('meta[name="library-commit"]')?.getAttribute("content") ===
+        "bbbbbbb",
+      undefined,
+      { timeout: 30_000 },
+    );
+    await page.getByText("Dana").first().waitFor();
+    expect(await page.getByText("A new version is ready.").count()).toBe(0);
+    await context.close();
+  });
+
+  it("leaves a window opened with a file on its version, as a reload would lose the file", async () => {
+    const { context, page } = await visit();
+    served = "b";
+    // "Open with" opens the app at the file handler's address; the file comes once, by the
+    // launch queue.
+    await page.goto(`${origin}/share?open=file`);
+    await page.waitForFunction(() => "appStarted" in document.documentElement.dataset);
+    expect(await commitOf(page)).toBe("aaaaaaa");
+    await page.getByText("A new version is ready.").waitFor();
+    await context.close();
+  });
+
+  it("never swaps a screen in use, even at a later check (decision 601)", async () => {
+    const { context, page } = await visit();
+    await page.keyboard.press("Shift");
+    served = "b";
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.update()));
+    await page.getByText("A new version is ready.").waitFor();
+    // The app comes to the front again, which checks for a new version once more.
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    // A check done after that one ends with the new version still waiting, not taking over.
+    expect(
+      await page.evaluate(async () => {
+        const registration = await navigator.serviceWorker.getRegistration();
+        await registration?.update();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        return registration?.waiting?.state;
+      }),
+    ).toBe("installed");
+    expect(await commitOf(page)).toBe("aaaaaaa");
+    expect(await page.getByText("A new version is ready.").count()).toBe(1);
+    await context.close();
+  });
+
+  it("brings a waiting version to a window opened after it, and leaves the open one (decision 601)", async () => {
+    const { context, page } = await visit();
+    await page.keyboard.press("Shift");
+    served = "b";
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r?.update()));
+    await page.getByText("A new version is ready.").waitFor();
+    const second = await context.newPage();
+    await second.goto(origin);
+    await second.waitForFunction(
+      () =>
+        document.querySelector('meta[name="library-commit"]')?.getAttribute("content") ===
+        "bbbbbbb",
+      undefined,
+      { timeout: 30_000 },
+    );
+    expect(await commitOf(page)).toBe("aaaaaaa");
     await context.close();
   });
 

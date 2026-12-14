@@ -8,23 +8,16 @@ Status: milestones 1 to 17 are built, with the model test bench, the Periodicals
 
 ## Documents
 
-| File | Contents |
-|---|---|
-| `CLAUDE.md` | Standing instructions for coding agents |
-| `docs/product-spec.md` | What the product does, vocabulary, scope |
-| `docs/architecture.md` | Services, data flow, platform choices |
-| `docs/data-model.md` | Entities and relationships |
-| `docs/decisions.md` | Every settled decision and its reason |
-| `docs/roadmap.md` | The rules and order of the milestones; each milestone is a GitHub issue |
-| `docs/brand.md` | The brand guide: name, voice, vocabulary, wordmark, colour, type and print rules |
-| `docs/design-system.md` | The Riso design system that code follows |
-| `docs/design-review.md` | Milestone 15's review of every screen and flow, and the redesign |
-| `docs/test-corpus.md` | Extraction test corpus rules |
-| `docs/test-bench.md` | The model test bench: runs any model on any workload against the corpus |
-| `docs/cloud-setup.md` | Claude Code cloud environment settings and session prompts |
-| `docs/assistants.md` | The Library connector for Claude and ChatGPT, and its Agent Skill |
+`CLAUDE.md` holds the standing instructions for coding agents. Everything else is in `docs/`, also published as a site, https://docs.inkandwit.app/, rebuilt on every merge that changes it (`pnpm --filter @library/docs dev` previews it). Its home page lists every page by section:
 
-`docs/` is also published as a site, https://davidmat.github.io/library/, rebuilt on every merge that changes it. `pnpm --filter @library/docs dev` previews it.
+- **Guides:** `docs/getting-started.md`, `docs/assistants.md` (the Ink & Wit connector and its Agent Skill), `docs/accounts.md` (invites and passkeys).
+- **Migration guides:** `docs/inkandwit-move.md`.
+- **Product:** `docs/product-spec.md` (what the product does, vocabulary, scope), `docs/brand.md`, `docs/design-system.md`, `docs/design-review.md`.
+- **Feature specs:** `docs/periodicals-reader.md`, `docs/web-standards.md`.
+- **How it is built:** `docs/architecture.md`, `docs/data-model.md`.
+- **Testing and models:** `docs/test-corpus.md`, `docs/feed-corpus.md`, `docs/test-bench.md`.
+- **Operations:** `docs/operations.md` (deploys, rollback, workflows, secrets), `docs/cloud-setup.md`.
+- **Project:** `docs/roadmap.md` (rules and order; each milestone is a GitHub issue), `docs/decisions.md` (every settled decision and its reason).
 
 ## Owner setup checklist
 

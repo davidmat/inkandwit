@@ -719,6 +719,74 @@ export const CARDS: Card[] = [
   }),
 ];
 
+/** A contradiction between two highlights, quoted, with the pages it is about (Bulletin round 2). */
+export const QUOTED_CARD: Card = card({
+  id: "k5",
+  kind: "contradiction",
+  body: "Sutton's revisit says building in how we think does not last; the harness post credits reliability to human-designed rules. The pages treat them as compatible.",
+  refs: [
+    { type: "page", id: "pg1", label: "Agent scaffolding" },
+    { type: "page", id: "pg2", label: "Investing in the agent's environment" },
+    {
+      type: "highlight",
+      id: "h1",
+      label: "Building in how we think we think does not work in the long run",
+    },
+    {
+      type: "highlight",
+      id: "h9",
+      label:
+        "To get there, some people like to call this a software factory, but I like to keep it simple: it is all about trust. Not blind trust, but investing in your agent's environment so you can trust that your agents are going to do the right thing. It took quite a lot of effort to get there, and it took six months to get to a point where I could ship thousands of pull requests.",
+    },
+  ],
+  actions: [{ key: "noted", label: "Noted" }],
+  createdAt: NOW - 2 * HOUR,
+});
+
+/** Cards that left the board, one of each ending (Bulletin round 2). */
+export const PAST_CARDS: Card[] = [
+  card({
+    ...CARDS[2],
+    id: "p1",
+    state: "acted",
+    actedWith: "accept",
+    actedAt: NOW - HOUR,
+  } as Card),
+  card({
+    id: "p2",
+    kind: "acquisition",
+    body: "Gas Town, the orchestration Huntley argues against, is described nowhere in your library.",
+    acquisition: {
+      ...(CARDS[2]?.acquisition as NonNullable<Card["acquisition"]>),
+      id: "aq2",
+      title: "Welcome to Gas Town",
+      url: "https://example.com/gas-town",
+      state: "declined",
+    },
+    state: "acted",
+    actedWith: "decline",
+    actedAt: NOW - 2 * HOUR,
+  }),
+  card({
+    ...(CARDS[1] as Card),
+    id: "p3",
+    state: "acted",
+    actedWith: "noted",
+    actedAt: NOW - 3 * HOUR,
+  }),
+  card({
+    id: "p4",
+    kind: "connection",
+    body: "Your note on undo logs and the outbox essay describe the same idea.",
+    refs: [
+      { type: "item", id: "t1", label: "Thread: why every agent needs an undo button" },
+      { type: "item", id: "a1", label: "The bitter lesson, revisited" },
+    ],
+    state: "dismissed",
+    createdAt: NOW - 2 * DAY,
+  }),
+];
+
 const msg = (
   over: Partial<ChatMessage> & Pick<ChatMessage, "id" | "author" | "body">,
 ): ChatMessage => ({

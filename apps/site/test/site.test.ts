@@ -62,9 +62,8 @@ describe("built pages", () => {
   it("links to the privacy page and the docs", () => {
     const text = html("index.html");
     expect(text).toContain('href="/privacy"');
-    // The docs' own address until docs.inkandwit.app is set up (docs/inkandwit-move.md, steps
-    // 6 to 8); GitHub Pages redirects it to the custom domain once that is set.
-    expect(text).toContain("https://davidmat.github.io/library/");
+    expect(text).toContain("https://docs.inkandwit.app/");
+    expect(text).not.toContain("davidmat.github.io");
   });
 });
 

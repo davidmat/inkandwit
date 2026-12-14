@@ -10,7 +10,7 @@ Add a custom connector with the address `https://mcp.inkandwit.app/mcp` (staging
 
 The skill is the folder [`skills/library`](https://github.com/davidmat/library/tree/main/skills/library) in the repository: a `SKILL.md` in the [Agent Skills](https://agentskills.io/specification) format (decision 326). It tells an assistant to answer from the Encyclopedia and your highlights before its own summary, to keep what the library holds apart from what it adds, to quote passages exactly when it highlights, to reuse your tags and Collections, and to say plainly what only you can do in the app.
 
-- **Claude (web and desktop):** download [library-skill.zip](https://davidmat.github.io/library/library-skill.zip), which the docs site builds from that folder on every publish, and upload it under Customize > Skills. It works together with the Library connector.
+- **Claude (web and desktop):** download [library-skill.zip](https://docs.inkandwit.app/library-skill.zip), which the docs site builds from that folder on every publish, and upload it under Customize > Skills. It works together with the Ink & Wit connector.
 - **Claude Code:** copy `skills/library` to `~/.claude/skills/library`.
 - **Other assistants that read Agent Skills:** use the same folder, as their documentation describes.
 

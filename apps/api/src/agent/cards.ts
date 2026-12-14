@@ -151,6 +151,8 @@ export function cardTools(host: ToolHost): ToolRegistration[] {
         });
         if (refused) return text(`Not posted: ${refused}.`, true);
       }
+      const repeated = await new Cards(db(), host.userId()).repeats(draft.kind, draft.refs ?? []);
+      if (repeated) return text(`Not posted: ${repeated}.`, true);
     }
     if (
       OPTIONAL_KINDS.has(draft.kind) &&
@@ -196,7 +198,7 @@ export function cardTools(host: ToolHost): ToolRegistration[] {
   const postCard: ToolRegistration<typeof CardArgs> = {
     name: "post_card",
     description:
-      "Post a card to the owner's Bulletin: an insight, a connection between things in the library, a contradiction between sources, a notable Encyclopedia update, a question, or a recommendation. On your own, post only what is notable, cite in refs what it is about (two things for a connection or contradiction) and say in the body what in them you mean; cards that name nothing in particular are refused; in Chat, post a card only when the owner asks for one. A recommendation names one item already in the Library or the Stacks that recent reading made more relevant, with what made it so in refs; never a list of what to read next (that is Up next).",
+      "Post a card to the owner's Bulletin: an insight, a connection between things in the library, a contradiction between sources, a notable Encyclopedia update, a question, or a recommendation. On your own, post only what is notable, cite in refs what it is about (two things for a connection or contradiction) and say in the body what in them you mean; cards that name nothing in particular are refused; a contradiction or connection that an earlier card already raised (the same highlight, or two of the same items or pages) is refused, and at most two of each wait on the board; in Chat, post a card only when the owner asks for one. A recommendation names one item already in the Library or the Stacks that recent reading made more relevant, with what made it so in refs; never a list of what to read next (that is Up next).",
     parameters: CardArgs,
     async execute({ kind, body, refs, notability, itemId }, api) {
       const run = runOf(api.conversationId);

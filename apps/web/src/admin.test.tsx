@@ -195,18 +195,11 @@ describe("admin page", () => {
 });
 
 describe("about this build", () => {
-  it("shows the web app's commit and the API's on the admin page (decision 600)", async () => {
-    const health = vi.fn(async () => ({
-      status: "ok" as const,
-      commit: "abc1234",
-      environment: "production" as const,
-    }));
-    render(
-      <AdminPage api={{ ...emptyApi(), aiSettings: vi.fn(async () => settings()), health }} />,
-    );
-    const section = await screen.findByRole("region", { name: "About this build" });
-    expect(within(section).getByTestId("web-commit").textContent).toBe("local");
-    expect(await within(section).findByText("abc1234 (production)")).toBeTruthy();
+  it("shows no build commits on the admin page either (decision 601)", async () => {
+    render(<AdminPage api={{ ...emptyApi(), aiSettings: vi.fn(async () => settings()) }} />);
+    await screen.findByRole("heading", { name: "Background jobs" });
+    expect(screen.queryByText("About this build")).toBeNull();
+    expect(screen.queryByText(/commit/i)).toBeNull();
   });
 });
 

@@ -1,8 +1,6 @@
 # Modern web standards
 
-Last updated: 11/12/2026
-
-The analysis and the specification for the epic "Modern web standards (PWA and more)" ([#131](https://github.com/davidmat/library/issues/131), decision 380). The build is six pull requests, each with its own issue (see "How to build it"); "Built so far" says which are on `main`. The rest of the page is the specification, written before the build.
+The analysis and the specification for the epic "Modern web standards (PWA and more)" ([#131](https://github.com/davidmat/library/issues/131), decision 380). The build is six pull requests, each with its own issue (see "How to build it"); all six are on `main`, and "Built so far" lists them. The rest of the page is the specification, written before the build.
 
 The owner asked on 09/12/2026 for the web app to adopt modern web standards, "PWA etc.", after an analysis. This page is that analysis: what each standard would give the Library, where it works today, what it costs on Cloudflare Workers, and a recommendation. The scope and the acceptance criteria were written under the owner's standing instruction to decide on his own, and he confirmed them on 10/12/2026 (decisions 480 to 493).
 
@@ -17,16 +15,7 @@ The owner asked on 09/12/2026 for the web app to adopt modern web standards, "PW
 
 ## The iPhone Shortcut: "Save to Library"
 
-Safari has no share target, so on the iPhone a Shortcut puts the Library in the share sheet. It opens the Add dialog with the link filled in; nothing is saved until Save is pressed. Make it once, in the Shortcuts app:
-
-1. Open Shortcuts and tap + to make a new shortcut. Name it "Save to Library".
-2. Tap the shortcut's information button (ⓘ), turn on "Show in Share Sheet", and under "Share Sheet Types" keep only URLs and Safari web pages.
-3. Add the action "URL Encode" and set its input to "Shortcut Input".
-4. Add the action "Text" and type `https://members.inkandwit.app/share?url=`, then insert the variable "URL Encoded Text" right after the `=`.
-5. Add the action "Open URLs" with "Text" as its input.
-6. In Safari (or any app with a link), tap Share, then "Save to Library", then Save in the Library.
-
-For staging, use `https://members.stage.inkandwit.app/share?url=` in step 4. A Shortcut made before the move to `inkandwit.app` (decisions 574 and 575, no redirects) must be edited once to the new address. The link opens in Safari, or in the installed app where iOS hands it over; both end in the same dialog. Which one it is on the owner's phone is part of the acceptance round's checks.
+Safari has no share target, so on the iPhone a Shortcut puts the app in the share sheet and opens the Add dialog with the link filled in. The steps to make it are in [Getting started](getting-started.md#from-the-iphone-the-save-to-library-shortcut). Which of Safari or the installed app the link opens in on the owner's phone is part of the acceptance round's checks.
 
 ## The short version
 
@@ -112,7 +101,7 @@ A service worker keeps the app's own files (the shell: HTML, scripts, styles, fo
 - The service worker is the web app's own source file (`apps/web/src/sw.ts`), built by Vite, with the list of build files and their hashes written into it at build time.
 - Every build file is kept ahead of use, except files over 500 KB (PDF.js), which are kept at first use. This also ends the failure after a deploy: an open tab has every file of its own version.
 - A navigation is answered with the kept `index.html`. Requests for the API and for other sites pass through untouched in this part.
-- A new version is fetched in the background and waits. The app then shows "A new version is ready" with a Reload button, next to the build information that exists; it takes over by itself the next time the app is opened. It never swaps under an open screen.
+- A new version is fetched in the background and waits. Found as the app starts, before the owner has touched the page, it takes over at once (decision 601). Found later, the app shows "A new version is ready" with a Reload button; it never swaps under a screen being used.
 - There is a way back: built with `VITE_SERVICE_WORKER=off`, the service worker's file removes itself and its caches, so one deploy turns the feature off for every device.
 - It is not registered in `vite dev`, in the screens harness or in the existing tests.
 
@@ -235,7 +224,7 @@ Part 1, installable app:
 Part 2, service worker:
 
 - After one visit, the built app reloads with the network off and shows the shell.
-- With a new build served, the open app shows "A new version is ready", and Reload brings the new commit; an open screen is never swapped by itself.
+- With a new build served, the open app shows "A new version is ready", and Reload brings the new commit; an open screen is never swapped by itself. A reload of the page while a new version waits brings it, without the notice (decision 601).
 - An app opened before a new build still opens a screen it had not loaded.
 - A build with `VITE_SERVICE_WORKER=off` unregisters the service worker and deletes its caches on the next visit.
 - The service worker is absent from `vite dev`, the harness and the existing tests, and the accessibility test still passes.

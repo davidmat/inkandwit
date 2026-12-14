@@ -1,31 +1,80 @@
 # Ink & Wit docs
 
-Read widely. Think for yourself. Ink & Wit is a personal library for everything the owner wants to come back to: articles, videos, tweets, PDFs, repos and tools. It has a reader, highlights, and two agent roles, the Librarian and the Publicist, that maintain the library and encourage writing from it.
+Read widely. Think for yourself. Ink & Wit is a personal library for everything the owner wants to come back to: articles, videos, tweets, PDFs, repos and tools. It has a reader, highlights, and two agent roles, the Librarian and the Publicist, that maintain the library and encourage writing from it. The app is at [members.inkandwit.app](https://members.inkandwit.app), and membership is by invitation.
 
-These pages are the `docs/` folder of [davidmat/library](https://github.com/davidmat/library), rebuilt on every merge to `main`. They describe the app as it is on `main`, and say so where something is planned and not yet built.
+These pages are the `docs/` folder of [davidmat/library](https://github.com/davidmat/library), rebuilt on every merge to `main`.
 
-| Document | What it holds |
+## How these docs are organised
+
+There are two kinds of page (decision 631). **Guides** are written to you and walk through a task in steps: setting up, connecting an assistant, inviting someone, or a one-off migration. **Reference** pages describe the app as it is on `main`, and say so where something is planned and not yet built. When a guide and a reference page disagree, the reference page is right and the guide is out of date.
+
+### Guides
+
+| Page | What it is for |
 |---|---|
-| [Product spec](product-spec.md) | What the product does, its vocabulary, and what is in and out of scope |
-| [Architecture](architecture.md) | Services, data flow and platform choices |
-| [Data model](data-model.md) | Entities and relationships |
+| [Getting started](getting-started.md) | Signing in, installing the app, and saving from Chrome, Android and the iPhone |
+| [Link or extension](link-or-extension.md) | Which pages are fine saved as a link, which need the Chrome extension (X, paywalls, sign-ins), and what each looks like saved |
+| [Connect an assistant](assistants.md) | The Ink & Wit connector for Claude and ChatGPT, and the Agent Skill that goes with it |
+| [Accounts, invites and passkeys](accounts.md) | Inviting someone, the first account of an environment, and adding a passkey to an account |
+
+### Migration guides
+
+One-off changes, written as numbered steps with the owner's steps marked. A finished guide stays as the record of how it was done.
+
+| Page | What it is for |
+|---|---|
+| [Moving to inkandwit.app](inkandwit-move.md) | Moving the app, staging included, to its own domain and renaming the repository (in progress: the owner's steps from 11 on) |
+
+### Product
+
+| Page | What it holds |
+|---|---|
+| [Product spec](product-spec.md) | What the product does, its vocabulary, and what is in and out of scope. Start here for any question about behaviour or naming |
 | [Brand guide](brand.md) | The Ink & Wit identity: name, voice, vocabulary, wordmark, colour, type, Riso print rules and imagery |
 | [Design system](design-system.md) | The Riso design system that code follows |
 | [Design review](design-review.md) | Milestone 15's review of every screen and flow and the redesign, and milestone 18's review of what milestone 17 added |
-| [Decisions](decisions.md) | Every settled decision, its reason and the alternative considered |
-| [Roadmap](roadmap.md) | The rules and order of the milestones; each milestone is a GitHub issue |
-| [Test corpus](test-corpus.md) | The rules of the extraction test corpus |
-| [Periodicals as a feed reader](periodicals-reader.md) | The analysis and specification for reading whole articles in Periodicals (planned) |
+
+### Feature specs
+
+The analysis and specification of an epic, written before it was built, with an "as built" part once it is. The product spec has the short version of each.
+
+| Page | What it holds |
+|---|---|
+| [Periodicals as a feed reader](periodicals-reader.md) | Periodicals rebuilt on Feedbin's model: reading whole articles in the app (built, epic #152) |
+| [Modern web standards](web-standards.md) | Installing the app, offline reading, sharing and push, standard by standard (built, epic #131) |
+
+### How it is built
+
+| Page | What it holds |
+|---|---|
+| [Architecture](architecture.md) | Services, data flow, platform choices, the API contract, models, the agent roles, MCP and WebMCP |
+| [Data model](data-model.md) | Entities and relationships |
+
+### Testing and models
+
+| Page | What it holds |
+|---|---|
+| [Test corpus](test-corpus.md) | The saved pages the extractor is tested against, and how to add one |
 | [Feed corpus](feed-corpus.md) | The real feeds the Periodicals parser is tested against |
-| [Modern web standards](web-standards.md) | The analysis and specification for installing the app, offline reading, sharing and push, and what was built |
 | [Model test bench](test-bench.md) | The bench that compares models on every AI task, and its recorded runs |
-| [Cloud setup](cloud-setup.md) | The cloud environment's settings and session prompts |
-| [Connect an assistant](assistants.md) | The Ink & Wit connector for Claude and ChatGPT, and the Agent Skill that goes with it |
+
+### Operations
+
+| Page | What it holds |
+|---|---|
+| [Deploys and workflows](operations.md) | The environments, how a merge reaches production, rolling back, every workflow, and where configuration and secrets live |
+| [Claude Code cloud setup](cloud-setup.md) | The cloud environment that builds the app, and the prompts that start a session |
 | [Chrome Web Store](chrome-web-store.md) | The extension's store listing, why it asks for each permission, and how it is published |
-| [Moving to inkandwit.app](inkandwit-move.md) | The step-by-step move to the app's own domain and the repository's new name, with the owner's steps marked (planned) |
+
+### Project
+
+| Page | What it holds |
+|---|---|
+| [Roadmap](roadmap.md) | The rules and order of the milestones; each milestone is a GitHub issue |
+| [Decisions](decisions.md) | Every settled decision, its reason and the alternative considered |
 
 ## What is built today
 
-Milestones 1 to 15 are built: saving, the reader and highlights, the Chrome extension, enrichment and search, media and documents, Periodicals, the Librarian, the Publicist, the MCP server, the Library shelves with the generated API client, the Encyclopedia, Chat with Bulletin cards, media captures and the redesign of every screen. The model test bench is built too. Milestones 16 (acceptance, first round) and 17 (AI optimisation, with WebMCP) are in progress. Periodicals is a feed reader ([#152](https://github.com/davidmat/library/issues/152)): the whole article is read in the app.
+Milestones 1 to 17 are built: saving, the reader and highlights, the Chrome extension, enrichment and search, media and documents, Periodicals, the Librarian, the Publicist, the MCP server, the Library shelves with the generated API client, the Encyclopedia, Chat with Bulletin cards, media captures, the redesign of every screen, the first acceptance round, and the AI optimisation round with WebMCP. So are the model test bench, Periodicals as a feed reader, the landing page at [inkandwit.app](https://inkandwit.app), and the modern web standards epic (installing, offline, sharing and push), which stays open for one check of push on the owner's iPhone.
 
-The concept agreed on 08/12/2026 is the target the product spec, the architecture and the data model describe. Its new parts (shelves, the Encyclopedia, Chat and Bulletin cards, media captures) were milestones 11 to 14, and all of them are built. The [roadmap](roadmap.md) has the order, and each milestone's scope and acceptance criteria are in its [GitHub issue](https://github.com/davidmat/library/issues?q=label%3Aroadmap).
+Milestone 18, polish and the second acceptance round, is current and waits on the owner's walk through the app. Multi-user (19), hardening (20) and scaling (21) follow; the iOS and macOS apps are in the backlog. The [roadmap](roadmap.md) has the order, and each milestone's scope and acceptance criteria are in its [GitHub issue](https://github.com/davidmat/library/issues?q=label%3Aroadmap).

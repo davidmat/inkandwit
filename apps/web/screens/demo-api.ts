@@ -292,7 +292,10 @@ export const demoApi: Api = {
   activity: () => data({ activities: F.ACTIVITY, next: null }, { activities: [], next: null }),
   undo: () => fail(),
   bulletin: (options) =>
-    data({ cards: options?.history ? [] : F.CARDS, next: null }, { cards: [], next: null }),
+    data(
+      { cards: options?.history ? F.PAST_CARDS : [F.QUOTED_CARD, ...F.CARDS], next: null },
+      { cards: [], next: null },
+    ),
   actOnCard: () => fail(),
   dismissCard: () => fail(),
   chat: () => data({ messages: F.CHAT, keepDays: 7 }, { messages: [], keepDays: 7 }),
