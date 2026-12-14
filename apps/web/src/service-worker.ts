@@ -114,9 +114,10 @@ export async function registerServiceWorker(): Promise<void> {
   // loaded (its icon included), so that nothing reaches the old version as it steps aside; it
   // renders a moment later if the new version has not taken over by then.
   if (registration.waiting && container.controller && !used) {
+    // The moment runs from now: a load the old version holds up does not hold the app back longer.
+    setTimeout(letStart, HAND_OVER_MS);
     await loaded();
     if (registration.waiting && container.controller) offer(registration.waiting);
-    setTimeout(letStart, HAND_OVER_MS);
   } else letStart();
   if (registration.installing) watch(registration.installing);
   registration.addEventListener("updatefound", () => {
