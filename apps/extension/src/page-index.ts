@@ -40,11 +40,18 @@ function serially<T>(work: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/**
+ * Bumped when the index is forgotten: a pull or a save that began for the account before cannot
+ * store what it read after the session ended (#268).
+ */
+let generation = 0;
+
 let syncing: Promise<IndexState> | null = null;
 
 /** Pulls every change since the stored cursor. */
 export function sync(): Promise<IndexState> {
   syncing ??= serially(async () => {
+    const started = generation;
     const state = await load();
     for (;;) {
       const page = await api.changes(state.cursor);
@@ -65,7 +72,7 @@ export function sync(): Promise<IndexState> {
       if (!page.more) break;
     }
     state.syncedAt = Date.now();
-    await store(state);
+    if (started === generation) await store(state);
     return state;
   }).finally(() => {
     syncing = null;
@@ -82,7 +89,9 @@ export async function lookup(url: string): Promise<string | null> {
 
 /** Records a save at once, before the change log is pulled again. */
 export function remember(url: string, itemId: string): Promise<void> {
+  const started = generation;
   return serially(async () => {
+    if (started !== generation) return;
     const state = await load();
     const key = pageKey(url);
     state.pages[key] = itemId;
@@ -96,5 +105,8 @@ export function remember(url: string, itemId: string): Promise<void> {
  * session does (signed out, or another account connected; #268).
  */
 export function forgetPages(): Promise<void> {
-  return serially(() => chrome.storage.local.remove(KEY));
+  // Not queued: a pull waiting on the API may be what ended the session. Whatever began before
+  // sees the generation change and stores nothing.
+  generation++;
+  return chrome.storage.local.remove(KEY);
 }

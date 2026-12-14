@@ -7,6 +7,7 @@
 import { ApiError, api, pageImage } from "./api";
 import type { Command, PageHighlights, Reply, Request } from "./messages";
 import { forgetPages, lookup, remember, sync } from "./page-index";
+import { forgetSession } from "./session";
 
 /** How long the confirmation stays when the owner does not touch it. */
 const DISMISS_AFTER_MS = 5000;
@@ -227,4 +228,4 @@ chrome.runtime.onStartup.addListener(() => {
 });
 
 /** For tests, which cannot click the toolbar button: the same code path as a click. */
-Object.assign(globalThis, { library: { saveTab, sync, captureImage } });
+Object.assign(globalThis, { library: { saveTab, sync, captureImage, forgetSession } });

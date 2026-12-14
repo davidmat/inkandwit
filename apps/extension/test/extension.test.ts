@@ -193,7 +193,64 @@ describe("saving", () => {
       .poll(() => session.api.notes.filter((n) => n.targetId === itemId).map((n) => n.body))
       .toEqual(["Second thought."]);
     expect(session.api.extensionRequests("PATCH", /^\/notes\//)).toHaveLength(1);
+
+    // A page saved again gets a new card, whose note is a new note: the first is left as it is.
+    await clickSave(session, page);
+    await card.locator("textarea").fill("Another day.");
+    await card.locator("textarea").blur();
+    await expect
+      .poll(() => session.api.notes.filter((n) => n.targetId === itemId).map((n) => n.body))
+      .toEqual(["Second thought.", "Another day."]);
     await page.close();
+  });
+
+  it("changes the note being added when it is edited before the first save answers (#268)", async () => {
+    const url = "https://blog.example.test/posts/slow-note";
+    await serve(session.context, url, await fixture("article-v1.html"));
+    const page = await session.context.newPage();
+    await page.goto(url);
+    const itemId = await clickSave(session, page);
+    const card = ui(page).locator(".confirmation");
+    session.api.slowMs = 1500;
+    try {
+      await card.locator("textarea").fill("Slow first.");
+      await card.locator("textarea").blur();
+      await card.locator("textarea").fill("Slow second.");
+      await card.locator("textarea").blur();
+      await expect
+        .poll(() => session.api.notes.filter((n) => n.targetId === itemId).map((n) => n.body), {
+          timeout: 10_000,
+        })
+        .toEqual(["Slow second."]);
+    } finally {
+      session.api.slowMs = 0;
+    }
+    await page.close();
+  });
+
+  it("does not keep pages a pull read for an account whose session ended meanwhile (#268)", async () => {
+    session.api.slowMs = 1500;
+    try {
+      const stored = await session.worker.evaluate(async () => {
+        const library = (
+          globalThis as unknown as {
+            library: { sync(): Promise<unknown>; forgetSession(): Promise<void> };
+          }
+        ).library;
+        await chrome.storage.local.remove("pageIndex");
+        const pulling = library.sync();
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        const session = (await chrome.storage.local.get("session")).session;
+        await library.forgetSession();
+        await pulling;
+        const left = (await chrome.storage.local.get("pageIndex")).pageIndex ?? null;
+        if (session) await chrome.storage.local.set({ session });
+        return left;
+      });
+      expect(stored).toBeNull();
+    } finally {
+      session.api.slowMs = 0;
+    }
   });
 
   it("saving a saved page again keeps its item and starts from its Collections (#266)", async () => {

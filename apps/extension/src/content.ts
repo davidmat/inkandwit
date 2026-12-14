@@ -44,7 +44,6 @@ function start(): void {
   let highlights: Highlight[] = [];
   let notes: Note[] = [];
   /** The note the save confirmation added, which later edits change. */
-  let noteId: string | null = null;
 
   const noteFor = (highlight: Highlight) =>
     notes.find((note) => note.targetType === "highlight" && note.targetId === highlight.id)?.body;
@@ -149,9 +148,12 @@ function start(): void {
         );
         return true;
       case "saved": {
-        if (itemId !== command.itemId) noteId = null;
         itemId = command.itemId;
         const saved = command.itemId;
+        // Each card writes its own note (#268): a page saved again starts a new one. Its saves run
+        // one after another, so an edit made while the first is on its way changes that note.
+        let noteId: string | null = null;
+        let noteSaves: Promise<unknown> = Promise.resolve();
         ui.showConfirmation({
           title:
             command.itemType === "video"
@@ -169,10 +171,14 @@ function start(): void {
           },
           onCreateCollection: (name) => request<Collection>({ type: "create-collection", name }),
           // The first note is added; later edits change it rather than add another (#268).
-          onNote: async (body) => {
-            noteId = noteId
-              ? (await request<Note>({ type: "edit-note", noteId, body })).id
-              : (await request<Note>({ type: "add-note", itemId: saved, body })).id;
+          onNote: (body) => {
+            const save = noteSaves.then(async () => {
+              noteId = noteId
+                ? (await request<Note>({ type: "edit-note", noteId, body })).id
+                : (await request<Note>({ type: "add-note", itemId: saved, body })).id;
+            });
+            noteSaves = save.catch(() => {});
+            return save;
           },
         });
         void load();

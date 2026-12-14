@@ -51,6 +51,8 @@ export class FakeApi {
   readonly captures: { itemId: string; body: CreateCapture }[] = [];
   /** How many capture requests answer 409 first, as for a page still being processed. */
   capturesBusy = 0;
+  /** How long `POST /notes` and `GET /changes` wait before answering, as on a slow connection. */
+  slowMs = 0;
   /**
    * As the API (decision 507): with `requireSession`, a call needs the bearer token of a session
    * made by exchanging a code from the sign-in hand-off. Off by default, for the tests that are
@@ -234,6 +236,7 @@ export class FakeApi {
       return send(res, 202, { id, type: itemTypeForUrl(pageUrl), status: "queued" });
     }
     if (method === "GET" && path === "/changes") {
+      if (this.slowMs) await new Promise((resolve) => setTimeout(resolve, this.slowMs));
       const cursor = Number(url.searchParams.get("cursor") ?? "0");
       const all = [...this.items.values()].map((item, i) => ({
         cursor: i + 1,
@@ -264,6 +267,7 @@ export class FakeApi {
       return send(res, 200, { collectionIds: this.memberships.get(itemId) ?? [] });
     }
     if (method === "POST" && path === "/notes") {
+      if (this.slowMs) await new Promise((resolve) => setTimeout(resolve, this.slowMs));
       const {
         targetType,
         targetId,
