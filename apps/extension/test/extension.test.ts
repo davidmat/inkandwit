@@ -228,6 +228,32 @@ describe("saving", () => {
     await page.close();
   });
 
+  it("saves a note changed back to its first words while the second save is out (#268)", async () => {
+    const url = "https://blog.example.test/posts/note-back";
+    await serve(session.context, url, await fixture("article-v1.html"));
+    const page = await session.context.newPage();
+    await page.goto(url);
+    const itemId = await clickSave(session, page);
+    const card = ui(page).locator(".confirmation");
+    const bodies = () => session.api.notes.filter((n) => n.targetId === itemId).map((n) => n.body);
+    await card.locator("textarea").fill("First words.");
+    await card.locator("textarea").blur();
+    await expect.poll(bodies).toEqual(["First words."]);
+    session.api.slowMs = 1500;
+    try {
+      await card.locator("textarea").fill("Second words.");
+      await card.locator("textarea").blur();
+      await card.locator("textarea").fill("First words.");
+      await card.locator("textarea").blur();
+      // Both edits are answered one after another, each 1.5 s late: the last word is the first.
+      await expect.poll(bodies, { timeout: 10_000 }).toEqual(["Second words."]);
+      await expect.poll(bodies, { timeout: 10_000 }).toEqual(["First words."]);
+    } finally {
+      session.api.slowMs = 0;
+    }
+    await page.close();
+  });
+
   it("does not keep pages a pull read for an account whose session ended meanwhile (#268)", async () => {
     session.api.slowMs = 1500;
     try {
@@ -242,12 +268,17 @@ describe("saving", () => {
         await new Promise((resolve) => setTimeout(resolve, 300));
         const session = (await chrome.storage.local.get("session")).session;
         await library.forgetSession();
+        if (session) await chrome.storage.local.set({ session });
         await pulling;
         const left = (await chrome.storage.local.get("pageIndex")).pageIndex ?? null;
-        if (session) await chrome.storage.local.set({ session });
-        return left;
+        // A sync asked for after the session ended starts its own pull, not the old one's.
+        const fresh = library.sync();
+        const joined = fresh === pulling;
+        await fresh;
+        const after = (await chrome.storage.local.get("pageIndex")).pageIndex ?? null;
+        return { left, joined, after: after !== null };
       });
-      expect(stored).toBeNull();
+      expect(stored).toEqual({ left: null, joined: false, after: true });
     } finally {
       session.api.slowMs = 0;
     }
