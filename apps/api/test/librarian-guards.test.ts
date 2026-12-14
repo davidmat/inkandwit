@@ -9,6 +9,7 @@ import { ChatHistory, Membership } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { instructionOf } from "../src/agent/cards";
 import { encyclopediaTools } from "../src/agent/encyclopedia";
+import { memoryRunNotes } from "../src/agent/run-notes";
 import { librarianTools } from "../src/agent/tools";
 import { AssistantService } from "../src/assistant-service";
 import { EncyclopediaActions } from "../src/encyclopedia/actions";
@@ -261,6 +262,7 @@ describe("an item marked do not process", () => {
     const host = {
       env: () => testEnv,
       userId: () => userId,
+      notes: memoryRunNotes(),
       run: () => ({ id: "r", kind: "chat" as const, highlightId: null }),
     };
     const tools = [...librarianTools(host), ...encyclopediaTools(host)];
