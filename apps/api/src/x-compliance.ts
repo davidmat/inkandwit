@@ -10,10 +10,14 @@
 import type { Block } from "@library/schema";
 import { xPost } from "@library/schema/urls";
 import { Library } from "./library";
+import { deleteVectors } from "./vectors";
 import type { XApi } from "./x-api";
 
 /** How often a compliance job is started. */
 export const COMPLIANCE_EVERY_MS = 24 * 3600_000;
+
+/** A job X has not finished, or whose file cannot be read, by then is given up and started again. */
+export const JOB_GIVEN_UP_AFTER_MS = 24 * 3600_000;
 
 const NOTICE =
   "This post was deleted, made private or withheld on X. Ink & Wit read it through the X API, and X's terms ask for that copy to be removed, so it has been.";
@@ -55,7 +59,7 @@ export function removedIds(file: string): string[] {
  * is applied once (its row moves to `done`), and a new one starts only a day after the last.
  */
 export async function runXCompliance(
-  env: Pick<Env, "DB" | "SNAPSHOTS">,
+  env: Pick<Env, "DB" | "SNAPSHOTS" | "VECTORS">,
   api: XApi | null,
   fetchImpl: typeof fetch = fetch,
   force = false,
@@ -63,9 +67,27 @@ export async function runXCompliance(
 ): Promise<Record<string, number>> {
   if (!api) return { skipped: 1 };
   const pending = await env.DB.prepare(
-    "SELECT id, download_url FROM x_compliance_jobs WHERE status = 'uploaded' ORDER BY created_at LIMIT 1",
-  ).first<{ id: string; download_url: string }>();
-  if (pending) return collect(env, api, fetchImpl, pending, now);
+    "SELECT id, download_url, created_at FROM x_compliance_jobs WHERE status = 'uploaded' ORDER BY created_at LIMIT 1",
+  ).first<{ id: string; download_url: string; created_at: number }>();
+  if (pending) {
+    // A job that cannot be collected must not hold up the next day's check: it is given up when
+    // X refuses its status or its file (an expired address), or after a day in any case.
+    try {
+      if (now - pending.created_at > JOB_GIVEN_UP_AFTER_MS)
+        throw new Error("X did not finish the job within a day");
+      return await collect(env, api, fetchImpl, pending, now);
+    } catch (error) {
+      const message = (error as Error).message;
+      const final = !(error instanceof Transient);
+      if (!final) throw error;
+      await env.DB.prepare(
+        "UPDATE x_compliance_jobs SET status = 'failed', error = ?, finished_at = ? WHERE id = ?",
+      )
+        .bind(message, now, pending.id)
+        .run();
+      return { failed: 1 };
+    }
+  }
 
   const last = await env.DB.prepare("SELECT MAX(created_at) AS at FROM x_compliance_jobs").first<{
     at: number | null;
@@ -97,14 +119,28 @@ export async function runXCompliance(
   return { started: 1, posts: ids.size };
 }
 
+/** An answer worth trying again on the next run (a rate limit or X being down). */
+class Transient extends Error {}
+
+function transient(status: number): boolean {
+  return status === 429 || status >= 500;
+}
+
 async function collect(
-  env: Pick<Env, "DB" | "SNAPSHOTS">,
+  env: Pick<Env, "DB" | "SNAPSHOTS" | "VECTORS">,
   api: XApi,
   fetchImpl: typeof fetch,
   job: { id: string; download_url: string },
   now: number,
 ): Promise<Record<string, number>> {
-  const state = (await api.get(`/compliance/jobs/${job.id}`, {})) as JobAnswer;
+  let state: JobAnswer;
+  try {
+    state = (await api.get(`/compliance/jobs/${job.id}`, {})) as JobAnswer;
+  } catch (error) {
+    const status = Number(/answered (\d+)/.exec((error as Error).message)?.[1] ?? 0);
+    if (!status || transient(status)) throw new Transient((error as Error).message);
+    throw error;
+  }
   const status = state.data?.status;
   if (status === "failed" || status === "expired") {
     await env.DB.prepare(
@@ -116,7 +152,10 @@ async function collect(
   }
   if (status !== "complete") return { running: 1 };
   const download = await fetchImpl(job.download_url);
-  if (!download.ok) throw new Error(`X's compliance download answered ${download.status}`);
+  if (!download.ok) {
+    const message = `X's compliance download answered ${download.status}`;
+    throw transient(download.status) ? new Transient(message) : new Error(message);
+  }
   const removed = await removeCaptures(env, removedIds(await download.text()), now);
   await env.DB.batch([
     env.DB.prepare(
@@ -129,7 +168,7 @@ async function collect(
 
 /** Removes every capture holding one of `ids`, and the copy in each item saved from it. */
 export async function removeCaptures(
-  env: Pick<Env, "DB" | "SNAPSHOTS">,
+  env: Pick<Env, "DB" | "SNAPSHOTS" | "VECTORS">,
   ids: string[],
   now = Date.now(),
 ): Promise<{ captures: number; items: number }> {
@@ -151,10 +190,13 @@ export async function removeCaptures(
       ),
     ),
   );
-  // Items saved from a link (a server snapshot) whose address is a post of a removed capture.
+  // Items whose current snapshot came from a link (a server snapshot) and whose address is a post
+  // of a removed capture. An item captured again with the extension since keeps that capture.
   const items = await env.DB.prepare(
     `SELECT i.id, i.user_id, i.url, s.r2_key FROM items i
-     JOIN snapshots s ON s.item_id = i.id AND s.user_id = i.user_id AND s.deleted_at IS NULL
+     JOIN snapshots s ON s.id = (
+       SELECT id FROM snapshots WHERE item_id = i.id AND user_id = i.user_id AND deleted_at IS NULL
+       ORDER BY created_at DESC LIMIT 1)
      WHERE i.deleted_at IS NULL AND s.capture_method = 'server'
        AND (i.url LIKE '%x.com/%/status%' OR i.url LIKE '%twitter.com/%/status%')`,
   ).all<{ id: string; user_id: string; url: string; r2_key: string }>();
@@ -180,6 +222,14 @@ export async function removeCaptures(
       author: null,
       language: "en",
     });
+    // What models wrote from the post goes too: its summary, key points and the like, and the
+    // item's embedding. The member's own highlights and notes stay: they are the member's writing.
+    await env.DB.prepare(
+      "UPDATE renditions SET data = NULL, deleted_at = ?, updated_at = ? WHERE user_id = ? AND item_id = ? AND deleted_at IS NULL",
+    )
+      .bind(now, now, item.user_id, item.id)
+      .run();
+    await deleteVectors(env.VECTORS, [{ kind: "item", id: item.id }]);
     count++;
   }
   return { captures: hit.length, items: count };

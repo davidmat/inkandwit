@@ -3,7 +3,7 @@ import { SaveResponse } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { type ApiAnswer, type ApiPost, textRuns, threadOf, XApi, xCapture } from "../src/x-api";
 import { REMOVED_BLOCKS, removedIds, runXCompliance } from "../src/x-compliance";
-import { call, createUser, drainQueue, noFetch, queued, resetModels } from "./helpers";
+import { call, createUser, drainQueue, noFetch, queued, resetModels, testEnv } from "./helpers";
 
 beforeEach(() => {
   resetModels();
@@ -305,12 +305,12 @@ describe("the X compliance step", () => {
     }) as typeof fetch;
 
     const at = Date.now();
-    expect(await runXCompliance(env, x.api, files, true, at)).toMatchObject({ started: 1 });
+    expect(await runXCompliance(testEnv, x.api, files, true, at)).toMatchObject({ started: 1 });
     expect(uploaded.split("\n")).toContain(id);
     // Not finished at X yet: nothing changes, and no second job starts.
-    expect(await runXCompliance(env, x.api, files, false, at + 60_000)).toEqual({ running: 1 });
+    expect(await runXCompliance(testEnv, x.api, files, false, at + 60_000)).toEqual({ running: 1 });
     status = "complete";
-    expect(await runXCompliance(env, x.api, files, false, at + 120_000)).toMatchObject({
+    expect(await runXCompliance(testEnv, x.api, files, false, at + 120_000)).toMatchObject({
       applied: 1,
       captures: 1,
       items: 1,
@@ -321,6 +321,58 @@ describe("the X compliance step", () => {
       .first<{ r2_key: string }>();
     expect(await (await env.SNAPSHOTS.get(snapshot?.r2_key ?? ""))?.text()).toContain("Removed");
     // The day's job is done: the next run waits.
-    expect(await runXCompliance(env, x.api, files, false, at + 180_000)).toEqual({ waiting: 1 });
+    expect(await runXCompliance(testEnv, x.api, files, false, at + 180_000)).toEqual({
+      waiting: 1,
+    });
+  });
+
+  it("gives up a job whose file X refuses, so the next day's check still starts", async () => {
+    const id = newPostId();
+    const reader = fakeX((url) =>
+      url.pathname.startsWith("/2/tweets")
+        ? { data: [apiPost(id, "Kept.")], includes: { users: [ADA] } }
+        : null,
+    );
+    const ada = await createUser();
+    await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue({ ...noFetch, xApi: reader.api });
+
+    let jobs = 0;
+    const x = fakeX((url) => {
+      if (url.pathname === "/2/compliance/jobs") {
+        jobs++;
+        return {
+          data: {
+            id: `job-403-${id}-${jobs}`,
+            status: "created",
+            upload_url: "https://storage.example/upload",
+            download_url: "https://storage.example/expired",
+          },
+        };
+      }
+      if (url.pathname.startsWith("/2/compliance/jobs/")) return { data: { status: "complete" } };
+      return null;
+    });
+    const files = (async (input: RequestInfo | URL) =>
+      String(input).endsWith("/upload")
+        ? new Response(null, { status: 200 })
+        : new Response("Forbidden", { status: 403 })) as typeof fetch;
+    // Settle any job an earlier test left, so this one starts its own.
+    await testEnv.DB.prepare(
+      "UPDATE x_compliance_jobs SET status = 'done' WHERE status = 'uploaded'",
+    ).run();
+    const at = Date.now() + 10 * 24 * 3600_000;
+    expect(await runXCompliance(testEnv, x.api, files, true, at)).toMatchObject({ started: 1 });
+    expect(await runXCompliance(testEnv, x.api, files, false, at + 60_000)).toEqual({ failed: 1 });
+    const failed = await testEnv.DB.prepare(
+      "SELECT status, error FROM x_compliance_jobs WHERE id = ?",
+    )
+      .bind(`job-403-${id}-1`)
+      .first<{ status: string; error: string }>();
+    expect(failed).toEqual({ status: "failed", error: "X's compliance download answered 403" });
+    // A day later a fresh job starts instead of retrying the refused one forever.
+    expect(await runXCompliance(testEnv, x.api, files, false, at + 25 * 3600_000)).toMatchObject({
+      started: 1,
+    });
   });
 });
