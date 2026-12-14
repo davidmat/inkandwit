@@ -112,7 +112,35 @@ async function settleAbandoned(env: Env, runId: string): Promise<void> {
   }
 }
 
+/**
+ * Settles every run the Workflow left, not only one someone opens: their holds would keep the
+ * month's budget locked (#280). Asked where the month's budget is read or spent.
+ */
+async function settleAllAbandoned(env: Env): Promise<void> {
+  const now = Date.now();
+  // The runs checked longest ago, at most a few a request, and none checked in the last five
+  // minutes: healthy long runs take their turn instead of filling every check.
+  const { results } = await env.DB.prepare(
+    `SELECT id FROM runs WHERE status IN (${ACTIVE.map(() => "?").join(", ")}) AND created_at < ?
+     AND (checked_at IS NULL OR checked_at < ?)
+     ORDER BY COALESCE(checked_at, 0), created_at LIMIT ${CHECKS_PER_REQUEST}`,
+  )
+    .bind(...ACTIVE, now - 60_000, now - 5 * 60_000)
+    .all<{ id: string }>();
+  if (results.length === 0) return;
+  await env.DB.prepare(
+    `UPDATE runs SET checked_at = ? WHERE id IN (${results.map(() => "?").join(", ")})`,
+  )
+    .bind(now, ...results.map(({ id }) => id))
+    .run();
+  await Promise.all(results.map(({ id }) => settleAbandoned(env, id)));
+}
+
+/** How many active runs one page load asks Workflows about. */
+const CHECKS_PER_REQUEST = 5;
+
 app.get("/", async (c) => {
+  await settleAllAbandoned(c.env);
   const [runs, { base }] = await Promise.all([listRuns(c.env.DB), configuration(c.env)]);
   const index = await datasetIndex(c.env);
   const defaults = benchWorkloads(index).map((w) => ({
@@ -134,6 +162,7 @@ async function newRunChoices(env: Env) {
 }
 
 app.get("/runs/new", async (c) => {
+  await settleAllAbandoned(c.env);
   const bench = benchConfig(c.env);
   const { choices } = await newRunChoices(c.env);
   const { spent, held } = await monthSpend(c.env.DB, monthOf(Date.now()));
@@ -159,6 +188,7 @@ app.get("/runs/new", async (c) => {
 });
 
 app.post("/runs", async (c) => {
+  await settleAllAbandoned(c.env);
   const bench = benchConfig(c.env);
   const body = await c.req.parseBody({ all: true });
   const list = (key: string) => {

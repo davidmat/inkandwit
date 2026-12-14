@@ -74,6 +74,21 @@ export async function fetchBytes(
 }
 
 /**
+ * Media being made or fetched in this isolate, by its R2 key: the candidates of one case run side
+ * by side, and on a cold cache each would otherwise make its own (paying for the voice again, and
+ * hearing different bytes). The first makes it; the rest wait for it (#280).
+ */
+const making = new Map<string, Promise<unknown>>();
+
+function once<T>(key: string, make: () => Promise<T>): Promise<T> {
+  const pending = making.get(key) as Promise<T> | undefined;
+  if (pending) return pending;
+  const started = make().finally(() => making.delete(key));
+  making.set(key, started);
+  return started;
+}
+
+/**
  * Media for one run. `spent` adds what reading aloud cost (micro-euros) to the case that asked for
  * it; the bench pays for it, not the model.
  */
@@ -87,57 +102,63 @@ export function benchMedia(
     async audio(c: TranscribeCase): Promise<Uint8Array> {
       if ("url" in c) {
         const key = `recordings/${await sha256Hex(c.url)}`;
-        const kept = await env.MEDIA.get(key);
-        if (kept) return new Uint8Array(await kept.arrayBuffer());
-        const { bytes, headers } = await fetchBytes(c.url, MAX_BYTES, "audio");
-        await env.MEDIA.put(key, bytes, {
-          httpMetadata: { contentType: headers.get("content-type") ?? "audio/mpeg" },
+        return once(key, async () => {
+          const kept = await env.MEDIA.get(key);
+          if (kept) return new Uint8Array(await kept.arrayBuffer());
+          const { bytes, headers } = await fetchBytes(c.url, MAX_BYTES, "audio");
+          await env.MEDIA.put(key, bytes, {
+            httpMetadata: { contentType: headers.get("content-type") ?? "audio/mpeg" },
+          });
+          return bytes;
         });
-        return bytes;
       }
       const voice = c.language === "es" ? bench.voices.es : bench.voices.en;
-      const key = `voices/${voice.model.replaceAll("/", "_")}/${voice.speaker}/${await sha256Hex(c.text)}.mp3`;
-      const kept = await env.MEDIA.get(key);
-      if (kept) return new Uint8Array(await kept.arrayBuffer());
-      let bytes: Uint8Array;
-      try {
-        bytes = await audioBytes(
-          await env.AI.run(
-            voice.model as never,
-            {
-              text: c.text,
-              speaker: voice.speaker,
-              encoding: "mp3",
-            } as never,
-          ),
-        );
-      } catch (error) {
-        throw new Unavailable(
-          `the voice could not read the paragraph: ${String(error).slice(0, 160)}`,
-        );
-      }
-      // Dollars per million characters, in micro-euros: characters × price × euros per dollar.
-      spent(Math.round(c.text.length * bench.voices.price * eurPerUsd));
-      await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: "audio/mpeg" } });
-      return bytes;
+      const text = c.text;
+      const key = `voices/${voice.model.replaceAll("/", "_")}/${voice.speaker}/${await sha256Hex(text)}.mp3`;
+      // Only the case that made the recording pays for the voice, as soon as it is made: a failed
+      // write to R2 does not lose the charge. `once` holds within one isolate; steps of a run in
+      // two isolates may each make it once (decision 731).
+      return once(key, async () => {
+        const kept = await env.MEDIA.get(key);
+        if (kept) return new Uint8Array(await kept.arrayBuffer());
+        let read: Uint8Array;
+        try {
+          read = await audioBytes(
+            await env.AI.run(
+              voice.model as never,
+              { text, speaker: voice.speaker, encoding: "mp3" } as never,
+            ),
+          );
+        } catch (error) {
+          throw new Unavailable(
+            `the voice could not read the paragraph: ${String(error).slice(0, 160)}`,
+          );
+        }
+        // Dollars per million characters, in micro-euros: characters × price × euros per dollar.
+        spent(Math.round(text.length * bench.voices.price * eurPerUsd));
+        await env.MEDIA.put(key, read, { httpMetadata: { contentType: "audio/mpeg" } });
+        return read;
+      });
     },
 
     async image(c: DescribeCase): Promise<{ mediaType: string; data: Uint8Array }> {
       const key = `images/${await sha256Hex(c.imageUrl)}`;
-      const kept = await env.MEDIA.get(key);
-      if (kept)
-        return {
-          mediaType: kept.httpMetadata?.contentType ?? "image/jpeg",
-          data: new Uint8Array(await kept.arrayBuffer()),
-        };
-      const { bytes, headers } = await fetchBytes(c.imageUrl, IMAGE_MAX_BYTES, "image");
-      const mediaType = (headers.get("content-type") ?? "").split(";")[0]?.trim() ?? "";
-      if (!/^image\/(jpeg|png|webp|gif)$/.test(mediaType))
-        throw new Unavailable(
-          `${c.imageUrl} is ${mediaType || "of no stated type"}, not a raster image`,
-        );
-      await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: mediaType } });
-      return { mediaType, data: bytes };
+      return once(key, async () => {
+        const kept = await env.MEDIA.get(key);
+        if (kept)
+          return {
+            mediaType: kept.httpMetadata?.contentType ?? "image/jpeg",
+            data: new Uint8Array(await kept.arrayBuffer()),
+          };
+        const { bytes, headers } = await fetchBytes(c.imageUrl, IMAGE_MAX_BYTES, "image");
+        const mediaType = (headers.get("content-type") ?? "").split(";")[0]?.trim() ?? "";
+        if (!/^image\/(jpeg|png|webp|gif)$/.test(mediaType))
+          throw new Unavailable(
+            `${c.imageUrl} is ${mediaType || "of no stated type"}, not a raster image`,
+          );
+        await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: mediaType } });
+        return { mediaType, data: bytes };
+      });
     },
   };
 }
