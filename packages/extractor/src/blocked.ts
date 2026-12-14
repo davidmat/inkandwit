@@ -35,7 +35,7 @@ const WALLS: { vendor: string; test: (html: string) => boolean }[] = [
     vendor: "Akamai",
     test: (html) => {
       const title = /<title>\s*Access Denied\s*<\/title>/i.exec(html);
-      return title !== null && html.toLowerCase().includes("errors.edgesuite.net", title.index);
+      return title !== null && asciiLower(html).includes("errors.edgesuite.net", title.index);
     },
   },
   {
@@ -44,9 +44,17 @@ const WALLS: { vendor: string; test: (html: string) => boolean }[] = [
   },
 ];
 
+/**
+ * The text with ASCII letters lowered and nothing else changed, so every index in it is the same
+ * index in the text (`toLowerCase` makes "İ" two characters and shifts what follows).
+ */
+function asciiLower(text: string): string {
+  return text.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
+}
+
 /** Whether `second` comes somewhere after the first `first` (both lower case). */
 function after(html: string, first: string, second: string): boolean {
-  const lower = html.toLowerCase();
+  const lower = asciiLower(html);
   const at = lower.indexOf(first);
   return at >= 0 && lower.includes(second, at + first.length);
 }
@@ -59,7 +67,7 @@ const HIDDEN = new Set(["script", "style", "noscript", "template"]);
  * skipped to their closing tag (or the end, as a browser does with an unclosed `<script>`).
  */
 export function visibleText(html: string): string {
-  const lower = html.toLowerCase();
+  const lower = asciiLower(html);
   let text = "";
   let at = 0;
   while (at < html.length) {

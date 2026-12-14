@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { visibleText } from "../src/blocked";
 import { botWall } from "../src/index";
 
 /** The shape of the page DataDome served the Library's server for a New York Times article. */
@@ -54,5 +55,14 @@ describe("bot walls on hostile pages (#252)", () => {
         '<html><head><title>Access Denied</title></head><body>Reference <a href="https://errors.edgesuite.net/x">#18</a></body></html>',
       ),
     ).toBe("Akamai");
+  });
+});
+
+describe("visible text beside non-ASCII capitals (#252)", () => {
+  it("finds a script's end after letters that change length in lower case", () => {
+    const html = `<p>${"İ".repeat(40)}</p><script>${"var hidden = 1;".repeat(200)}</script><p>Seen</p>`;
+    const text = visibleText(html);
+    expect(text).toContain("Seen");
+    expect(text).not.toContain("hidden");
   });
 });
