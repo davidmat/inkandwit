@@ -311,7 +311,7 @@ The app mark is described in [design-system.md](design-system.md). It has no let
 - Do not blur, fade or soften the pink, and do not add a real shadow, a glow, a gradient or an outline.
 - Do not recolour either ink, and do not add a third.
 - Do not stack it on two lines, and do not replace or enlarge the ampersand.
-- Do not stretch, rotate, tilt or animate the letters. The membership card is the only place where the shift moves.
+- Do not stretch, rotate, tilt or animate the letters. The shift moves in two places only: on the membership card, where it follows the tilt, and once as the landing page loads, where the pink plate is laid down and the blue lands in register (decision 642).
 - Do not place it on a photograph, a halftone image or a busy ground. Give it flat `paper`, `paper-raised` or `plate`.
 - Do not use the wordmark inside a sentence in place of the name.
 - Do not rebuild the lockup with a different order, a different tagline or without its frame.
@@ -458,7 +458,7 @@ Motion is brief and physical: paper and print, not liquid and light.
 
 - Changes are short cross-fades or small movements, around 150 to 250 milliseconds. Nothing bounces, and nothing loops for attention.
 - A pressed card or button moves into its hard shadow, as if pushed onto the page.
-- The misregistration is still. It does not wobble or animate, except on the membership card, where it follows the tilt.
+- The misregistration is still. It does not wobble or animate, except on the membership card, where it follows the tilt, and on the landing page, which prints itself once as it loads and as each part scrolls into view, then stays still (decision 642).
 - Loading is a still halftone skeleton, not a spinner or a shimmer.
 - With "reduce motion" set, changes of screen do not cross-fade, the membership card is drawn flat and still and turns over without animation, and nothing moves on its own.
 - No motion carries meaning by itself. Whatever an animation shows is also in the text.
@@ -556,13 +556,18 @@ Tool descriptions keep saying "the user's library" in lowercase for what is held
 
 The public page at the apex, `https://inkandwit.app` (issue [#198](https://github.com/davidmat/library/issues/198), decisions 590 to 596), is built to this brief in `apps/site`. The app itself is at `members.inkandwit.app`. The privacy policy is its page `https://inkandwit.app/privacy`.
 
-- It opens with the full lockup on `paper`, large, as a title page. This is the surface the lockup was drawn for.
-- Below it, the manifesto as a headline, "Don't outsource understanding.", and a short text in Spectral at reading measure.
-- It reads like the first page of a small magazine: one column, generous margins, one plate-coloured band at most, and a single pink button.
-- It explains the two inks, since the meaning is the pitch.
-- It does not list "AI features". It says what a member does there: save, read, highlight, and find it all compiled and cited.
-- Membership is by invitation, so the page's one action is "Sign in", and at most a line on how to ask for an invitation.
-- Screenshots are flat, bordered and hard-shadowed, in both themes.
+The page is a poster, not a screen of the app, so it takes the licence the inks give a cover or a poster ([#225](https://github.com/davidmat/library/issues/225), decisions 640 to 645): it floods plates and pink fields, and it is louder than anything inside the app.
+
+- It opens with the full lockup at poster scale on `paper`, as the cover sheet of a print run: a frame with crop marks and registration targets, a pink stamp ("By invitation · Est. 2026 · Sapere aude") across the corner, and the pink Sign in button straddling the frame's foot, with "Membership is by invitation." under it.
+- A pink running band of the product's vocabulary follows, then the manifesto, "Don't outsource understanding.", at monumental size on the plate with its halftone.
+- Bands alternate between `paper`, the plate and pink fields, and the page closes on a pink "Sapere aude." field with a second Sign in, printed in blue so the pink button stays the page's one pink action.
+- The copy is headlines and short lines. Every section headline carries the misregistration, scaled to its size in the 3 to 2 ratio; text read at length never does.
+- It explains the two inks with drawn swatches: Ink on the plate, Wit on pink, the ampersand as a hollow letterform cut from the wordmark, and Overprint as two discs that really multiply.
+- It does not list "AI features". It says what a member does there, as numbered steps: save, read, highlight, and find it all compiled and cited. The rest of the building is a set of index cards.
+- Membership is by invitation, so there is no sign-up, waiting list or price.
+- Screenshots are flat, bordered and hard-shadowed, in both themes. They may tilt while they arrive and land flat.
+- It prints itself: on load the pink plate is laid down out of register, the blue follows and the pink slides home; on scroll, headlines register, screenshots land, highlights are swept in and cards are dealt. All of it is CSS, ends still, and is skipped with reduced motion or in a browser without scroll-driven animations, which sees the finished page.
+- No script, nothing from another origin, and the strict content security policy of decision 590.
 
 ### Chrome Web Store listing
 
