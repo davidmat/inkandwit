@@ -17,19 +17,31 @@ function host(url: URL): string {
   return url.hostname.toLowerCase().replace(/^www\./, "");
 }
 
+function isWeb(url: URL): boolean {
+  return url.protocol === "http:" || url.protocol === "https:";
+}
+
+/** A YouTube video ID: letters, digits, `-` and `_` only, so it is safe in a URL path (#250). */
+const VIDEO_ID = /^[\w-]{6,20}$/;
+
 /** The YouTube video a URL plays, if any. */
 export function youtubeVideoId(url: URL): string | null {
+  if (!isWeb(url)) return null;
   const h = host(url);
-  if (h === "youtu.be") return url.pathname.slice(1).split("/")[0] || null;
-  if (!YOUTUBE_HOSTS.has(h)) return null;
-  if (url.pathname === "/watch") return url.searchParams.get("v");
-  const match = url.pathname.match(/^\/(?:shorts|live|embed)\/([\w-]+)/);
-  return match?.[1] ?? null;
+  const id =
+    h === "youtu.be"
+      ? url.pathname.slice(1).split("/")[0]
+      : !YOUTUBE_HOSTS.has(h)
+        ? null
+        : url.pathname === "/watch"
+          ? url.searchParams.get("v")
+          : url.pathname.match(/^\/(?:shorts|live|embed)\/([\w-]+)/)?.[1];
+  return id && VIDEO_ID.test(id) ? id : null;
 }
 
 /** The X post a URL shows, if any: its author's handle and the post's ID. */
 export function xPost(url: URL): { handle: string; id: string } | null {
-  if (!X_HOSTS.has(host(url))) return null;
+  if (!isWeb(url) || !X_HOSTS.has(host(url))) return null;
   const match = url.pathname.match(/^\/(\w{1,15})\/status(?:es)?\/(\d+)/);
   return match?.[1] && match[2] ? { handle: match[1], id: match[2] } : null;
 }
@@ -90,6 +102,13 @@ export function pageKey(input: string): string {
     .filter(([name]) => !TRACKING.test(name))
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const query = params.length ? `?${new URLSearchParams(params).toString()}` : "";
-  const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : "";
+  const path = url.pathname.length > 1 ? withoutTrailingSlashes(url.pathname) : "";
   return `${host(url)}${path}${query}`;
+}
+
+/** A path without its trailing slashes, in one pass (a regex here backtracks on long runs; #252). */
+function withoutTrailingSlashes(path: string): string {
+  let end = path.length;
+  while (end > 0 && path[end - 1] === "/") end--;
+  return path.slice(0, end);
 }

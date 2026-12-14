@@ -60,6 +60,22 @@ async function post<T>(
 }
 
 describe("the WebMCP routes", () => {
+  it("refuse to save anything but a web address (#250)", async () => {
+    const { id, cookie } = await createUser();
+    for (const url of ["file:///etc/passwd", "javascript:alert(1)", "data:text/html,hi"]) {
+      const response = await call("/webmcp/items", {
+        method: "POST",
+        cookie,
+        body: JSON.stringify({ url }),
+      });
+      expect(response.status, url).toBe(400);
+    }
+    const rows = await env.DB.prepare("SELECT count(*) AS n FROM items WHERE user_id = ?")
+      .bind(id)
+      .first<{ n: number }>();
+    expect(rows?.n).toBe(0);
+  });
+
   it("save, highlight, note and comment, each logged with WebMCP as the origin and undoable", async () => {
     const { id, cookie } = await createUser();
     const item = await readyItem(id);
