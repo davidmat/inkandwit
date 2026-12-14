@@ -7,6 +7,13 @@ import type { ChangePage, SyncedEntity } from "@library/schema";
 import { now } from "./util";
 
 /** A statement that records one mutation in the change log. */
+/**
+ * For a change row written right after the statement that makes the change, in the same batch:
+ * written only when that statement changed a row. Unlike comparing a timestamp, it cannot be fooled
+ * by another writer that set the same value in the same millisecond (#263).
+ */
+export const CHANGED_ROW = { sql: "changes() > 0", bind: [] as unknown[] };
+
 export function changeRow(
   db: D1Database,
   userId: string,
