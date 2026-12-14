@@ -152,7 +152,9 @@ describe("saving a link to an X post", () => {
           : { errors: [{ detail: "Not found", resource_id: id ?? "" }] };
       }
       if (url.pathname === "/2/tweets/search/all") {
-        expect(url.searchParams.get("query")).toBe(`conversation_id:${first} from:adalovelace`);
+        expect(url.searchParams.get("query")).toBe(
+          `conversation_id:${first} from:adalovelace to:adalovelace`,
+        );
         return { data: [...posts].reverse(), includes, meta: { result_count: 3 } };
       }
       return null;
@@ -223,6 +225,38 @@ describe("saving a link to an X post", () => {
       .bind(saved.id)
       .first<{ title: string }>();
     expect(item?.title).toBe("Notes on the Analytical Engine");
+  });
+
+  it("does not keep a thread cut at the search cap for anyone else", async () => {
+    const head = newPostId();
+    const post = apiPost(head, "A very long thread.");
+    const filler = (page: number) =>
+      Array.from({ length: 100 }, (_, i) =>
+        apiPost(`${page}${String(i).padStart(3, "0")}`, `Post ${page}-${i}`, {
+          conversation_id: head,
+          referenced_tweets: [{ type: "replied_to", id: head }],
+        }),
+      );
+    let pages = 0;
+    const x = fakeX((url) => {
+      if (url.pathname === "/2/tweets") return { data: [post], includes: { users: [ADA] } };
+      if (url.pathname === "/2/tweets/search/all") {
+        pages++;
+        return { data: filler(pages), includes: { users: [ADA] }, meta: { next_token: "more" } };
+      }
+      return null;
+    });
+    const deps = { ...noFetch, xApi: x.api };
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${head}`);
+    await drainQueue(deps);
+    expect(await blocksOf(saved.id)).toContain("A very long thread.");
+    expect(pages).toBe(2);
+    const grace = await createUser();
+    await saveLink(grace.cookie, `https://x.com/adalovelace/status/${head}`);
+    await drainQueue(deps);
+    // Not kept: the second save asked X again.
+    expect(x.calls.filter((c) => c === `/2/tweets?ids=${head}`)).toHaveLength(2);
   });
 
   it("falls back to fetching the page when X's API fails, and keeps nothing", async () => {

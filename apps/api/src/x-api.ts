@@ -138,7 +138,11 @@ export class XApi {
     return this.get(`/tweets/${id}`, { "tweet.fields": "article" });
   }
 
-  /** The author's posts in a conversation, newest first (full-archive search). */
+  /**
+   * The author's replies to themselves in a conversation, newest first (full-archive search).
+   * `to:` keeps out the author's answers to other people, which are not the thread and would use
+   * up the cap on a busy conversation; the conversation's first post is looked up apart.
+   */
   conversation(
     conversationId: string,
     handle: string,
@@ -146,7 +150,7 @@ export class XApi {
     next?: string,
   ): Promise<ApiAnswer> {
     return this.get("/tweets/search/all", {
-      query: `conversation_id:${conversationId} from:${handle}`,
+      query: `conversation_id:${conversationId} from:${handle} to:${handle}`,
       start_time: since,
       max_results: "100",
       "tweet.fields": TWEET_FIELDS,
@@ -403,13 +407,23 @@ function isAncestor(
   return false;
 }
 
-/** Reads a post's whole thread through the API: the posts, ready for `renderXCapture`. */
-export async function readThread(api: XApi, id: string): Promise<XPostData[] | null> {
+/**
+ * Reads a post's whole thread through the API: the posts, ready for `renderXCapture`. `complete`
+ * is false when the search reached its cap with more to read: such a thread is not kept for
+ * others, since its first posts may be missing.
+ */
+export async function readThread(
+  api: XApi,
+  id: string,
+): Promise<{ thread: XPostData[]; complete: boolean } | null> {
   const mapper = new Mapper();
-  const first = await api.lookup(id);
-  mapper.add(first);
+  mapper.add(await api.lookup(id));
   const focal = mapper.post(id);
   if (!focal) return null; // deleted, private or never existed
+  let complete = true;
+  // The conversation's first post, when it is not the saved one: the head of the thread.
+  if (focal.conversation_id && focal.conversation_id !== id && !mapper.post(focal.conversation_id))
+    mapper.add(await api.lookup(focal.conversation_id));
   let thread = [focal];
   const author = mapper.user(focal.author_id);
   const repliesToOthers =
@@ -425,6 +439,10 @@ export async function readThread(api: XApi, id: string): Promise<XPostData[] | n
       own.push(...(Array.isArray(data) ? data : data ? [data] : []));
       next = page.meta?.next_token;
     } while (next && own.length < MAX_THREAD_POSTS);
+    if (next) complete = false;
+    const root = mapper.post(focal.conversation_id);
+    if (root && root.author_id === focal.author_id && !own.some((p) => p.id === root.id))
+      own.push(root);
     thread = threadOf(
       focal,
       own.map((p) => mapper.post(p.id) ?? p),
@@ -433,7 +451,7 @@ export async function readThread(api: XApi, id: string): Promise<XPostData[] | n
   // Articles: their text comes from a request of its own.
   for (const post of thread)
     if (Mapper.isArticle(post) && !post.article?.plain_text) mapper.add(await api.article(post.id));
-  return thread.map((post) => mapper.map(mapper.post(post.id) ?? post));
+  return { thread: thread.map((post) => mapper.map(mapper.post(post.id) ?? post)), complete };
 }
 
 /** Every post ID a capture holds, quoted posts included, for the compliance check. */
@@ -471,14 +489,17 @@ export async function xCapture(
     .bind(target.id)
     .first<CaptureRow>();
   if (cached) return renderXCapture(JSON.parse(cached.thread) as XPostData[], url);
-  let thread: XPostData[] | null;
+  let read: Awaited<ReturnType<typeof readThread>>;
   try {
-    thread = await readThread(api, target.id);
+    read = await readThread(api, target.id);
   } catch (error) {
     console.error("X API read failed; falling back to the page", error);
     return null;
   }
+  const thread = read?.thread;
   if (!thread?.length) return null;
+  // A thread cut at the cap is saved for this member but not kept for others (decision 642).
+  if (!read?.complete) return renderXCapture(thread, url);
   const threadIds = thread.map((p) => p.id);
   await db
     .prepare(
