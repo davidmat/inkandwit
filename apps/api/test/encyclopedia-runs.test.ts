@@ -338,6 +338,19 @@ describe("the upkeep run", () => {
     const receipt = await runtime.run(id, { kind: "upkeep" }, "upkeep:test-1");
     expect(receipt.status).toBe("submitted");
     await settleAll(id);
+    // The same operation again is the same run: it plans nothing and leaves the upkeep time (#256).
+    const upkeptAt = async () =>
+      (
+        await env.DB.prepare("SELECT encyclopedia_upkeep_at AS at FROM users WHERE id = ?")
+          .bind(id)
+          .first<{ at: number | null }>()
+      )?.at;
+    const first = await upkeptAt();
+    expect(first).not.toBeNull();
+    expect((await runtime.run(id, { kind: "upkeep" }, "upkeep:test-1")).reason).toBe(
+      "already submitted",
+    );
+    expect(await upkeptAt()).toBe(first);
 
     expect(requests[0]).toMatch(/Backpressure.*orphan/);
     expect(requests[0]).toContain("Never write web results into a page");
