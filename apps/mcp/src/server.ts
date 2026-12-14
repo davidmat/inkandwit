@@ -155,7 +155,7 @@ export function createLibraryServer(library: AssistantApi): McpServer {
     {
       title: "Read an item",
       description:
-        "Read one item: its title, address, type, summary, key points, tags, Topics and Collections, and its text. Long texts come in parts: pass the offset the previous part returned.",
+        "Read one item: its title, address, type, summary, key points, tags, Topics and Collections, and its text. Long texts come in parts: pass the offset the previous part returned. An item the user marked \"do not process\" comes with `withheld: true` and no text or summary.",
       inputSchema: z.object({
         itemId: z.string().min(1).max(100),
         offset: z.number().int().min(0).optional().describe("Where in the text to start"),
@@ -174,7 +174,7 @@ export function createLibraryServer(library: AssistantApi): McpServer {
     {
       title: "Read highlights",
       description:
-        "The user's highlights and notes on one item, or, without an item, their most recent highlights across the library.",
+        "The user's highlights and notes on one item, or, without an item, their most recent highlights across the library. Items the user marked \"do not process\" give none.",
       inputSchema: z.object({
         itemId: z.string().min(1).max(100).optional(),
         limit: z.number().int().min(1).max(200).optional(),

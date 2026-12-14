@@ -29,6 +29,8 @@ export interface AssistantSearchResult {
   itemId: string | null;
   title: string | null;
   snippet: string;
+  /** The item is marked "do not process": its text is not given to assistants (decision 734). */
+  withheld?: true;
 }
 
 export interface AssistantItem {
@@ -50,12 +52,19 @@ export interface AssistantItem {
   text: string | null;
   textLength: number;
   nextOffset: number | null;
+  /**
+   * The item is marked "do not process": only its title, address and the owner's own labels are
+   * given, never its text, summary, highlights or notes (decision 734).
+   */
+  withheld?: true;
 }
 
 export interface AssistantItemHighlights {
   itemId: string;
   highlights: { id: string; quote: string; note: string | null; createdAt: string }[];
   notes: { id: string; body: string; createdAt: string }[];
+  /** The item is marked "do not process": its highlights and notes are not given (decision 734). */
+  withheld?: true;
 }
 
 export interface AssistantRecentHighlights {

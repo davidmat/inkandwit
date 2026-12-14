@@ -165,12 +165,14 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       query.limit ?? 10,
     );
     return {
+      // An item marked "do not process" is found by its title, but its words stay in the library
+      // (decision 734).
       results: response.results.map((r) => ({
         kind: r.kind,
         id: r.id,
         itemId: r.itemId,
         title: r.title,
-        snippet: r.snippet,
+        ...(r.withheld ? { snippet: "", withheld: true as const } : { snippet: r.snippet }),
       })),
     };
   }
@@ -183,9 +185,12 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     const item = await library.getItem(query.itemId);
     if (!item) return { error: "No such item." };
     const collections = new Collections(this.env.DB, userId);
+    // Marked "do not process": the owner's labels, never the text or what models made of it
+    // (decision 734).
+    const withheld = item.doNotProcess;
     const [enrichment, content, collectionIds, all] = await Promise.all([
       itemEnrichment(this.env.DB, userId, item.id),
-      library.getContent(item.id),
+      withheld ? null : library.getContent(item.id),
       collections.ofItem(item.id),
       collections.list(),
     ]);
@@ -202,8 +207,8 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       status: item.status,
       progress: item.progress,
       savedAt: iso(item.createdAt),
-      summary: enrichment.summary,
-      keyPoints: enrichment.keyPoints,
+      summary: withheld ? null : enrichment.summary,
+      keyPoints: withheld ? [] : enrichment.keyPoints,
       tags: enrichment.tags.map((t) => t.name),
       topics: enrichment.topics.map((t) => t.name),
       collections: all
@@ -212,6 +217,7 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       text: text === null ? null : text.slice(start, end),
       textLength: text?.length ?? 0,
       nextOffset: text !== null && end < text.length ? end : null,
+      ...(withheld ? { withheld: true as const } : {}),
     };
   }
 
@@ -221,8 +227,9 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
   ): Promise<AssistantItemHighlights | AssistantRecentHighlights | AssistantRefusal> {
     const { itemId } = query;
     if (itemId) {
-      if (!(await new Library(this.env.DB, userId).getItem(itemId)))
-        return { error: "No such item." };
+      const item = await new Library(this.env.DB, userId).getItem(itemId);
+      if (!item) return { error: "No such item." };
+      if (item.doNotProcess) return { itemId, highlights: [], notes: [], withheld: true };
       const highlights = new Highlights(this.env.DB, userId);
       const [list, notes] = await Promise.all([highlights.list(itemId), highlights.notes(itemId)]);
       return {
@@ -243,7 +250,8 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       `SELECT h.id, h.item_id, h.quote, h.created_at, i.title, i.url, n.body AS note
        FROM highlights h JOIN items i ON i.id = h.item_id AND i.user_id = h.user_id AND i.deleted_at IS NULL
        LEFT JOIN notes n ON n.user_id = h.user_id AND n.target_type = 'highlight' AND n.target_id = h.id AND n.deleted_at IS NULL
-       WHERE h.user_id = ? AND h.deleted_at IS NULL ORDER BY h.created_at DESC LIMIT ?`,
+       WHERE h.user_id = ? AND h.deleted_at IS NULL AND i.do_not_process = 0
+       ORDER BY h.created_at DESC LIMIT ?`,
     )
       .bind(userId, query.limit ?? 50)
       .all<{

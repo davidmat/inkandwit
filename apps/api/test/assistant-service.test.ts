@@ -158,6 +158,46 @@ describe("the assistant's library", () => {
     expect(ids).not.toContain(theirs.id);
   });
 
+  it("gives only the title and the owner's labels of an item marked do not process (#285)", async () => {
+    const owner = await createUser();
+    const item = await readyItem(owner.id, "https://example.com/diary");
+    const library = service();
+    const caller: AssistantCaller = { userId: owner.id, clientId: "c", clientName: "Claude" };
+    const highlighted = await library.highlight(caller, {
+      itemId: item.id,
+      quote: "Fish slow down and gather in the deepest part of the pond.",
+      note: "Private thought",
+    });
+    if ("error" in highlighted) throw new Error(highlighted.error);
+    await library.tag(caller, { itemId: item.id, tags: ["diary"] });
+    await env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?").bind(item.id).run();
+
+    const read = await library.readItem(owner.id, { itemId: item.id });
+    expect(read).toMatchObject({
+      title: "Ponds in winter",
+      url: "https://example.com/diary",
+      tags: ["diary"],
+      text: null,
+      textLength: 0,
+      summary: null,
+      keyPoints: [],
+      withheld: true,
+    });
+    expect(await library.readHighlights(owner.id, { itemId: item.id })).toEqual({
+      itemId: item.id,
+      highlights: [],
+      notes: [],
+      withheld: true,
+    });
+    const recent = await library.readHighlights(owner.id, {});
+    expect("highlights" in recent && recent.highlights).toEqual([]);
+    const found = await library.search(owner.id, { query: "pond" });
+    const mine = found.results.filter((r) => r.itemId === item.id);
+    expect(mine.length).toBeGreaterThan(0);
+    for (const r of mine) expect(r).toMatchObject({ snippet: "", withheld: true });
+    expect(JSON.stringify(found)).not.toContain("Fish slow down");
+  });
+
   it("saves, tags, highlights, annotates and adds to Collections, each logged with its origin and undoable", async () => {
     const owner = await createUser();
     const item = await readyItem(owner.id);
