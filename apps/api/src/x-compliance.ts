@@ -185,14 +185,6 @@ export async function removeCaptures(
   );
   if (!hit.length) return { captures: 0, items: 0 };
   const threadIds = new Set(hit.flatMap((row) => JSON.parse(row.post_ids) as string[]));
-  await env.DB.batch(
-    hit.map((row) =>
-      env.DB.prepare("UPDATE x_captures SET thread = NULL, removed_at = ? WHERE post_id = ?").bind(
-        now,
-        row.post_id,
-      ),
-    ),
-  );
   // Items whose current snapshot came from a link (a server snapshot) and whose address is a post
   // of a removed capture. An item captured again with the extension since keeps that capture.
   const items = await env.DB.prepare(
@@ -235,5 +227,15 @@ export async function removeCaptures(
     await deleteVectors(env.VECTORS, [{ kind: "item", id: item.id }]);
     count++;
   }
+  // The captures are marked removed last: if this run stops part way, the job is collected again
+  // and finds them still, and scrubbing an item twice does no harm.
+  await env.DB.batch(
+    hit.map((row) =>
+      env.DB.prepare("UPDATE x_captures SET thread = NULL, removed_at = ? WHERE post_id = ?").bind(
+        now,
+        row.post_id,
+      ),
+    ),
+  );
   return { captures: hit.length, items: count };
 }
