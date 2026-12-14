@@ -61,3 +61,9 @@ describe("scorePage", () => {
     expect(scorePage(expected, repeated).recall).toBe(0);
   });
 });
+
+describe("an empty table (#277)", () => {
+  it("writes nothing instead of throwing", () => {
+    expect(() => blocksToMarkdown([{ type: "table", rows: [] }])).not.toThrow();
+  });
+});
