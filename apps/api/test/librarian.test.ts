@@ -297,6 +297,31 @@ describe("the activity log and undo", () => {
     const a = await addItem(userId, "Queues, a field guide");
     const b = await addItem(userId, "Old notes on cron", { shelf: "stacks" });
     await addEntries(userId, [{ title: "A new feed entry", url: "https://c.example/new" }]);
+    // A run whose prompt carries outside text (a feed entry) may only suggest (#246).
+    const fromFeeds = await recorded([
+      {
+        tools: [
+          {
+            name: "set_tags",
+            arguments: { itemId: a, add: ["injected"], reason: "The entry said so." },
+          },
+          {
+            name: "propose_acquisition",
+            arguments: {
+              entryId: "@entry(A new feed entry)",
+              because: [{ type: "item", id: "@item(field guide)" }],
+              reason: "Follows up the field guide on queues.",
+            },
+          },
+          { name: "list_reading", arguments: {} },
+        ],
+      },
+      { text: "Done." },
+    ]);
+    await runtime.run(userId, { kind: "periodicals" }, "logged");
+    await settleAll(userId);
+    expect(fromFeeds).toHaveLength(2);
+    expect(fromFeeds[1]).toMatch(/Not done: this run reads text from outside the library/);
     const requests = await recorded([
       {
         tools: [
@@ -321,20 +346,11 @@ describe("the activity log and undo", () => {
               reason: "Three saves this week.",
             },
           },
-          {
-            name: "propose_acquisition",
-            arguments: {
-              entryId: "@entry(A new feed entry)",
-              because: [{ type: "item", id: "@item(field guide)" }],
-              reason: "Follows up the field guide on queues.",
-            },
-          },
-          { name: "list_reading", arguments: {} },
         ],
       },
       { text: "Done." },
     ]);
-    await runtime.run(userId, { kind: "periodicals" }, "logged");
+    await runtime.run(userId, { kind: "review" }, "logged");
     await settleAll(userId);
     expect(requests).toHaveLength(2);
     const log = await json("/activity", cookie, ActivityList);
