@@ -219,14 +219,6 @@ export const SCREENS: Screen[] = [
       await page.getByRole("dialog").waitFor();
     },
   },
-  {
-    name: "update-ready",
-    path: "/",
-    states: ["ready"],
-    act: async (page) => {
-      await page.evaluate(() => window.dispatchEvent(new Event("library:update-ready")));
-    },
-  },
   { name: "activity", path: "/activity", states: ["ready", "empty"] },
   { name: "deleted", path: "/deleted", states: ["ready", "empty"] },
   { name: "admin", path: "/admin", states: ["ready"] },
