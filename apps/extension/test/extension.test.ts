@@ -159,6 +159,22 @@ describe("saving", () => {
     await page.close();
   });
 
+  it("saving a saved page again keeps its item and starts from its Collections (#266)", async () => {
+    const url = "https://blog.example.test/posts/saved-twice";
+    await serve(session.context, url, await fixture("article-v1.html"));
+    const page = await session.context.newPage();
+    await page.goto(url);
+    const first = await clickSave(session, page);
+    const work = session.api.collections.find((c) => c.name === "Work");
+    session.api.memberships.set(first as string, [work?.id as string]);
+    await page.reload();
+    const again = await clickSave(session, page);
+    expect(again).toBe(first);
+    const chip = ui(page).locator(".confirmation button.chip").filter({ hasText: "Work" });
+    await expect.poll(() => chip.getAttribute("aria-pressed")).toBe("true");
+    await page.close();
+  });
+
   it("dismisses the confirmation on its own when it is not touched", async () => {
     const url = "https://blog.example.test/posts/untouched";
     await serve(session.context, url, await fixture("article-v1.html"));

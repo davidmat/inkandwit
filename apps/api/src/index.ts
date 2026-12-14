@@ -218,7 +218,18 @@ api.post("/items", async (c) => {
   // The page as the owner's browser shows it replaces the server's capture of the same page
   // (a paywall, a bot wall) instead of making a second item (decision 466).
   const html = body.data.html;
-  const found = html !== undefined ? await library.findRecapturable(body.data.url) : null;
+  const known = html !== undefined ? await library.savedPage(body.data.url) : null;
+  // A finished item from the browser, or a file it keeps: answered as it is (#266, decision 706).
+  if (known?.action === "same")
+    return c.json(
+      {
+        id: known.item.id,
+        type: known.item.type,
+        status: known.item.status,
+      } satisfies SaveResponse,
+      202,
+    );
+  const found = known?.action === "recapture" ? known.item : null;
   if (found && html !== undefined && (await library.restartCapture(found.id))) {
     try {
       await c.env.SNAPSHOTS.put(incomingKey(library.userId, found.id), html, {
