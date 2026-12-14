@@ -668,15 +668,26 @@ export async function reportChanges(
 ): Promise<string | null> {
   // The cron, the daily review and a delete may report at once (#263): the one that loses the
   // race to post the day's card reads it again and adds its lines to it.
-  try {
-    return await reportChangesOnce(db, userId, at);
-  } catch (error) {
-    if (!/UNIQUE constraint failed/i.test(String(error))) throw error;
-    return reportChangesOnce(db, userId, at);
+  // One that updates the card after another changed it reads it again too.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const reported = await reportChangesOnce(db, userId, at);
+      if (reported !== RACED) return reported;
+    } catch (error) {
+      if (!/UNIQUE constraint failed/i.test(String(error))) throw error;
+    }
+    if (attempt === 3) throw new Error("the day's changes card kept changing");
   }
 }
 
-async function reportChangesOnce(db: D1Database, userId: string, at: number) {
+/** The card changed between reading and writing it: read it again. */
+const RACED = Symbol("raced");
+
+async function reportChangesOnce(
+  db: D1Database,
+  userId: string,
+  at: number,
+): Promise<string | null | typeof RACED> {
   const { results } = await db
     .prepare(
       `SELECT id, summary FROM activities
@@ -710,6 +721,7 @@ async function reportChangesOnce(db: D1Database, userId: string, at: number) {
     more ? ` ${more} more are in the activity log.` : ""
   }`;
   const statements: D1PreparedStatement[] = [];
+  const newData = JSON.stringify({ lines, more });
   let cardId: string;
   if (existing) {
     cardId = existing.id;
@@ -719,14 +731,22 @@ async function reportChangesOnce(db: D1Database, userId: string, at: number) {
           `UPDATE cards SET body = ?, data = ?, state = CASE WHEN state IN ('new', 'seen') THEN state ELSE 'new' END,
            acted_with = CASE WHEN state IN ('new', 'seen') THEN acted_with ELSE NULL END,
            acted_at = CASE WHEN state IN ('new', 'seen') THEN acted_at ELSE NULL END,
-           fades_at = ?, updated_at = ? WHERE user_id = ? AND id = ?`,
+           fades_at = ?, updated_at = ? WHERE user_id = ? AND id = ? AND data = ?`,
         )
-        .bind(body, JSON.stringify({ lines, more }), at + CARD_FADE_MS, at, userId, cardId),
-      changeRow(db, userId, "card", cardId, {
-        body,
-        state: ON_BOARD.includes(existing.state) ? existing.state : "new",
-        updatedAt: at,
-      }),
+        .bind(body, newData, at + CARD_FADE_MS, at, userId, cardId, existing.data),
+      changeRow(
+        db,
+        userId,
+        "card",
+        cardId,
+        {
+          body,
+          state: ON_BOARD.includes(existing.state) ? existing.state : "new",
+          updatedAt: at,
+        },
+        "upsert",
+        { sql: "EXISTS (SELECT 1 FROM cards WHERE id = ? AND data = ?)", bind: [cardId, newData] },
+      ),
     );
   } else {
     const posted = cards.postStatements(
@@ -739,11 +759,15 @@ async function reportChangesOnce(db: D1Database, userId: string, at: number) {
   statements.push(
     db
       .prepare(
-        "UPDATE activities SET card_id = ? WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))",
+        `UPDATE activities SET card_id = ?1 WHERE user_id = ?2 AND card_id IS NULL
+         AND id IN (SELECT value FROM json_each(?3))
+         AND EXISTS (SELECT 1 FROM cards WHERE id = ?1 AND data = ?4)`,
       )
-      .bind(cardId, userId, JSON.stringify(results.map((r) => r.id))),
+      .bind(cardId, userId, JSON.stringify(results.map((r) => r.id)), newData),
   );
-  await db.batch(statements);
+  const done = await db.batch(statements);
+  // Another report changed the card after it was read: nothing here was written.
+  if (existing && !done[0]?.meta.changes) return RACED;
   return cardId;
 }
 

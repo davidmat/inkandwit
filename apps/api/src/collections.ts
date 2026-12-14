@@ -231,10 +231,14 @@ export class Collections {
       statements.push(
         this.db
           .prepare(
-            "UPDATE collection_items SET deleted_at = ?, updated_at = ? WHERE user_id = ? AND id = ?",
+            "UPDATE collection_items SET deleted_at = ?, updated_at = ? WHERE user_id = ? AND id = ? AND deleted_at IS NULL",
           )
           .bind(at, at, this.userId, row.id),
-        changeRow(this.db, this.userId, "collection_item", row.id, {}, "delete"),
+        // Only when this call removed it (#263): one another call removed first keeps its own.
+        changeRow(this.db, this.userId, "collection_item", row.id, {}, "delete", {
+          sql: "EXISTS (SELECT 1 FROM collection_items WHERE id = ? AND deleted_at = ?)",
+          bind: [row.id, at],
+        }),
       );
     if (statements.length) await this.db.batch(statements);
     return wanted;

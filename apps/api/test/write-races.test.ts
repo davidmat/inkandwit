@@ -166,6 +166,64 @@ describe("writes at the same time", () => {
     );
   });
 
+  it("keeps another report's lines when the day's card already exists", async () => {
+    const { id: user } = await createUser();
+    const activities = new Activities(env.DB, user);
+    const record = async (summary: string) => {
+      const recorded = activities.record({
+        action: "set_tags",
+        targetType: "item",
+        targetId: summary,
+        summary,
+        reason: "test",
+        undo: [],
+      });
+      await env.DB.batch(recorded.statements);
+    };
+    await record("First");
+    await reportChanges(env.DB, user);
+    await record("Second");
+    // Another report runs between this one's reading the card and writing it.
+    const db = racing(async () => {
+      await record("Third");
+      await reportChanges(env.DB, user);
+    });
+    await reportChanges(db, user);
+    const card = await env.DB.prepare(
+      "SELECT id, data FROM cards WHERE user_id = ? AND kind = 'changes'",
+    )
+      .bind(user)
+      .first<{ id: string; data: string }>();
+    const lines = (JSON.parse(card?.data ?? "{}") as { lines: { summary: string }[] }).lines;
+    expect(lines.map((l) => l.summary).sort()).toEqual(["First", "Second", "Third"]);
+    const unreported = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM activities WHERE user_id = ? AND card_id IS NULL",
+    )
+      .bind(user)
+      .first<{ n: number }>();
+    expect(unreported?.n).toBe(0);
+  });
+
+  it("logs one removal when setting an item's Collections races a removal", async () => {
+    const { id: user, cookie } = await createUser();
+    const itemId = await savedItem(cookie, "set-race");
+    const collections = new Collections(env.DB, user);
+    const a = (await collections.create("A")).collection.id;
+    const b = (await collections.create("B")).collection.id;
+    await collections.addItem(a, itemId);
+    await collections.addItem(b, itemId);
+    const db = racing(() => collections.removeItem(b, itemId));
+    await new Collections(db, user).setForItem(itemId, [a]);
+    expect(await collections.ofItem(itemId)).toEqual([a]);
+    const removals = await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM changes WHERE user_id = ? AND entity = 'collection_item' AND op = 'delete'
+       AND entity_id IN (SELECT id FROM collection_items WHERE item_id = ? AND collection_id = ?)`,
+    )
+      .bind(user, itemId, b)
+      .first<{ n: number }>();
+    expect(removals?.n).toBe(1);
+  });
+
   it("brings back no words of a forgotten memory when its activity is undone", async () => {
     const { id: user } = await createUser();
     const store = new OwnerMemories(env.DB, user);
