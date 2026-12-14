@@ -146,6 +146,9 @@ const commitOf = (page: Page) =>
 async function visit(path = "/") {
   served = "a";
   const context = await browser.newContext();
+  // Tests run offline: pictures on the demo data's other sites are refused at once. Left to the
+  // network they can hang, and the old version, still fetching one, holds a new one back.
+  await context.route(/^https?:\/\/(?!localhost[:/]|127\.0\.0\.1[:/])/, (route) => route.abort());
   const page = await context.newPage();
   if (process.env.SW_DEBUG) page.on("console", (m) => console.log(m.text()));
   await page.goto(`${origin}${path}`);
