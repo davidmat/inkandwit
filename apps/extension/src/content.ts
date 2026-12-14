@@ -16,7 +16,13 @@ const marker = "__libraryExtension";
 const scope = globalThis as unknown as Record<string, boolean>;
 if (!scope[marker]) {
   scope[marker] = true;
-  start();
+  try {
+    start();
+  } catch (error) {
+    // Not wedged: the next injection tries again (#268).
+    scope[marker] = false;
+    throw error;
+  }
 }
 
 async function request<T>(message: Request): Promise<T> {
@@ -41,47 +47,83 @@ function start(): void {
   const noteFor = (highlight: Highlight) =>
     notes.find((note) => note.targetType === "highlight" && note.targetId === highlight.id)?.body;
 
-  /** Finds every highlight on the page as it is now, draws those found and lists the rest. */
+  /**
+   * Finds every highlight on the page as it is now, draws those found and lists the rest. With no
+   * item, what was drawn goes. Only text highlights are looked for: a capture (an image, a PDF
+   * region, a video moment) has no passage on the page to find (#269).
+   */
   const draw = () => {
-    if (!itemId) return;
+    if (!itemId || !document.body) {
+      paint([]);
+      ui.showLost([]);
+      return;
+    }
     const page = readPageText(document.body, ui.host);
-    const { found, lost } = findOnPage(page, highlights);
+    const text = highlights.filter((h) => h.kind === "text");
+    const { found, lost } = findOnPage(page, text);
     paint(found.map((entry) => entry.range));
     ui.showLost(lost.map((highlight) => ({ quote: highlight.quote, note: noteFor(highlight) })));
   };
 
-  let loading = false;
+  // Each load is numbered: only the latest one's answer is kept, so a load that began before a
+  // save cannot put back the page's state from before it (#268).
+  let loads = 0;
+  // Redraws as a page settles, counted from each load.
+  let redraw: ReturnType<typeof setTimeout> | undefined;
+  let redraws = 0;
+  /** The address the highlights were loaded for: a single-page app may change it (#269). */
+  let loadedFor = location.href;
   const load = async () => {
-    if (loading) return;
-    loading = true;
+    const mine = ++loads;
+    loadedFor = location.href;
+    redraws = 0;
     try {
       const result = await request<PageHighlights | null>({
         type: "page-highlights",
         url: location.href,
       });
+      if (mine !== loads) return;
       itemId = result?.itemId ?? null;
       highlights = result?.highlights ?? [];
       notes = result?.notes ?? [];
       draw();
     } catch {
       // Signed out or offline: the page simply shows no highlights.
-    } finally {
-      loading = false;
     }
   };
 
-  // Pages that render late or change as they are read: draw again when they settle.
-  let redraw: ReturnType<typeof setTimeout> | undefined;
-  let redraws = 0;
-  new MutationObserver((mutations) => {
-    if (!itemId || highlights.length === 0 || redraws > 20) return;
-    if (mutations.every((mutation) => ui.contains(mutation.target))) return;
-    clearTimeout(redraw);
-    redraw = setTimeout(() => {
-      redraws++;
-      draw();
-    }, 800);
-  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  /**
+   * A single-page app moved to another address without loading a page (#269): what belonged to the
+   * last one goes, and the new address's highlights are loaded, if it was saved.
+   */
+  const followAddress = () => {
+    if (location.href === loadedFor) return;
+    loadedFor = location.href;
+    itemId = null;
+    highlights = [];
+    notes = [];
+    ui.hideHighlightButton();
+    draw();
+    void load();
+  };
+  window.addEventListener("popstate", followAddress);
+  (
+    globalThis as { navigation?: { addEventListener(type: string, listener: () => void): void } }
+  ).navigation?.addEventListener("navigatesuccess", followAddress);
+  // Pages that render late or change as they are read: draw again when they settle. A document
+  // with no body (an SVG or XML file, a page still loading) is watched from its root (#268).
+  const watched = document.body ?? document.documentElement;
+  if (watched)
+    new MutationObserver((mutations) => {
+      followAddress();
+      if (!itemId || highlights.length === 0 || redraws > 20) return;
+      if (mutations.every((mutation) => ui.contains(mutation.target))) return;
+      clearTimeout(redraw);
+      redraw = setTimeout(() => {
+        redraws++;
+        draw();
+      }, 800);
+    }).observe(watched, { childList: true, subtree: true, characterData: true });
 
   // Highlights made in the reader appear when the owner comes back to the page.
   document.addEventListener("visibilitychange", () => {
@@ -105,7 +147,7 @@ function start(): void {
 
   const highlight = async (range: Range) => {
     const current = itemId;
-    if (!current) return;
+    if (!current || !document.body) return;
     const selector = selectorForRange(readPageText(document.body, ui.host), range);
     if (!selector) return;
     try {
@@ -146,6 +188,10 @@ function start(): void {
       case "saved": {
         itemId = command.itemId;
         const saved = command.itemId;
+        // Each card writes its own note (#268): a page saved again starts a new one. Its saves run
+        // one after another, so an edit made while the first is on its way changes that note.
+        let noteId: string | null = null;
+        let noteSaves: Promise<unknown> = Promise.resolve();
         ui.showConfirmation({
           title:
             command.itemType === "video"
@@ -162,11 +208,20 @@ function start(): void {
             await request({ type: "set-collections", itemId: saved, collectionIds });
           },
           onCreateCollection: (name) => request<Collection>({ type: "create-collection", name }),
-          onNote: async (body) => {
-            await request({ type: "add-note", itemId: saved, body });
+          // The first note is added; later edits change it rather than add another (#268).
+          onNote: (body) => {
+            const save = noteSaves.then(async () => {
+              noteId = noteId
+                ? (await request<Note>({ type: "edit-note", noteId, body })).id
+                : (await request<Note>({ type: "add-note", itemId: saved, body })).id;
+            });
+            noteSaves = save.catch(() => {});
+            return save;
           },
         });
         void load();
+        // Answered at once: a command left without an answer reads as undelivered (#268).
+        respond({ ok: true, value: undefined } satisfies Reply<undefined>);
         return false;
       }
       case "image-alt": {
@@ -179,12 +234,15 @@ function start(): void {
       case "captured":
         ui.showMessage(command.message, command.connect ? connectAction : undefined);
         if (command.ok) void load();
+        respond({ ok: true, value: undefined } satisfies Reply<undefined>);
         return false;
       case "save-failed":
         ui.showMessage(command.reason, command.connect ? connectAction : undefined);
+        respond({ ok: true, value: undefined } satisfies Reply<undefined>);
         return false;
       case "refresh-highlights":
         void load();
+        respond({ ok: true, value: undefined } satisfies Reply<undefined>);
         return false;
     }
   });

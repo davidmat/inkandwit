@@ -14,6 +14,8 @@ export type Request =
   | { type: "create-collection"; name: string }
   | { type: "set-collections"; itemId: string; collectionIds: string[] }
   | { type: "add-note"; itemId: string; body: string }
+  /** Edits the note the confirmation added, rather than adding a second one. */
+  | { type: "edit-note"; noteId: string; body: string }
   /** Opens the extension's connect page (decision 507). */
   | { type: "connect" }
   /** From the connect page: the hand-off's one-time code, to exchange for the session. */
