@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { cardTools } from "../src/agent/cards";
 import { encyclopediaTools } from "../src/agent/encyclopedia";
 import { oneAtATime, READ_ONLY_TOOLS } from "../src/agent/gate";
+import { memoryRunNotes } from "../src/agent/run-notes";
 import { librarianTools } from "../src/agent/tools";
 import { EncyclopediaActions, PAGE_CHANGED, pageChanged } from "../src/encyclopedia/actions";
 import { InstructedActions } from "../src/encyclopedia/items";
@@ -21,6 +22,7 @@ describe("tools in one model turn", () => {
       env: () => testEnv,
       userId: () => "u",
       run: () => null,
+      notes: memoryRunNotes(),
     };
     const tools = oneAtATime([
       ...librarianTools(host),

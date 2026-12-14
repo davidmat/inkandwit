@@ -74,6 +74,7 @@ import {
   publicistSections,
   publicistTools,
 } from "./publicist";
+import { migrateRunNotes, storedRunNotes } from "./run-notes";
 import type { AgentTask, RunReceipt } from "./runtime";
 import { GAP_SEARCHES_PER_RUN, librarianTools, SEARCHES_PER_RUN } from "./tools";
 
@@ -130,6 +131,15 @@ export function chatFailure(end: { reason?: string }): string {
 
 /** Object storage key for the marks a compile is taking before its run exists (issue #142). */
 const TAKING = "compile:taking";
+/** How long a scored run's row is kept: its operation id answers a repeat until then (#257). */
+export const KEEP_RUNS_DAYS = 90;
+/** How long the record of a day's review is kept, so a repeated cron call does not review again. */
+export const KEEP_REVIEWS_DAYS = 30;
+/** The record of a daily review, under `review:<operation id>`. */
+interface ReviewRecord {
+  runId: string;
+  at: number;
+}
 /** Topics one discovery run searches on. */
 const DISCOVER_TOPICS = 5;
 /** Periodicals entries one reading run looks at. */
@@ -278,7 +288,10 @@ export class Librarian extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     // In one transaction, so an eviction cannot leave a column added without its backfill.
-    ctx.storage.transactionSync(() => migrateRuns(ctx.storage.sql));
+    ctx.storage.transactionSync(() => {
+      migrateRuns(ctx.storage.sql);
+      migrateRunNotes(ctx.storage.sql);
+    });
   }
 
   /** The bindings to use: the object's own, or a test's replacements. */
@@ -385,6 +398,7 @@ export class Librarian extends DurableObject<Env> {
       env: () => this.hostEnv(),
       userId: () => this.userId(),
       run: runOf,
+      notes: storedRunNotes(this.ctx.storage.sql),
     };
     const role = { key: "librarian_role", render: () => LIBRARIAN_INSTRUCTIONS, tag: false };
     const toolHost = {
@@ -539,6 +553,10 @@ export class Librarian extends DurableObject<Env> {
           console.error("giving back a compile run's material failed", runId, error),
         )
         .then(() => this.scoreRun(runId, status, reason))
+        // What the run's tools counted is not needed once it has ended (issue #257).
+        .then(() => {
+          this.ctx.storage.sql.exec("DELETE FROM librarian_run_notes WHERE run_id = ?", runId);
+        })
         .finally(() => this.scoring.delete(runId));
       this.scoring.set(runId, scoring);
     }
@@ -546,6 +564,50 @@ export class Librarian extends DurableObject<Env> {
   }
 
   private readonly scoring = new Map<string, Promise<void>>();
+
+  /** Work in flight by key, so calls for one key run one after another (`serially`). */
+  private readonly flights = new Map<string, Promise<unknown>>();
+
+  /**
+   * Runs `work` after any work in flight for the same key in this object has ended (issue #257).
+   * A Durable Object lets other requests in while one awaits D1, a model or a session, so two
+   * calls with one operation id, or two compiles, would otherwise interleave.
+   */
+  private serially<T>(key: string, work: () => Promise<T>): Promise<T> {
+    const before = this.flights.get(key) ?? Promise.resolve();
+    const mine = before.then(work);
+    const settled = mine.then(
+      () => {},
+      () => {},
+    );
+    this.flights.set(key, settled);
+    void settled.then(() => {
+      if (this.flights.get(key) === settled) this.flights.delete(key);
+    });
+    return mine;
+  }
+
+  /**
+   * Removes what old runs left in the object's storage (issue #257): runs scored more than
+   * `KEEP_RUNS_DAYS` ago, the notes of runs that are gone, and the daily review's records after
+   * `KEEP_REVIEWS_DAYS`. Pi keeps each run's session; it has no way to remove one yet.
+   */
+  pruneRuns(at = now()): void {
+    const sql = this.ctx.storage.sql;
+    sql.exec(
+      "DELETE FROM librarian_runs WHERE scored_at IS NOT NULL AND created_at < ?",
+      at - KEEP_RUNS_DAYS * DAY,
+    );
+    sql.exec(
+      "DELETE FROM librarian_run_notes WHERE run_id NOT IN (SELECT id FROM librarian_runs WHERE scored_at IS NULL)",
+    );
+    const kv = this.ctx.storage.kv;
+    for (const [key, value] of kv.list<ReviewRecord | string>({ prefix: "review:" })) {
+      // A record from before the time was kept starts its count now.
+      if (typeof value === "string") kv.put(key, { runId: value, at });
+      else if (value.at < at - KEEP_REVIEWS_DAYS * DAY) kv.delete(key);
+    }
+  }
 
   /**
    * A compile run that did not end done, or whose reply was cut off at the output limit, gives
@@ -581,6 +643,7 @@ export class Librarian extends DurableObject<Env> {
    * a run as it ends was lost to an eviction or a deploy. Called whenever a run starts.
    */
   async scoreFinished(): Promise<number> {
+    this.pruneRuns();
     // Runs this object started since it woke are watched by their own wait (`submit`), and one
     // may not have reached its session yet: only runs from before it woke need the fallback.
     const rows = this.ctx.storage.sql
@@ -732,6 +795,18 @@ export class Librarian extends DurableObject<Env> {
       pending?: string;
     } = {},
   ): Promise<RunReceipt> {
+    // One at a time per operation id: a second call sees the first one's run (issue #257).
+    return this.serially(`submit:${operationId}`, () =>
+      this.submitOnce(kind, operationId, prompt, subject),
+    );
+  }
+
+  private async submitOnce(
+    kind: RunKind,
+    operationId: string,
+    prompt: string,
+    subject: Parameters<Librarian["submit"]>[3] = {},
+  ): Promise<RunReceipt> {
     const already = this.submittedFor(operationId);
     if (already) return already;
     const extensions = this.installExtension();
@@ -819,6 +894,14 @@ export class Librarian extends DurableObject<Env> {
     // A run whose end was not seen (the object was evicted while waiting) is scored now.
     this.ctx.waitUntil(this.scoreFinished().catch(() => {}));
     const opId = operationId ?? `${task.kind}:${newId()}`;
+    // A task runs once at a time per operation id, and compiles one at a time (issue #257): the
+    // cron and "Compile now" may ask together, and each would plan the same marks.
+    return this.serially(task.kind === "compile" ? "task:compile" : `task:${opId}`, () =>
+      this.runTask(task, opId),
+    );
+  }
+
+  private runTask(task: AgentTask, opId: string): Promise<RunReceipt> {
     switch (task.kind) {
       case "review":
         return this.review(opId);
@@ -850,6 +933,9 @@ export class Librarian extends DurableObject<Env> {
   private async compile(operationId: string): Promise<RunReceipt> {
     const env = this.hostEnv();
     const userId = this.userId();
+    // A repeated operation takes nothing: its run covers its own material.
+    const already = this.submittedFor(operationId);
+    if (already) return already;
     if (!(await this.admits("compile")))
       return { runId: "", status: "skipped", reason: "budget: page writing waits for next month" };
     // Marks a compile took before the object was evicted, with no run to cover them, come back.
@@ -949,11 +1035,16 @@ export class Librarian extends DurableObject<Env> {
   /** The daily review needs no model; the insights run after it is optional. */
   private async review(operationId: string): Promise<RunReceipt> {
     const env = this.hostEnv();
-    const done = this.ctx.storage.kv.get<string>(`review:${operationId}`);
-    if (done) return { runId: done, status: "done", reason: "already reviewed" };
+    const done = this.ctx.storage.kv.get<ReviewRecord | string>(`review:${operationId}`);
+    if (done)
+      return {
+        runId: typeof done === "string" ? done : done.runId,
+        status: "done",
+        reason: "already reviewed",
+      };
     const runId = newId();
     const result = await dailyReview(env.DB, this.userId(), { runId });
-    this.ctx.storage.kv.put(`review:${operationId}`, runId);
+    this.ctx.storage.kv.put(`review:${operationId}`, { runId, at: now() } satisfies ReviewRecord);
     if (!(await this.admits("insights")))
       return { runId, status: "done", reason: "budget: no insights above 80%" };
     const moved = result.moved.map((m) => `- [item:${m.itemId}] ${m.title}`).join("\n");
@@ -1425,6 +1516,15 @@ export class Librarian extends DurableObject<Env> {
     pitchId: string,
   ): Promise<Draft | { refused: string } | { failed: string }> {
     this.remember(userId);
+    // One draft at a time per pitch: a second request waits and gets the first one's draft
+    // instead of paying for another run (issue #257).
+    return this.serially(`draft:${pitchId}`, () => this.draftOnce(userId, pitchId));
+  }
+
+  private async draftOnce(
+    userId: string,
+    pitchId: string,
+  ): Promise<Draft | { refused: string } | { failed: string }> {
     const env = this.hostEnv();
     const desk = new WritingDesk(env.DB, userId);
     const shown = await desk.pitch(pitchId);
@@ -1492,13 +1592,14 @@ export class Librarian extends DurableObject<Env> {
     return { answer: written.body, citations: written.citations, outside: written.outside };
   }
 
-  /** For tests and diagnostics: the runs this object has started, and whether any is busy. */
+  /** For tests and diagnostics: the latest 200 runs this object started, and whether each is busy. */
   async runs(): Promise<{ id: string; kind: string; session: string; busy: boolean }[]> {
     const rows = this.ctx.storage.sql
       .exec<{ id: string; kind: string; session: string }>(
-        "SELECT id, kind, session FROM librarian_runs ORDER BY created_at",
+        "SELECT id, kind, session FROM librarian_runs ORDER BY created_at DESC LIMIT 200",
       )
-      .toArray();
+      .toArray()
+      .reverse();
     return Promise.all(
       rows.map(async (r) => ({ ...r, busy: await this.harness.session(r.session).busy() })),
     );
