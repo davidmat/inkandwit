@@ -122,6 +122,7 @@ import {
 } from "./pipeline";
 import { WritingDesk } from "./publicist";
 import { push } from "./push";
+import { type R2Part, servedRange } from "./ranges";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
 import { search } from "./search";
@@ -404,16 +405,10 @@ api.get("/items/:id/file", async (c) => {
     "Cache-Control": "private, max-age=3600",
     ETag: object.httpEtag,
   });
-  const part =
-    "range" in object
-      ? (object.range as { offset?: number; length?: number; suffix?: number })
-      : null;
-  // `bytes=-N` (the last N bytes, as PDF.js and media players ask) comes back as a suffix (#264).
-  const offset =
-    part?.suffix !== undefined ? object.size - Math.min(part.suffix, object.size) : part?.offset;
-  if (range && part && offset !== undefined) {
-    const length =
-      part.suffix !== undefined ? object.size - offset : (part.length ?? object.size - offset);
+  const served =
+    range && "range" in object ? servedRange(object.size, object.range as R2Part) : null;
+  if (served) {
+    const { offset, length } = served;
     headers.set("Content-Range", `bytes ${offset}-${offset + length - 1}/${object.size}`);
     headers.set("Content-Length", String(length));
     return new Response((object as R2ObjectBody).body, { status: 206, headers });
