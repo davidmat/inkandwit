@@ -271,9 +271,8 @@ export interface Api {
   sendChat(body: string, cardId?: string): Promise<ChatSent>;
   /**
    * Follows an answer as it is written (server-sent events), calling `onMessage` with each
-   * version, and returns it once done or failed.
+   * version, and returns it once done or failed. Aborting `signal` closes the stream (#275).
    */
-  /** Follows an answer as it is written. Aborting `signal` closes the stream (#275). */
   followAnswer(
     id: string,
     onMessage: (message: ChatMessage) => void,
