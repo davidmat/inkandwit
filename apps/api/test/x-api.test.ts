@@ -322,6 +322,60 @@ describe("saving a link to an X post", () => {
     expect(kept?.n).toBe(0);
   });
 
+  it("keeps the post it already read when the thread search fails", async () => {
+    const id = newPostId();
+    const post = apiPost(id, "Worth keeping on its own.");
+    const fetched: string[] = [];
+    const x = fakeX((url) => {
+      if (url.pathname === "/2/tweets") return { data: [post], includes: { users: [ADA] } };
+      return new Response("rate limited", { status: 429 });
+    });
+    const deps = {
+      ...noFetch,
+      xApi: x.api,
+      fetchPage: async (url: string) => {
+        fetched.push(url);
+        return "<html><body><p>Signed-out shell</p></body></html>";
+      },
+    };
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    expect(await blocksOf(saved.id)).toContain("Worth keeping on its own.");
+    expect(fetched).toEqual([]);
+    // Recorded for the compliance check, but not offered to later saves.
+    const kept = await env.DB.prepare("SELECT COUNT(*) AS n FROM x_capture_posts WHERE post_id = ?")
+      .bind(id)
+      .first<{ n: number }>();
+    expect(kept?.n).toBe(0);
+  });
+
+  it("reads a post once when two saves of it come close together", async () => {
+    const id = newPostId();
+    const post = apiPost(id, "Saved twice at once.");
+    const x = fakeX((url) =>
+      url.pathname === "/2/tweets"
+        ? { data: [post], includes: { users: [ADA] } }
+        : { data: [post], includes: { users: [ADA] }, meta: { result_count: 1 } },
+    );
+    const slow = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return x.fetchImpl(input, init);
+    }) as typeof fetch;
+    const api = new XApi("token", slow);
+    const url = `https://x.com/adalovelace/status/${id}`;
+    const [one, two] = await Promise.all([xCapture(env.DB, api, url), xCapture(env.DB, api, url)]);
+    expect(one).toContain("Saved twice at once.");
+    expect(two).toEqual(one);
+    expect(x.calls).toEqual([`/2/tweets?ids=${id}`, "/2/tweets/search/all"]);
+    const claims = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM x_capture_claims WHERE post_id = ?",
+    )
+      .bind(id)
+      .first<{ n: number }>();
+    expect(claims?.n).toBe(0);
+  });
+
   it("is a plain page fetch without a token", async () => {
     expect(await xCapture(env.DB, null, "https://x.com/adalovelace/status/1")).toBeNull();
   });

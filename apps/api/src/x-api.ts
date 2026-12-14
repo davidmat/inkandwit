@@ -428,20 +428,27 @@ export async function readThread(
   const repliesToOthers =
     focal.in_reply_to_user_id && focal.in_reply_to_user_id !== focal.author_id;
   if (author && focal.conversation_id && !repliesToOthers) {
-    // The conversation's first post, when it is not the saved one: the head of the thread. Only
-    // read here, where a thread can follow: every read is billed.
-    if (focal.conversation_id !== id && !mapper.post(focal.conversation_id))
-      mapper.add(await api.lookup(focal.conversation_id));
     const own: ApiPost[] = [];
-    const since = new Date(snowflakeTime(focal.conversation_id).getTime() - 60_000).toISOString();
     let next: string | undefined;
-    do {
-      const page = await api.conversation(focal.conversation_id, author.username, since, next);
-      mapper.add(page);
-      const data = page.data;
-      own.push(...(Array.isArray(data) ? data : data ? [data] : []));
-      next = page.meta?.next_token;
-    } while (next && own.length < MAX_THREAD_POSTS);
+    try {
+      // The conversation's first post, when it is not the saved one: the head of the thread. Only
+      // read here, where a thread can follow: every read is billed.
+      if (focal.conversation_id !== id && !mapper.post(focal.conversation_id))
+        mapper.add(await api.lookup(focal.conversation_id));
+      const since = new Date(snowflakeTime(focal.conversation_id).getTime() - 60_000).toISOString();
+      do {
+        const page = await api.conversation(focal.conversation_id, author.username, since, next);
+        mapper.add(page);
+        const data = page.data;
+        own.push(...(Array.isArray(data) ? data : data ? [data] : []));
+        next = page.meta?.next_token;
+      } while (next && own.length < MAX_THREAD_POSTS);
+    } catch (error) {
+      // The post itself is already read (and paid for): the save keeps what there is, and
+      // nothing is kept for others, so a later save reads the thread again.
+      console.error("X API thread search failed; keeping the post alone", error);
+      complete = false;
+    }
     if (next) complete = false;
     const root = mapper.post(focal.conversation_id);
     if (root && root.author_id === focal.author_id && !own.some((p) => p.id === root.id))
@@ -454,7 +461,11 @@ export async function readThread(
   // Articles: their text comes from a request of its own.
   for (const post of thread) {
     if (!Mapper.isArticle(post) || post.article?.plain_text) continue;
-    mapper.add(await api.article(post.id));
+    try {
+      mapper.add(await api.article(post.id));
+    } catch (error) {
+      console.error("X API Article read failed; keeping the post without its text", error);
+    }
     // X sometimes has no text for an Article yet (it writes it after publishing): the save keeps
     // what there is, and nothing is kept for others, so a later save reads it again.
     if (!mapper.post(post.id)?.article?.plain_text) complete = false;
@@ -497,9 +508,70 @@ export async function xCapture(
     .bind(target.id)
     .first<CaptureRow>();
   if (cached) return renderXCapture(JSON.parse(cached.thread) as XPostData[], url);
+  // Two saves of the same post close together (two members, or a retried queue message) must not
+  // both pay for it: the first claims the post, the second waits for its capture (decision 642).
+  if (!(await claim(db, target.id))) {
+    const waited = await waitForCapture(db, target.id);
+    if (waited) return renderXCapture(waited, url);
+  }
+  try {
+    return await readAndKeep(db, api, target.id, url, now);
+  } finally {
+    await db.prepare("DELETE FROM x_capture_claims WHERE post_id = ?").bind(target.id).run();
+  }
+}
+
+/** A claim older than this is taken over: the save holding it has died. */
+const CLAIM_EXPIRES_MS = 60_000;
+/** How long a second save waits for the first one's capture, and how often it looks. */
+const WAIT_MS = 20_000;
+const WAIT_STEP_MS = 250;
+
+/** Claims a post for reading; false when another save holds a live claim on it. */
+async function claim(db: D1Database, postId: string): Promise<boolean> {
+  const now = Date.now();
+  const result = await db
+    .prepare(
+      `INSERT INTO x_capture_claims (post_id, claimed_at) VALUES (?, ?)
+       ON CONFLICT (post_id) DO UPDATE SET claimed_at = excluded.claimed_at
+       WHERE x_capture_claims.claimed_at < ?`,
+    )
+    .bind(postId, now, now - CLAIM_EXPIRES_MS)
+    .run();
+  return result.meta.changes > 0;
+}
+
+/**
+ * Waits for the save holding the claim: its capture when it kept one, or null once this save
+ * holds the claim itself (the other kept nothing, failed, or took too long) and should read.
+ */
+async function waitForCapture(db: D1Database, postId: string): Promise<XPostData[] | null> {
+  const until = Date.now() + WAIT_MS;
+  while (Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS));
+    const cached = await db
+      .prepare(
+        `SELECT c.thread FROM x_capture_posts p JOIN x_captures c ON c.post_id = p.capture_id
+         WHERE p.post_id = ? AND c.removed_at IS NULL`,
+      )
+      .bind(postId)
+      .first<CaptureRow>();
+    if (cached) return JSON.parse(cached.thread) as XPostData[];
+    if (await claim(db, postId)) return null;
+  }
+  return null;
+}
+
+async function readAndKeep(
+  db: D1Database,
+  api: XApi,
+  postId: string,
+  url: string,
+  now: number,
+): Promise<string | null> {
   let read: Awaited<ReturnType<typeof readThread>>;
   try {
-    read = await readThread(api, target.id);
+    read = await readThread(api, postId);
   } catch (error) {
     console.error("X API read failed; falling back to the page", error);
     return null;
@@ -519,20 +591,20 @@ export async function xCapture(
            all_ids = excluded.all_ids, fetched_at = excluded.fetched_at, removed_at = NULL`,
       )
       .bind(
-        target.id,
+        postId,
         JSON.stringify(thread),
         JSON.stringify(threadIds),
         JSON.stringify(captureIds(thread)),
         now,
       ),
     // Each of the thread's posts points at this capture (the newest read wins).
-    ...(reusable ? threadIds : []).map((postId) =>
+    ...(reusable ? threadIds : []).map((threadPostId) =>
       db
         .prepare(
           `INSERT INTO x_capture_posts (post_id, capture_id) VALUES (?, ?)
            ON CONFLICT (post_id) DO UPDATE SET capture_id = excluded.capture_id`,
         )
-        .bind(postId, target.id),
+        .bind(threadPostId, postId),
     ),
   ]);
   return renderXCapture(thread, url);

@@ -18,6 +18,13 @@ CREATE TABLE x_capture_posts (
   capture_id TEXT NOT NULL REFERENCES x_captures(post_id)
 );
 
+-- A save reading a post from X claims it first, so a second save of the same post close behind
+-- waits for the first one's capture instead of paying for it again. Deleted when the read ends.
+CREATE TABLE x_capture_claims (
+  post_id TEXT PRIMARY KEY,
+  claimed_at INTEGER NOT NULL
+);
+
 -- X's batch compliance jobs (decision 643): one a day, started and collected by the cron step
 -- `x-compliance` across runs.
 CREATE TABLE x_compliance_jobs (

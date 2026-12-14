@@ -9,6 +9,7 @@
  */
 import type { Block } from "@library/schema";
 import { xPost } from "@library/schema/urls";
+import { changeRow } from "./changes";
 import { Library } from "./library";
 import { deleteVectors } from "./vectors";
 import type { XApi } from "./x-api";
@@ -224,11 +225,20 @@ export async function removeCaptures(
     });
     // What models wrote from the post goes too: its summary, key points and the like, and the
     // item's embedding. The member's own highlights and notes stay: they are the member's writing.
-    await env.DB.prepare(
-      "UPDATE renditions SET data = NULL, deleted_at = ?, updated_at = ? WHERE user_id = ? AND item_id = ? AND deleted_at IS NULL",
+    const renditions = await env.DB.prepare(
+      "SELECT id FROM renditions WHERE user_id = ? AND item_id = ? AND deleted_at IS NULL",
     )
-      .bind(now, now, userId, itemId)
-      .run();
+      .bind(userId, itemId)
+      .all<{ id: string }>();
+    if (renditions.results.length)
+      await env.DB.batch(
+        renditions.results.flatMap(({ id }) => [
+          env.DB.prepare(
+            "UPDATE renditions SET data = NULL, deleted_at = ?, updated_at = ? WHERE user_id = ? AND id = ?",
+          ).bind(now, now, userId, id),
+          changeRow(env.DB, userId, "rendition", id, {}, "delete"),
+        ]),
+      );
     await deleteVectors(env.VECTORS, [{ kind: "item", id: itemId }]);
   }
   const count = scrub.size;
