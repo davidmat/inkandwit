@@ -30,7 +30,7 @@ export async function saveAnswerPage(
   userId: string,
   answer: ChatMessage,
   question: string,
-): Promise<{ pageId: string } | { error: string }> {
+): Promise<{ pageId: string; activityId: string } | { error: string }> {
   const body = answerPageBody(answer.body);
   if (!body)
     return {
@@ -61,5 +61,5 @@ export async function saveAnswerPage(
       cause: "chat",
     });
   if ("error" in result) return { error: result.error };
-  return { pageId: result.pageId };
+  return { pageId: result.pageId, activityId: result.activityId };
 }

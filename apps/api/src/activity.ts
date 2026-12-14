@@ -72,7 +72,17 @@ const SOFT_DELETE = new Set<UndoTable>([
 
 export type UndoStep =
   /** Put back the values columns had before the action (column names as in the table). */
-  | { op: "set"; table: UndoTable; id: string; values: Record<string, string | number | null> }
+  | {
+      op: "set";
+      table: UndoTable;
+      id: string;
+      values: Record<string, string | number | null>;
+      /**
+       * A page put back only while it is still at this revision: one revised since keeps the later
+       * revision (a page an item merge re-pointed, #262).
+       */
+      atRevision?: number;
+    }
   /** Soft-delete a row the action created. */
   | { op: "remove"; table: UndoTable; id: string }
   /** Undelete a row the action soft-deleted. */
@@ -99,6 +109,8 @@ export interface ActivityDraft {
   reason: string;
   undo: UndoStep[];
   runId?: string | null;
+  /** The action's id, when statements in its batch must name it before it is recorded. */
+  id?: string;
 }
 
 interface ActivityRow {
@@ -150,7 +162,7 @@ export class Activities {
   /** The statements that record an action; run them in the same batch as the action. */
   record(draft: ActivityDraft, at = now()): { id: string; statements: D1PreparedStatement[] } {
     if (!draft.reason.trim()) throw new Error("an agent action needs a reason");
-    const id = newId();
+    const id = draft.id ?? newId();
     const role = draft.role ?? "librarian";
     const origin = draft.origin ?? null;
     return {
@@ -261,12 +273,18 @@ export class Activities {
       } else if (step.op === "set") {
         const columns = Object.keys(step.values).filter((c) => /^[a-z_]+$/.test(c));
         if (!columns.length) continue;
+        const guarded = step.table === "pages" && step.atRevision !== undefined;
         statements.push(
           this.db
             .prepare(
-              `UPDATE ${step.table} SET ${columns.map((c) => `${c} = ?`).join(", ")}, updated_at = ? WHERE ${scope}`,
+              `UPDATE ${step.table} SET ${columns.map((c) => `${c} = ?`).join(", ")}, updated_at = ? WHERE ${scope}${guarded ? " AND revision = ?" : ""}`,
             )
-            .bind(...columns.map((c) => step.values[c] ?? null), at, ...keys),
+            .bind(
+              ...columns.map((c) => step.values[c] ?? null),
+              at,
+              ...keys,
+              ...(guarded ? [step.atRevision] : []),
+            ),
         );
       } else if (SOFT_DELETE.has(step.table)) {
         statements.push(
@@ -287,6 +305,33 @@ export class Activities {
       const { restoreItem } = await import("./encyclopedia/items");
       for (const itemId of restoreItems) await restoreItem(this.db, this.userId, itemId);
     }
+    // A highlight or note moved back to its item (an undone merge) is searched under it again.
+    const moved = [...touched.values()].filter(
+      (t) => t.table === "highlights" || t.table === "notes",
+    );
+    if (moved.length)
+      await this.db.batch(
+        moved.map((t) =>
+          this.db
+            .prepare(
+              `UPDATE search_index SET item_id = (SELECT item_id FROM ${t.table} WHERE user_id = ?1 AND id = ?2)
+               WHERE user_id = ?1 AND kind = ?3 AND target_id = ?2`,
+            )
+            .bind(this.userId, t.id, t.table === "highlights" ? "highlight" : "note"),
+        ),
+      );
+    // And page citations of it name its item again (#262).
+    if (moved.length)
+      await this.db.batch(
+        moved.map((t) =>
+          this.db
+            .prepare(
+              `UPDATE page_citations SET item_id = (SELECT item_id FROM ${t.table} WHERE user_id = ?1 AND id = ?2)
+               WHERE user_id = ?1 AND target_type = ?3 AND target_id = ?2`,
+            )
+            .bind(this.userId, t.id, t.table === "highlights" ? "highlight" : "note"),
+        ),
+      );
     // Pages are searched by their current revision: put the index back in step with it.
     const pages = [...touched.values()].filter((t) => t.table === "pages").map((t) => t.id);
     if (pages.length)
