@@ -10,6 +10,7 @@ import {
   XApi,
   XApiError,
   XReadInProgress,
+  xApiFor,
   xCapture,
 } from "../src/x-api";
 import { REMOVED_BLOCKS, removedIds, runXCompliance } from "../src/x-compliance";
@@ -404,6 +405,16 @@ describe("saving a link to an X post", () => {
       .first<{ posts: number }>();
     // Settled to what the read cost: the post, and the same post from the thread search.
     expect(row?.posts).toBe(api.dailyPostLimit - 10 + 2);
+  });
+
+  it("reads nothing from X when the daily limit is 0", async () => {
+    const id = newPostId();
+    const x = fakeX(() => ({ data: [apiPost(id, "Off.")], includes: { users: [ADA] } }));
+    const api = xApiFor({ X_API_BEARER_TOKEN: "token", X_DAILY_POST_LIMIT: "0" });
+    expect(api?.dailyPostLimit).toBe(0);
+    const off = new XApi("token", x.fetchImpl, 0);
+    expect(await xCapture(env.DB, off, `https://x.com/adalovelace/status/${id}`)).toBeNull();
+    expect(x.calls).toEqual([]);
   });
 
   it("leaves another save's claim alone, and is retried, when that save is still reading", async () => {

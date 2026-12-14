@@ -594,7 +594,7 @@ const RESERVED_A_READ = 10;
 
 /** Adds `posts` to today's count if that keeps it within the limit, in one statement. */
 async function reserve(db: D1Database, api: XApi, now: number, posts: number): Promise<boolean> {
-  if (posts > api.dailyPostLimit) return false;
+  if (posts <= 0 || posts > api.dailyPostLimit) return false; // a limit of 0 reads nothing
   const result = await db
     .prepare(
       `INSERT INTO x_reads (day, posts) VALUES (?, ?)
