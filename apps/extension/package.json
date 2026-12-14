@@ -7,7 +7,8 @@
   "scripts": {
     "build": "node build.ts",
     "typecheck": "tsc -p .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "store-assets": "node store/run.ts"
   },
   "dependencies": {
     "@library/extractor": "workspace:*",

@@ -53,6 +53,7 @@ const sections = [
     items: [
       { text: "Deploys and workflows", link: "/operations" },
       { text: "Claude Code cloud setup", link: "/cloud-setup" },
+      { text: "Chrome Web Store", link: "/chrome-web-store" },
     ],
   },
   {

@@ -22,6 +22,10 @@
     "BENCH_ORIGIN": "http://localhost:8791",
     // The Chrome extension's ID is fixed by the public key in apps/extension/manifest.json.
     "EXTENSION_ORIGINS": "chrome-extension://oggkbdkhnammeockkocgfbfnegonbold",
+    // The Chrome Web Store item's ID, accepted as one more extension origin. Empty here: the
+    // production deploy fills it in from the repository variable CHROME_WEB_STORE_ITEM_ID
+    // (decision 501).
+    "EXTENSION_STORE_ID": "",
     "AI_GATEWAY_ID": "library",
     // Workload aliases: the default model behind every alias and its price in US dollars per
     // million tokens for the usage ledger. An admin can change both on the admin page, which
@@ -106,6 +110,10 @@
         "MCP_ORIGIN": "https://mcp.stage.inkandwit.app",
         "BENCH_ORIGIN": "https://bench.stage.inkandwit.app",
         "EXTENSION_ORIGINS": "chrome-extension://oggkbdkhnammeockkocgfbfnegonbold",
+        // The Chrome Web Store item's ID, accepted as one more extension origin. Empty here: the
+        // production deploy fills it in from the repository variable CHROME_WEB_STORE_ITEM_ID
+        // (decision 501).
+        "EXTENSION_STORE_ID": "",
         "AI_GATEWAY_ID": "library",
         // Workload aliases: the default model behind every alias and its price in US dollars per
         // million tokens for the usage ledger. An admin can change both on the admin page, which
@@ -188,6 +196,10 @@
         "MCP_ORIGIN": "https://mcp.inkandwit.app",
         "BENCH_ORIGIN": "https://bench.inkandwit.app",
         "EXTENSION_ORIGINS": "chrome-extension://oggkbdkhnammeockkocgfbfnegonbold",
+        // The Chrome Web Store item's ID, accepted as one more extension origin. Empty here: the
+        // production deploy fills it in from the repository variable CHROME_WEB_STORE_ITEM_ID
+        // (decision 501).
+        "EXTENSION_STORE_ID": "",
         "AI_GATEWAY_ID": "library",
         // Workload aliases: the default model behind every alias and its price in US dollars per
         // million tokens for the usage ledger. An admin can change both on the admin page, which

@@ -1,0 +1,57 @@
+/**
+ * The Chrome Web Store build (decision 500): what the store is sent differs from the unpacked
+ * build only in its manifest.
+ */
+import { mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { buildExtension, storeVersion } from "../build.ts";
+
+const manifestOf = async (dir: string) =>
+  JSON.parse(await readFile(join(dir, "manifest.json"), "utf8")) as Record<string, unknown>;
+
+const options = {
+  apiUrl: "https://api.inkandwit.app",
+  webUrl: "https://members.inkandwit.app",
+};
+
+describe("the store build", () => {
+  it("has no key, a four-part version and the production API", async () => {
+    const outdir = await mkdtemp(join(tmpdir(), "library-store-"));
+    await buildExtension({ ...options, outdir, storeBuild: 181, versionName: "abc1234" });
+    const manifest = await manifestOf(outdir);
+    expect(manifest.key).toBeUndefined();
+    expect(manifest.version).toMatch(/^\d+\.\d+\.\d+\.181$/);
+    expect(manifest.version_name).toBe(`${manifest.version as string} (abc1234)`);
+    const background = await readFile(join(outdir, "background.js"), "utf8");
+    expect(background).toContain("https://api.inkandwit.app");
+  });
+
+  it("keeps the key in the unpacked build, so its ID stays the one the API knows", async () => {
+    const outdir = await mkdtemp(join(tmpdir(), "library-unpacked-"));
+    await buildExtension({ ...options, outdir });
+    const manifest = await manifestOf(outdir);
+    expect(typeof manifest.key).toBe("string");
+    expect(manifest.version).toMatch(/^\d+\.\d+\.\d+$/);
+  });
+
+  it("asks only for the permissions the store listing explains", async () => {
+    const manifest = await manifestOf(
+      await buildExtension({
+        ...options,
+        outdir: await mkdtemp(join(tmpdir(), "library-store-")),
+        storeBuild: 1,
+      }),
+    );
+    // docs/chrome-web-store.md gives a reason for each; a new one needs a reason there too.
+    expect(manifest.permissions).toEqual(["contextMenus", "scripting", "storage"]);
+    expect(manifest.host_permissions).toEqual(["<all_urls>"]);
+  });
+
+  it("gives every later commit a higher version", () => {
+    expect(storeVersion("0.4.0", 181)).toBe("0.4.0.181");
+    expect(() => storeVersion("0.4.0", 65536)).toThrow();
+    expect(() => storeVersion("0.4", 1)).toThrow();
+  });
+});

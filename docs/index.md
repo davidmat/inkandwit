@@ -64,6 +64,7 @@ The analysis and specification of an epic, written before it was built, with an 
 |---|---|
 | [Deploys and workflows](operations.md) | The environments, how a merge reaches production, rolling back, every workflow, and where configuration and secrets live |
 | [Claude Code cloud setup](cloud-setup.md) | The cloud environment that builds the app, and the prompts that start a session |
+| [Chrome Web Store](chrome-web-store.md) | The extension's store listing, why it asks for each permission, and how it is published |
 
 ### Project
 

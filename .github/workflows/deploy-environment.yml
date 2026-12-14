@@ -52,9 +52,13 @@ jobs:
       # Deploys go through scripts/retry.ts, which runs a call again only when Cloudflare's
       # API failed with a transient error (code 10013, 5xx, network); any other failure stops here.
       # Migrations are not retried: a failed migration needs a person.
+      # Production also accepts the Chrome Web Store item's origin, once the owner has set
+      # CHROME_WEB_STORE_ITEM_ID (decision 501).
       - name: Deploy API
         working-directory: apps/api
-        run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --var COMMIT:${COMMIT}
+        env:
+          STORE_ID: ${{ inputs.environment == 'production' && vars.CHROME_WEB_STORE_ITEM_ID || '' }}
+        run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --var COMMIT:${COMMIT} --var "EXTENSION_STORE_ID:${STORE_ID}"
 
       # After a deploy that moved the database (decision 410): warns when the old database took
       # writes between the copy and the new API going live.
@@ -111,8 +115,9 @@ jobs:
       - name: Check the API, the MCP Worker, the bench, the landing page and the web app in a browser report this commit
         run: node scripts/check-deploy.ts "${{ inputs.api-url }}" "${{ inputs.web-url }}" "${COMMIT}" "${{ inputs.mcp-url }}" "${{ inputs.bench-url }}" "${{ inputs.site-url }}"
 
-      # The Chrome extension is not published to a store: each deploy attaches a build for this
-      # environment to the run, to load unpacked in Chrome (decision 123).
+      # Each deploy attaches a build for this environment to the run, to load unpacked in Chrome
+      # (decision 123). Production's also goes to the Chrome Web Store, from chrome-web-store.yml
+      # (decision 500).
       - name: Build the Chrome extension for this environment
         working-directory: apps/extension
         env:

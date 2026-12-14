@@ -1,0 +1,97 @@
+name: Chrome Web Store
+
+# Uploads the Chrome extension to the Chrome Web Store and submits it for review (decisions 500
+# to 504). Deploy runs it after production; it can be run by hand from main. It builds the
+# extension for production, and uploads only when the build differs from the last one it
+# submitted. Until the owner has added the secrets and variables in docs/chrome-web-store.md it
+# says so in the run's summary and uploads nothing.
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  # Once a day, so a build that waited for a review to end still reaches the store when no
+  # deploy follows; an unchanged build stops at the fingerprint check.
+  schedule:
+    - cron: "17 6 * * *"
+
+jobs:
+  publish:
+    name: Publish the extension
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: chrome-web-store
+      cancel-in-progress: false
+    steps:
+      # The whole history: the version's last part is the number of commits on main.
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build the extension for the store
+        id: build
+        working-directory: apps/extension
+        env:
+          API_URL: https://api.inkandwit.app
+          WEB_URL: https://members.inkandwit.app
+          OUT_DIR: dist/store
+          COMMIT: ${{ github.sha }}
+        run: |
+          export STORE_BUILD="$(git rev-list --count HEAD)"
+          node build.ts
+          echo "version=$(node -p 'require("./dist/store/manifest.json").version')" >> "$GITHUB_OUTPUT"
+          echo "fingerprint=$(node ../../scripts/chrome-web-store.ts fingerprint dist/store)" >> "$GITHUB_OUTPUT"
+          (cd dist/store && zip -X -r ../inkandwit-extension-store.zip .)
+
+      - name: Keep the package with this run
+        uses: actions/upload-artifact@v6
+        with:
+          name: inkandwit-extension-store-${{ steps.build.outputs.version }}
+          path: apps/extension/dist/inkandwit-extension-store.zip
+          if-no-files-found: error
+
+      # A cache entry per fingerprint remembers what was submitted. Losing one (unused for seven
+      # days) only means the same code is submitted once more under a new version.
+      - name: Look for this build among those already submitted
+        id: seen
+        uses: actions/cache/restore@v4
+        with:
+          path: apps/extension/dist/submitted
+          key: chrome-web-store-${{ steps.build.outputs.fingerprint }}
+          lookup-only: true
+
+      - name: Upload and submit
+        id: publish
+        if: steps.seen.outputs.cache-hit != 'true'
+        # The store's key and IDs reach this step only, not the install or build steps.
+        env:
+          EXTENSION_VERSION: ${{ steps.build.outputs.version }}
+          CHROME_WEB_STORE_SERVICE_ACCOUNT: ${{ secrets.CHROME_WEB_STORE_SERVICE_ACCOUNT }}
+          CHROME_WEB_STORE_PUBLISHER_ID: ${{ vars.CHROME_WEB_STORE_PUBLISHER_ID }}
+          CHROME_WEB_STORE_ITEM_ID: ${{ vars.CHROME_WEB_STORE_ITEM_ID }}
+        run: node scripts/chrome-web-store.ts publish apps/extension/dist/inkandwit-extension-store.zip
+
+      - name: Note that the store has this build
+        if: steps.seen.outputs.cache-hit == 'true'
+        run: |
+          echo "Chrome Web Store: this build was submitted before, so nothing was uploaded." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remember this build
+        if: steps.publish.outputs.published == 'true'
+        run: |
+          mkdir -p apps/extension/dist/submitted
+          echo "${{ steps.build.outputs.version }}" > apps/extension/dist/submitted/version
+
+      - name: Save the record
+        if: steps.publish.outputs.published == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: apps/extension/dist/submitted
+          key: chrome-web-store-${{ steps.build.outputs.fingerprint }}

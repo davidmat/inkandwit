@@ -11,6 +11,7 @@ import {
   SaveResponse,
 } from "@library/schema";
 import { describe, expect, it } from "vitest";
+import { allowedOrigins } from "../src/auth";
 import { Library } from "../src/library";
 import { call, createUser, drainQueue } from "./helpers";
 
@@ -48,6 +49,21 @@ describe("requests from the Chrome extension", () => {
       ...json({ url: "https://example.com/a" }),
     });
     expect(other.status).toBe(403);
+  });
+
+  it("accepts the Chrome Web Store item's origin only when its ID is configured", () => {
+    const base = { WEB_ORIGIN: "https://library.test", EXTENSION_ORIGINS: EXTENSION };
+    const store = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+    expect(allowedOrigins({ ...base, EXTENSION_STORE_ID: "" }).has(store)).toBe(false);
+    expect(allowedOrigins(base).has(store)).toBe(false);
+    const configured = allowedOrigins({
+      ...base,
+      EXTENSION_STORE_ID: " abcdefghijklmnopabcdefghijklmnop ",
+    });
+    expect(configured.has(store)).toBe(true);
+    expect(configured.has(EXTENSION)).toBe(true);
+    // Anything that is not an extension ID adds nothing.
+    expect(allowedOrigins({ ...base, EXTENSION_STORE_ID: "https://evil.test" }).size).toBe(2);
   });
 });
 

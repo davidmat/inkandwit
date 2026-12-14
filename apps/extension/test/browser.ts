@@ -32,7 +32,8 @@ export interface Session {
   close(): Promise<void>;
 }
 
-export async function launch(): Promise<Session> {
+/** `deviceScaleFactor` is for the store screenshots (store/assets.ts). */
+export async function launch(options: { deviceScaleFactor?: number } = {}): Promise<Session> {
   const api = new FakeApi();
   const apiUrl = await api.start();
   const outdir = await mkdtemp(join(tmpdir(), "library-extension-"));
@@ -56,6 +57,7 @@ export async function launch(): Promise<Session> {
 
   const context = await chromium.launchPersistentContext("", {
     channel: "chromium",
+    ...(options.deviceScaleFactor ? { deviceScaleFactor: options.deviceScaleFactor } : {}),
     ...(process.env.PLAYWRIGHT_CHROMIUM_PATH
       ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH }
       : {}),

@@ -306,11 +306,21 @@ export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
 /** The header with the account a request was made for (the web app's outbox). */
 export const EXPECTED_USER = "Library-User";
 
-/** Origins allowed to change the library: the web app, and the Chrome extension (decision 114). */
-export function allowedOrigins(env: Pick<Env, "WEB_ORIGIN" | "EXTENSION_ORIGINS">): Set<string> {
+/**
+ * Origins allowed to change the library: the web app, and the Chrome extension (decision 114),
+ * both as loaded unpacked and, where configured, as installed from the Chrome Web Store, whose
+ * item has an ID of its own (decision 501).
+ */
+export function allowedOrigins(env: {
+  WEB_ORIGIN: string;
+  EXTENSION_ORIGINS: string;
+  EXTENSION_STORE_ID?: string;
+}): Set<string> {
   const extensions = env.EXTENSION_ORIGINS.split(",")
     .map((origin) => origin.trim())
     .filter((origin) => origin.length > 0);
+  const storeId = env.EXTENSION_STORE_ID?.trim() ?? "";
+  if (/^[a-p]{32}$/.test(storeId)) extensions.push(`chrome-extension://${storeId}`);
   return new Set([env.WEB_ORIGIN, ...extensions]);
 }
 

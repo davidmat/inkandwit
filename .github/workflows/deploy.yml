@@ -39,3 +39,9 @@ jobs:
       bench-url: https://bench.inkandwit.app
       site-url: https://inkandwit.app
     secrets: inherit
+
+  # After production: uploads the extension to the Chrome Web Store when it changed (decision 502).
+  chrome-web-store:
+    needs: production
+    uses: ./.github/workflows/chrome-web-store.yml
+    secrets: inherit

@@ -5,5 +5,5 @@
     "types": ["chrome", "node"],
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "test", "build.ts", "vitest.config.ts"]
+  "include": ["src", "test", "store", "build.ts", "vitest.config.ts"]
 }
