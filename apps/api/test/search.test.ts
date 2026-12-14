@@ -1,5 +1,7 @@
+import { env } from "cloudflare:test";
 import { SearchResponse } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
+import { snippet } from "../src/search";
 import { call, createUser, drainQueue, resetModels } from "./helpers";
 import { article, clearQueue, highlightPassage, saveAndProcess } from "./intelligence";
 import type { FakeGateway } from "./models";
@@ -41,6 +43,8 @@ describe("search", () => {
 
     const items = await find(cookie, { q: "ownership garbage" });
     expect(items.results[0]).toMatchObject({ kind: "item", title: "Ownership" });
+    // A keyword hit's snippet is the text around the match, read with it (#265).
+    expect(items.results[0]?.snippet).toContain("garbage collector");
 
     const highlights = await find(cookie, { q: "scanner", kind: "highlight" });
     expect(highlights.results.map((r) => r.id)).toEqual([highlight.id]);
@@ -67,6 +71,16 @@ describe("search", () => {
     expect(meaning).toBe(true);
     const hit = results.find((r) => r.id === id);
     expect(hit?.matchedBy).toEqual(["meaning"]);
+    // Found by meaning alone, an item shows its summary (#265).
+    const summary = await env.DB.prepare(
+      "SELECT data FROM renditions WHERE item_id = ? AND kind = 'summary' AND deleted_at IS NULL",
+    )
+      .bind(id)
+      .first<{ data: string }>();
+    expect(summary).not.toBeNull();
+    expect(hit?.snippet).toBe(
+      snippet("", "binary search", String(JSON.parse(summary?.data ?? '""'))),
+    );
   });
 
   it("filters by type, Topic and Collection", async () => {

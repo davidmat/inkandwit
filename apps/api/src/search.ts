@@ -100,7 +100,7 @@ export interface SearchFilters {
 interface Hit {
   kind: SearchKind;
   id: string;
-  /** The indexed text, for a keyword hit: read with the match, never by a scan (#265). */
+  /** For a keyword hit, the indexed words around the match: read with it, never by a scan (#265). */
   body?: string;
 }
 
@@ -186,7 +186,8 @@ async function keywordHits(
   if (!match) return [];
   const { results } = await db
     .prepare(
-      `SELECT kind, target_id, body FROM search_index
+      // Only the words around the match, not the whole article, are read for the snippet.
+      `SELECT kind, target_id, snippet(search_index, 1, '', '', ' ', 48) AS body FROM search_index
        WHERE search_index MATCH ? AND user_id = ? ${kind ? "AND kind = ?" : ""}
        ORDER BY bm25(search_index, 5.0, 1.0) LIMIT ?`,
     )
