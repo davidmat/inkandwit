@@ -207,8 +207,15 @@ export function AddDialog({
 
 /** The files to add with `added` after them, each listed once however often chosen (#276). */
 function withNew(current: File[], added: File[]): File[] {
+  // Also a file listed twice in one choice or drop is kept once.
   const known = new Set(current.map(fileKey));
-  return [...current, ...added.filter((f) => !known.has(fileKey(f)))];
+  const fresh = added.filter((f) => {
+    const key = fileKey(f);
+    if (known.has(key)) return false;
+    known.add(key);
+    return true;
+  });
+  return [...current, ...fresh];
 }
 
 /** A file as the list of files to add tells it apart. */

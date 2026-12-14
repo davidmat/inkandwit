@@ -57,11 +57,19 @@ describe("AddDialog", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     const link = await screen.findByRole("link", { name: "Open Reference" });
-    // The link is one of the dialog's stops: Shift+Tab from the field wraps to the last control,
-    // and Tab from outside the controls enters at the first.
-    document.body.focus();
+    // The link is one of the dialog's stops: Tab from outside the controls enters at the first,
+    // and Shift+Tab from the first wraps to the last, the link.
+    const dialog = screen.getByRole("dialog");
+    const stops = [
+      ...dialog.querySelectorAll<HTMLElement>(
+        "textarea, input:not(:disabled), button:not(:disabled), a[href]",
+      ),
+    ];
+    (document.activeElement as HTMLElement | null)?.blur();
     fireEvent.keyDown(window, { key: "Tab" });
-    expect(document.activeElement).toBe(screen.getByRole("textbox"));
+    expect(document.activeElement).toBe(stops[0]);
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(link);
     link.addEventListener("click", (e) => e.preventDefault());
     fireEvent.click(link);
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -75,5 +83,9 @@ describe("AddDialog", () => {
     fireEvent.change(input, { target: { files: [file] } });
     fireEvent.change(input, { target: { files: [file] } });
     expect(screen.getAllByRole("button", { name: "Remove paper.pdf" })).toHaveLength(1);
+    // The same file twice in one choice is listed once too.
+    const other = new File(["%PDF-1.7"], "notes.pdf", { type: "application/pdf", lastModified: 2 });
+    fireEvent.change(input, { target: { files: [other, other] } });
+    expect(screen.getAllByRole("button", { name: "Remove notes.pdf" })).toHaveLength(1);
   });
 });

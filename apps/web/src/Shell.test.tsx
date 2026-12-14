@@ -44,10 +44,43 @@ describe("Shell", () => {
     const nav = screen.getByRole("navigation", { name: "Sections" });
     expect(nav.contains(document.activeElement)).toBe(true);
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Close menu");
-    // Shift+Tab from the first stop wraps to the drawer's last.
+    // Shift+Tab from the first stop wraps to the drawer's last, and Tab from there to the first.
+    const stops = [
+      ...nav.querySelectorAll<HTMLElement>(
+        "a[href], button:not(:disabled), input:not(:disabled), [tabindex='0']",
+      ),
+    ].filter((el) => !el.closest("[hidden]"));
+    stops[0]?.focus();
     fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
-    expect(nav.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(stops[stops.length - 1]);
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(document.activeElement).toBe(stops[0]);
     fireEvent.keyDown(window, { key: "Escape" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(more);
+  });
+
+  it("gives focus back to More when a link in the drawer is followed (#276)", async () => {
+    const a = api();
+    let view: ReturnType<typeof render> | undefined;
+    await act(async () => {
+      view = render(
+        <Shell api={a} path="/">
+          <p>Page</p>
+        </Shell>,
+      );
+    });
+    const more = screen.getByRole("button", { name: "More" });
+    fireEvent.click(more);
+    const nav = screen.getByRole("navigation", { name: "Sections" });
+    within(nav).getByRole("link", { name: /^Chat/ }).focus();
+    await act(async () => {
+      view?.rerender(
+        <Shell api={a} path="/chat">
+          <p>Page</p>
+        </Shell>,
+      );
+    });
     expect(more.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(more);
   });

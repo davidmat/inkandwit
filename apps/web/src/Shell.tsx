@@ -331,7 +331,12 @@ export function Shell({
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      // Closed with focus inside (a link followed): it would fall to the page's start once the
+      // drawer is hidden, so it goes back to More.
+      if (nav?.contains(document.activeElement)) more.current?.focus();
+    };
   }, [drawer]);
 
   // `/share` is Add as an address (the app's "Add" shortcut and its share target): it opens the
