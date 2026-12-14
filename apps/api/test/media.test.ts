@@ -301,9 +301,36 @@ describe("video and audio", () => {
     expect(item).toMatchObject({ type: "audio", enrichment: "done" });
     const media = await json(`/items/${id}/media`, cookie, ItemMedia);
     expect(media.player).toEqual({ kind: "audio", src: `https://api.test/items/${id}/file` });
-    expect(await (await call(`/items/${id}/file`, { cookie })).text()).toBe(
-      "Hello and welcome. This is episode seven.",
+    const served = await call(`/items/${id}/file`, { cookie });
+    expect(served.headers.get("Content-Type")).toBe("audio/mpeg");
+    expect(served.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(served.headers.get("Content-Security-Policy")).toContain("sandbox");
+    expect(served.headers.get("Content-Disposition")).toBeNull();
+    expect(await served.text()).toBe("Hello and welcome. This is episode seven.");
+  });
+
+  it("a media file another server called a web page is served as a download, never run (#243)", async () => {
+    const { cookie } = await createUser();
+    const page = `<!doctype html><html><head><title>Episode 8</title>
+      <meta property="og:audio" content="https://cdn.pod.example/ep8.mp3"></head><body><article>
+      <h1>Episode 8</h1><p>An episode whose audio address answers with a page of script.</p>
+      <audio src="https://cdn.pod.example/ep8.mp3" controls></audio></article></body></html>`;
+    const id = await save(cookie, "https://pod.example/8", page);
+    const script = new TextEncoder().encode("<script>fetch('/items')</script>");
+    await drainQueue(
+      files({
+        "https://cdn.pod.example/ep8.mp3": () =>
+          new Response(script, {
+            headers: { "Content-Type": "text/html", "Content-Length": String(script.byteLength) },
+          }),
+      }),
     );
+    const served = await call(`/items/${id}/file`, { cookie });
+    expect(served.status).toBe(200);
+    expect(served.headers.get("Content-Type")).toBe("application/octet-stream");
+    expect(served.headers.get("Content-Disposition")).toBe("attachment");
+    expect(served.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(served.headers.get("Content-Security-Policy")).toBe("default-src 'none'; sandbox");
   });
 
   it("a news video page whose text is the transcript uses it, without captions or a model", async () => {
