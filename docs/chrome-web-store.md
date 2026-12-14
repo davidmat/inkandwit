@@ -13,7 +13,7 @@ This page holds everything the store asks for, so the listing can be pasted in a
 
 The workflow also runs once a day, and can be run by hand from `main` (Actions, "Chrome Web Store", Run workflow). Every run keeps the package it built as an artifact, `inkandwit-extension-store-<version>.zip`, the zip itself. Until the secrets below exist, it builds the package, says in the run's summary that the store is not set up, and uploads nothing.
 
-The store item has an ID of its own, different from the unpacked build's (`oggkbdkhnammeockkocgfbfnegonbold`). The production API accepts both: the deploy passes the store item's ID as `EXTENSION_STORE_ID` (decision 501).
+The store item has an ID of its own, different from the unpacked build's (`oggkbdkhnammeockkocgfbfnegonbold`). The production API accepts both: the store item's origin is listed in production's `EXTENSION_ORIGINS` (decision 509), and the deploy also passes the repository variable `CHROME_WEB_STORE_ITEM_ID` as `EXTENSION_STORE_ID` (decision 501).
 
 ## Setting it up (the owner, once)
 
@@ -30,7 +30,7 @@ The store's API cannot create an item, so the first version goes in by hand.
    - the variable `CHROME_WEB_STORE_ITEM_ID`: the item's ID.
 
    Then delete the downloaded key file.
-7. **Deploy.** Run the Deploy workflow (or merge the next pull request). Production's API then accepts the store item. Once the store has approved the first version, install the extension from its link, sign in to the web app in the same profile, and remove the unpacked production build from `chrome://extensions`.
+7. **Install.** Once the store has approved the first version, install the extension from its link, click **Connect** on the page it opens (and sign in to the web app there if it asks), and remove the unpacked production build from `chrome://extensions`.
 
 From then on, a version that changes the extension goes to the store after each production deploy, and the run's summary says what happened.
 
@@ -54,7 +54,7 @@ From then on, a version that changes the extension goes to the store after each 
 >
 > Capture images: right-click an image and choose "Capture image to Ink & Wit".
 >
-> The extension needs an Ink & Wit membership and uses the session of the Ink & Wit web app in the same Chrome profile. Membership is by invitation.
+> The extension needs an Ink & Wit membership: connect it once to your library from the page it opens after installing. Membership is by invitation.
 
 **Images:**
 
@@ -81,10 +81,11 @@ The screenshots show the built extension on a demo page, against the tests' stan
 | Permission | Why the extension needs it |
 |---|---|
 | `activeTab` | When the user clicks the toolbar button, presses its shortcut or chooses "Capture image to Ink & Wit", the extension reads that one tab: the page they are saving, as it is shown to them (signed-in and paywalled pages included), or the image they chose. Nothing is read from a tab the user has not acted on. |
-| Host permission for `https://api.inkandwit.app/*` | The extension's only fixed host: it sends what the user saves to their own Ink & Wit library, with the session of the Ink & Wit web app. |
 | `scripting` | Adds the extension's script to the tab the user acted on, through `activeTab`. It never runs on a page by itself. |
 | `contextMenus` | Adds "Capture image to Ink & Wit" to the menu of an image. |
 | `storage` | Keeps the list of the addresses of the user's saved pages and the extension's settings on the user's computer. |
+
+The manifest names no site, so the dashboard shows no **Host permission justification** field and no host permission notice (decision 507). If the field is still there with old text, the dashboard is showing an older package: upload the new one, and the field goes.
 
 **Remote code:** No, I am not using remote code. All code is in the package.
 
@@ -94,7 +95,7 @@ The screenshots show the built extension on a demo page, against the tests' stan
 |---|---|---|
 | Website content | Yes | The text, images and address of the pages the user saves, and the passages they highlight, sent to their own Ink & Wit library. |
 | Web history | No | The addresses of visited pages are compared on the user's computer and never sent. |
-| Authentication information | No | Chrome sends the web app's session cookie to the Ink & Wit API; the extension does not read or keep it. |
+| Authentication information | Yes | A session token for the user's own Ink & Wit library, made when they connect the extension. It is kept in the extension's storage on their computer and sent only to the Ink & Wit API. The extension never sees a password or a passkey. |
 | Personally identifiable information, health, financial, personal communications, location, user activity | No | |
 
 **Certifications:** tick all three: the data is not sold to third parties, not used or transferred for purposes unrelated to the single purpose, and not used or transferred to determine creditworthiness or for lending.
@@ -109,4 +110,4 @@ The screenshots show the built extension on a demo page, against the tests' stan
 
 ## Review
 
-Google reviews every version, which can take several days. The extension asks for no site but its API, not even as an optional permission, so the dashboard's "Broad Host Permissions" warning does not apply (decisions 505 and 506). A rejection arrives by e-mail and in the dashboard. The workflow remembers each build it submitted, so it does not send a rejected build again by itself: fix what the review names, and the next production deploy submits the changed build. When the fix is in the listing rather than the code, submit again from the dashboard.
+Google reviews every version, which can take several days. The store treats every match pattern in a manifest as a host permission, even a single one for the extension's own API, and then warns that "Due to the Host Permission, your extension may require an in-depth review". The manifest therefore names no site at all (decisions 505 to 507): pages are reached through `activeTab`, and the API by ordinary cross-origin requests with the extension's own session. `apps/extension/build.ts` refuses to build a manifest that names a site, and `apps/extension/test/store.test.ts` checks the built store manifest. A rejection arrives by e-mail and in the dashboard. The workflow remembers each build it submitted, so it does not send a rejected build again by itself: fix what the review names, and the next production deploy submits the changed build. When the fix is in the listing rather than the code, submit again from the dashboard.

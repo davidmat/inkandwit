@@ -14,6 +14,7 @@ describe("site access", () => {
       expect(scripts).toEqual([]);
       const manifest = await session.worker.evaluate(() => chrome.runtime.getManifest());
       expect(manifest.content_scripts).toBeUndefined();
+      expect(manifest.host_permissions).toBeUndefined();
       expect(manifest.optional_host_permissions).toBeUndefined();
       expect(manifest.options_ui).toBeUndefined();
     } finally {
@@ -22,9 +23,9 @@ describe("site access", () => {
   });
 
   it("saves a page without every site, adding its script on demand", async () => {
-    // The fake API's own origin is the one host the extension has, standing in for the tab
+    // The fake API's own origin is the one site this build may script, standing in for the tab
     // activeTab grants; a test cannot press the toolbar button, so the grant itself is untested.
-    const session = await launch({ everySite: false });
+    const session = await launch({ everySite: false, apiSite: true });
     try {
       const { api } = session;
       api.files.set("/static/plain.html", {

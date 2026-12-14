@@ -1,0 +1,75 @@
+/* The extension's connect page (decision 507), in the Riso look of src/ui.ts. */
+:root {
+  color-scheme: light dark;
+  --paper: #f7f3ea;
+  --raised: #ffffff;
+  --ink: #1f3fb0;
+  --line: #1f3fb0;
+  --pink: #ff7fb6;
+  --on-pink: #10163a;
+  --focus: #d6337a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #10163a;
+    --raised: #18205a;
+    --ink: #f7f3ea;
+    --line: #8fa2ff;
+    --focus: #ff9cc8;
+  }
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    17px / 1.5 "Bricolage Grotesque",
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+}
+main {
+  width: min(30rem, calc(100vw - 2rem));
+  padding: 28px;
+  background: var(--raised);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 4px 4px 0 var(--line);
+}
+img {
+  display: block;
+  border-radius: 14px;
+}
+h1 {
+  font-size: 28px;
+  line-height: 1.15;
+  margin: 16px 0 8px;
+}
+p {
+  margin: 0 0 20px;
+}
+button {
+  font: inherit;
+  font-weight: 600;
+  padding: 8px 22px;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  background: var(--pink);
+  color: var(--on-pink);
+  box-shadow: 3px 3px 0 var(--line);
+  cursor: pointer;
+}
+button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+button[hidden] {
+  display: none;
+}

@@ -4,6 +4,12 @@
  */
 import type { ItemType } from "./library";
 
+/**
+ * The `type` of the message the API's sign-in hand-off page posts to the extension's page, with
+ * the one-time `code` (decision 507).
+ */
+export const EXTENSION_SIGN_IN_MESSAGE = "ink-and-wit:extension-sign-in";
+
 const YOUTUBE_HOSTS = new Set(["youtube.com", "m.youtube.com", "music.youtube.com"]);
 const X_HOSTS = new Set(["x.com", "twitter.com", "mobile.twitter.com", "mobile.x.com"]);
 

@@ -496,7 +496,7 @@ describe("what the Librarian knows about the owner", () => {
       await store.add({
         kind: "event",
         body: `Past event ${i}.`,
-        onDate: `2026-11-${i < 30 ? i : 30}`,
+        onDate: `2026-11-${Math.min(i, 30)}`,
       });
     await store.add({ kind: "event", body: "Trip to Lisbon.", onDate: "2026-12-20" });
     const events = await store.promptSection("2026-12-09");

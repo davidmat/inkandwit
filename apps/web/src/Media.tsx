@@ -204,7 +204,6 @@ export const MediaPanel = forwardRef<
   // when it does (a pill clicked while the player loads must not be lost).
   const reportPosition = useRef(onPosition);
   reportPosition.current = onPosition;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new video is a new player
   useEffect(() => {
     if (!youtubeId) return;
     youtubeReady.current = false;

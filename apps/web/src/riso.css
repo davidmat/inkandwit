@@ -778,6 +778,7 @@ html:active-view-transition-type(screen) .content {
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {
+    /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over every transition's own animation */
     animation: none !important;
   }
 }

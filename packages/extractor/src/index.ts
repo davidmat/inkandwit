@@ -388,8 +388,9 @@ export function dayOf(value: string | null | undefined, today = Date.now()): str
   const written = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
   let time: number;
   if (written) {
-    time = Date.UTC(+written[1]!, +written[2]! - 1, +written[3]!);
-    if (new Date(time).toISOString().slice(0, 10) !== written[0]) return null;
+    const [day, year = "", month = "", date = ""] = written;
+    time = Date.UTC(+year, +month - 1, +date);
+    if (new Date(time).toISOString().slice(0, 10) !== day) return null;
   } else time = Date.parse(text);
   if (Number.isNaN(time) || time < Date.UTC(1900, 0, 1) || time > today + 86_400_000) return null;
   return new Date(time).toISOString().slice(0, 10);

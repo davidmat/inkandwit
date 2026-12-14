@@ -42,7 +42,7 @@ describe("offline reading", () => {
   it("opens the Library as last seen, and a Reading item never opened with its text, highlights and PDF", async () => {
     app.signIn("u1");
     // The PDF's one page (the fixtures' layout has none).
-    app.answer = (method, path) =>
+    app.answer = (_method, path) =>
       path === "/items/p1/layout"
         ? { status: 200, body: { pages: [{ width: 612, height: 792, spans: [] }] } }
         : undefined;
@@ -63,7 +63,9 @@ describe("offline reading", () => {
     // Never opened: its text and its highlights come from what was read ahead.
     await page.goto(`${app.origin}/items/a1`);
     await page.locator('[data-testid="reader"] mark').first().waitFor();
-    expect((await page.locator('[data-testid="reader"]').innerText()).length).toBeGreaterThan(200);
+    expect(
+      (await page.locator('[data-testid="reader"]').textContent())?.length ?? 0,
+    ).toBeGreaterThan(200);
 
     // A PDF on the Reading shelf opens too.
     await page.goto(`${app.origin}/items/p1`);
@@ -144,7 +146,7 @@ describe("offline reading", () => {
     await page.goto(`${app.origin}/membership`);
     await page.getByRole("heading", { name: "Offline copies" }).waitFor();
     await expect
-      .poll(() => page.locator(".offline-copies p").first().innerText())
+      .poll(() => page.locator(".offline-copies p").first().textContent())
       .toMatch(/(KB|MB|GB) kept on this device/);
     await page.getByRole("button", { name: "Remove offline copies" }).click();
     await page.getByText("Offline copies removed.").waitFor();

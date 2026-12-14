@@ -47,6 +47,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px
 .foot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .foot a { font-size: 12px; font-weight: 700; white-space: nowrap; }
 a { color: var(--ink); }
+button.action {
+  border: 2px solid var(--line); background: var(--pink); color: var(--on-pink); border-radius: 999px;
+  padding: 3px 12px; margin-left: 4px; font-size: 13px; font-weight: 600; cursor: pointer;
+}
 button.highlight {
   position: absolute; z-index: 2147483647; border: 2px solid var(--line); border-radius: 999px; padding: 5px 12px;
   background: var(--pink); color: var(--on-pink); font-size: 13px; font-weight: 600; cursor: pointer;
@@ -242,12 +246,19 @@ export class PageUi {
   }
 
   /** A short message in the same place as the confirmation (a failed save, a sign-in link). */
-  showMessage(text: string, link?: { href: string; label: string }, ms = 6000): void {
+  showMessage(text: string, action?: { label: string; onClick: () => void }, ms = 6000): void {
     this.mount();
     this.confirmation?.remove();
     const card = this.el("section", { className: "card message" }, text);
     card.setAttribute("role", "status");
-    if (link) card.append(" ", this.el("a", { href: link.href, target: "_blank" }, link.label));
+    if (action) {
+      const button = this.el("button", { className: "action", type: "button" }, action.label);
+      button.addEventListener("click", () => {
+        card.remove();
+        action.onClick();
+      });
+      card.append(" ", button);
+    }
     this.root.append(card);
     this.confirmation = card;
     setTimeout(() => card.remove(), ms);

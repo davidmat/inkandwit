@@ -12,6 +12,7 @@ import {
   type Block,
   type Collection,
   CreateCapture,
+  EXTENSION_SIGN_IN_MESSAGE,
   type Highlight,
   itemTypeForUrl,
   type Note,
@@ -31,6 +32,9 @@ export interface RecordedRequest {
   method: string;
   path: string;
   origin: string | undefined;
+  /** The `Authorization` and `Cookie` headers, as sent. */
+  authorization: string | undefined;
+  cookie: string | undefined;
   body: unknown;
 }
 
@@ -47,6 +51,14 @@ export class FakeApi {
   readonly captures: { itemId: string; body: CreateCapture }[] = [];
   /** How many capture requests answer 409 first, as for a page still being processed. */
   capturesBusy = 0;
+  /**
+   * As the API (decision 507): with `requireSession`, a call needs the bearer token of a session
+   * made by exchanging a code from the sign-in hand-off. Off by default, for the tests that are
+   * not about connecting.
+   */
+  requireSession = false;
+  readonly sessions = new Set<string>();
+  private readonly codes = new Map<string, string>();
   /** Static files served under /static/ (the reader harness). */
   readonly files = new Map<string, { type: string; body: string }>();
   private readonly server: Server;
@@ -105,13 +117,62 @@ export class FakeApi {
       req.on("end", () => resolve(data));
     });
     const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : undefined;
-    this.requests.push({ method, path: path + url.search, origin: req.headers.origin, body });
+    const origin = req.headers.origin;
+    this.requests.push({
+      method,
+      path: path + url.search,
+      origin,
+      authorization: req.headers.authorization,
+      cookie: req.headers.cookie,
+      body,
+    });
+
+    // The API's CORS headers for the extension, which has no host permission (decision 507).
+    if (origin?.startsWith("chrome-extension://")) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Vary", "Origin");
+      if (method === "OPTIONS") {
+        res.writeHead(204, {
+          "Access-Control-Allow-Methods": "GET,HEAD,PUT,POST,DELETE,PATCH",
+          "Access-Control-Allow-Headers": req.headers["access-control-request-headers"] ?? "",
+        });
+        res.end();
+        return;
+      }
+    }
 
     const file = this.files.get(path);
     if (file) {
       res.writeHead(200, { "Content-Type": file.type });
       res.end(file.body);
       return;
+    }
+
+    // The sign-in hand-off: a page that posts a one-time code to the extension's page.
+    if (method === "GET" && path === "/extension-sign-in") {
+      const target = `chrome-extension://${url.searchParams.get("extension")}`;
+      const code = this.id("code");
+      this.codes.set(code, target);
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(`<!doctype html><title>Connect</title><p id="status">Connecting…</p><script>
+        window.opener.postMessage(${JSON.stringify({ type: EXTENSION_SIGN_IN_MESSAGE, code })}, ${JSON.stringify(target)});
+        document.getElementById("status").textContent = "Connected";
+      </script>`);
+      return;
+    }
+    if (method === "POST" && path === "/extension/sessions") {
+      const code = String((body as { code?: string } | undefined)?.code);
+      const madeFor = this.codes.get(code);
+      this.codes.delete(code);
+      if (!madeFor || madeFor !== origin)
+        return send(res, 403, { error: "This code is not valid." });
+      const token = `token-${this.id("session")}-${"x".repeat(20)}`;
+      this.sessions.add(token);
+      return send(res, 201, { token, expiresAt: Date.now() + 3600_000 });
+    }
+    if (this.requireSession) {
+      const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+      if (!token || !this.sessions.has(token)) return send(res, 401, { error: "sign in first" });
     }
 
     const collectionsOf = path.match(/^\/items\/([^/]+)\/collections$/);
