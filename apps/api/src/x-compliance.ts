@@ -176,16 +176,24 @@ async function collect(
     const message = `X's compliance download answered ${download.status}`;
     throw transient(download.status) ? new Transient(message) : new Error(message);
   }
-  const removed = await removeCaptures(env, removedIds(await download.text()), now);
-  await env.DB.batch([
-    env.DB.prepare(
-      "UPDATE x_compliance_jobs SET status = 'done', removed = ?, finished_at = ? WHERE id = ?",
-    ).bind(removed.captures, now, job.id),
-    // Only the captures kept before the job's IDs were sent were in it.
-    env.DB.prepare(
-      "UPDATE x_captures SET checked_at = ? WHERE removed_at IS NULL AND fetched_at <= ?",
-    ).bind(now, job.created_at),
-  ]);
+  const file = await download.text();
+  // Applying is ours to finish: an error here (D1, R2) leaves the job `uploaded`, so the next run
+  // collects it again instead of dropping what X reported (removal is safe to repeat).
+  let removed: { captures: number; items: number };
+  try {
+    removed = await removeCaptures(env, removedIds(file), now);
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE x_compliance_jobs SET status = 'done', removed = ?, finished_at = ? WHERE id = ?",
+      ).bind(removed.captures, now, job.id),
+      // Only the captures kept before the job's IDs were sent were in it.
+      env.DB.prepare(
+        "UPDATE x_captures SET checked_at = ? WHERE removed_at IS NULL AND fetched_at <= ?",
+      ).bind(now, job.created_at),
+    ]);
+  } catch (error) {
+    throw new Transient(`Applying X's compliance file failed: ${(error as Error).message}`);
+  }
   return { applied: 1, ...removed };
 }
 

@@ -595,4 +595,65 @@ describe("the X compliance step", () => {
     });
     expect(jobs).toBe(1);
   });
+
+  it("collects a job again when applying its file fails part way", async () => {
+    const id = newPostId();
+    const reader = fakeX((url) =>
+      url.pathname.startsWith("/2/tweets")
+        ? { data: [apiPost(id, "Gone soon.")], includes: { users: [ADA] } }
+        : null,
+    );
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue({ ...noFetch, xApi: reader.api });
+
+    const jobId = `job-apply-${id}`;
+    const x = fakeX((url) => {
+      if (url.pathname === "/2/compliance/jobs")
+        return {
+          data: {
+            id: jobId,
+            status: "created",
+            upload_url: "https://storage.example/upload",
+            download_url: "https://storage.example/download",
+          },
+        };
+      if (url.pathname === `/2/compliance/jobs/${jobId}`)
+        return { data: { id: jobId, status: "complete" } };
+      return null;
+    });
+    const files = (async (input: RequestInfo | URL) =>
+      String(input).endsWith("/upload")
+        ? new Response(null, { status: 200 })
+        : new Response(`{"id":"${id}","action":"delete"}\n`)) as typeof fetch;
+    await testEnv.DB.prepare(
+      "UPDATE x_compliance_jobs SET status = 'done' WHERE status = 'uploaded'",
+    ).run();
+    const at = Date.now() + 40 * 24 * 3600_000;
+    expect(await runXCompliance(testEnv, x.api, files, true, at)).toMatchObject({ started: 1 });
+    // R2 fails once while applying: the job stays to be collected again.
+    let puts = 0;
+    const flaky = {
+      ...testEnv,
+      SNAPSHOTS: {
+        put: (...args: Parameters<R2Bucket["put"]>) => {
+          puts++;
+          if (puts === 1) throw new Error("R2 unavailable");
+          return testEnv.SNAPSHOTS.put(...args);
+        },
+      } as unknown as R2Bucket,
+    };
+    await expect(runXCompliance(flaky, x.api, files, false, at + 60_000)).rejects.toThrow(
+      "R2 unavailable",
+    );
+    const row = await testEnv.DB.prepare("SELECT status FROM x_compliance_jobs WHERE id = ?")
+      .bind(jobId)
+      .first<{ status: string }>();
+    expect(row?.status).toBe("uploaded");
+    expect(await runXCompliance(flaky, x.api, files, false, at + 120_000)).toMatchObject({
+      applied: 1,
+      items: 1,
+    });
+    expect(JSON.parse(await blocksOf(saved.id))).toEqual(REMOVED_BLOCKS);
+  });
 });
