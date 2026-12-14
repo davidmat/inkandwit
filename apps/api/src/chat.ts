@@ -284,11 +284,15 @@ export class Chat {
       .run();
   }
 
-  async savedAs(answerId: string, pageId: string): Promise<void> {
-    await this.db
-      .prepare("UPDATE chat_messages SET page_id = ?, updated_at = ? WHERE user_id = ? AND id = ?")
+  /** Records the page an answer was saved as; false when another save recorded one first. */
+  async savedAs(answerId: string, pageId: string): Promise<boolean> {
+    const result = await this.db
+      .prepare(
+        "UPDATE chat_messages SET page_id = ?, updated_at = ? WHERE user_id = ? AND id = ? AND page_id IS NULL",
+      )
       .bind(pageId, now(), this.userId, answerId)
       .run();
+    return result.meta.changes > 0;
   }
 }
 
