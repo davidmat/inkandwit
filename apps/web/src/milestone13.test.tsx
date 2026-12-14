@@ -429,9 +429,13 @@ describe("Chat", () => {
       const grow = () => {
         for (const callback of grown) callback();
       };
-      scrolled.mockClear();
-      grow();
-      expect(scrolled).toHaveBeenCalled();
+      // The text shows as React commits; the page starts following in an effect run after that,
+      // which a busy runner can leave for later than findByText.
+      await waitFor(() => {
+        scrolled.mockClear();
+        grow();
+        expect(scrolled).toHaveBeenCalled();
+      });
 
       // The owner scrolls up to read; the next words neither pull them down nor reset that.
       Object.defineProperty(document.documentElement, "scrollHeight", {
