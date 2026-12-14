@@ -172,10 +172,20 @@ async function navigation(request: Request): Promise<Response> {
   return shell ?? fetch(request);
 }
 
-/** A file of the app: kept (this version or the one before), else fetched and kept. */
+/**
+ * A file of the app: kept (this version first, then the one before), else fetched and kept. Only
+ * the app's own caches are looked in, this version's first: `caches.match` would look in the
+ * oldest first, serving the last version's manifest and icons, and in the user's caches (#272).
+ */
 async function file(request: Request, url: URL): Promise<Response> {
-  const kept = await caches.match(request);
-  if (kept) return kept;
+  const older = (await caches.keys())
+    .filter((key) => key.startsWith(PREFIX) && key !== SHELL)
+    .reverse();
+  for (const name of [SHELL, ...older, "library-pdf-reader"]) {
+    if (!(await caches.has(name))) continue;
+    const kept = await (await caches.open(name)).match(request);
+    if (kept) return kept;
+  }
   const response = await fetch(request);
   if (response.ok && url.pathname.startsWith("/assets/")) {
     const cache = await caches.open(SHELL);
@@ -238,7 +248,7 @@ async function apiRead(event: FetchEvent, request: Request, url: URL): Promise<R
   const askedAs = await currentUser();
   let response: Response;
   try {
-    response = await fetch(request);
+    response = await readFromApi(request);
   } catch {
     const id = await currentUser();
     if (!id) return offline();
@@ -282,6 +292,21 @@ async function apiRead(event: FetchEvent, request: Request, url: URL): Promise<R
     );
   }
   return response;
+}
+
+/**
+ * The API's answer to a read. A picture on the page (`<img>`, a `no-cors` request) is asked for
+ * with CORS and the session instead, which the API allows the app: its answer can then be read and
+ * kept, where a `no-cors` answer is opaque and never kept (#272). If that is refused, the page's
+ * own request goes as it was.
+ */
+async function readFromApi(request: Request): Promise<Response> {
+  if (request.mode !== "no-cors") return fetch(request);
+  try {
+    return await fetch(new Request(request.url, { mode: "cors", credentials: "include" }));
+  } catch {
+    return fetch(request);
+  }
 }
 
 /** A file up to 25 MB, while the files take less than 500 MB in all. */
