@@ -151,7 +151,9 @@ describe("a draft", () => {
       draft({ citations: [{ ...source, owner: false, publishable: false }] }),
     );
     render(<DraftPage api={api} draftId="d1" />);
-    expect(await screen.findByText(/Marked "not for publication": remove it/)).toBeTruthy();
+    expect(
+      await screen.findByText(/Marked "not for publication" or "do not process": remove it/),
+    ).toBeTruthy();
     expect((screen.getByRole("button", { name: "Copy" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText(/Link to where you published it/), {
       target: { value: "https://x.com/owner/status/1" },
