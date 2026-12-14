@@ -22,6 +22,7 @@ CREATE TABLE x_capture_posts (
 -- waits for the first one's capture instead of paying for it again. Deleted when the read ends.
 CREATE TABLE x_capture_claims (
   post_id TEXT PRIMARY KEY,
+  token TEXT NOT NULL,                 -- the claiming save's own, so it releases only its claim
   claimed_at INTEGER NOT NULL
 );
 

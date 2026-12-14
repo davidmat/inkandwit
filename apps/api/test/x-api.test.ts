@@ -1,7 +1,15 @@
 import { env } from "cloudflare:test";
 import { SaveResponse } from "@library/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type ApiAnswer, type ApiPost, textRuns, threadOf, XApi, xCapture } from "../src/x-api";
+import {
+  type ApiAnswer,
+  type ApiPost,
+  textRuns,
+  threadOf,
+  XApi,
+  XReadInProgress,
+  xCapture,
+} from "../src/x-api";
 import { REMOVED_BLOCKS, removedIds, runXCompliance } from "../src/x-compliance";
 import { call, createUser, drainQueue, noFetch, queued, resetModels, testEnv } from "./helpers";
 
@@ -300,9 +308,44 @@ describe("saving a link to an X post", () => {
     expect(JSON.parse(recorded?.all_ids ?? "[]")).toContain(head);
   });
 
-  it("falls back to fetching the page when X's API fails, and keeps nothing", async () => {
+  it("tries again later when X is rate limited or down, instead of keeping the empty page", async () => {
     const id = newPostId();
-    const x = fakeX(() => new Response("busy", { status: 503 }));
+    for (const status of [429, 503]) {
+      const x = fakeX(() => new Response("busy", { status }));
+      await expect(
+        xCapture(env.DB, x.api, `https://x.com/adalovelace/status/${id}`),
+      ).rejects.toThrow(String(status));
+    }
+    // The claim was released, so the retry can read.
+    const claims = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM x_capture_claims WHERE post_id = ?",
+    )
+      .bind(id)
+      .first<{ n: number }>();
+    expect(claims?.n).toBe(0);
+  });
+
+  it("leaves another save's claim alone, and is retried, when that save is still reading", async () => {
+    const id = newPostId();
+    await env.DB.prepare(
+      "INSERT INTO x_capture_claims (post_id, token, claimed_at) VALUES (?, 'other', ?)",
+    )
+      .bind(id, Date.now())
+      .run();
+    const x = fakeX(() => null);
+    await expect(
+      xCapture(env.DB, x.api, `https://x.com/adalovelace/status/${id}`, Date.now(), 600),
+    ).rejects.toBeInstanceOf(XReadInProgress);
+    expect(x.calls).toEqual([]);
+    const claim = await env.DB.prepare("SELECT token FROM x_capture_claims WHERE post_id = ?")
+      .bind(id)
+      .first<{ token: string }>();
+    expect(claim?.token).toBe("other");
+  });
+
+  it("falls back to fetching the page when X refuses the read, and keeps nothing", async () => {
+    const id = newPostId();
+    const x = fakeX(() => new Response("unauthorized", { status: 401 }));
     const fetched: string[] = [];
     const deps = {
       ...noFetch,

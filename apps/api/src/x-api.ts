@@ -80,7 +80,25 @@ export interface ApiAnswer {
 }
 
 /** X's API answered with an error, or not at all. */
-export class XApiError extends Error {}
+export class XApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * Worth trying again later: a rate limit, X being down, or no answer at all. Anything else (the
+ * post gone, the token refused) is final, and the save falls back to the page.
+ */
+export function transientXError(error: unknown): boolean {
+  return !(error instanceof XApiError) || error.status === 429 || error.status >= 500;
+}
+
+/** Another save is still reading this post from X: the stage is retried, and finds its capture. */
+export class XReadInProgress extends Error {}
 
 /** A thin client: one bearer token, and the fetch to send it with (tests answer it). */
 export class XApi {
@@ -101,6 +119,7 @@ export class XApi {
     if (!response.ok || !body)
       throw new XApiError(
         `X API ${path} answered ${response.status}${body?.errors?.[0]?.detail ? `: ${body.errors[0].detail}` : ""}`,
+        response.status,
       );
     return body;
   }
@@ -117,7 +136,7 @@ export class XApi {
     });
     const answer = (await response.json().catch(() => null)) as ApiAnswer | null;
     if (!response.ok || !answer)
-      throw new XApiError(`X API /compliance/jobs answered ${response.status}`);
+      throw new XApiError(`X API /compliance/jobs answered ${response.status}`, response.status);
     return answer;
   }
 
@@ -496,6 +515,7 @@ export async function xCapture(
   api: XApi | null,
   url: string,
   now = Date.now(),
+  waitMs = WAIT_MS,
 ): Promise<string | null> {
   const target = xPost(new URL(url));
   if (!target || !api) return null;
@@ -510,14 +530,19 @@ export async function xCapture(
   if (cached) return renderXCapture(JSON.parse(cached.thread) as XPostData[], url);
   // Two saves of the same post close together (two members, or a retried queue message) must not
   // both pay for it: the first claims the post, the second waits for its capture (decision 667).
-  if (!(await claim(db, target.id))) {
-    const waited = await waitForCapture(db, target.id);
+  // Each claim carries its own token, so a save only ever releases the claim it holds.
+  const token = crypto.randomUUID();
+  if (!(await claim(db, target.id, token))) {
+    const waited = await waitForCapture(db, target.id, token, waitMs);
     if (waited) return renderXCapture(waited, url);
   }
   try {
     return await readAndKeep(db, api, target.id, url, now);
   } finally {
-    await db.prepare("DELETE FROM x_capture_claims WHERE post_id = ?").bind(target.id).run();
+    await db
+      .prepare("DELETE FROM x_capture_claims WHERE post_id = ? AND token = ?")
+      .bind(target.id, token)
+      .run();
   }
 }
 
@@ -528,25 +553,31 @@ const WAIT_MS = 20_000;
 const WAIT_STEP_MS = 250;
 
 /** Claims a post for reading; false when another save holds a live claim on it. */
-async function claim(db: D1Database, postId: string): Promise<boolean> {
+async function claim(db: D1Database, postId: string, token: string): Promise<boolean> {
   const now = Date.now();
   const result = await db
     .prepare(
-      `INSERT INTO x_capture_claims (post_id, claimed_at) VALUES (?, ?)
-       ON CONFLICT (post_id) DO UPDATE SET claimed_at = excluded.claimed_at
+      `INSERT INTO x_capture_claims (post_id, token, claimed_at) VALUES (?, ?, ?)
+       ON CONFLICT (post_id) DO UPDATE SET token = excluded.token, claimed_at = excluded.claimed_at
        WHERE x_capture_claims.claimed_at < ?`,
     )
-    .bind(postId, now, now - CLAIM_EXPIRES_MS)
+    .bind(postId, token, now, now - CLAIM_EXPIRES_MS)
     .run();
   return result.meta.changes > 0;
 }
 
 /**
  * Waits for the save holding the claim: its capture when it kept one, or null once this save
- * holds the claim itself (the other kept nothing, failed, or took too long) and should read.
+ * holds the claim itself (the other kept nothing, failed, or died) and should read. When the
+ * other save is still reading after the wait, this one is retried later instead of paying too.
  */
-async function waitForCapture(db: D1Database, postId: string): Promise<XPostData[] | null> {
-  const until = Date.now() + WAIT_MS;
+async function waitForCapture(
+  db: D1Database,
+  postId: string,
+  token: string,
+  waitMs: number,
+): Promise<XPostData[] | null> {
+  const until = Date.now() + waitMs;
   while (Date.now() < until) {
     await new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS));
     const cached = await db
@@ -557,9 +588,9 @@ async function waitForCapture(db: D1Database, postId: string): Promise<XPostData
       .bind(postId)
       .first<CaptureRow>();
     if (cached) return JSON.parse(cached.thread) as XPostData[];
-    if (await claim(db, postId)) return null;
+    if (await claim(db, postId, token)) return null;
   }
-  return null;
+  throw new XReadInProgress(`Another save is still reading X post ${postId}`);
 }
 
 async function readAndKeep(
@@ -573,7 +604,9 @@ async function readAndKeep(
   try {
     read = await readThread(api, postId);
   } catch (error) {
-    console.error("X API read failed; falling back to the page", error);
+    // A rate limit or an outage: the stage is retried, since the page is an empty shell for X.
+    if (transientXError(error)) throw error;
+    console.error("X API refused the read; falling back to the page", error);
     return null;
   }
   const thread = read?.thread;
