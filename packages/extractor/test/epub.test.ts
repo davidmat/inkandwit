@@ -138,22 +138,49 @@ describe("EPUB limits (#251)", () => {
 
   it("keeps room for the text: images never use up what a later chapter needs", () => {
     const data = twoChapters();
-    // Room for the book, its one image and one chapter of up to 8 KB: everything is read.
+    // Room for the book, its one image and parsing one chapter of up to 2 KB (five times its
+    // size): everything is read.
+    const room = 5 * 2048;
     const roomy = extractEpub(
       data,
-      small({ fileBytes: 8192, totalBytes: data.byteLength + 4096 + 8192 }),
+      small({ chapterBytes: 2048, totalBytes: data.byteLength + 4096 + room }),
     );
     expect(roomy.blocks.map((b) => b.type)).toEqual(["paragraph", "image", "paragraph"]);
     expect(roomy.images).toHaveLength(1);
     // A little less: the image is left out, and both chapters are still read.
-    const tight = extractEpub(data, small({ fileBytes: 8192, totalBytes: data.byteLength + 8192 }));
+    const tight = extractEpub(
+      data,
+      small({ chapterBytes: 2048, totalBytes: data.byteLength + room }),
+    );
     expect(tight.blocks.map((b) => b.type)).toEqual(["paragraph", "paragraph"]);
     expect(tight.images).toEqual([]);
   });
 
+  it("reads a chapter up to its limit, counting what parsing it holds, and refuses a larger one", () => {
+    const sized = (bytes: number) =>
+      rawBook(
+        `<item id="a" href="a.xhtml" media-type="application/xhtml+xml"/>`,
+        `<itemref idref="a"/>`,
+        { "a.xhtml": chapter(`<p>${"x".repeat(bytes)}</p>`) },
+      );
+    const limit = 4096;
+    const fits = sized(limit - 400);
+    expect(
+      extractEpub(fits, small({ chapterBytes: limit, totalBytes: fits.byteLength + 5 * limit }))
+        .blocks,
+    ).toHaveLength(1);
+    expect(() => extractEpub(sized(limit + 1), small({ chapterBytes: limit }))).toThrow(
+      /too large/,
+    );
+    // Parsing it would pass the total, though its bytes alone would not.
+    expect(() =>
+      extractEpub(fits, small({ chapterBytes: limit, totalBytes: fits.byteLength + 2 * limit })),
+    ).toThrow(/too large unpacked/);
+  });
+
   it("counts the book itself toward the total, and leaves out an image that would pass it", () => {
     const data = twoChapters();
-    const book = extractEpub(data, small({ totalBytes: data.byteLength + 1024 }));
+    const book = extractEpub(data, small({ totalBytes: data.byteLength + 8192 }));
     expect(book.blocks.map((b) => b.type)).toEqual(["paragraph", "paragraph"]);
     expect(book.images).toEqual([]);
     expect(() => extractEpub(data, small({ totalBytes: data.byteLength }))).toThrow(

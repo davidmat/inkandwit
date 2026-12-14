@@ -142,12 +142,22 @@ export async function extractFile(
   }
   const pdf = await extractPdf(bytes);
   const layout = PdfLayout.parse(pdf.layout);
+  // A file past the limits keeps the pages read; the trace and the layout's data say so (#251).
+  if (pdf.truncated)
+    console.warn("a PDF was cut at the extraction limits", {
+      itemId,
+      pages: layout.pages.length,
+      of: pdf.pageCount,
+    });
   await env.SNAPSHOTS.put(layoutKey(library.userId, itemId), JSON.stringify(layout), {
     httpMetadata: { contentType: "application/json" },
   });
   const at = now();
   const id = `${itemId}:page_layout`;
-  const data = { pages: layout.pages.length };
+  const data = {
+    pages: layout.pages.length,
+    ...(pdf.truncated ? { pageCount: pdf.pageCount, truncated: true } : {}),
+  };
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO renditions (id, user_id, item_id, kind, generator, status, data, r2_key, created_at, updated_at)
@@ -179,7 +189,11 @@ export async function extractFile(
       blocks: pdf.blocks as Block[],
       extractor: PDF_EXTRACTOR,
       quality: pdf.blocks.length ? 1 : 0,
-      trace: { file: snapshot.contentType, pages: layout.pages.length },
+      trace: {
+        file: snapshot.contentType,
+        pages: layout.pages.length,
+        ...(pdf.truncated ? { pageCount: pdf.pageCount, truncated: true } : {}),
+      },
       title: pdf.title ?? title,
       author: pdf.author,
       language: pdf.language,

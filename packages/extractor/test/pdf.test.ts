@@ -61,6 +61,7 @@ describe("PDF limits (#251)", () => {
   it("reads no more pages than the limit", async () => {
     const pdf = await extractPdf(three(), { ...PDF_LIMITS, pages: 2 });
     expect(pdf.layout.pages).toHaveLength(2);
+    expect(pdf).toMatchObject({ pageCount: 3, truncated: true });
     expect(pdf.blocks).toEqual([
       { type: "paragraph", content: [{ text: "Page one." }] },
       { type: "paragraph", content: [{ text: "Page two." }] },
@@ -70,12 +71,14 @@ describe("PDF limits (#251)", () => {
   it("stops before the page that passes the text-run limit", async () => {
     const pdf = await extractPdf(three(), { ...PDF_LIMITS, runs: 1 });
     expect(pdf.layout.pages).toHaveLength(1);
+    expect(pdf).toMatchObject({ pageCount: 3, truncated: true });
   });
 
   it("can read the same file again after a failed and a finished extraction", async () => {
     const bytes = three();
     await expect(extractPdf(new Uint8Array([1, 2, 3]))).rejects.toThrow();
     await extractPdf(bytes);
+    expect(await extractPdf(bytes)).toMatchObject({ pageCount: 3, truncated: false });
     expect((await extractPdf(bytes)).layout.pages).toHaveLength(3);
   });
 });

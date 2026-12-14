@@ -17,6 +17,10 @@ export interface PdfExtraction {
   title: string | null;
   author: string | null;
   language: string | null;
+  /** The file's own page count; more than `layout.pages` when a limit cut the rest off. */
+  pageCount: number;
+  /** Whether a limit (`PDF_LIMITS`) left pages out. */
+  truncated: boolean;
 }
 
 interface TextItem {
@@ -174,6 +178,7 @@ async function extractFrom(
   let language: string | null = null;
   const pages: { lines: Line[]; width: number; height: number; drawn: boolean }[] = [];
   let runs = 0;
+  let truncated = pdf.numPages > limits.pages;
   for (let n = 1; n <= Math.min(pdf.numPages, limits.pages); n++) {
     const page = await pdf.getPage(n);
     try {
@@ -182,7 +187,10 @@ async function extractFrom(
       language ??= content.lang || null;
       const items = content.items.filter((i) => "str" in i) as TextItem[];
       runs += items.length;
-      if (runs > limits.runs) break;
+      if (runs > limits.runs) {
+        truncated = true;
+        break;
+      }
       // A page with no area (a broken MediaBox) keeps its text, but nothing can be placed on it.
       const drawn =
         Number.isFinite(viewport.width) &&
@@ -253,7 +261,15 @@ async function extractFrom(
     (typeof info?.Title === "string" && info.Title.trim()) ||
     (firstHeading?.type === "heading" ? (firstHeading.content[0] as { text: string }).text : null);
   const author = typeof info?.Author === "string" && info.Author.trim() ? info.Author.trim() : null;
-  return { blocks, layout, title: title || null, author, language };
+  return {
+    blocks,
+    layout,
+    title: title || null,
+    author,
+    language,
+    pageCount: pdf.numPages,
+    truncated,
+  };
 }
 
 function round(value: number): number {

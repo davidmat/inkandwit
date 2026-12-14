@@ -156,6 +156,11 @@ export const EPUB_LIMITS = {
   /** One file, uncompressed. */
   fileBytes: 32 * 1024 * 1024,
   /**
+   * One chapter (or the package and navigation files), uncompressed. A chapter is decoded and
+   * parsed, which holds about `PARSED_COST` times its bytes at once, so it is kept well under a file.
+   */
+  chapterBytes: 8 * 1024 * 1024,
+  /**
    * The book itself and every file read from it, uncompressed, together: what the isolate holds
    * at once in the worst case, under its 128 MB.
    */
@@ -166,6 +171,9 @@ export const EPUB_LIMITS = {
   images: 1_000,
 } as const;
 
+/** What reading a chapter holds at once, as a multiple of its bytes: them, the string, the DOM. */
+const PARSED_COST = 5;
+
 /**
  * The archive's files, unzipped one at a time as they are asked for, each within the limits.
  * Returns null for a file the archive does not have.
@@ -174,6 +182,7 @@ function archive(
   data: Uint8Array,
   limits: EpubLimits,
 ): {
+  /** A chapter, the package or another markup file, which is decoded and parsed. */
   file: (path: string) => Uint8Array | null;
   image: (path: string) => Uint8Array | null;
   fits: (path: string) => boolean;
@@ -187,18 +196,21 @@ function archive(
     },
   });
   // What stays held: the book itself and the images kept. A chapter is read once and dropped, so
-  // it is checked against the total but not added to it; an image is kept only while room for the
-  // largest chapter remains, so the text is never lost to the pictures.
+  // what parsing it costs is checked against the total but not added to it; an image is kept only
+  // while room to parse the largest chapter remains, so the text is never lost to the pictures.
   let held = data.byteLength;
+  const chapterRoom = PARSED_COST * limits.chapterBytes;
   const fits = (path: string) => {
     const size = sizes.get(path) ?? 0;
-    return size <= limits.fileBytes && held + size + limits.fileBytes <= limits.totalBytes;
+    return size <= limits.fileBytes && held + size + chapterRoom <= limits.totalBytes;
   };
   const read = (path: string, keep: boolean) => {
     const size = sizes.get(path);
     if (size === undefined) return null;
-    if (size > limits.fileBytes) throw new Error(`the EPUB's ${path} is too large`);
-    if (held + size > limits.totalBytes) throw new Error("the EPUB is too large unpacked");
+    const cost = keep ? size : PARSED_COST * size;
+    if (size > (keep ? limits.fileBytes : limits.chapterBytes))
+      throw new Error(`the EPUB's ${path} is too large`);
+    if (held + cost > limits.totalBytes) throw new Error("the EPUB is too large unpacked");
     if (keep) held += size;
     return unzipSync(data, { filter: (f) => f.name === path })[path] ?? null;
   };
