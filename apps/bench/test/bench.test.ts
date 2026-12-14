@@ -6,12 +6,14 @@ import { env } from "cloudflare:test";
 import type { Runner, WorkloadSetting } from "@library/ai";
 import type { BenchApi, BenchSource } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
-import { RECHECK_MS, STATE_COOKIE, sessionCookie, sha256Hex } from "../src/auth";
+import { RECHECK_MS, sessionCookie, sha256Hex, stateCookie } from "../src/auth";
 import type { Dataset } from "../src/cases";
 import { benchConfig } from "../src/config";
 import { app } from "../src/index";
+import { benchMedia } from "../src/media";
 import type { Plan } from "../src/plan";
 import { type RunContext, runBench, runCase, type Steps } from "../src/run";
+import { RunRequestInput } from "../src/start";
 import { createRun, finishRun, getRun, requestStop, summaries } from "../src/store";
 import { BASE, chat } from "./node/fixtures";
 
@@ -90,10 +92,10 @@ async function signIn(userId = "owner"): Promise<string> {
   const to = new URL(start.headers.get("Location") ?? "");
   expect(to.origin + to.pathname).toBe(new URL("/bench-sign-in", env.API_ORIGIN).href);
   const state = to.searchParams.get("state") ?? "";
-  expect(start.headers.get("Set-Cookie")).toContain(`${STATE_COOKIE}=${state}`);
+  expect(start.headers.get("Set-Cookie")).toContain(`${stateCookie(env)}=${state}`);
   library.tickets.set("ticket-1", { state, userId });
   const back = await request(`/auth?ticket=ticket-1&state=${state}`, {
-    headers: { Cookie: `${STATE_COOKIE}=${state}` },
+    headers: { Cookie: `${stateCookie(env)}=${state}` },
   });
   expect(back.status).toBe(302);
   const cookie = /bench_session=([^;]+)/.exec(back.headers.get("Set-Cookie") ?? "")?.[1];
@@ -125,6 +127,13 @@ describe("sign-in", () => {
   it("names its deployed session cookie __Host-, so a sibling host cannot set it (decision 577)", () => {
     expect(sessionCookie({ ...env, ENVIRONMENT: "production" })).toBe("__Host-bench_session");
     expect(sessionCookie({ ...env, ENVIRONMENT: "staging" })).toBe("__Host-bench_session");
+    // And so is the sign-in's state cookie, at the path a __Host- cookie must have (#280).
+    expect(stateCookie({ ...env, ENVIRONMENT: "production" })).toBe("__Host-bench_state");
+  });
+
+  it("sets the sign-in's state cookie for the whole site (#280)", async () => {
+    const start = await request("/sign-in");
+    expect(start.headers.get("Set-Cookie")).toMatch(/Path=\/(;|$)/);
   });
 
   it("answers /health without a session and sends everything else to sign in", async () => {
@@ -139,7 +148,7 @@ describe("sign-in", () => {
     const state = new URL(start.headers.get("Location") ?? "").searchParams.get("state") ?? "";
     library.tickets.set("t", { state, userId: "owner" });
     const back = await request(`/auth?ticket=t&state=${state}`, {
-      headers: { Cookie: `${STATE_COOKIE}=other` },
+      headers: { Cookie: `${stateCookie(env)}=other` },
     });
     expect(back.status).toBe(403);
   });
@@ -422,6 +431,26 @@ describe("a run", () => {
     expect(run?.casesDone).toBe(18);
   });
 
+  it("takes a request from Actions that leaves out a workload's models or typed lines (#280)", async () => {
+    const id = crypto.randomUUID();
+    await runBench(context(fakeModel([])), id, steps(), {
+      workloads: { repair: { typed: "@cf/test/good 1 1" } },
+      budgetEur: 2,
+    } as never);
+    expect((await getRun(env.DB, id))?.status).toBe("done");
+  });
+
+  it("refuses a request that is not a run, without creating one (#280)", async () => {
+    const id = crypto.randomUUID();
+    await expect(
+      runBench(context(fakeModel([])), id, steps(), {
+        workloads: { repair: {} },
+        budgetEur: "two",
+      } as never),
+    ).rejects.toThrow(/not a run/);
+    expect(await getRun(env.DB, id)).toBeNull();
+  });
+
   it("refuses a request it cannot plan, without creating a run", async () => {
     const id = crypto.randomUUID();
     await expect(
@@ -450,6 +479,102 @@ describe("a run", () => {
 });
 
 describe("the site", () => {
+  it("settles a run its Workflow left when the runs page opens, and frees its hold (#280)", async () => {
+    const cookie = await signIn();
+    const id = await newRun(5);
+    const month = new Date().toISOString().slice(0, 7);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE runs SET status = 'running', created_at = ? WHERE id = ?").bind(
+        Date.now() - 3_600_000,
+        id,
+      ),
+      env.DB.prepare(
+        "INSERT INTO reservations (id, run_id, month, micro_eur, created_at) VALUES (?, ?, ?, 900, 0)",
+      ).bind(`${id}/repair/x/page-0`, id, month),
+    ]);
+    const errored = {
+      ...testEnv(),
+      RUNS: {
+        async get() {
+          return { status: async () => ({ status: "errored", error: { message: "boom" } }) };
+        },
+      },
+    } as unknown as Env;
+    const page = await app.request(
+      new URL("/", ORIGIN).href,
+      { headers: { Cookie: cookie } },
+      errored,
+    );
+    expect(page.status).toBe(200);
+    const run = await getRun(env.DB, id);
+    expect(run?.status).toBe("failed");
+    expect(run?.spent_micro_eur).toBe(900);
+    const held = await env.DB.prepare("SELECT COUNT(*) AS n FROM reservations").first<{
+      n: number;
+    }>();
+    expect(held?.n).toBe(0);
+  });
+
+  it("checks the runs checked longest ago, so live runs cannot hide an abandoned one (#280)", async () => {
+    const cookie = await signIn();
+    await env.DB.prepare(
+      "UPDATE runs SET status = 'done' WHERE status IN ('queued', 'running', 'stopping')",
+    ).run();
+    const live: string[] = [];
+    for (let n = 0; n < 22; n++) {
+      const id = await newRun(5);
+      await env.DB.prepare("UPDATE runs SET status = 'running', created_at = ? WHERE id = ?")
+        .bind(Date.now() - 7_200_000 + n, id)
+        .run();
+      live.push(id);
+    }
+    const abandoned = await newRun(5);
+    await env.DB.prepare("UPDATE runs SET status = 'running', created_at = ? WHERE id = ?")
+      .bind(Date.now() - 3_600_000, abandoned)
+      .run();
+    const asked: string[] = [];
+    const workflows = {
+      ...testEnv(),
+      RUNS: {
+        async get(id: string) {
+          asked.push(id);
+          return {
+            status: async () =>
+              id === abandoned
+                ? { status: "errored", error: { message: "boom" } }
+                : { status: "running" },
+          };
+        },
+      },
+    } as unknown as Env;
+    for (let load = 0; load < 6 && (await getRun(env.DB, abandoned))?.status !== "failed"; load++) {
+      const page = await app.request(
+        new URL("/", ORIGIN).href,
+        { headers: { Cookie: cookie } },
+        workflows,
+      );
+      expect(page.status).toBe(200);
+    }
+    expect((await getRun(env.DB, abandoned))?.status).toBe("failed");
+    // No run is asked about twice within five minutes, and each load asks about at most five.
+    expect(new Set(asked).size).toBe(asked.length);
+    expect(asked.length).toBeLessThanOrEqual(25);
+    for (const id of live) expect((await getRun(env.DB, id))?.status).toBe("running");
+  });
+
+  it("refuses a run request naming an unknown workload, an unknown field or a budget below zero", () => {
+    const ok = { workloads: { repair: { models: ["@cf/test/chat"] } }, budgetEur: 3 };
+    expect(RunRequestInput.safeParse(ok).success).toBe(true);
+    for (const bad of [
+      { ...ok, workloads: { repiar: {} } },
+      { ...ok, budgetEur: -1 },
+      { ...ok, budgetEur: Number.POSITIVE_INFINITY },
+      { ...ok, budget: 3 },
+      { ...ok, workloads: { repair: { model: "@cf/test/chat" } } },
+    ])
+      expect(RunRequestInput.safeParse(bad).success).toBe(false);
+  });
+
   it("starts a run from the form with the current model as baseline, as a Workflow instance", async () => {
     const cookie = await signIn();
     const estimate = await post("/runs", cookie, {
@@ -539,5 +664,38 @@ describe("the site", () => {
       token_hash: string;
     }>();
     expect(row?.token_hash).toBe(await sha256Hex(token));
+  });
+});
+
+describe("media for a case (#280)", () => {
+  it("is made once when the case's candidates ask for it together, and paid for once", async () => {
+    let voiced = 0;
+    const paid: number[] = [];
+    const media = benchMedia(
+      {
+        AI: {
+          run: async () => {
+            voiced++;
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            return new Uint8Array([1, 2, 3]);
+          },
+        } as unknown as Ai,
+        MEDIA: env.MEDIA,
+      },
+      benchConfig(env),
+      1,
+      (microEur) => paid.push(microEur),
+    );
+    const c = {
+      id: "spoken-once",
+      kind: "spoken" as const,
+      page: "p",
+      language: "en",
+      text: `A paragraph read aloud once, ${crypto.randomUUID()}.`,
+    };
+    const heard = await Promise.all([media.audio(c), media.audio(c), media.audio(c)]);
+    expect(voiced).toBe(1);
+    expect(paid).toHaveLength(1);
+    expect(heard.every((bytes) => bytes.join() === "1,2,3")).toBe(true);
   });
 });

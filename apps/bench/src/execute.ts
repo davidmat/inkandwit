@@ -87,7 +87,20 @@ export async function executeCase<W extends BenchWorkload>(input: {
     }),
     ...(input.documentVectors ? { documentVectors: input.documentVectors } : {}),
   };
-  const outcome = await scoreCase(input.workload, input.case, ctx);
+  // A scorer that throws still spent what its calls cost: that is settled, not zero (#280).
+  let outcome: Awaited<ReturnType<typeof scoreCase>>;
+  try {
+    outcome = await scoreCase(input.workload, input.case, ctx);
+  } catch (error) {
+    outcome = {
+      status: "failed",
+      score: 0,
+      parts: {},
+      output: "",
+      note: `bench error: ${error instanceof Error ? error.message : String(error)}`.slice(0, 500),
+      verdict: null,
+    };
+  }
   return {
     outcome,
     usage: meter.usage,
