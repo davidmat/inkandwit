@@ -37,7 +37,9 @@ export const REPEAT_WINDOW_MS = 90 * DAY;
  * publication", in no Collection so marked, and not deleted (decision 50).
  */
 export function publishableItemSql(alias: string): string {
-  return `(${alias}.deleted_at IS NULL AND ${alias}.not_for_publication = 0 AND NOT EXISTS (
+  // "Do not process" keeps an item from every model, the Publicist's grounding and drafts too
+  // (decision 701).
+  return `(${alias}.deleted_at IS NULL AND ${alias}.not_for_publication = 0 AND ${alias}.do_not_process = 0 AND NOT EXISTS (
     SELECT 1 FROM collection_items ci JOIN collections c ON c.id = ci.collection_id
     WHERE ci.item_id = ${alias}.id AND ci.deleted_at IS NULL AND c.deleted_at IS NULL AND c.not_for_publication = 1))`;
 }
@@ -218,7 +220,7 @@ export function sourceProblem(
     const source = sources.get(`${ref.type}:${ref.id}`);
     if (!source) return `${ref.type}:${ref.id} is not in the library`;
     if (!source.publishable)
-      return `${ref.type}:${ref.id} is marked "not for publication" (the item or one of its Collections) and may not be used`;
+      return `${ref.type}:${ref.id} is marked "not for publication" (the item or one of its Collections) or "do not process" and may not be used`;
   }
   return null;
 }
