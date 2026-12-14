@@ -702,7 +702,6 @@ export class Librarian extends DurableObject<Env> {
     );
   }
 
-  /** Starts a Pi session for a run, once per operation id, and submits its prompt. */
   /** The run already submitted for this operation, if any: checked before a task changes D1. */
   private submittedFor(operationId: string): RunReceipt | null {
     const existing = this.ctx.storage.sql
@@ -713,6 +712,7 @@ export class Librarian extends DurableObject<Env> {
       : null;
   }
 
+  /** Starts a Pi session for a run, once per operation id, and submits its prompt. */
   private async submit(
     kind: RunKind,
     operationId: string,
@@ -773,10 +773,21 @@ export class Librarian extends DurableObject<Env> {
       subject.pending ?? null,
       now(),
     );
-    await session.submit(prompt, {
-      operationId,
-      entry: { kind: `app.${ROLE_OF[kind]}.${kind}`, data: { runId } },
-    });
+    try {
+      await session.submit(prompt, {
+        operationId,
+        entry: { kind: `app.${ROLE_OF[kind]}.${kind}`, data: { runId } },
+      });
+    } catch (error) {
+      // Nothing was queued: the row gives up the operation id, so the operation may be tried
+      // again instead of being taken as already submitted.
+      this.ctx.storage.sql.exec(
+        "UPDATE librarian_runs SET operation_id = operation_id || ':failed:' || id, scored_at = ? WHERE id = ?",
+        now(),
+        runId,
+      );
+      throw error;
+    }
     // The run is scored when it ends; if this wait is lost, `scoreFinished` scores it when the next run starts.
     this.ctx.waitUntil(
       this.harness
@@ -887,11 +898,21 @@ export class Librarian extends DurableObject<Env> {
       .first<{ encyclopedia_upkeep_at: number | null }>();
     const at = now();
     const plan = await planUpkeep(env.DB, userId, user?.encyclopedia_upkeep_at ?? 0, at);
-    await env.DB.prepare("UPDATE users SET encyclopedia_upkeep_at = ? WHERE id = ?")
-      .bind(at, userId)
-      .run();
-    if (!plan.pages.length) return { runId: "", status: "skipped", reason: "no pages yet" };
-    return this.submit("upkeep", operationId, upkeepPrompt(plan, GAP_SEARCHES_PER_RUN));
+    const upkept = () =>
+      env.DB.prepare("UPDATE users SET encyclopedia_upkeep_at = ? WHERE id = ?")
+        .bind(at, userId)
+        .run();
+    if (!plan.pages.length) {
+      await upkept();
+      return { runId: "", status: "skipped", reason: "no pages yet" };
+    }
+    const receipt = await this.submit(
+      "upkeep",
+      operationId,
+      upkeepPrompt(plan, GAP_SEARCHES_PER_RUN),
+    );
+    await upkept();
+    return receipt;
   }
 
   /** Answers a comment on a page at once (decision 216), and again when the owner replies. */
