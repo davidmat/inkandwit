@@ -3,6 +3,7 @@
  * log with undo, the Bulletin, Acquisitions, Membership and the learned interest profile.
  */
 import { z } from "zod";
+import { boundedRecord } from "./bounded";
 import { SourceField } from "./periodicals";
 import { PublicistSettings } from "./publicist";
 
@@ -227,7 +228,7 @@ export const MembershipSettings = z.object({
   /** At most one push notification a day, off by default (decision 39). */
   pushNotifications: z.boolean().default(false),
   /** Account-level settings of source connectors, by connector kind (decision 147). */
-  connectors: z.record(z.string(), z.record(z.string(), z.string().max(2000))).default({}),
+  connectors: boundedRecord(boundedRecord(z.string().max(2000))).default({}),
   /** The Publicist's own section (product spec, "The Publicist"). */
   publicist: PublicistSettings.prefault({}),
 });

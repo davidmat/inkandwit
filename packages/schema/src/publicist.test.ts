@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { boundedRecord } from "./bounded";
 import {
   citationMarks,
   type DraftCitation,
@@ -75,5 +77,21 @@ describe("drafts", () => {
       pitchesPerWeek: 3,
       notes: "",
     });
+  });
+});
+
+describe("hostile input (#252)", () => {
+  it("tidies a body with a very long run of spaces in linear time", () => {
+    const start = performance.now();
+    expect(withoutMarks(`a${" ".repeat(100_000)}b`)).toBe("a b");
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  it("bounds a client's map", () => {
+    const keys = (n: number) =>
+      Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, "v"]));
+    expect(boundedRecord(z.string()).safeParse(keys(50)).success).toBe(true);
+    expect(boundedRecord(z.string()).safeParse(keys(51)).success).toBe(false);
+    expect(boundedRecord(z.string()).safeParse({ ["x".repeat(101)]: "v" }).success).toBe(false);
   });
 });

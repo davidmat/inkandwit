@@ -1,6 +1,6 @@
 import type { Block } from "@library/schema";
 import { describe, expect, it } from "vitest";
-import { anchor, contentText, describe as describeSpan, reanchor } from "../src/text";
+import { anchor, contentText, describe as describeSpan, FUZZY_BUDGET, reanchor } from "../src/text";
 
 const para = (text: string): Block => ({ type: "paragraph", content: [{ text }] });
 
@@ -93,5 +93,53 @@ describe("anchoring", () => {
     const text = contentText([para("A cat sat here.")]);
     const selector = selectorIn(text, "cat sat");
     expect(anchor(contentText([para("The bat sat there, somewhere else.")]), selector)).toBeNull();
+  });
+});
+
+describe("fuzzy anchoring's budget (#252)", () => {
+  // A quote with one letter changed, so only the fuzzy search can find it.
+  const passage = "the passage the owner highlighted, a little changed since ".repeat(4);
+  const changed = passage.replace("little", "lettle");
+
+  it("still finds a changed passage in a long text within the budget", () => {
+    const text = `${"filler words go here ".repeat(20_000)}${passage}${"more filler ".repeat(1_000)}`;
+    expect(text.length * Math.ceil(changed.length / 32)).toBeLessThan(FUZZY_BUDGET);
+    expect(anchor(text, { quote: changed, prefix: "", suffix: "", position: null })).not.toBeNull();
+  });
+
+  it("searches a text just under the budget quickly", () => {
+    const quote = changed.repeat(4);
+    const words = Math.ceil(quote.length / 32);
+    const text = `${"filler words go here ".repeat(1_000)}${passage.repeat(4)}`.padEnd(
+      Math.floor(FUZZY_BUDGET / words) - 1,
+      " ",
+    );
+    const start = performance.now();
+    expect(anchor(text, { quote, prefix: "", suffix: "", position: null })).not.toBeNull();
+    // About 0.2 s on a laptop; the bound leaves room for a slow CI runner.
+    expect(performance.now() - start).toBeLessThan(2_000);
+  });
+
+  it("past the budget, still finds a passage that moved a little from its old place", () => {
+    const quote = changed.repeat(60);
+    const words = Math.ceil(quote.length / 32);
+    const lead = "filler words go here ".repeat(1_000);
+    const text = `${lead}${passage.repeat(60)}`.padEnd(Math.ceil(FUZZY_BUDGET / words) * 3, " ");
+    // Stored before 500 characters were added ahead of it.
+    const position = { start: lead.length - 500, end: lead.length - 500 + quote.length };
+    const start = performance.now();
+    const found = anchor(text, { quote, prefix: "", suffix: "", position });
+    expect(found?.start).toBe(lead.length);
+    expect(performance.now() - start).toBeLessThan(2_000);
+  });
+
+  it("counts a passage as lost past the budget, without searching", () => {
+    const quote = changed.repeat(60);
+    const text = `${"filler words go here ".repeat(1_000)}${passage.repeat(60)}`;
+    const words = Math.ceil(quote.length / 32);
+    const big = text.padEnd(Math.ceil(FUZZY_BUDGET / words) + 1, " ");
+    const start = performance.now();
+    expect(anchor(big, { quote, prefix: "", suffix: "", position: null })).toBeNull();
+    expect(performance.now() - start).toBeLessThan(500);
   });
 });
