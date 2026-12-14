@@ -19,6 +19,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { cardTools } from "../src/agent/cards";
 import { encyclopediaTools } from "../src/agent/encyclopedia";
 import { chatFailure } from "../src/agent/pi";
+import { memoryRunNotes } from "../src/agent/run-notes";
 import { agentRuntime } from "../src/agent/runtime";
 import { AssistantService } from "../src/assistant-service";
 import { KEEP_MS, pruneChat } from "../src/chat";
@@ -381,6 +382,7 @@ describe("moves the owner asks for in Chat", () => {
       const host = {
         env: () => testEnv,
         userId: () => userId,
+        notes: memoryRunNotes(),
         run: () => ({ id: `run-${kind}`, kind, highlightId: null }),
       };
       const tools = [...encyclopediaTools(host), ...cardTools(host)];
