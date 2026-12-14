@@ -1,7 +1,7 @@
 /**
  * X's developer policy asks that posts kept from the API be removed once they are deleted, made
  * private or withheld on X, within 24 hours. The cron step `x-compliance` (decision 643) sends the
- * IDs of every kept post to X's batch compliance endpoint once a day and, when the job is done,
+ * IDs of every kept post to X's batch compliance endpoint every six hours and, when the job is done,
  * removes each capture that holds a post X reports, and the copy in every item saved from it.
  *
  * Only what came from the API is touched: an item saved with the extension holds the page as the
@@ -14,11 +14,15 @@ import { Library } from "./library";
 import { deleteVectors } from "./vectors";
 import type { XApi } from "./x-api";
 
-/** How often a compliance job is started. */
-export const COMPLIANCE_EVERY_MS = 24 * 3600_000;
+/**
+ * How often a compliance job is started. X's policy asks for removal within 24 hours: a post
+ * deleted just after a job started is in the next one, so the worst case is twice this plus the
+ * time X takes to finish a job (minutes, usually), about 12 hours (decision 643).
+ */
+export const COMPLIANCE_EVERY_MS = 6 * 3600_000;
 
 /** A job X has not finished, or whose file cannot be read, by then is given up and started again. */
-export const JOB_GIVEN_UP_AFTER_MS = 24 * 3600_000;
+export const JOB_GIVEN_UP_AFTER_MS = 6 * 3600_000;
 
 const NOTICE =
   "This post was deleted, made private or withheld on X. Ink & Wit read it through the X API, and X's terms ask for that copy to be removed, so it has been.";
@@ -49,15 +53,15 @@ export function removedIds(file: string): string[] {
       const result = JSON.parse(line) as ComplianceResult;
       if (result.id && result.action !== "scrub_geo") ids.push(result.id);
     } catch {
-      // A line X could not write is skipped; the next day's job covers the post again.
+      // A line X could not write is skipped; the next job covers the post again.
     }
   }
   return ids;
 }
 
 /**
- * One run of the step: collect a finished job, or start the day's job. Safe to run twice: a job
- * is applied once (its row moves to `done`), and a new one starts only a day after the last.
+ * One run of the step: collect a finished job, or start the next job. Safe to run twice: a job
+ * is applied once (its row moves to `done`), and a new one starts only six hours after the last (a failed one counts).
  */
 export async function runXCompliance(
   env: Pick<Env, "DB" | "SNAPSHOTS" | "VECTORS">,
@@ -71,11 +75,11 @@ export async function runXCompliance(
     "SELECT id, download_url, created_at FROM x_compliance_jobs WHERE status = 'uploaded' ORDER BY created_at LIMIT 1",
   ).first<{ id: string; download_url: string; created_at: number }>();
   if (pending) {
-    // A job that cannot be collected must not hold up the next day's check: it is given up when
-    // X refuses its status or its file (an expired address), or after a day in any case.
+    // A job that cannot be collected must not hold up the next check: it is given up when
+    // X refuses its status or its file (an expired address), or after six hours in any case.
     try {
       if (now - pending.created_at > JOB_GIVEN_UP_AFTER_MS)
-        throw new Error("X did not finish the job within a day");
+        throw new Error("X did not finish the job within six hours");
       return await collect(env, api, fetchImpl, pending, now);
     } catch (error) {
       const message = (error as Error).message;
@@ -106,17 +110,32 @@ export async function runXCompliance(
   const created = job.data;
   if (!created?.id || !created.upload_url || !created.download_url)
     throw new Error("X did not answer the compliance job with its upload and download addresses");
-  const upload = await fetchImpl(created.upload_url, {
-    method: "PUT",
-    headers: { "Content-Type": "text/plain" },
-    body: `${[...ids].join("\n")}\n`,
-  });
-  if (!upload.ok) throw new Error(`X's compliance upload answered ${upload.status}`);
+  // Recorded before the upload: a job X made counts toward the spacing even when its upload
+  // fails, so an outage of X's upload host does not start a new job every 15 minutes.
   await env.DB.prepare(
     "INSERT INTO x_compliance_jobs (id, status, download_url, post_count, created_at) VALUES (?, 'uploaded', ?, ?, ?)",
   )
     .bind(created.id, created.download_url, ids.size, now)
     .run();
+  let failure: string | null = null;
+  try {
+    const upload = await fetchImpl(created.upload_url, {
+      method: "PUT",
+      headers: { "Content-Type": "text/plain" },
+      body: `${[...ids].join("\n")}\n`,
+    });
+    if (!upload.ok) failure = `X's compliance upload answered ${upload.status}`;
+  } catch (error) {
+    failure = `X's compliance upload failed: ${(error as Error).message}`;
+  }
+  if (failure) {
+    await env.DB.prepare(
+      "UPDATE x_compliance_jobs SET status = 'failed', error = ?, finished_at = ? WHERE id = ?",
+    )
+      .bind(failure, now, created.id)
+      .run();
+    throw new Error(failure);
+  }
   return { started: 1, posts: ids.size };
 }
 

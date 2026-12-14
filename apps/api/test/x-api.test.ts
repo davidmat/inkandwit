@@ -395,7 +395,7 @@ describe("the X compliance step", () => {
     ).toEqual(["1", "3"]);
   });
 
-  it("sends the kept post IDs once a day and removes the copies X reports", async () => {
+  it("sends the kept post IDs every six hours and removes the copies X reports", async () => {
     const id = newPostId();
     const post = apiPost(id, "Soon to be deleted.");
     const reader = fakeX((url) =>
@@ -455,13 +455,13 @@ describe("the X compliance step", () => {
       .bind(saved.id)
       .first<{ r2_key: string }>();
     expect(await (await env.SNAPSHOTS.get(snapshot?.r2_key ?? ""))?.text()).toContain("Removed");
-    // The day's job is done: the next run waits.
+    // This job is done: the next run waits for the next six hours.
     expect(await runXCompliance(testEnv, x.api, files, false, at + 180_000)).toEqual({
       waiting: 1,
     });
   });
 
-  it("gives up a job whose file X refuses, so the next day's check still starts", async () => {
+  it("gives up a job whose file X refuses, so the next check still starts", async () => {
     const id = newPostId();
     const reader = fakeX((url) =>
       url.pathname.startsWith("/2/tweets")
@@ -505,9 +505,51 @@ describe("the X compliance step", () => {
       .bind(`job-403-${id}-1`)
       .first<{ status: string; error: string }>();
     expect(failed).toEqual({ status: "failed", error: "X's compliance download answered 403" });
-    // A day later a fresh job starts instead of retrying the refused one forever.
-    expect(await runXCompliance(testEnv, x.api, files, false, at + 25 * 3600_000)).toMatchObject({
+    // Six hours later a fresh job starts instead of retrying the refused one forever.
+    expect(await runXCompliance(testEnv, x.api, files, false, at + 7 * 3600_000)).toMatchObject({
       started: 1,
     });
+  });
+
+  it("counts a job whose upload failed, so the cron does not start one every 15 minutes", async () => {
+    const id = newPostId();
+    const reader = fakeX((url) =>
+      url.pathname.startsWith("/2/tweets")
+        ? { data: [apiPost(id, "Kept.")], includes: { users: [ADA] } }
+        : null,
+    );
+    const ada = await createUser();
+    await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue({ ...noFetch, xApi: reader.api });
+
+    let jobs = 0;
+    const x = fakeX((url) => {
+      if (url.pathname === "/2/compliance/jobs") {
+        jobs++;
+        return {
+          data: {
+            id: `job-upload-${id}-${jobs}`,
+            status: "created",
+            upload_url: "https://storage.example/upload",
+            download_url: "https://storage.example/download",
+          },
+        };
+      }
+      return null;
+    });
+    const files = (async () => new Response("down", { status: 503 })) as typeof fetch;
+    await testEnv.DB.prepare(
+      "UPDATE x_compliance_jobs SET status = 'done' WHERE status = 'uploaded'",
+    ).run();
+    const at = Date.now() + 30 * 24 * 3600_000;
+    await expect(runXCompliance(testEnv, x.api, files, true, at)).rejects.toThrow("503");
+    const row = await testEnv.DB.prepare("SELECT status FROM x_compliance_jobs WHERE id = ?")
+      .bind(`job-upload-${id}-1`)
+      .first<{ status: string }>();
+    expect(row?.status).toBe("failed");
+    expect(await runXCompliance(testEnv, x.api, files, false, at + 15 * 60_000)).toEqual({
+      waiting: 1,
+    });
+    expect(jobs).toBe(1);
   });
 });
