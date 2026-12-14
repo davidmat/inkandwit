@@ -149,7 +149,20 @@ function stripDisplayStyle(latex: string): string {
   const match =
     /^\{\\(?:displaystyle|textstyle)\s*([\s\S]*)\}$/.exec(latex) ??
     /^\\(?:displaystyle|textstyle)\s*\{([\s\S]*)\}$/.exec(latex);
-  return (match?.[1] ?? latex).trim();
+  // `{\displaystyle a} + {\displaystyle b}` matches too, but its inside is not one group.
+  return (match?.[1] !== undefined && balanced(match[1]) ? match[1] : latex).trim();
+}
+
+/** Whether every brace in a formula closes inside it (`\{` and `\}` are literal braces). */
+function balanced(latex: string): boolean {
+  let depth = 0;
+  for (let i = 0; i < latex.length; i++) {
+    const char = latex[i];
+    if (char === "\\") i++;
+    else if (char === "{") depth++;
+    else if (char === "}" && --depth < 0) return false;
+  }
+  return depth === 0;
 }
 
 /** Language label of a code block, from the usual class and attribute conventions. */
@@ -161,14 +174,17 @@ export function codeLanguage(pre: Element): string | null {
   for (let el = pre.parentElement, depth = 0; el && depth < 3; el = el.parentElement, depth++)
     candidates.push(el);
   for (const el of candidates) {
+    // A label that names no language (`highlight-default`) leaves the other candidates to look at.
     const data = el.getAttribute("data-lang") ?? el.getAttribute("data-language");
-    if (data) return normaliseLanguage(data);
+    const fromData = data ? normaliseLanguage(data) : null;
+    if (fromData) return fromData;
     const cls = el.getAttribute("class") ?? "";
     const match =
       /(?:^|\s)(?:(?:language|lang|highlight-source|highlight-text|mw-highlight-lang|highlight)-|brush:\s*)([\w+#.-]+)/.exec(
         cls,
       );
-    if (match?.[1]) return normaliseLanguage(match[1]);
+    const fromClass = match?.[1] ? normaliseLanguage(match[1]) : null;
+    if (fromClass) return fromClass;
   }
   // Shiki writes the label as the first element of the block.
   const label = Array.from(pre.children).find((el) => hasClass(el, "language-id"))?.textContent;
@@ -578,12 +594,15 @@ class Converter {
   }
 
   private image(el: Element): Block | null {
-    const src =
-      el.getAttribute("src") ??
-      el.getAttribute("data-src") ??
-      el.getAttribute("srcset")?.split(" ")[0];
-    const url = absoluteUrl(src ?? null, this.baseUrl);
-    if (!url || url.startsWith("data:") || isBadge(url)) return null;
+    // A lazy-loaded image's `src` is empty or a `data:` placeholder; the picture is further on.
+    const url = [
+      el.getAttribute("src"),
+      el.getAttribute("data-src"),
+      ...srcsetUrls(el.getAttribute("srcset") ?? ""),
+    ]
+      .map((src) => absoluteUrl(src?.trim() || null, this.baseUrl))
+      .find((src) => src && !src.startsWith("data:"));
+    if (!url || isBadge(url)) return null;
     return { type: "image", src: url, alt: (el.getAttribute("alt") ?? "").trim() };
   }
 
@@ -616,6 +635,28 @@ function wrap(el: Element): Element {
   return holder;
 }
 
+/**
+ * The addresses in a `srcset`, in order, as the HTML standard splits it: an address runs to the
+ * next whitespace (so a `data:` address keeps its commas), a comma ending it ends its candidate,
+ * and a descriptor (`2x`, `640w`) runs to the next comma.
+ */
+export function srcsetUrls(srcset: string): string[] {
+  const urls: string[] = [];
+  let rest = srcset;
+  for (;;) {
+    rest = rest.replace(/^[\s,]+/, "");
+    const url = /^\S+/.exec(rest)?.[0];
+    if (!url) return urls;
+    rest = rest.slice(url.length);
+    if (url.endsWith(",")) urls.push(url.replace(/,+$/, ""));
+    else {
+      urls.push(url);
+      const comma = rest.indexOf(",");
+      rest = comma < 0 ? "" : rest.slice(comma + 1);
+    }
+  }
+}
+
 /** Inline content of an element, flattening any blocks inside it to text with line breaks. */
 export function inlineContent(el: Element, baseUrl?: string, flattenBlocks = false): Inline[] {
   const builder = new InlineBuilder();
@@ -628,6 +669,8 @@ export function inlineContent(el: Element, baseUrl?: string, flattenBlocks = fal
     const child = node as Element;
     const name = tag(child);
     if (SKIP.has(name)) return;
+    // Hidden text is not read: KaTeX's `aria-hidden` rendering repeats the formula as glyphs.
+    if (child.hasAttribute("hidden") || child.getAttribute("aria-hidden") === "true") return;
     if (name === "br") return builder.lineBreak(marks, href);
     if (name === "math") return builder.math(mathLatex(child));
     if (name === "img") return;
