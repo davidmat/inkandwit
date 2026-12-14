@@ -26,7 +26,7 @@ In the app, press `n` (or Add) and paste one or more links, or drop a PDF or EPU
 
 ### From Chrome: the extension
 
-The extension saves the page as you see it, paywalled and script-heavy pages included, and lets you highlight on the live page.
+The extension saves the page as you see it, paywalled and script-heavy pages included, and lets you highlight on the live page. Use it for anything on X, anything you pay for and anything behind a sign-in: [Link or extension](link-or-extension.md) says which pages need it.
 
 1. On GitHub, open Actions, then the latest successful **Deploy** run, and download the artifact `inkandwit-extension-production` (`inkandwit-extension-staging` for staging).
 2. Unzip it. In Chrome, open `chrome://extensions`, turn on Developer mode and choose **Load unpacked** with the unzipped folder.
