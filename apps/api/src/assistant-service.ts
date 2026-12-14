@@ -165,15 +165,17 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       query.limit ?? 10,
     );
     return {
-      // An item marked "do not process" is found by its title, but its words stay in the library
-      // (decision 734).
-      results: response.results.map((r) => ({
-        kind: r.kind,
-        id: r.id,
-        itemId: r.itemId,
-        title: r.title,
-        ...(r.withheld ? { snippet: "", withheld: true as const } : { snippet: r.snippet }),
-      })),
+      // An item marked "do not process" is left out entirely, as WebMCP does: even a result
+      // without its words would tell what they contain (decision 734).
+      results: response.results
+        .filter((r) => !r.withheld)
+        .map((r) => ({
+          kind: r.kind,
+          id: r.id,
+          itemId: r.itemId,
+          title: r.title,
+          snippet: r.snippet,
+        })),
     };
   }
 

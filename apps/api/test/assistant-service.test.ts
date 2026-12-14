@@ -191,11 +191,9 @@ describe("the assistant's library", () => {
     });
     const recent = await library.readHighlights(owner.id, {});
     expect("highlights" in recent && recent.highlights).toEqual([]);
+    // Not found at all: a result without words would still tell what the item says.
     const found = await library.search(owner.id, { query: "pond" });
-    const mine = found.results.filter((r) => r.itemId === item.id);
-    expect(mine.length).toBeGreaterThan(0);
-    for (const r of mine) expect(r).toMatchObject({ snippet: "", withheld: true });
-    expect(JSON.stringify(found)).not.toContain("Fish slow down");
+    expect(found.results.filter((r) => r.itemId === item.id)).toEqual([]);
   });
 
   it("saves, tags, highlights, annotates and adds to Collections, each logged with its origin and undoable", async () => {

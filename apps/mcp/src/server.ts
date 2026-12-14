@@ -138,7 +138,7 @@ export function createLibraryServer(library: AssistantApi): McpServer {
     {
       title: "Search the library",
       description:
-        "Search the user's library by keyword and meaning: items, highlights, notes, transcripts and concept pages. Returns matches with their item IDs.",
+        'Search the user\'s library by keyword and meaning: items, highlights, notes, transcripts and concept pages. Returns matches with their item IDs. Items the user marked "do not process" are never returned.',
       inputSchema: z.object({
         query: z.string().trim().min(1).max(500).describe("Words or a question"),
         type: ItemType.optional().describe("Only items of this type"),
@@ -155,7 +155,7 @@ export function createLibraryServer(library: AssistantApi): McpServer {
     {
       title: "Read an item",
       description:
-        "Read one item: its title, address, type, summary, key points, tags, Topics and Collections, and its text. Long texts come in parts: pass the offset the previous part returned. An item the user marked \"do not process\" comes with `withheld: true` and no text or summary.",
+        'Read one item: its title, address, type, summary, key points, tags, Topics and Collections, and its text. Long texts come in parts: pass the offset the previous part returned. An item the user marked "do not process" comes with `withheld: true` and no text or summary.',
       inputSchema: z.object({
         itemId: z.string().min(1).max(100),
         offset: z.number().int().min(0).optional().describe("Where in the text to start"),
@@ -174,7 +174,7 @@ export function createLibraryServer(library: AssistantApi): McpServer {
     {
       title: "Read highlights",
       description:
-        "The user's highlights and notes on one item, or, without an item, their most recent highlights across the library. Items the user marked \"do not process\" give none.",
+        'The user\'s highlights and notes on one item, or, without an item, their most recent highlights across the library. Items the user marked "do not process" give none.',
       inputSchema: z.object({
         itemId: z.string().min(1).max(100).optional(),
         limit: z.number().int().min(1).max(200).optional(),

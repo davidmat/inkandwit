@@ -29,8 +29,6 @@ export interface AssistantSearchResult {
   itemId: string | null;
   title: string | null;
   snippet: string;
-  /** The item is marked "do not process": its text is not given to assistants (decision 734). */
-  withheld?: true;
 }
 
 export interface AssistantItem {
