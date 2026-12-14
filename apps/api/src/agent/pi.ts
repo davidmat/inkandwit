@@ -30,7 +30,7 @@ import type { Draft, LibrarianAnswer } from "@library/schema";
 import { PiHarness } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
 import { effectiveConfig } from "../ai";
-import { changeRow } from "../changes";
+import { CHANGED_ROW, changeRow } from "../changes";
 import { Chat } from "../chat";
 import { Comments } from "../encyclopedia/comments";
 import { compilePrompt, planCompile, planUpkeep, upkeepPrompt } from "../encyclopedia/compile";
@@ -1153,10 +1153,6 @@ export class Librarian extends DurableObject<Env> {
     const marked = (from: string, to: string) =>
       env.DB.batch(
         results.flatMap((entry) => {
-          const still = {
-            sql: "EXISTS (SELECT 1 FROM entries WHERE user_id = ? AND id = ? AND state = ? AND updated_at = ?)",
-            bind: [userId, entry.id, to, at],
-          };
           return [
             env.DB.prepare(
               // Giving back touches only what this call marked.
@@ -1169,7 +1165,8 @@ export class Librarian extends DurableObject<Env> {
               entry.id,
               { state: to, updatedAt: at },
               "upsert",
-              still,
+              // Only when the update above changed this entry (#263).
+              CHANGED_ROW,
             ),
           ];
         }),
