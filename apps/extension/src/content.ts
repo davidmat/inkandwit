@@ -1,6 +1,6 @@
 /**
  * The content script. It is added to a page when the owner saves it or captures an image there
- * (activeTab), or to every page once the owner allows every site (decision 505). It captures the
+ * or presses the shortcut (activeTab, decision 506); it never runs on a page by itself. It captures the
  * page, shows the confirmation, draws the page's existing highlights, and turns selections into
  * new highlights.
  */

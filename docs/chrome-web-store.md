@@ -11,7 +11,7 @@ This page holds everything the store asks for, so the listing can be pasted in a
 3. It compares a fingerprint of the build (every file, without the version) with the builds it submitted before. When nothing changed, it stops.
 4. Otherwise `scripts/chrome-web-store.ts` uploads the package through the Chrome Web Store API (version 2) as the service account and submits it for review. It waits instead when a version is still in review (a new submission would cancel that review) and tries again after the next production deploy, or in the workflow's daily run. Once approved, the version is published with the item's visibility, unlisted.
 
-The workflow also runs once a day, and can be run by hand from `main` (Actions, "Chrome Web Store", Run workflow). Every run keeps the package it built as an artifact, `inkandwit-extension-store-<version>`. Until the secrets below exist, it builds the package, says in the run's summary that the store is not set up, and uploads nothing.
+The workflow also runs once a day, and can be run by hand from `main` (Actions, "Chrome Web Store", Run workflow). Every run keeps the package it built as an artifact, `inkandwit-extension-store-<version>.zip`, the zip itself. Until the secrets below exist, it builds the package, says in the run's summary that the store is not set up, and uploads nothing.
 
 The store item has an ID of its own, different from the unpacked build's (`oggkbdkhnammeockkocgfbfnegonbold`). The production API accepts both: the deploy passes the store item's ID as `EXTENSION_STORE_ID` (decision 501).
 
@@ -20,7 +20,7 @@ The store item has an ID of its own, different from the unpacked build's (`oggkb
 The store's API cannot create an item, so the first version goes in by hand.
 
 1. **Developer account.** Turn on 2-step verification for the Google account, then register at the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole). Registration costs $5, once. Verify the contact e-mail address it asks for.
-2. **The first package.** In GitHub, run the "Chrome Web Store" workflow by hand and download the artifact `inkandwit-extension-store-<version>` from the run. Unzip the download once: inside is `inkandwit-extension-store.zip`, the package to upload.
+2. **The first package.** In GitHub, run the "Chrome Web Store" workflow by hand and download the artifact `inkandwit-extension-store-<version>.zip` from the run. That file is the package to upload, as it is: it is not wrapped in a second zip (`upload-artifact` with `archive: false`). If the browser unzips it by itself (Safari's "Open safe files after downloading"), turn that off or download it again with another browser, because the dashboard takes a zip.
 3. **The item.** In the dashboard, choose **New item** and upload that zip. Then fill in the tabs from the sections below: **Store listing**, **Privacy** and **Distribution** (visibility **Unlisted**). Choose **Submit for review**.
 4. **The IDs.** Note the item's ID (on the item's page and in its address) and the publisher ID (the dashboard's **Account** page).
 5. **The service account.** In the [Google Cloud console](https://console.cloud.google.com/), create a project (or use one), search for "Chrome Web Store API" and enable it. Under IAM & Admin, Service Accounts, create a service account; it needs no role. Open it, Keys, Add key, JSON: a key file downloads. Copy the service account's e-mail address into the dashboard's **Account** page, under service accounts.
@@ -82,8 +82,7 @@ The screenshots show the built extension on a demo page, against the tests' stan
 |---|---|
 | `activeTab` | When the user clicks the toolbar button, presses its shortcut or chooses "Capture image to Ink & Wit", the extension reads that one tab: the page they are saving, as it is shown to them (signed-in and paywalled pages included), or the image they chose. Nothing is read from a tab the user has not acted on. |
 | Host permission for `https://api.inkandwit.app/*` | The extension's only fixed host: it sends what the user saves to their own Ink & Wit library, with the session of the Ink & Wit web app. |
-| Optional host permission `http://*/*` and `https://*/*` | Not granted at install. Only if the user turns on "Show my highlights on every page I saved" in the extension's options does Chrome ask for it; the extension then shows the user's highlights as soon as they open a page they saved. On a page that is not saved it only compares the page's address with the list of saved pages kept on the user's computer, and sends nothing. Turning the option off removes the permission. |
-| `scripting` | Adds the extension's script to the tab the user acted on (through `activeTab`), and, when the user has allowed every site, to the pages they open. |
+| `scripting` | Adds the extension's script to the tab the user acted on, through `activeTab`. It never runs on a page by itself. |
 | `contextMenus` | Adds "Capture image to Ink & Wit" to the menu of an image. |
 | `storage` | Keeps the list of the addresses of the user's saved pages and the extension's settings on the user's computer. |
 
@@ -110,4 +109,4 @@ The screenshots show the built extension on a demo page, against the tests' stan
 
 ## Review
 
-Google reviews every version, which can take several days. The extension asks for no site at install but its API, so the dashboard's "Broad Host Permissions" warning does not apply; every site is an optional permission the owner grants in the options (decision 505). A rejection arrives by e-mail and in the dashboard. The workflow remembers each build it submitted, so it does not send a rejected build again by itself: fix what the review names, and the next production deploy submits the changed build. When the fix is in the listing rather than the code, submit again from the dashboard.
+Google reviews every version, which can take several days. The extension asks for no site but its API, not even as an optional permission, so the dashboard's "Broad Host Permissions" warning does not apply (decisions 505 and 506). A rejection arrives by e-mail and in the dashboard. The workflow remembers each build it submitted, so it does not send a rejected build again by itself: fix what the review names, and the next production deploy submits the changed build. When the fix is in the listing rather than the code, submit again from the dashboard.

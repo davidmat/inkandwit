@@ -83,9 +83,9 @@ const CAPTURE_RETRY_MS = 2000;
 /**
  * Captures an image on a live page (decision 217): the page is saved first if it is not in the
  * Library yet, and the image is sent as the extension sees it (so images behind the owner's
- * sign-in work), or by its address when it cannot be read. Without every site (decision 505) the
- * extension can read only images on the tab's own site, which `activeTab` grants; one from another
- * site goes by its address and the server fetches it without the owner's cookies.
+ * sign-in work), or by its address when it cannot be read. The extension can read only images on
+ * the tab's own site, which `activeTab` grants (decision 506); one from another site goes by its
+ * address and the server fetches it without the owner's cookies.
  */
 export async function captureImage(tab: chrome.tabs.Tab, src: string): Promise<boolean> {
   const tabId = tab.id;
@@ -171,64 +171,7 @@ chrome.action.onClicked.addListener((tab) => {
   void saveTab(tab);
 });
 
-/**
- * Marks saved pages on the toolbar button. Chrome gives a tab's address only for sites the
- * extension may reach, so this works once every site is allowed (decision 505).
- */
-chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
-  if (change.status !== "complete" || !tab.url || !/^https?:/.test(tab.url)) return;
-  lookup(tab.url)
-    .then((itemId) => chrome.action.setBadgeText({ tabId, text: itemId ? "✓" : "" }))
-    .catch(() => {});
-});
-
-/**
- * The content script runs on every page only when the owner has allowed every site, from the
- * options page (decision 505). Otherwise it is added to a tab when the owner saves it, captures
- * an image or presses the shortcut, which grant activeTab for that tab.
- */
-export const EVERY_SITE = { origins: ["http://*/*", "https://*/*"] };
-const LIVE_SCRIPT = "live-page";
-
-let syncing: Promise<unknown> = Promise.resolve();
-
-/**
- * Registers the live-page script while every site is allowed, and removes it otherwise. Calls run
- * one after another: install, start-up and a permission change can arrive together, and two
- * overlapping registrations would both find none and the second would fail.
- */
-export function syncLiveScript(): Promise<boolean> {
-  const run = syncing.then(syncLiveScriptNow, syncLiveScriptNow);
-  syncing = run.catch(() => {});
-  return run;
-}
-
-async function syncLiveScriptNow(): Promise<boolean> {
-  const allowed = await chrome.permissions.contains(EVERY_SITE);
-  const registered = await chrome.scripting.getRegisteredContentScripts({ ids: [LIVE_SCRIPT] });
-  if (allowed && registered.length === 0) {
-    await chrome.scripting.registerContentScripts([
-      {
-        id: LIVE_SCRIPT,
-        matches: EVERY_SITE.origins,
-        js: ["content.js"],
-        css: ["content.css"],
-        runAt: "document_idle",
-        persistAcrossSessions: true,
-      },
-    ]);
-  } else if (!allowed && registered.length > 0) {
-    await chrome.scripting.unregisterContentScripts({ ids: [LIVE_SCRIPT] });
-  }
-  return allowed;
-}
-
-chrome.permissions.onAdded.addListener(() => void syncLiveScript().catch(() => {}));
-chrome.permissions.onRemoved.addListener(() => void syncLiveScript().catch(() => {}));
-chrome.runtime.onStartup.addListener(() => void syncLiveScript().catch(() => {}));
-
 chrome.runtime.onInstalled.addListener(() => {
-  void syncLiveScript().catch(() => {});
   void chrome.action.setBadgeBackgroundColor({ color: "#3d6b4f" });
   chrome.contextMenus?.create({
     id: CAPTURE_MENU,
@@ -239,4 +182,4 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 /** For tests, which cannot click the toolbar button: the same code path as a click. */
-Object.assign(globalThis, { library: { saveTab, sync, captureImage, syncLiveScript } });
+Object.assign(globalThis, { library: { saveTab, sync, captureImage } });

@@ -1,38 +1,29 @@
 /**
- * Decision 505: the extension reaches pages through activeTab, and runs on every page only once
- * the owner allows every site in its options.
+ * Decision 506: the extension reaches a page only through activeTab, when the owner acts on it.
  */
 import { describe, expect, it } from "vitest";
 import { clickSave, launch } from "./browser.ts";
 
-const registered = (session: Awaited<ReturnType<typeof launch>>) =>
-  session.worker.evaluate(async () => {
-    const library = (globalThis as unknown as { library: { syncLiveScript(): Promise<boolean> } })
-      .library;
-    await library.syncLiveScript();
-    return (await chrome.scripting.getRegisteredContentScripts()).map((script) => ({
-      id: script.id,
-      matches: script.matches,
-    }));
-  });
-
 describe("site access", () => {
-  it("does not run on every page while every site is not allowed", async () => {
+  it("runs on no page by itself", async () => {
     const session = await launch({ everySite: false });
     try {
-      expect(await registered(session)).toEqual([]);
-      const options = await session.context.newPage();
-      const id = new URL(session.worker.url()).host;
-      await options.goto(`chrome-extension://${id}/options.html`);
-      expect(await options.locator("#every-site").isChecked()).toBe(false);
+      const scripts = await session.worker.evaluate(() =>
+        chrome.scripting.getRegisteredContentScripts(),
+      );
+      expect(scripts).toEqual([]);
+      const manifest = await session.worker.evaluate(() => chrome.runtime.getManifest());
+      expect(manifest.content_scripts).toBeUndefined();
+      expect(manifest.optional_host_permissions).toBeUndefined();
+      expect(manifest.options_ui).toBeUndefined();
     } finally {
       await session.close();
     }
   });
 
-  it("saves a page through the toolbar button without every site, adding its script on demand", async () => {
-    // The fake API's own origin is the one host the extension has without every site, as
-    // activeTab gives it the tab the owner acted on; a test cannot press the toolbar button.
+  it("saves a page without every site, adding its script on demand", async () => {
+    // The fake API's own origin is the one host the extension has, standing in for the tab
+    // activeTab grants; a test cannot press the toolbar button, so the grant itself is untested.
     const session = await launch({ everySite: false });
     try {
       const { api } = session;
@@ -51,21 +42,6 @@ describe("site access", () => {
       await expect
         .poll(() => ui.locator(".confirmation").textContent())
         .toContain("Saved to Ink & Wit");
-    } finally {
-      await session.close();
-    }
-  });
-
-  it("runs on every page once every site is allowed, and the options say so", async () => {
-    const session = await launch({ everySite: true });
-    try {
-      expect(await registered(session)).toEqual([
-        { id: "live-page", matches: ["http://*/*", "https://*/*"] },
-      ]);
-      const options = await session.context.newPage();
-      const id = new URL(session.worker.url()).host;
-      await options.goto(`chrome-extension://${id}/options.html`);
-      await expect.poll(() => options.locator("#every-site").isChecked()).toBe(true);
     } finally {
       await session.close();
     }
