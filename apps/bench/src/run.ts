@@ -19,7 +19,7 @@ import type { Candidate, Plan } from "./plan";
 import { documentsCost, highestCost } from "./reserve";
 import { benchRunner } from "./runner";
 import { embedDocuments, reason } from "./scoring";
-import { planRun, type RunRequest } from "./start";
+import { planRun, type RunRequest, RunRequestInput } from "./start";
 import {
   createRun,
   finishRun,
@@ -74,6 +74,10 @@ async function createFromRequest(
   request: RunRequest,
 ): Promise<string | null> {
   if (await getRun(ctx.db, runId)) return null;
+  const parsed = RunRequestInput.safeParse(request);
+  if (!parsed.success)
+    return `the request is not a run: ${parsed.error.issues.map((i) => `${i.path.join(".") || "request"} ${i.message}`).join("; ")}`;
+  request = parsed.data;
   const { config, catalogue } = await ctx.library().configuration();
   const { spent, held } = await monthSpend(ctx.db, monthOf(ctx.now()));
   const { plan, casesTotal, errors } = await planRun({
