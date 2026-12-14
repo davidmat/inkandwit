@@ -519,15 +519,8 @@ export async function xCapture(
 ): Promise<string | null> {
   const target = xPost(new URL(url));
   if (!target || !api) return null;
-  // An indexed lookup by post id: the table is shared by every member and only grows.
-  const cached = await db
-    .prepare(
-      `SELECT c.thread FROM x_capture_posts p JOIN x_captures c ON c.post_id = p.capture_id
-       WHERE p.post_id = ? AND c.removed_at IS NULL`,
-    )
-    .bind(target.id)
-    .first<CaptureRow>();
-  if (cached) return renderXCapture(JSON.parse(cached.thread) as XPostData[], url);
+  const cached = await keptThread(db, target.id);
+  if (cached) return renderXCapture(cached, url);
   // Two saves of the same post close together (two members, or a retried queue message) must not
   // both pay for it: the first claims the post, the second waits for its capture (decision 667).
   // Each claim carries its own token, so a save only ever releases the claim it holds.
@@ -537,6 +530,9 @@ export async function xCapture(
     if (waited) return renderXCapture(waited, url);
   }
   try {
+    // Another save may have kept it between the first look and the claim.
+    const kept = await keptThread(db, target.id);
+    if (kept) return renderXCapture(kept, url);
     return await readAndKeep(db, api, target.id, url, now);
   } finally {
     await db
@@ -544,6 +540,18 @@ export async function xCapture(
       .bind(target.id, token)
       .run();
   }
+}
+
+/** The kept thread holding a post, if any: an indexed lookup in the table every member shares. */
+async function keptThread(db: D1Database, postId: string): Promise<XPostData[] | null> {
+  const row = await db
+    .prepare(
+      `SELECT c.thread FROM x_capture_posts p JOIN x_captures c ON c.post_id = p.capture_id
+       WHERE p.post_id = ? AND c.removed_at IS NULL`,
+    )
+    .bind(postId)
+    .first<CaptureRow>();
+  return row ? (JSON.parse(row.thread) as XPostData[]) : null;
 }
 
 /** A claim older than this is taken over: the save holding it has died. */
@@ -580,14 +588,8 @@ async function waitForCapture(
   const until = Date.now() + waitMs;
   while (Date.now() < until) {
     await new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS));
-    const cached = await db
-      .prepare(
-        `SELECT c.thread FROM x_capture_posts p JOIN x_captures c ON c.post_id = p.capture_id
-         WHERE p.post_id = ? AND c.removed_at IS NULL`,
-      )
-      .bind(postId)
-      .first<CaptureRow>();
-    if (cached) return JSON.parse(cached.thread) as XPostData[];
+    const cached = await keptThread(db, postId);
+    if (cached) return cached;
     if (await claim(db, postId, token)) return null;
   }
   throw new XReadInProgress(`Another save is still reading X post ${postId}`);
