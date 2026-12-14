@@ -51,7 +51,7 @@ export class FakeApi {
   readonly captures: { itemId: string; body: CreateCapture }[] = [];
   /** How many capture requests answer 409 first, as for a page still being processed. */
   capturesBusy = 0;
-  /** How long `POST /notes` and `GET /changes` wait before answering, as on a slow connection. */
+  /** How long `POST /notes`, `PATCH /notes/:id` and `GET /changes` wait before answering, as on a slow connection. */
   slowMs = 0;
   /**
    * As the API (decision 507): with `requireSession`, a call needs the bearer token of a session
@@ -287,6 +287,7 @@ export class FakeApi {
     }
     const noteOf = /^\/notes\/([^/]+)$/.exec(path);
     if (method === "PATCH" && noteOf) {
+      if (this.slowMs) await new Promise((resolve) => setTimeout(resolve, this.slowMs));
       const note = this.notes.find((n) => n.id === noteOf[1]);
       if (!note) return send(res, 404, { error: "not found" });
       note.body = (body as { body: string }).body;
