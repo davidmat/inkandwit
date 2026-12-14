@@ -154,7 +154,7 @@ async function linkCandidates(
       const row = await db
         .prepare(
           `SELECT h.item_id, h.quote, i.title FROM highlights h JOIN items i ON i.id = h.item_id
-           WHERE h.user_id = ? AND h.id = ? AND h.deleted_at IS NULL AND i.deleted_at IS NULL`,
+           WHERE h.user_id = ? AND h.id = ? AND h.deleted_at IS NULL AND i.deleted_at IS NULL AND i.do_not_process = 0`,
         )
         .bind(userId, n.id)
         .first<{ item_id: string; quote: string; title: string | null }>();
@@ -166,7 +166,7 @@ async function linkCandidates(
         .prepare(
           `SELECT i.title, (SELECT data FROM renditions r WHERE r.item_id = i.id AND r.kind = 'summary' AND r.deleted_at IS NULL) AS summary,
              (SELECT data FROM renditions r WHERE r.item_id = i.id AND r.kind = 'key_points' AND r.deleted_at IS NULL) AS points
-           FROM items i WHERE i.user_id = ? AND i.id = ? AND i.deleted_at IS NULL`,
+           FROM items i WHERE i.user_id = ? AND i.id = ? AND i.deleted_at IS NULL AND i.do_not_process = 0`,
         )
         .bind(userId, n.id)
         .first<{ title: string | null; summary: string | null; points: string | null }>();
