@@ -43,6 +43,25 @@ describe("highlighter", () => {
     expect(view.selectorFor(range)?.quote).toBe("text\n  ind");
   });
 
+  it("never cuts an emoji or a math letter in half when it paints (#277)", () => {
+    const line = "Smile 🙂 and 𝑥 too";
+    const view = mount([{ type: "paragraph", content: [{ text: line }] }]);
+    const at = view.text.indexOf(line);
+    const smile = at + line.indexOf("🙂");
+    const x = at + line.indexOf("𝑥");
+    // Start between the emoji's two halves, end between the math letter's.
+    const marks = view.show({ id: "s", position: { start: smile + 1, end: x + 1 } });
+    const lone = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+    const painted = marks.map((m) => m.textContent).join("");
+    expect(painted).toBe("🙂 and 𝑥");
+    for (const node of Array.from(view.root.querySelectorAll("p, mark")))
+      for (const child of Array.from(node.childNodes))
+        if (child.nodeType === 3) expect(lone.test((child as Text).data)).toBe(false);
+    expect(view.root.textContent).toContain(line);
+    view.hide("s");
+    expect(view.root.textContent).toContain(line);
+  });
+
   it("highlights across blocks, and removes the highlight without a trace", () => {
     const view = mount(ALL_BLOCKS);
     const before = view.root.innerHTML;
@@ -103,6 +122,23 @@ describe("highlighter", () => {
     expect(onHighlightClick).toHaveBeenCalledWith("q", mark);
   });
 
+  it("leaves a drag that ends on a highlight as a selection (#277)", () => {
+    const onHighlightClick = vi.fn();
+    const view = mount(ALL_BLOCKS, { onHighlightClick });
+    const selector = view.selectorFor(rangeBetween(view.root, "A quoted", "line"));
+    view.show({ id: "q", position: selector?.position ?? { start: 0, end: 0 } });
+    const mark = view.markOf("q") as HTMLElement;
+    // The owner drags from before the highlight into it: the click that ends the drag selects.
+    const selection = document.getSelection() as Selection;
+    selection.removeAllRanges();
+    selection.addRange(rangeBetween(view.root, "A quoted", "line"));
+    mark.click();
+    expect(onHighlightClick).not.toHaveBeenCalled();
+    selection.removeAllRanges();
+    mark.click();
+    expect(onHighlightClick).toHaveBeenCalledWith("q", mark);
+  });
+
   it("opens a highlight inside a link without following the link", () => {
     const onHighlightClick = vi.fn();
     const view = mount(
@@ -116,6 +152,24 @@ describe("highlighter", () => {
     mark.dispatchEvent(click);
     expect(onHighlightClick).toHaveBeenCalledWith("l", mark);
     expect(click.defaultPrevented).toBe(true);
+  });
+
+  it("does not follow the link when a drag ends on a highlight inside it (#277)", () => {
+    const onHighlightClick = vi.fn();
+    const view = mount(
+      [{ type: "paragraph", content: [{ text: "a linked phrase", href: "https://example.com/" }] }],
+      { onHighlightClick },
+    );
+    view.show({ id: "l", position: { start: 2, end: 8 } });
+    const mark = view.markOf("l") as HTMLElement;
+    const selection = document.getSelection() as Selection;
+    selection.removeAllRanges();
+    selection.addRange(rangeBetween(view.root, "linked", "phrase"));
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    mark.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(onHighlightClick).not.toHaveBeenCalled();
+    selection.removeAllRanges();
   });
 
   it("shows overlapping highlights", () => {

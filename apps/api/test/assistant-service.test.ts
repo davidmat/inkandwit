@@ -256,6 +256,24 @@ describe("the assistant's library", () => {
     expect(left).toEqual({ saved: 0, highlights: 0, notes: 0, tags: 0, memberships: 0 });
   });
 
+  it("saves web addresses only, whatever the caller's schema let through (#250)", async () => {
+    const owner = await createUser();
+    const caller: AssistantCaller = { userId: owner.id, clientId: "c", clientName: "Claude" };
+    for (const url of [
+      "file:///etc/passwd",
+      "javascript:alert(1)",
+      "data:text/html,hi",
+      "upload:x.pdf",
+    ])
+      expect(await service().save(caller, { url }), url).toEqual({
+        error: "Only http and https addresses can be saved.",
+      });
+    const rows = await env.DB.prepare("SELECT count(*) AS n FROM items WHERE user_id = ?")
+      .bind(owner.id)
+      .first<{ n: number }>();
+    expect(rows?.n).toBe(0);
+  });
+
   it("offers no method that archives, marks Done, unsubscribes, dismisses or deletes", () => {
     const methods = Object.getOwnPropertyNames(AssistantService.prototype).filter(
       (name) => name !== "constructor",
