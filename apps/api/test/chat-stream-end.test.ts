@@ -2,7 +2,7 @@
  * Issue #259: the Chat stream stops polling as soon as its reader goes away, and a Chat run that
  * ends always leaves its answer done or failed.
  */
-import { env } from "cloudflare:test";
+import { env, runInDurableObject } from "cloudflare:test";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { chatFailure } from "../src/agent/pi";
@@ -75,5 +75,37 @@ describe("a Chat run that ends", () => {
     await librarian(userId).settle(runId);
     const answer = await new Chat(env.DB, userId).message(answerId);
     expect(answer).toMatchObject({ status: "failed", body: chatFailure({}) });
+  });
+
+  it("that cannot settle its answer stays unscored, so it is settled again later", async () => {
+    const { userId, answerId } = await waiting();
+    faux.setResponses([fauxAssistantMessage("")]);
+    const fail = vi.spyOn(Chat.prototype, "fail").mockRejectedValue(new Error("D1 is busy"));
+    let runId: string;
+    try {
+      ({ runId } = await runtime.run(userId, { kind: "chat", answerId }, `chat:${answerId}`));
+      await librarian(userId).settle(runId);
+    } finally {
+      fail.mockRestore();
+    }
+    const scoredAt = () =>
+      runInDurableObject(librarian(userId), (_instance, state) =>
+        state.storage.sql
+          .exec<{ scored_at: number | null }>(
+            "SELECT scored_at FROM librarian_runs WHERE id = ?",
+            runId,
+          )
+          .one(),
+      );
+    expect((await scoredAt()).scored_at).toBeNull();
+    expect(await new Chat(env.DB, userId).message(answerId)).toMatchObject({ status: "answering" });
+
+    // As after an eviction: the run is older than the object, so the fallback picks it up.
+    await runInDurableObject(librarian(userId), (instance) => {
+      (instance as unknown as { wokeAt: number }).wokeAt = Date.now() + 1000;
+    });
+    await librarian(userId).scoreFinished();
+    expect((await scoredAt()).scored_at).not.toBeNull();
+    expect(await new Chat(env.DB, userId).message(answerId)).toMatchObject({ status: "failed" });
   });
 });

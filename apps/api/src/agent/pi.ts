@@ -543,19 +543,18 @@ export class Librarian extends DurableObject<Env> {
     // The run's end is seen twice (when it settles and by whoever waits on it): score it once.
     let scoring = this.scoring.get(runId);
     if (!scoring) {
-      scoring = this.settleChat(runId, status, reason, text)
-        .catch((error) => console.error("settling a Chat answer failed", runId, error))
-        .then(() => this.givePendingBack(runId, status))
+      scoring = (async () => {
+        // A Chat answer that could not be settled keeps the run unscored, so `scoreFinished`
+        // settles it again later: the error goes to the callers, who log it.
+        await this.settleChat(runId, status, reason, text);
         // Giving back is best effort: a failure is logged and never keeps the run from its score.
-        .catch((error) =>
+        await this.givePendingBack(runId, status).catch((error) =>
           console.error("giving back a compile run's material failed", runId, error),
-        )
-        .then(() => this.scoreRun(runId, status, reason))
+        );
+        await this.scoreRun(runId, status, reason);
         // What the run's tools counted is not needed once it has ended (issue #257).
-        .then(() => {
-          this.ctx.storage.sql.exec("DELETE FROM librarian_run_notes WHERE run_id = ?", runId);
-        })
-        .finally(() => this.scoring.delete(runId));
+        this.ctx.storage.sql.exec("DELETE FROM librarian_run_notes WHERE run_id = ?", runId);
+      })().finally(() => this.scoring.delete(runId));
       this.scoring.set(runId, scoring);
     }
     return scoring;
