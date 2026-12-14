@@ -225,8 +225,8 @@ describe("the service worker", () => {
     await page.evaluate(() => void fetch("/held.svg").catch(() => {}));
     await expect.poll(() => held.length).toBe(1);
     await page.getByRole("link", { name: "Encyclopedia" }).first().click();
-    // The click went where it was asked, within the hand-over's wait, though the old version
-    // still answered it.
+    // The click went where it was asked, and the screen shows within the start's wait for the
+    // hand-over, though the old version still answered it (decision 750).
     await page.waitForURL(/\/encyclopedia$/, { timeout: HAND_OVER_MS + 5_000 });
     await page.getByRole("heading", { name: "Encyclopedia", level: 1 }).waitFor();
     for (const response of held.splice(0)) response.writeHead(200).end("<svg/>");
