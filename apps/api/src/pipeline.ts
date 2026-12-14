@@ -513,11 +513,16 @@ export async function fetchPage(
     wall = botWall(text);
     if (response.ok && !wall) html = text;
   } catch (error) {
-    // A redirect to a private address, or a page over the size limit, is refused outright:
-    // Browser Rendering would fetch it again with no limit. A host that cannot be reached, or a
+    // A redirect to a private address or a non-web address, a redirect chain too long, or a page
+    // over the size limit, is refused outright: Browser Rendering would fetch it again, follow the
+    // same chain unchecked and read it with no limit. Only a host that cannot be reached, or a
     // timeout, falls through to Browser Rendering.
     if (error instanceof FetchError && error.failure === "host")
       throw new StageSkipped(`${url} redirects to an address that is not on a public host`);
+    if (error instanceof FetchError && error.failure === "address")
+      throw new StageSkipped(`${url} redirects to an address that is not a web page`);
+    if (error instanceof FetchError && error.failure === "redirects")
+      throw new StageSkipped(`${url} redirects too many times`);
     if (error instanceof FetchError && error.failure === "size")
       throw new StageSkipped(`${url} is larger than ${MAX_PAGE_BYTES / 1024 / 1024} MB`);
   }

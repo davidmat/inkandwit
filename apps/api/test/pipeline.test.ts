@@ -1,4 +1,5 @@
 import { env } from "cloudflare:test";
+import { MAX_UPLOAD_BYTES } from "@library/schema";
 import { describe, expect, it, vi } from "vitest";
 import { gatewayRunner, modelsFor, workloadConfig } from "../src/ai";
 import { Library, STAGE_LEASE_MS } from "../src/library";
@@ -85,6 +86,22 @@ describe("server fetch", () => {
     expect(browser.quickAction).not.toHaveBeenCalled();
   });
 
+  it("refuses a redirect loop and a redirect to a non-web address without rendering", async () => {
+    const browser = { quickAction: vi.fn() };
+    let hop = 0;
+    const loop = async () =>
+      new Response(null, { status: 302, headers: { Location: `https://example.com/${++hop}` } });
+    await expect(
+      fetchPage({ BROWSER: browser as never }, "https://example.com/", loop),
+    ).rejects.toThrow(/too many times/);
+    const scheme = async () =>
+      new Response(null, { status: 302, headers: { Location: "javascript:alert(1)" } });
+    await expect(
+      fetchPage({ BROWSER: browser as never }, "https://example.com/", scheme),
+    ).rejects.toThrow(/not a web page/);
+    expect(browser.quickAction).not.toHaveBeenCalled();
+  });
+
   it("stops reading a page past its size and refuses it, without rendering it (#248)", async () => {
     const browser = {
       quickAction: vi.fn(async () => Response.json({ success: true, result: longPage, meta: {} })),
@@ -112,6 +129,20 @@ describe("files fetched by the server (#248)", () => {
   it("skips a file that is not on a public host, without fetching it", async () => {
     await expect(fetchFile("http://10.0.0.7/paper.pdf")).rejects.toBeInstanceOf(StageSkipped);
     await expect(fetchFile("file:///etc/passwd")).rejects.toBeInstanceOf(StageSkipped);
+  });
+
+  it("refuses a document over the upload limit by its stated size, before storing it", async () => {
+    const put = vi.fn();
+    const response = new Response("x", {
+      headers: {
+        "content-length": String(MAX_UPLOAD_BYTES + 1),
+        "content-type": "application/pdf",
+      },
+    });
+    await expect(
+      storeMedia({ put } as never, "k", response, MAX_UPLOAD_BYTES),
+    ).rejects.toBeInstanceOf(StageSkipped);
+    expect(put).not.toHaveBeenCalled();
   });
 
   it("stops transcribing when the stored file ends before its size", async () => {
