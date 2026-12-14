@@ -670,6 +670,27 @@ describe("Acquisitions", () => {
     expect(later[0]).toMatch(/Recently declined Acquisitions.*Exactly-once is a lie/);
   });
 
+  it('does not follow references in an item marked "do not process" (#244)', async () => {
+    const { id: userId, cookie } = await createUser();
+    const html = article("Private delivery notes", [
+      'Duplicate deliveries are normal; see <a href="https://papers.example/private-ref">the private paper</a> for why consumers must be idempotent.',
+      "Another paragraph with enough words to make the article pass the extraction check comfortably.",
+      "A third paragraph, also long enough, about queues, retries and the dead letter queue.",
+    ]);
+    const itemId = await saveAndProcess(cookie, "https://blog.example/private-delivery", html);
+    const { highlight } = await highlightPassage(cookie, itemId, "consumers must be idempotent");
+    await settleAll(userId);
+    await env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?").bind(itemId).run();
+    const requests = await recorded([{ text: "This must not be asked." }]);
+    const receipt = await runtime.run(
+      userId,
+      { kind: "references", highlightId: highlight.id },
+      "references:private",
+    );
+    expect(receipt).toMatchObject({ status: "skipped", reason: "do not process" });
+    expect(requests).toEqual([]);
+  });
+
   it("follows references cited in a highlighted passage and proposes them", async () => {
     const { id: userId, cookie } = await createUser();
     const html = article("Notes on delivery", [

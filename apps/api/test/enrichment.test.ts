@@ -1,9 +1,10 @@
 import { env } from "cloudflare:test";
 import { ChangePage, Item, ItemEnrichment, TopicList } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
-import { workloadConfig } from "../src/ai";
-import { failedGenerator, SUMMARISE_GENERATOR } from "../src/enrichment";
+import { modelsFor, workloadConfig } from "../src/ai";
+import { enrichItem, failedGenerator, SUMMARISE_GENERATOR } from "../src/enrichment";
 import { runJob } from "../src/jobs";
+import { Library } from "../src/library";
 import { call, createUser, drainQueue, resetModels, testEnv, vectors } from "./helpers";
 import { article, clearQueue, saveAndProcess } from "./intelligence";
 import type { FakeGateway } from "./models";
@@ -121,6 +122,41 @@ describe("enrichment of a saved item", () => {
     await drainQueue();
     const item = Item.parse(await (await call(`/items/${id}`, { cookie })).json());
     expect(item).toMatchObject({ status: "ready", enrichment: "skipped", doNotProcess: true });
+    expect(gateway.calls).toHaveLength(0);
+  });
+});
+
+describe('"do not process" in enrichment (#244)', () => {
+  it("never shows another item's private highlights as the owner's recent reading", async () => {
+    const { id: userId, cookie } = await createUser();
+    const diary = await saveAndProcess(cookie, "https://example.com/diary", PAGE);
+    const at = Date.now();
+    await env.DB.batch([
+      env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?").bind(diary),
+      env.DB.prepare(
+        `INSERT INTO highlights (id, user_id, item_id, quote, prefix, suffix, created_at, updated_at)
+         VALUES (?, ?, ?, 'Grandmother kept the plum dumpling recipe secret.', '', '', ?, ?)`,
+      ).bind(`dnp-${userId}`, userId, diary, at, at),
+    ]);
+    gateway.calls.length = 0;
+    await saveAndProcess(cookie, "https://example.com/open", PAGE);
+    const sent = JSON.stringify(gateway.callsFor("summarise").map((c) => c.body));
+    expect(sent.length).toBeGreaterThan(2);
+    expect(sent).not.toContain("plum dumpling");
+  });
+
+  it("sends nothing for an item marked after its enrich message was queued", async () => {
+    const { id: userId, cookie } = await createUser();
+    const id = await saveAndProcess(cookie, "https://example.com/late-mark", PAGE);
+    await env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?").bind(id).run();
+    gateway.calls.length = 0;
+    await enrichItem(
+      env.DB,
+      env.VECTORS,
+      new Library(env.DB, userId),
+      await modelsFor(testEnv, userId),
+      id,
+    );
     expect(gateway.calls).toHaveLength(0);
   });
 });

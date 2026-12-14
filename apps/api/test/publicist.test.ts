@@ -652,6 +652,30 @@ describe('"not for publication"', () => {
     expect((await json("/pitches", cookie, PitchList)).pitches).toEqual([]);
   });
 
+  it('keeps "do not process" items out of pitch material and the Publicist\'s tools (#244)', async () => {
+    const { id: userId } = await createUser();
+    await busyWeek(userId);
+    const diary = await addItem(userId, "Private diary");
+    await env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?").bind(diary).run();
+    await addHighlight(userId, diary, "Grandmother's recipe for plum dumplings.", {
+      note: "Only for family.",
+    });
+    const requests = recorded([
+      {
+        tools: [
+          { name: "read_item", arguments: { itemId: diary } },
+          { name: "search_library", arguments: { query: "plum dumplings" } },
+        ],
+      },
+      { text: "Nothing could be pitched." },
+    ]);
+    await runtime.run(userId, { kind: "pitches" }, "pitches:do-not-process");
+    await settleAll(userId);
+    expect(requests[0]).not.toMatch(/plum dumplings|Only for family/);
+    expect(requests[1]).toMatch(/No such item/);
+    expect(requests[1]).not.toMatch(/plum dumplings|Only for family/);
+  });
+
   it("leaves marked material out of the Publicist's search", async () => {
     const { id: userId, cookie } = await createUser();
     const open = await saveAndProcess(
