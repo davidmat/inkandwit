@@ -505,8 +505,9 @@ export async function xCapture(
   }
   const thread = read?.thread;
   if (!thread?.length) return null;
-  // A thread cut at the cap is saved for this member but not kept for others (decision 642).
-  if (!read?.complete) return renderXCapture(thread, url);
+  // A thread cut at the cap, or an Article X has no text for yet, is recorded (so the compliance
+  // check covers it) but not offered to later saves, which read it again (decision 642).
+  const reusable = read?.complete === true;
   const threadIds = thread.map((p) => p.id);
   await db.batch([
     db
@@ -524,7 +525,7 @@ export async function xCapture(
         now,
       ),
     // Each of the thread's posts points at this capture (the newest read wins).
-    ...threadIds.map((postId) =>
+    ...(reusable ? threadIds : []).map((postId) =>
       db
         .prepare(
           `INSERT INTO x_capture_posts (post_id, capture_id) VALUES (?, ?)

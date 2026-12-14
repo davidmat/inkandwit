@@ -293,6 +293,11 @@ describe("saving a link to an X post", () => {
     await drainQueue(deps);
     // Not kept: the second save asked X again.
     expect(x.calls.filter((c) => c === `/2/tweets?ids=${head}`)).toHaveLength(2);
+    // Still recorded, so the compliance check covers it.
+    const recorded = await env.DB.prepare("SELECT all_ids FROM x_captures WHERE post_id = ?")
+      .bind(head)
+      .first<{ all_ids: string }>();
+    expect(JSON.parse(recorded?.all_ids ?? "[]")).toContain(head);
   });
 
   it("falls back to fetching the page when X's API fails, and keeps nothing", async () => {
