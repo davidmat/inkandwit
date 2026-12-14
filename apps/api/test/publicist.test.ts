@@ -753,6 +753,28 @@ describe('"not for publication"', () => {
     expect(stored?.withheldReason).toMatch(/not for publication/);
   });
 
+  it("withholds a pitch whose item is marked do not process before its check (#244)", async () => {
+    const { id: userId } = await createUser();
+    const { itemId, highlightIds } = await busyWeek(userId);
+    const pending = await new PublicistActions(env.DB, userId).createPitch(
+      {
+        ...PITCH_ARGS,
+        format: "x",
+        claims: [{ text: "Claim.", refs: [{ type: "highlight", id: highlightIds[0] as string }] }],
+        support: [{ type: "highlight", id: highlightIds[0] as string }],
+      },
+      "Test.",
+    );
+    if (!("ok" in pending)) throw new Error(pending.error);
+    await env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?").bind(itemId).run();
+    const requests = recorded([{ text: "must not be asked" }]);
+    await runtime.run(userId, { kind: "grounding", pitchId: pending.id }, "grounding:dnp");
+    expect(requests).toEqual([]);
+    const stored = await new WritingDesk(env.DB, userId).storedPitch(pending.id);
+    expect(stored?.state).toBe("withheld");
+    expect(stored?.withheldReason).toMatch(/do not process/);
+  });
+
   it("keeps marked material out of drafts", async () => {
     const { id: userId, cookie } = await createUser();
     const { highlightIds } = await busyWeek(userId);

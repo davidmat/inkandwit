@@ -107,7 +107,7 @@ async function publishableItems(
   if (!ids.length) return new Set();
   const { results } = await db
     .prepare(
-      `SELECT i.id FROM items i WHERE i.user_id = ? AND i.id IN (${ids.map(() => "?").join(", ")}) AND ${publishableItemSql("i")} AND i.do_not_process = 0`,
+      `SELECT i.id FROM items i WHERE i.user_id = ? AND i.id IN (${ids.map(() => "?").join(", ")}) AND ${publishableItemSql("i")}`,
     )
     .bind(userId, ...ids)
     .all<{ id: string }>();
