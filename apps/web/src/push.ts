@@ -168,9 +168,11 @@ export async function restoreThisDevice(
 ): Promise<void> {
   if (!subscription || !device) return;
   const keys = subscription.toJSON().keys ?? {};
+  // Without its keys a device could never read a push: it is left for the owner to turn on again.
+  if (!keys.p256dh || !keys.auth) return;
   await api.addPushDevice({
     endpoint: subscription.endpoint,
-    keys: { p256dh: keys.p256dh ?? "", auth: keys.auth ?? "" },
+    keys: { p256dh: keys.p256dh, auth: keys.auth },
     timeZone: device.timeZone,
     name: device.name,
   });
