@@ -319,6 +319,41 @@ export const GENERATED_SECRETS: Record<string, Record<string, () => Promise<stri
   "library-api": { VAPID_KEY: newVapidKey },
 };
 
+/**
+ * Secrets the owner keeps in GitHub and the deploy copies to a Worker on every run, so a new value
+ * reaches it by itself (decision 666). An unset one is left as it is on the Worker.
+ */
+export const COPIED_SECRETS: Record<string, string[]> = {
+  "library-api": ["X_API_BEARER_TOKEN"],
+};
+
+export async function copySecrets(
+  api: Api,
+  worker: string,
+  log: Log,
+  values: Record<string, string | undefined> = process.env,
+  copied: Record<string, string[]> = COPIED_SECRETS,
+): Promise<void> {
+  const names = Object.entries(copied).find(([prefix]) => worker.startsWith(prefix))?.[1] ?? [];
+  for (const name of names) {
+    const value = values[name];
+    if (!value) {
+      log(`Secret ${name}: not set in GitHub; left as it is`);
+      continue;
+    }
+    const put = await api("PUT", `/workers/scripts/${worker}/secrets`, {
+      name,
+      text: value,
+      type: "secret_text",
+    });
+    if (put.status === 404) {
+      log(`Secret ${name}: the Worker is not deployed yet; copied on the next deploy`);
+      continue;
+    }
+    log(`Secret ${name}: copied`);
+  }
+}
+
 export async function ensureSecrets(
   api: Api,
   worker: string,
@@ -388,7 +423,10 @@ async function main() {
   }
   const api = cloudflareApi(token, accountId);
   const { databaseId, kvIds, moved } = await provision(api, resources, console.log);
-  if (resources.worker) await ensureSecrets(api, resources.worker, console.log);
+  if (resources.worker) {
+    await ensureSecrets(api, resources.worker, console.log);
+    await copySecrets(api, resources.worker, console.log);
+  }
   const withDatabase = databaseId
     ? withDatabaseId(configText, environment, databaseId)
     : configText;

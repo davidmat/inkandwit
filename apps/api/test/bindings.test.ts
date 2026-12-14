@@ -39,6 +39,7 @@ describe("bindings", () => {
       "0039_push.sql",
       "0040_passkey_invites.sql",
       "0041_extension_sessions.sql",
+      "0042_x_captures.sql",
     ]);
   });
 

@@ -1,0 +1,773 @@
+import { env } from "cloudflare:test";
+import { SaveResponse } from "@library/schema";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  type ApiAnswer,
+  type ApiPost,
+  textRuns,
+  threadOf,
+  transientXError,
+  XApi,
+  XApiError,
+  XReadInProgress,
+  xApiFor,
+  xCapture,
+} from "../src/x-api";
+import { REMOVED_BLOCKS, removedIds, runXCompliance } from "../src/x-compliance";
+import { call, createUser, drainQueue, noFetch, queued, resetModels, testEnv } from "./helpers";
+
+beforeEach(() => {
+  resetModels();
+  queued.length = 0;
+});
+
+// X's API answers, written by hand in the shape X documents (decision 666): tests run offline.
+let next = 1_900_000_000_000_000_000n + BigInt(Math.floor(Math.random() * 1e12)) * 1_000_000n;
+const newPostId = () => {
+  next += 1000n;
+  return next.toString();
+};
+
+const ADA = { id: "11", name: "Ada Lovelace", username: "adalovelace" };
+
+function apiPost(id: string, text: string, over: Partial<ApiPost> = {}): ApiPost {
+  return {
+    id,
+    text,
+    author_id: ADA.id,
+    conversation_id: id,
+    created_at: "2026-12-01T10:00:00.000Z",
+    ...over,
+  };
+}
+
+/** A fetch that answers X's API from a table of routes and counts every call. */
+function fakeX(routes: (url: URL) => ApiAnswer | Response | null) {
+  const calls: string[] = [];
+  const fetchImpl = (async (input: RequestInfo | URL) => {
+    const url = new URL(typeof input === "string" ? input : input.toString());
+    calls.push(
+      `${url.pathname}${url.searchParams.get("ids") ? `?ids=${url.searchParams.get("ids")}` : ""}`,
+    );
+    const answer = routes(url);
+    if (answer instanceof Response) return answer;
+    if (!answer) return Response.json({ errors: [{ detail: "Not found" }] }, { status: 404 });
+    return Response.json(answer);
+  }) as typeof fetch;
+  return { api: new XApi("token", fetchImpl), calls, fetchImpl };
+}
+
+async function blocksOf(itemId: string): Promise<string> {
+  const row = await env.DB.prepare("SELECT blocks FROM contents WHERE item_id = ?")
+    .bind(itemId)
+    .first<{ blocks: string }>();
+  return row?.blocks ?? "";
+}
+
+async function saveLink(cookie: string, url: string): Promise<SaveResponse> {
+  const response = await call("/items", { method: "POST", cookie, body: JSON.stringify({ url }) });
+  return SaveResponse.parse(await response.json());
+}
+
+describe("an X post's text from the API", () => {
+  it("keeps the author's links, drops the links that stand for media, a quote or an Article", () => {
+    const text = "Engines &amp; looms: https://t.co/a\n\nSee https://t.co/q https://t.co/p";
+    const runs = textRuns(
+      text,
+      {
+        urls: [
+          {
+            start: 21,
+            end: 35,
+            expanded_url: "https://example.com/essay",
+            display_url: "example.com/essay",
+          },
+          { start: 41, end: 55, expanded_url: "https://x.com/babbage/status/42" },
+          {
+            start: 56,
+            end: 70,
+            expanded_url: "https://x.com/ada/status/1/photo/1",
+            media_key: "3_1",
+          },
+        ],
+      },
+      (e) => Boolean(e.media_key) || (e.expanded_url ?? "").includes("/status/42"),
+    );
+    expect(runs).toEqual([
+      [
+        { text: "Engines & looms: " },
+        { text: "example.com/essay", href: "https://example.com/essay" },
+      ],
+      [{ text: "See" }],
+    ]);
+  });
+});
+
+describe("the X API client", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("calls the global fetch as a plain function by default", async () => {
+    const seen: string[] = [];
+    vi.stubGlobal("fetch", function (this: unknown, input: RequestInfo | URL) {
+      // workerd's fetch refuses any `this` but the global one.
+      if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+      seen.push(String(input));
+      return Promise.resolve(Response.json({ data: [] }));
+    });
+    await new XApi("t").lookup("1");
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toContain("https://api.x.com/2/tweets?ids=1");
+  });
+});
+
+describe("an X thread from the API", () => {
+  it("is the chain of the author's replies to their own posts through the saved one", () => {
+    const head = apiPost("1", "one");
+    const reply = (id: string, to: string) =>
+      apiPost(id, id, {
+        conversation_id: "1",
+        referenced_tweets: [{ type: "replied_to", id: to }],
+      });
+    // 4 answers someone else's reply (5, not the author's): not part of the thread.
+    const posts = [reply("2", "1"), reply("3", "2"), reply("4", "5"), head];
+    expect(threadOf(reply("2", "1"), posts).map((p) => p.id)).toEqual(["1", "2", "3"]);
+    expect(threadOf(head, posts).map((p) => p.id)).toEqual(["1", "2", "3"]);
+  });
+});
+
+describe("saving a link to an X post", () => {
+  it("reads the thread through the X API once, for every member", async () => {
+    const first = newPostId();
+    const second = newPostId();
+    const aside = newPostId();
+    const quoted = newPostId();
+    const posts = [
+      apiPost(first, "A thread about engines. https://t.co/q", {
+        entities: {
+          urls: [{ start: 24, end: 38, expanded_url: `https://x.com/babbage/status/${quoted}` }],
+        },
+        referenced_tweets: [{ type: "quoted", id: quoted }],
+        attachments: { media_keys: ["3_1"] },
+      }),
+      apiPost(second, "And the follow-up.", {
+        conversation_id: first,
+        referenced_tweets: [{ type: "replied_to", id: first }],
+      }),
+      apiPost(aside, "Thanks!", {
+        conversation_id: first,
+        in_reply_to_user_id: "22",
+        referenced_tweets: [{ type: "replied_to", id: "99" }],
+      }),
+    ];
+    const includes = {
+      users: [ADA, { id: "22", name: "Charles Babbage", username: "babbage" }],
+      media: [
+        {
+          media_key: "3_1",
+          type: "photo" as const,
+          url: "https://pbs.twimg.com/media/engine.jpg",
+          alt_text: "An engine",
+        },
+      ],
+      tweets: [apiPost(quoted, "The difference engine.", { author_id: "22" })],
+    };
+    const x = fakeX((url) => {
+      if (url.pathname === "/2/tweets") {
+        const id = url.searchParams.get("ids");
+        const post = posts.find((p) => p.id === id);
+        return post
+          ? { data: [post], includes }
+          : { errors: [{ detail: "Not found", resource_id: id ?? "" }] };
+      }
+      if (url.pathname === "/2/tweets/search/all") {
+        expect(url.searchParams.get("query")).toBe(
+          `conversation_id:${first} from:adalovelace to:adalovelace`,
+        );
+        return { data: [...posts].reverse(), includes, meta: { result_count: 3 } };
+      }
+      return null;
+    });
+    const deps = { ...noFetch, xApi: x.api };
+
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${first}`);
+    await drainQueue(deps);
+    const blocks = await blocksOf(saved.id);
+    expect(blocks).toContain("A thread about engines.");
+    expect(blocks).toContain("And the follow-up.");
+    expect(blocks).toContain("The difference engine.");
+    expect(blocks).toContain("https://pbs.twimg.com/media/engine.jpg");
+    expect(blocks).not.toContain("Thanks!");
+    expect(blocks).not.toContain("t.co/q");
+    const item = await env.DB.prepare("SELECT type, title FROM items WHERE id = ?")
+      .bind(saved.id)
+      .first<{ type: string; title: string }>();
+    expect(item).toEqual({ type: "tweet", title: 'Ada Lovelace on X: "A thread about engines."' });
+    expect(x.calls).toEqual([`/2/tweets?ids=${first}`, "/2/tweets/search/all"]);
+
+    // Another member saves the same post, and the first saves a later post of the thread:
+    // both come from the kept capture, so X is not asked again.
+    const grace = await createUser();
+    const again = await saveLink(grace.cookie, `https://twitter.com/adalovelace/status/${first}`);
+    const later = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${second}`);
+    await drainQueue(deps);
+    expect(await blocksOf(again.id)).toContain("And the follow-up.");
+    expect(await blocksOf(later.id)).toContain("A thread about engines.");
+    expect(x.calls).toHaveLength(2);
+  });
+
+  it("reads an X Article's text with a request of its own", async () => {
+    const id = newPostId();
+    const post = apiPost(id, "https://t.co/art", {
+      entities: { urls: [{ start: 0, end: 16, expanded_url: `https://x.com/i/article/${id}` }] },
+    });
+    const x = fakeX((url) => {
+      if (url.pathname === "/2/tweets") return { data: [post], includes: { users: [ADA] } };
+      if (url.pathname === "/2/tweets/search/all")
+        return { data: [post], includes: { users: [ADA] } };
+      if (url.pathname === `/2/tweets/${id}`) {
+        expect(url.searchParams.get("tweet.fields")).toBe("article");
+        return {
+          data: {
+            id,
+            text: "https://t.co/art",
+            article: {
+              title: "Notes on the Analytical Engine",
+              plain_text: "The engine weaves algebraic patterns.\n\nRead more at https://t.co/m",
+              entities: {
+                urls: [{ start: 52, end: 66, expanded_url: "https://example.com/more" }],
+              },
+            },
+          },
+        };
+      }
+      return null;
+    });
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue({ ...noFetch, xApi: x.api });
+    const blocks = await blocksOf(saved.id);
+    expect(blocks).toContain("The engine weaves algebraic patterns.");
+    expect(blocks).toContain("https://example.com/more");
+    const item = await env.DB.prepare("SELECT title FROM items WHERE id = ?")
+      .bind(saved.id)
+      .first<{ title: string }>();
+    expect(item?.title).toBe("Notes on the Analytical Engine");
+  });
+
+  it("keeps no Article X gave no text for, so a later save reads it again", async () => {
+    const id = newPostId();
+    const post = apiPost(id, "https://t.co/art", {
+      entities: { urls: [{ start: 0, end: 16, expanded_url: `https://x.com/i/article/${id}` }] },
+    });
+    const x = fakeX((url) => {
+      if (url.pathname === `/2/tweets/${id}`)
+        return { data: { id, text: "https://t.co/art", article: { title: "Draft" } } };
+      return { data: [post], includes: { users: [ADA] } };
+    });
+    const deps = { ...noFetch, xApi: x.api };
+    const ada = await createUser();
+    await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    expect(x.calls.filter((c) => c === `/2/tweets/${id}`)).toHaveLength(2);
+  });
+
+  it("does not keep a thread cut at the search cap for anyone else", async () => {
+    const head = newPostId();
+    const post = apiPost(head, "A very long thread.");
+    const filler = (page: number) =>
+      Array.from({ length: 100 }, (_, i) =>
+        apiPost(`${page}${String(i).padStart(3, "0")}`, `Post ${page}-${i}`, {
+          conversation_id: head,
+          referenced_tweets: [{ type: "replied_to", id: head }],
+        }),
+      );
+    let pages = 0;
+    const x = fakeX((url) => {
+      if (url.pathname === "/2/tweets") return { data: [post], includes: { users: [ADA] } };
+      if (url.pathname === "/2/tweets/search/all") {
+        pages++;
+        return { data: filler(pages), includes: { users: [ADA] }, meta: { next_token: "more" } };
+      }
+      return null;
+    });
+    const deps = { ...noFetch, xApi: x.api };
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${head}`);
+    await drainQueue(deps);
+    expect(await blocksOf(saved.id)).toContain("A very long thread.");
+    expect(pages).toBe(2);
+    const grace = await createUser();
+    await saveLink(grace.cookie, `https://x.com/adalovelace/status/${head}`);
+    await drainQueue(deps);
+    // Not kept: the second save asked X again.
+    expect(x.calls.filter((c) => c === `/2/tweets?ids=${head}`)).toHaveLength(2);
+    // Still recorded, so the compliance check covers it.
+    const recorded = await env.DB.prepare("SELECT all_ids FROM x_captures WHERE post_id = ?")
+      .bind(head)
+      .first<{ all_ids: string }>();
+    expect(JSON.parse(recorded?.all_ids ?? "[]")).toContain(head);
+  });
+
+  it("tries again later when X is rate limited or down, instead of keeping the empty page", async () => {
+    const id = newPostId();
+    for (const status of [429, 503]) {
+      const x = fakeX(() => new Response("busy", { status }));
+      await expect(
+        xCapture(env.DB, x.api, `https://x.com/adalovelace/status/${id}`),
+      ).rejects.toThrow(String(status));
+    }
+    // The claim was released, so the retry can read.
+    const claims = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM x_capture_claims WHERE post_id = ?",
+    )
+      .bind(id)
+      .first<{ n: number }>();
+    expect(claims?.n).toBe(0);
+  });
+
+  it("retries when X cannot be reached, but not for an answer it cannot read", async () => {
+    const url = `https://x.com/adalovelace/status/${newPostId()}`;
+    const down = new XApi("token", (async () => {
+      throw new TypeError("Network connection lost");
+    }) as typeof fetch);
+    await expect(xCapture(env.DB, down, url)).rejects.toThrow("could not be reached");
+    // A bug of ours in reading an answer is final: a retry would pay for the same read again.
+    expect(transientXError(new TypeError("Cannot read properties of undefined"))).toBe(false);
+    expect(transientXError(new XApiError("busy", 503))).toBe(true);
+    expect(transientXError(new XApiError("gone", 404))).toBe(false);
+  });
+
+  it("stops reading from X for the day once the daily limit is reached", async () => {
+    const first = newPostId();
+    const second = newPostId();
+    const x = fakeX((url) => {
+      const id = url.searchParams.get("ids") ?? first;
+      return { data: [apiPost(id, `Post ${id}`)], includes: { users: [ADA] } };
+    });
+    const api = new XApi("token", x.fetchImpl, 2);
+    const day = Date.now() + 200 * 24 * 3600_000;
+    expect(await xCapture(env.DB, api, `https://x.com/adalovelace/status/${first}`, day)).toContain(
+      `Post ${first}`,
+    );
+    expect(api.postsRead).toBe(2);
+    const calls = x.calls.length;
+    // The limit is reached: the next post is not read from X, and the save reads the page.
+    expect(
+      await xCapture(env.DB, api, `https://x.com/adalovelace/status/${second}`, day),
+    ).toBeNull();
+    expect(x.calls).toHaveLength(calls);
+    // A kept post is still served from the cache.
+    expect(await xCapture(env.DB, api, `https://x.com/adalovelace/status/${first}`, day)).toContain(
+      `Post ${first}`,
+    );
+    // The next day reads again.
+    expect(
+      await xCapture(
+        env.DB,
+        api,
+        `https://x.com/adalovelace/status/${second}`,
+        day + 24 * 3600_000,
+      ),
+    ).toContain(`Post ${second}`);
+  });
+
+  it("reserves the daily budget before reading, so saves at once cannot overshoot it", async () => {
+    const x = fakeX((url) => {
+      const id = url.searchParams.get("ids") ?? "0";
+      return { data: [apiPost(id, `Post ${id}`)], includes: { users: [ADA] } };
+    });
+    const api = new XApi("token", x.fetchImpl, 3);
+    const day = Date.now() + 300 * 24 * 3600_000;
+    const results = await Promise.all(
+      [newPostId(), newPostId()].map((id) =>
+        xCapture(env.DB, api, `https://x.com/adalovelace/status/${id}`, day),
+      ),
+    );
+    expect(results.filter((r) => r === null)).toHaveLength(1);
+  });
+
+  it("reads a short post until the day's last few posts of the budget", async () => {
+    const id = newPostId();
+    const x = fakeX(() => ({ data: [apiPost(id, "Near the limit.")], includes: { users: [ADA] } }));
+    const api = new XApi("token", x.fetchImpl);
+    const day = Date.now() + 400 * 24 * 3600_000;
+    await env.DB.prepare("INSERT INTO x_reads (day, posts) VALUES (?, ?)")
+      .bind(new Date(day).toISOString().slice(0, 10), api.dailyPostLimit - 10)
+      .run();
+    expect(await xCapture(env.DB, api, `https://x.com/adalovelace/status/${id}`, day)).toContain(
+      "Near the limit.",
+    );
+    const row = await env.DB.prepare("SELECT posts FROM x_reads WHERE day = ?")
+      .bind(new Date(day).toISOString().slice(0, 10))
+      .first<{ posts: number }>();
+    // Settled to what the read cost: the post, and the same post from the thread search.
+    expect(row?.posts).toBe(api.dailyPostLimit - 10 + 2);
+  });
+
+  it("reads nothing from X when the daily limit is 0", async () => {
+    const id = newPostId();
+    const x = fakeX(() => ({ data: [apiPost(id, "Off.")], includes: { users: [ADA] } }));
+    const api = xApiFor({ X_API_BEARER_TOKEN: "token", X_DAILY_POST_LIMIT: "0" });
+    expect(api?.dailyPostLimit).toBe(0);
+    const off = new XApi("token", x.fetchImpl, 0);
+    expect(await xCapture(env.DB, off, `https://x.com/adalovelace/status/${id}`)).toBeNull();
+    expect(x.calls).toEqual([]);
+  });
+
+  it("leaves another save's claim alone, and is retried, when that save is still reading", async () => {
+    const id = newPostId();
+    await env.DB.prepare(
+      "INSERT INTO x_capture_claims (post_id, token, claimed_at) VALUES (?, 'other', ?)",
+    )
+      .bind(id, Date.now())
+      .run();
+    const x = fakeX(() => null);
+    await expect(
+      xCapture(env.DB, x.api, `https://x.com/adalovelace/status/${id}`, Date.now(), 600),
+    ).rejects.toBeInstanceOf(XReadInProgress);
+    expect(x.calls).toEqual([]);
+    const claim = await env.DB.prepare("SELECT token FROM x_capture_claims WHERE post_id = ?")
+      .bind(id)
+      .first<{ token: string }>();
+    expect(claim?.token).toBe("other");
+  });
+
+  it("falls back to fetching the page when X refuses the read, and keeps nothing", async () => {
+    const id = newPostId();
+    const x = fakeX(() => new Response("unauthorized", { status: 401 }));
+    const fetched: string[] = [];
+    const deps = {
+      ...noFetch,
+      xApi: x.api,
+      fetchPage: async (url: string) => {
+        fetched.push(url);
+        return "<html><body><p>Signed-out shell</p></body></html>";
+      },
+    };
+    const ada = await createUser();
+    await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    expect(fetched).toEqual([`https://x.com/adalovelace/status/${id}`]);
+    const kept = await env.DB.prepare("SELECT COUNT(*) AS n FROM x_capture_posts WHERE post_id = ?")
+      .bind(id)
+      .first<{ n: number }>();
+    expect(kept?.n).toBe(0);
+  });
+
+  it("keeps the post it already read when the thread search fails", async () => {
+    const id = newPostId();
+    const post = apiPost(id, "Worth keeping on its own.");
+    const fetched: string[] = [];
+    const x = fakeX((url) => {
+      if (url.pathname === "/2/tweets") return { data: [post], includes: { users: [ADA] } };
+      return new Response("rate limited", { status: 429 });
+    });
+    const deps = {
+      ...noFetch,
+      xApi: x.api,
+      fetchPage: async (url: string) => {
+        fetched.push(url);
+        return "<html><body><p>Signed-out shell</p></body></html>";
+      },
+    };
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    expect(await blocksOf(saved.id)).toContain("Worth keeping on its own.");
+    expect(fetched).toEqual([]);
+    // Recorded for the compliance check, but not offered to later saves.
+    const kept = await env.DB.prepare("SELECT COUNT(*) AS n FROM x_capture_posts WHERE post_id = ?")
+      .bind(id)
+      .first<{ n: number }>();
+    expect(kept?.n).toBe(0);
+  });
+
+  it("reads a post once when two saves of it come close together", async () => {
+    const id = newPostId();
+    const post = apiPost(id, "Saved twice at once.");
+    const x = fakeX((url) =>
+      url.pathname === "/2/tweets"
+        ? { data: [post], includes: { users: [ADA] } }
+        : { data: [post], includes: { users: [ADA] }, meta: { result_count: 1 } },
+    );
+    const slow = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return x.fetchImpl(input, init);
+    }) as typeof fetch;
+    const api = new XApi("token", slow);
+    const url = `https://x.com/adalovelace/status/${id}`;
+    const [one, two] = await Promise.all([xCapture(env.DB, api, url), xCapture(env.DB, api, url)]);
+    expect(one).toContain("Saved twice at once.");
+    expect(two).toEqual(one);
+    expect(x.calls).toEqual([`/2/tweets?ids=${id}`, "/2/tweets/search/all"]);
+    const claims = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM x_capture_claims WHERE post_id = ?",
+    )
+      .bind(id)
+      .first<{ n: number }>();
+    expect(claims?.n).toBe(0);
+  });
+
+  it("is a plain page fetch without a token", async () => {
+    expect(await xCapture(env.DB, null, "https://x.com/adalovelace/status/1")).toBeNull();
+  });
+});
+
+describe("the X compliance step", () => {
+  it("reads X's file: only the delete action removes", () => {
+    expect(
+      removedIds(
+        [
+          '{"id":"1","action":"delete","reason":"deleted"}',
+          '{"id":"2","action":"scrub_geo","reason":"scrub_geo"}',
+          '{"id":"3","action":"delete","reason":"protected"}',
+          '{"id":"4","action":"rehydrate","reason":"tweet_edited"}',
+          '{"id":"5","action":"delete","reason":"suspended"}',
+          '{"id":"6","action":"something_new"}',
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual(["1", "3", "5"]);
+  });
+
+  it("sends the kept post IDs every six hours and removes the copies X reports", async () => {
+    const id = newPostId();
+    const post = apiPost(id, "Soon to be deleted.");
+    const reader = fakeX((url) =>
+      url.pathname.startsWith("/2/tweets") ? { data: [post], includes: { users: [ADA] } } : null,
+    );
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue({ ...noFetch, xApi: reader.api });
+    expect(await blocksOf(saved.id)).toContain("Soon to be deleted.");
+    const highlighted = await call(`/items/${saved.id}/highlights`, {
+      method: "POST",
+      cookie: ada.cookie,
+      body: JSON.stringify({ quote: "Soon to be deleted.", prefix: "", suffix: "" }),
+    });
+    expect(highlighted.ok).toBe(true);
+    // Another member saved it too, then moved it to Deleted: its copy goes as well.
+    const grace = await createUser();
+    const trashed = await saveLink(grace.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue({ ...noFetch, xApi: reader.api });
+    await testEnv.DB.prepare("UPDATE items SET deleted_at = ? WHERE id = ?")
+      .bind(Date.now(), trashed.id)
+      .run();
+
+    let uploaded = "";
+    let status = "in_progress";
+    const jobId = `job-${id}`;
+    const x = fakeX((url) => {
+      if (url.pathname === "/2/compliance/jobs")
+        return {
+          data: {
+            id: jobId,
+            status: "created",
+            upload_url: "https://storage.example/upload",
+            download_url: "https://storage.example/download",
+          },
+        };
+      if (url.pathname === `/2/compliance/jobs/${jobId}`) return { data: { id: jobId, status } };
+      return null;
+    });
+    const files = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.endsWith("/upload")) {
+        uploaded = String(init?.body ?? "");
+        return new Response(null, { status: 200 });
+      }
+      return new Response(`{"id":"${id}","action":"delete","reason":"deleted"}\n`);
+    }) as typeof fetch;
+
+    const at = Date.now();
+    expect(await runXCompliance(testEnv, x.api, files, true, at)).toMatchObject({ started: 1 });
+    expect(uploaded.split("\n")).toContain(id);
+    // Not finished at X yet: nothing changes, and no second job starts.
+    expect(await runXCompliance(testEnv, x.api, files, false, at + 60_000)).toEqual({ running: 1 });
+    status = "complete";
+    expect(await runXCompliance(testEnv, x.api, files, false, at + 120_000)).toMatchObject({
+      applied: 1,
+      captures: 1,
+      items: 2,
+    });
+    expect(JSON.parse(await blocksOf(saved.id))).toEqual(REMOVED_BLOCKS);
+    expect(JSON.parse(await blocksOf(trashed.id))).toEqual(REMOVED_BLOCKS);
+    // The highlight's passage was the post's words: it is blanked and leaves the search index.
+    const highlight = await env.DB.prepare(
+      "SELECT id, quote FROM highlights WHERE user_id = ? AND item_id = ?",
+    )
+      .bind(ada.id, saved.id)
+      .first<{ id: string; quote: string }>();
+    expect(highlight?.quote).toBe("");
+    const indexed = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM search_index WHERE kind = 'highlight' AND target_id = ?",
+    )
+      .bind(highlight?.id ?? "")
+      .first<{ n: number }>();
+    expect(indexed?.n).toBe(0);
+    const snapshot = await env.DB.prepare("SELECT r2_key FROM snapshots WHERE item_id = ?")
+      .bind(saved.id)
+      .first<{ r2_key: string }>();
+    expect(await (await env.SNAPSHOTS.get(snapshot?.r2_key ?? ""))?.text()).toContain("Removed");
+    // This job is done: the next run waits for the next six hours.
+    expect(await runXCompliance(testEnv, x.api, files, false, at + 180_000)).toEqual({
+      waiting: 1,
+    });
+  });
+
+  it("gives up a job whose file X refuses, so the next check still starts", async () => {
+    const id = newPostId();
+    const reader = fakeX((url) =>
+      url.pathname.startsWith("/2/tweets")
+        ? { data: [apiPost(id, "Kept.")], includes: { users: [ADA] } }
+        : null,
+    );
+    const ada = await createUser();
+    await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue({ ...noFetch, xApi: reader.api });
+
+    let jobs = 0;
+    const x = fakeX((url) => {
+      if (url.pathname === "/2/compliance/jobs") {
+        jobs++;
+        return {
+          data: {
+            id: `job-403-${id}-${jobs}`,
+            status: "created",
+            upload_url: "https://storage.example/upload",
+            download_url: "https://storage.example/expired",
+          },
+        };
+      }
+      if (url.pathname.startsWith("/2/compliance/jobs/")) return { data: { status: "complete" } };
+      return null;
+    });
+    const files = (async (input: RequestInfo | URL) =>
+      String(input).endsWith("/upload")
+        ? new Response(null, { status: 200 })
+        : new Response("Forbidden", { status: 403 })) as typeof fetch;
+    // Settle any job an earlier test left, so this one starts its own.
+    await testEnv.DB.prepare(
+      "UPDATE x_compliance_jobs SET status = 'done' WHERE status = 'uploaded'",
+    ).run();
+    const at = Date.now() + 10 * 24 * 3600_000;
+    expect(await runXCompliance(testEnv, x.api, files, true, at)).toMatchObject({ started: 1 });
+    expect(await runXCompliance(testEnv, x.api, files, false, at + 60_000)).toEqual({ failed: 1 });
+    const failed = await testEnv.DB.prepare(
+      "SELECT status, error FROM x_compliance_jobs WHERE id = ?",
+    )
+      .bind(`job-403-${id}-1`)
+      .first<{ status: string; error: string }>();
+    expect(failed).toEqual({ status: "failed", error: "X's compliance download answered 403" });
+    // Six hours later a fresh job starts instead of retrying the refused one forever.
+    expect(await runXCompliance(testEnv, x.api, files, false, at + 7 * 3600_000)).toMatchObject({
+      started: 1,
+    });
+  });
+
+  it("counts a job whose upload failed, so the cron does not start one every 15 minutes", async () => {
+    const id = newPostId();
+    const reader = fakeX((url) =>
+      url.pathname.startsWith("/2/tweets")
+        ? { data: [apiPost(id, "Kept.")], includes: { users: [ADA] } }
+        : null,
+    );
+    const ada = await createUser();
+    await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue({ ...noFetch, xApi: reader.api });
+
+    let jobs = 0;
+    const x = fakeX((url) => {
+      if (url.pathname === "/2/compliance/jobs") {
+        jobs++;
+        return {
+          data: {
+            id: `job-upload-${id}-${jobs}`,
+            status: "created",
+            upload_url: "https://storage.example/upload",
+            download_url: "https://storage.example/download",
+          },
+        };
+      }
+      return null;
+    });
+    const files = (async () => new Response("down", { status: 503 })) as typeof fetch;
+    await testEnv.DB.prepare(
+      "UPDATE x_compliance_jobs SET status = 'done' WHERE status = 'uploaded'",
+    ).run();
+    const at = Date.now() + 30 * 24 * 3600_000;
+    await expect(runXCompliance(testEnv, x.api, files, true, at)).rejects.toThrow("503");
+    const row = await testEnv.DB.prepare("SELECT status FROM x_compliance_jobs WHERE id = ?")
+      .bind(`job-upload-${id}-1`)
+      .first<{ status: string }>();
+    expect(row?.status).toBe("failed");
+    expect(await runXCompliance(testEnv, x.api, files, false, at + 15 * 60_000)).toEqual({
+      waiting: 1,
+    });
+    expect(jobs).toBe(1);
+  });
+
+  it("collects a job again when applying its file fails part way", async () => {
+    const id = newPostId();
+    const reader = fakeX((url) =>
+      url.pathname.startsWith("/2/tweets")
+        ? { data: [apiPost(id, "Gone soon.")], includes: { users: [ADA] } }
+        : null,
+    );
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue({ ...noFetch, xApi: reader.api });
+
+    const jobId = `job-apply-${id}`;
+    const x = fakeX((url) => {
+      if (url.pathname === "/2/compliance/jobs")
+        return {
+          data: {
+            id: jobId,
+            status: "created",
+            upload_url: "https://storage.example/upload",
+            download_url: "https://storage.example/download",
+          },
+        };
+      if (url.pathname === `/2/compliance/jobs/${jobId}`)
+        return { data: { id: jobId, status: "complete" } };
+      return null;
+    });
+    const files = (async (input: RequestInfo | URL) =>
+      String(input).endsWith("/upload")
+        ? new Response(null, { status: 200 })
+        : new Response(`{"id":"${id}","action":"delete"}\n`)) as typeof fetch;
+    await testEnv.DB.prepare(
+      "UPDATE x_compliance_jobs SET status = 'done' WHERE status = 'uploaded'",
+    ).run();
+    const at = Date.now() + 40 * 24 * 3600_000;
+    expect(await runXCompliance(testEnv, x.api, files, true, at)).toMatchObject({ started: 1 });
+    // R2 fails once while applying: the job stays to be collected again.
+    let puts = 0;
+    const flaky = {
+      ...testEnv,
+      SNAPSHOTS: {
+        put: (...args: Parameters<R2Bucket["put"]>) => {
+          puts++;
+          if (puts === 1) throw new Error("R2 unavailable");
+          return testEnv.SNAPSHOTS.put(...args);
+        },
+      } as unknown as R2Bucket,
+    };
+    await expect(runXCompliance(flaky, x.api, files, false, at + 60_000)).rejects.toThrow(
+      "R2 unavailable",
+    );
+    const row = await testEnv.DB.prepare("SELECT status FROM x_compliance_jobs WHERE id = ?")
+      .bind(jobId)
+      .first<{ status: string }>();
+    expect(row?.status).toBe("uploaded");
+    expect(await runXCompliance(flaky, x.api, files, false, at + 120_000)).toMatchObject({
+      applied: 1,
+      items: 1,
+    });
+    expect(JSON.parse(await blocksOf(saved.id))).toEqual(REMOVED_BLOCKS);
+  });
+});

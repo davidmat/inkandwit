@@ -116,7 +116,7 @@ describe("change log", () => {
         ) ?? [];
       if (writes.length === 0) continue;
       expect(file).toMatch(
-        /(library|highlights|collections|enrichment|connect|knowledge|media|documents|librarian|activity|bulletin|cards|membership|deletion|captures|touch|memories|encyclopedia\/\w+)\.ts$/,
+        /(library|highlights|collections|enrichment|connect|knowledge|media|documents|librarian|activity|bulletin|cards|membership|deletion|captures|touch|memories|x-compliance|encyclopedia\/\w+)\.ts$/,
       );
       expect(text.match(/changeRow\(/g)?.length ?? 0, file).toBeGreaterThanOrEqual(
         writes.length - serverOnly.length,

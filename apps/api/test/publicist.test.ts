@@ -1127,23 +1127,38 @@ describe("nothing can post to an external platform", () => {
       /api\.(twitter|x|linkedin)\.com|upload\.twitter\.com|graph\.facebook\.com|api\.bsky|mastodon|\/statuses\b|\/ugcPosts|\/rest\/posts|medium\.com\/v1|api\.threads/i;
     const callers: string[] = [];
     for (const [file, text] of Object.entries(sources)) {
-      expect(text, file).not.toMatch(platforms);
+      // The X API reader (decision 666) is the one file that names X's API: it reads posts, and its
+      // only other request starts a compliance check (below).
+      if (!/\/src\/x-api\.ts$/.test(file)) expect(text, file).not.toMatch(platforms);
       // Every outbound request is a read: no method other than GET or HEAD is ever named.
       if (/\bfetch\(|\.fetch\(|fetchImpl\b/.test(text))
         callers.push(file.replace(/^.*\/(src\/)/, "$1"));
       // Web Push posts only to the push service of the owner's own browser, at the address that
       // browser gave, which must be a known push service (decision 528): a notification to the
       // owner, never a post anywhere. That one POST, in sendPush, is the only exception.
-      const allowed = /\/src\/web-push\.ts$/.test(file) ? 1 : 0;
+      // X's batch compliance (decision 668) creates a job at X that checks the posts the library
+      // keeps (one POST, in createComplianceJob) and uploads their IDs to the address X gives (one
+      // PUT): it removes copies, and never posts anything.
+      const allowed = /\/src\/(web-push|x-api)\.ts$/.test(file)
+        ? ["POST"]
+        : /\/src\/x-compliance\.ts$/.test(file)
+          ? ["PUT"]
+          : [];
       const posts = [...text.matchAll(/method:\s*"([A-Z]+)"/g)].filter(
         ([, method]) => !["GET", "HEAD"].includes(method as string),
       );
       expect(
         posts.map(([, m]) => m),
         `${file} sends a request that is not a read`,
-      ).toEqual(allowed ? ["POST"] : []);
-      if (allowed)
+      ).toEqual(allowed);
+      if (/web-push\.ts$/.test(file))
         expect(text, file).toMatch(/export async function sendPush[\s\S]*method:\s*"POST"/);
+      if (/x-api\.ts$/.test(file))
+        expect(text, file).toMatch(
+          /async createComplianceJob\(\)[^{]*\{\s*const response = await reach\(this\.fetchImpl, `\$\{API\}\/compliance\/jobs`, \{\s*method:\s*"POST"/,
+        );
+      if (/x-compliance\.ts$/.test(file))
+        expect(text, file).toMatch(/fetchImpl\(created\.upload_url, \{\s*method:\s*"PUT"/);
     }
     // The agent roles and the Writing desk never touch the network.
     for (const file of Object.keys(sources).filter((f) =>

@@ -10,6 +10,9 @@ export const repairInput: typeof Declared.repairInput = Implemented.repairInput;
 export const feedBlocks: typeof Declared.feedBlocks = Implemented.feedBlocks;
 export const blockWords: typeof Declared.blockWords = Implemented.blockWords;
 export const EXTRACTOR_VERSION: typeof Declared.EXTRACTOR_VERSION = Implemented.EXTRACTOR_VERSION;
+export const renderXCapture: typeof Declared.renderXCapture = Implemented.renderXCapture;
+export const xPostCheck: Declared.XPostData = {} as Implemented.XPostData;
+export const xPostBack: Implemented.XPostData = {} as Declared.XPostData;
 
 import * as Documents from "./documents";
 import type * as DeclaredDocuments from "./documents.d";

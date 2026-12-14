@@ -14,6 +14,7 @@ export const JOB_NAMES = [
   "bulletin",
   "summaries",
   "push",
+  "x-compliance",
 ] as const;
 export const JobName = z.enum(JOB_NAMES);
 export type JobName = z.infer<typeof JobName>;

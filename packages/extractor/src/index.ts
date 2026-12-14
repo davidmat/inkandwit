@@ -15,6 +15,13 @@ export { blocksToMarkdown, markdownToBlocks } from "./markdown";
 export { assessQuality, blockWords } from "./quality";
 export { siteExtractors } from "./sites";
 export type { SiteExtractor, SiteResult } from "./sites/types";
+export {
+  renderXCapture,
+  type XArticle,
+  type XMedia,
+  type XPostData,
+  type XRun,
+} from "./sites/x";
 
 /** Installed versions, recorded with every extraction. A test keeps them in step with package.json. */
 export const DEFUDDLE_VERSION = "0.19.13";

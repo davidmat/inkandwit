@@ -31,6 +31,7 @@ import { type CheckMessage, Periodicals, sourceIo } from "./periodicals";
 import { type ReembedMessage, reembedBatch } from "./reembed";
 import { freshReferences } from "./references";
 import { now, sha256Hex } from "./util";
+import { type XApi, xApiFor, xCapture } from "./x-api";
 
 /**
  * A pipeline queue message. Item stages carry the item; connect carries the new highlight; index
@@ -73,12 +74,15 @@ export interface StageDeps {
   fetchSource?: (input: string, init?: RequestInit) => Promise<Response>;
   /** Sends model requests for a user; tests replace the gateway with recorded replies. */
   runner?: (userId: string) => Runner;
+  /** Reads X posts through the official API (decision 666); null or missing reads X as a page. */
+  xApi?: XApi | null;
 }
 
 export function defaultDeps(env: Env): StageDeps {
   return {
     fetchPage: (url) => fetchPage(env, url),
     fetchFile,
+    xApi: xApiFor(env),
     runner: (userId) => gatewayRunner(env, userId),
   };
 }
@@ -191,7 +195,11 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
     } else if (claim === "claimed") {
       const incoming = await env.SNAPSHOTS.get(incomingKey(library.userId, item.id));
       const captureMethod = incoming ? "client" : "server";
-      const html = incoming ? await incoming.text() : await deps.fetchPage(item.url);
+      // A link to an X post is read through the X API, once for every member (decision 667).
+      const html = incoming
+        ? await incoming.text()
+        : ((await xCapture(env.DB, deps.xApi ?? null, item.url)) ??
+          (await deps.fetchPage(item.url)));
       const bytes = new TextEncoder().encode(html);
       const hash = await sha256Hex(bytes);
       const key = snapshotKey(library.userId, item.id, hash);

@@ -1,0 +1,733 @@
+/**
+ * X posts, threads and Articles read through the official X API (decision 666), for a save that
+ * sent only a link. The extension still sends what the owner sees (decision 116); this is the
+ * server's way in, used before a plain fetch, which X answers with an empty shell.
+ *
+ * Every read is billed per post returned (pay-per-use), so a capture is fetched once and kept in
+ * the shared `x_captures` table by post id, for every member (decision 667). The API's answer is
+ * turned into the same `XPostData` the extension sends, so the `site-x` extractor reads both.
+ */
+import { renderXCapture, type XMedia, type XPostData, type XRun } from "@library/extractor/server";
+import { xPost } from "@library/schema/urls";
+
+const API = "https://api.x.com/2";
+
+const TWEET_FIELDS =
+  "created_at,conversation_id,author_id,entities,note_tweet,referenced_tweets,attachments,in_reply_to_user_id";
+const EXPANSIONS =
+  "author_id,attachments.media_keys,referenced_tweets.id,referenced_tweets.id.author_id,referenced_tweets.id.attachments.media_keys";
+const MEDIA_FIELDS = "url,preview_image_url,alt_text,type";
+const USER_FIELDS = "name,username";
+
+/** Most posts a thread search reads (two pages of 100): a cap on one save's cost. */
+export const MAX_THREAD_POSTS = 200;
+
+interface UrlEntity {
+  start: number;
+  end: number;
+  url?: string;
+  expanded_url?: string;
+  display_url?: string;
+  unwound_url?: string;
+  title?: string;
+  media_key?: string;
+}
+
+interface Entities {
+  urls?: UrlEntity[];
+}
+
+export interface ApiPost {
+  id: string;
+  text: string;
+  created_at?: string;
+  conversation_id?: string;
+  author_id?: string;
+  in_reply_to_user_id?: string;
+  entities?: Entities;
+  note_tweet?: { text: string; entities?: Entities };
+  referenced_tweets?: { type: "replied_to" | "quoted" | "retweeted"; id: string }[];
+  attachments?: { media_keys?: string[] };
+  article?: {
+    title?: string;
+    plain_text?: string;
+    preview_text?: string;
+    cover_media?: string;
+    entities?: Entities;
+  };
+}
+
+interface ApiMedia {
+  media_key: string;
+  type: "photo" | "video" | "animated_gif";
+  url?: string;
+  preview_image_url?: string;
+  alt_text?: string;
+}
+
+interface ApiUser {
+  id: string;
+  name: string;
+  username: string;
+}
+
+export interface ApiAnswer {
+  // biome-ignore lint/suspicious/noExplicitAny: compliance answers share the envelope
+  data?: ApiPost | ApiPost[] | any;
+  includes?: { users?: ApiUser[]; media?: ApiMedia[]; tweets?: ApiPost[] };
+  errors?: { title?: string; detail?: string; resource_id?: string }[];
+  meta?: { next_token?: string; result_count?: number };
+}
+
+/** X's API answered with an error, or not at all. */
+export class XApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * Worth trying again later: a rate limit, X being down, or no answer at all. Anything else (the
+ * post gone, the token refused, or a bug of ours in reading the answer) is final, and the save
+ * falls back to the page, so a retry never pays for a read that cannot succeed.
+ */
+export function transientXError(error: unknown): boolean {
+  return (
+    error instanceof XApiError &&
+    (error.status === 0 || error.status === 429 || error.status >= 500)
+  );
+}
+
+/** X's fetch, with a dropped connection or a timeout reported as an `XApiError` of status 0. */
+async function reach(fetchImpl: typeof fetch, url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetchImpl(url, init);
+  } catch (error) {
+    throw new XApiError(`X API could not be reached: ${(error as Error).message}`, 0);
+  }
+}
+
+/** Another save is still reading this post from X: the stage is retried, and finds its capture. */
+export class XReadInProgress extends Error {}
+
+/**
+ * Posts the deployment may read from X in a UTC day, all members together, unless the Worker
+ * variable `X_DAILY_POST_LIMIT` says otherwise: about $10 at $0.005 a post (decision 667). Past
+ * it, a save falls back to the page.
+ */
+export const DEFAULT_DAILY_POST_LIMIT = 2000;
+
+/** A thin client: one bearer token, and the fetch to send it with (tests answer it). */
+export class XApi {
+  /** Posts X has returned to this client so far: what it is billed for. */
+  postsRead = 0;
+
+  constructor(
+    private readonly token: string,
+    // The global fetch called as a method of this object throws "Illegal invocation" in workerd,
+    // so the default calls it as a plain function.
+    private readonly fetchImpl: typeof fetch = (input, init) => fetch(input, init),
+    readonly dailyPostLimit = DEFAULT_DAILY_POST_LIMIT,
+  ) {}
+
+  async get(path: string, params: Record<string, string>): Promise<ApiAnswer> {
+    const url = new URL(`${API}${path}`);
+    for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
+    const response = await reach(this.fetchImpl, url.toString(), {
+      headers: { Authorization: `Bearer ${this.token}` },
+    });
+    const body = (await response.json().catch(() => null)) as ApiAnswer | null;
+    if (!response.ok || !body)
+      throw new XApiError(
+        `X API ${path} answered ${response.status}${body?.errors?.[0]?.detail ? `: ${body.errors[0].detail}` : ""}`,
+        response.status,
+      );
+    if (path.startsWith("/tweets")) {
+      const data = body.data;
+      this.postsRead +=
+        (Array.isArray(data) ? data.length : data ? 1 : 0) + (body.includes?.tweets?.length ?? 0);
+    }
+    return body;
+  }
+
+  /**
+   * Starts a batch compliance job (decision 668). The only request to X that is not a read: it
+   * creates a job that checks the posts the library keeps, and never posts anything.
+   */
+  async createComplianceJob(): Promise<ApiAnswer> {
+    const response = await reach(this.fetchImpl, `${API}/compliance/jobs`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${this.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "tweets" }),
+    });
+    const answer = (await response.json().catch(() => null)) as ApiAnswer | null;
+    if (!response.ok || !answer)
+      throw new XApiError(`X API /compliance/jobs answered ${response.status}`, response.status);
+    return answer;
+  }
+
+  /** One post with its author, media and quoted post. */
+  lookup(id: string): Promise<ApiAnswer> {
+    return this.get("/tweets", {
+      ids: id,
+      "tweet.fields": TWEET_FIELDS,
+      expansions: EXPANSIONS,
+      "media.fields": MEDIA_FIELDS,
+      "user.fields": USER_FIELDS,
+    });
+  }
+
+  /**
+   * An Article's text. Asked for on its own, because X drops `article.plain_text` when other
+   * fields come with it; the post is not billed twice on the same day.
+   */
+  article(id: string): Promise<ApiAnswer> {
+    return this.get(`/tweets/${id}`, { "tweet.fields": "article" });
+  }
+
+  /**
+   * The author's replies to themselves in a conversation, newest first (full-archive search).
+   * `to:` keeps out the author's answers to other people, which are not the thread and would use
+   * up the cap on a busy conversation; the conversation's first post is looked up apart.
+   */
+  conversation(
+    conversationId: string,
+    handle: string,
+    since: string,
+    next?: string,
+  ): Promise<ApiAnswer> {
+    return this.get("/tweets/search/all", {
+      query: `conversation_id:${conversationId} from:${handle} to:${handle}`,
+      start_time: since,
+      max_results: "100",
+      "tweet.fields": TWEET_FIELDS,
+      expansions: EXPANSIONS,
+      "media.fields": MEDIA_FIELDS,
+      "user.fields": USER_FIELDS,
+      ...(next ? { next_token: next } : {}),
+    });
+  }
+}
+
+/** When a post was made, from its ID (X's IDs are Snowflakes). */
+export function snowflakeTime(id: string): Date {
+  return new Date(Number((BigInt(id) >> 22n) + 1288834974657n));
+}
+
+function decodeEntities(text: string): string {
+  return text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+}
+
+const X_HOST = /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\//i;
+
+/** Runs of a post's text, with its links; the links that stand for media, a quote or an Article are dropped. */
+export function textRuns(
+  text: string,
+  entities: Entities | undefined,
+  dropped: (entity: UrlEntity) => boolean,
+): XRun[][] {
+  const chars = Array.from(text);
+  const urls = [...(entities?.urls ?? [])].sort((a, b) => a.start - b.start);
+  const runs: XRun[] = [];
+  let at = 0;
+  for (const entity of urls) {
+    if (entity.start < at) continue;
+    if (entity.start > at)
+      runs.push({ text: decodeEntities(chars.slice(at, entity.start).join("")) });
+    if (!dropped(entity)) {
+      const href = entity.unwound_url ?? entity.expanded_url ?? entity.url;
+      const label = entity.display_url ?? href ?? "";
+      runs.push(href ? { text: label, href } : { text: label });
+    }
+    at = entity.end;
+  }
+  if (at < chars.length) runs.push({ text: decodeEntities(chars.slice(at).join("")) });
+  return paragraphs(runs);
+}
+
+/** Splits runs into paragraphs at blank lines; single line breaks stay inside a run. */
+function paragraphs(runs: XRun[]): XRun[][] {
+  const out: XRun[][] = [[]];
+  for (const run of runs) {
+    const parts = run.text.split(/\n{2,}/);
+    parts.forEach((part, i) => {
+      if (i > 0) out.push([]);
+      if (part)
+        (out.at(-1) as XRun[]).push(run.href ? { text: part, href: run.href } : { text: part });
+    });
+  }
+  return out.map((p) => trimRuns(p)).filter((p) => p.some((run) => run.text.trim()));
+}
+
+function trimRuns(runs: XRun[]): XRun[] {
+  // Neighbouring plain runs (around a dropped link) become one.
+  const copy: XRun[] = [];
+  for (const run of runs) {
+    const last = copy.at(-1);
+    if (last && !last.href && !run.href) last.text += run.text;
+    else copy.push({ ...run });
+  }
+  const first = copy[0];
+  if (first && !first.href) first.text = first.text.replace(/^\s+/, "");
+  const last = copy.at(-1);
+  if (last && !last.href) last.text = last.text.replace(/\s+$/, "");
+  return copy.filter((run) => run.text);
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/** An Article's plain text as the cleaned HTML the extractor turns into blocks. */
+export function articleHtml(text: string, entities: Entities | undefined): string {
+  return textRuns(text, entities, () => false)
+    .map((paragraph) => {
+      const inner = paragraph
+        .map((run) => {
+          const body = escapeHtml(run.text).replace(/\n/g, "<br>");
+          return run.href ? `<a href="${escapeHtml(run.href)}">${body}</a>` : body;
+        })
+        .join("");
+      return `<p>${inner}</p>`;
+    })
+    .join("\n");
+}
+
+/** Turns API posts into what the extension sends, with the answer's users, media and quoted posts. */
+export class Mapper {
+  private users = new Map<string, ApiUser>();
+  private media = new Map<string, ApiMedia>();
+  private posts = new Map<string, ApiPost>();
+
+  add(answer: ApiAnswer): void {
+    for (const user of answer.includes?.users ?? []) this.users.set(user.id, user);
+    for (const item of answer.includes?.media ?? []) this.media.set(item.media_key, item);
+    for (const post of answer.includes?.tweets ?? []) this.posts.set(post.id, post);
+    const data = answer.data;
+    for (const post of Array.isArray(data) ? data : data ? [data] : []) {
+      const known = this.posts.get(post.id);
+      this.posts.set(post.id, known ? { ...known, ...post } : post);
+    }
+  }
+
+  post(id: string): ApiPost | undefined {
+    return this.posts.get(id);
+  }
+
+  user(id: string | undefined): ApiUser | undefined {
+    return id ? this.users.get(id) : undefined;
+  }
+
+  /** Whether a post is an X Article (its only link points at one). */
+  static isArticle(post: ApiPost): boolean {
+    if (post.article) return true;
+    return (post.entities?.urls ?? []).some((u) => /\/i\/article\//.test(u.expanded_url ?? ""));
+  }
+
+  map(post: ApiPost, withQuoted = true): XPostData {
+    const author = this.user(post.author_id);
+    const handle = author?.username ?? "i";
+    const quotedId = post.referenced_tweets?.find((r) => r.type === "quoted")?.id;
+    const mediaKeys = new Set(post.attachments?.media_keys ?? []);
+    const dropped = (entity: UrlEntity) => {
+      const href = entity.expanded_url ?? "";
+      if (entity.media_key || /\/(photo|video)\/\d+$/.test(href)) return true;
+      if (quotedId && href.includes(`/status/${quotedId}`)) return true;
+      return /\/i\/article\//.test(href);
+    };
+    const note = post.note_tweet;
+    const entities = note?.entities ?? post.entities;
+    const text = textRuns(note?.text ?? post.text, entities, dropped);
+    const media: XMedia[] = [];
+    for (const key of mediaKeys) {
+      const item = this.media.get(key);
+      if (!item) continue;
+      const src = item.type === "photo" ? item.url : item.preview_image_url;
+      if (src)
+        media.push({
+          kind: item.type === "photo" ? "image" : "video",
+          src,
+          alt: item.alt_text ?? "",
+        });
+    }
+    const link = (entities?.urls ?? []).find((u) => {
+      const href = u.unwound_url ?? u.expanded_url ?? "";
+      return href && !dropped(u) && !X_HOST.test(href);
+    });
+    const card = link
+      ? { url: (link.unwound_url ?? link.expanded_url) as string, title: link.title ?? null }
+      : null;
+    const article = post.article?.plain_text
+      ? {
+          title: post.article.title ?? null,
+          cover: this.coverOf(post.article.cover_media),
+          html: articleHtml(post.article.plain_text, post.article.entities),
+        }
+      : post.article?.title
+        ? { title: post.article.title, cover: null, html: "" }
+        : null;
+    const quotedPost = quotedId ? this.posts.get(quotedId) : undefined;
+    const base = {
+      id: post.id,
+      url: `https://x.com/${handle}/status/${post.id}`,
+      handle,
+      name: author?.name ?? null,
+      time: post.created_at ?? null,
+      text,
+      media,
+      card,
+      article,
+    };
+    if (!withQuoted) return { ...base, quoted: null };
+    const quoted = quotedPost
+      ? (({ quoted: _, ...rest }) => rest)(this.map(quotedPost, false))
+      : null;
+    return { ...base, quoted };
+  }
+
+  private coverOf(key: string | undefined): string | null {
+    if (!key) return null;
+    const item = this.media.get(key);
+    return item?.url ?? item?.preview_image_url ?? null;
+  }
+}
+
+/**
+ * The thread a post belongs to: the unbroken chain of replies by its author to their own posts
+ * that runs through it (decision 116), oldest first. `posts` are the author's posts in the
+ * conversation.
+ */
+export function threadOf(focal: ApiPost, posts: ApiPost[]): ApiPost[] {
+  const byId = new Map(posts.map((p) => [p.id, p]));
+  byId.set(focal.id, focal);
+  const parent = (p: ApiPost) => p.referenced_tweets?.find((r) => r.type === "replied_to")?.id;
+  // Back to the head: the first post whose parent is not one of the author's.
+  let head = focal;
+  const seen = new Set<string>([focal.id]);
+  for (;;) {
+    const up = parent(head);
+    const next = up ? byId.get(up) : undefined;
+    if (!next || seen.has(next.id)) break;
+    seen.add(next.id);
+    head = next;
+  }
+  // Forward from the head: the earliest reply to the last post, each step.
+  const children = new Map<string, ApiPost[]>();
+  for (const p of byId.values()) {
+    const up = parent(p);
+    if (up) children.set(up, [...(children.get(up) ?? []), p]);
+  }
+  const chain = [head];
+  const inChain = new Set([head.id]);
+  for (;;) {
+    const last = chain.at(-1) as ApiPost;
+    const replies = (children.get(last.id) ?? [])
+      .filter((p) => !inChain.has(p.id))
+      .sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
+    // Stay on the focal post's branch when the author replied to one post more than once.
+    const next = replies.find((p) => isAncestor(p, focal, byId, parent)) ?? replies[0];
+    if (!next) break;
+    chain.push(next);
+    inChain.add(next.id);
+  }
+  return chain;
+}
+
+function isAncestor(
+  candidate: ApiPost,
+  of: ApiPost,
+  byId: Map<string, ApiPost>,
+  parent: (p: ApiPost) => string | undefined,
+): boolean {
+  let at: ApiPost | undefined = of;
+  const seen = new Set<string>();
+  while (at && !seen.has(at.id)) {
+    if (at.id === candidate.id) return true;
+    seen.add(at.id);
+    const up = parent(at);
+    at = up ? byId.get(up) : undefined;
+  }
+  return false;
+}
+
+/**
+ * Reads a post's whole thread through the API: the posts, ready for `renderXCapture`. `complete`
+ * is false when the search reached its cap with more to read: such a thread is not kept for
+ * others, since its first posts may be missing.
+ */
+export async function readThread(
+  api: XApi,
+  id: string,
+): Promise<{ thread: XPostData[]; complete: boolean } | null> {
+  const mapper = new Mapper();
+  mapper.add(await api.lookup(id));
+  const focal = mapper.post(id);
+  if (!focal) return null; // deleted, private or never existed
+  let complete = true;
+  let thread = [focal];
+  const author = mapper.user(focal.author_id);
+  const repliesToOthers =
+    focal.in_reply_to_user_id && focal.in_reply_to_user_id !== focal.author_id;
+  if (author && focal.conversation_id && !repliesToOthers) {
+    const own: ApiPost[] = [];
+    let next: string | undefined;
+    try {
+      // The conversation's first post, when it is not the saved one: the head of the thread. Only
+      // read here, where a thread can follow: every read is billed.
+      if (focal.conversation_id !== id && !mapper.post(focal.conversation_id))
+        mapper.add(await api.lookup(focal.conversation_id));
+      const since = new Date(snowflakeTime(focal.conversation_id).getTime() - 60_000).toISOString();
+      do {
+        const page = await api.conversation(focal.conversation_id, author.username, since, next);
+        mapper.add(page);
+        const data = page.data;
+        own.push(...(Array.isArray(data) ? data : data ? [data] : []));
+        next = page.meta?.next_token;
+      } while (next && own.length < MAX_THREAD_POSTS);
+    } catch (error) {
+      // The post itself is already read (and paid for): the save keeps what there is, and
+      // nothing is kept for others, so a later save reads the thread again.
+      console.error("X API thread search failed; keeping the post alone", error);
+      complete = false;
+    }
+    if (next) complete = false;
+    const root = mapper.post(focal.conversation_id);
+    if (root && root.author_id === focal.author_id && !own.some((p) => p.id === root.id))
+      own.push(root);
+    thread = threadOf(
+      focal,
+      own.map((p) => mapper.post(p.id) ?? p),
+    );
+  }
+  // Articles: their text comes from a request of its own.
+  for (const post of thread) {
+    if (!Mapper.isArticle(post) || post.article?.plain_text) continue;
+    try {
+      mapper.add(await api.article(post.id));
+    } catch (error) {
+      console.error("X API Article read failed; keeping the post without its text", error);
+    }
+    // X sometimes has no text for an Article yet (it writes it after publishing): the save keeps
+    // what there is, and nothing is kept for others, so a later save reads it again.
+    if (!mapper.post(post.id)?.article?.plain_text) complete = false;
+  }
+  return { thread: thread.map((post) => mapper.map(mapper.post(post.id) ?? post)), complete };
+}
+
+/** Every post ID a capture holds, quoted posts included, for the compliance check. */
+export function captureIds(thread: XPostData[]): string[] {
+  const ids = new Set<string>();
+  for (const post of thread) {
+    ids.add(post.id);
+    if (post.quoted?.id) ids.add(post.quoted.id);
+  }
+  return [...ids];
+}
+
+interface CaptureRow {
+  thread: string;
+}
+
+/**
+ * The capture document for an X address, from the shared cache or the API; null when the address
+ * is not a post, no token is set, or X has nothing to give (the caller then fetches the page).
+ */
+export async function xCapture(
+  db: D1Database,
+  api: XApi | null,
+  url: string,
+  now = Date.now(),
+  waitMs = WAIT_MS,
+): Promise<string | null> {
+  const target = xPost(new URL(url));
+  if (!target || !api) return null;
+  const cached = await keptThread(db, target.id);
+  if (cached) return renderXCapture(cached, url);
+  // Two saves of the same post close together (two members, or a retried queue message) must not
+  // both pay for it: the first claims the post, the second waits for its capture (decision 667).
+  // Each claim carries its own token, so a save only ever releases the claim it holds.
+  const token = crypto.randomUUID();
+  if (!(await claim(db, target.id, token))) {
+    const waited = await waitForCapture(db, target.id, token, waitMs);
+    if (waited) return renderXCapture(waited, url);
+  }
+  try {
+    // Another save may have kept it between the first look and the claim.
+    const kept = await keptThread(db, target.id);
+    if (kept) return renderXCapture(kept, url);
+    // The budget is reserved before reading, at the most a read can cost, so saves of different
+    // posts at once cannot overshoot it; what the read really cost is settled after.
+    const reserved = Math.min(RESERVED_A_READ, api.dailyPostLimit);
+    if (!(await reserve(db, api, now, reserved))) {
+      console.warn(`X daily read limit (${api.dailyPostLimit} posts) reached; reading the page`);
+      return null;
+    }
+    const before = api.postsRead;
+    try {
+      return await readAndKeep(db, api, target.id, url, now);
+    } finally {
+      await spend(db, now, api.postsRead - before - reserved);
+    }
+  } finally {
+    await db
+      .prepare("DELETE FROM x_capture_claims WHERE post_id = ? AND token = ?")
+      .bind(target.id, token)
+      .run();
+  }
+}
+
+const today = (now: number) => new Date(now).toISOString().slice(0, 10);
+
+/**
+ * What a read reserves before calling X: more than most reads cost (the post, its conversation's
+ * first post, a short thread and its quoted posts), so saves at once rarely overshoot the limit,
+ * while the day's last few posts stay usable. A long thread is settled upward after its read.
+ */
+const RESERVED_A_READ = 10;
+
+/** Adds `posts` to today's count if that keeps it within the limit, in one statement. */
+async function reserve(db: D1Database, api: XApi, now: number, posts: number): Promise<boolean> {
+  if (posts <= 0 || posts > api.dailyPostLimit) return false; // a limit of 0 reads nothing
+  const result = await db
+    .prepare(
+      `INSERT INTO x_reads (day, posts) VALUES (?, ?)
+       ON CONFLICT (day) DO UPDATE SET posts = x_reads.posts + excluded.posts
+       WHERE x_reads.posts + excluded.posts <= ?`,
+    )
+    .bind(today(now), posts, api.dailyPostLimit)
+    .run();
+  return result.meta.changes > 0;
+}
+
+/** Settles today's count: what a read really cost, less what it reserved. */
+async function spend(db: D1Database, now: number, posts: number): Promise<void> {
+  if (posts === 0) return;
+  await db
+    .prepare("UPDATE x_reads SET posts = MAX(0, posts + ?) WHERE day = ?")
+    .bind(posts, today(now))
+    .run();
+}
+
+/** The kept thread holding a post, if any: an indexed lookup in the table every member shares. */
+async function keptThread(db: D1Database, postId: string): Promise<XPostData[] | null> {
+  const row = await db
+    .prepare(
+      `SELECT c.thread FROM x_capture_posts p JOIN x_captures c ON c.post_id = p.capture_id
+       WHERE p.post_id = ? AND c.removed_at IS NULL`,
+    )
+    .bind(postId)
+    .first<CaptureRow>();
+  return row ? (JSON.parse(row.thread) as XPostData[]) : null;
+}
+
+/** A claim older than this is taken over: the save holding it has died. */
+const CLAIM_EXPIRES_MS = 60_000;
+/** How long a second save waits for the first one's capture, and how often it looks. */
+const WAIT_MS = 20_000;
+const WAIT_STEP_MS = 250;
+
+/** Claims a post for reading; false when another save holds a live claim on it. */
+async function claim(db: D1Database, postId: string, token: string): Promise<boolean> {
+  const now = Date.now();
+  const result = await db
+    .prepare(
+      `INSERT INTO x_capture_claims (post_id, token, claimed_at) VALUES (?, ?, ?)
+       ON CONFLICT (post_id) DO UPDATE SET token = excluded.token, claimed_at = excluded.claimed_at
+       WHERE x_capture_claims.claimed_at < ?`,
+    )
+    .bind(postId, token, now, now - CLAIM_EXPIRES_MS)
+    .run();
+  return result.meta.changes > 0;
+}
+
+/**
+ * Waits for the save holding the claim: its capture when it kept one, or null once this save
+ * holds the claim itself (the other kept nothing, failed, or died) and should read. When the
+ * other save is still reading after the wait, this one is retried later instead of paying too.
+ */
+async function waitForCapture(
+  db: D1Database,
+  postId: string,
+  token: string,
+  waitMs: number,
+): Promise<XPostData[] | null> {
+  const until = Date.now() + waitMs;
+  while (Date.now() < until) {
+    await new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS));
+    const cached = await keptThread(db, postId);
+    if (cached) return cached;
+    if (await claim(db, postId, token)) return null;
+  }
+  throw new XReadInProgress(`Another save is still reading X post ${postId}`);
+}
+
+async function readAndKeep(
+  db: D1Database,
+  api: XApi,
+  postId: string,
+  url: string,
+  now: number,
+): Promise<string | null> {
+  let read: Awaited<ReturnType<typeof readThread>>;
+  try {
+    read = await readThread(api, postId);
+  } catch (error) {
+    // A rate limit or an outage: the stage is retried, since the page is an empty shell for X.
+    if (transientXError(error)) throw error;
+    console.error("X API refused the read; falling back to the page", error);
+    return null;
+  }
+  const thread = read?.thread;
+  if (!thread?.length) return null;
+  // A thread cut at the cap, or an Article X has no text for yet, is recorded (so the compliance
+  // check covers it) but not offered to later saves, which read it again (decision 667).
+  const reusable = read?.complete === true;
+  const threadIds = thread.map((p) => p.id);
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO x_captures (post_id, thread, post_ids, all_ids, fetched_at, checked_at, removed_at)
+         VALUES (?, ?, ?, ?, ?, NULL, NULL)
+         ON CONFLICT (post_id) DO UPDATE SET thread = excluded.thread, post_ids = excluded.post_ids,
+           all_ids = excluded.all_ids, fetched_at = excluded.fetched_at, removed_at = NULL`,
+      )
+      .bind(
+        postId,
+        JSON.stringify(thread),
+        JSON.stringify(threadIds),
+        JSON.stringify(captureIds(thread)),
+        now,
+      ),
+    // Each of the thread's posts points at this capture (the newest read wins).
+    ...(reusable ? threadIds : []).map((threadPostId) =>
+      db
+        .prepare(
+          `INSERT INTO x_capture_posts (post_id, capture_id) VALUES (?, ?)
+           ON CONFLICT (post_id) DO UPDATE SET capture_id = excluded.capture_id`,
+        )
+        .bind(threadPostId, postId),
+    ),
+  ]);
+  return renderXCapture(thread, url);
+}
+
+/** The client for this Worker, or null when no bearer token is set (X is then read as a page). */
+export function xApiFor(env: {
+  X_API_BEARER_TOKEN?: string;
+  X_DAILY_POST_LIMIT?: string;
+}): XApi | null {
+  if (!env.X_API_BEARER_TOKEN) return null;
+  const limit = Number(env.X_DAILY_POST_LIMIT);
+  return new XApi(
+    env.X_API_BEARER_TOKEN,
+    undefined,
+    Number.isFinite(limit) && limit >= 0 && env.X_DAILY_POST_LIMIT ? limit : undefined,
+  );
+}

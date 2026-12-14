@@ -1,10 +1,10 @@
 # Link or extension: what to save how
 
-A guide to the two ways a page gets into the library, and which one to use for what. Most pages are fine saved as a link. A few, X above all, come out whole only when you save them with the Chrome extension.
+A guide to the two ways a page gets into the library, and which one to use for what. Most pages are fine saved as a link, X included. A few, the ones behind a paywall or a sign-in, come out whole only when you save them with the Chrome extension.
 
 ## The two ways in
 
-**A link.** You give the library an address and its server fetches the page: the Add dialog (`n`), dropping a link, the share sheet on Android and ChromeOS, the iPhone Shortcut, the connector in Claude or ChatGPT, and the Librarian's Acquisitions. The server reads the page the way a visitor who is not signed in would. When the plain page is nearly empty or a script shell, it opens it again in a real browser (Cloudflare Browser Rendering) and reads what that shows. That browser is never signed in to anything.
+**A link.** You give the library an address and its server fetches the page: the Add dialog (`n`), dropping a link, the share sheet on Android and ChromeOS, the iPhone Shortcut, the connector in Claude or ChatGPT, and the Librarian's Acquisitions. The server reads the page the way a visitor who is not signed in would. When the plain page is nearly empty or a script shell, it opens it again in a real browser (Cloudflare Browser Rendering) and reads what that shows. That browser is never signed in to anything. A link to an X post is different: the server reads it through X's official API, with its thread and an X Article's text, and keeps what it read for everyone, so the same post is never paid for twice (decisions 666 and 667).
 
 **The Chrome extension.** You press its button on the page you are looking at, and it sends the page exactly as Chrome shows it to you: signed in, past the cookie banner, after the page's scripts have run. On X it does more than that: it scrolls through the conversation to read the whole thread, and reads an X Article's text (decision 116 and decision 316). The server still makes the item, but from what you saw instead of what it can fetch.
 
@@ -18,20 +18,20 @@ A guide to the two ways a page gets into the library, and which one to use for w
 | YouTube videos | Whole: title, channel, description and transcript | Whole |
 | Podcasts and audio files | Whole, with a transcript | Not needed |
 | GitHub repositories | Whole | Whole |
-| **An X post** | Often only the one post, and sometimes nothing | **Whole** |
-| **An X thread** | **Only the first post** | **Whole thread** by the author, with quoted posts and pictures |
-| **An X Article** (X's long-form posts) | **Title and cover at most, no text** | **Whole Article** with its pictures |
+| An X post | Whole, through the X API | Whole |
+| An X thread | Whole thread by the author, with quoted posts and pictures | Whole thread, as you see it |
+| An X Article (X's long-form posts) | Title and text as plain paragraphs, without its pictures | Whole Article, with its headings and the pictures inside it |
 | **Paywalled pages** you subscribe to (news, Substack, Medium) | The teaser, or nothing | **Whole**, as you can read it |
 | **Pages behind a sign-in** (your accounts, intranets, LinkedIn) | The sign-in page, or nothing | **Whole** |
 | **Sites that check for bots** (Cloudflare, DataDome) | Refused, with a note saying so | **Whole**, once you have passed the check yourself |
 
-The rows in bold are where the extension matters. In short: use the extension for anything on X, anything you pay for, and anything you have to sign in to see. For everything else, a link is as good.
+The rows in bold are where the extension matters. In short: use the extension for anything you pay for and anything you have to sign in to see. On X, a link is enough; the extension still keeps an Article's headings and inner pictures, which X's API gives only as plain text. For everything else, a link is as good.
 
 ## What the extension adds
 
 Beyond sending the page as you see it:
 
-- **Whole X threads and Articles.** X shows signed-out visitors one post at a time and no Article text, and it keeps only the posts near the screen in the page. The extension scrolls the conversation from the top and stops where someone else replies, so the item holds the author's whole thread. Web links in the author's posts (at most three) are saved as items of their own and linked to the thread (decision 198).
+- **X as you see it.** A link already gets the whole thread and an Article's text through X's API. The extension reads the page instead: it keeps an Article's headings and the pictures inside it, and it works without the X API. X keeps only the posts near the screen in the page, so the extension scrolls the conversation from the top and stops where someone else replies, so the item holds the author's whole thread. Web links in the author's posts (at most three) are saved as items of their own and linked to the thread (decision 198).
 - **Highlights on the live page.** Select text on the page to highlight it, and see the highlights you already have when you come back to it. The extension reads a page only when you act on it (save, capture, shortcut), so a saved page shows its highlights after a click on the toolbar button or the shortcut (decisions 505 and 506).
 - **Image captures.** Save an image on the page as a highlight. An image is sent as your browser sees it, signed-in images included, when it comes from the page's own site; otherwise Ink & Wit fetches it by its address. (PDF regions and video moments are captured in the app's reader, whichever way the item was saved.)
 
@@ -43,17 +43,21 @@ The page is still kept as a permanent snapshot either way (decision 12), so you 
 
 **An X thread, from the extension:** one item titled with the author's name and the start of the first post. The reader shows every post of the thread in order, each with its own pictures and video posters, a quoted post set apart under the post that quotes it, and the articles it links to listed as "links to".
 
-**The same thread, from a link:** one item holding only the first post, or a nearly empty item when X answered with its sign-in page. Nothing in the item says the rest is missing.
+**The same thread, from a link:** the same item, read through X's API: every post by the author in order, with pictures, video posters and quoted posts. If X is rate limiting or down when you save, the save is tried again a few times over the next minutes. Only when X refuses the read (the post is gone, or the key is rejected) does the server fall back to the page X shows signed-out visitors, which is usually only the first post.
 
 **An X Article, from the extension:** one item under the Article's own title, with the post's words once, then the cover, the text with its headings and quotes, and its pictures and video posters.
 
-**The same Article, from a link:** the title and perhaps the cover, without the text.
+**The same Article, from a link:** one item under the Article's title, with its whole text as plain paragraphs and its links, but no headings, cover or pictures, because X's API gives an Article only as plain text.
 
 **A paywalled page, from a link:** the teaser paragraph and the subscribe box, or, when the site answered with a bot check, an item that says which site blocked the server and asks you to save it with the extension.
 
 ## Saving from a phone
 
-There is no extension on a phone, so everything saved from the iPhone Shortcut or the Android share sheet is saved as a link. An X post shared from a phone therefore comes out thin today. Until the library can read X from a link ([#226](https://github.com/davidmat/library/issues/226)), save X threads and Articles from Chrome on a computer, or save them again there later (below).
+There is no extension on a phone, so everything saved from the iPhone Shortcut or the Android share sheet is saved as a link. That is fine for X: posts, threads and Articles come out whole from a link ([#226](https://github.com/davidmat/library/issues/226)). Paywalled pages and pages behind a sign-in are the ones to save again from Chrome on a computer (below).
+
+## When X removes a post
+
+X's terms ask that posts read through its API be removed once they are deleted, made private, or its account deactivated or suspended on X. Every six hours the library asks X about every post it read that way, and an item saved from a link to such a post is emptied to a short note saying so (decision 668). An item saved with the extension keeps the page as you saw it. The passages you highlighted in it go too, since they are the post's words, but your notes stay, because they are your own writing.
 
 ## Saving again
 
