@@ -244,6 +244,22 @@ describe("EPUB limits (#251)", () => {
     ).toMatchObject({ blocks: [], chaptersLeftOut: 1 });
   });
 
+  it("stops inflating at the work budget, kept or not, and counts the chapters left out", () => {
+    // Three chapters of about 3 KB, each read and dropped: only the total inflated grows.
+    const body = (n: number) => chapter(`<p>${String(n).repeat(3000)}</p>`);
+    const data = rawBook(
+      `<item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="b" href="b.xhtml" media-type="application/xhtml+xml"/><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/>`,
+      `<itemref idref="a"/><itemref idref="b"/><itemref idref="c"/>`,
+      { "a.xhtml": body(1), "b.xhtml": body(2), "c.xhtml": body(3) },
+    );
+    const all = extractEpub(data);
+    expect(all.blocks).toHaveLength(3);
+    // Room for the package files and two chapters, not three.
+    const book = extractEpub(data, small({ inflatedBytes: 2_000 + 2 * 3_100 }));
+    expect(book.blocks).toHaveLength(2);
+    expect(book.chaptersLeftOut).toBe(1);
+  });
+
   it("counts the book itself toward the total, and leaves out an image that would pass it", () => {
     const data = twoChapters();
     const book = extractEpub(data, small({ totalBytes: data.byteLength + 8192 }));

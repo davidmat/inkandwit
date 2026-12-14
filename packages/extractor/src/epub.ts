@@ -167,6 +167,11 @@ export const EPUB_LIMITS = {
    * at once in the worst case, under its 128 MB.
    */
   totalBytes: 110 * 1024 * 1024,
+  /**
+   * Every file inflated, added up, kept or not: the work one book may take, so entries that share
+   * one compressed stream cannot make it inflate and parse gigabytes (#251).
+   */
+  inflatedBytes: 256 * 1024 * 1024,
   /** Chapters read from the spine (each once). */
   chapters: 2_000,
   /** Images kept. */
@@ -255,14 +260,24 @@ function archive(
   // what parsing it costs is checked against the total but not added to it; an image is kept only
   // while room to parse the largest chapter remains, so the text is never lost to the pictures.
   let held = data.byteLength;
+  // What was inflated in all, kept or dropped: the work, against `inflatedBytes`.
+  let inflated = 0;
   const chapterRoom = PARSED_COST * limits.chapterBytes;
   const fits = (path: string) => {
     const size = entries.get(path)?.size ?? 0;
-    return size <= limits.fileBytes && held + size + chapterRoom <= limits.totalBytes;
+    return (
+      size <= limits.fileBytes &&
+      held + size + chapterRoom <= limits.totalBytes &&
+      inflated + size <= limits.inflatedBytes
+    );
   };
   const tooLarge = (path: string) => {
     const size = entries.get(path)?.size ?? 0;
-    return size > limits.chapterBytes || held + PARSED_COST * size > limits.totalBytes;
+    return (
+      size > limits.chapterBytes ||
+      held + PARSED_COST * size > limits.totalBytes ||
+      inflated + size > limits.inflatedBytes
+    );
   };
   const read = (path: string, keep: boolean) => {
     const entry = entries.get(path);
@@ -272,6 +287,8 @@ function archive(
     if (size > (keep ? limits.fileBytes : limits.chapterBytes))
       throw new Error(`the EPUB's ${path} is too large`);
     if (held + cost > limits.totalBytes) throw new Error("the EPUB is too large unpacked");
+    if (inflated + size > limits.inflatedBytes) throw new Error("the EPUB is too large unpacked");
+    inflated += size;
     if (keep) held += size;
     return unpack(data, entry);
   };
