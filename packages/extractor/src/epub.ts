@@ -6,7 +6,7 @@
  * it. Links inside the book are kept as text.
  */
 import type { Block, Inline } from "@library/schema";
-import { strFromU8, unzipSync } from "fflate";
+import { inflateSync, strFromU8 } from "fflate";
 import { DOMParser } from "linkedom";
 import { htmlToBlocks } from "./blocks";
 import { parseDocument } from "./dom";
@@ -37,6 +37,8 @@ const IMAGE_TYPES: Record<string, string> = {
 export interface EpubExtraction {
   blocks: Block[];
   images: EpubImage[];
+  /** Chapters over the chapter limit, left out of the text (#251). */
+  chaptersLeftOut: number;
   title: string | null;
   author: string | null;
   language: string | null;
@@ -174,6 +176,62 @@ export const EPUB_LIMITS = {
 /** What reading a chapter holds at once, as a multiple of its bytes: them, the string, the DOM. */
 const PARSED_COST = 5;
 
+/** One file of the archive, as its central directory describes it. */
+type ZipEntry = { method: number; offset: number; compressed: number; size: number };
+
+/**
+ * The archive's central directory, read once (#251): each file's place and sizes, so a file is
+ * read by its offset rather than by walking every entry again. ZIP64 is refused: a book never
+ * needs it, and its sizes would be past the limits anyway.
+ */
+function directory(data: Uint8Array, limits: EpubLimits): Map<string, ZipEntry> {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  let end = -1;
+  // The end record is in the last 22 bytes, or before a comment of at most 65,535.
+  for (let at = data.length - 22; at >= Math.max(0, data.length - 22 - 65_535); at--)
+    if (view.getUint32(at, true) === 0x06054b50) {
+      end = at;
+      break;
+    }
+  if (end < 0) throw new Error("the EPUB is not a zip archive");
+  const count = view.getUint16(end + 10, true);
+  let at = view.getUint32(end + 16, true);
+  if (count === 0xffff || at === 0xffffffff) throw new Error("the EPUB uses ZIP64");
+  if (count > limits.entries) throw new Error("the EPUB has too many files");
+  const entries = new Map<string, ZipEntry>();
+  for (let i = 0; i < count; i++) {
+    if (at + 46 > data.length || view.getUint32(at, true) !== 0x02014b50)
+      throw new Error("the EPUB's file list is damaged");
+    const nameLength = view.getUint16(at + 28, true);
+    const name = strFromU8(data.subarray(at + 46, at + 46 + nameLength));
+    const entry = {
+      method: view.getUint16(at + 10, true),
+      compressed: view.getUint32(at + 20, true),
+      size: view.getUint32(at + 24, true),
+      offset: view.getUint32(at + 42, true),
+    };
+    if (entry.compressed === 0xffffffff || entry.size === 0xffffffff || entry.offset === 0xffffffff)
+      throw new Error("the EPUB uses ZIP64");
+    entries.set(name, entry);
+    at += 46 + nameLength + view.getUint16(at + 30, true) + view.getUint16(at + 32, true);
+  }
+  return entries;
+}
+
+/** A file's bytes, never more than the size its entry declares. */
+function unpack(data: Uint8Array, entry: ZipEntry): Uint8Array {
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const header = entry.offset;
+  if (header + 30 > data.length || view.getUint32(header, true) !== 0x04034b50)
+    throw new Error("the EPUB's file list is damaged");
+  const start = header + 30 + view.getUint16(header + 26, true) + view.getUint16(header + 28, true);
+  const packed = data.subarray(start, start + entry.compressed);
+  if (entry.method === 0) return packed.slice(0, entry.size);
+  if (entry.method !== 8) throw new Error("the EPUB uses a compression it cannot read");
+  // Inflating into a buffer of the declared size stops there, whatever the data says.
+  return inflateSync(packed, { out: new Uint8Array(entry.size) });
+}
+
 /**
  * The archive's files, unzipped one at a time as they are asked for, each within the limits.
  * Returns null for a file the archive does not have.
@@ -186,37 +244,34 @@ function archive(
   file: (path: string) => Uint8Array | null;
   image: (path: string) => Uint8Array | null;
   fits: (path: string) => boolean;
+  /** Whether a markup file is over the chapter limit, so it is left out rather than read. */
+  tooLarge: (path: string) => boolean;
 } {
-  const sizes = new Map<string, number>();
-  unzipSync(data, {
-    filter(entry) {
-      if (sizes.size >= limits.entries) throw new Error("the EPUB has too many files");
-      sizes.set(entry.name, entry.originalSize);
-      return false;
-    },
-  });
+  const entries = directory(data, limits);
   // What stays held: the book itself and the images kept. A chapter is read once and dropped, so
   // what parsing it costs is checked against the total but not added to it; an image is kept only
   // while room to parse the largest chapter remains, so the text is never lost to the pictures.
   let held = data.byteLength;
   const chapterRoom = PARSED_COST * limits.chapterBytes;
   const fits = (path: string) => {
-    const size = sizes.get(path) ?? 0;
+    const size = entries.get(path)?.size ?? 0;
     return size <= limits.fileBytes && held + size + chapterRoom <= limits.totalBytes;
   };
+  const tooLarge = (path: string) => (entries.get(path)?.size ?? 0) > limits.chapterBytes;
   const read = (path: string, keep: boolean) => {
-    const size = sizes.get(path);
-    if (size === undefined) return null;
+    const entry = entries.get(path);
+    if (!entry) return null;
+    const { size } = entry;
     const cost = keep ? size : PARSED_COST * size;
     if (size > (keep ? limits.fileBytes : limits.chapterBytes))
       throw new Error(`the EPUB's ${path} is too large`);
     if (held + cost > limits.totalBytes) throw new Error("the EPUB is too large unpacked");
     if (keep) held += size;
-    return unzipSync(data, { filter: (f) => f.name === path })[path] ?? null;
+    return unpack(data, entry);
   };
   const file = (path: string) => read(path, false);
   const image = (path: string) => read(path, true);
-  return { file, image, fits };
+  return { file, image, fits, tooLarge };
 }
 
 export type EpubLimits = { [K in keyof typeof EPUB_LIMITS]: number };
@@ -224,7 +279,7 @@ export type EpubLimits = { [K in keyof typeof EPUB_LIMITS]: number };
 const IMAGE_MEDIA_TYPES = new Set(Object.values(IMAGE_TYPES));
 
 export function extractEpub(data: Uint8Array, limits: EpubLimits = EPUB_LIMITS): EpubExtraction {
-  const { file, image: imageFile, fits } = archive(data, limits);
+  const { file, image: imageFile, fits, tooLarge } = archive(data, limits);
   const read = (path: string): string => {
     const bytes = file(path);
     if (!bytes) throw new Error(`the EPUB has no ${path}`);
@@ -271,6 +326,7 @@ export function extractEpub(data: Uint8Array, limits: EpubLimits = EPUB_LIMITS):
     return `${EPUB_IMAGE_PREFIX}${image.name}`;
   };
   const chapters = new Set<string>();
+  let chaptersLeftOut = 0;
   for (const ref of byLocalName(opf, "itemref")) {
     if (ref.getAttribute("linear") === "no") continue;
     const entry = manifest.get(ref.getAttribute("idref") ?? "");
@@ -278,6 +334,11 @@ export function extractEpub(data: Uint8Array, limits: EpubLimits = EPUB_LIMITS):
     if (!entry || !/html/.test(entry.type) || chapters.has(entry.href)) continue;
     if (chapters.size >= limits.chapters) break;
     chapters.add(entry.href);
+    // A chapter past the limit is left out, and the rest of the book kept (decision 710).
+    if (tooLarge(entry.href)) {
+      chaptersLeftOut++;
+      continue;
+    }
     const html = file(entry.href);
     if (!html) continue;
     const document = parseDocument(strFromU8(html));
@@ -287,6 +348,7 @@ export function extractEpub(data: Uint8Array, limits: EpubLimits = EPUB_LIMITS):
   return {
     blocks,
     images: [...images.values()],
+    chaptersLeftOut,
     title: text("title"),
     author: text("creator"),
     language: text("language"),

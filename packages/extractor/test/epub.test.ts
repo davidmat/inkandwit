@@ -72,14 +72,62 @@ const chapter = (body: string) =>
   strToU8(`<html xmlns="http://www.w3.org/1999/xhtml"><body>${body}</body></html>`);
 
 describe("EPUB limits (#251)", () => {
-  it("refuses a file that unpacks larger than the limit, without unpacking it", () => {
+  it("leaves out a chapter that unpacks past its limit, without unpacking it, and keeps the rest", () => {
     const bomb = rawBook(
-      `<item id="a" href="a.xhtml" media-type="application/xhtml+xml"/>`,
-      `<itemref idref="a"/>`,
-      { "a.xhtml": new Uint8Array(EPUB_LIMITS.fileBytes + 1) },
+      `<item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="b" href="b.xhtml" media-type="application/xhtml+xml"/>`,
+      `<itemref idref="a"/><itemref idref="b"/>`,
+      { "a.xhtml": new Uint8Array(EPUB_LIMITS.fileBytes + 1), "b.xhtml": chapter("<p>Kept.</p>") },
     );
     expect(bomb.byteLength).toBeLessThan(1024 * 1024);
+    const book = extractEpub(bomb);
+    expect(book.blocks).toEqual([{ type: "paragraph", content: [{ text: "Kept." }] }]);
+    expect(book.chaptersLeftOut).toBe(1);
+  });
+
+  it("refuses a book whose package document unpacks past the chapter limit", () => {
+    const bomb = zipSync({
+      "META-INF/container.xml": strToU8(
+        `<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="content.opf"/></rootfiles></container>`,
+      ),
+      "content.opf": new Uint8Array(EPUB_LIMITS.chapterBytes + 1),
+    });
     expect(() => extractEpub(bomb)).toThrow(/too large/);
+  });
+
+  it("leaves out an image that unpacks past the file limit, keeping its text", () => {
+    const book = rawBook(
+      `<item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="i" href="p.png" media-type="image/png"/>`,
+      `<itemref idref="a"/>`,
+      {
+        "a.xhtml": chapter(`<p>See:</p><img src="p.png" alt="A picture"/>`),
+        "p.png": new Uint8Array(EPUB_LIMITS.fileBytes + 1),
+      },
+    );
+    expect(book.byteLength).toBeLessThan(1024 * 1024);
+    const read = extractEpub(book);
+    expect(read.images).toEqual([]);
+    expect(read.blocks[0]).toEqual({ type: "paragraph", content: [{ text: "See:" }] });
+  });
+
+  it("reads files stored without compression as well as deflated ones", () => {
+    const book = zipSync(
+      {
+        "META-INF/container.xml": strToU8(
+          `<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="content.opf"/></rootfiles></container>`,
+        ),
+        "content.opf": [
+          strToU8(
+            `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata/><manifest><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>`,
+          ),
+          { level: 0 },
+        ],
+        "a.xhtml": chapter("<p>Stored.</p>"),
+      },
+      { comment: "a zip comment" },
+    );
+    expect(extractEpub(book).blocks).toEqual([
+      { type: "paragraph", content: [{ text: "Stored." }] },
+    ]);
   });
 
   it("reads a chapter the spine names many times only once", () => {
@@ -156,7 +204,7 @@ describe("EPUB limits (#251)", () => {
     expect(tight.images).toEqual([]);
   });
 
-  it("reads a chapter up to its limit, counting what parsing it holds, and refuses a larger one", () => {
+  it("reads a chapter up to its limit, counting what parsing it holds, and leaves out a larger one", () => {
     const sized = (bytes: number) =>
       rawBook(
         `<item id="a" href="a.xhtml" media-type="application/xhtml+xml"/>`,
@@ -169,9 +217,10 @@ describe("EPUB limits (#251)", () => {
       extractEpub(fits, small({ chapterBytes: limit, totalBytes: fits.byteLength + 5 * limit }))
         .blocks,
     ).toHaveLength(1);
-    expect(() => extractEpub(sized(limit + 1), small({ chapterBytes: limit }))).toThrow(
-      /too large/,
-    );
+    expect(extractEpub(sized(limit + 1), small({ chapterBytes: limit }))).toMatchObject({
+      blocks: [],
+      chaptersLeftOut: 1,
+    });
     // Parsing it would pass the total, though its bytes alone would not.
     expect(() =>
       extractEpub(fits, small({ chapterBytes: limit, totalBytes: fits.byteLength + 2 * limit })),

@@ -91,6 +91,8 @@ export async function extractFile(
   itemId: string,
   url: string,
   snapshot: SnapshotRecord,
+  // Tests stand in a PDF past the limits without building one.
+  readPdf: typeof extractPdf = extractPdf,
 ): Promise<{ enrich: boolean; type: ItemType } | null> {
   const type = fileItemType(snapshot.contentType);
   if (!type) return null;
@@ -116,6 +118,11 @@ export async function extractFile(
   const bytes = new Uint8Array(await object.arrayBuffer());
   if (type === "epub") {
     const book = extractEpub(bytes);
+    if (book.chaptersLeftOut)
+      console.warn("an EPUB's chapters were left out at the extraction limits", {
+        itemId,
+        chaptersLeftOut: book.chaptersLeftOut,
+      });
     // The book's images are stored beside it and shown in the reading view (decision 217).
     for (const image of book.images)
       await env.SNAPSHOTS.put(assetKey(library.userId, itemId, image.name), image.data, {
@@ -132,7 +139,11 @@ export async function extractFile(
         blocks,
         extractor: EPUB_EXTRACTOR,
         quality: blocks.length ? 1 : 0,
-        trace: { file: snapshot.contentType },
+        trace: {
+          file: snapshot.contentType,
+          // Chapters over the limit are left out; the trace says how many (#251).
+          ...(book.chaptersLeftOut ? { chaptersLeftOut: book.chaptersLeftOut } : {}),
+        },
         title: book.title ?? title,
         author: book.author,
         language: book.language,
@@ -140,7 +151,7 @@ export async function extractFile(
       })),
     };
   }
-  const pdf = await extractPdf(bytes);
+  const pdf = await readPdf(bytes);
   const layout = PdfLayout.parse(pdf.layout);
   // A file past the limits keeps the pages read; the trace and the layout's data say so (#251).
   if (pdf.truncated)

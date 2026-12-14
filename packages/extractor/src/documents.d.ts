@@ -25,6 +25,8 @@ export interface EpubImage {
 export interface EpubExtraction {
   blocks: Block[];
   images: EpubImage[];
+  /** Chapters over the chapter limit, left out of the text (#251). */
+  chaptersLeftOut: number;
   title: string | null;
   author: string | null;
   language: string | null;
