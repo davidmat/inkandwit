@@ -118,11 +118,12 @@ async function settleAbandoned(env: Env, runId: string): Promise<void> {
  */
 async function settleAllAbandoned(env: Env): Promise<void> {
   const { results } = await env.DB.prepare(
-    `SELECT id FROM runs WHERE status IN (${ACTIVE.map(() => "?").join(", ")}) AND created_at < ? LIMIT 20`,
+    `SELECT id FROM runs WHERE status IN (${ACTIVE.map(() => "?").join(", ")}) AND created_at < ?
+     ORDER BY created_at LIMIT 20`,
   )
     .bind(...ACTIVE, Date.now() - 60_000)
     .all<{ id: string }>();
-  for (const { id } of results) await settleAbandoned(env, id);
+  await Promise.all(results.map(({ id }) => settleAbandoned(env, id)));
 }
 
 app.get("/", async (c) => {

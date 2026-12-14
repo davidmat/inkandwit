@@ -104,9 +104,10 @@ export function benchMedia(
       const voice = c.language === "es" ? bench.voices.es : bench.voices.en;
       const text = c.text;
       const key = `voices/${voice.model.replaceAll("/", "_")}/${voice.speaker}/${await sha256Hex(text)}.mp3`;
-      // Only the case that made the recording pays for the voice.
-      let made = false;
-      const bytes = await once(key, async () => {
+      // Only the case that made the recording pays for the voice, as soon as it is made: a failed
+      // write to R2 does not lose the charge. `once` holds within one isolate; steps of a run in
+      // two isolates may each make it once (decision 731).
+      return once(key, async () => {
         const kept = await env.MEDIA.get(key);
         if (kept) return new Uint8Array(await kept.arrayBuffer());
         let read: Uint8Array;
@@ -122,13 +123,11 @@ export function benchMedia(
             `the voice could not read the paragraph: ${String(error).slice(0, 160)}`,
           );
         }
-        made = true;
+        // Dollars per million characters, in micro-euros: characters × price × euros per dollar.
+        spent(Math.round(text.length * bench.voices.price * eurPerUsd));
         await env.MEDIA.put(key, read, { httpMetadata: { contentType: "audio/mpeg" } });
         return read;
       });
-      // Dollars per million characters, in micro-euros: characters × price × euros per dollar.
-      if (made) spent(Math.round(text.length * bench.voices.price * eurPerUsd));
-      return bytes;
     },
 
     async image(c: DescribeCase): Promise<{ mediaType: string; data: Uint8Array }> {

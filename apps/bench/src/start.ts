@@ -2,7 +2,7 @@
  * Building a run's plan from a request, for the New run form and for the "Bench run" GitHub
  * workflow, which starts a run by triggering the Workflow with the request (decision 337).
  */
-import { settingOf, WORKLOAD_KIND, type WorkloadConfig } from "@library/ai";
+import { settingOf, WORKLOAD_KIND, WORKLOADS, type WorkloadConfig } from "@library/ai";
 import type { AiCatalogueModel } from "@library/schema";
 import { z } from "zod";
 import type { BenchWorkload, Dataset } from "./cases";
@@ -29,17 +29,21 @@ export interface RunRequest {
  * A request as the "Bench run" workflow sends it, typed by hand: models and typed lines may be
  * left out (#280).
  */
-export const RunRequestInput = z.object({
-  workloads: z.record(
-    z.string(),
-    z.object({
-      models: z.array(z.string()).default([]),
-      typed: z.string().default(""),
-    }),
-  ),
-  budgetEur: z.number(),
-  judged: z.boolean().default(false),
-});
+export const RunRequestInput = z
+  .object({
+    workloads: z.partialRecord(
+      z.enum(WORKLOADS),
+      z
+        .object({
+          models: z.array(z.string()).default([]),
+          typed: z.string().default(""),
+        })
+        .strict(),
+    ),
+    budgetEur: z.number().positive().finite(),
+    judged: z.boolean().default(false),
+  })
+  .strict();
 
 /** Most cases one run may have: each is a Workflow step, and an instance allows 25,000. */
 export const MAX_RUN_CASES = 20_000;

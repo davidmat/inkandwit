@@ -13,6 +13,7 @@ import { app } from "../src/index";
 import { benchMedia } from "../src/media";
 import type { Plan } from "../src/plan";
 import { type RunContext, runBench, runCase, type Steps } from "../src/run";
+import { RunRequestInput } from "../src/start";
 import { createRun, finishRun, getRun, requestStop, summaries } from "../src/store";
 import { BASE, chat } from "./node/fixtures";
 
@@ -478,6 +479,55 @@ describe("a run", () => {
 });
 
 describe("the site", () => {
+  it("settles a run its Workflow left when the runs page opens, and frees its hold (#280)", async () => {
+    const cookie = await signIn();
+    const id = await newRun(5);
+    const month = new Date().toISOString().slice(0, 7);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE runs SET status = 'running', created_at = ? WHERE id = ?").bind(
+        Date.now() - 3_600_000,
+        id,
+      ),
+      env.DB.prepare(
+        "INSERT INTO reservations (id, run_id, month, micro_eur, created_at) VALUES (?, ?, ?, 900, 0)",
+      ).bind(`${id}/repair/x/page-0`, id, month),
+    ]);
+    const errored = {
+      ...testEnv(),
+      RUNS: {
+        async get() {
+          return { status: async () => ({ status: "errored", error: { message: "boom" } }) };
+        },
+      },
+    } as unknown as Env;
+    const page = await app.request(
+      new URL("/", ORIGIN).href,
+      { headers: { Cookie: cookie } },
+      errored,
+    );
+    expect(page.status).toBe(200);
+    const run = await getRun(env.DB, id);
+    expect(run?.status).toBe("failed");
+    expect(run?.spent_micro_eur).toBe(900);
+    const held = await env.DB.prepare("SELECT COUNT(*) AS n FROM reservations").first<{
+      n: number;
+    }>();
+    expect(held?.n).toBe(0);
+  });
+
+  it("refuses a run request naming an unknown workload, an unknown field or a budget below zero", () => {
+    const ok = { workloads: { repair: { models: ["@cf/test/chat"] } }, budgetEur: 3 };
+    expect(RunRequestInput.safeParse(ok).success).toBe(true);
+    for (const bad of [
+      { ...ok, workloads: { repiar: {} } },
+      { ...ok, budgetEur: -1 },
+      { ...ok, budgetEur: Number.POSITIVE_INFINITY },
+      { ...ok, budget: 3 },
+      { ...ok, workloads: { repair: { model: "@cf/test/chat" } } },
+    ])
+      expect(RunRequestInput.safeParse(bad).success).toBe(false);
+  });
+
   it("starts a run from the form with the current model as baseline, as a Workflow instance", async () => {
     const cookie = await signIn();
     const estimate = await post("/runs", cookie, {
