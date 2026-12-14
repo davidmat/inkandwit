@@ -40,6 +40,11 @@ export interface BuildOptions {
    * when the owner clicks the toolbar button, which a test cannot do.
    */
   sites?: string[];
+  /**
+   * For the tests only: the page UI's shadow root is open, because Playwright reaches only into
+   * open ones. Every other build closes it, so pages cannot read it (#247).
+   */
+  openShadow?: boolean;
 }
 
 /**
@@ -77,6 +82,7 @@ export async function buildExtension(options: BuildOptions): Promise<string> {
   const define = {
     __API_URL__: JSON.stringify(options.apiUrl.replace(/\/$/, "")),
     __WEB_URL__: JSON.stringify(options.webUrl.replace(/\/$/, "")),
+    __OPEN_SHADOW__: JSON.stringify(options.openShadow === true),
   };
   const common = {
     bundle: true,
