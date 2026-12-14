@@ -32,7 +32,11 @@ export function highestUsage<W extends BenchWorkload>(
     case "summarise":
       return { input: text + OVERHEAD, output: 1_200 };
     case "relate":
-      return { input: text + OVERHEAD, output: 600 };
+      // A concept page is one call of up to 1,500 tokens; a pair is two calls, the question (300)
+      // and the explanation (550), each sending the pair (#280).
+      return (c as CaseOf["relate"]).kind === "concept"
+        ? { input: text + OVERHEAD, output: 1_500 }
+        : { input: 2 * (text + OVERHEAD), output: 850 };
     case "repair":
       return { input: text + OVERHEAD, output: 4_000 };
     case "describe":
