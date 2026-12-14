@@ -51,11 +51,18 @@ const bodyField = str({
 
 /**
  * Embeds a page for meaning-based search after the Librarian wrote it. Optional work: at 80% of
- * the budget the page is still found by keyword.
+ * the budget the page is still found by keyword. A page no longer active (retired, merged) loses
+ * its vectors instead, so it takes no place in meaning-based search (#261).
  */
 async function embedPage(env: Env, userId: string, pageId: string): Promise<void> {
   const page = await new Encyclopedia(env.DB, userId).row(pageId);
-  if (page?.status !== "active") return;
+  if (page?.status !== "active") {
+    await deleteVectors(env.VECTORS, [
+      { kind: "page", id: pageId },
+      { kind: "concept_page", id: pageId },
+    ]);
+    return;
+  }
   try {
     const [vector] = await (await modelsFor(env, userId)).embed(
       [pageEmbeddingText(page)],
@@ -270,7 +277,10 @@ export function encyclopediaTools(host: ToolHost): ToolRegistration[] {
       "Merge a page into another that covers the same thing: the kept page takes the body you give, and links move to it.",
     parameters: MergeArgs,
     async execute(args, api) {
-      return written(await actions(api.conversationId).mergePages(args));
+      const result = await actions(api.conversationId).mergePages(args);
+      // The page merged away is retired: its vectors go.
+      if ("ok" in result) await embedPage(host.env(), host.userId(), args.fromPageId);
+      return written(result);
     },
   };
 
@@ -281,7 +291,7 @@ export function encyclopediaTools(host: ToolHost): ToolRegistration[] {
       "Retire a page nothing in the library supports any more, or an orphan not worth keeping.",
     parameters: RetireArgs,
     async execute({ pageId, reason }, api) {
-      return acted(await actions(api.conversationId).retirePage(pageId, reason));
+      return written(await actions(api.conversationId).retirePage(pageId, reason));
     },
   };
 

@@ -1,0 +1,106 @@
+/**
+ * Issue #261: what is deleted leaves no vectors, links, search entries or notes behind, and an
+ * agent's change undone is removed the way the owner removes it.
+ */
+import { env } from "cloudflare:test";
+import { SearchResponse } from "@library/schema";
+import { describe, expect, it } from "vitest";
+import { EncyclopediaActions } from "../src/encyclopedia/actions";
+import { newId } from "../src/util";
+import { call, createUser, drainQueue, vectors } from "./helpers";
+import { article, highlightPassage, saveAndProcess } from "./intelligence";
+
+const pond = article("Ponds in winter", [
+  "Ponds freeze from the top down, because ice is lighter than the water under it.",
+  "Fish slow down and gather in the deepest part of the pond, where the water stays warmest.",
+  "Under the ice, plants still make a little oxygen whenever enough light comes through.",
+]);
+
+const hasVector = (kind: string, id: string) =>
+  [...vectors.vectors.keys()].some((key) => key.endsWith(`|${kind}:${id}`));
+
+describe("a deleted highlight (#261)", () => {
+  it("takes its vectors, its note's and its links with it", async () => {
+    const { id: userId, cookie } = await createUser();
+    const itemId = await saveAndProcess(cookie, "https://example.com/pond-highlight", pond);
+    const { highlight, note } = await highlightPassage(
+      cookie,
+      itemId,
+      "Fish slow down",
+      "Like people in winter",
+    );
+    await drainQueue();
+    expect(hasVector("highlight", highlight.id)).toBe(true);
+    const relation = await env.DB.prepare(
+      "SELECT id FROM relation_types WHERE user_id IS NULL AND key <> 'links_to' LIMIT 1",
+    ).first<{ id: string }>();
+    const linkId = newId();
+    const at = Date.now();
+    await env.DB.prepare(
+      `INSERT INTO links (id, user_id, source_type, source_id, target_type, target_id, relation_type_id, explanation, evidence, confidence, decided_by, created_at, updated_at)
+       VALUES (?, ?, 'item', ?, 'highlight', ?, ?, 'About the same pond.', '{"source":"a","target":"b"}', 0.9, 'decision', ?, ?)`,
+    )
+      .bind(linkId, userId, itemId, highlight.id, relation?.id, at, at)
+      .run();
+
+    expect((await call(`/highlights/${highlight.id}`, { method: "DELETE", cookie })).status).toBe(
+      204,
+    );
+    expect(hasVector("highlight", highlight.id)).toBe(false);
+    if (note) expect(hasVector("note", note.id)).toBe(false);
+    const link = await env.DB.prepare("SELECT deleted_at FROM links WHERE id = ?")
+      .bind(linkId)
+      .first<{ deleted_at: number | null }>();
+    expect(link?.deleted_at).not.toBeNull();
+    const change = await env.DB.prepare(
+      "SELECT op FROM changes WHERE user_id = ? AND entity = 'link' AND entity_id = ?",
+    )
+      .bind(userId, linkId)
+      .first<{ op: string }>();
+    expect(change?.op).toBe("delete");
+  });
+});
+
+describe("keyword search (#261)", () => {
+  it("leaves out an item in Deleted, its highlights and notes, and finds them again on restore", async () => {
+    const { cookie } = await createUser();
+    const itemId = await saveAndProcess(cookie, "https://example.com/pond-search", pond);
+    await highlightPassage(cookie, itemId, "Fish slow down", "Herons wait for them");
+    const found = async (q: string) =>
+      SearchResponse.parse(await (await call(`/search?q=${q}`, { cookie })).json()).results.length;
+    expect(await found("herons")).toBeGreaterThan(0);
+    expect(await found("oxygen")).toBeGreaterThan(0);
+    expect((await call(`/items/${itemId}`, { method: "DELETE", cookie })).status).toBe(204);
+    expect(await found("herons")).toBe(0);
+    expect(await found("oxygen")).toBe(0);
+    expect((await call(`/items/${itemId}/restore`, { method: "POST", cookie })).status).toBe(200);
+    expect(await found("herons")).toBeGreaterThan(0);
+  });
+});
+
+describe("deleting an item for good (#261)", () => {
+  it("also deletes the owner's notes on its source page", async () => {
+    const { id: userId, cookie } = await createUser();
+    const itemId = await saveAndProcess(cookie, "https://example.com/pond-purge", pond);
+    const sourcePage = await new EncyclopediaActions(env.DB, userId).pages.sourcePageOf(itemId);
+    if (!sourcePage) throw new Error("no source page");
+    const made = await call("/notes", {
+      method: "POST",
+      cookie,
+      body: JSON.stringify({ targetType: "page", targetId: sourcePage.id, body: "kingfisher" }),
+    });
+    expect(made.status).toBe(201);
+    expect((await call(`/items/${itemId}`, { method: "DELETE", cookie })).status).toBe(204);
+    expect(
+      (await call(`/items/${itemId}?permanently=true`, { method: "DELETE", cookie })).status,
+    ).toBe(204);
+    const left = await env.DB.prepare(
+      `SELECT
+         (SELECT COUNT(*) FROM notes WHERE user_id = ?1) AS notes,
+         (SELECT COUNT(*) FROM search_index WHERE user_id = ?1 AND kind = 'note') AS indexed`,
+    )
+      .bind(userId)
+      .first();
+    expect(left).toEqual({ notes: 0, indexed: 0 });
+  });
+});

@@ -13,7 +13,7 @@ import type {
 } from "@library/schema";
 import { changeRow } from "./changes";
 import { type ItemRow, toItem } from "./library";
-import { reindexPageStatements } from "./search";
+import { reindexPageStatements, unindexStatement } from "./search";
 import { newId, now } from "./util";
 
 /** Tables an undo may write, with the synced entity each holds. */
@@ -238,12 +238,18 @@ export class Activities {
     if (row.action === "withdraw_sources") return "restore";
     const steps = JSON.parse(row.undo) as UndoStep[];
     const restoreItems = steps.filter((s) => s.op === "restore_item").map((s) => s.id);
+    // An item an agent added is moved to Deleted the way the owner deletes one (#261): with its
+    // highlights and notes, and out of the Encyclopedia. It writes its own change rows.
+    const removeItems = steps
+      .filter((s) => s.op === "remove" && s.table === "items")
+      .map((s) => s.id);
     const at = now();
     const statements: D1PreparedStatement[] = [];
     const touched = new Map<string, { table: UndoTable; id: string }>();
     for (const step of [...steps].reverse()) {
       if (!(step.table in UNDO_TABLES)) throw new Error(`cannot undo writes to ${step.table}`);
       if (step.op === "restore_item") continue;
+      if (step.op === "remove" && step.table === "items") continue;
       touched.set(`${step.table}:${step.id}`, step);
       const scope = step.table === "memberships" ? "user_id = ?" : "user_id = ? AND id = ?";
       const keys = step.table === "memberships" ? [this.userId] : [this.userId, step.id];
@@ -274,6 +280,16 @@ export class Activities {
             .prepare(`UPDATE ${step.table} SET deleted_at = ?, updated_at = ? WHERE ${scope}`)
             .bind(step.op === "remove" ? at : null, at, ...keys),
         );
+        // A removed highlight or note leaves keyword search with it (#261).
+        if (step.op === "remove" && (step.table === "highlights" || step.table === "notes"))
+          statements.push(
+            unindexStatement(
+              this.db,
+              this.userId,
+              step.table === "highlights" ? "highlight" : "note",
+              step.id,
+            ),
+          );
       }
     }
     statements.push(
@@ -283,6 +299,10 @@ export class Activities {
       changeRow(this.db, this.userId, "activity", id, { undoneAt: at }),
     );
     await this.db.batch(statements);
+    if (removeItems.length) {
+      const { deleteItem } = await import("./encyclopedia/items");
+      for (const itemId of removeItems) await deleteItem(this.db, this.userId, itemId);
+    }
     if (restoreItems.length) {
       const { restoreItem } = await import("./encyclopedia/items");
       for (const itemId of restoreItems) await restoreItem(this.db, this.userId, itemId);

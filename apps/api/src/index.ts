@@ -126,6 +126,7 @@ import { type R2Part, servedRange } from "./ranges";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
 import { search } from "./search";
+import { deleteVectors } from "./vectors";
 import { webmcp } from "./webmcp";
 
 const app = new Hono<AppEnv>();
@@ -612,8 +613,14 @@ api.delete("/highlights/:id", async (c) => {
   const note = highlight ? await highlights.noteOf(highlight.id) : null;
   const media = highlight?.capture ? await highlights.mediaOf(highlight.id) : null;
   const removed = await highlights.remove(c.req.param("id"));
-  // A deleted highlight is never restored, so a capture's media goes with it.
+  // A deleted highlight is never restored, so a capture's media goes with it, and so do its
+  // vectors and its note's (#261).
   if (removed && media) await c.env.SNAPSHOTS.delete(media.key);
+  if (removed)
+    await deleteVectors(c.env.VECTORS, [
+      { kind: "highlight", id: c.req.param("id") },
+      ...(note ? [{ kind: "note" as const, id: note.id }] : []),
+    ]);
   if (highlight)
     await withdrawMark(c.env.DB, c.var.userId, {
       type: "highlight",

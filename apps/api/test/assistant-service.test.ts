@@ -254,6 +254,17 @@ describe("the assistant's library", () => {
       .bind(owner.id, saved.itemId)
       .first();
     expect(left).toEqual({ saved: 0, highlights: 0, notes: 0, tags: 0, memberships: 0 });
+    // Undone the way the owner deletes (#261): the item is in Deleted, its removal is synced, and
+    // the highlight and note are out of keyword search.
+    const after = await env.DB.prepare(
+      `SELECT
+        (SELECT COUNT(*) FROM events WHERE user_id = ?1 AND kind = 'deleted' AND target_id = ?2) AS deleted,
+        (SELECT COUNT(*) FROM changes WHERE user_id = ?1 AND entity = 'item' AND entity_id = ?2 AND op = 'delete') AS synced,
+        (SELECT COUNT(*) FROM search_index WHERE user_id = ?1 AND kind IN ('highlight', 'note')) AS indexed`,
+    )
+      .bind(owner.id, saved.itemId)
+      .first();
+    expect(after).toEqual({ deleted: 1, synced: 1, indexed: 0 });
   });
 
   it("offers no method that archives, marks Done, unsubscribes, dismisses or deletes", () => {

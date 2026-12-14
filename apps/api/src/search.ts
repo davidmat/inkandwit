@@ -184,11 +184,15 @@ async function keywordHits(
   if (!match) return [];
   const { results } = await db
     .prepare(
+      // Entries of an item in Deleted (and its highlights and notes) stay indexed, so a restore
+      // needs nothing, but never take a place in the results (#261).
       `SELECT kind, target_id FROM search_index
        WHERE search_index MATCH ? AND user_id = ? ${kind ? "AND kind = ?" : ""}
+         AND (item_id IS NULL OR item_id NOT IN (
+           SELECT id FROM items WHERE user_id = ? AND deleted_at IS NOT NULL))
        ORDER BY bm25(search_index, 5.0, 1.0) LIMIT ?`,
     )
-    .bind(...[match, userId, ...(kind ? [kind] : []), limit])
+    .bind(...[match, userId, ...(kind ? [kind] : []), userId, limit])
     .all<{ kind: SearchKind; target_id: string }>();
   return results.map((row) => ({ kind: row.kind, id: row.target_id }));
 }

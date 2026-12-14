@@ -399,6 +399,8 @@ export class Periodicals {
   async subscribe(
     kind: string,
     values: Record<string, string>,
+    /** Statements written in the same batch as a new subscription (an agent's activity record). */
+    alongside: (source: Source) => D1PreparedStatement[] = () => [],
   ): Promise<{ source: Source; created: boolean } | { error: string }> {
     const connector = connectorFor(kind);
     if (!connector) return { error: `unknown kind of source: ${kind}` };
@@ -439,6 +441,7 @@ export class Periodicals {
         )
         .bind(id, this.userId, kind, source.address, JSON.stringify(source.settings), at, at, at),
       changeRow(this.db, this.userId, "source", id, sourceFields(stored)),
+      ...alongside(source),
     ]);
     return { source, created: true };
   }
