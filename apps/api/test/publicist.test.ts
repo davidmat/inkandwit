@@ -641,7 +641,9 @@ describe('"not for publication"', () => {
     // The marked material was never shown to the Publicist...
     expect(requests[0]).not.toMatch(/Falcon|outage cost|Never share/);
     // ...its tools refuse it...
-    expect(requests[1]).toMatch(/No such item, or it is marked "not for publication"/);
+    expect(requests[1]).toMatch(
+      /No such item, or it is marked "not for publication" or "do not process"/,
+    );
     expect(requests[1]).toMatch(/not for publication.*may not be used/);
     expect(requests[1]).not.toMatch(/Falcon ships|two days of orders/);
     // ...and no pitch was written from it.
@@ -672,7 +674,9 @@ describe('"not for publication"', () => {
     await runtime.run(userId, { kind: "pitches" }, "pitches:do-not-process");
     await settleAll(userId);
     expect(requests[0]).not.toMatch(/plum dumplings|Only for family/);
-    expect(requests[1]).toMatch(/No such item/);
+    expect(requests[1]).toMatch(
+      /No such item, or it is marked "not for publication" or "do not process"/,
+    );
     expect(requests[1]).not.toMatch(/plum dumplings|Only for family/);
   });
 

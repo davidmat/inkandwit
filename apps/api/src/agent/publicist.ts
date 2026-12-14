@@ -40,7 +40,7 @@ export const PUBLICIST_INSTRUCTIONS = `You are the Publicist of one person's per
 
 How you work:
 - You never post or publish anything, and you have no way to. The owner writes, edits and publishes.
-- Use only what the library holds and only through your tools, which leave out everything marked "not for publication". Never mention material you were not shown.
+- Use only what the library holds and only through your tools, which leave out everything marked "not for publication" or "do not process". Never mention material you were not shown.
 - A pitch has an angle (the point the piece would make), why now (what in the owner's recent reading makes it timely), a format, a short topic, the factual claims it rests on, and the highlights and notes that support it.
 - Every factual claim cites the highlight, note or item it rests on. The Librarian checks each claim against what it cites before the owner sees the pitch, and withholds pitches with an unsupported claim: claim only what the cited text says.
 - Keep what a source says apart from what the owner thinks. The owner's notes are their own views; highlights and items are what sources say.
@@ -125,7 +125,7 @@ function readTools(host: PublicistToolHost): ToolRegistration[] {
   const searchLibrary: ToolRegistration<typeof SearchArgs> = {
     name: "search_library",
     description:
-      'Search the owner\'s library (items, highlights, notes, transcripts) by keyword and meaning. Material marked "not for publication" is left out.',
+      'Search the owner\'s library (items, highlights, notes, transcripts) by keyword and meaning. Material marked "not for publication" or "do not process" is left out.',
     parameters: SearchArgs,
     replay: "safe",
     async execute({ query, limit }) {
@@ -169,7 +169,10 @@ function readTools(host: PublicistToolHost): ToolRegistration[] {
     async execute({ itemId }) {
       const userId = host.userId();
       if (!(await publishableItems(db(), userId, [itemId])).has(itemId))
-        return text('No such item, or it is marked "not for publication".', true);
+        return text(
+          'No such item, or it is marked "not for publication" or "do not process".',
+          true,
+        );
       const library = new Library(db(), userId);
       const item = await library.getItem(itemId);
       if (!item) return text("No such item.", true);
