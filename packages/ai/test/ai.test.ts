@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { admits, budgetLevel } from "../src/budget.ts";
 import { cascade } from "../src/cascade.ts";
 import { applySettings, settingOf, type WorkloadConfig } from "../src/config.ts";
-import { findQuote } from "../src/links.ts";
+import { decideEnrichment } from "../src/enrich.ts";
+import { findQuote, proposeLinks } from "../src/links.ts";
 import { visualPass, watchTranscript } from "../src/media.ts";
 import {
   BudgetRefused,
@@ -132,6 +133,132 @@ describe("cascade", () => {
     expect(result.reduced).toBe(true);
     expect(result.answers.relation).toMatchObject({ value: "supports", by: "decision" });
   });
+
+  it("keeps no answer outside the question as a guess when the budget refuses escalation (#265)", async () => {
+    const runner: Runner = async () => ({
+      answers: { related: { noul: 0.6 }, relation: { choice: "made-up", confidence: 0.99 } },
+    });
+    const result = await cascade(
+      new Models(config, runner, gate((_, p) => p !== "optional").gate),
+      {
+        state: "the case",
+        questions,
+        thresholds: { default: 0.8 },
+        escalateTo: "relate",
+        priority: "essential",
+        escalationPriority: "optional",
+      },
+    );
+    expect(result.reduced).toBe(true);
+    expect(result.answers.related).toMatchObject({ value: true, by: "decision" });
+    expect(result.answers.relation).toBeUndefined();
+  });
+});
+
+describe("answers off the question, end to end (#265)", () => {
+  it("never gives a triage off the scale, from the decision model or the generative one", async () => {
+    for (const generated of [9, -3, "high"]) {
+      const runner: Runner = async (model) =>
+        model === "decision-model"
+          ? { answers: { triage: { score: 9, confidence: 0.99 } } }
+          : chatReply({ triage: { answer: generated, confidence: 0.9 } });
+      const decided = await decideEnrichment(
+        new Models(config, runner, gate().gate),
+        {
+          url: "https://example.com/a",
+          title: "A",
+          site: null,
+          type: "article",
+          typeSettled: true,
+          language: "en",
+          text: "Some text.",
+        },
+        {
+          summary: "S.",
+          keyPoints: ["K."],
+          whyItMatters: "W.",
+          language: "en",
+          tags: [],
+          topics: [],
+        },
+        [],
+        { topics: [], recent: [] },
+      );
+      expect(decided.triage).toBeGreaterThanOrEqual(0);
+      expect(decided.triage).toBeLessThanOrEqual(1);
+      expect(decided.triage).toBe(0.5);
+    }
+  });
+
+  it("proposes no link with a relation the library does not have", async () => {
+    for (const generated of ["made_up", "constructor", "toString", "__proto__"]) {
+      const runner: Runner = async (model) =>
+        model === "decision-model"
+          ? {
+              answers: {
+                related_0: { noul: 0.99 },
+                relation_0: { choice: "made_up", confidence: 0.99 },
+              },
+            }
+          : chatReply({ relation_0: { answer: generated, confidence: 0.9 } });
+      const { links } = await proposeLinks(
+        new Models(config, runner, gate().gate),
+        { quote: "Ice is lighter than water.", note: null, itemTitle: "Ponds" },
+        [{ kind: "item", id: "i2", title: "Lakes", text: "Lakes freeze from the top." }],
+        [{ key: "supports", name: "supports", definition: "A supports B." }],
+      );
+      expect(links, generated).toEqual([]);
+    }
+  });
+});
+
+describe("a generative choice named like an object's own property (#265)", () => {
+  it("is not taken as a choice", async () => {
+    for (const generated of ["constructor", "toString", "__proto__"]) {
+      const runner: Runner = async (model) =>
+        model === "decision-model"
+          ? {
+              answers: {
+                related: { noul: 0.95 },
+                relation: { choice: "supports", confidence: 0.1 },
+              },
+            }
+          : chatReply({ relation: { answer: generated, confidence: 0.9 } });
+      const result = await cascade(new Models(config, runner, gate().gate), {
+        state: "the case",
+        questions,
+        thresholds: { default: 0.8 },
+        escalateTo: "relate",
+        priority: "essential",
+      });
+      expect(result.answers.relation, generated).toMatchObject({
+        value: "supports",
+        by: "decision",
+      });
+    }
+  });
+});
+
+describe("cascade under a closing budget", () => {
+  it("keeps the decision model's guess when the budget closes between the check and the call (#265)", async () => {
+    const runner: Runner = async () => ({
+      answers: { related: { noul: 0.6 }, relation: { choice: "supports", confidence: 0.4 } },
+    });
+    let checks = 0;
+    // The decision call and the check before escalating pass; the escalation itself is refused.
+    const result = await cascade(
+      new Models(config, runner, gate((w) => w !== "relate" || ++checks < 2).gate),
+      {
+        state: "the case",
+        questions,
+        thresholds: { default: 0.8 },
+        escalateTo: "relate",
+        priority: "essential",
+      },
+    );
+    expect(result.reduced).toBe(true);
+    expect(result.answers.relation).toMatchObject({ value: "supports", by: "decision" });
+  });
 });
 
 describe("budget", () => {
@@ -154,10 +281,80 @@ describe("models", () => {
     });
     expect(
       normaliseAnswer(
-        { type: "choice", instructions: "", criteria: {} },
+        { type: "choice", instructions: "", criteria: { a: "A", b: "B" } },
         { choice: "b", probabilities: { a: 0.3, b: 0.7 } },
       ),
     ).toEqual({ value: "b", confidence: 0.7 });
+  });
+
+  it("gives no confidence to an answer outside the question (#265)", () => {
+    const choice = { type: "choice" as const, instructions: "", criteria: { a: "A" } };
+    const score = { type: "score" as const, instructions: "", criteria: ["low", "mid", "high"] };
+    expect(normaliseAnswer(choice, { choice: "made-up", confidence: 0.99 })).toMatchObject({
+      confidence: 0,
+      invalid: true,
+    });
+    expect(normaliseAnswer(score, { score: 7, confidence: 0.9 }).confidence).toBe(0);
+    expect(normaliseAnswer(score, { score: "lots" as never, confidence: 0.9 }).confidence).toBe(0);
+    expect(normaliseAnswer(score, { score: 2, confidence: 3 })).toEqual({
+      value: 2,
+      confidence: 0,
+    });
+    expect(normaliseAnswer(score, { score: 1, confidence: 0.8 })).toEqual({
+      value: 1,
+      confidence: 0.8,
+    });
+    // A yes/no probability outside 0..1, or not a number at all, is no answer.
+    const noul = { type: "noul" as const, instructions: "" };
+    for (const p of [5, -3, Number.NaN, Number.POSITIVE_INFINITY])
+      expect(normaliseAnswer(noul, { noul: p }), String(p)).toMatchObject({
+        confidence: 0,
+        invalid: true,
+      });
+    expect(normaliseAnswer(noul, { noul: 0.9 })).toEqual({ value: true, confidence: 0.9 });
+  });
+
+  it("counts Gemini's thinking as output, and a paid empty reply before its fallback (#265)", async () => {
+    const usage: { input: number; output: number }[] = [];
+    const g: Gate = {
+      admit: async () => true,
+      record: async (_w, _p, counted) => {
+        usage.push(counted);
+      },
+    };
+    const runner: Runner = async (model) =>
+      model === "chat-a"
+        ? {
+            choices: [{ message: { content: "" } }],
+            usage: { prompt_tokens: 50, completion_tokens: 0 },
+          }
+        : {
+            candidates: [{ content: { parts: [{ text: "answer" }] } }],
+            usageMetadata: {
+              promptTokenCount: 10,
+              candidatesTokenCount: 5,
+              thoughtsTokenCount: 40,
+            },
+          };
+    const models = new Models(
+      applySettings(config, {
+        summarise: {
+          kind: "chat",
+          model: "chat-a",
+          fallback: "chat-b",
+          price: { input: 1, output: 1 },
+        },
+      }),
+      runner,
+      g,
+    );
+    expect(await models.chat("summarise", [{ role: "user", content: "hi" }], "standard")).toBe(
+      "answer",
+    );
+    expect(usage).toEqual([
+      { input: 50, output: 0 },
+      { input: 10, output: 45 },
+    ]);
   });
 
   it("sends yes/no criteria in the shape of the configured decision model", () => {

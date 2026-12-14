@@ -47,7 +47,14 @@ export async function storedSettings(db: D1Database): Promise<Map<Workload, Stor
   const stored = new Map<Workload, StoredSetting>();
   for (const row of results) {
     if (!(WORKLOADS as readonly string[]).includes(row.workload)) continue;
-    const parsed = WorkloadSetting.safeParse(JSON.parse(row.setting));
+    let json: unknown;
+    try {
+      json = JSON.parse(row.setting);
+    } catch {
+      // One unreadable row must not stop every model call (#265).
+      continue;
+    }
+    const parsed = WorkloadSetting.safeParse(json);
     if (parsed.success)
       stored.set(row.workload as Workload, {
         setting: parsed.data,
