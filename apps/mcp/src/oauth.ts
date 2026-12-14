@@ -211,6 +211,38 @@ function withoutTicket(url: string): URL {
   return request;
 }
 
+function parsedUrl(text: string): URL | null {
+  try {
+    return new URL(text);
+  } catch {
+    return null;
+  }
+}
+
+/** Whether an authorisation request's URL asks for what the approved request does. */
+function sameRequest(
+  url: URL,
+  approved: {
+    clientId: string;
+    redirectUri: string;
+    state: string;
+    codeChallenge?: string;
+    codeChallengeMethod?: string;
+    resource?: string | string[];
+  },
+): boolean {
+  const param = (name: string) => url.searchParams.get(name) ?? "";
+  const resource = Array.isArray(approved.resource) ? approved.resource[0] : approved.resource;
+  return (
+    param("client_id") === approved.clientId &&
+    param("redirect_uri") === approved.redirectUri &&
+    param("state") === (approved.state ?? "") &&
+    param("code_challenge") === (approved.codeChallenge ?? "") &&
+    (param("code_challenge_method") || "plain") === (approved.codeChallengeMethod ?? "plain") &&
+    param("resource") === (resource ?? "")
+  );
+}
+
 /** Sends the browser to the API, which signs the owner in and comes back with a ticket. */
 function signInFirst(env: Env, request: URL): Response {
   const handOff = new URL("/assistant-sign-in", env.API_ORIGIN);
@@ -247,12 +279,11 @@ async function authorize(request: Request, env: Env): Promise<Response> {
     if (request.method !== "POST") return new Response(null, { status: 405 });
     const form = await request.formData();
     const handle = String(form.get("handle") ?? "");
-    const user = await library.signIn(
-      String(form.get(SIGN_IN_PARAM) ?? ""),
-      String(form.get("request") ?? ""),
-      form.get("decision") === "approve",
-    );
-    if (form.get("decision") !== "approve" || !user) {
+    const ticket = String(form.get(SIGN_IN_PARAM) ?? "");
+    const ticketed = parsedUrl(String(form.get("request") ?? ""));
+    if (form.get("decision") !== "approve") {
+      // A denied ticket is spent too, so it cannot be used for another request (#245).
+      if (ticketed) await library.signIn(ticket, ticketed.href, true);
       const denied = await oauth.denyConsent(request, handle);
       denied.headers.set("Location", denied.redirectTo);
       return new Response(null, { status: 302, headers: denied.headers });
@@ -261,12 +292,15 @@ async function authorize(request: Request, env: Env): Promise<Response> {
     const scope = SCOPES_SUPPORTED.filter((s) => chosen.includes(s));
     if (!scope.includes(SCOPES.read)) scope.unshift(SCOPES.read);
     const approved = await oauth.approveConsent(request, handle, { scope });
-    // The ticket was issued for one authorisation request: it must be the one being approved.
-    const ticketed = new URL(String(form.get("request")));
-    if (ticketed.searchParams.get("client_id") !== approved.request.clientId)
+    // The ticket was issued for one authorisation request: it must be the one being approved, in
+    // every parameter that decides where the code goes and who can redeem it (#245).
+    if (!ticketed || !sameRequest(ticketed, approved.request))
       throw new AuthorizationError("access_denied", {
-        description: "This sign-in was for another app.",
+        description: "This sign-in was for another request.",
       });
+    const user = await library.signIn(ticket, ticketed.href, true);
+    // The ticket expired while the page was open: sign in again rather than refuse.
+    if (!user) return signInFirst(env, ticketed);
     const client = await oauth.lookupClient(approved.request.clientId);
     const { redirectTo } = await oauth.completeAuthorization({
       request: approved.request,
