@@ -216,6 +216,9 @@ export class FakeApi {
     }
     if (method === "POST" && path === "/items") {
       const { url: pageUrl, html } = body as { url: string; html?: string };
+      // Like the API (#266): the page saved again is the item it already is.
+      const kept = html ? [...this.items.values()].find((item) => item.url === pageUrl) : undefined;
+      if (kept) return send(res, 202, { id: kept.id, type: kept.type, status: "ready" });
       const id = this.id("item");
       const result = html ? await extract({ html, url: pageUrl }) : null;
       const item: StoredItem = {
