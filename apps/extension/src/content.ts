@@ -1,6 +1,8 @@
 /**
- * The content script, on every web page. It captures the page when the owner saves it, shows the
- * confirmation, draws the page's existing highlights, and turns selections into new highlights.
+ * The content script. It is added to a page when the owner saves it or captures an image there
+ * (activeTab), or to every page once the owner allows every site (decision 505). It captures the
+ * page, shows the confirmation, draws the page's existing highlights, and turns selections into
+ * new highlights.
  */
 import type { Collection, Highlight, HighlightCreated, Note } from "@library/schema";
 import { capturePage } from "./capture";

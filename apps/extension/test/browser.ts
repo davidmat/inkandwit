@@ -32,12 +32,23 @@ export interface Session {
   close(): Promise<void>;
 }
 
-/** `deviceScaleFactor` is for the store screenshots (store/assets.ts). */
-export async function launch(options: { deviceScaleFactor?: number } = {}): Promise<Session> {
+/**
+ * `deviceScaleFactor` is for the store screenshots (store/assets.ts). `everySite`, on unless a test
+ * turns it off, grants every site at install, because a test cannot click the toolbar button to
+ * grant activeTab (decision 505).
+ */
+export async function launch(
+  options: { deviceScaleFactor?: number; everySite?: boolean } = {},
+): Promise<Session> {
   const api = new FakeApi();
   const apiUrl = await api.start();
   const outdir = await mkdtemp(join(tmpdir(), "library-extension-"));
-  await buildExtension({ apiUrl, webUrl: "https://library.test", outdir });
+  await buildExtension({
+    apiUrl,
+    webUrl: "https://library.test",
+    outdir,
+    everySite: options.everySite ?? true,
+  });
 
   const harness = await build({
     entryPoints: [join(here, "reader-harness.ts")],

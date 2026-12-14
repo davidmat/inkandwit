@@ -32,8 +32,8 @@ The rows in bold are where the extension matters. In short: use the extension fo
 Beyond sending the page as you see it:
 
 - **Whole X threads and Articles.** X shows signed-out visitors one post at a time and no Article text, and it keeps only the posts near the screen in the page. The extension scrolls the conversation from the top and stops where someone else replies, so the item holds the author's whole thread. Web links in the author's posts (at most three) are saved as items of their own and linked to the thread (decision 198).
-- **Highlights on the live page.** Select text on the page to highlight it, and see the highlights you already have when you come back to it.
-- **Image captures.** Save an image on the page as a highlight. (PDF regions and video moments are captured in the app's reader, whichever way the item was saved.)
+- **Highlights on the live page.** Select text on the page to highlight it, and see the highlights you already have when you come back to it. The extension reads a page only when you act on it (save, capture, shortcut), so a saved page shows its highlights after a click on the toolbar button; turn on "Show my highlights on every page I saved" in the extension's options to see them as soon as the page opens (decision 505).
+- **Image captures.** Save an image on the page as a highlight. An image is sent as your browser sees it, signed-in images included, when it comes from the page's own site or every site is allowed in the options; otherwise Ink & Wit fetches it by its address. (PDF regions and video moments are captured in the app's reader, whichever way the item was saved.)
 
 The page is still kept as a permanent snapshot either way (decision 12), so you can read it in the app after the original changes or disappears.
 

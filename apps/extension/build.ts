@@ -5,6 +5,9 @@
  *   node build.ts                          production API, into dist/
  *   API_URL=… WEB_URL=… node build.ts      another environment
  *   STORE_BUILD=<n> node build.ts          the Chrome Web Store build (decision 500)
+ *
+ * The manifest asks only for the API's host; pages are reached through activeTab, or on every
+ * site once the owner turns that on in the options (decision 505).
  */
 import { copyFile, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -25,6 +28,17 @@ export interface BuildOptions {
    * commits on main), because the store refuses a version it has seen.
    */
   storeBuild?: number;
+  /**
+   * For the tests only: the build asks for every site at install, as if the owner had turned on
+   * "Show highlights on every saved page", because a test cannot click the toolbar button to
+   * grant activeTab (decision 505).
+   */
+  everySite?: boolean;
+}
+
+/** The only site the extension may always reach: the API it talks to (decision 505). */
+export function apiHostPermission(apiUrl: string): string {
+  return `${new URL(apiUrl).origin}/*`;
 }
 
 /** The store build's version: the package version with the build number as a fourth part. */
@@ -65,7 +79,14 @@ export async function buildExtension(options: BuildOptions): Promise<string> {
     outfile: join(outdir, "content.js"),
     format: "iife",
   });
+  await build({
+    ...common,
+    entryPoints: [join(here, "src/options.ts")],
+    outfile: join(outdir, "options.js"),
+    format: "iife",
+  });
   await copyFile(join(here, "src/content.css"), join(outdir, "content.css"));
+  await copyFile(join(here, "src/options.html"), join(outdir, "options.html"));
   await cp(join(here, "icons"), join(outdir, "icons"), { recursive: true });
 
   const pkg = JSON.parse(await readFile(join(here, "package.json"), "utf8")) as { version: string };
@@ -74,6 +95,10 @@ export async function buildExtension(options: BuildOptions): Promise<string> {
     unknown
   >;
   manifest.version = pkg.version;
+  manifest.host_permissions = [
+    apiHostPermission(options.apiUrl),
+    ...(options.everySite ? ["<all_urls>"] : []),
+  ];
   if (options.storeBuild !== undefined) {
     delete manifest.key;
     manifest.version = storeVersion(pkg.version, options.storeBuild);
