@@ -215,7 +215,7 @@ A second agent role on the same runtime, with its own instructions and Membershi
 - **Sources of pitches:** highlights, notes and Encyclopedia pages, such as an insight or a contradiction. Material marked "not for publication" never reaches the Publicist, including page sentences that rest on it.
 - **Grounding:** every factual claim links to a highlight or source in the library. Drafts separate what a source says from what the owner thinks. The Librarian checks this before a pitch is shown.
 - **Publishing:** the Publicist never posts. Drafts leave through copy or the share sheet.
-- **Off-limits:** any Collection or item can be marked "not for publication" and is then never used.
+- **Off-limits:** any Collection or item can be marked "not for publication" and is then never used. An item marked "do not process" is never used either, because everything the Publicist makes comes from a model (decision 701).
 - **After publishing:** the owner can mark a draft as published and paste its link, so the topic is not repeated.
 
 ## Membership

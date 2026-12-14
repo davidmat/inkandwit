@@ -101,13 +101,17 @@ export function webMcpTools(api: Api, path: () => string): ModelContextTool[] {
           limit: 20,
         });
         return {
-          results: results.map((r) => ({
-            kind: r.kind,
-            id: r.id,
-            itemId: r.itemId,
-            title: r.title,
-            snippet: r.snippet,
-          })),
+          results: results
+            // The owner's notes on pages are theirs alone and never reach a model (decision 213),
+            // and an item marked "do not process" sends nothing to one, not even its title (#244).
+            .filter((r) => !(r.kind === "note" && !r.itemId) && !r.withheld)
+            .map((r) => ({
+              kind: r.kind,
+              id: r.id,
+              itemId: r.itemId,
+              title: r.title,
+              snippet: r.snippet,
+            })),
         };
       },
     },
@@ -132,13 +136,22 @@ export function webMcpTools(api: Api, path: () => string): ModelContextTool[] {
     {
       name: "read_open_item",
       description:
-        "Reads the item the owner has open in the reader: its title, address, text and the owner's highlights and notes on it.",
+        'Reads the item the owner has open in the reader: its title, address, text and the owner\'s highlights and notes on it. For an item the owner marked "do not process" it returns only the title and address, with doNotProcess: true.',
       inputSchema: { type: "object", properties: {} },
       annotations: { readOnlyHint: true, untrustedContentHint: true },
       async execute() {
         const id = openItem();
-        const [item, content, marks] = await Promise.all([
-          api.getItem(id),
+        const item = await api.getItem(id);
+        // An item marked "do not process" sends none of its content to a model (#244).
+        if (item.doNotProcess)
+          return {
+            id: item.id,
+            title: item.title,
+            url: item.url,
+            doNotProcess: true,
+            note: "The owner marked this item “do not process”: its text, highlights and notes are not shared.",
+          };
+        const [content, marks] = await Promise.all([
           // Only "no content yet" (an item still being read in) is an answer; other errors throw.
           api.getContent(id).catch((error: unknown) => {
             if (error instanceof ApiError && error.status === 404) return null;
