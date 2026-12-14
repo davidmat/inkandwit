@@ -330,3 +330,40 @@ describe("sayTheSame", () => {
     expect(sayTheSame("Avoid podcasts.", "don't suggest podcasts")).toBe(true);
   });
 });
+
+describe("runs that read text from outside the library (#246)", () => {
+  it("may read and suggest Acquisitions, and every other tool refuses", async () => {
+    const { questionOnly } = await import("../src/agent/gate");
+    const ran: string[] = [];
+    const tool = (name: string) =>
+      ({
+        name,
+        description: name,
+        parameters: {},
+        execute: async () => {
+          ran.push(name);
+          return { output: [{ type: "text", text: "done" }] };
+        },
+      }) as never;
+    for (const kind of ["periodicals", "discover", "references"] as const) {
+      ran.length = 0;
+      const host = {
+        env: () => env,
+        userId: () => "u",
+        run: () => ({ id: "r", kind, highlightId: null }),
+      } as never;
+      const tools = questionOnly(host, [
+        tool("search_library"),
+        tool("propose_acquisition"),
+        tool("set_tags"),
+        tool("write_section"),
+        tool("answer_comment"),
+      ]);
+      const results = await Promise.all(
+        tools.map((t) => t.execute({} as never, { conversationId: "c" } as never, {} as never)),
+      );
+      expect(ran, kind).toEqual(["search_library", "propose_acquisition"]);
+      expect(results.filter((r) => (r as { isError?: boolean }).isError)).toHaveLength(3);
+    }
+  });
+});
