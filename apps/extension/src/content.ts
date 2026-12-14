@@ -43,7 +43,6 @@ function start(): void {
   let itemId: string | null = null;
   let highlights: Highlight[] = [];
   let notes: Note[] = [];
-  /** The note the save confirmation added, which later edits change. */
 
   const noteFor = (highlight: Highlight) =>
     notes.find((note) => note.targetType === "highlight" && note.targetId === highlight.id)?.body;
