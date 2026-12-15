@@ -48,8 +48,9 @@ jobs:
         env:
           TURBO_SCM_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
         run: pnpm exec turbo run typecheck test build ${{ github.event_name == 'pull_request' && '--affected' || '' }}
-      # The web app's tests that drive Chromium run on their own, after everything else: while
-      # another package's browser runs too, Chromium can stall a service worker hand-over (#335).
+      # The web app's tests that drive Chromium run on their own, one at a time, after everything
+      # else. They time out less often this way, but the service worker hand-over still stalls on
+      # CI now and then, for a reason not yet found (#335).
       - name: Web app browser tests (one at a time, on their own)
         env:
           TURBO_SCM_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
