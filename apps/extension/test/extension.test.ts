@@ -584,4 +584,145 @@ describe("capturing an image on a live page (milestone 14)", () => {
     expect(api.extensionRequests("POST", /^\/items$/)).toHaveLength(saves + 1);
     await page.close();
   });
+
+  it("reads an image only the page can read, and sends an inline one with the page's address (#267)", async () => {
+    const api = session.api;
+    api.files.set("/static/inline.html", {
+      type: "text/html; charset=utf-8",
+      body: `<!doctype html><html lang="en"><head><title>Inline</title></head><body><article><h1>Inline charts</h1>
+<p>Every saved page passes through a queue of stages, and each stage can be retried on its own.</p>
+<p>The snapshot is kept, so extraction can run again later with a better extractor than today.</p></article></body></html>`,
+    });
+    const page = await session.context.newPage();
+    await page.goto(`${api.url}/static/inline.html`);
+    // A blob: address exists only in the page: the service worker could never fetch it.
+    const blob = await page.evaluate((svg) => {
+      const img = document.createElement("img");
+      img.src = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+      img.alt = "x".repeat(3000);
+      document.querySelector("article")?.append(img);
+      return img.src;
+    }, CHART);
+    const before = api.captures.length;
+    expect(await captureImage(page, blob)).toBe(true);
+    expect(api.captures[before]?.body).toMatchObject({
+      kind: "image",
+      source: blob,
+      image: { mediaType: "image/svg+xml", data: btoa(CHART) },
+    });
+    expect((api.captures[before]?.body as { alt?: string } | undefined)?.alt).toHaveLength(2000);
+
+    // An inline image past the API's 4,000-character address goes with a source made from the
+    // page's address, distinct for each image.
+    const padded = CHART.replace("<rect", `<!--${"p".repeat(5000)}--><rect`);
+    const inline = `data:image/svg+xml;base64,${btoa(padded)}`;
+    expect(await captureImage(page, inline)).toBe(true);
+    const pageAddress = `${api.url}/static/inline.html`;
+    expect(api.captures[before + 1]?.body).toMatchObject({
+      source: expect.stringMatching(/#inline-image-[0-9a-f]{16}$/),
+      image: { mediaType: "image/svg+xml", data: btoa(padded) },
+    });
+    const first = (api.captures[before + 1]?.body as { source?: string } | undefined)?.source ?? "";
+    expect(first.startsWith(`${pageAddress}#`)).toBe(true);
+    const other = `data:image/svg+xml;base64,${btoa(padded.replace("#1f3fb0", "#b01f3f"))}`;
+    expect(await captureImage(page, other)).toBe(true);
+    const second =
+      (api.captures[before + 2]?.body as { source?: string } | undefined)?.source ?? "";
+    expect(second).not.toBe(first);
+    expect(second.startsWith(`${pageAddress}#inline-image-`)).toBe(true);
+
+    // One the page cannot read (not an image type a capture may be) and too long to send by its
+    // address is refused with a message, and nothing is sent.
+    const unreadable = `data:text/plain;base64,${btoa("q".repeat(5000))}`;
+    expect(await captureImage(page, unreadable)).toBe(false);
+    expect(api.captures).toHaveLength(before + 3);
+    await expect
+      .poll(() => ui(page).locator(".message").textContent())
+      .toContain("This image could not be read from the page.");
+    await page.close();
+  });
+
+  it("reads an image in the page only within its limits (#267)", async () => {
+    const api = session.api;
+    api.files.set("/static/chart.svg", { type: "image/svg+xml", body: CHART });
+    api.files.set("/static/plain.html", {
+      type: "text/html; charset=utf-8",
+      body: `<!doctype html><html lang="en"><head><title>Plain</title></head><body><p>Plain</p></body></html>`,
+    });
+    const page = await session.context.newPage();
+    await page.goto(`${api.url}/static/plain.html`);
+    // The reader runs in the tab the way a capture runs it, through the service worker.
+    const read = (src: string, maxBytes: number, types: string[], timeoutMs: number) =>
+      session.worker.evaluate(
+        async ({ url, args }) => {
+          const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === url);
+          const library = (
+            globalThis as unknown as {
+              library: {
+                readImageInPage: (
+                  src: string,
+                  maxBytes: number,
+                  types: string[],
+                  timeoutMs: number,
+                ) => Promise<unknown>;
+              };
+            }
+          ).library;
+          const [result] = await chrome.scripting.executeScript({
+            target: { tabId: tab?.id as number },
+            func: library.readImageInPage,
+            args,
+          });
+          return result?.result ?? null;
+        },
+        {
+          url: page.url(),
+          args: [src, maxBytes, types, timeoutMs] as [string, number, string[], number],
+        },
+      );
+    const svg = ["image/svg+xml"];
+    const src = `${api.url}/static/chart.svg`;
+    expect(await read(src, 1_000_000, svg, 15_000)).toEqual({
+      mediaType: "image/svg+xml",
+      data: btoa(CHART),
+    });
+    // Past the size limit, of a type a capture may not be, past the time limit, or not a web or
+    // page-local address: not read.
+    expect(await read(src, CHART.length - 1, svg, 15_000)).toBeNull();
+    expect(await read(src, 1_000_000, ["image/png"], 15_000)).toBeNull();
+    expect(await read(src, 1_000_000, svg, 0)).toBeNull();
+    expect(await read("javascript:alert(1)", 1_000_000, svg, 15_000)).toBeNull();
+    await page.close();
+  });
+});
+
+describe("a page too large to send (#267)", () => {
+  it("is saved by its address, for the server to fetch", async () => {
+    const api = session.api;
+    api.files.set("/static/huge.html", {
+      type: "text/html; charset=utf-8",
+      body: `<!doctype html><html lang="en"><head><title>Huge</title></head><body><article><h1>Huge</h1><p id="huge"></p></article></body></html>`,
+    });
+    const page = await session.context.newPage();
+    await page.goto(`${api.url}/static/huge.html`);
+    // Text, not scripts or styles, so dropping those does not bring it under the limit.
+    await page.evaluate(() => {
+      const p = document.getElementById("huge");
+      if (p) p.textContent = "w".repeat(20_000_001);
+    });
+    const saves = api.extensionRequests("POST", /^\/items$/).length;
+    const itemId = await session.worker.evaluate(async (url) => {
+      const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === url);
+      const library = (
+        globalThis as unknown as { library: { saveTab(tab: unknown): Promise<string | null> } }
+      ).library;
+      return library.saveTab(tab);
+    }, page.url());
+    expect(itemId).toBeTruthy();
+    const sent = api.extensionRequests("POST", /^\/items$/);
+    expect(sent).toHaveLength(saves + 1);
+    expect(sent[saves]?.body).toMatchObject({ url: page.url() });
+    expect((sent[saves]?.body as { html?: string } | undefined)?.html).toBeUndefined();
+    await page.close();
+  });
 });
