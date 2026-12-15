@@ -176,6 +176,22 @@ describe("search", () => {
     expect(window.location.search).toBe("");
   });
 
+  it("searches only Encyclopedia pages when the address asks for them (#273)", async () => {
+    window.history.replaceState(null, "", "/search?kind=page&q=retries");
+    const search = vi.fn(async () => ({ results: [], semantic: true }) as never);
+    render(<Search api={{ ...emptyApi(), search }} />);
+    await vi.waitFor(() => expect(search).toHaveBeenCalledWith({ q: "retries", kind: "page" }));
+    expect(new URLSearchParams(window.location.search).get("kind")).toBe("page");
+  });
+
+  it("ignores a kind it does not know", async () => {
+    window.history.replaceState(null, "", "/search?kind=nonsense&q=retries");
+    const search = vi.fn(async () => ({ results: [], semantic: true }) as never);
+    render(<Search api={{ ...emptyApi(), search }} />);
+    await vi.waitFor(() => expect(search).toHaveBeenCalledWith({ q: "retries" }));
+    expect(window.location.search).toBe("?q=retries");
+  });
+
   it("shows a starting point before anything is typed", () => {
     render(<Search api={emptyApi()} />);
     expect(screen.getByText(/Search everything you saved/)).toBeTruthy();
