@@ -82,7 +82,7 @@ As built in milestone 13 (migration 0017, decisions 268 to 278): cards are the t
 | AI setting | The model behind a workload alias, set on the admin page; applies to every account | workload alias, model and request options, price, changed by, time |
 | AI setting change | Every change of a workload's model, from the admin page or the model test bench (decision 338) | workload, setting before and after (after empty: back to the default), changed by, source (admin, or the bench run with its score, case count and dataset version), time |
 | Bench sign-in | One-time ticket that signs the admin in to the model test bench (decision 332) | ticket hash, user, state hash, expires, used |
-| Re-embed | Progress of re-embedding one account after the embedding model changed | user, model, kind and cursor reached, done, total, started, finished |
+| Re-embed | Progress of re-embedding one account after the embedding model changed | user, model, kind and cursor reached, done, total, started, last moved, finished |
 | Idempotency key | A change sent with an `Idempotency-Key` by the web app's outbox, and its answer, kept seven days so a repeat is not applied twice (decision 485) | user, key, method, path, body hash, state (running, done), kept status, content type and body, time |
 | Push device | A browser that receives the Bulletin's push notifications (decision 528) | user, push endpoint and its keys, time zone, name, created, last pushed |
 | Push send | When a user was last sent a push, and the newest card it told of, so at most one goes out a day (decision 528) | user, last push time, last card time |
