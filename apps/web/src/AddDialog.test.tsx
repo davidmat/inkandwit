@@ -90,6 +90,10 @@ describe("AddDialog", () => {
     expect(screen.getAllByRole("button", { name: "Remove paper.pdf" })).toHaveLength(1);
     // Nothing is dropped unseen: the owner is told what was already listed.
     expect(screen.getByText("Already listed: paper.pdf")).toBeTruthy();
+    // Removing a file clears the line, which would no longer be true.
+    fireEvent.click(screen.getByRole("button", { name: "Remove paper.pdf" }));
+    expect(screen.queryByText("Already listed: paper.pdf")).toBeNull();
+    fireEvent.change(input, { target: { files: [file] } });
     // The same file twice in one choice is listed once too.
     const other = new File(["%PDF-1.7"], "notes.pdf", { type: "application/pdf", lastModified: 2 });
     fireEvent.change(input, { target: { files: [other, other] } });

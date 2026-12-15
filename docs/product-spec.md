@@ -106,7 +106,7 @@ Each shelf is a signal to the Librarian. Every item is evidence for the Encyclop
 
 - **Surfaces:** Chrome extension, iOS share sheet, macOS share sheet, and the web app.
 - **Flow:** one tap, no questions. A brief confirmation offers optional Collection chips (with suggestions) and a note field, then disappears. Saves made offline queue and sync.
-- **Add dialog (web):** one field for links, a drop area and a file picker. Several links pasted at once are each saved.
+- **Add dialog (web):** one field for links, a drop area and a file picker. Several links pasted at once are each saved. A file chosen again is listed once, and the dialog says it was already listed.
 - **Drag and drop (web):** dragging a link, a list of links or a file over the Library, the Encyclopedia or a Collection shows a full-page drop overlay; releasing saves. Dropping on a Collection also adds the item to it.
 - **Page capture:** the client sends the rendered page where it can, so paywalled and script-heavy pages are captured as the owner saw them. The server fetches only as a fallback.
 - **Snapshot:** every item gets a permanent snapshot.

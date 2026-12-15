@@ -90,6 +90,7 @@ export function AddDialog({
     if (!outcome.failed.length) {
       setText("");
       setFiles([]);
+      setSkipped([]);
     }
   }
 
@@ -182,7 +183,10 @@ export function AddDialog({
                     type="button"
                     className="small"
                     aria-label={`Remove ${file.name}`}
-                    onClick={() => setFiles((current) => current.filter((_, j) => j !== i))}
+                    onClick={() => {
+                      setFiles((current) => current.filter((_, j) => j !== i));
+                      setSkipped([]);
+                    }}
                   >
                     ×
                   </button>
