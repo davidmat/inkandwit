@@ -42,13 +42,18 @@ export function takeUpdate(href: string): boolean {
 }
 
 let letStart: () => void = () => {};
+/** Whether the app has been let render. */
+let started = false;
 /**
  * Resolves when the app may render: at once, unless this start asked a waiting version to take
  * over; then when it has (the page loads again) or after `HAND_OVER_MS`. Nothing the app asks for
  * reaches the old version while it steps aside.
  */
 export const startGate = new Promise<void>((resolve) => {
-  letStart = resolve;
+  letStart = () => {
+    started = true;
+    resolve();
+  };
 });
 
 export async function registerServiceWorker(): Promise<void> {
@@ -122,10 +127,12 @@ export async function registerServiceWorker(): Promise<void> {
     });
   // A start that finds a version waiting holds the app back, and asks for it once the page has
   // loaded (its icon included), so that nothing reaches the old version as it steps aside; it
-  // renders a moment later if the new version has not taken over by then.
+  // renders a moment later if the new version has not taken over by then. A page that took
+  // longer than that to load is not asked from here, as the app is running: the start's update
+  // check offers the version again a moment later, when the start's reads are done.
   if (registration.waiting && container.controller && !used) {
     await loaded();
-    if (registration.waiting && container.controller) offer(registration.waiting);
+    if (!started && registration.waiting && container.controller) offer(registration.waiting);
   } else letStart();
   if (registration.installing) watch(registration.installing);
   registration.addEventListener("updatefound", () => {
