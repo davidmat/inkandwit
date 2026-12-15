@@ -149,11 +149,23 @@ describe("what runs leave in storage", () => {
  * delete this test.
  */
 describe("Pi sessions of pruned runs (issue #305)", () => {
-  it("cannot be removed yet: neither Pi Durable nor PiHarness has a way", () => {
+  it("cannot be removed yet: neither Pi Durable nor PiHarness has a way", async () => {
+    // A name about deleting, or about removing or pruning a conversation or session.
     const removes = (names: string[]) =>
-      names.filter((name) => /delet|remov|prun|purg/i.test(name));
+      names.filter((name) => /delet|(remov|prun|purg).*(conversation|session)/i.test(name));
+    const members = (value: object | null): string[] =>
+      value === null || value === Object.prototype
+        ? []
+        : [...Object.getOwnPropertyNames(value), ...members(Object.getPrototypeOf(value))];
     expect(removes(Object.keys(piDurable))).toEqual([]);
-    expect(removes(Object.getOwnPropertyNames(PiSessions.prototype))).toEqual([]);
-    expect(removes(Object.getOwnPropertyNames(PiSession.prototype))).toEqual([]);
+    expect(removes(members(PiSessions.prototype))).toEqual([]);
+    expect(removes(members(PiSession.prototype))).toEqual([]);
+    // Pi's own Harness, as the Librarian opens it: where `deleteConversations` is to appear.
+    const { id } = await createUser();
+    await runInDurableObject(librarian(id), async (instance: Librarian) => {
+      const pi = await instance.harness.pi();
+      expect("deleteConversations" in pi).toBe(false);
+      expect(removes(members(pi))).toEqual([]);
+    });
   });
 });
