@@ -215,6 +215,31 @@ describe("connector framework", () => {
     expect(readFields(feed, { address: "ftp://example.com/feed" })).toBe(
       "Feed or site address must be a web address",
     );
+    // A private address is not a web address a feed can be read from (#248).
+    for (const address of ["http://192.168.1.4/feed", "http://localhost:8080/rss", "intranet/feed"])
+      expect(readFields(feed, { address })).toBe("Feed or site address must be a web address");
+  });
+
+  it("refuses a feed that redirects to a private address, without fetching it (#248)", async () => {
+    const { io, requests } = web({
+      [FEED]: { status: 302, headers: { Location: "http://169.254.169.254/latest" } },
+    });
+    await expect(feedConnector.check(source(), io)).rejects.toMatchObject({ retry: false });
+    expect(requests.map((r) => r.url)).toEqual([FEED]);
+    expect(requests[0]?.redirect).toBe("manual");
+  });
+
+  it("stops reading a feed sent without its length once it passes the limit (#248)", async () => {
+    let pulled = 0;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled++;
+        controller.enqueue(new Uint8Array(64 * 1024).fill(32));
+      },
+    });
+    const io: SourceIo = { now: 0, fetch: async () => new Response(endless) };
+    await expect(feedConnector.check(source(), io)).rejects.toThrow("the feed is too large");
+    expect(pulled * 64 * 1024).toBeLessThan(MAX_FEED_BYTES + 256 * 1024);
   });
 
   it("takes a new connector without any other change, and its cursor moves on", async () => {

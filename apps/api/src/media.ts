@@ -24,6 +24,7 @@ import type {
   VisualScene,
 } from "@library/schema";
 import { inlineText, youtubeVideoId } from "@library/schema";
+import { FetchError, readCapped, readTextCapped } from "@library/schema/fetch";
 import { changeRow } from "./changes";
 import type { Library, SnapshotRecord } from "./library";
 import { appendToItemIndex } from "./search";
@@ -54,6 +55,10 @@ const SPLITTABLE = /^audio\/(mpeg|mp3|aac|aacp|x-aac)$/i;
 const MAX_UNSPLIT_BYTES = 24 * 1024 * 1024;
 /** Longest audio transcribed: about four hours at 128 kbit/s. */
 const MAX_AUDIO_BYTES = 240 * 1024 * 1024;
+/** A media file sent without its size is held in memory to store it, so it may be at most this. */
+const MAX_UNSIZED_BYTES = 64 * 1024 * 1024;
+/** A captions track is read up to this size. */
+const MAX_CAPTIONS_BYTES = 5 * 1024 * 1024;
 
 export function isMediaType(contentType: string): boolean {
   return /^(audio|video)\//i.test(contentType);
@@ -145,9 +150,16 @@ export async function storeMedia(
     await put;
     return { size: length, contentType };
   }
-  // No length given: read it (servers that stream without a length send small files in practice).
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.byteLength > limit) throw new StageSkipped("the media file is over the limit");
+  // No length given: read it, up to a size a Worker can hold (servers that stream without a length
+  // send small files in practice).
+  let bytes: Uint8Array;
+  try {
+    bytes = await readCapped(response, Math.min(limit, MAX_UNSIZED_BYTES));
+  } catch (error) {
+    if (error instanceof FetchError && error.failure === "size")
+      throw new StageSkipped("the media file is over the limit for a file sent without its size");
+    throw error;
+  }
   await bucket.put(key, bytes, { httpMetadata: { contentType } });
   return { size: bytes.byteLength, contentType };
 }
@@ -186,6 +198,8 @@ export async function transcribeStored(
     const object = await bucket.get(key, { range: { offset: partial.next, length: step } });
     if (!object) throw new Error(`the media file ${key} is missing from R2`);
     const bytes = new Uint8Array(await object.arrayBuffer());
+    // The file changed under the transcript (replaced or cut short): stop rather than loop.
+    if (bytes.byteLength === 0) throw new Error(`the media file ${key} ended before its size`);
     const result = await models.transcribe(bytes, "essential");
     const offset = partial.elapsed;
     partial.cues.push(
@@ -207,8 +221,11 @@ async function captionsFor(html: string, url: string, deps: MediaDeps): Promise<
   for (const track of findMedia(html, url).captions) {
     try {
       const response = await deps.fetchFile(track.url);
-      if (!response.ok) continue;
-      const cues = parseVtt(await response.text());
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => {});
+        continue;
+      }
+      const cues = parseVtt(await readTextCapped(response, MAX_CAPTIONS_BYTES));
       if (cues.length) return cues;
     } catch {
       // Try the next track, then the models.
