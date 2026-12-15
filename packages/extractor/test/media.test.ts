@@ -37,4 +37,16 @@ describe("media in saved pages", () => {
       [],
     );
   });
+
+  it("finds the player data after a script that names it first, or after another video's (#296)", () => {
+    const player = (id: string) =>
+      `{"videoDetails":{"videoId":"${id}"},"captions":{"playerCaptionsTracklistRenderer":{"captionTracks":[{"baseUrl":"/api/timedtext?v=${id}&lang=en","languageCode":"en"}]}}}`;
+    const html = `<script>if (window.ytInitialPlayerResponse) { ytInitialPlayerResponse = null; }</script>
+      <script>window["ytInitialPlayerResponse"] = ${player("previous")};</script>
+      <script>var ytInitialPlayerResponse = ${player("abc123")};</script>`;
+    const found = findMedia(html, "https://www.youtube.com/watch?v=abc123");
+    expect(found.captions.map((c) => c.url)).toEqual([
+      "https://www.youtube.com/api/timedtext?v=abc123&lang=en&fmt=vtt",
+    ]);
+  });
 });
