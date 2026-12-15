@@ -113,6 +113,25 @@ describe("What the Librarian knows about you", () => {
   });
 });
 
+describe("a memory that could not be added", () => {
+  it("keeps what was typed and says why (#274)", async () => {
+    const api: Api = {
+      ...emptyApi(),
+      membership: vi.fn(async () => membership),
+      memories: vi.fn(async () => ({ memories: [] })),
+      addMemory: vi.fn(async () => {
+        throw new Error("The library is offline");
+      }),
+    };
+    render(<MembershipPage api={api} />);
+    const field = await screen.findByLabelText("What the Librarian should know");
+    fireEvent.change(field, { target: { value: "Holiday in Porto" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(await screen.findByText("The library is offline")).toBeTruthy();
+    expect((field as HTMLInputElement).value).toBe("Holiday in Porto");
+  });
+});
+
 describe("spoken", () => {
   it("turns the Librarian's “the owner” into “you” only where no word can go wrong", () => {
     expect(spoken("The owner is writing a book.")).toBe("You are writing a book.");

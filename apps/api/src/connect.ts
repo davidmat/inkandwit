@@ -80,9 +80,11 @@ export async function connectHighlight(
     const at = now();
     const statements: D1PreparedStatement[] = [];
     for (const link of links) {
-      const relation = relationTypes.find((t) => t.key === link.relationType) as RelationType & {
-        id: string;
-      };
+      const relation = relationTypes.find((t) => t.key === link.relationType) as
+        | (RelationType & { id: string })
+        | undefined;
+      // A relation the model made up is not one of the library's: no link (#265).
+      if (!relation) continue;
       const id = newId();
       statements.push(
         db
