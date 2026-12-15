@@ -208,11 +208,16 @@ export function ItemPage({
     };
     let view: ReaderView | PdfView | null = null;
     let cancelled = false;
+    let renderer: PageRenderer | null = null;
     if (isPdf) {
       Promise.all([api.layout(itemId), api.file(itemId)])
         .then(async ([layout, data]) => {
           const render = await renderPdf(data);
-          if (cancelled) return;
+          if (cancelled) {
+            render.destroy?.();
+            return;
+          }
+          renderer = render;
           view = new PdfView(root, layout, contentText(content.blocks), render, {
             onHighlightClick,
           });
@@ -239,6 +244,7 @@ export function ItemPage({
       root.removeEventListener("click", onImageClick);
       root.removeEventListener("click", onLinkClick);
       view?.destroy();
+      renderer?.destroy?.();
       viewRef.current = null;
     };
   }, [content, isPdf]);

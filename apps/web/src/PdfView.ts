@@ -15,12 +15,15 @@ import {
 } from "@library/reader";
 import type { PageRect, PdfLayout } from "@library/schema";
 
-/** Draws one page into a canvas `width` CSS pixels wide. */
-export type PageRenderer = (
+/**
+ * Draws one page into a canvas `width` CSS pixels wide. `destroy`, when there is one, lets go of
+ * the document (#275).
+ */
+export type PageRenderer = ((
   page: number,
   canvas: HTMLCanvasElement,
   width: number,
-) => Promise<void>;
+) => Promise<void>) & { destroy?: () => void };
 
 export interface PdfHighlight {
   id: string;
@@ -275,8 +278,9 @@ export async function pdfRenderer(data: ArrayBuffer): Promise<PageRenderer> {
   const pdfjs = await import("pdfjs-dist");
   const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-  const pdf = await pdfjs.getDocument({ data: new Uint8Array(data) }).promise;
-  return async (index, canvas, width) => {
+  const task = pdfjs.getDocument({ data: new Uint8Array(data) });
+  const pdf = await task.promise;
+  const render: PageRenderer = async (index, canvas, width) => {
     const page = await pdf.getPage(index + 1);
     const base = page.getViewport({ scale: 1 });
     const ratio = window.devicePixelRatio || 1;
@@ -285,4 +289,7 @@ export async function pdfRenderer(data: ArrayBuffer): Promise<PageRenderer> {
     canvas.height = Math.floor(viewport.height);
     await page.render({ canvas, viewport }).promise;
   };
+  // The parsed document and its worker go when the reader closes, not with the tab (#275).
+  render.destroy = () => void task.destroy().catch(() => {});
+  return render;
 }
