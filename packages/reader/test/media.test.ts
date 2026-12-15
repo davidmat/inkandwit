@@ -89,6 +89,32 @@ describe("PDF pages", () => {
     ]);
   });
 
+  it("joins overlapping and right-to-left runs into one rectangle around both (#296)", () => {
+    const page = (spans: PdfLayout["pages"][number]["spans"]): PdfLayout => ({
+      pages: [{ width: 600, height: 800, spans }],
+    });
+    // Right to left: the second run lies left of the first, and the first is given with a
+    // negative width (its x is where its text starts, on the right).
+    const rtl = page([
+      { o: 0, l: 4, x: 0.5, y: 0.1, w: -0.1, h: 0.02 },
+      { o: 5, l: 4, x: 0.29, y: 0.1, w: 0.1, h: 0.02 },
+    ]);
+    expect(rectsFor(rtl, { start: 0, end: 2 })).toEqual([
+      { page: 0, x: 0.45, y: 0.1, w: 0.05, h: 0.02 },
+    ]);
+    expect(rectsFor(rtl, { start: 0, end: 9 })).toEqual([
+      { page: 0, x: 0.29, y: 0.1, w: 0.21, h: 0.02 },
+    ]);
+    // Overlapping runs a little apart in height: the box covers both.
+    const overlap = page([
+      { o: 0, l: 4, x: 0.1, y: 0.1, w: 0.2, h: 0.02 },
+      { o: 4, l: 2, x: 0.15, y: 0.105, w: 0.05, h: 0.02 },
+    ]);
+    expect(rectsFor(overlap, { start: 0, end: 6 })).toEqual([
+      { page: 0, x: 0.1, y: 0.1, w: 0.2, h: 0.025 },
+    ]);
+  });
+
   it("lays selectable text over a page that maps selections to text positions", () => {
     const layer = new PdfTextLayer(document, LAYOUT, 0, PDF_TEXT);
     document.body.appendChild(layer.element);
