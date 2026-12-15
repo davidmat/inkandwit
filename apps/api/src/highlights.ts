@@ -107,6 +107,10 @@ function fields<T extends { id: string }>(entity: T): Record<string, unknown> {
   return rest;
 }
 
+/** Links that touch highlight `?2` of user `?1` and are not deleted. */
+const HIGHLIGHT_LINKS = `user_id = ?1 AND deleted_at IS NULL
+  AND ((source_type = 'highlight' AND source_id = ?2) OR (target_type = 'highlight' AND target_id = ?2))`;
+
 export class Highlights {
   constructor(
     private readonly db: D1Database,
@@ -398,6 +402,10 @@ export class Highlights {
     const highlight = await this.get(id);
     if (!highlight) return false;
     const note = await this.noteOn("highlight", id);
+    const { results: links } = await this.db
+      .prepare(`SELECT id FROM links WHERE ${HIGHLIGHT_LINKS}`)
+      .bind(this.userId, id)
+      .all<{ id: string }>();
     const at = now();
     await this.db.batch([
       this.db
@@ -408,6 +416,11 @@ export class Highlights {
       changeRow(this.db, this.userId, "highlight", id, {}, "delete"),
       unindexStatement(this.db, this.userId, "highlight", id),
       ...(note ? this.noteDelete(note.id, at) : []),
+      // Its links go with it (#261).
+      ...links.map((link) => changeRow(this.db, this.userId, "link", link.id, {}, "delete")),
+      this.db
+        .prepare(`UPDATE links SET deleted_at = ?3, updated_at = ?3 WHERE ${HIGHLIGHT_LINKS}`)
+        .bind(this.userId, id, at),
     ]);
     return true;
   }

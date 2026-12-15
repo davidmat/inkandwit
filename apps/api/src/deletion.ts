@@ -211,7 +211,10 @@ export class Deletion {
     const ids = async (sql: string) =>
       (await this.db.prepare(sql).bind(u, itemId).all<{ id: string }>()).results.map((r) => r.id);
     const highlightIds = await ids("SELECT id FROM highlights WHERE user_id = ? AND item_id = ?");
-    const noteIds = await ids("SELECT id FROM notes WHERE user_id = ? AND item_id = ?");
+    // The item's notes, and the owner's notes on its source page, which have no item (#261).
+    const notesOf = `SELECT id FROM notes WHERE user_id = ?1 AND (item_id = ?2 OR (target_type = 'concept_page'
+      AND target_id IN (SELECT id FROM pages WHERE user_id = ?1 AND item_id = ?2)))`;
+    const noteIds = await ids(notesOf);
 
     const at = now();
     // Every statement holds only while the item is still in Deleted with the stamp read above: a
@@ -232,7 +235,7 @@ export class Deletion {
     const statements: D1PreparedStatement[] = [
       scrub("item", "SELECT ?2"),
       scrub("highlight", highlights),
-      scrub("note", `SELECT id FROM notes WHERE ${ofItem}`),
+      scrub("note", notesOf),
       scrub("snapshot", `SELECT id FROM snapshots WHERE ${ofItem}`),
       scrub("content", `SELECT id FROM contents WHERE ${ofItem}`),
       scrub("rendition", `SELECT id FROM renditions WHERE ${ofItem}`),
@@ -281,12 +284,14 @@ export class Deletion {
         `DELETE FROM page_citations WHERE user_id = ?1 AND (item_id = ?2 OR page_id IN (${sourcePage}))`,
         `DELETE FROM page_revisions WHERE user_id = ?1 AND page_id IN (${sourcePage})`,
         `DELETE FROM encyclopedia_pending WHERE user_id = ?1 AND ((target_type = 'item' AND target_id = ?2) OR (target_type = 'page' AND target_id IN (${sourcePage})))`,
+        // Before the source page goes: the notes on it are found through it.
+        `DELETE FROM search_index WHERE user_id = ?1 AND kind = 'note' AND target_id IN (${notesOf})`,
+        `DELETE FROM notes WHERE id IN (${notesOf})`,
         `DELETE FROM pages WHERE user_id = ?1 AND item_id = ?2`,
         `DELETE FROM links WHERE user_id = ?1 AND ((source_type = 'item' AND source_id = ?2) OR (target_type = 'item' AND target_id = ?2)
           OR (source_type = 'highlight' AND source_id IN (${highlights})) OR (target_type = 'highlight' AND target_id IN (${highlights})))`,
         `DELETE FROM search_index WHERE user_id = ?1 AND item_id = ?2`,
         `DELETE FROM events WHERE user_id = ?1 AND ((target_type = 'item' AND target_id = ?2) OR (target_type = 'highlight' AND target_id IN (${highlights})))`,
-        `DELETE FROM notes WHERE ${ofItem}`,
         `DELETE FROM highlights WHERE ${ofItem}`,
         `DELETE FROM renditions WHERE ${ofItem}`,
         `DELETE FROM contents WHERE ${ofItem}`,

@@ -328,28 +328,37 @@ export class AssistantActions {
     settings: Record<string, string>,
     reason?: string,
   ): Promise<AssistantResult<{ sourceId: string; existing: boolean }>> {
-    const result = await new Periodicals(this.env.DB, this.userId).subscribe(kind, settings);
+    // The subscription and its activity record are written together (#261): a subscription with
+    // no record could not be undone.
+    let activityId = "";
+    const result = await new Periodicals(this.env.DB, this.userId).subscribe(
+      kind,
+      settings,
+      (source) => {
+        const { id, statements } = this.log(
+          {
+            action: "subscribe",
+            targetType: "source",
+            targetId: source.id,
+            summary: `Subscribed to ${clip(source.address)}`,
+            reason: this.reasonOf(reason),
+            undo: [{ op: "remove", table: "sources", id: source.id }],
+          },
+          source.createdAt,
+        );
+        activityId = id;
+        return statements;
+      },
+    );
     if ("error" in result) return { error: result.error };
     if (!result.created)
       return { ok: true, activityId: null, sourceId: result.source.id, existing: true };
-    const { id, statements } = this.log(
-      {
-        action: "subscribe",
-        targetType: "source",
-        targetId: result.source.id,
-        summary: `Subscribed to ${clip(result.source.address)}`,
-        reason: this.reasonOf(reason),
-        undo: [{ op: "remove", table: "sources", id: result.source.id }],
-      },
-      result.source.createdAt,
-    );
-    await this.env.DB.batch(statements);
     await this.env.INGEST.send({
       stage: "check",
       userId: this.userId,
       sourceId: result.source.id,
     }).catch(() => {});
-    return { ok: true, activityId: id, sourceId: result.source.id, existing: false };
+    return { ok: true, activityId, sourceId: result.source.id, existing: false };
   }
 
   /**
