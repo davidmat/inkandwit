@@ -348,7 +348,9 @@ describe("changes made offline", () => {
           "POST /items/a1/highlights",
         ]);
         if (refuse) {
-          await page.getByText("The quote is not in the item").waitFor();
+          // Told where the highlight was made; the notice, shown for a moment too, is taken back.
+          await page.getByText("The quote is not in the item").first().waitFor();
+          await expect.poll(() => page.getByText("The quote is not in the item").count()).toBe(1);
         } else {
           // The highlight has the API's id, not a waiting one, and nothing says it waits.
           await expect.poll(() => page.locator('li[id^="highlight-waiting-"]').count()).toBe(0);
@@ -396,7 +398,8 @@ describe("changes made offline", () => {
         ]);
         if (refuse) {
           // The stored refusal is thrown here, with the API's words, and then forgotten.
-          await page.getByText("The quote is not in the item").waitFor();
+          await page.getByText("The quote is not in the item").first().waitFor();
+          await expect.poll(() => page.getByText("The quote is not in the item").count()).toBe(1);
           await expect.poll(() => storeCount(page, "refused")).toBe(0);
         } else {
           // The highlight has the API's id, not a waiting one, and nothing says it waits.
