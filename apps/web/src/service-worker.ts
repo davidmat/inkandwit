@@ -93,9 +93,11 @@ export async function registerServiceWorker(): Promise<void> {
     else if (controlled && !used) go(location.href);
   });
 
-  // Only a start that an older version controls can have one waiting: any other renders at once.
-  // Else the app renders a moment later at most, whatever registering or loading takes.
-  if (!controlled) letStart();
+  // Only a start that an older version controls, with a version already waiting, is held back,
+  // and for a moment at most; any other renders at once. The registration on the device says so
+  // without the network, which registering below may wait on.
+  if (!controlled || !(await container.getRegistration().catch(() => undefined))?.waiting)
+    letStart();
   else setTimeout(letStart, HAND_OVER_MS);
 
   let registration: ServiceWorkerRegistration;
