@@ -15,10 +15,11 @@ export const JOBS: Record<
 > = {
   stalled: {
     name: "Stalled saves",
-    does: "Queues again the steps of a save (snapshot, transcript, summary…) that have stopped moving for 20 minutes, and gives up on one that has failed six times.",
+    does: "Queues again the steps of a save (snapshot, transcript, summary…) that have stopped moving for 20 minutes, gives up on one that has failed six times, and starts again a re-embedding of the library that has stopped moving.",
     counts: {
       requeued: ["step queued again", "steps queued again"],
       failed: ["step given up", "steps given up"],
+      reembeds: ["re-embedding started again", "re-embeddings started again"],
     },
   },
   periodicals: {
