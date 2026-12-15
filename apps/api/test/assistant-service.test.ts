@@ -201,6 +201,39 @@ describe("the assistant's library", () => {
       });
   });
 
+  it("leaves out a Bulletin card about an item marked do not process (#285)", async () => {
+    const owner = await createUser();
+    const marked = await readyItem(owner.id, "https://example.com/card-marked");
+    const plain = await readyItem(owner.id, "https://example.com/card-plain");
+    const at = Date.now();
+    for (const [id, itemId] of [
+      ["card-marked", marked.id],
+      ["card-plain", plain.id],
+    ] as const)
+      await env.DB.prepare(
+        "INSERT INTO cards (id, user_id, kind, body, refs, fades_at, created_at, updated_at) VALUES (?, ?, 'insight', ?, ?, ?, ?, ?)",
+      )
+        .bind(
+          `${id}-${owner.id}`,
+          owner.id,
+          `About ${id}`,
+          JSON.stringify([{ type: "item", id: itemId }]),
+          at + 86_400_000,
+          at,
+          at,
+        )
+        .run();
+    const library = service();
+    const before = await library.listCards(owner.id, {});
+    expect(before.cards.map((c) => c.body).sort()).toEqual([
+      "About card-marked",
+      "About card-plain",
+    ]);
+    await env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?").bind(marked.id).run();
+    const after = await library.listCards(owner.id, {});
+    expect(after.cards.map((c) => c.body)).toEqual(["About card-plain"]);
+  });
+
   it("still fills the limit when a marked item would have ranked first (#285)", async () => {
     const owner = await createUser();
     const first = await readyItem(owner.id, "https://example.com/pond-one");

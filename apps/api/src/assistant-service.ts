@@ -163,20 +163,18 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       query.query,
       // An item marked "do not process" is left out entirely, as WebMCP does: even a result
       // without its words would tell what they contain. It is left out before the limit is
-      // counted, so the assistant still gets a full page (decision 734).
+      // counted, from the candidates search ranks (decision 734).
       { ...(query.type ? { type: query.type } : {}), skipWithheld: true },
       query.limit ?? 10,
     );
     return {
-      results: response.results
-        .filter((r) => !r.withheld)
-        .map((r) => ({
-          kind: r.kind,
-          id: r.id,
-          itemId: r.itemId,
-          title: r.title,
-          snippet: r.snippet,
-        })),
+      results: response.results.map((r) => ({
+        kind: r.kind,
+        id: r.id,
+        itemId: r.itemId,
+        title: r.title,
+        snippet: r.snippet,
+      })),
     };
   }
 
@@ -511,16 +509,33 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       history: query.history ?? false,
       limit: Math.min(Math.max(query.limit ?? 20, 1), 50),
     });
+    // A card about an item marked "do not process" is left out, as its body can quote the item
+    // or name it (decision 734).
+    const itemIds = [
+      ...new Set(cards.flatMap((c) => c.refs.filter((r) => r.type === "item").map((r) => r.id))),
+    ];
+    const marked = new Set<string>();
+    for (let i = 0; i < itemIds.length; i += 90) {
+      const chunk = itemIds.slice(i, i + 90);
+      const { results } = await this.env.DB.prepare(
+        `SELECT id FROM items WHERE user_id = ? AND do_not_process = 1 AND id IN (${chunk.map(() => "?").join(", ")})`,
+      )
+        .bind(userId, ...chunk)
+        .all<{ id: string }>();
+      for (const row of results) marked.add(row.id);
+    }
     return {
-      cards: cards.map((card) => ({
-        id: card.id,
-        kind: card.kind,
-        state: card.state,
-        body: card.body,
-        refs: card.refs.map((r) => ({ type: r.type, id: r.id, label: r.label ?? null })),
-        acquisitionId: card.acquisition?.state === "pending" ? card.acquisition.id : null,
-        createdAt: iso(card.createdAt),
-      })),
+      cards: cards
+        .filter((card) => !card.refs.some((r) => r.type === "item" && marked.has(r.id)))
+        .map((card) => ({
+          id: card.id,
+          kind: card.kind,
+          state: card.state,
+          body: card.body,
+          refs: card.refs.map((r) => ({ type: r.type, id: r.id, label: r.label ?? null })),
+          acquisitionId: card.acquisition?.state === "pending" ? card.acquisition.id : null,
+          createdAt: iso(card.createdAt),
+        })),
     };
   }
 

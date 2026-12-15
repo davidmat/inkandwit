@@ -96,8 +96,9 @@ export interface SearchFilters {
   collection?: string | undefined;
   kind?: SearchKind | undefined;
   /**
-   * Leaves out results from items marked "do not process" before the limit is counted, so the
-   * connector still gets a full page of results (decision 734).
+   * Leaves out results from items marked "do not process" before the limit is counted (decision
+   * 734). Only the ranked candidates are looked at, so a library where many marked items rank
+   * first can still give a short page.
    */
   skipWithheld?: boolean | undefined;
 }
