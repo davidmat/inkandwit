@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Block, ExtractorInfo, TimeRange } from "./content";
+import { MAX_CAPTURE_ALT, MAX_CAPTURE_SOURCE, MAX_PAGE_HTML } from "./inline";
 
 /** Where an item is in the ingestion pipeline. */
 export const ItemStatus = z.enum(["queued", "extracting", "ready", "failed"]);
@@ -95,7 +96,7 @@ export type ItemUpdate = z.infer<typeof ItemUpdate>;
 /** Body of `POST /items`. `html` is the rendered page as the client saw it, when it has one. */
 export const SaveRequest = z.object({
   url: z.url({ protocol: /^https?$/ }).max(8_000),
-  html: z.string().min(1).max(20_000_000).optional(),
+  html: z.string().min(1).max(MAX_PAGE_HTML).optional(),
 });
 export type SaveRequest = z.infer<typeof SaveRequest>;
 
@@ -370,8 +371,8 @@ const captureNote = z.string().trim().min(1).max(50_000).optional();
 export const CreateCapture = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("image"),
-    source: z.string().min(1).max(4000),
-    alt: z.string().max(2000).default(""),
+    source: z.string().min(1).max(MAX_CAPTURE_SOURCE),
+    alt: z.string().max(MAX_CAPTURE_ALT).default(""),
     image: CaptureImage.optional(),
     note: captureNote,
   }),
