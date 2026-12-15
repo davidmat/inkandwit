@@ -37,6 +37,20 @@ function racing(before: () => Promise<unknown>): D1Database {
   });
 }
 
+/** A database whose batches all fail, as when D1 is briefly unavailable. */
+function failingBatches(db: D1Database): D1Database {
+  return new Proxy(db, {
+    get(target, key) {
+      if (key === "batch")
+        return async () => {
+          throw new Error("D1 is unavailable");
+        };
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
 async function savedItem(cookie: string, name: string) {
   return saveAndProcess(
     cookie,
@@ -83,6 +97,45 @@ describe("writes at the same time", () => {
       .bind(user, recorded.id)
       .first<{ n: number }>();
     expect(changes?.n).toBe(1);
+  });
+
+  it("moves an agent's item to Deleted once when two undos arrive together, and gives the claim back when deleting fails (#261)", async () => {
+    const { id: user, cookie } = await createUser();
+    const itemId = await savedItem(cookie, "undo-twice");
+    const activities = new Activities(env.DB, user);
+    const recorded = activities.record({
+      action: "save_item",
+      targetType: "item",
+      targetId: itemId,
+      summary: "Saved an item",
+      reason: "test",
+      undo: [{ op: "remove", table: "items", id: itemId }],
+    });
+    await env.DB.batch(recorded.statements);
+    const both = await Promise.all([activities.undo(recorded.id), activities.undo(recorded.id)]);
+    expect(both.filter((r) => r === "already")).toHaveLength(1);
+    const item = await env.DB.prepare("SELECT deleted_at FROM items WHERE id = ?")
+      .bind(itemId)
+      .first<{ deleted_at: number | null }>();
+    expect(item?.deleted_at).not.toBeNull();
+
+    // Deleting fails after the claim: the action can be undone again.
+    const other = await savedItem(cookie, "undo-fails");
+    const failing = activities.record({
+      action: "save_item",
+      targetType: "item",
+      targetId: other,
+      summary: "Saved an item",
+      reason: "test",
+      undo: [{ op: "remove", table: "items", id: other }],
+    });
+    await env.DB.batch(failing.statements);
+    const broken = new Activities(failingBatches(env.DB), user);
+    await expect(broken.undo(failing.id)).rejects.toThrow();
+    const row = await env.DB.prepare("SELECT undone_at FROM activities WHERE id = ?")
+      .bind(failing.id)
+      .first<{ undone_at: number | null }>();
+    expect(row?.undone_at).toBeNull();
   });
 
   it("keeps both Collections when an item is added to two at once", async () => {

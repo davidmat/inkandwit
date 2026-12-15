@@ -71,6 +71,11 @@ describe("AddDialog", () => {
     fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
     expect(document.activeElement).toBe(link);
     link.addEventListener("click", (e) => e.preventDefault());
+    // Opened in a new tab or window, the shelf leaves this dialog as it was.
+    fireEvent.click(link, { ctrlKey: true });
+    fireEvent.click(link, { metaKey: true });
+    fireEvent.click(link, { button: 1 });
+    expect(onClose).not.toHaveBeenCalled();
     fireEvent.click(link);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -83,6 +88,12 @@ describe("AddDialog", () => {
     fireEvent.change(input, { target: { files: [file] } });
     fireEvent.change(input, { target: { files: [file] } });
     expect(screen.getAllByRole("button", { name: "Remove paper.pdf" })).toHaveLength(1);
+    // Nothing is dropped unseen: the owner is told what was already listed.
+    expect(screen.getByText("Already listed: paper.pdf")).toBeTruthy();
+    // Removing a file clears the line, which would no longer be true.
+    fireEvent.click(screen.getByRole("button", { name: "Remove paper.pdf" }));
+    expect(screen.queryByText("Already listed: paper.pdf")).toBeNull();
+    fireEvent.change(input, { target: { files: [file] } });
     // The same file twice in one choice is listed once too.
     const other = new File(["%PDF-1.7"], "notes.pdf", { type: "application/pdf", lastModified: 2 });
     fireEvent.change(input, { target: { files: [other, other] } });
