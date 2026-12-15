@@ -130,6 +130,22 @@ describe("a highlight deleted while meaning-based search is down (#261)", () => 
   });
 });
 
+describe("a page no longer active, while meaning-based search is down (#261)", () => {
+  it("is let go without an error, so a page tool that already acted does not fail", async () => {
+    const { id: userId } = await createUser();
+    const { embedPage } = await import("../src/encyclopedia/embed");
+    const deleteByIds = vectors.deleteByIds;
+    vectors.deleteByIds = async () => {
+      throw new Error("Vectorize is down");
+    };
+    try {
+      await expect(embedPage(testEnv, userId, newId())).resolves.toBeUndefined();
+    } finally {
+      vectors.deleteByIds = deleteByIds;
+    }
+  });
+});
+
 describe("keyword search (#261)", () => {
   it("leaves out an item in Deleted, its highlights and notes, and finds them again on restore", async () => {
     const { cookie } = await createUser();

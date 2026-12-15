@@ -344,18 +344,40 @@ export class Activities {
       }
     }
     statements.push(changeRow(this.db, this.userId, "activity", id, { undoneAt: at }));
-    // Items go to Deleted before the action is marked undone, so a failure part way leaves an
-    // action that can be undone again rather than one marked undone with its items still there.
+    const lostClaim = async (error: unknown) =>
+      String(error).includes("malformed JSON") && (await this.row(id))?.undone_at !== null;
     if (removeItems.length) {
-      const { deleteItem } = await import("./encyclopedia/items");
-      for (const itemId of removeItems) await deleteItem(this.db, this.userId, itemId);
-    }
-    try {
-      await this.db.batch(statements);
-    } catch (error) {
-      if (String(error).includes("malformed JSON") && (await this.row(id))?.undone_at !== null)
-        return "already";
-      throw error;
+      // Deleting an item writes outside the batch (its change rows, its pages), so here the claim
+      // goes first on its own: only the undo that wins it deletes anything. A failure after it
+      // gives the claim back, so the action can be undone again.
+      const [claim, ...rest] = statements;
+      if (!claim) throw new Error("no claim");
+      try {
+        await claim.run();
+      } catch (error) {
+        if (await lostClaim(error)) return "already";
+        throw error;
+      }
+      try {
+        const { deleteItem } = await import("./encyclopedia/items");
+        for (const itemId of removeItems) await deleteItem(this.db, this.userId, itemId);
+        await this.db.batch(rest);
+      } catch (error) {
+        await this.db
+          .prepare(
+            "UPDATE activities SET undone_at = NULL, updated_at = ? WHERE user_id = ? AND id = ? AND undone_at = ?",
+          )
+          .bind(now(), this.userId, id, at)
+          .run();
+        throw error;
+      }
+    } else {
+      try {
+        await this.db.batch(statements);
+      } catch (error) {
+        if (await lostClaim(error)) return "already";
+        throw error;
+      }
     }
     if (restoreItems.length) {
       const { restoreItem } = await import("./encyclopedia/items");

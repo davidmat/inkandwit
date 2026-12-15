@@ -8,15 +8,18 @@ import { Encyclopedia } from "./pages";
 /**
  * Embeds a page for meaning-based search after the Librarian wrote it. Optional work: at 80% of
  * the budget the page is still found by keyword. A page no longer active (retired, merged) loses
- * its vectors instead, so it takes no place in meaning-based search (#261).
+ * its vectors instead, so it takes no place in meaning-based search (#261); that removal never
+ * throws.
  */
 export async function embedPage(env: Env, userId: string, pageId: string): Promise<void> {
   const page = await new Encyclopedia(env.DB, userId).row(pageId);
   if (page?.status !== "active") {
+    // Best effort, like every other vector removal: the page's change has committed already, and
+    // a stray vector only finds a page that search then leaves out.
     await deleteVectors(env.VECTORS, [
       { kind: "page", id: pageId },
       { kind: "concept_page", id: pageId },
-    ]);
+    ]).catch((error) => console.error("page vectors not removed", pageId, error));
     return;
   }
   try {
