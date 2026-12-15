@@ -7,7 +7,9 @@ import { defineConfig } from "vitest/config";
 // mid-hand-over and then never activate the waiting one, though nothing is left in flight (the
 // decision 601 tests, #335), and the push and outbox tests time out the same way.
 const BROWSER = [
+  "test/a11y.test.ts",
   "test/drop.test.ts",
+  "test/install.test.ts",
   "test/offline.test.ts",
   "test/outbox.test.ts",
   "test/push.test.ts",
