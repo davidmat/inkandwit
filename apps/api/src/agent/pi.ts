@@ -617,7 +617,9 @@ export class Librarian extends DurableObject<Env> {
   /**
    * Removes what old runs left in the object's storage (issue #257): runs scored more than
    * `KEEP_RUNS_DAYS` ago, the notes of runs that are gone, and the daily review's records after
-   * `KEEP_REVIEWS_DAYS`. Pi keeps each run's session; it has no way to remove one yet.
+   * `KEEP_REVIEWS_DAYS`. Pi keeps each run's session: it has no way to remove one yet, and its
+   * tables are not ours to delete from (decision 735; a test in `librarian-races.test.ts` fails
+   * on the upgrade that brings one).
    */
   pruneRuns(at = now()): void {
     const sql = this.ctx.storage.sql;

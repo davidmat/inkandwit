@@ -4,6 +4,8 @@
  */
 import { env, runInDurableObject } from "cloudflare:test";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
+import * as piDurable from "@earendil-works/pi-durable";
+import { PiSession, PiSessions } from "agents/harness/pi";
 import { beforeEach, describe, expect, it } from "vitest";
 import { KEEP_REVIEWS_DAYS, KEEP_RUNS_DAYS, type Librarian } from "../src/agent/pi";
 import { storedRunNotes } from "../src/agent/run-notes";
@@ -135,5 +137,23 @@ describe("what runs leave in storage", () => {
     expect(await runtime.run(id, { kind: "review" }, "review:2026-01-01")).toMatchObject({
       reason: "already reviewed",
     });
+  });
+});
+
+/**
+ * Issue #305: a run's Pi session outlives its row in `librarian_runs`, because neither Pi Durable
+ * nor PiHarness can remove a session yet (decision 735). Pi is adding it
+ * (https://github.com/earendil-works/pi/issues/11026, `Harness.deleteConversations` in pull request
+ * 12562). This test fails on the upgrade that brings it: make `pruneRuns` remove the sessions that
+ * no run in `librarian_runs` names (`harness.sessions.list()` gives them all) with that call, then
+ * delete this test.
+ */
+describe("Pi sessions of pruned runs (issue #305)", () => {
+  it("cannot be removed yet: neither Pi Durable nor PiHarness has a way", () => {
+    const removes = (names: string[]) =>
+      names.filter((name) => /delet|remov|prun|purg/i.test(name));
+    expect(removes(Object.keys(piDurable))).toEqual([]);
+    expect(removes(Object.getOwnPropertyNames(PiSessions.prototype))).toEqual([]);
+    expect(removes(Object.getOwnPropertyNames(PiSession.prototype))).toEqual([]);
   });
 });
