@@ -15,6 +15,7 @@ import {
   EncyclopediaHome,
   EncyclopediaPage,
   PageBody,
+  TopicRedirect,
 } from "./Encyclopedia";
 import { emptyApi } from "./testing";
 
@@ -190,6 +191,77 @@ describe("the Encyclopedia's home", () => {
     await flush();
     expect(api.pages).toHaveBeenCalledWith({ kind: "concept", limit: 200 });
     expect(screen.getByRole("list", { name: "Concept pages" })).toBeTruthy();
+  });
+});
+
+describe("answers that come after the reader moved on (#275)", () => {
+  const INDEX_FOR_RACES: EncyclopediaIndex = {
+    kinds: [
+      { key: "concept", name: "Concept", pages: 1 },
+      { key: "topic", name: "Topic", pages: 1 },
+    ],
+    topics: [],
+    recent: [],
+    total: 2,
+  };
+
+  it("shows the kind chosen last, not a list that answered late", async () => {
+    let finishConcepts: (list: { pages: PageSummary[]; next: null }) => void = () => {};
+    const api: Api = {
+      ...emptyApi(),
+      encyclopedia: vi.fn(async () => INDEX_FOR_RACES),
+      pages: vi.fn(({ kind }: { kind?: string }) =>
+        kind === "concept"
+          ? new Promise<{ pages: PageSummary[]; next: null }>((resolve) => {
+              finishConcepts = resolve;
+            })
+          : Promise.resolve({
+              pages: [summary({ id: "t1", kind: "topic", title: "Web archiving" })],
+              next: null,
+            }),
+      ) as Api["pages"],
+    };
+    const { rerender } = render(<EncyclopediaHome api={api} kind="concept" />);
+    await flush();
+    rerender(<EncyclopediaHome api={api} kind="topic" />);
+    await flush();
+    expect(screen.getByRole("list", { name: "Topic pages" }).textContent).toContain(
+      "Web archiving",
+    );
+    await act(async () => finishConcepts({ pages: [summary({ title: "Too late" })], next: null }));
+    expect(screen.queryByText("Too late")).toBeNull();
+    expect(screen.getByRole("list", { name: "Topic pages" }).textContent).toContain(
+      "Web archiving",
+    );
+  });
+
+  it("does not move a reader who left a Topic's address before its page was found", async () => {
+    let finish: (list: { pages: PageSummary[]; next: null }) => void = () => {};
+    const api: Api = {
+      ...emptyApi(),
+      pages: vi.fn(
+        () =>
+          new Promise<{ pages: PageSummary[]; next: null }>((resolve) => {
+            finish = resolve;
+          }),
+      ) as Api["pages"],
+    };
+    const replace = vi.fn();
+    const location = window.location;
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...location, replace },
+    });
+    try {
+      const { unmount } = render(<TopicRedirect api={api} topicId="topic-1" />);
+      unmount();
+      await act(async () =>
+        finish({ pages: [summary({ id: "t1", kind: "topic", topicId: "topic-1" })], next: null }),
+      );
+      expect(replace).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(window, "location", { configurable: true, value: location });
+    }
   });
 });
 

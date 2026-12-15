@@ -478,6 +478,55 @@ describe("Periodicals as a feed reader", () => {
     expect(within(list).getAllByText("Second post")).toHaveLength(1);
   });
 
+  it("drops a next page asked for before the list was refreshed (#275)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let finishMore: (page: { entries: Entry[]; next: null }) => void = () => {};
+      let loaded = 0;
+      const entries = vi.fn((query: { before?: string }) => {
+        if (query.before)
+          return new Promise<{ entries: Entry[]; next: string | null }>((resolve) => {
+            finishMore = resolve;
+          });
+        loaded++;
+        return Promise.resolve(
+          loaded === 1
+            ? { entries: [entry()], next: "cursor-2" as string | null }
+            : { entries: [entry({ id: "e3", title: "Fresh post" })], next: null },
+        );
+      });
+      render(
+        <Periodicals
+          at="/periodicals?view=all"
+          api={api({ entries, checkSource: async () => {} } as Partial<Api>)}
+        />,
+      );
+      const list = await screen.findByRole("list", { name: "Entries" });
+      await within(list).findByText("Why queues beat cron jobs");
+      fireEvent.click(await screen.findByRole("button", { name: /More entries/ }));
+      await waitFor(() => expect(entries.mock.calls.some(([q]) => q.before)).toBe(true));
+      // Refreshed (r) while the next page is out: the fresh list replaces the old one.
+      key("r");
+      await act(async () => {
+        await Promise.resolve();
+        await vi.advanceTimersByTimeAsync(REFRESH_AFTER_MS);
+      });
+      await waitFor(async () => {
+        await act(() => vi.advanceTimersByTimeAsync(100));
+        expect(screen.getByRole("list", { name: "Entries" }).textContent).toContain("Fresh post");
+      });
+      // The old list's next page answers late: it is not added to the fresh one.
+      await act(async () =>
+        finishMore({ entries: [entry({ id: "e2", title: "Stale page" })], next: null }),
+      );
+      const shown = screen.getByRole("list", { name: "Entries" });
+      expect(shown.textContent).toContain("Fresh post");
+      expect(shown.textContent).not.toContain("Stale page");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps the feed's version with the reason when the page cannot be read", async () => {
     render(
       <Periodicals
