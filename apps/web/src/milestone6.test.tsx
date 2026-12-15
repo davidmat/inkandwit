@@ -158,6 +158,16 @@ describe("PDF item page", () => {
     expect(drawn).toEqual([0, 1, 0, 1]);
   });
 
+  it("lets go of the parsed PDF when the reader closes (#275)", async () => {
+    const destroy = vi.fn();
+    const renderPdf = vi.fn(async () => Object.assign(async () => {}, { destroy }));
+    const view = render(<ItemPage api={pdfApi([])} itemId="item1" renderPdf={renderPdf} />);
+    await waitFor(() => expect(document.querySelectorAll(".pdf-page")).toHaveLength(2));
+    expect(destroy).not.toHaveBeenCalled();
+    view.unmount();
+    expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
   it("highlights text selected on a page", async () => {
     const pdf = pdfApi([]);
     render(<ItemPage api={pdf} itemId="item1" renderPdf={async () => async () => {}} />);

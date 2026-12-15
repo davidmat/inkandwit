@@ -57,8 +57,11 @@ export function Popover({
   const dismiss = useRef(onDismiss);
   dismiss.current = onDismiss;
 
+  // Placing the panel again after each render keeps it on an anchor that moved; the listeners
+  // below are set up once and call the latest placement.
+  const place_ = useRef<() => void>(() => {});
   useLayoutEffect(() => {
-    const update = () => {
+    place_.current = () => {
       const element = panel.current;
       const rect = anchorRef.current();
       if (!element || !rect || (rect.width === 0 && rect.height === 0)) return setPosition(null);
@@ -72,11 +75,20 @@ export function Popover({
       );
       setPosition((now) => (now?.top === next.top && now.left === next.left ? now : next));
     };
-    update();
+    place_.current();
     // What the panel is about may be drawn after this render (the mark of a highlight just made
     // is drawn in the page's effect): look again on the next frame.
     const frame =
-      typeof requestAnimationFrame === "undefined" ? null : requestAnimationFrame(update);
+      typeof requestAnimationFrame === "undefined"
+        ? null
+        : requestAnimationFrame(() => place_.current());
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+    };
+  });
+
+  useLayoutEffect(() => {
+    const update = () => place_.current();
     // The panel's size changes with its content (a note being written): place it again.
     const observer =
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => update());
@@ -84,12 +96,11 @@ export function Popover({
     window.addEventListener("scroll", update, { passive: true, capture: true });
     window.addEventListener("resize", update);
     return () => {
-      if (frame !== null) cancelAnimationFrame(frame);
       observer?.disconnect();
       window.removeEventListener("scroll", update, { capture: true });
       window.removeEventListener("resize", update);
     };
-  });
+  }, []);
 
   useEffect(() => {
     if (!takeFocus) return;
