@@ -508,55 +508,34 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     query: { history?: boolean; limit?: number },
   ): Promise<{ cards: AssistantCard[] }> {
     const limit = Math.min(Math.max(query.limit ?? 20, 1), 50);
-    // Read the most the tool allows, so the cards left out below seldom shorten the page (with
-    // many marked ones among the newest 50 it can still come out short).
-    const { cards } = await new Cards(this.env.DB, userId).list({
-      history: query.history ?? false,
-      limit: 50,
-    });
     // A card about an item marked "do not process" is left out, as its body can quote the item
-    // or name it (decision 734): one that refers to the item, or to a highlight or note on it.
-    const refsOf = (type: string) => [
-      ...new Set(cards.flatMap((c) => c.refs.filter((r) => r.type === type).map((r) => r.id))),
-    ];
-    const marked = new Set<string>();
-    const lookups = [
-      {
-        type: "item",
-        sql: "SELECT id FROM items WHERE user_id = ? AND do_not_process = 1 AND id IN",
-      },
-      {
-        type: "highlight",
-        sql: "SELECT h.id FROM highlights h JOIN items i ON i.id = h.item_id WHERE h.user_id = ? AND i.do_not_process = 1 AND h.id IN",
-      },
-      {
-        type: "note",
-        sql: "SELECT n.id FROM notes n JOIN items i ON i.id = n.item_id WHERE n.user_id = ? AND i.do_not_process = 1 AND n.id IN",
-      },
-    ];
-    for (const { type, sql } of lookups) {
-      const ids = refsOf(type);
-      for (let i = 0; i < ids.length; i += 90) {
-        const chunk = ids.slice(i, i + 90);
-        const { results } = await this.env.DB.prepare(`${sql} (${chunk.map(() => "?").join(", ")})`)
-          .bind(userId, ...chunk)
-          .all<{ id: string }>();
-        for (const row of results) marked.add(`${type}:${row.id}`);
-      }
+    // or name it (decision 734). Pages are read until enough cards are left (at most 10 pages).
+    const board = new Cards(this.env.DB, userId);
+    const cards: Awaited<ReturnType<Cards["list"]>>["cards"] = [];
+    let before: string | undefined;
+    for (let page = 0; page < 10 && cards.length < limit; page++) {
+      const read = await board.list({
+        history: query.history ?? false,
+        limit: 50,
+        ...(before ? { before } : {}),
+      });
+      const marked = await markedRefs(this.env.DB, userId, read.cards);
+      cards.push(
+        ...read.cards.filter((card) => !card.refs.some((r) => marked.has(`${r.type}:${r.id}`))),
+      );
+      if (!read.next) break;
+      before = read.next;
     }
     return {
-      cards: cards
-        .filter((card) => !card.refs.some((r) => marked.has(`${r.type}:${r.id}`)))
-        .slice(0, limit)
-        .map((card) => ({
-          id: card.id,
-          kind: card.kind,
-          state: card.state,
-          body: card.body,
-          refs: card.refs.map((r) => ({ type: r.type, id: r.id, label: r.label ?? null })),
-          acquisitionId: card.acquisition?.state === "pending" ? card.acquisition.id : null,
-          createdAt: iso(card.createdAt),
-        })),
+      cards: cards.slice(0, limit).map((card) => ({
+        id: card.id,
+        kind: card.kind,
+        state: card.state,
+        body: card.body,
+        refs: card.refs.map((r) => ({ type: r.type, id: r.id, label: r.label ?? null })),
+        acquisitionId: card.acquisition?.state === "pending" ? card.acquisition.id : null,
+        createdAt: iso(card.createdAt),
+      })),
     };
   }
 
@@ -647,4 +626,42 @@ function pageSummary(page: PageSummary): AssistantPageSummary {
     itemId: page.itemId,
     updatedAt: iso(page.updatedAt),
   };
+}
+
+/** The refs (`type:id`) of these cards that point at a marked item, or a highlight or note on one. */
+async function markedRefs(
+  db: D1Database,
+  userId: string,
+  cards: { refs: { type: string; id: string }[] }[],
+): Promise<Set<string>> {
+  const refsOf = (type: string) => [
+    ...new Set(cards.flatMap((c) => c.refs.filter((r) => r.type === type).map((r) => r.id))),
+  ];
+  const marked = new Set<string>();
+  const lookups = [
+    {
+      type: "item",
+      sql: "SELECT id FROM items WHERE user_id = ? AND do_not_process = 1 AND id IN",
+    },
+    {
+      type: "highlight",
+      sql: "SELECT h.id FROM highlights h JOIN items i ON i.id = h.item_id WHERE h.user_id = ? AND i.do_not_process = 1 AND h.id IN",
+    },
+    {
+      type: "note",
+      sql: "SELECT n.id FROM notes n JOIN items i ON i.id = n.item_id WHERE n.user_id = ? AND i.do_not_process = 1 AND n.id IN",
+    },
+  ];
+  for (const { type, sql } of lookups) {
+    const ids = refsOf(type);
+    for (let i = 0; i < ids.length; i += 90) {
+      const chunk = ids.slice(i, i + 90);
+      const { results } = await db
+        .prepare(`${sql} (${chunk.map(() => "?").join(", ")})`)
+        .bind(userId, ...chunk)
+        .all<{ id: string }>();
+      for (const row of results) marked.add(`${type}:${row.id}`);
+    }
+  }
+  return marked;
 }

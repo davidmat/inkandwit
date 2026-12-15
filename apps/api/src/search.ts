@@ -188,7 +188,8 @@ export async function search(
       });
   }
   const itemIds = [...new Set(results.flatMap((r) => (r.itemId ? [r.itemId] : [])))];
-  if (itemIds.length) {
+  // With `skipWithheld`, no result is from a marked item: nothing to flag.
+  if (itemIds.length && !filters.skipWithheld) {
     const { results: marked } = await db
       .prepare(
         "SELECT id FROM items WHERE user_id = ? AND do_not_process = 1 AND id IN (SELECT value FROM json_each(?))",

@@ -254,6 +254,22 @@ describe("the assistant's library", () => {
       .run();
     const one = await library.listCards(owner.id, { limit: 1 });
     expect(one.cards.map((c) => c.body)).toEqual(["About card-plain"]);
+    // More marked cards than one read holds: the older plain card is still reached.
+    for (let i = 0; i < 55; i++)
+      await env.DB.prepare(
+        "INSERT INTO cards (id, user_id, kind, body, refs, fades_at, created_at, updated_at) VALUES (?, ?, 'insight', 'About the marked item', ?, ?, ?, ?)",
+      )
+        .bind(
+          `card-many-${i}-${owner.id}`,
+          owner.id,
+          JSON.stringify([{ type: "item", id: marked.id }]),
+          at + 86_400_000,
+          at + 100 + i,
+          at + 100 + i,
+        )
+        .run();
+    const past = await library.listCards(owner.id, { limit: 1 });
+    expect(past.cards.map((c) => c.body)).toEqual(["About card-plain"]);
   });
 
   it("still fills the limit when a marked item would have ranked first (#285)", async () => {
