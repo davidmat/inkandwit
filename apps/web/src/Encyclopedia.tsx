@@ -60,10 +60,15 @@ export function EncyclopediaHome({ api, kind }: { api: Api; kind?: string | unde
   useEffect(() => {
     setListed(null);
     if (!kind) return;
+    // A list for a kind left before it came is not shown (#275).
+    let current = true;
     api.pages({ kind, limit: 200 }).then(
-      (list) => setListed(list.pages),
-      (e: Error) => setError(e.message),
+      (list) => current && setListed(list.pages),
+      (e: Error) => current && setError(e.message),
     );
+    return () => {
+      current = false;
+    };
   }, [api, kind]);
 
   const kindName = index?.kinds.find((k) => k.key === kind)?.name;
@@ -1019,14 +1024,20 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
 export function TopicRedirect({ api, topicId }: { api: Api; topicId: string }) {
   const [missing, setMissing] = useState(false);
   useEffect(() => {
+    // Left before the pages came: stay where the reader went instead (#275).
+    let current = true;
     api.pages({ kind: "topic", limit: 200 }).then(
       (list) => {
+        if (!current) return;
         const page = list.pages.find((p) => p.topicId === topicId);
         if (page) window.location.replace(pageHref(page.id));
         else setMissing(true);
       },
-      () => setMissing(true),
+      () => current && setMissing(true),
     );
+    return () => {
+      current = false;
+    };
   }, [api, topicId]);
   return missing ? (
     <Empty>
