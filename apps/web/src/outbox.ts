@@ -40,6 +40,8 @@ export interface Refused {
   key: string;
   label: string;
   error: string;
+  /** The API's status, so a caller that reads the refusal later throws what the API said. */
+  status?: number;
   at: number;
 }
 
@@ -156,6 +158,12 @@ export async function clearRefused(user: string): Promise<void> {
   changed();
 }
 
+/** The refusal of one change, if the API refused it (whoever sent it). */
+export async function refusalOf(key: string): Promise<Refused | undefined> {
+  const refused = await store("refused", "readonly");
+  return ((await request(refused.getAll())) as Refused[]).find((item) => item.key === key);
+}
+
 /** Takes back the notice of a refusal the app already showed where the change was made. */
 export async function forgetRefused(key: string): Promise<void> {
   const refused = await store("refused", "readwrite");
@@ -234,12 +242,45 @@ export function flush(options: SendOptions): Promise<Flushed> {
 }
 
 /**
+ * What became of each change a sender in this context sent, by its key, until the caller that
+ * queued it takes it (#271): another flush (a scroll's progress, a second change) may send a
+ * change before the call that queued it flushes, and that call still needs the API's answer.
+ */
+const outcomes = new Map<string, Sent>();
+
+/** The answer for a change sent by any sender in this context, once; undefined when none. */
+export function takeOutcome(key: string): Sent | undefined {
+  const outcome = outcomes.get(key);
+  outcomes.delete(key);
+  return outcome;
+}
+
+function settle(results: Map<string, Sent>, key: string, sent: Sent) {
+  results.set(key, sent);
+  outcomes.set(key, sent);
+  // Bounded: an outcome nobody asked for (a change queued by an earlier page) is not kept forever.
+  if (outcomes.size > 500) outcomes.delete(outcomes.keys().next().value as string);
+}
+
+/**
  * Runs `run` while no sender is at work: a change that is rewritten or dropped here cannot be
  * halfway out to the API.
  */
 export function locked<T>(run: () => Promise<T>): Promise<T> {
   const locks = (globalThis as { navigator?: { locks?: LockManager } }).navigator?.locks;
   return locks ? (locks.request(LOCK, run) as Promise<T>) : run();
+}
+
+/**
+ * Runs `run` holding the outbox lock only if no sender holds it now; `undefined` when one does.
+ * For tidying the queue, which is never worth waiting on a send that may hang (#271).
+ */
+export function lockedIfFree<T>(run: () => Promise<T>): Promise<T | undefined> {
+  const locks = (globalThis as { navigator?: { locks?: LockManager } }).navigator?.locks;
+  if (!locks) return run();
+  return locks.request(LOCK, { ifAvailable: true }, (lock) =>
+    lock ? run() : undefined,
+  ) as Promise<T | undefined>;
 }
 
 async function sendAll({ api, user, send }: SendOptions): Promise<Flushed> {
@@ -256,8 +297,8 @@ async function sendAll({ api, user, send }: SendOptions): Promise<Flushed> {
       // A waiting id left after resolving, in the path or the body (a note on a highlight).
       if (/waiting-[0-9a-f-]{36}/.test(`${path} ${body ?? ""}`)) {
         // What it is on was never made (refused or discarded): it cannot be sent.
-        await refuse(change, "what it was on could not be saved");
-        results.set(change.key, { state: "refused", status: 404, error: "not found" });
+        await refuse(change, "what it was on could not be saved", 404);
+        settle(results, change.key, { state: "refused", status: 404, error: "not found" });
         continue;
       }
       // The changes go only to the account they were made in: the API answers 401 when the
@@ -290,8 +331,12 @@ async function sendAll({ api, user, send }: SendOptions): Promise<Flushed> {
         };
         if (givesUp(failed)) {
           // A change the API keeps failing would hold back every change behind it.
-          await refuse(failed, `the library could not apply this (${response.status})`);
-          results.set(change.key, {
+          await refuse(
+            failed,
+            `the library could not apply this (${response.status})`,
+            response.status,
+          );
+          settle(results, change.key, {
             state: "refused",
             status: response.status,
             error: "the library could not apply this",
@@ -313,17 +358,20 @@ async function sendAll({ api, user, send }: SendOptions): Promise<Flushed> {
         .catch(() => null);
       if (response.ok) {
         const id = createdId(change, answer);
-        if (change.temp && id)
-          await request((await store("ids", "readwrite")).put(id, change.temp));
-        await remove(change.seq);
-        results.set(change.key, { state: "sent", status: response.status, body: answer });
+        // The id it made and its removal from the queue in one transaction, as for a refusal.
+        const tx = (await db()).transaction(["changes", "ids"], "readwrite");
+        if (change.temp && id) tx.objectStore("ids").put(id, change.temp);
+        tx.objectStore("changes").delete(change.seq);
+        await committed(tx);
+        changed();
+        settle(results, change.key, { state: "sent", status: response.status, body: answer });
       } else {
         const error =
           typeof (answer as { error?: unknown } | null)?.error === "string"
             ? (answer as { error: string }).error
             : `refused (${response.status})`;
-        await refuse(change, error);
-        results.set(change.key, { state: "refused", status: response.status, error });
+        await refuse(change, error, response.status);
+        settle(results, change.key, { state: "refused", status: response.status, error });
       }
       sentAny = true;
     }
@@ -332,17 +380,32 @@ async function sendAll({ api, user, send }: SendOptions): Promise<Flushed> {
   }
 }
 
-async function refuse(change: Change, error: string) {
-  if (change.seq !== undefined) await remove(change.seq);
-  await request(
-    (await store("refused", "readwrite")).add({
-      user: change.user,
-      key: change.key,
-      label: change.label,
-      error,
-      at: Date.now(),
-    } satisfies Refused),
-  );
+/** Resolves when a transaction has committed. */
+function committed(tx: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+/**
+ * Records a refusal and takes the change out of the queue in one transaction: a caller that
+ * finds the change gone always finds its refusal (#271).
+ */
+async function refuse(change: Change, error: string, status: number) {
+  const tx = (await db()).transaction(["changes", "refused"], "readwrite");
+  tx.objectStore("refused").add({
+    user: change.user,
+    key: change.key,
+    label: change.label,
+    error,
+    status,
+    at: Date.now(),
+  } satisfies Refused);
+  if (change.seq !== undefined) tx.objectStore("changes").delete(change.seq);
+  await committed(tx);
+  changed();
 }
 
 /** Tells this window (and, from the service worker, every window) that the outbox changed. */
