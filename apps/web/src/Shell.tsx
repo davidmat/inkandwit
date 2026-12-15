@@ -66,8 +66,12 @@ function typing(event: KeyboardEvent) {
     event.metaKey ||
     event.ctrlKey ||
     event.altKey ||
+    event.isComposing ||
+    (target instanceof HTMLElement && target.isContentEditable) ||
     (target instanceof Element &&
-      !!target.closest("input, textarea, select, [contenteditable='true'], [role='dialog']"))
+      !!target.closest(
+        "input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='dialog']",
+      ))
   );
 }
 
@@ -295,10 +299,16 @@ export function Shell({
   // biome-ignore lint/correctness/useExhaustiveDependencies: reloads when the page changes.
   useEffect(() => {
     if (!me) return;
+    // An older list that comes late is not shown, and a list that cannot be read (offline) keeps
+    // the one shown (#275).
+    let current = true;
     api
       .listCollections()
-      .then((list) => setCollections(list.collections))
-      .catch(() => setCollections([]));
+      .then((list) => current && setCollections(list.collections))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
   }, [api, me, path]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: closes when the page changes.

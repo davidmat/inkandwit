@@ -143,6 +143,32 @@ describe("Shell", () => {
     expect(navigate).toHaveBeenCalledWith("/search");
   });
 
+  it("leaves / to an editable element and keeps the Collections when they cannot be read (#275)", async () => {
+    const navigate = vi.fn();
+    const a = api();
+    const page = (path: string) => (
+      <Shell api={a} path={path} navigate={navigate}>
+        <div contentEditable="plaintext-only" suppressContentEditableWarning data-testid="editable">
+          Text
+        </div>
+      </Shell>
+    );
+    let view: ReturnType<typeof render> | undefined;
+    await act(async () => {
+      view = render(page("/"));
+    });
+    fireEvent.keyDown(screen.getByTestId("editable"), { key: "/" });
+    fireEvent.keyDown(document.body, { key: "/", isComposing: true });
+    expect(navigate).not.toHaveBeenCalled();
+    expect(await screen.findByText("Sync engines")).toBeTruthy();
+    a.listCollections.mockRejectedValueOnce(new Error("Offline"));
+    await act(async () => {
+      view?.rerender(page("/encyclopedia"));
+    });
+    expect(a.listCollections).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Sync engines")).toBeTruthy();
+  });
+
   it("shows Try again, not the sign-in screen, when the account check fails", async () => {
     const me = vi.fn().mockRejectedValueOnce(new Error("Network down"));
     me.mockResolvedValue({ id: "u1", name: "David", admin: false });
