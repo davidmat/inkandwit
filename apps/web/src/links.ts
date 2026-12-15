@@ -17,10 +17,18 @@ export function appHref(target: EventTarget | null, here: Location): string | nu
   const anchor = target instanceof Element ? target.closest("a[href]") : null;
   if (!(anchor instanceof HTMLAnchorElement)) return null;
   if ((anchor.target && anchor.target !== "_self") || anchor.hasAttribute("download")) return null;
-  const url = new URL(anchor.href, here.href);
+  let url: URL;
+  try {
+    url = new URL(anchor.href, here.href);
+  } catch {
+    // A malformed address (in an item's extracted text): left to the browser.
+    return null;
+  }
   if (url.origin !== here.origin) return null;
-  // A file the web Worker serves (an icon, the manifest), not a screen.
-  if (/\.[a-z0-9]+$/i.test(url.pathname)) return null;
+  // A file the web Worker serves (an icon, the manifest, a built asset), not a screen. Only at the
+  // top level or under the asset folders: a screen's path may end in a dot and letters (a
+  // Periodicals folder named "Node.js", #273).
+  if (/^\/(?:assets\/|screenshots\/)?[^/]+\.[a-z0-9]+$/i.test(url.pathname)) return null;
   // A jump within the page.
   if (url.pathname === here.pathname && url.search === here.search && url.hash) return null;
   return url.pathname + url.search + url.hash;
