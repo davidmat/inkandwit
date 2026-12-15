@@ -268,6 +268,26 @@ describe("item page", () => {
     await vi.waitFor(() => expect(api.deleteHighlight).toHaveBeenCalledWith("new"));
   });
 
+  it("offers Highlight when the button was released outside the window (#275)", async () => {
+    const api = fakeApi();
+    const reader = await open(api);
+    fireEvent.pointerDown(reader, { pointerType: "mouse" });
+    selectText(reader, "oldest program", "there is");
+    expect(screen.queryByRole("toolbar", { name: "Selection" })).toBeNull();
+    // No pointerup comes back: the next move with no button down ends the selecting.
+    fireEvent.pointerMove(document, { pointerType: "mouse", buttons: 1 });
+    expect(screen.queryByRole("toolbar", { name: "Selection" })).toBeNull();
+    fireEvent.pointerMove(document, { pointerType: "mouse", buttons: 0 });
+    expect(await screen.findByRole("toolbar", { name: "Selection" })).toBeTruthy();
+    expect(api.createHighlight).not.toHaveBeenCalled();
+    // The same when the window loses focus while the button is down.
+    fireEvent.pointerDown(reader, { pointerType: "mouse" });
+    selectText(reader, "Every language", "do it");
+    expect(screen.queryByRole("toolbar", { name: "Selection" })).toBeNull();
+    fireEvent.blur(window);
+    expect(await screen.findByRole("toolbar", { name: "Selection" })).toBeTruthy();
+  });
+
   it("does not highlight a selection that overlaps a highlight by itself", async () => {
     const api = fakeApi({
       listHighlights: vi.fn(async () => ({

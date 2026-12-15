@@ -1,5 +1,5 @@
 import type { Collection } from "@library/schema";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { Api } from "./api";
 
 /**
@@ -21,6 +21,20 @@ export function ItemCollections({
   const [collections, setCollections] = useState<Collection[]>([]);
   const [suggested, setSuggested] = useState<string[]>([]);
   const [memberOf, setMemberOf] = useState<string[]>([]);
+  // Changes go one after another, each from what the one before left (#275): quick clicks on two
+  // chips keep both.
+  const latest = useRef<string[]>([]);
+  latest.current = memberOf;
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const change = (next: (now: string[]) => string[]) => {
+    const step = queue.current.then(async () => {
+      const kept = await api.setItemCollections(itemId, next(latest.current));
+      latest.current = kept;
+      setMemberOf(kept);
+    });
+    queue.current = step.catch(() => {});
+    return step;
+  };
   const [newCollection, setNewCollection] = useState("");
   const [error, setError] = useState<string | null>(null);
   const fail = useCallback((e: unknown) => setError((e as Error).message), []);
@@ -41,10 +55,9 @@ export function ItemCollections({
   }, [api, itemId, fail]);
 
   async function toggle(id: string) {
-    const next = memberOf.includes(id) ? memberOf.filter((c) => c !== id) : [...memberOf, id];
     try {
       setError(null);
-      setMemberOf(await api.setItemCollections(itemId, next));
+      await change((now) => (now.includes(id) ? now.filter((c) => c !== id) : [...now, id]));
     } catch (e) {
       fail(e);
     }
@@ -57,7 +70,7 @@ export function ItemCollections({
       setError(null);
       const created = await api.createCollection(newCollection.trim());
       setCollections((list) => [created, ...list.filter((c) => c.id !== created.id)]);
-      setMemberOf(await api.setItemCollections(itemId, [...new Set([...memberOf, created.id])]));
+      await change((now) => [...new Set([...now, created.id])]);
       setNewCollection("");
     } catch (e) {
       fail(e);
