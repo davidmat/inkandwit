@@ -9,6 +9,7 @@ import type { CitationAsOf, Shelf } from "@library/schema";
 import { changeRow } from "../changes";
 import { ftsQuery, unindexStatement } from "../search";
 import { newId } from "../util";
+import { deleteVectors } from "../vectors";
 import { asOfLabel, asOfOf, SPREAD_DAYS, spread } from "./dates";
 import { Encyclopedia, evidenceWeight, type PageRow, pageColumns } from "./pages";
 import { sections } from "./text";
@@ -62,8 +63,11 @@ export interface CompilePlan {
 export async function syncTopicPages(
   db: D1Database,
   userId: string,
+  /** When given, a page retired with its Topic leaves meaning-based search too (#261). */
+  vectors?: VectorizeIndex,
   at = Date.now(),
 ): Promise<void> {
+  const retired: string[] = [];
   const { results } = await db
     .prepare(
       `SELECT t.id, t.name, t.description, t.deleted_at, p.id AS page_id, p.title, p.status FROM topics t
@@ -123,6 +127,7 @@ export async function syncTopicPages(
         changeRow(db, userId, "page", topic.page_id, { status: "retired", updatedAt: at }),
         unindexStatement(db, userId, "page", topic.page_id),
       );
+      retired.push(topic.page_id);
     } else {
       statements.push(
         db
@@ -133,6 +138,15 @@ export async function syncTopicPages(
     }
   }
   if (statements.length) await db.batch(statements);
+  // Best effort: a stale vector only takes a place among the nearest; results skip the page.
+  if (vectors && retired.length)
+    await deleteVectors(
+      vectors,
+      retired.flatMap((id) => [
+        { kind: "page" as const, id },
+        { kind: "concept_page" as const, id },
+      ]),
+    ).catch((error) => console.error("deleting a retired Topic page's vectors failed", error));
 }
 
 const CAPTURE_LABEL: Record<string, string> = {
@@ -237,8 +251,12 @@ function weightLabel(item: { shelf: Shelf; progress: string }): string {
  * that material touches. Items marked "do not process" are left out entirely: nothing of them
  * reaches a model.
  */
-export async function planCompile(db: D1Database, userId: string): Promise<CompilePlan> {
-  await syncTopicPages(db, userId);
+export async function planCompile(
+  db: D1Database,
+  userId: string,
+  vectors?: VectorizeIndex,
+): Promise<CompilePlan> {
+  await syncTopicPages(db, userId, vectors);
   type Mark = { id: string; target_type: "item" | "page"; target_id: string; reason: string };
   // House-style marks (decision 563) all date from one migration, so they would sort ahead of
   // every new item; a few per run keep the rest of the queue moving.

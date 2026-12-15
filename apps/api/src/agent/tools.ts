@@ -349,7 +349,21 @@ export function librarianTools(host: ToolHost): ToolRegistration[] {
       "Merge a duplicate into the item it duplicates: its highlights, notes and Collections move to the kept item and the duplicate is removed. Refused when a highlight is not in the kept item.",
     parameters: MergeItemsArgs,
     async execute({ fromItemId, intoItemId, reason }, api) {
-      return acted(await actions(api.conversationId).mergeItems(fromItemId, intoItemId, reason));
+      const result = await actions(api.conversationId).mergeItems(fromItemId, intoItemId, reason);
+      // The duplicate's source page was retired with it: it leaves meaning-based search (#261).
+      if ("ok" in result) {
+        const source = await db()
+          .prepare("SELECT id FROM pages WHERE user_id = ? AND item_id = ? AND kind = 'source'")
+          .bind(host.userId(), fromItemId)
+          .first<{ id: string }>();
+        if (source) {
+          const { embedPage } = await import("../encyclopedia/embed");
+          await embedPage(host.env(), host.userId(), source.id).catch((error) =>
+            console.error("merge_items: dropping the source page's vectors failed", error),
+          );
+        }
+      }
+      return acted(result);
     },
   };
 

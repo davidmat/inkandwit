@@ -528,7 +528,7 @@ export class Cards {
         if (!action.startsWith("undo:")) return unknown;
         const activityId = action.slice(5);
         if (!data.lines?.some((l) => l.activityId === activityId)) return unknown;
-        const undone = await new Activities(this.db, this.userId).undo(activityId);
+        const undone = await new Activities(this.db, this.userId).undo(activityId, env);
         if (undone === "missing") return { error: "the action is gone", status: 410 };
         if (undone === "already") return { error: "already undone", status: 409 };
         if (undone === "restore")
