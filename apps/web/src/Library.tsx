@@ -381,6 +381,17 @@ export function Library({
   initialFilter?: AllFilter;
 }) {
   const [filter, setFilter] = useState<AllFilter>(view === "all" ? initialFilter : {});
+  const [shown, setShown] = useState(PAGE_SIZE);
+  // The Library stays on screen from one view to another (the same route), so a new view or new
+  // filters in the address replace the ones shown, and the list starts again from its first page
+  // (#273). Set while rendering, so nothing is kept or loaded for the view that is going.
+  const asked = view === "all" ? `all ${filterHref(initialFilter)}` : view;
+  const [shownFor, setShownFor] = useState(asked);
+  if (shownFor !== asked) {
+    setShownFor(asked);
+    setFilter(view === "all" ? initialFilter : {});
+    setShown(PAGE_SIZE);
+  }
   // An item's Back button returns here, to this view and its filters.
   useEffect(() => keepPlace(view === "all" ? filterHref(filter) : viewHref(view)), [view, filter]);
   // null until loaded; [] when there are none or they could not be loaded.
@@ -403,7 +414,6 @@ export function Library({
   }, [collections, filter]);
   const [items, setItems] = useState<Item[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
-  const [shown, setShown] = useState(PAGE_SIZE);
   const [counts, setCounts] = useState<ShelfCounts | null>(null);
   const [upNext, setUpNext] = useState<UpNextEntry[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
