@@ -7,7 +7,8 @@
 import { Models, REPAIR_PROMPT, type Runner } from "@library/ai";
 import { findMedia } from "@library/extractor/documents";
 import { botWall, extract, type Repair } from "@library/extractor/server";
-import { itemTypeForUrl, youtubeVideoId } from "@library/schema";
+import { itemTypeForUrl, MAX_UPLOAD_BYTES, youtubeVideoId } from "@library/schema";
+import { FetchError, isPublicHost, publicFetch, readTextCapped } from "@library/schema/fetch";
 import { agentRuntime } from "./agent/runtime";
 import { effectiveConfig, gatewayRunner, modelsFor } from "./ai";
 import { saveThreadArticles } from "./captures";
@@ -28,7 +29,7 @@ import {
 } from "./media";
 import { describeCapture } from "./media-captures";
 import { type CheckMessage, Periodicals, sourceIo } from "./periodicals";
-import { type ReembedMessage, reembedBatch } from "./reembed";
+import { type ReembedMessage, recoverStalledReembeds, reembedBatch } from "./reembed";
 import { freshReferences } from "./references";
 import { now, sha256Hex } from "./util";
 import { type XApi, xApiFor, xCapture } from "./x-api";
@@ -87,12 +88,33 @@ export function defaultDeps(env: Env): StageDeps {
   };
 }
 
-/** Fetches a file from the internet, following redirects. */
-export function fetchFile(url: string): Promise<Response> {
-  return fetch(url, {
-    headers: { "User-Agent": "Mozilla/5.0 (compatible; LibraryBot/1.0)" },
-    redirect: "follow",
-  });
+/** A saved page is fetched within this long, body included. */
+const PAGE_TIMEOUT_MS = 20_000;
+/** A saved page's HTML is read up to this size. */
+const MAX_PAGE_BYTES = 10 * 1024 * 1024;
+/**
+ * A file (captions, a PDF, audio, video) is given up on when nothing of it arrives for this long:
+ * a 240 MB episode from a slow server may take far longer in all, and is not cut off.
+ */
+const FILE_IDLE_MS = 60_000;
+
+/**
+ * Fetches a file from the internet on a public host, following redirects and checking each hop
+ * (decision 709). An address that is not on a public host is skipped, not retried.
+ */
+export async function fetchFile(url: string): Promise<Response> {
+  try {
+    const { response } = await publicFetch(url, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; LibraryBot/1.0)" },
+      timeoutMs: FILE_IDLE_MS,
+      deadline: "idle",
+    });
+    return response;
+  } catch (error) {
+    if (error instanceof FetchError && (error.failure === "host" || error.failure === "address"))
+      throw new StageSkipped(`${url} is not a file on a public host`);
+    throw error;
+  }
 }
 
 /** The media type a file is stored as when its server gave none the library reads. */
@@ -154,12 +176,16 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
   if (claim === "busy") throw new StageBusy(`${message.stage} is already running for ${item.id}`);
 
   if (message.stage === "enrich") {
-    if (claim !== "claimed") return;
-    await enrichItem(env.DB, env.VECTORS, library, models, item.id);
-    // The item's source page, written without a model, and a mark for the next compile run.
+    if (claim === "claimed")
+      // The mark for the next compile run is written with the enrichment, in one batch.
+      await enrichItem(env.DB, env.VECTORS, library, models, item.id, () =>
+        pendingStatements(env.DB, library.userId, "item", item.id, "saved", now()),
+      );
+    else if ((await library.jobStatus(item.id, "enrich")) !== "done") return;
+    // What follows a finished enrichment is safe to run twice, so a delivery that finds it done
+    // runs it again, in case the one that enriched stopped before it (issue #260): the item's
+    // source page, written without a model, and a queued video's visual pass (decision 16).
     await writeSourcePage(env.DB, library.userId, item.id);
-    await env.DB.batch(pendingStatements(env.DB, library.userId, "item", item.id, "saved", now()));
-    // A queued video gets its visual pass without being asked (decision 16).
     const enriched = await library.getItem(item.id);
     if (enriched && visualPassAutomatic(enriched))
       await queueVisualPass(env, library, item.id, false);
@@ -227,7 +253,12 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
     return;
   }
 
-  if (claim === "done") return; // content already stored: do not extract (or pay for repair) again
+  if (claim === "done") {
+    // Content already stored: do not extract (or pay for repair) again. The delivery that stored
+    // it may have stopped before queueing the transcript or the enrichment (issue #260).
+    await afterExtract(env, library, item.id);
+    return;
+  }
   const snapshot = await library.getSnapshot(item.id);
   if (!snapshot) throw new Error("no snapshot to extract from");
   const file = await extractFile(env, library, item.id, item.url, snapshot);
@@ -265,6 +296,24 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
   if (final === "tweet") await saveThreadArticles(env, library, item.id, result.blocks);
   if (final === "video" || final === "audio") await sendTranscribe(env, library, item.id);
   else if (enrich) await sendEnrich(env, library.userId, item.id);
+}
+
+/**
+ * Queues what follows an extraction that is done, when nothing queued it yet: a video's or an
+ * episode's transcript, or the enrichment its job row waits for. A second message for a stage
+ * already running or done is answered by its claim.
+ */
+async function afterExtract(env: Env, library: Library, itemId: string): Promise<void> {
+  if ((await library.jobStatus(itemId, "extract")) !== "done") return;
+  const item = await library.getItem(itemId);
+  if (!item) return;
+  if (item.type === "video" || item.type === "audio") {
+    if ((await library.jobStatus(itemId, "transcribe")) === null)
+      await sendTranscribe(env, library, itemId);
+    return;
+  }
+  if ((await library.jobStatus(itemId, "enrich")) === "queued")
+    await sendEnrich(env, library.userId, itemId);
 }
 
 async function sendEnrich(env: Pick<Env, "INGEST">, userId: string, itemId: string): Promise<void> {
@@ -325,7 +374,9 @@ async function snapshotFile(
         await response.body?.cancel();
         return false;
       }
-      await storeMedia(env.SNAPSHOTS, key, response);
+      // A PDF or EPUB is read whole into memory to extract it, so it gets the upload limit.
+      const document = fromUrl === "pdf" || fromUrl === "epub";
+      await storeMedia(env.SNAPSHOTS, key, response, document ? MAX_UPLOAD_BYTES : undefined);
     }
     captureMethod = "server";
   }
@@ -403,10 +454,15 @@ const STALLED_LIMIT = 50;
 export async function recoverStalledJobs(
   env: Pick<Env, "DB" | "INGEST">,
   at = Date.now(),
-): Promise<{ requeued: number; failed: number }> {
+): Promise<{ requeued: number; failed: number; reembeds: number }> {
+  // A video's or an episode's enrichment waits for its transcript, however long that takes: it is
+  // not stalled while the transcript is still queued or running (issue #260).
   const { results } = await env.DB.prepare(
-    `SELECT user_id, item_id, stage, target_id, attempts FROM jobs
-     WHERE status IN ('queued', 'running') AND updated_at < ? ORDER BY updated_at LIMIT ?`,
+    `SELECT user_id, item_id, stage, target_id, attempts FROM jobs j
+     WHERE status IN ('queued', 'running') AND updated_at < ?
+       AND NOT (stage = 'enrich' AND EXISTS (SELECT 1 FROM jobs t WHERE t.user_id = j.user_id
+         AND t.item_id = j.item_id AND t.stage = 'transcribe' AND t.status IN ('queued', 'running')))
+     ORDER BY updated_at LIMIT ?`,
   )
     .bind(at - STALLED_AFTER_MS, STALLED_LIMIT)
     .all<{ user_id: string; item_id: string; stage: Stage; target_id: string; attempts: number }>();
@@ -445,7 +501,9 @@ export async function recoverStalledJobs(
       console.error("stalled job", stage, itemId, (error as Error).message);
     }
   }
-  return { requeued, failed };
+  // A re-embedding run is not a job row: its stalls are found by its own time (#261).
+  const reembeds = await recoverStalledReembeds(env, STALLED_AFTER_MS, at);
+  return { requeued, failed, reembeds };
 }
 
 /** What a blocked item says: who blocked it, and how the owner can still save it. */
@@ -465,22 +523,42 @@ export async function fetchPage(
   url: string,
   fetchImpl = fetch,
 ): Promise<string> {
+  // Browser Rendering runs outside this Worker's public-only fetch, so the host is checked first.
+  let host: string;
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    throw new StageSkipped(`${url} is not a web address`);
+  }
+  if (!isPublicHost(host)) throw new StageSkipped(`${url} is not on a public host`);
   let html = "";
   // A bot wall's body is kept apart: it is never the page, but says who blocked it.
   let wall: string | null = null;
   try {
-    const response = await fetchImpl(url, {
+    const { response } = await publicFetch(url, {
       headers: {
         "User-Agent": "Mozilla/5.0 (compatible; LibraryBot/1.0)",
         Accept: "text/html,*/*",
       },
-      redirect: "follow",
+      timeoutMs: PAGE_TIMEOUT_MS,
+      fetch: fetchImpl,
     });
-    const text = await response.text();
+    const text = await readTextCapped(response, MAX_PAGE_BYTES);
     wall = botWall(text);
     if (response.ok && !wall) html = text;
-  } catch {
-    // Fall through to Browser Rendering.
+  } catch (error) {
+    // A redirect to a private address or a non-web address, a redirect chain too long, or a page
+    // over the size limit, is refused outright: Browser Rendering would fetch it again, follow the
+    // same chain unchecked and read it with no limit. Only a host that cannot be reached, or a
+    // timeout, falls through to Browser Rendering.
+    if (error instanceof FetchError && error.failure === "host")
+      throw new StageSkipped(`${url} redirects to an address that is not on a public host`);
+    if (error instanceof FetchError && error.failure === "address")
+      throw new StageSkipped(`${url} redirects to an address that is not a web page`);
+    if (error instanceof FetchError && error.failure === "redirects")
+      throw new StageSkipped(`${url} redirects too many times`);
+    if (error instanceof FetchError && error.failure === "size")
+      throw new StageSkipped(`${url} is larger than ${MAX_PAGE_BYTES / 1024 / 1024} MB`);
   }
   if (visibleTextLength(html) >= MIN_FETCHED_TEXT) return html;
   let renderError: string;

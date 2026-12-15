@@ -12,7 +12,7 @@ import {
   type Citation,
   WEBMCP_AGENT_NAME,
 } from "@library/schema";
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Api } from "./api";
 import { ChatText } from "./ChatText";
 import { Empty, Failure, Loading, PageHeader } from "./Layout";
@@ -419,20 +419,28 @@ function BulletinCards({ api, history }: { api: Api; history: boolean }) {
   const [cards, setCards] = useState<Card[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [error, run] = useAction();
+  const pages = usePages();
   const load = useCallback(
     async (before?: string) => {
-      // The day's changes cards are not shown (they are under Recent changes), so a page of
-      // nothing else is skipped: pages are read until one has a card to show, or none is left.
-      let page = await api.bulletin(before ? { history, before } : { history });
-      let shown = page.cards.filter((card) => card.kind !== "changes");
-      while (!shown.length && page.next) {
-        page = await api.bulletin({ history, before: page.next });
-        shown = page.cards.filter((card) => card.kind !== "changes");
+      const loading = pages.start(before);
+      if (!loading) return;
+      try {
+        // The day's changes cards are not shown (they are under Recent changes), so a page of
+        // nothing else is skipped: pages are read until one has a card to show, or none is left.
+        let page = await api.bulletin(before ? { history, before } : { history });
+        let shown = page.cards.filter((card) => card.kind !== "changes");
+        while (!shown.length && page.next) {
+          page = await api.bulletin({ history, before: page.next });
+          shown = page.cards.filter((card) => card.kind !== "changes");
+        }
+        if (!loading.current()) return;
+        setCards((earlier) => (before && earlier ? appendNew(earlier, shown) : shown));
+        setNext(page.next);
+      } finally {
+        loading.done();
       }
-      setCards((earlier) => (before && earlier ? [...earlier, ...shown] : shown));
-      setNext(page.next);
     },
-    [api, history],
+    [api, history, pages],
   );
   useEffect(() => {
     setCards(null);
@@ -619,18 +627,31 @@ export function ChatPage({ api, cardId }: { api: Api; cardId?: string | undefine
   }, []);
   /** Bumped by Try again when the conversation could not be loaded. */
   const [attempt, setAttempt] = useState(0);
+  // Answers followed while the page is open; leaving it closes their streams (#275).
+  const following = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    following.current = controller;
+    return () => controller.abort();
+  }, []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt asks for the load again.
   useEffect(() => {
     void run(async () => {
       const history = await api.chat();
       setMessages(history.messages);
-      // An answer still being written when the page opened is followed from where it is.
+      // An answer still being written when the page opened is followed from where it is; one
+      // that cannot be followed is read again with the conversation.
       for (const m of history.messages)
-        if (m.status === "pending" || m.status === "answering") void api.followAnswer(m.id, put);
+        if (m.status === "pending" || m.status === "answering")
+          api.followAnswer(m.id, put, following.current?.signal).catch(() => {});
     });
   }, [api, run, put, attempt]);
   useEffect(() => {
-    if (!cardId) return;
+    // Chat opened without a card is about no card (#275).
+    if (!cardId) {
+      setSubject(null);
+      return;
+    }
     void run(async () => {
       const card = (await api.bulletin()).cards.find((c) => c.id === cardId);
       setSubject(card ?? null);
@@ -665,20 +686,29 @@ export function ChatPage({ api, cardId }: { api: Api; cardId?: string | undefine
       window.removeEventListener("scroll", onScroll);
     };
   }, [writing]);
+  // One message at a time: a second Enter while one is sent is not a second message (#275).
+  const sending = useRef(false);
   async function send(event: FormEvent) {
     event.preventDefault();
     const body = draft.trim();
-    if (!body) return;
+    if (!body || sending.current) return;
+    sending.current = true;
     setBusy(true);
-    await run(async () => {
-      const sent = await api.sendChat(body, subject?.id);
-      setDraft("");
-      setSubject(null);
-      put(sent.message);
-      put(sent.answer);
-      await api.followAnswer(sent.answer.id, put);
-    });
-    setBusy(false);
+    try {
+      await run(async () => {
+        const sent = await api.sendChat(body, subject?.id);
+        setDraft("");
+        setSubject(null);
+        put(sent.message);
+        put(sent.answer);
+        await api.followAnswer(sent.answer.id, put, following.current?.signal).catch((error) => {
+          if ((error as Error).name !== "AbortError") throw error;
+        });
+      });
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
   }
   return (
     <div className="chat">
@@ -727,7 +757,14 @@ export function ChatPage({ api, cardId }: { api: Api; cardId?: string | undefine
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
+              // The Enter that ends an input method's composition is not Send (#275). Safari sends
+              // it after compositionend, with isComposing false but keyCode 229.
+              if (
+                e.key === "Enter" &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing &&
+                e.nativeEvent.keyCode !== 229
+              ) {
                 e.preventDefault();
                 e.currentTarget.form?.requestSubmit();
               }
@@ -801,20 +838,62 @@ export function ActivityPage({ api }: { api: Api }) {
   );
 }
 
+/**
+ * Loads of a paged list (#275): a fresh load makes every load before it stale, so a Board list
+ * that comes after History was chosen is not shown; More does nothing while a More is loading.
+ */
+function usePages() {
+  return useMemo(() => {
+    let generation = 0;
+    let more = false;
+    return {
+      start(before?: string) {
+        if (before && more) return null;
+        if (before) more = true;
+        else {
+          generation++;
+          more = false;
+        }
+        const mine = generation;
+        return {
+          current: () => mine === generation,
+          done: () => {
+            if (before && mine === generation) more = false;
+          },
+        };
+      },
+    };
+  }, []);
+}
+
+/** A later page added to a list, without what the list already shows. */
+function appendNew<T extends { id: string }>(shown: T[], page: T[]): T[] {
+  const ids = new Set(shown.map((x) => x.id));
+  return [...shown, ...page.filter((x) => !ids.has(x.id))];
+}
+
 /** The activity log: every change made for the owner, newest first, each with Undo. */
 function ActivityLog({ api }: { api: Api }) {
   const [activities, setActivities] = useState<Activity[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [error, run] = useAction();
+  const pages = usePages();
   const load = useCallback(
     async (before?: string) => {
-      const page = await api.activity(before);
-      setActivities((shown) =>
-        before && shown ? [...shown, ...page.activities] : page.activities,
-      );
-      setNext(page.next);
+      const loading = pages.start(before);
+      if (!loading) return;
+      try {
+        const page = await api.activity(before);
+        if (!loading.current()) return;
+        setActivities((shown) =>
+          before && shown ? appendNew(shown, page.activities) : page.activities,
+        );
+        setNext(page.next);
+      } finally {
+        loading.done();
+      }
     },
-    [api],
+    [api, pages],
   );
   useEffect(() => {
     void run(() => load());

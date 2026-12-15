@@ -73,6 +73,9 @@ export async function registerServiceWorker(): Promise<void> {
   const offer = (worker: ServiceWorker) => {
     if (used || target !== null) return;
     target = location.href;
+    // Already in charge (another window of the app let it take over): this window's
+    // controllerchange may have gone by, so the screen is loaded now (#272).
+    if (worker.state === "activated" || container.controller === worker) return go(target);
     worker.postMessage({ type: "skip-waiting" });
   };
   // Load only when this window asked for the new version, never by itself.

@@ -1634,7 +1634,11 @@ const cronRun = (job: JobState["job"], minutes: number, result: Record<string, n
 });
 
 export const JOBS: JobState[] = [
-  { job: "stalled", last: cronRun("stalled", 4, { requeued: 1, failed: 0 }), active: null },
+  {
+    job: "stalled",
+    last: cronRun("stalled", 4, { requeued: 1, failed: 0, reembeds: 0 }),
+    active: null,
+  },
   {
     job: "periodicals",
     last: {

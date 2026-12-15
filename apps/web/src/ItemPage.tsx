@@ -208,11 +208,16 @@ export function ItemPage({
     };
     let view: ReaderView | PdfView | null = null;
     let cancelled = false;
+    let renderer: PageRenderer | null = null;
     if (isPdf) {
       Promise.all([api.layout(itemId), api.file(itemId)])
         .then(async ([layout, data]) => {
           const render = await renderPdf(data);
-          if (cancelled) return;
+          if (cancelled) {
+            render.destroy?.();
+            return;
+          }
+          renderer = render;
           view = new PdfView(root, layout, contentText(content.blocks), render, {
             onHighlightClick,
           });
@@ -239,6 +244,7 @@ export function ItemPage({
       root.removeEventListener("click", onImageClick);
       root.removeEventListener("click", onLinkClick);
       view?.destroy();
+      renderer?.destroy?.();
       viewRef.current = null;
     };
   }, [content, isPdf]);
@@ -425,6 +431,14 @@ export function ItemPage({
     let began = false;
     // One highlight at a time: a second release before the first is stored is left alone.
     let creating = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A button released outside the window sends no pointerup here: the next move without a
+    // button down, or leaving the window, ends the selecting instead (#275).
+    const onLost = (event?: PointerEvent) => {
+      if (!began || (event && event.buttons !== 0)) return;
+      began = false;
+      setSelecting(false);
+    };
     const onDown = (event: PointerEvent) => {
       // Only the main button selects: a right click on a selection (to copy it) is left alone.
       began = event.button === 0 && !!articleRef.current?.contains(event.target as Node);
@@ -436,7 +450,8 @@ export function ItemPage({
       if (event.pointerType === "touch" || !readAutoHighlight()) return setSelecting(false);
       // The selection settles after the release (a double click selects its word then). The
       // Highlight button stays away until the highlight is made, so it does not flash by.
-      setTimeout(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
         const selected = viewRef.current?.currentSelection() ?? null;
         // A selection over an existing highlight would make a second one by accident: there the
         // Highlight button is offered, as with the setting off. The same goes for a selection
@@ -458,10 +473,16 @@ export function ItemPage({
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("pointerup", onUp);
     document.addEventListener("pointercancel", onUp);
+    document.addEventListener("pointermove", onLost);
+    const onBlur = () => onLost();
+    window.addEventListener("blur", onBlur);
     return () => {
+      clearTimeout(timer);
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("pointerup", onUp);
       document.removeEventListener("pointercancel", onUp);
+      document.removeEventListener("pointermove", onLost);
+      window.removeEventListener("blur", onBlur);
     };
   }, []);
 
@@ -563,6 +584,8 @@ export function ItemPage({
       setNotes((list) => [...list.filter((n) => n.id !== saved.id), saved]);
     } catch (e) {
       fail(e);
+      // The note field stays open with what was typed (#274).
+      throw e;
     }
   }
 

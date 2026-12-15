@@ -176,6 +176,22 @@ describe("search", () => {
     expect(window.location.search).toBe("");
   });
 
+  it("searches only Encyclopedia pages when the address asks for them (#273)", async () => {
+    window.history.replaceState(null, "", "/search?kind=page&q=retries");
+    const search = vi.fn(async () => ({ results: [], semantic: true }) as never);
+    render(<Search api={{ ...emptyApi(), search }} />);
+    await vi.waitFor(() => expect(search).toHaveBeenCalledWith({ q: "retries", kind: "page" }));
+    expect(new URLSearchParams(window.location.search).get("kind")).toBe("page");
+  });
+
+  it("ignores a kind it does not know", async () => {
+    window.history.replaceState(null, "", "/search?kind=nonsense&q=retries");
+    const search = vi.fn(async () => ({ results: [], semantic: true }) as never);
+    render(<Search api={{ ...emptyApi(), search }} />);
+    await vi.waitFor(() => expect(search).toHaveBeenCalledWith({ q: "retries" }));
+    expect(window.location.search).toBe("?q=retries");
+  });
+
   it("shows a starting point before anything is typed", () => {
     render(<Search api={emptyApi()} />);
     expect(screen.getByText(/Search everything you saved/)).toBeTruthy();
@@ -316,6 +332,34 @@ describe("the item's details", () => {
     await flush();
     expect(api.dismissLink).toHaveBeenCalledWith("l1");
     expect(screen.queryByRole("region", { name: "Links" })).toBeNull();
+  });
+
+  it("keeps both of two quick clicks on Collection chips (#275)", async () => {
+    let finish: (() => void) | null = null;
+    const setItemCollections = vi.fn(
+      (_id: string, ids: string[]) =>
+        new Promise<string[]>((resolve) => {
+          finish = () => resolve(ids);
+        }),
+    );
+    const api: Api = {
+      ...emptyApi(),
+      listCollections: vi.fn(async () => ({
+        collections: [collection({}), collection({ id: "c2", name: "Rust" })],
+      })),
+      setItemCollections,
+    };
+    render(<ItemDetails api={api} item={ITEM} onItem={vi.fn()} />);
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "Go" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rust" }));
+    await flush();
+    expect(setItemCollections).toHaveBeenCalledTimes(1);
+    await act(async () => finish?.());
+    expect(setItemCollections).toHaveBeenLastCalledWith("item1", ["c1", "c2"]);
+    await act(async () => finish?.());
+    expect(screen.getByRole("button", { name: "Rust" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Go" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("puts the item in Collections and sets its flags", async () => {

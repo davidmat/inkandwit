@@ -10,7 +10,7 @@ import { itemEmbeddingText } from "@library/ai";
 import { contentText } from "@library/reader/text";
 import type { ReembedProgress } from "@library/schema";
 import { Library } from "./library";
-import { pageEmbeddingText, upsertVector, type VectorKind } from "./vectors";
+import { deleteVectors, pageEmbeddingText, upsertVector, type VectorKind } from "./vectors";
 
 /** The order a run writes vectors in. */
 const KINDS: VectorKind[] = ["item", "highlight", "note", "page"];
@@ -50,13 +50,13 @@ export async function startReembed(env: Env, model: string, at = Date.now()): Pr
   for (const { id } of results) {
     const total = await countFor(env.DB, id);
     await env.DB.prepare(
-      `INSERT INTO reembeds (user_id, model, kind, cursor, done, total, started_at, finished_at)
-       VALUES (?, ?, ?, '', 0, ?, ?, NULL)
+      `INSERT INTO reembeds (user_id, model, kind, cursor, done, total, started_at, updated_at, finished_at)
+       VALUES (?, ?, ?, '', 0, ?, ?, ?, NULL)
        ON CONFLICT (user_id) DO UPDATE SET model = excluded.model, kind = excluded.kind,
          cursor = '', done = 0, total = excluded.total, started_at = excluded.started_at,
-         finished_at = NULL`,
+         updated_at = excluded.updated_at, finished_at = NULL`,
     )
-      .bind(id, model, KINDS[0], total, at)
+      .bind(id, model, KINDS[0], total, at, at)
       .run();
     await env.INGEST.send({ stage: "reembed", userId: id, model } satisfies ReembedMessage, {
       delaySeconds: START_DELAY_SECONDS,
@@ -146,17 +146,24 @@ async function batchOf(
   if (kind === "highlight") {
     const { results } = await db
       .prepare(
-        `SELECT h.id, h.quote, h.item_id, n.body AS note FROM highlights h
+        `SELECT h.id, h.quote, h.description, h.item_id, n.body AS note FROM highlights h
          JOIN items i ON i.id = h.item_id
          LEFT JOIN notes n ON n.target_type = 'highlight' AND n.target_id = h.id AND n.deleted_at IS NULL
          WHERE h.user_id = ? AND h.deleted_at IS NULL AND i.do_not_process = 0 AND h.id > ?
          GROUP BY h.id ORDER BY h.id LIMIT ?`,
       )
       .bind(userId, cursor, REEMBED_BATCH)
-      .all<{ id: string; quote: string; item_id: string; note: string | null }>();
+      .all<{
+        id: string;
+        quote: string;
+        description: string | null;
+        item_id: string;
+        note: string | null;
+      }>();
     return results.map((r) => ({
       id: r.id,
-      text: r.note ? `${r.quote}\n\n${r.note}` : r.quote,
+      // As the connect stage embeds it: a capture is known by its text and its description.
+      text: [r.quote, r.description, r.note].filter(Boolean).join("\n\n"),
       metadata: { itemId: r.item_id },
     }));
   }
@@ -218,23 +225,34 @@ export async function reembedBatch(
       batch.map((b) => b.text || " "),
       "essential",
     );
+    const written: string[] = [];
     for (const [i, entry] of batch.entries()) {
       const vector = vectors[i];
-      if (vector)
-        await upsertVector(env.VECTORS, message.userId, kind, entry.id, vector, entry.metadata);
+      if (!vector) continue;
+      await upsertVector(env.VECTORS, message.userId, kind, entry.id, vector, entry.metadata);
+      written.push(entry.id);
     }
+    // A page embedded before pages had their own kind still has a vector under the old one, from
+    // the old model: it would come back in search beside the new one (#261). Only once the new one
+    // is written, so a page is never left with none.
+    if (kind === "page" && written.length)
+      await deleteVectors(
+        env.VECTORS,
+        written.map((id) => ({ kind: "concept_page" as const, id })),
+      );
   }
   const finishedKind = batch.length < REEMBED_BATCH;
   const nextKind = finishedKind ? (KINDS[KINDS.indexOf(kind) + 1] ?? "done") : kind;
   const nextCursor = finishedKind ? "" : (batch.at(-1)?.id ?? "");
   const moved = await env.DB.prepare(
-    `UPDATE reembeds SET kind = ?, cursor = ?, done = done + ?, finished_at = ?
+    `UPDATE reembeds SET kind = ?, cursor = ?, done = done + ?, updated_at = ?, finished_at = ?
      WHERE user_id = ? AND model = ? AND kind = ? AND cursor = ? AND finished_at IS NULL`,
   )
     .bind(
       nextKind,
       nextCursor,
       batch.length,
+      Date.now(),
       nextKind === "done" ? Date.now() : null,
       message.userId,
       message.model,
@@ -243,4 +261,51 @@ export async function reembedBatch(
     )
     .run();
   if (moved.meta.changes && nextKind !== "done") await env.INGEST.send(message);
+}
+
+/**
+ * Starts again every run that has not moved for `stalledAfter` (#261): its queue message was
+ * dropped after its retries (an embedding outage, say), and nothing else would send another, so
+ * the account's search would stay on keywords for good. Part of the stalled-stage sweep.
+ */
+export async function recoverStalledReembeds(
+  env: Pick<Env, "DB" | "INGEST">,
+  stalledAfter: number,
+  at = Date.now(),
+): Promise<number> {
+  const { results } = await env.DB.prepare(
+    `SELECT user_id, model, updated_at FROM reembeds
+     WHERE finished_at IS NULL AND COALESCE(updated_at, started_at) < ? LIMIT 100`,
+  )
+    .bind(at - stalledAfter)
+    .all<{ user_id: string; model: string; updated_at: number | null }>();
+  let requeued = 0;
+  for (const run of results) {
+    // Only the sweep that moves the run's time sends its message, so two sweeps send one.
+    const claimed = await env.DB.prepare(
+      `UPDATE reembeds SET updated_at = ?
+       WHERE user_id = ? AND model = ? AND finished_at IS NULL AND COALESCE(updated_at, started_at) < ?`,
+    )
+      .bind(at, run.user_id, run.model, at - stalledAfter)
+      .run();
+    if (!claimed.meta.changes) continue;
+    try {
+      await env.INGEST.send({
+        stage: "reembed",
+        userId: run.user_id,
+        model: run.model,
+      } satisfies ReembedMessage);
+      requeued++;
+    } catch (error) {
+      console.error("stalled re-embedding", run.user_id, (error as Error).message);
+      // Not sent: the claim is given back, so the next sweep retries rather than waiting again.
+      await env.DB.prepare(
+        `UPDATE reembeds SET updated_at = ?
+         WHERE user_id = ? AND model = ? AND finished_at IS NULL AND updated_at = ?`,
+      )
+        .bind(run.updated_at, run.user_id, run.model, at)
+        .run();
+    }
+  }
+  return requeued;
 }

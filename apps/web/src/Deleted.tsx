@@ -1,6 +1,7 @@
 import type { Item } from "@library/schema";
 import { useCallback, useEffect, useState } from "react";
 import type { Api } from "./api";
+import { libraryChanged } from "./events";
 import { ItemRow } from "./ItemRow";
 import { Empty, Failure, Loading, PageHeader } from "./Layout";
 import { SHELF_LABEL } from "./Library";
@@ -38,15 +39,22 @@ export function DeletedPage({ api }: { api: Api }) {
       const back = await api.restoreItem(item.id);
       drop([item.id]);
       setRestored(back);
+      // Shelf counts and the sidebar read the library again (#275).
+      libraryChanged();
     });
 
   const purge = (ids: string[]) =>
     run(async () => {
-      for (const id of ids) {
-        await api.deleteItemPermanently(id);
-        drop([id]);
+      try {
+        for (const id of ids) {
+          await api.deleteItemPermanently(id);
+          drop([id]);
+        }
+        setConfirming(null);
+      } finally {
+        // Also when one delete fails: those before it are gone (#275).
+        libraryChanged();
       }
-      setConfirming(null);
     });
 
   const load = () =>

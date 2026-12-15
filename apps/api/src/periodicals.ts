@@ -399,6 +399,8 @@ export class Periodicals {
   async subscribe(
     kind: string,
     values: Record<string, string>,
+    /** Statements written in the same batch as a new subscription (an agent's activity record). */
+    alongside: (source: Source) => D1PreparedStatement[] = () => [],
   ): Promise<{ source: Source; created: boolean } | { error: string }> {
     const connector = connectorFor(kind);
     if (!connector) return { error: `unknown kind of source: ${kind}` };
@@ -439,6 +441,7 @@ export class Periodicals {
         )
         .bind(id, this.userId, kind, source.address, JSON.stringify(source.settings), at, at, at),
       changeRow(this.db, this.userId, "source", id, sourceFields(stored)),
+      ...alongside(source),
     ]);
     return { source, created: true };
   }
@@ -590,6 +593,32 @@ export class Periodicals {
         .bind(at, at, ...values),
     ]);
     return updated?.meta.changes ?? 0;
+  }
+
+  /**
+   * Statements that take an entry for the item made from it, in the item's own batch (issue
+   * #260): the entry is taken only when it has no item, or its item is gone (deleted), and when
+   * another save took it first the last statement fails ("malformed JSON"), so the batch, and
+   * the item, are not written.
+   */
+  saveClaimStatements(entryId: string, itemId: string): D1PreparedStatement[] {
+    return [
+      this.db
+        .prepare(
+          `UPDATE entries SET item_id = ? WHERE user_id = ? AND id = ?
+             AND (item_id IS NULL OR NOT EXISTS (
+               SELECT 1 FROM items i WHERE i.user_id = entries.user_id AND i.id = entries.item_id AND i.deleted_at IS NULL))`,
+        )
+        .bind(itemId, this.userId, entryId),
+      // json() refuses text that is not JSON, which ends the batch: SQLite has no other way to
+      // fail a statement on a condition outside a trigger.
+      this.db
+        .prepare(
+          `SELECT json(CASE WHEN (SELECT item_id FROM entries WHERE user_id = ? AND id = ?) = ?
+             THEN '0' ELSE 'taken' END)`,
+        )
+        .bind(this.userId, entryId, itemId),
+    ];
   }
 
   /** Records that the owner saved an entry as an item. */

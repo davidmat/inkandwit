@@ -10,7 +10,7 @@ import { AssistantService, SIGN_IN_PARAM, SIGN_IN_TTL_MS } from "../src/assistan
 import { EncyclopediaActions } from "../src/encyclopedia/actions";
 import { Library } from "../src/library";
 import { faux, replay } from "./agent";
-import { call, createUser, testEnv } from "./helpers";
+import { call, createUser, testEnv, vectors } from "./helpers";
 
 const ctx = {
   waitUntil() {},
@@ -158,6 +158,136 @@ describe("the assistant's library", () => {
     expect(ids).not.toContain(theirs.id);
   });
 
+  it("gives only the title, address and labels of an item marked do not process (#285)", async () => {
+    const owner = await createUser();
+    const item = await readyItem(owner.id, "https://example.com/diary");
+    const library = service();
+    const caller: AssistantCaller = { userId: owner.id, clientId: "c", clientName: "Claude" };
+    const highlighted = await library.highlight(caller, {
+      itemId: item.id,
+      quote: "Fish slow down and gather in the deepest part of the pond.",
+      note: "Private thought",
+    });
+    if ("error" in highlighted) throw new Error(highlighted.error);
+    await library.tag(caller, { itemId: item.id, tags: ["diary"] });
+    await env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?").bind(item.id).run();
+
+    const read = await library.readItem(owner.id, { itemId: item.id });
+    expect(read).toMatchObject({
+      title: "Ponds in winter",
+      url: "https://example.com/diary",
+      // Even a tag that was given: nothing says it was not made from the text.
+      tags: [],
+      topics: [],
+      text: null,
+      textLength: 0,
+      summary: null,
+      keyPoints: [],
+      withheld: true,
+    });
+    expect(await library.readHighlights(owner.id, { itemId: item.id })).toEqual({
+      itemId: item.id,
+      highlights: [],
+      notes: [],
+      withheld: true,
+    });
+    const recent = await library.readHighlights(owner.id, {});
+    expect("highlights" in recent && recent.highlights).toEqual([]);
+    // Not found at all: a result without words would still tell what the item says.
+    const found = await library.search(owner.id, { query: "pond" });
+    expect(found.results.filter((r) => r.itemId === item.id)).toEqual([]);
+    // Nor matched against the assistant's text: a quote, found or not, is refused the same way.
+    for (const quote of ["Fish slow down", "Not in the item at all"])
+      expect(await library.highlight(caller, { itemId: item.id, quote })).toEqual({
+        error: "the owner marked this item “do not process”; it cannot be highlighted here",
+      });
+  });
+
+  it("leaves out a Bulletin card about an item marked do not process (#285)", async () => {
+    const owner = await createUser();
+    const marked = await readyItem(owner.id, "https://example.com/card-marked");
+    const plain = await readyItem(owner.id, "https://example.com/card-plain");
+    const at = Date.now();
+    for (const [id, itemId] of [
+      ["card-marked", marked.id],
+      ["card-plain", plain.id],
+    ] as const)
+      await env.DB.prepare(
+        "INSERT INTO cards (id, user_id, kind, body, refs, fades_at, created_at, updated_at) VALUES (?, ?, 'insight', ?, ?, ?, ?, ?)",
+      )
+        .bind(
+          `${id}-${owner.id}`,
+          owner.id,
+          `About ${id}`,
+          JSON.stringify([{ type: "item", id: itemId }]),
+          at + 86_400_000,
+          at,
+          at,
+        )
+        .run();
+    const library = service();
+    const before = await library.listCards(owner.id, {});
+    expect(before.cards.map((c) => c.body).sort()).toEqual([
+      "About card-marked",
+      "About card-plain",
+    ]);
+    await env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?").bind(marked.id).run();
+    const after = await library.listCards(owner.id, {});
+    expect(after.cards.map((c) => c.body)).toEqual(["About card-plain"]);
+    // A card about a highlight on the marked item goes too, and the page is still full.
+    const highlight = await env.DB.prepare(
+      "INSERT INTO highlights (id, user_id, item_id, quote, prefix, suffix, start_offset, end_offset, created_at, updated_at) VALUES (?, ?, ?, 'A line', '', '', 0, 6, ?, ?) RETURNING id",
+    )
+      .bind(`h-${owner.id}`, owner.id, marked.id, at, at)
+      .first<{ id: string }>();
+    await env.DB.prepare(
+      "INSERT INTO cards (id, user_id, kind, body, refs, fades_at, created_at, updated_at) VALUES (?, ?, 'insight', 'About a highlight', ?, ?, ?, ?)",
+    )
+      .bind(
+        `card-highlight-${owner.id}`,
+        owner.id,
+        JSON.stringify([{ type: "highlight", id: highlight?.id }]),
+        at + 86_400_000,
+        at + 10,
+        at + 10,
+      )
+      .run();
+    const one = await library.listCards(owner.id, { limit: 1 });
+    expect(one.cards.map((c) => c.body)).toEqual(["About card-plain"]);
+    // More marked cards than one read holds: the older plain card is still reached.
+    for (let i = 0; i < 55; i++)
+      await env.DB.prepare(
+        "INSERT INTO cards (id, user_id, kind, body, refs, fades_at, created_at, updated_at) VALUES (?, ?, 'insight', 'About the marked item', ?, ?, ?, ?)",
+      )
+        .bind(
+          `card-many-${i}-${owner.id}`,
+          owner.id,
+          JSON.stringify([{ type: "item", id: marked.id }]),
+          at + 86_400_000,
+          at + 100 + i,
+          at + 100 + i,
+        )
+        .run();
+    const past = await library.listCards(owner.id, { limit: 1 });
+    expect(past.cards.map((c) => c.body)).toEqual(["About card-plain"]);
+  });
+
+  it("still fills the limit when a marked item would have ranked first (#285)", async () => {
+    const owner = await createUser();
+    const first = await readyItem(owner.id, "https://example.com/pond-one");
+    const second = await readyItem(owner.id, "https://example.com/pond-two");
+    const library = service();
+    const [top] = (await library.search(owner.id, { query: "pond", limit: 1 })).results;
+    expect([first.id, second.id]).toContain(top?.itemId);
+    await env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?")
+      .bind(top?.itemId)
+      .run();
+    const found = await library.search(owner.id, { query: "pond", limit: 1 });
+    expect(found.results.map((r) => r.itemId)).toEqual([
+      top?.itemId === first.id ? second.id : first.id,
+    ]);
+  });
+
   it("saves, tags, highlights, annotates and adds to Collections, each logged with its origin and undoable", async () => {
     const owner = await createUser();
     const item = await readyItem(owner.id);
@@ -235,7 +365,16 @@ describe("the assistant's library", () => {
     );
     expect(log.activities.find((a) => a.action === "annotate")?.reason).toBe("Asked in Claude");
 
-    // Each can be undone by the owner.
+    // Each can be undone by the owner, and what an undo removes leaves no vector behind (#261).
+    const { results: written } = await env.DB.prepare(
+      `SELECT 'highlight' AS kind, id FROM highlights WHERE user_id = ?1
+       UNION ALL SELECT 'note' AS kind, id FROM notes WHERE user_id = ?1`,
+    )
+      .bind(owner.id)
+      .all<{ kind: string; id: string }>();
+    expect(written.length).toBeGreaterThan(0);
+    for (const { kind, id } of written)
+      vectors.vectors.set(`${owner.id}|${kind}:${id}`, { id: `${kind}:${id}`, values: [1] });
     for (const activity of log.activities) {
       const undone = await call(`/activity/${activity.id}/undo`, {
         method: "POST",
@@ -254,6 +393,37 @@ describe("the assistant's library", () => {
       .bind(owner.id, saved.itemId)
       .first();
     expect(left).toEqual({ saved: 0, highlights: 0, notes: 0, tags: 0, memberships: 0 });
+    for (const { kind, id } of written)
+      expect(vectors.vectors.has(`${owner.id}|${kind}:${id}`), `${kind} vector`).toBe(false);
+    // Undone the way the owner deletes (#261): the item is in Deleted, its removal is synced, and
+    // the highlight and note are out of keyword search.
+    const after = await env.DB.prepare(
+      `SELECT
+        (SELECT COUNT(*) FROM events WHERE user_id = ?1 AND kind = 'deleted' AND target_id = ?2) AS deleted,
+        (SELECT COUNT(*) FROM changes WHERE user_id = ?1 AND entity = 'item' AND entity_id = ?2 AND op = 'delete') AS synced,
+        (SELECT COUNT(*) FROM search_index WHERE user_id = ?1 AND kind IN ('highlight', 'note')) AS indexed`,
+    )
+      .bind(owner.id, saved.itemId)
+      .first();
+    expect(after).toEqual({ deleted: 1, synced: 1, indexed: 0 });
+  });
+
+  it("saves web addresses only, whatever the caller's schema let through (#250)", async () => {
+    const owner = await createUser();
+    const caller: AssistantCaller = { userId: owner.id, clientId: "c", clientName: "Claude" };
+    for (const url of [
+      "file:///etc/passwd",
+      "javascript:alert(1)",
+      "data:text/html,hi",
+      "upload:x.pdf",
+    ])
+      expect(await service().save(caller, { url }), url).toEqual({
+        error: "Only http and https addresses can be saved.",
+      });
+    const rows = await env.DB.prepare("SELECT count(*) AS n FROM items WHERE user_id = ?")
+      .bind(owner.id)
+      .first<{ n: number }>();
+    expect(rows?.n).toBe(0);
   });
 
   it("offers no method that archives, marks Done, unsubscribes, dismisses or deletes", () => {

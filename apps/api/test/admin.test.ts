@@ -2,7 +2,10 @@ import { env } from "cloudflare:test";
 import { AiSettings, Me, SearchResponse, WebSearchTrial } from "@library/schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { forgetSettings, workloadConfig } from "../src/ai";
-import { call, createUser, drainQueue, queued, resetModels } from "./helpers";
+import { EncyclopediaActions } from "../src/encyclopedia/actions";
+import { STALLED_AFTER_MS } from "../src/pipeline";
+import { recoverStalledReembeds } from "../src/reembed";
+import { call, createUser, drainQueue, queued, resetModels, testEnv, vectors } from "./helpers";
 import { article, clearQueue, highlightPassage, saveAndProcess } from "./intelligence";
 import type { FakeGateway } from "./models";
 
@@ -283,6 +286,88 @@ describe("admin page for AI settings", () => {
     );
     expect(afterRun.meaning).toBe(true);
     expect(gateway.callsFor("embed").at(-1)?.model).toBe("new-embedding");
+  });
+
+  it("starts a re-embedding again when its messages were lost, and embeds a capture's description (#261)", async () => {
+    const { cookie } = await createAdmin();
+    const member = await createUser("Member");
+    const item = await saveAndProcess(
+      member.cookie,
+      "https://example.com/lost-reembed",
+      article("Drawings and meaning", [
+        "A drawing can carry an idea that the words beside it only point at, and a library should keep both.",
+        "Captures of pictures are searched by what they show, which a model describes in a sentence or two.",
+        "Without that description, a picture is invisible to any search that works by meaning rather than words.",
+      ]),
+    );
+    const { highlight } = await highlightPassage(member.cookie, item, "A drawing can carry");
+    const highlightId = highlight.id;
+    // As a capture of a picture: no text of its own, only what it shows.
+    await env.DB.prepare("UPDATE highlights SET quote = '', description = ? WHERE id = ?")
+      .bind("A hand-drawn heron standing in shallow water", highlightId)
+      .run();
+    await drainQueue();
+    // A page embedded before pages had their own kind, with a vector under the old one.
+    const page = await new EncyclopediaActions(env.DB, member.id).createPage({
+      kind: "concept",
+      title: "Drawings",
+      summary: "What a drawing carries.",
+      body: `A drawing can carry an idea [item:${item}].`,
+      reason: "test",
+    });
+    if ("error" in page) throw new Error(page.error);
+    const legacy = `${member.id}|concept_page:${page.pageId}`;
+    vectors.vectors.set(legacy, {
+      id: `concept_page:${page.pageId}`,
+      values: [1, 0, 0],
+      namespace: member.id,
+    });
+
+    const response = await put(cookie, "embed", {
+      kind: "embedding",
+      model: "new-embedding",
+      protocol: "workers-ai",
+      dimensions: 1024,
+      minSimilarity: 0.4,
+      price: { input: 0.02, output: 0 },
+    });
+    expect(response.status).toBe(200);
+    // Every message of the run is dropped, as after its retries ran out. (Only this member's run
+    // is kept: the other test accounts' runs are not what this test is about.)
+    clearQueue();
+    await env.DB.prepare("DELETE FROM reembeds WHERE user_id <> ?").bind(member.id).run();
+    const at = Date.now();
+    expect(await recoverStalledReembeds(testEnv, STALLED_AFTER_MS, at)).toBe(0);
+    const later = at + STALLED_AFTER_MS + 1;
+    // A sweep whose message cannot be sent gives its claim back: the next sweep retries at once.
+    const down = {
+      ...testEnv,
+      INGEST: {
+        send: async () => {
+          throw new Error("queue down");
+        },
+      } as unknown as Queue,
+    };
+    expect(await recoverStalledReembeds(down, STALLED_AFTER_MS, later)).toBe(0);
+    const requeued = await recoverStalledReembeds(testEnv, STALLED_AFTER_MS, later);
+    expect(requeued).toBe(1);
+    expect(queued.some((m) => m.stage === "reembed" && m.userId === member.id)).toBe(true);
+    // A second sweep at the same time sends nothing more.
+    expect(await recoverStalledReembeds(testEnv, STALLED_AFTER_MS, later)).toBe(0);
+
+    gateway.calls = [];
+    await drainQueue();
+    const texts = gateway
+      .callsFor("embed")
+      .flatMap((c) => (c.body.text ?? c.body.input) as string[]);
+    expect(texts).toContainEqual(expect.stringContaining("A hand-drawn heron"));
+    // The page has its new vector, and the old-kind one is gone.
+    expect(vectors.vectors.has(`${member.id}|page:${page.pageId}`)).toBe(true);
+    expect(vectors.vectors.has(legacy)).toBe(false);
+    const run = await env.DB.prepare("SELECT finished_at FROM reembeds WHERE user_id = ?")
+      .bind(member.id)
+      .first<{ finished_at: number | null }>();
+    expect(run?.finished_at).not.toBeNull();
   });
 
   it("does not re-embed when only the embedding price or cutoff changes", async () => {

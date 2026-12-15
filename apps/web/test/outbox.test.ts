@@ -6,7 +6,7 @@
  */
 import type { Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { type BuiltApp, openControlled, startBuiltApp } from "./built-app";
+import { type BuiltApp, cached, openControlled, startBuiltApp } from "./built-app";
 
 vi.setConfig({ testTimeout: 90_000 });
 
@@ -46,6 +46,21 @@ async function openItem() {
   return opened;
 }
 
+/** The API URLs kept for the signed-in user, as cache and path. */
+async function keptPaths(page: Page) {
+  return Object.entries(await cached(page))
+    .filter(([name]) => /^library-(api|files|images)-/.test(name))
+    .flatMap(([name, urls]) => urls.map((u) => `${name} ${new URL(u).pathname}`))
+    .sort();
+}
+
+/** This browser's push subscription endpoint, or null. */
+const pushEndpoint = (page: Page) =>
+  page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.ready;
+    return (await registration.pushManager.getSubscription())?.endpoint ?? null;
+  });
+
 /** Highlights a word of the article's last paragraph: selects it, then presses Highlight. */
 async function highlightWord(page: Page) {
   const paragraph = page.locator(".reader p").last();
@@ -60,6 +75,23 @@ async function addNote(page: Page, body: string) {
   await page.getByRole("button", { name: "Add note", exact: true }).last().click();
   await page.getByRole("textbox", { name: "Note" }).fill(body);
   await page.getByRole("button", { name: "Save note" }).click();
+}
+
+/** How many records an outbox store holds. */
+async function storeCount(page: Page, name: "changes" | "refused" | "ids") {
+  return page.evaluate(
+    (store) =>
+      new Promise<number>((resolve, reject) => {
+        const open = indexedDB.open("library-outbox");
+        open.onsuccess = () => {
+          const all = open.result.transaction(store).objectStore(store).count();
+          all.onsuccess = () => resolve(all.result);
+          all.onerror = () => reject(all.error);
+        };
+        open.onerror = () => reject(open.error);
+      }),
+    name,
+  );
 }
 
 async function waitingChanges(page: Page) {
@@ -189,6 +221,198 @@ describe("changes made offline", () => {
     }
   });
 
+  it("sends nothing for a highlight made and deleted while offline (#271)", async () => {
+    app.signIn("u1");
+    const { context, page } = await openItem();
+    try {
+      app.calls.length = 0;
+      await context.setOffline(true);
+      await highlightWord(page);
+      const made = page.locator('li[id^="highlight-waiting-"]');
+      await made.waitFor();
+      expect(await waitingChanges(page)).toBe(1);
+      // Never tried while offline, so deleting it drops it instead of queueing its removal.
+      await made.getByRole("button", { name: "Delete highlight" }).click();
+      await expect.poll(() => waitingChanges(page)).toBe(0);
+      await expect.poll(() => sending(page)).toBe(false);
+
+      await context.setOffline(false);
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await page.waitForTimeout(500);
+      expect(changes()).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("drops a waiting edit of a note removed offline, and sends only the removal (#271)", async () => {
+    app.signIn("u1");
+    const { context, page } = await openItem();
+    try {
+      app.calls.length = 0;
+      await context.setOffline(true);
+      // The fixtures' note n1, on highlight h2: edited, then removed, while offline.
+      const note = page.locator("#highlight-h2 .note-actions");
+      await note.getByRole("button", { name: "Edit note" }).click();
+      await page.getByRole("textbox", { name: "Note" }).fill("Edited offline");
+      await page.getByRole("button", { name: "Save note" }).click();
+      await expect.poll(() => waitingChanges(page)).toBe(1);
+      await note.getByRole("button", { name: "Remove note" }).click();
+      // The edit is dropped before anything could send it: only the removal waits.
+      await expect.poll(() => waitingChanges(page)).toBe(1);
+
+      await context.setOffline(false);
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      await expect.poll(() => waitingChanges(page), { timeout: 15_000 }).toBe(0);
+      expect(changes().map((c) => `${c.method} ${c.path}`)).toEqual(["DELETE /notes/n1"]);
+    } finally {
+      await context.close();
+    }
+  });
+
+  it("keeps a change at once while a send hangs, and sends it after (#271)", async () => {
+    app.signIn("u1");
+    const { context, page } = await openItem();
+    try {
+      app.answer = (method, path) =>
+        method === "PATCH" && path === "/notes/n1"
+          ? {
+              status: 200,
+              body: { ...NOTE, id: "n1", targetId: "h2", body: "Edited on a slow line" },
+            }
+          : undefined;
+      app.calls.length = 0;
+      // A sender that holds the outbox and does not finish, as on a connection that hangs.
+      await page.evaluate(() => {
+        void navigator.locks.request(
+          "library-outbox",
+          () =>
+            new Promise<void>((resolve) => {
+              (window as unknown as { release: () => void }).release = resolve;
+            }),
+        );
+      });
+      await expect.poll(() => sending(page)).toBe(true);
+      const note = page.locator("#highlight-h2 .note-actions");
+      await note.getByRole("button", { name: "Edit note" }).click();
+      await page.getByRole("textbox", { name: "Note" }).fill("Edited on a slow line");
+      await page.getByRole("button", { name: "Save note" }).click();
+      // Kept on the device while the sender still holds the outbox.
+      await expect.poll(() => waitingChanges(page)).toBe(1);
+      expect(changes()).toEqual([]);
+
+      await page.evaluate(() => (window as unknown as { release: () => void }).release());
+      await expect.poll(() => waitingChanges(page), { timeout: 15_000 }).toBe(0);
+      expect(changes().map((c) => `${c.method} ${c.path}`)).toEqual(["PATCH /notes/n1"]);
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
+  it("answers a change sent by another flush first with the API's answer or refusal (#271)", async () => {
+    app.signIn("u1");
+    const { context, page } = await openItem();
+    try {
+      for (const refuse of [false, true]) {
+        app.answer = (method, path) =>
+          method === "PATCH" && path === "/notes/n1"
+            ? { status: 200, body: { ...NOTE, id: "n1", targetId: "h2", body: `Edit ${refuse}` } }
+            : refuse && method === "POST" && path === "/items/a1/highlights"
+              ? { status: 422, body: { error: "The quote is not in the item" } }
+              : undefined;
+        app.calls.length = 0;
+        await page.evaluate(() => {
+          void navigator.locks.request(
+            "library-outbox",
+            () =>
+              new Promise<void>((resolve) => {
+                (window as unknown as { release: () => void }).release = resolve;
+              }),
+          );
+        });
+        await expect.poll(() => sending(page)).toBe(true);
+        // First a note edit, then a highlight: the edit's flush sends both, so the highlight's
+        // own flush finds its answer already taken by another sender.
+        const note = page.locator("#highlight-h2 .note-actions");
+        await note.getByRole("button", { name: "Edit note" }).click();
+        await page.getByRole("textbox", { name: "Note" }).fill(`Edit ${refuse}`);
+        await page.getByRole("button", { name: "Save note" }).click();
+        await expect.poll(() => waitingChanges(page)).toBe(1);
+        await highlightWord(page);
+        await expect.poll(() => waitingChanges(page)).toBe(2);
+        await page.evaluate(() => (window as unknown as { release: () => void }).release());
+        await expect.poll(() => waitingChanges(page), { timeout: 15_000 }).toBe(0);
+        expect(changes().map((c) => `${c.method} ${c.path}`)).toEqual([
+          "PATCH /notes/n1",
+          "POST /items/a1/highlights",
+        ]);
+        if (refuse) {
+          // Told where the highlight was made; the notice, shown for a moment too, is taken back.
+          await page.getByText("The quote is not in the item").first().waitFor();
+          await expect.poll(() => page.getByText("The quote is not in the item").count()).toBe(1);
+        } else {
+          // The highlight has the API's id, not a waiting one, and nothing says it waits.
+          await expect.poll(() => page.locator('li[id^="highlight-waiting-"]').count()).toBe(0);
+          expect(await page.getByText("Waiting to be sent").count()).toBe(0);
+        }
+      }
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
+  it("answers a change another tab sent first from the stored id or refusal (#271)", async () => {
+    app.signIn("u1");
+    const { context, page } = await openItem();
+    const other = await context.newPage();
+    try {
+      await other.goto(`${app.origin}/items/a1`);
+      await other.locator(".reader p").last().waitFor();
+      for (const refuse of [false, true]) {
+        app.answer = (method, path) =>
+          refuse && method === "POST" && path === "/items/a1/highlights"
+            ? { status: 422, body: { error: "The quote is not in the item" } }
+            : undefined;
+        app.calls.length = 0;
+        // The other tab holds the lock, then asks to send: its sender is first in line, so it sends
+        // this tab's highlight, and this tab's own sender finds nothing in memory to answer with.
+        await other.evaluate(() => {
+          void navigator.locks.request(
+            "library-outbox",
+            () =>
+              new Promise<void>((resolve) => {
+                (window as unknown as { release: () => void }).release = resolve;
+              }),
+          );
+        });
+        await expect.poll(() => sending(other)).toBe(true);
+        await other.evaluate(() => window.dispatchEvent(new Event("online")));
+        await highlightWord(page);
+        await expect.poll(() => waitingChanges(page)).toBe(1);
+        await other.evaluate(() => (window as unknown as { release: () => void }).release());
+        await expect.poll(() => waitingChanges(page), { timeout: 15_000 }).toBe(0);
+        expect(changes().map((c) => `${c.method} ${c.path}`)).toEqual([
+          "POST /items/a1/highlights",
+        ]);
+        if (refuse) {
+          // The stored refusal is thrown here, with the API's words, and then forgotten.
+          await page.getByText("The quote is not in the item").first().waitFor();
+          await expect.poll(() => page.getByText("The quote is not in the item").count()).toBe(1);
+          await expect.poll(() => storeCount(page, "refused")).toBe(0);
+        } else {
+          // The highlight has the API's id, not a waiting one, and nothing says it waits.
+          await expect.poll(() => page.locator('li[id^="highlight-waiting-"]').count()).toBe(0);
+          expect(await page.getByText("Waiting to be sent").count()).toBe(0);
+        }
+      }
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
   it("drops a note made on a highlight the API refused, without sending it", async () => {
     app.signIn("u1");
     app.answer = (method, path) =>
@@ -246,6 +470,51 @@ describe("changes made offline", () => {
     }
   });
 
+  it("discards waiting and refused changes when the owner chooses, and forgets the waiting ids (#249)", async () => {
+    app.signIn("u1");
+    answerNotes();
+    // The API is busy: the highlight stays waiting, online.
+    app.answer = (method, path) =>
+      method === "POST" && path === "/items/a1/highlights"
+        ? { status: 503, body: { error: "Busy" }, headers: { "Retry-After": "600" } }
+        : undefined;
+    const { context, page } = await openItem();
+    try {
+      await highlightWord(page);
+      await expect.poll(() => waitingChanges(page)).toBe(1);
+      // A change refused earlier, and a waiting id the API gave a real id for.
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            const open = indexedDB.open("library-outbox");
+            open.onsuccess = () => {
+              const tx = open.result.transaction(["refused", "ids"], "readwrite");
+              tx.objectStore("refused").add({
+                user: "u1",
+                key: "k-refused",
+                label: "Note “Gone”",
+                error: "what it was on could not be saved",
+                at: 1,
+              });
+              tx.objectStore("ids").put("h-real", "waiting-old");
+              tx.oncomplete = () => resolve();
+              tx.onerror = () => reject(tx.error);
+            };
+            open.onerror = () => reject(open.error);
+          }),
+      );
+      await page.getByRole("button", { name: /Dana/ }).first().click();
+      await page.getByRole("button", { name: "Sign out" }).click();
+      await page.getByRole("button", { name: "Discard and sign out" }).click();
+      await expect.poll(() => storeCount(page, "changes"), { timeout: 15_000 }).toBe(0);
+      expect(await storeCount(page, "refused")).toBe(0);
+      expect(await storeCount(page, "ids")).toBe(0);
+    } finally {
+      app.answer = undefined;
+      await context.close();
+    }
+  });
+
   it("asks at sign-out, keeps changes through an expired session, and discards them for another user", async () => {
     app.signIn("u1");
     answerNotes();
@@ -262,6 +531,18 @@ describe("changes made offline", () => {
       await page.getByRole("dialog", { name: "1 change has not been sent" }).waitFor();
       await page.getByRole("button", { name: "Stay signed in" }).click();
       expect(await waitingChanges(page)).toBe(1);
+      // Discarding offline cannot sign out: it says so, and the change is not thrown away (#249).
+      const keptBefore = await keptPaths(page);
+      expect(keptBefore.length).toBeGreaterThan(0);
+      const subscriptionBefore = await pushEndpoint(page);
+      await page.getByRole("button", { name: /Dana/ }).first().click();
+      await page.getByRole("button", { name: "Sign out" }).click();
+      await page.getByRole("button", { name: "Discard and sign out" }).click();
+      await page.getByRole("alert").filter({ hasText: "Could not sign out" }).waitFor();
+      expect(await waitingChanges(page)).toBe(1);
+      // The kept copies and the push subscription are as they were too.
+      expect(await keptPaths(page)).toEqual(keptBefore);
+      expect(await pushEndpoint(page)).toBe(subscriptionBefore);
 
       // The session expires: nothing is sent or lost; the same user signing in sends it.
       app.signIn(null);

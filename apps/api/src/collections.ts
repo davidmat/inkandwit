@@ -5,7 +5,7 @@
  * Every query filters on the user, and every write is in a D1 batch with its change-log row.
  */
 import type { Collection, CollectionUpdate, Item } from "@library/schema";
-import { changeRow } from "./changes";
+import { CHANGED_ROW, changeRow } from "./changes";
 import { ITEM_COLUMNS, type ItemRow, toItem } from "./library";
 import { touchStatements } from "./touch";
 import { newId, now } from "./util";
@@ -168,20 +168,27 @@ export class Collections {
     return {
       id,
       statements: [
+        // Only when the item is not in the Collection already: two adds at once make one row,
+        // not a constraint failure (#263).
         this.db
           .prepare(
-            "INSERT INTO collection_items (id, user_id, collection_id, item_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+            `INSERT INTO collection_items (id, user_id, collection_id, item_id, created_at, updated_at)
+             SELECT ?1, ?2, ?3, ?4, ?5, ?5 WHERE NOT EXISTS (
+               SELECT 1 FROM collection_items WHERE collection_id = ?3 AND item_id = ?4 AND deleted_at IS NULL)`,
           )
-          .bind(id, this.userId, collectionId, itemId, at, at),
+          .bind(id, this.userId, collectionId, itemId, at),
         this.db
           .prepare("UPDATE collections SET used_at = ? WHERE user_id = ? AND id = ?")
           .bind(at, this.userId, collectionId),
-        changeRow(this.db, this.userId, "collection_item", id, {
-          collectionId,
-          itemId,
-          createdAt: at,
-          updatedAt: at,
-        }),
+        changeRow(
+          this.db,
+          this.userId,
+          "collection_item",
+          id,
+          { collectionId, itemId, createdAt: at, updatedAt: at },
+          "upsert",
+          { sql: "EXISTS (SELECT 1 FROM collection_items WHERE id = ?)", bind: [id] },
+        ),
         ...touchStatements(this.db, this.userId, itemId, at),
       ],
     };
@@ -224,10 +231,11 @@ export class Collections {
       statements.push(
         this.db
           .prepare(
-            "UPDATE collection_items SET deleted_at = ?, updated_at = ? WHERE user_id = ? AND id = ?",
+            "UPDATE collection_items SET deleted_at = ?, updated_at = ? WHERE user_id = ? AND id = ? AND deleted_at IS NULL",
           )
           .bind(at, at, this.userId, row.id),
-        changeRow(this.db, this.userId, "collection_item", row.id, {}, "delete"),
+        // Only when this call removed it (#263): one another call removed first keeps its own.
+        changeRow(this.db, this.userId, "collection_item", row.id, {}, "delete", CHANGED_ROW),
       );
     if (statements.length) await this.db.batch(statements);
     return wanted;
@@ -327,20 +335,33 @@ export class Collections {
     return results.map(toItem);
   }
 
-  /** Adds an item to a Collection; adding it again changes nothing. */
+  /**
+   * Adds an item to a Collection; adding it again changes nothing. Only this membership is
+   * written, so adds to two Collections at once both stay (#263).
+   */
   async addItem(id: string, itemId: string): Promise<void> {
-    const current = await this.ofItem(itemId);
-    if (!current.includes(id)) await this.setForItem(itemId, [...current, id]);
+    if (!(await this.get(id))) return;
+    await this.db.batch(this.addStatements(id, itemId).statements);
   }
 
-  /** Takes an item out of a Collection. False if it was not in it. */
+  /** Takes an item out of a Collection, touching no other membership. False if it was not in it. */
   async removeItem(id: string, itemId: string): Promise<boolean> {
-    const current = await this.ofItem(itemId);
-    if (!current.includes(id)) return false;
-    await this.setForItem(
-      itemId,
-      current.filter((c) => c !== id),
-    );
+    const row = await this.db
+      .prepare(
+        "SELECT id FROM collection_items WHERE user_id = ? AND collection_id = ? AND item_id = ? AND deleted_at IS NULL",
+      )
+      .bind(this.userId, id, itemId)
+      .first<{ id: string }>();
+    if (!row) return false;
+    const at = now();
+    await this.db.batch([
+      this.db
+        .prepare(
+          "UPDATE collection_items SET deleted_at = ?, updated_at = ? WHERE user_id = ? AND id = ? AND deleted_at IS NULL",
+        )
+        .bind(at, at, this.userId, row.id),
+      changeRow(this.db, this.userId, "collection_item", row.id, {}, "delete", CHANGED_ROW),
+    ]);
     return true;
   }
 }

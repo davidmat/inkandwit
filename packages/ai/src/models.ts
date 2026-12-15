@@ -99,6 +99,8 @@ export type Questions = Record<string, Question>;
 export interface Answer {
   value: boolean | string | number;
   confidence: number;
+  /** Outside the question (a choice not offered, a score off the scale): never used (#265). */
+  invalid?: true;
 }
 
 export class Models {
@@ -146,6 +148,26 @@ export class Models {
     return result;
   }
 
+  /**
+   * The reply's text. A reply with none (filtered, or empty) was still paid for: its tokens are
+   * counted before it fails, so a fallback's answer is not the only one on the bill (#265).
+   */
+  private async textOrCount(reply: unknown, workload: Workload, priority: Priority) {
+    try {
+      return replyText(reply);
+    } catch (error) {
+      const usage = replyUsage(reply);
+      if (usage)
+        await this.gate.record(
+          workload,
+          priority,
+          usage,
+          costMicroEur(this.config, workload, usage),
+        );
+      throw error;
+    }
+  }
+
   /** Whether a call of this priority would be admitted now (without making one). */
   admits(workload: Workload, priority: Priority): Promise<boolean> {
     return this.gate.admit(workload, priority);
@@ -164,7 +186,7 @@ export class Models {
       const body = { messages, ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}) };
       const ask = async (model: string) => {
         const reply = await this.run(model, providerBody(model, body), workload);
-        return { reply, text: replyText(reply) };
+        return { reply, text: await this.textOrCount(reply, workload, priority) };
       };
       let answer: { reply: unknown; text: string };
       try {
@@ -217,7 +239,7 @@ export class Models {
           imageChatBody(model, image, instructions, prompt, options.maxTokens ?? 400),
           "describe",
         );
-        return { reply, text: replyText(reply) };
+        return { reply, text: await this.textOrCount(reply, "describe", priority) };
       };
       let answer: { reply: unknown; text: string };
       try {
@@ -521,17 +543,32 @@ type RawAnswer = {
 export function normaliseAnswer(question: Question, raw: RawAnswer): Answer {
   if (question.type === "noul") {
     const p = typeof raw.noul === "number" ? raw.noul : 0.5;
+    // A probability that is not one (NaN, infinite, outside 0..1) is no answer (#265).
+    if (!Number.isFinite(p) || p < 0 || p > 1)
+      return { value: false, confidence: 0, invalid: true };
     return { value: p >= 0.5, confidence: Math.max(p, 1 - p) };
   }
+  // An answer outside the question (a choice not offered, a score off the scale or not a number)
+  // is marked invalid with no confidence: the cascade asks again, and never keeps it as a guess
+  // (#265), so callers fall back to their defaults.
   if (question.type === "choice") {
     const value = String(raw.choice ?? "");
+    if (!Object.hasOwn(question.criteria, value)) return { value, confidence: 0, invalid: true };
     const probability = probabilityOf(raw.probabilities, value);
-    return { value, confidence: raw.confidence ?? probability ?? 0 };
+    return { value, confidence: confidenceOf(raw.confidence ?? probability) };
   }
-  const value = Math.round(Number(raw.score ?? 0));
+  const score = Number(raw.score);
+  if (!Number.isFinite(score)) return { value: 0, confidence: 0, invalid: true };
+  const value = Math.round(score);
+  if (value < 0 || value >= question.criteria.length)
+    return { value: 0, confidence: 0, invalid: true };
   const probability = probabilityOf(raw.probabilities, String(value));
-  return { value, confidence: raw.confidence ?? probability ?? 0 };
+  return { value, confidence: confidenceOf(raw.confidence ?? probability) };
 }
+
+/** A confidence between 0 and 1; anything else counts as none. */
+const confidenceOf = (value: unknown) =>
+  typeof value === "number" && value >= 0 && value <= 1 ? value : 0;
 
 function probabilityOf(
   probabilities: Record<string, number> | number[] | undefined,
@@ -579,10 +616,20 @@ export function replyText(reply: unknown): string {
 
 function replyUsage(reply: unknown): Usage | null {
   const gemini = (
-    reply as { usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number } }
+    reply as {
+      usageMetadata?: {
+        promptTokenCount?: number;
+        candidatesTokenCount?: number;
+        thoughtsTokenCount?: number;
+      };
+    }
   )?.usageMetadata;
+  // Gemini bills its thinking as output too (#265).
   if (typeof gemini?.promptTokenCount === "number")
-    return { input: gemini.promptTokenCount, output: gemini.candidatesTokenCount ?? 0 };
+    return {
+      input: gemini.promptTokenCount,
+      output: (gemini.candidatesTokenCount ?? 0) + (gemini.thoughtsTokenCount ?? 0),
+    };
   const usage = (
     reply as {
       usage?: {

@@ -22,6 +22,7 @@ export function AddDialog({
 }) {
   const [text, setText] = useState(initial.text ?? "");
   const [files, setFiles] = useState<File[]>(initial.files ?? []);
+  const [skipped, setSkipped] = useState<string[]>([]);
   const saveButton = useRef<HTMLButtonElement>(null);
   const saved = useRef(false);
   // What it was opened with, read once when it opens.
@@ -54,11 +55,17 @@ export function AddDialog({
       if (e.key === "Escape") close.current();
       if (e.key !== "Tab" || !form.current) return;
       const focusable = [
-        ...form.current.querySelectorAll<HTMLElement>("textarea, input, button:not(:disabled)"),
+        ...form.current.querySelectorAll<HTMLElement>(
+          "textarea, input:not(:disabled), button:not(:disabled), a[href]",
+        ),
       ];
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
+      // Focus outside the dialog's controls enters it at an end (#276).
+      if (!focusable.includes(document.activeElement as HTMLElement)) {
+        (e.shiftKey ? last : first)?.focus();
+        e.preventDefault();
+      } else if (e.shiftKey && document.activeElement === first) {
         last?.focus();
         e.preventDefault();
       } else if (!e.shiftKey && document.activeElement === last) {
@@ -83,7 +90,15 @@ export function AddDialog({
     if (!outcome.failed.length) {
       setText("");
       setFiles([]);
+      setSkipped([]);
     }
+  }
+
+  // A file that looks like one already listed is not added twice, and the owner is told (#276).
+  function add(chosen: File[]) {
+    const next = withNew(files, chosen);
+    setFiles(next.files);
+    setSkipped(next.skipped);
   }
 
   function onDrop(event: DragEvent) {
@@ -91,7 +106,7 @@ export function AddDialog({
     event.stopPropagation();
     setOver(false);
     const what = dropped(event.dataTransfer);
-    setFiles((current) => [...current, ...what.files]);
+    add(what.files);
     if (what.links.length)
       setText((current) => [current.trim(), ...what.links].filter(Boolean).join("\n"));
   }
@@ -148,22 +163,30 @@ export function AddDialog({
               aria-label="Choose PDF or EPUB files"
               onChange={(e) => {
                 const chosen = Array.from(e.target.files ?? []);
-                setFiles((current) => [...current, ...chosen]);
+                add(chosen);
                 setResult(null);
                 e.target.value = "";
               }}
             />
           </label>
+          {skipped.length ? (
+            <p className="meta" role="status">
+              Already listed: {skipped.join(", ")}
+            </p>
+          ) : null}
           {files.length ? (
             <ul aria-label="Files to add" className="chips">
               {files.map((file, i) => (
-                <li key={`${file.name}:${file.size}:${file.lastModified}`} className="chip">
+                <li key={fileKey(file)} className="chip">
                   {file.name}{" "}
                   <button
                     type="button"
                     className="small"
                     aria-label={`Remove ${file.name}`}
-                    onClick={() => setFiles((current) => current.filter((_, j) => j !== i))}
+                    onClick={() => {
+                      setFiles((current) => current.filter((_, j) => j !== i));
+                      setSkipped([]);
+                    }}
                   >
                     ×
                   </button>
@@ -178,7 +201,17 @@ export function AddDialog({
             {toReference ? (
               <>
                 {" "}
-                <a href="/?shelf=reference">Open Reference</a>
+                {/* Opens the shelf with the dialog closed (#276). */}
+                <a
+                  href="/?shelf=reference"
+                  onClick={(e) => {
+                    // A modified or middle click opens the shelf elsewhere: this dialog stays.
+                    if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey)
+                      close.current();
+                  }}
+                >
+                  Open Reference
+                </a>
               </>
             ) : null}
           </p>
@@ -194,4 +227,29 @@ export function AddDialog({
       </form>
     </div>
   );
+}
+
+/**
+ * The files to add with `added` after them, each listed once however often chosen (#276), and
+ * the names of those left out as already listed. Also a file listed twice in one choice or drop
+ * is kept once.
+ */
+function withNew(current: File[], added: File[]): { files: File[]; skipped: string[] } {
+  const known = new Set(current.map(fileKey));
+  const skipped: string[] = [];
+  const fresh = added.filter((f) => {
+    const key = fileKey(f);
+    if (known.has(key)) {
+      skipped.push(f.name);
+      return false;
+    }
+    known.add(key);
+    return true;
+  });
+  return { files: [...current, ...fresh], skipped };
+}
+
+/** A file as the list of files to add tells it apart. */
+function fileKey(file: File): string {
+  return `${file.name}:${file.size}:${file.lastModified}`;
 }

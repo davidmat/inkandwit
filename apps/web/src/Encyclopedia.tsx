@@ -22,6 +22,7 @@ import { WEBMCP_AGENT_NAME } from "@library/schema";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { Api } from "./api";
 import { DropZone } from "./DropZone";
+import { libraryChanged } from "./events";
 import { Icon } from "./Icon";
 import { ItemRow } from "./ItemRow";
 import { Empty, Failure, Loading, PageHeader } from "./Layout";
@@ -59,10 +60,15 @@ export function EncyclopediaHome({ api, kind }: { api: Api; kind?: string | unde
   useEffect(() => {
     setListed(null);
     if (!kind) return;
+    // A list for a kind left before it came is not shown (#275).
+    let current = true;
     api.pages({ kind, limit: 200 }).then(
-      (list) => setListed(list.pages),
-      (e: Error) => setError(e.message),
+      (list) => current && setListed(list.pages),
+      (e: Error) => current && setError(e.message),
     );
+    return () => {
+      current = false;
+    };
   }, [api, kind]);
 
   const kindName = index?.kinds.find((k) => k.key === kind)?.name;
@@ -452,6 +458,8 @@ function CommentForm({
     try {
       await onSend(picked, body.trim());
       setBody("");
+    } catch {
+      // Not sent: the page says why, and the comment stays to send again (#274).
     } finally {
       setBusy(false);
     }
@@ -592,6 +600,7 @@ function CommentThread({
   onChange: () => void;
 }) {
   const [reply, setReply] = useState("");
+  const [replying, setReplying] = useState(false);
   const label = KINDS.find(
     (k) => k.kind === comment.kind && (k.mark ?? null) === comment.mark,
   )?.label;
@@ -632,16 +641,24 @@ function CommentThread({
         className="reply"
         onSubmit={async (e) => {
           e.preventDefault();
-          if (!reply.trim()) return;
-          await onReply(reply.trim());
-          setReply("");
+          if (!reply.trim() || replying) return;
+          // Cleared only once sent: a failed reply (shown by the page) stays to send again (#274).
+          setReplying(true);
+          try {
+            await onReply(reply.trim());
+            setReply("");
+          } catch {
+            // The page says what went wrong.
+          } finally {
+            setReplying(false);
+          }
         }}
       >
         <label>
           <span className="visually-hidden">Reply</span>
           <input value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Reply" />
         </label>
-        <button type="submit" disabled={!reply.trim()}>
+        <button type="submit" disabled={!reply.trim() || replying}>
           Reply
         </button>
       </form>
@@ -659,6 +676,21 @@ const SHELF_DONE: Record<Shelf, string> = {
 /** A source page's item and its own actions (decision 224). */
 function SourceItem({ api, item, onChange }: { api: Api; item: Item; onChange: () => void }) {
   const [message, setMessage] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  /** Moves or deletes the item; a failure is said here, and the shelf counts follow (#274). */
+  async function change(run: () => Promise<unknown>, done: string) {
+    setFailed(null);
+    try {
+      await run();
+    } catch (e) {
+      setMessage(null);
+      setFailed((e as Error).message);
+      return;
+    }
+    setMessage(done);
+    libraryChanged();
+    onChange();
+  }
   return (
     <section aria-label="The item" className="card source-item">
       <ItemRow item={item} />
@@ -667,11 +699,9 @@ function SourceItem({ api, item, onChange }: { api: Api; item: Item; onChange: (
           <button
             key={move.to}
             type="button"
-            onClick={async () => {
-              await api.moveToShelf(item.id, move.to);
-              setMessage(SHELF_DONE[move.to]);
-              onChange();
-            }}
+            onClick={() =>
+              void change(() => api.moveToShelf(item.id, move.to), SHELF_DONE[move.to])
+            }
           >
             {move.label}
           </button>
@@ -679,16 +709,18 @@ function SourceItem({ api, item, onChange }: { api: Api; item: Item; onChange: (
         <button
           type="button"
           className="danger"
-          onClick={async () => {
-            await api.deleteItem(item.id);
-            setMessage("Moved to Deleted. Restore it from Deleted to bring its pages back.");
-            onChange();
-          }}
+          onClick={() =>
+            void change(
+              () => api.deleteItem(item.id),
+              "Moved to Deleted. Restore it from Deleted to bring its pages back.",
+            )
+          }
         >
           Delete
         </button>
       </div>
       {message ? <p role="status">{message}</p> : null}
+      {failed ? <p role="alert">{failed}</p> : null}
     </section>
   );
 }
@@ -766,10 +798,12 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
     try {
       if (existing) await api.editNote(existing.id, body);
       else await api.addNote({ targetType: "page", targetId: pageId, body });
-      await refresh();
     } catch (e) {
       setError((e as Error).message);
+      // The note field stays open with what was typed (#274).
+      throw e;
     }
+    await refresh();
   }
 
   const groups = new Map<string, Page["links"]>();
@@ -797,11 +831,13 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
         body,
         ...(passage ? { passage } : {}),
       });
-      setPassage(null);
-      await refresh();
     } catch (e) {
       setError((e as Error).message);
+      // The form keeps the comment that was typed (#274).
+      throw e;
     }
+    setPassage(null);
+    await refresh();
   };
 
   if (!page) {
@@ -918,7 +954,12 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
                     api={api}
                     comment={c}
                     onReply={async (body) => {
-                      await api.replyToComment(c.id, body);
+                      try {
+                        await api.replyToComment(c.id, body);
+                      } catch (e) {
+                        setError((e as Error).message);
+                        throw e;
+                      }
                       await refresh();
                     }}
                     onChange={() => void refresh()}
@@ -942,8 +983,12 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
                 label="Add note"
                 onSave={(body) => saveNote(note, body)}
                 onRemove={async () => {
-                  await api.deleteNote(note.id);
-                  await refresh();
+                  try {
+                    await api.deleteNote(note.id);
+                    await refresh();
+                  } catch (e) {
+                    setError((e as Error).message);
+                  }
                 }}
               />
             ))}
@@ -979,14 +1024,20 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
 export function TopicRedirect({ api, topicId }: { api: Api; topicId: string }) {
   const [missing, setMissing] = useState(false);
   useEffect(() => {
+    // Left before the pages came: stay where the reader went instead (#275).
+    let current = true;
     api.pages({ kind: "topic", limit: 200 }).then(
       (list) => {
+        if (!current) return;
         const page = list.pages.find((p) => p.topicId === topicId);
         if (page) window.location.replace(pageHref(page.id));
         else setMissing(true);
       },
-      () => setMissing(true),
+      () => current && setMissing(true),
     );
+    return () => {
+      current = false;
+    };
   }, [api, topicId]);
   return missing ? (
     <Empty>

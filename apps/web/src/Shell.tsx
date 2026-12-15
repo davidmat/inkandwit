@@ -17,9 +17,9 @@ import { Icon, type IconName } from "./Icon";
 import { Failure } from "./Layout";
 import { onLaunchedFiles } from "./launch";
 import { OutboxNotice, SignOutCheck, useOutbox, useWaitingCount } from "./OutboxNotice";
-import { removeOfflineCopies, useKeepReadingShelf, useOnline } from "./offline";
-import { discard } from "./outbox";
-import { currentSubscription, leaveThisDevice, setBadge } from "./push";
+import { useKeepReadingShelf, useOnline } from "./offline";
+import { setBadge } from "./push";
+import { signOutHere, signOutSteps } from "./sign-out";
 import { Lockup, Wordmark } from "./Wordmark";
 
 type Place = { href: string; label: string; icon: IconName; count?: keyof Counts };
@@ -66,8 +66,12 @@ function typing(event: KeyboardEvent) {
     event.metaKey ||
     event.ctrlKey ||
     event.altKey ||
+    event.isComposing ||
+    (target instanceof HTMLElement && target.isContentEditable) ||
     (target instanceof Element &&
-      !!target.closest("input, textarea, select, [contenteditable='true'], [role='dialog']"))
+      !!target.closest(
+        "input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='dialog']",
+      ))
   );
 }
 
@@ -76,14 +80,26 @@ function AccountMenu({ api, me, path }: { api: Api; me: Me; path: string }) {
   const [ask, setAsk] = useState(false);
   const online = useOnline();
   const waitingCount = useWaitingCount(api, me.id);
+  const [failed, setFailed] = useState<string | null>(null);
+  /** Runs a sign-out step, saying here when it fails instead of rejecting unseen (#274). */
+  async function attempt(run: () => Promise<void>) {
+    setFailed(null);
+    try {
+      await run();
+    } catch (e) {
+      setFailed(`Could not sign out: ${(e as Error).message}`);
+    }
+  }
+  const [signOutFailed, setSignOutFailed] = useState(false);
   async function signOut(discardWaiting = false) {
-    if (discardWaiting) await discard(me.id).catch(() => {});
-    // While still signed in, so the device can be removed from the account.
-    await leaveThisDevice(api, await currentSubscription().catch(() => null)).catch(() => {});
-    await api.signOut();
-    // The service worker removes them too; this covers a browser without one.
-    await removeOfflineCopies().catch(() => {});
-    window.location.assign("/");
+    setSignOutFailed(false);
+    if (await signOutHere(signOutSteps(api, me.id), discardWaiting)) {
+      window.location.assign("/");
+      return;
+    }
+    // Offline, or the API did not answer: still signed in, and nothing on the device changed.
+    setAsk(false);
+    setSignOutFailed(true);
   }
   async function sendThenSignOut() {
     await api.outbox?.send();
@@ -120,10 +136,15 @@ function AccountMenu({ api, me, path }: { api: Api; me: Me; path: string }) {
         <SignOutCheck
           count={waitingCount}
           online={online}
-          onSend={() => void sendThenSignOut()}
+          onSend={() => void attempt(sendThenSignOut)}
           onStay={() => setAsk(false)}
-          onDiscard={() => void signOut(true)}
+          onDiscard={() => void attempt(() => signOut(true))}
         />
+      ) : null}
+      {signOutFailed ? (
+        <p role="alert" className="failure sign-out-failed">
+          Could not sign out: signing out needs the network. Try again when you are online.
+        </p>
       ) : null}
       {/* One panel: open, the menu and the button share a surface, so it reads as popping out. */}
       <div className="account-panel" data-open={open}>
@@ -149,11 +170,12 @@ function AccountMenu({ api, me, path }: { api: Api; me: Me; path: string }) {
               onClick={() => {
                 // Changes waiting to be sent are never thrown away without asking (decision 484).
                 if (waitingCount > 0) setAsk(true);
-                else void signOut();
+                else void attempt(() => signOut());
               }}
             >
               Sign out
             </button>
+            {failed ? <p role="alert">{failed}</p> : null}
           </div>
         ) : null}
         <button
@@ -223,6 +245,9 @@ function useCounts(api: Api, me: Me | null | undefined): Partial<Counts> {
   return counts;
 }
 
+/** The width under which riso.css makes the sidebar a drawer behind More (keep the two in step). */
+const PHONE = "(max-width: 800px)";
+
 export function Shell({
   api,
   path,
@@ -277,14 +302,74 @@ export function Shell({
   // biome-ignore lint/correctness/useExhaustiveDependencies: reloads when the page changes.
   useEffect(() => {
     if (!me) return;
+    // An older list that comes late is not shown, and a list that cannot be read (offline) keeps
+    // the one shown (#275).
+    let current = true;
     api
       .listCollections()
-      .then((list) => setCollections(list.collections))
-      .catch(() => setCollections([]));
+      .then((list) => current && setCollections(list.collections))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
   }, [api, me, path]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: closes when the page changes.
   useEffect(() => setDrawer(false), [path]);
+  // The Add dialog opens over the page, never over the drawer (#276).
+  useEffect(() => {
+    if (saving) setDrawer(false);
+  }, [saving]);
+
+  // The phone's drawer (#276): focus goes into it, Tab stays in it, Escape closes it, and focus
+  // goes back to More.
+  const sidebar = useRef<HTMLElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!drawer) return;
+    const nav = sidebar.current;
+    nav?.querySelector<HTMLElement>(".drawer-close")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setDrawer(false);
+        more.current?.focus();
+        return;
+      }
+      if (e.key !== "Tab" || !nav) return;
+      const all = [
+        ...nav.querySelectorAll<HTMLElement>(
+          "a[href], button:not(:disabled), input:not(:disabled), [tabindex='0']",
+        ),
+      ].filter((el) => !el.closest("[hidden]"));
+      const head = all[0];
+      const tail = all[all.length - 1];
+      if (!all.includes(document.activeElement as HTMLElement)) {
+        (e.shiftKey ? tail : head)?.focus();
+        e.preventDefault();
+      } else if (e.shiftKey && document.activeElement === head) {
+        tail?.focus();
+        e.preventDefault();
+      } else if (!e.shiftKey && document.activeElement === tail) {
+        head?.focus();
+        e.preventDefault();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    // The window grew past the phone's width (a tablet turned, a window widened): the sidebar is
+    // the desktop's again, so the drawer and its Tab trap close.
+    const phone = typeof window.matchMedia === "function" ? window.matchMedia(PHONE) : null;
+    const widened = () => {
+      if (!phone?.matches) setDrawer(false);
+    };
+    phone?.addEventListener("change", widened);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      phone?.removeEventListener("change", widened);
+      // Closed with focus inside (a link followed): it would fall to the page's start once the
+      // drawer is hidden, so it goes back to More.
+      if (nav?.contains(document.activeElement)) more.current?.focus();
+    };
+  }, [drawer]);
 
   // `/share` is Add as an address (the app's "Add" shortcut and its share target): it opens the
   // Add dialog with what was shared filled in, and saves nothing until Save (decision 487).
@@ -418,7 +503,7 @@ export function Shell({
         </button>
       </header>
 
-      <nav className="sidebar" aria-label="Sections">
+      <nav className="sidebar" aria-label="Sections" ref={sidebar}>
         <div className="sidebar-head">
           <a className="wordmark" href="/">
             <Wordmark />
@@ -428,7 +513,10 @@ export function Shell({
             type="button"
             className="icon-button drawer-close"
             aria-label="Close menu"
-            onClick={() => setDrawer(false)}
+            onClick={() => {
+              setDrawer(false);
+              more.current?.focus();
+            }}
           >
             <Icon name="close" />
           </button>
@@ -534,7 +622,7 @@ export function Shell({
             {tab.label}
           </a>
         ))}
-        <button type="button" aria-expanded={drawer} onClick={() => setDrawer(true)}>
+        <button ref={more} type="button" aria-expanded={drawer} onClick={() => setDrawer(true)}>
           <span className="tab-icon">
             <Icon name="more" size={20} />
           </span>

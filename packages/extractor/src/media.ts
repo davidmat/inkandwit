@@ -46,10 +46,17 @@ function absolute(src: string | null | undefined, base: string): string | null {
 function youtubeCaptions(html: string, url: string): CaptionTrack[] {
   const videoId = youtubeVideoId(new URL(url));
   if (!videoId) return [];
-  const start = html.indexOf("ytInitialPlayerResponse");
-  if (start < 0) return [];
-  const brace = html.indexOf("{", start);
-  if (brace < 0) return [];
+  // The page may name the variable before it is set (a script that reads it): each place it is
+  // given an object is tried until one is this video's (#296).
+  for (const match of html.matchAll(/ytInitialPlayerResponse["'\]]*\s*[=:]\s*\{/g)) {
+    const tracks = playerTracks(html, match.index + match[0].length - 1, videoId);
+    if (tracks) return tracks;
+  }
+  return [];
+}
+
+/** The caption tracks of the player object at `brace`, or null when it is not this video's. */
+function playerTracks(html: string, brace: number, videoId: string): CaptionTrack[] | null {
   // The object ends where its braces balance (strings may hold braces, so they are skipped).
   let depth = 0;
   let end = -1;
@@ -68,7 +75,7 @@ function youtubeCaptions(html: string, url: string): CaptionTrack[] {
       break;
     }
   }
-  if (end < 0) return [];
+  if (end < 0) return null;
   let data: {
     videoDetails?: { videoId?: string };
     captions?: {
@@ -80,9 +87,9 @@ function youtubeCaptions(html: string, url: string): CaptionTrack[] {
   try {
     data = JSON.parse(html.slice(brace, end));
   } catch {
-    return [];
+    return null;
   }
-  if (data.videoDetails?.videoId !== videoId) return [];
+  if (data.videoDetails?.videoId !== videoId) return null;
   const tracks = data.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
   return tracks.flatMap((t) => {
     const base = absolute(t.baseUrl, "https://www.youtube.com/");

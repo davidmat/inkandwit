@@ -13,7 +13,7 @@ import type {
 } from "@library/schema";
 import { changeRow } from "./changes";
 import { type ItemRow, toItem } from "./library";
-import { reindexPageStatements } from "./search";
+import { reindexPageStatements, unindexStatement } from "./search";
 import { newId, now } from "./util";
 
 /** Tables an undo may write, with the synced entity each holds. */
@@ -72,7 +72,17 @@ const SOFT_DELETE = new Set<UndoTable>([
 
 export type UndoStep =
   /** Put back the values columns had before the action (column names as in the table). */
-  | { op: "set"; table: UndoTable; id: string; values: Record<string, string | number | null> }
+  | {
+      op: "set";
+      table: UndoTable;
+      id: string;
+      values: Record<string, string | number | null>;
+      /**
+       * A page put back only while it is still at this revision: one revised since keeps the later
+       * revision (a page an item merge re-pointed, #262).
+       */
+      atRevision?: number;
+    }
   /** Soft-delete a row the action created. */
   | { op: "remove"; table: UndoTable; id: string }
   /** Undelete a row the action soft-deleted. */
@@ -99,6 +109,8 @@ export interface ActivityDraft {
   reason: string;
   undo: UndoStep[];
   runId?: string | null;
+  /** The action's id, when statements in its batch must name it before it is recorded. */
+  id?: string;
 }
 
 interface ActivityRow {
@@ -139,6 +151,9 @@ export function withoutLine(text: string, line: string): string {
   return lines.join("\n");
 }
 
+/** In the error a second undo of the same activity raises inside its batch. */
+const ALREADY_UNDONE = "already undone";
+
 const camel = (column: string) => column.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
 
 export class Activities {
@@ -150,7 +165,7 @@ export class Activities {
   /** The statements that record an action; run them in the same batch as the action. */
   record(draft: ActivityDraft, at = now()): { id: string; statements: D1PreparedStatement[] } {
     if (!draft.reason.trim()) throw new Error("an agent action needs a reason");
-    const id = newId();
+    const id = draft.id ?? newId();
     const role = draft.role ?? "librarian";
     const origin = draft.origin ?? null;
     return {
@@ -227,9 +242,10 @@ export class Activities {
 
   /**
    * Undoes an action with one tap: applies its undo steps in reverse order and marks it undone,
-   * in one transaction, writing change rows for every synced row it touches.
+   * in one transaction, writing change rows for every synced row it touches. With `env`, the pages
+   * it touches are embedded again or lose their vectors to match their status.
    */
-  async undo(id: string): Promise<Activity | "missing" | "already" | "restore"> {
+  async undo(id: string, env?: Env): Promise<Activity | "missing" | "already" | "restore"> {
     const row = await this.row(id);
     if (!row) return "missing";
     if (row.undone_at !== null) return "already";
@@ -238,12 +254,28 @@ export class Activities {
     if (row.action === "withdraw_sources") return "restore";
     const steps = JSON.parse(row.undo) as UndoStep[];
     const restoreItems = steps.filter((s) => s.op === "restore_item").map((s) => s.id);
+    // An item an agent added is moved to Deleted the way the owner deletes one (#261): with its
+    // highlights and notes, and out of the Encyclopedia. It writes its own change rows.
+    const removeItems = steps
+      .filter((s) => s.op === "remove" && s.table === "items")
+      .map((s) => s.id);
     const at = now();
-    const statements: D1PreparedStatement[] = [];
+    // One batch, the claim first: of two undos at once, the second one's claim finds the activity
+    // undone and fails (a JSON error SQLite raises only then), which rolls its whole batch back
+    // (#263). Claim and steps commit together, so a crash between them cannot strand an activity.
+    const statements: D1PreparedStatement[] = [
+      this.db
+        .prepare(
+          `UPDATE activities SET undone_at = CASE WHEN undone_at IS NULL THEN ? ELSE json('${ALREADY_UNDONE} ' || undone_at) END,
+           updated_at = ? WHERE user_id = ? AND id = ?`,
+        )
+        .bind(at, at, this.userId, id),
+    ];
     const touched = new Map<string, { table: UndoTable; id: string }>();
     for (const step of [...steps].reverse()) {
       if (!(step.table in UNDO_TABLES)) throw new Error(`cannot undo writes to ${step.table}`);
       if (step.op === "restore_item") continue;
+      if (step.op === "remove" && step.table === "items") continue;
       touched.set(`${step.table}:${step.id}`, step);
       const scope = step.table === "memberships" ? "user_id = ?" : "user_id = ? AND id = ?";
       const keys = step.table === "memberships" ? [this.userId] : [this.userId, step.id];
@@ -261,12 +293,18 @@ export class Activities {
       } else if (step.op === "set") {
         const columns = Object.keys(step.values).filter((c) => /^[a-z_]+$/.test(c));
         if (!columns.length) continue;
+        const guarded = step.table === "pages" && step.atRevision !== undefined;
         statements.push(
           this.db
             .prepare(
-              `UPDATE ${step.table} SET ${columns.map((c) => `${c} = ?`).join(", ")}, updated_at = ? WHERE ${scope}`,
+              `UPDATE ${step.table} SET ${columns.map((c) => `${c} = ?`).join(", ")}, updated_at = ? WHERE ${scope}${guarded ? " AND revision = ?" : ""}`,
             )
-            .bind(...columns.map((c) => step.values[c] ?? null), at, ...keys),
+            .bind(
+              ...columns.map((c) => step.values[c] ?? null),
+              at,
+              ...keys,
+              ...(guarded ? [step.atRevision] : []),
+            ),
         );
       } else if (SOFT_DELETE.has(step.table)) {
         statements.push(
@@ -274,25 +312,134 @@ export class Activities {
             .prepare(`UPDATE ${step.table} SET deleted_at = ?, updated_at = ? WHERE ${scope}`)
             .bind(step.op === "remove" ? at : null, at, ...keys),
         );
+        // A removed highlight or note leaves keyword search with it (#261).
+        if (step.op === "remove" && (step.table === "highlights" || step.table === "notes"))
+          statements.push(
+            unindexStatement(
+              this.db,
+              this.userId,
+              step.table === "highlights" ? "highlight" : "note",
+              step.id,
+            ),
+          );
+        // And a removed highlight's links go with it, as when the owner deletes it (#261).
+        if (step.op === "remove" && step.table === "highlights") {
+          const { results: links } = await this.db
+            .prepare(
+              `SELECT id FROM links WHERE user_id = ?1 AND deleted_at IS NULL
+               AND ((source_type = 'highlight' AND source_id = ?2) OR (target_type = 'highlight' AND target_id = ?2))`,
+            )
+            .bind(this.userId, step.id)
+            .all<{ id: string }>();
+          for (const link of links)
+            statements.push(
+              this.db
+                .prepare(
+                  "UPDATE links SET deleted_at = ?, updated_at = ? WHERE user_id = ? AND id = ? AND deleted_at IS NULL",
+                )
+                .bind(at, at, this.userId, link.id),
+              changeRow(this.db, this.userId, "link", link.id, {}, "delete"),
+            );
+        }
       }
     }
-    statements.push(
-      this.db
-        .prepare("UPDATE activities SET undone_at = ?, updated_at = ? WHERE user_id = ? AND id = ?")
-        .bind(at, at, this.userId, id),
-      changeRow(this.db, this.userId, "activity", id, { undoneAt: at }),
-    );
-    await this.db.batch(statements);
+    statements.push(changeRow(this.db, this.userId, "activity", id, { undoneAt: at }));
+    const lostClaim = async (error: unknown) =>
+      String(error).includes("malformed JSON") && (await this.row(id))?.undone_at !== null;
+    if (removeItems.length) {
+      // Deleting an item writes outside the batch (its change rows, its pages), so here the claim
+      // goes first on its own: only the undo that wins it deletes anything. A failure after it
+      // gives the claim back, so the action can be undone again.
+      const [claim, ...rest] = statements;
+      if (!claim) throw new Error("no claim");
+      try {
+        await claim.run();
+      } catch (error) {
+        if (await lostClaim(error)) return "already";
+        throw error;
+      }
+      try {
+        const { deleteItem } = await import("./encyclopedia/items");
+        for (const itemId of removeItems) await deleteItem(this.db, this.userId, itemId);
+        await this.db.batch(rest);
+      } catch (error) {
+        await this.db
+          .prepare(
+            "UPDATE activities SET undone_at = NULL, updated_at = ? WHERE user_id = ? AND id = ? AND undone_at = ?",
+          )
+          .bind(now(), this.userId, id, at)
+          .run();
+        throw error;
+      }
+    } else {
+      try {
+        await this.db.batch(statements);
+      } catch (error) {
+        if (await lostClaim(error)) return "already";
+        throw error;
+      }
+    }
     if (restoreItems.length) {
       const { restoreItem } = await import("./encyclopedia/items");
       for (const itemId of restoreItems) await restoreItem(this.db, this.userId, itemId);
     }
+    // A highlight or note moved back to its item (an undone merge) is searched under it again.
+    const moved = [...touched.values()].filter(
+      (t) => t.table === "highlights" || t.table === "notes",
+    );
+    if (moved.length)
+      await this.db.batch(
+        moved.map((t) =>
+          this.db
+            .prepare(
+              `UPDATE search_index SET item_id = (SELECT item_id FROM ${t.table} WHERE user_id = ?1 AND id = ?2)
+               WHERE user_id = ?1 AND kind = ?3 AND target_id = ?2`,
+            )
+            .bind(this.userId, t.id, t.table === "highlights" ? "highlight" : "note"),
+        ),
+      );
+    // And page citations of it name its item again (#262).
+    if (moved.length)
+      await this.db.batch(
+        moved.map((t) =>
+          this.db
+            .prepare(
+              `UPDATE page_citations SET item_id = (SELECT item_id FROM ${t.table} WHERE user_id = ?1 AND id = ?2)
+               WHERE user_id = ?1 AND target_type = ?3 AND target_id = ?2`,
+            )
+            .bind(this.userId, t.id, t.table === "highlights" ? "highlight" : "note"),
+        ),
+      );
     // Pages are searched by their current revision: put the index back in step with it.
     const pages = [...touched.values()].filter((t) => t.table === "pages").map((t) => t.id);
     if (pages.length)
       await this.db.batch(
         pages.flatMap((pageId) => reindexPageStatements(this.db, this.userId, pageId)),
       );
+    // A page retired or merged away lost its vectors; one undo brings back is embedded again,
+    // and one undo retires loses them (#261).
+    if (pages.length && env) {
+      const { embedPage } = await import("./encyclopedia/embed");
+      // Best effort: the undo is done either way, and a page left without its vector is found
+      // again by meaning when it is next revised.
+      for (const pageId of pages)
+        await embedPage(env, this.userId, pageId).catch((error) =>
+          console.error("undo: re-embedding a page failed", pageId, error),
+        );
+    }
+    // A highlight or note the undo removed leaves meaning-based search too (#261).
+    const removed = steps
+      .filter((s) => s.op === "remove" && (s.table === "highlights" || s.table === "notes"))
+      .map((s) => ({
+        kind: s.table === "highlights" ? ("highlight" as const) : ("note" as const),
+        id: s.id,
+      }));
+    if (removed.length && env) {
+      const { deleteVectors } = await import("./vectors");
+      await deleteVectors(env.VECTORS, removed).catch((error) =>
+        console.error("undo: deleting vectors failed", error),
+      );
+    }
     // The change log gets each touched row as it is now.
     const changes: D1PreparedStatement[] = [];
     for (const { table, id: rowId } of touched.values()) {

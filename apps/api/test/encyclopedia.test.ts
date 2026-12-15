@@ -14,7 +14,10 @@ import {
   SearchResponse,
 } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
+import { encyclopediaTools } from "../src/agent/encyclopedia";
+import { memoryRunNotes } from "../src/agent/run-notes";
 import { dueForCompile } from "../src/agent/schedule";
+import type { ToolHost } from "../src/agent/tools";
 import { EncyclopediaActions } from "../src/encyclopedia/actions";
 import { compilePrompt, planCompile } from "../src/encyclopedia/compile";
 import { evidenceWeight } from "../src/encyclopedia/pages";
@@ -30,7 +33,7 @@ import {
   replaceSection,
   withoutSources,
 } from "../src/encyclopedia/text";
-import { call, createUser, resetModels } from "./helpers";
+import { call, createUser, resetModels, testEnv, vectors } from "./helpers";
 import { article, highlightPassage, saveAndProcess } from "./intelligence";
 
 beforeEach(() => {
@@ -274,6 +277,13 @@ describe("what a body may say", () => {
     expect(next.indexOf("## Harness engineering")).toBeLessThan(next.indexOf("## Last"));
   });
 
+  it("puts a new lead before the first section of a page that had none (#262)", () => {
+    const body = "## History\nOld history [item:a].\n\n## Practice\nKept [item:a].";
+    const next = replaceSection(body, "", "A new lead [item:a].");
+    expect(next.startsWith("A new lead [item:a].\n\n## History")).toBe(true);
+    expect(next.endsWith("Kept [item:a].")).toBe(true);
+  });
+
   it("drops what rests only on a withdrawn source", () => {
     const body = "Both agree here [item:a] [item:b].\n\n## Only A\nThis rests on A alone [item:a].";
     const next = withoutSources(body, new Set(["item:a"]));
@@ -308,6 +318,37 @@ describe("pages written by the Librarian", () => {
       }),
     ).toMatchObject({ error: expect.any(String) });
     expect((await json("/pages?kind=concept", cookie, PageList)).pages).toEqual([]);
+  });
+
+  it("lose their vectors when the Librarian's tools retire or merge them away (#261)", async () => {
+    const { id, cookie } = await createUser();
+    const itemId = await saved(cookie, "vectors", QUEUES);
+    const cite = `[item:${itemId}]`;
+    const host: ToolHost = {
+      env: () => testEnv,
+      userId: () => id,
+      run: () => null,
+      notes: memoryRunNotes(),
+    };
+    const tools = new Map(encyclopediaTools(host).map((t) => [t.name, t]));
+    const run = (name: string, args: unknown) =>
+      tools.get(name)?.execute(args as never, { conversationId: "c" } as never, {} as never);
+    const kept = await concept(id, "Message queues", `Queues hold work ${cite}.`);
+    const twin = await concept(id, "Message brokers", `Brokers hold work ${cite}.`);
+    const lone = await concept(id, "Dead letters", `Some work never succeeds ${cite}.`);
+    for (const pageId of [twin.pageId, lone.pageId])
+      for (const kind of ["page", "concept_page"])
+        vectors.vectors.set(`${id}|${kind}:${pageId}`, { id: `${kind}:${pageId}`, values: [1] });
+    await run("merge_pages", {
+      fromPageId: twin.pageId,
+      intoPageId: kept.pageId,
+      body: `Queues, also called brokers, hold work ${cite}.`,
+      reason: "Same thing",
+    });
+    await run("retire_page", { pageId: lone.pageId, reason: "Nothing supports it" });
+    for (const pageId of [twin.pageId, lone.pageId])
+      for (const kind of ["page", "concept_page"])
+        expect(vectors.vectors.has(`${id}|${kind}:${pageId}`)).toBe(false);
   });
 
   it("are filed under several parents with typed links (part_of, made_by)", async () => {
@@ -402,12 +443,46 @@ describe("pages written by the Librarian", () => {
     ).toBe(200);
     expect((await pageOf(cookie, big.pageId)).body).toContain("## Backpressure");
     expect((await call(`/pages/${part?.id}`, { cookie })).status).toBe(404);
+    // The part's link went with it (#262).
+    const link = await env.DB.prepare(
+      "SELECT deleted_at FROM page_links WHERE source_page_id = ? AND target_page_id = ?",
+    )
+      .bind(part?.id, big.pageId)
+      .first<{ deleted_at: number | null }>();
+    expect(link?.deleted_at).not.toBeNull();
+    // Two parts with one title are refused before anything is written.
+    expect(
+      await actions.splitPage({
+        pageId: big.pageId,
+        body: `Queues hold work until it is done ${cite}.`,
+        parts: [1, 2].map(() => ({
+          kind: "concept",
+          title: "Backpressure",
+          summary: "Slowing the producer down.",
+          body: `Backpressure tells the producer to slow down ${cite}.`,
+        })),
+        reason: "test",
+      }),
+    ).toEqual({ error: "two parts have the same title" });
 
     const twin = await concept(
       id,
       "Message brokers",
       `Brokers hold work until it is done ${cite}.`,
     );
+    // Both pages already link to a third the same way: after the merge the kept page keeps one
+    // link, and the twin's is deleted rather than left pointing at a retired page (#262).
+    const field = await concept(id, "Distributed systems", `Systems share work ${cite}.`);
+    for (const pageId of [twin.pageId, big.pageId]) {
+      const linked = await actions.linkPages({
+        fromPageId: pageId,
+        toPageId: field.pageId,
+        relation: "part_of",
+        explanation: "Part of the field",
+        reason: "test",
+      });
+      if ("error" in linked) throw new Error(linked.error);
+    }
     const merged = await actions.mergePages({
       fromPageId: twin.pageId,
       intoPageId: big.pageId,
@@ -417,19 +492,35 @@ describe("pages written by the Librarian", () => {
     if ("error" in merged) throw new Error(merged.error);
     const from = await pageOf(cookie, twin.pageId);
     expect(from.status).toBe("retired");
+    const { results: fieldLinks } = await env.DB.prepare(
+      "SELECT source_page_id FROM page_links WHERE target_page_id = ? AND deleted_at IS NULL",
+    )
+      .bind(field.pageId)
+      .all<{ source_page_id: string }>();
+    expect(fieldLinks.map((l) => l.source_page_id)).toEqual([big.pageId]);
     expect(from.mergedInto).toBe(big.pageId);
     expect(
       (await call(`/activity/${merged.activityId}/undo`, { method: "POST", cookie })).status,
     ).toBe(200);
     expect((await pageOf(cookie, twin.pageId)).status).toBe("active");
+    // Undo brings the twin's link back.
+    const restoredLinks = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM page_links WHERE target_page_id = ? AND deleted_at IS NULL",
+    )
+      .bind(field.pageId)
+      .first<{ n: number }>();
+    expect(restoredLinks?.n).toBe(2);
 
     const retired = await actions.retirePage(twin.pageId, "Nothing supports it any more");
     if ("error" in retired) throw new Error(retired.error);
     expect((await pageOf(cookie, twin.pageId)).status).toBe("retired");
+    // Retiring took the page out of meaning-based search; undoing it puts the page back (#261).
+    vectors.vectors.delete(`${id}|page:${twin.pageId}`);
     expect(
       (await call(`/activity/${retired.activityId}/undo`, { method: "POST", cookie })).status,
     ).toBe(200);
     expect((await pageOf(cookie, twin.pageId)).status).toBe("active");
+    expect(vectors.vectors.has(`${id}|page:${twin.pageId}`)).toBe(true);
 
     const log = Activity.array().parse(
       ((await (await call("/activity", { cookie })).json()) as { activities: unknown[] })

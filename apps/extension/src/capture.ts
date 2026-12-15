@@ -10,6 +10,7 @@ import {
   selectThread,
   threadEnded,
 } from "@library/extractor/x";
+import { MAX_PAGE_HTML } from "@library/schema/inline";
 import { xPost } from "@library/schema/urls";
 
 /** Captures above this size drop their scripts and styles (the API accepts up to 20 MB). */
@@ -30,7 +31,7 @@ function escapeAttribute(value: string): string {
 }
 
 /** The rendered document as HTML, without the extension's own interface. */
-export function serialiseDocument(document: Document, exclude: Element | null): string {
+export function serialiseDocument(document: Document, exclude: Element | null): string | null {
   const parent = exclude?.parentNode ?? null;
   const next = exclude?.nextSibling ?? null;
   exclude?.remove();
@@ -45,7 +46,8 @@ export function serialiseDocument(document: Document, exclude: Element | null): 
       .join("");
     let html = `<!DOCTYPE html>\n<html${attributes}>${inner}</html>`;
     if (html.length > MAX_CAPTURE) html = html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, "");
-    return html;
+    // Still too large: the page is saved by its address instead of failing (#267).
+    return html.length > MAX_PAGE_HTML ? null : html;
   } finally {
     if (exclude && parent) parent.insertBefore(exclude, next);
   }
@@ -59,27 +61,32 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 export async function captureXThread(url: string, settleMs = 350): Promise<string | null> {
   const start = window.scrollY;
-  let posts = readXPosts(document);
-  window.scrollTo(0, 0);
-  await wait(settleMs);
-  let idle = 0;
-  for (let step = 0; step < 80; step++) {
-    const before = posts.length;
-    posts = mergeXPosts(posts, readXPosts(document));
-    if (threadEnded(posts, url)) break;
-    const root = document.scrollingElement ?? document.documentElement;
-    const atBottom = window.innerHeight + window.scrollY >= root.scrollHeight - 2;
-    idle = posts.length === before ? idle + 1 : 0;
-    if ((atBottom && idle >= 3) || idle >= 8) break;
-    window.scrollBy(0, Math.round(window.innerHeight * 0.8));
+  let posts: ReturnType<typeof readXPosts> = [];
+  try {
+    // Read from the top only: a reply in view where the owner had scrolled to would otherwise
+    // be read first and end the thread before its middle is reached (#269).
+    window.scrollTo(0, 0);
     await wait(settleMs);
+    let idle = 0;
+    for (let step = 0; step < 80; step++) {
+      const before = posts.length;
+      posts = mergeXPosts(posts, readXPosts(document));
+      if (threadEnded(posts, url)) break;
+      const root = document.scrollingElement ?? document.documentElement;
+      const atBottom = window.innerHeight + window.scrollY >= root.scrollHeight - 2;
+      idle = posts.length === before ? idle + 1 : 0;
+      if ((atBottom && idle >= 3) || idle >= 8) break;
+      window.scrollBy(0, Math.round(window.innerHeight * 0.8));
+      await wait(settleMs);
+    }
+  } finally {
+    window.scrollTo(0, start);
   }
-  window.scrollTo(0, start);
   const thread = selectThread(posts, url);
   return thread.length ? renderXCapture(thread, url) : null;
 }
 
-export async function capturePage(exclude: Element | null): Promise<string> {
+export async function capturePage(exclude: Element | null): Promise<string | null> {
   const url = location.href;
   if (xPost(new URL(url))) {
     const thread = await captureXThread(url);

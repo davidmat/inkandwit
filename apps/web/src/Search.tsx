@@ -61,16 +61,23 @@ export function Search({ api }: { api: Api }) {
       ? ""
       : (new URLSearchParams(window.location.search).get("q") ?? ""),
   );
+  // What to search for is kept there too: the Encyclopedia's search box asks for pages (#273).
+  const [kind, setKind] = useState<SearchKind | "">(() => {
+    if (typeof window === "undefined") return "";
+    const asked = new URLSearchParams(window.location.search).get("kind") ?? "";
+    return KIND_CHIPS.some(([value]) => value === asked) ? (asked as SearchKind | "") : "";
+  });
   useEffect(() => {
     const url = new URL(window.location.href);
     if (q.trim()) url.searchParams.set("q", q);
     else url.searchParams.delete("q");
+    if (kind) url.searchParams.set("kind", kind);
+    else url.searchParams.delete("kind");
     window.history.replaceState(window.history.state, "", url);
-  }, [q]);
+  }, [q, kind]);
   const [type, setType] = useState<ItemType | "">("");
   const [topic, setTopic] = useState("");
   const [collection, setCollection] = useState("");
-  const [kind, setKind] = useState<SearchKind | "">("");
   const [topics, setTopics] = useState<TopicList["topics"]>([]);
   const [collections, setCollections] = useState<CollectionList["collections"]>([]);
   const [response, setResponse] = useState<SearchResponse | null>(null);

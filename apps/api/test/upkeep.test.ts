@@ -4,6 +4,7 @@ import { Activity, ItemHighlights, RelationType, SaveResponse } from "@library/s
 import { beforeEach, describe, expect, it } from "vitest";
 import { duplicateGroups, sameAddress } from "../src/agent/tools";
 import { activeRelationTypes } from "../src/connect";
+import { EncyclopediaActions } from "../src/encyclopedia/actions";
 import { LibrarianActions } from "../src/librarian";
 import { call, createUser, drainQueue, resetModels } from "./helpers";
 import { article, clearQueue, highlightPassage, saveAndProcess } from "./intelligence";
@@ -92,6 +93,81 @@ describe("merging duplicate items", () => {
     expect((await highlightsOf(cookie, dup)).highlights.map((h) => h.id)).toEqual([highlight.id]);
     expect((await highlightsOf(cookie, kept)).highlights).toEqual([]);
     expect(await members(kept)).toEqual([]);
+  });
+
+  it("keeps the Encyclopedia whole: pages cite the kept item, the merged item's source page retires (#262)", async () => {
+    const { id: userId, cookie } = await createUser();
+    const kept = await saveOnly(cookie, "https://www.example.com/flow/", PAGE);
+    const dup = await saveOnly(cookie, "https://example.com/flow?ref=x", PAGE);
+    await drainQueue();
+    const { note } = await highlightPassage(cookie, dup, "tell a fast producer to wait", "Valves");
+    const pages = new EncyclopediaActions(env.DB, userId);
+    const created = await pages.createPage({
+      kind: "concept",
+      title: "Flow control",
+      summary: "Slowing a producer down.",
+      body: `A slow consumer can tell a fast producer to wait [item:${dup}]. The owner calls it a valve [note:${note?.id}].`,
+      reason: "test",
+    });
+    if ("error" in created) throw new Error(created.error);
+    const untouched = await pages.createPage({
+      kind: "concept",
+      title: "Backpressure",
+      summary: "Telling a producer to wait.",
+      body: `Backpressure tells a fast producer to wait [item:${dup}].`,
+      reason: "test",
+    });
+    if ("error" in untouched) throw new Error(untouched.error);
+    const citedItem = () =>
+      env.DB.prepare(
+        "SELECT item_id FROM page_citations WHERE user_id = ? AND target_type = 'note' AND target_id = ? ORDER BY revision DESC",
+      )
+        .bind(userId, note?.id)
+        .first<{ item_id: string }>();
+    const source = await pages.pages.sourcePageOf(dup);
+    expect(source?.status).toBe("active");
+
+    const merged = await new LibrarianActions(env.DB, userId).mergeItems(dup, kept, "Twice.");
+    if (!("ok" in merged)) throw new Error(merged.error);
+    const page = await pages.pages.row(created.pageId);
+    expect(page?.body).toContain(`[item:${kept}]`);
+    expect(page?.body).not.toContain(dup);
+    // The page can still be revised.
+    expect(
+      await pages.writeSection({
+        pageId: created.pageId,
+        heading: "Why",
+        text: `Queues grow until memory runs out [item:${kept}].`,
+        reason: "test",
+      }),
+    ).toMatchObject({ ok: true });
+    expect((await pages.pages.row(source?.id ?? ""))?.status).toBe("retired");
+    const indexed = () =>
+      env.DB.prepare(
+        "SELECT item_id FROM search_index WHERE user_id = ? AND kind = 'note' AND target_id = ?",
+      )
+        .bind(userId, note?.id)
+        .first<{ item_id: string }>();
+    expect((await indexed())?.item_id).toBe(kept);
+    expect((await citedItem())?.item_id).toBe(kept);
+    // The re-pointed page is a revision of the merge itself.
+    const revision = await env.DB.prepare(
+      "SELECT activity_id FROM page_revisions WHERE page_id = ? AND cause = 'merge'",
+    )
+      .bind(created.pageId)
+      .first<{ activity_id: string }>();
+    expect(revision?.activity_id).toBe(merged.activityId);
+
+    await undo(cookie, merged.activityId);
+    expect((await pages.pages.row(source?.id ?? ""))?.status).toBe("active");
+    expect((await indexed())?.item_id).toBe(dup);
+    // Undo puts a page not revised since and the note's citations back on the merged item (#262);
+    // the page revised after the merge keeps its later revision, citing the kept item.
+    expect((await pages.pages.row(untouched.pageId))?.body).toContain(`[item:${dup}]`);
+    const revisedSince = (await pages.pages.row(created.pageId))?.body ?? "";
+    expect(revisedSince).toContain("Queues grow until memory runs out");
+    expect(revisedSince).toContain(`[item:${kept}]`);
+    expect((await citedItem())?.item_id).toBe(dup);
   });
 
   it("refuses when a highlight is not in the kept item", async () => {

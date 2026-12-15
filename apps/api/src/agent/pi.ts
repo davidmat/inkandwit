@@ -30,7 +30,7 @@ import type { Draft, LibrarianAnswer } from "@library/schema";
 import { PiHarness } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
 import { effectiveConfig } from "../ai";
-import { changeRow } from "../changes";
+import { CHANGED_ROW, changeRow } from "../changes";
 import { Chat } from "../chat";
 import { Comments } from "../encyclopedia/comments";
 import { compilePrompt, planCompile, planUpkeep, upkeepPrompt } from "../encyclopedia/compile";
@@ -971,7 +971,7 @@ export class Librarian extends DurableObject<Env> {
       await givePendingBack(env.DB, userId, interrupted.ids, interrupted.at, { count: false });
       this.ctx.storage.kv.delete(TAKING);
     }
-    const plan = await planCompile(env.DB, userId);
+    const plan = await planCompile(env.DB, userId, env.VECTORS);
     if (!plan.items.length && !plan.rewrite.length) {
       await takePending(env.DB, userId, plan.pendingIds);
       return { runId: "", status: "done", reason: "nothing new to take in" };
@@ -1050,7 +1050,10 @@ export class Librarian extends DurableObject<Env> {
           `${m.author === "librarian" ? "You" : m.author === "owner" ? "The owner" : "An outside assistant"}: ${m.body}`,
       )
       .join("\n");
-    const fromOwner = comment.author === "owner";
+    // Whose words the run answers: the latest that are not the Librarian's, as the tools judge
+    // them (`instructionOf`, decision 290). The owner may reply to an assistant's comment.
+    const latest = comment.messages.filter((m) => m.author !== "librarian").at(-1);
+    const fromOwner = (latest?.author ?? comment.author) === "owner";
     return this.submit(
       "comment",
       operationId,
@@ -1150,10 +1153,6 @@ export class Librarian extends DurableObject<Env> {
     const marked = (from: string, to: string) =>
       env.DB.batch(
         results.flatMap((entry) => {
-          const still = {
-            sql: "EXISTS (SELECT 1 FROM entries WHERE user_id = ? AND id = ? AND state = ? AND updated_at = ?)",
-            bind: [userId, entry.id, to, at],
-          };
           return [
             env.DB.prepare(
               // Giving back touches only what this call marked.
@@ -1166,7 +1165,8 @@ export class Librarian extends DurableObject<Env> {
               entry.id,
               { state: to, updatedAt: at },
               "upsert",
-              still,
+              // Only when the update above changed this entry (#263).
+              CHANGED_ROW,
             ),
           ];
         }),

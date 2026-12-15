@@ -210,6 +210,34 @@ describe("the Bulletin's address", () => {
     expect(bulletinViewFrom("")).toBe("board");
   });
 
+  it("does not show a Board list that comes after History was chosen, and loads More once (#275)", async () => {
+    let board: (list: { cards: Card[]; next: string | null }) => void = () => {};
+    const bulletin = vi.fn((q: { history?: boolean; before?: string }) =>
+      q.history
+        ? Promise.resolve(
+            q.before
+              ? { cards: [card({ id: "h2", body: "An older history card." })], next: null }
+              : { cards: [card({ id: "h1", body: "A card that left." })], next: "p2" },
+          )
+        : new Promise<{ cards: Card[]; next: string | null }>((resolve) => {
+            board = resolve;
+          }),
+    );
+    const a = { ...emptyApi(), bulletin } as unknown as Api;
+    const { rerender } = render(<BulletinPage api={a} search="" />);
+    rerender(<BulletinPage api={a} search="?history=true" />);
+    expect(await screen.findByText("A card that left.")).toBeTruthy();
+    await act(async () =>
+      board({ cards: [card({ id: "b1", body: "On the board." })], next: null }),
+    );
+    expect(screen.queryByText("On the board.")).toBeNull();
+    const more = screen.getByRole("button", { name: "More" });
+    fireEvent.click(more);
+    fireEvent.click(more);
+    expect(await screen.findByText("An older history card.")).toBeTruthy();
+    expect(bulletin.mock.calls.filter(([q]) => q.before)).toHaveLength(1);
+  });
+
   it("reads past a page of only changes cards", async () => {
     const changes = card({
       kind: "changes",
@@ -395,6 +423,36 @@ describe("Chat", () => {
     expect((await screen.findByRole("link", { name: "an answer page" })).getAttribute("href")).toBe(
       "/encyclopedia/p9",
     );
+  });
+
+  it("sends once for a double Enter, not for Enter ending a composition, and stops following on leaving (#275)", async () => {
+    let signal: AbortSignal | undefined;
+    const followAnswer = vi.fn(
+      (_id: string, _on: (m: ChatMessage) => void, given?: AbortSignal) => {
+        signal = given;
+        return new Promise<ChatMessage>(() => {});
+      },
+    );
+    const sendChat = vi.fn(async (body: string) => ({
+      message: message({ body }),
+      answer: message({ id: "m2", author: "librarian", status: "pending", body: "" }),
+    }));
+    const view = render(<ChatPage api={{ ...emptyApi(), sendChat, followAnswer }} />);
+    const box = await screen.findByLabelText("Message the Librarian");
+    fireEvent.change(box, { target: { value: "日本" } });
+    fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+    // Safari's Enter that ends the composition comes after compositionend, as keyCode 229.
+    fireEvent.keyDown(box, { key: "Enter", keyCode: 229 });
+    expect(sendChat).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.keyDown(box, { key: "Enter" });
+      fireEvent.keyDown(box, { key: "Enter" });
+    });
+    await waitFor(() => expect(followAnswer).toHaveBeenCalled());
+    expect(sendChat).toHaveBeenCalledTimes(1);
+    expect(signal?.aborted).toBe(false);
+    view.unmount();
+    expect(signal?.aborted).toBe(true);
   });
 
   it("follows an answer as it is written, and stops once the owner scrolls up, across updates (decision 510)", async () => {

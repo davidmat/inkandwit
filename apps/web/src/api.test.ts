@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, createApi } from "./api";
+import { ApiError, createApi, serverSentEvents } from "./api";
 
 describe("api client", () => {
   it("sends the session cookie and runs the passkey ceremony", async () => {
@@ -81,5 +81,72 @@ describe("api client", () => {
       "GET /items/i1/highlights",
       "POST /items/i1/opened",
     ]);
+  });
+});
+
+describe("server-sent events (#275)", () => {
+  const encode = (text: string) => new TextEncoder().encode(text);
+  /** A stream that sends `chunks` and then waits, with a spy on its cancel. */
+  function stream(chunks: string[], end = false) {
+    const cancel = vi.fn();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(encode(chunk));
+        if (end) controller.close();
+      },
+      cancel,
+    });
+    return { body, cancel };
+  }
+
+  it("cancels the stream when the signal aborts during a read", async () => {
+    const { body, cancel } = stream(["data: one\n\n"]);
+    const controller = new AbortController();
+    const seen: string[] = [];
+    const reading = (async () => {
+      for await (const data of serverSentEvents(body, controller.signal)) seen.push(data);
+    })();
+    // The stream has nothing more to send: the read waits until the abort.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    controller.abort();
+    await reading;
+    expect(seen).toEqual(["one"]);
+    expect(cancel).toHaveBeenCalled();
+    expect(body.locked).toBe(false);
+  });
+
+  it("cancels the stream when the reader leaves early, and lets go when it ends", async () => {
+    const early = stream(["data: one\n\ndata: two\n\n"]);
+    for await (const data of serverSentEvents(early.body)) if (data === "one") break;
+    expect(early.cancel).toHaveBeenCalled();
+    expect(early.body.locked).toBe(false);
+
+    const ended = stream(["data: one\n\n"], true);
+    const all: string[] = [];
+    for await (const data of serverSentEvents(ended.body)) all.push(data);
+    expect(all).toEqual(["one"]);
+    expect(ended.body.locked).toBe(false);
+  });
+
+  it("stops following an answer when the page leaves, without reading the conversation", async () => {
+    const paths: string[] = [];
+    const cancel = vi.fn();
+    const fetchImpl = vi.fn(async (request: Request) => {
+      paths.push(new URL(request.url).pathname);
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encode("data: {}\n\n"));
+        },
+        cancel,
+      });
+      return new Response(body, { headers: { "Content-Type": "text/event-stream" } });
+    });
+    const api = createApi("https://api.test", undefined, fetchImpl);
+    const leaving = new AbortController();
+    const followed = api.followAnswer("m1", () => {}, leaving.signal);
+    setTimeout(() => leaving.abort(), 20);
+    await expect(followed).rejects.toMatchObject({ name: "AbortError" });
+    expect(cancel).toHaveBeenCalled();
+    expect(paths).toEqual(["/chat/m1/stream"]);
   });
 });

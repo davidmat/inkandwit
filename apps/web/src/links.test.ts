@@ -17,6 +17,11 @@ describe("appHref", () => {
     expect(appHref(anchor('<a href="/items/i1" target="_blank">x</a>'), location)).toBeNull();
     expect(appHref(anchor('<a href="/items/i1" download>x</a>'), location)).toBeNull();
     expect(appHref(anchor('<a href="/manifest.webmanifest">x</a>'), location)).toBeNull();
+    expect(appHref(anchor('<a href="/screenshots/wide.png">x</a>'), location)).toBeNull();
+    expect(appHref(anchor('<a href="/periodicals/folders/Node.js">x</a>'), location)).toBe(
+      "/periodicals/folders/Node.js",
+    );
+    expect(appHref(anchor('<a href="http://[bad">x</a>'), location)).toBeNull();
     expect(appHref(anchor(`<a href="${location.pathname}#notes">x</a>`), location)).toBeNull();
     expect(appHref(document.body, location)).toBeNull();
   });

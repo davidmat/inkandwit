@@ -71,6 +71,7 @@ export class PageUi {
   readonly host: HTMLElement;
   private readonly root: ShadowRoot;
   private confirmation: HTMLElement | null = null;
+  private confirmationTimer: ReturnType<typeof setTimeout> | undefined;
   private highlightButton: HTMLButtonElement | null = null;
   private lostPanel: HTMLElement | null = null;
 
@@ -121,6 +122,8 @@ export class PageUi {
   }): void {
     this.mount();
     this.confirmation?.remove();
+    // The card it replaces no longer goes away by itself (#268).
+    clearTimeout(this.confirmationTimer);
     const selected = new Set(options.selected);
     const status = this.el("div", { className: "status" });
     const chips = this.el("div", { className: "chips", role: "group" });
@@ -184,12 +187,25 @@ export class PageUi {
 
     const note = this.el("textarea", { placeholder: "Add a note" });
     note.setAttribute("aria-label", "Note");
+    // The last body sent (or being sent), and the last the API took. A body equal to the last one
+    // sent is not sent again; a failed save goes back to what was taken, so it can be tried again
+    // (#268). Comparing with the last sent, not the last taken, keeps A, B, A from ending at B.
     let noteSaved = "";
+    let noteLatest = "";
     const saveNote = () => {
       const body = note.value.trim();
-      if (!body || body === noteSaved) return;
-      noteSaved = body;
-      report(options.onNote(body), "Note saved.");
+      if (!body || body === noteLatest) return;
+      noteLatest = body;
+      const saving = options.onNote(body).then(
+        () => {
+          noteSaved = body;
+        },
+        (error) => {
+          if (noteLatest === body) noteLatest = noteSaved;
+          throw error;
+        },
+      );
+      report(saving, "Note saved.");
     };
     note.addEventListener("blur", (event) => {
       if (event.isTrusted) saveNote();
@@ -241,6 +257,7 @@ export class PageUi {
     const arm = (ms: number) => {
       clearTimeout(timer);
       timer = setTimeout(dismiss, ms);
+      this.confirmationTimer = timer;
     };
     card.addEventListener("pointerenter", () => {
       pointerInside = true;

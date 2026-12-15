@@ -159,6 +159,131 @@ describe("saving", () => {
     await page.close();
   });
 
+  it("delivers each command once, and a second note edits the first (#268)", async () => {
+    const url = "https://blog.example.test/posts/once";
+    await serve(session.context, url, await fixture("article-v1.html"));
+    const page = await session.context.newPage();
+    await page.goto(url);
+    // The page already has the content script: nothing is injected again, so nothing is shown twice.
+    await session.worker.evaluate(() => {
+      const scope = globalThis as unknown as { injections: number };
+      scope.injections = 0;
+      const original = chrome.scripting.executeScript.bind(chrome.scripting);
+      chrome.scripting.executeScript = ((...args: Parameters<typeof original>) => {
+        scope.injections++;
+        return original(...args);
+      }) as typeof chrome.scripting.executeScript;
+    });
+    const itemId = await clickSave(session, page);
+    const card = ui(page).locator(".confirmation");
+    await expect.poll(() => card.isVisible()).toBe(true);
+    expect(
+      await session.worker.evaluate(
+        () => (globalThis as unknown as { injections: number }).injections,
+      ),
+    ).toBe(0);
+
+    const notes = session.api.notes.length;
+    await card.locator("textarea").fill("First thought.");
+    await card.locator("textarea").blur();
+    await expect.poll(() => session.api.notes.length).toBe(notes + 1);
+    await card.locator("textarea").fill("Second thought.");
+    await card.locator("textarea").blur();
+    await expect
+      .poll(() => session.api.notes.filter((n) => n.targetId === itemId).map((n) => n.body))
+      .toEqual(["Second thought."]);
+    expect(session.api.extensionRequests("PATCH", /^\/notes\//)).toHaveLength(1);
+
+    // A page saved again gets a new card, whose note is a new note: the first is left as it is.
+    await clickSave(session, page);
+    await card.locator("textarea").fill("Another day.");
+    await card.locator("textarea").blur();
+    await expect
+      .poll(() => session.api.notes.filter((n) => n.targetId === itemId).map((n) => n.body))
+      .toEqual(["Second thought.", "Another day."]);
+    await page.close();
+  });
+
+  it("changes the note being added when it is edited before the first save answers (#268)", async () => {
+    const url = "https://blog.example.test/posts/slow-note";
+    await serve(session.context, url, await fixture("article-v1.html"));
+    const page = await session.context.newPage();
+    await page.goto(url);
+    const itemId = await clickSave(session, page);
+    const card = ui(page).locator(".confirmation");
+    session.api.slowMs = 1500;
+    try {
+      await card.locator("textarea").fill("Slow first.");
+      await card.locator("textarea").blur();
+      await card.locator("textarea").fill("Slow second.");
+      await card.locator("textarea").blur();
+      await expect
+        .poll(() => session.api.notes.filter((n) => n.targetId === itemId).map((n) => n.body), {
+          timeout: 10_000,
+        })
+        .toEqual(["Slow second."]);
+    } finally {
+      session.api.slowMs = 0;
+    }
+    await page.close();
+  });
+
+  it("saves a note changed back to its first words while the second save is out (#268)", async () => {
+    const url = "https://blog.example.test/posts/note-back";
+    await serve(session.context, url, await fixture("article-v1.html"));
+    const page = await session.context.newPage();
+    await page.goto(url);
+    const itemId = await clickSave(session, page);
+    const card = ui(page).locator(".confirmation");
+    const bodies = () => session.api.notes.filter((n) => n.targetId === itemId).map((n) => n.body);
+    await card.locator("textarea").fill("First words.");
+    await card.locator("textarea").blur();
+    await expect.poll(bodies).toEqual(["First words."]);
+    session.api.slowMs = 1500;
+    try {
+      await card.locator("textarea").fill("Second words.");
+      await card.locator("textarea").blur();
+      await card.locator("textarea").fill("First words.");
+      await card.locator("textarea").blur();
+      // Both edits are answered one after another, each 1.5 s late: the last word is the first.
+      await expect.poll(bodies, { timeout: 10_000 }).toEqual(["Second words."]);
+      await expect.poll(bodies, { timeout: 10_000 }).toEqual(["First words."]);
+    } finally {
+      session.api.slowMs = 0;
+    }
+    await page.close();
+  });
+
+  it("does not keep pages a pull read for an account whose session ended meanwhile (#268)", async () => {
+    session.api.slowMs = 1500;
+    try {
+      const stored = await session.worker.evaluate(async () => {
+        const library = (
+          globalThis as unknown as {
+            library: { sync(): Promise<unknown>; forgetSession(): Promise<void> };
+          }
+        ).library;
+        await chrome.storage.local.remove("pageIndex");
+        const pulling = library.sync();
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        const session = (await chrome.storage.local.get("session")).session;
+        await library.forgetSession();
+        if (session) await chrome.storage.local.set({ session });
+        await pulling;
+        const left = (await chrome.storage.local.get("pageIndex")).pageIndex ?? null;
+        // A sync asked for after the session ended starts its own pull, not the old one's.
+        const fresh = library.sync();
+        const joined = fresh === pulling;
+        await fresh;
+        const after = (await chrome.storage.local.get("pageIndex")).pageIndex ?? null;
+        return { left, joined, after: after !== null };
+      });
+      expect(stored).toEqual({ left: null, joined: false, after: true });
+    } finally {
+      session.api.slowMs = 0;
+    }
+  });
+
   it("saving a saved page again keeps its item and starts from its Collections (#266)", async () => {
     const url = "https://blog.example.test/posts/saved-twice";
     await serve(session.context, url, await fixture("article-v1.html"));
@@ -223,6 +348,29 @@ describe("X threads", () => {
     </script>`;
     return page.replace("</body>", `${script}</body>`);
   }
+
+  it("captures the whole thread when the owner had scrolled down to the replies (#269)", async () => {
+    await serve(session.context, THREAD, await virtualisedThread());
+    const page = await session.context.newPage();
+    await page.goto(THREAD);
+    await page.locator("article").first().waitFor();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(400);
+    const scrolled = await page.evaluate(() => window.scrollY);
+    expect(scrolled).toBeGreaterThan(0);
+
+    const itemId = await clickSave(session, page);
+    const item = session.api.items.get(itemId as string);
+    const captured = JSON.parse(
+      /<script type="application\/json" id="library-x-thread">([\s\S]*?)<\/script>/.exec(
+        item?.html ?? "",
+      )?.[1] ?? "null",
+    ) as { posts: { id: string }[] };
+    expect(captured.posts.map((post) => post.id.slice(-2))).toEqual(["01", "02", "03", "04"]);
+    // The page is left where the owner was reading.
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+    await page.close();
+  });
 
   it("captures the whole thread, quoted posts and media as one item", async () => {
     await serve(session.context, THREAD, await virtualisedThread());
@@ -365,6 +513,15 @@ describe("highlights on the live page", () => {
     expect(await lost.locator("blockquote").allTextContents()).toEqual([CHANGED_QUOTE]);
     // Nothing is lost: the highlight is still in the library.
     expect(session.api.highlights.map((h) => h.quote)).toContain(CHANGED_QUOTE);
+
+    // A single-page app moving to another address takes this page's highlights with it (#269).
+    await page.evaluate(() => {
+      history.pushState({}, "", "/posts/another-article");
+      const article = document.querySelector("article");
+      if (article) article.innerHTML = "<h1>Another article</h1><p>Nothing saved here yet.</p>";
+    });
+    await expect.poll(() => lost.isVisible()).toBe(false);
+    await expect.poll(async () => (await drawnHighlights(page)).length).toBe(0);
     await page.close();
   });
 });
@@ -418,10 +575,154 @@ describe("capturing an image on a live page (milestone 14)", () => {
     await expect
       .poll(() => ui(page).locator(".message").textContent())
       .toContain("Image captured to Ink & Wit");
+    // The capture is not a passage to find on the page, so it is never listed as lost (#269).
+    await page.waitForTimeout(1000);
+    expect(await ui(page).locator(".lost").count()).toBe(0);
 
     // A second capture on the same page does not save it again.
     expect(await captureImage(page, `${api.url}/static/chart.svg`)).toBe(true);
     expect(api.extensionRequests("POST", /^\/items$/)).toHaveLength(saves + 1);
+    await page.close();
+  });
+
+  it("reads an image only the page can read, and sends an inline one with the page's address (#267)", async () => {
+    const api = session.api;
+    api.files.set("/static/inline.html", {
+      type: "text/html; charset=utf-8",
+      body: `<!doctype html><html lang="en"><head><title>Inline</title></head><body><article><h1>Inline charts</h1>
+<p>Every saved page passes through a queue of stages, and each stage can be retried on its own.</p>
+<p>The snapshot is kept, so extraction can run again later with a better extractor than today.</p></article></body></html>`,
+    });
+    const page = await session.context.newPage();
+    await page.goto(`${api.url}/static/inline.html`);
+    // A blob: address exists only in the page: the service worker could never fetch it.
+    const blob = await page.evaluate((svg) => {
+      const img = document.createElement("img");
+      img.src = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+      img.alt = "x".repeat(3000);
+      document.querySelector("article")?.append(img);
+      return img.src;
+    }, CHART);
+    const before = api.captures.length;
+    expect(await captureImage(page, blob)).toBe(true);
+    expect(api.captures[before]?.body).toMatchObject({
+      kind: "image",
+      source: blob,
+      image: { mediaType: "image/svg+xml", data: btoa(CHART) },
+    });
+    expect((api.captures[before]?.body as { alt?: string } | undefined)?.alt).toHaveLength(2000);
+
+    // An inline image past the API's 4,000-character address goes with a source made from the
+    // page's address, distinct for each image.
+    const padded = CHART.replace("<rect", `<!--${"p".repeat(5000)}--><rect`);
+    const inline = `data:image/svg+xml;base64,${btoa(padded)}`;
+    expect(await captureImage(page, inline)).toBe(true);
+    const pageAddress = `${api.url}/static/inline.html`;
+    expect(api.captures[before + 1]?.body).toMatchObject({
+      source: expect.stringMatching(/#inline-image-[0-9a-f]{16}$/),
+      image: { mediaType: "image/svg+xml", data: btoa(padded) },
+    });
+    const first = (api.captures[before + 1]?.body as { source?: string } | undefined)?.source ?? "";
+    expect(first.startsWith(`${pageAddress}#`)).toBe(true);
+    const other = `data:image/svg+xml;base64,${btoa(padded.replace("#1f3fb0", "#b01f3f"))}`;
+    expect(await captureImage(page, other)).toBe(true);
+    const second =
+      (api.captures[before + 2]?.body as { source?: string } | undefined)?.source ?? "";
+    expect(second).not.toBe(first);
+    expect(second.startsWith(`${pageAddress}#inline-image-`)).toBe(true);
+
+    // One the page cannot read (not an image type a capture may be) and too long to send by its
+    // address is refused with a message, and nothing is sent.
+    const unreadable = `data:text/plain;base64,${btoa("q".repeat(5000))}`;
+    expect(await captureImage(page, unreadable)).toBe(false);
+    expect(api.captures).toHaveLength(before + 3);
+    await expect
+      .poll(() => ui(page).locator(".message").textContent())
+      .toContain("This image could not be read from the page.");
+    await page.close();
+  });
+
+  it("reads an image in the page only within its limits (#267)", async () => {
+    const api = session.api;
+    api.files.set("/static/chart.svg", { type: "image/svg+xml", body: CHART });
+    api.files.set("/static/plain.html", {
+      type: "text/html; charset=utf-8",
+      body: `<!doctype html><html lang="en"><head><title>Plain</title></head><body><p>Plain</p></body></html>`,
+    });
+    const page = await session.context.newPage();
+    await page.goto(`${api.url}/static/plain.html`);
+    // The reader runs in the tab the way a capture runs it, through the service worker.
+    const read = (src: string, maxBytes: number, types: string[], timeoutMs: number) =>
+      session.worker.evaluate(
+        async ({ url, args }) => {
+          const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === url);
+          const library = (
+            globalThis as unknown as {
+              library: {
+                readImageInPage: (
+                  src: string,
+                  maxBytes: number,
+                  types: string[],
+                  timeoutMs: number,
+                ) => Promise<unknown>;
+              };
+            }
+          ).library;
+          const [result] = await chrome.scripting.executeScript({
+            target: { tabId: tab?.id as number },
+            func: library.readImageInPage,
+            args,
+          });
+          return result?.result ?? null;
+        },
+        {
+          url: page.url(),
+          args: [src, maxBytes, types, timeoutMs] as [string, number, string[], number],
+        },
+      );
+    const svg = ["image/svg+xml"];
+    const src = `${api.url}/static/chart.svg`;
+    expect(await read(src, 1_000_000, svg, 15_000)).toEqual({
+      mediaType: "image/svg+xml",
+      data: btoa(CHART),
+    });
+    // Past the size limit, of a type a capture may not be, past the time limit, or not a web or
+    // page-local address: not read.
+    expect(await read(src, CHART.length - 1, svg, 15_000)).toBeNull();
+    expect(await read(src, 1_000_000, ["image/png"], 15_000)).toBeNull();
+    expect(await read(src, 1_000_000, svg, 0)).toBeNull();
+    expect(await read("javascript:alert(1)", 1_000_000, svg, 15_000)).toBeNull();
+    await page.close();
+  });
+});
+
+describe("a page too large to send (#267)", () => {
+  it("is saved by its address, for the server to fetch", async () => {
+    const api = session.api;
+    api.files.set("/static/huge.html", {
+      type: "text/html; charset=utf-8",
+      body: `<!doctype html><html lang="en"><head><title>Huge</title></head><body><article><h1>Huge</h1><p id="huge"></p></article></body></html>`,
+    });
+    const page = await session.context.newPage();
+    await page.goto(`${api.url}/static/huge.html`);
+    // Text, not scripts or styles, so dropping those does not bring it under the limit.
+    await page.evaluate(() => {
+      const p = document.getElementById("huge");
+      if (p) p.textContent = "w".repeat(20_000_001);
+    });
+    const saves = api.extensionRequests("POST", /^\/items$/).length;
+    const itemId = await session.worker.evaluate(async (url) => {
+      const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === url);
+      const library = (
+        globalThis as unknown as { library: { saveTab(tab: unknown): Promise<string | null> } }
+      ).library;
+      return library.saveTab(tab);
+    }, page.url());
+    expect(itemId).toBeTruthy();
+    const sent = api.extensionRequests("POST", /^\/items$/);
+    expect(sent).toHaveLength(saves + 1);
+    expect(sent[saves]?.body).toMatchObject({ url: page.url() });
+    expect((sent[saves]?.body as { html?: string } | undefined)?.html).toBeUndefined();
     await page.close();
   });
 });
