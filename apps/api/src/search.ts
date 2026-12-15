@@ -95,6 +95,12 @@ export interface SearchFilters {
   topic?: string | undefined;
   collection?: string | undefined;
   kind?: SearchKind | undefined;
+  /**
+   * Leaves out results from items marked "do not process" before the limit is counted (decision
+   * 734). Only the ranked candidates are looked at, so a library where many marked items rank
+   * first can still give a short page.
+   */
+  skipWithheld?: boolean | undefined;
 }
 
 interface Hit {
@@ -156,9 +162,24 @@ export async function search(
   const ranked = [...fused.values()].sort((a, b) => b.score - a.score);
 
   const results: SearchResult[] = [];
+  const marked = new Map<string, boolean>();
+  const isMarked = async (itemId: string) => {
+    let flag = marked.get(itemId);
+    if (flag === undefined) {
+      flag =
+        (await db
+          .prepare("SELECT 1 FROM items WHERE user_id = ? AND id = ? AND do_not_process = 1")
+          .bind(userId, itemId)
+          .first()) !== null;
+      marked.set(itemId, flag);
+    }
+    return flag;
+  };
   for (const entry of ranked) {
     if (results.length >= limit) break;
     const described = await describeHit(db, userId, entry.hit, q, filters);
+    if (described && filters.skipWithheld && described.itemId && (await isMarked(described.itemId)))
+      continue;
     if (described)
       results.push({
         ...described,
@@ -167,7 +188,8 @@ export async function search(
       });
   }
   const itemIds = [...new Set(results.flatMap((r) => (r.itemId ? [r.itemId] : [])))];
-  if (itemIds.length) {
+  // With `skipWithheld`, no result is from a marked item: nothing to flag.
+  if (itemIds.length && !filters.skipWithheld) {
     const { results: marked } = await db
       .prepare(
         "SELECT id FROM items WHERE user_id = ? AND do_not_process = 1 AND id IN (SELECT value FROM json_each(?))",

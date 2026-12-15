@@ -161,7 +161,10 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       await modelsFor(this.env, userId),
       userId,
       query.query,
-      query.type ? { type: query.type } : {},
+      // An item marked "do not process" is left out entirely, as WebMCP does: even a result
+      // without its words would tell what they contain. It is left out before the limit is
+      // counted, from the candidates search ranks (decision 734).
+      { ...(query.type ? { type: query.type } : {}), skipWithheld: true },
       query.limit ?? 10,
     );
     return {
@@ -183,9 +186,12 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     const item = await library.getItem(query.itemId);
     if (!item) return { error: "No such item." };
     const collections = new Collections(this.env.DB, userId);
+    // Marked "do not process": the owner's labels, never the text or what models made of it
+    // (decision 734).
+    const withheld = item.doNotProcess;
     const [enrichment, content, collectionIds, all] = await Promise.all([
       itemEnrichment(this.env.DB, userId, item.id),
-      library.getContent(item.id),
+      withheld ? null : library.getContent(item.id),
       collections.ofItem(item.id),
       collections.list(),
     ]);
@@ -202,16 +208,19 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       status: item.status,
       progress: item.progress,
       savedAt: iso(item.createdAt),
-      summary: enrichment.summary,
-      keyPoints: enrichment.keyPoints,
-      tags: enrichment.tags.map((t) => t.name),
-      topics: enrichment.topics.map((t) => t.name),
+      summary: withheld ? null : enrichment.summary,
+      keyPoints: withheld ? [] : enrichment.keyPoints,
+      // Nothing records whether a tag or Topic came from the owner or from enrichment reading the
+      // text, so a withheld item gives none (decision 734).
+      tags: withheld ? [] : enrichment.tags.map((t) => t.name),
+      topics: withheld ? [] : enrichment.topics.map((t) => t.name),
       collections: all
         .filter((c) => collectionIds.includes(c.id))
         .map((c) => ({ id: c.id, name: c.name })),
       text: text === null ? null : text.slice(start, end),
       textLength: text?.length ?? 0,
       nextOffset: text !== null && end < text.length ? end : null,
+      ...(withheld ? { withheld: true as const } : {}),
     };
   }
 
@@ -221,8 +230,9 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
   ): Promise<AssistantItemHighlights | AssistantRecentHighlights | AssistantRefusal> {
     const { itemId } = query;
     if (itemId) {
-      if (!(await new Library(this.env.DB, userId).getItem(itemId)))
-        return { error: "No such item." };
+      const item = await new Library(this.env.DB, userId).getItem(itemId);
+      if (!item) return { error: "No such item." };
+      if (item.doNotProcess) return { itemId, highlights: [], notes: [], withheld: true };
       const highlights = new Highlights(this.env.DB, userId);
       const [list, notes] = await Promise.all([highlights.list(itemId), highlights.notes(itemId)]);
       return {
@@ -243,7 +253,8 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       `SELECT h.id, h.item_id, h.quote, h.created_at, i.title, i.url, n.body AS note
        FROM highlights h JOIN items i ON i.id = h.item_id AND i.user_id = h.user_id AND i.deleted_at IS NULL
        LEFT JOIN notes n ON n.user_id = h.user_id AND n.target_type = 'highlight' AND n.target_id = h.id AND n.deleted_at IS NULL
-       WHERE h.user_id = ? AND h.deleted_at IS NULL ORDER BY h.created_at DESC LIMIT ?`,
+       WHERE h.user_id = ? AND h.deleted_at IS NULL AND i.do_not_process = 0
+       ORDER BY h.created_at DESC LIMIT ?`,
     )
       .bind(userId, query.limit ?? 50)
       .all<{
@@ -310,6 +321,17 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     },
   ): Promise<{ highlightId: string; noteId: string | null } | AssistantRefusal> {
     const { itemId, quote, prefix, suffix, note, reason } = input;
+    // An item marked "do not process" is not matched against the assistant's text: whether a
+    // quote is found would tell, guess by guess, what it says (decision 734).
+    const marked = await this.env.DB.prepare(
+      "SELECT 1 FROM items WHERE user_id = ? AND id = ? AND do_not_process = 1 AND deleted_at IS NULL",
+    )
+      .bind(caller.userId, itemId)
+      .first();
+    if (marked)
+      return {
+        error: "the owner marked this item “do not process”; it cannot be highlighted here",
+      };
     const result = await this.actions(caller).highlight(
       itemId,
       { quote, prefix, suffix, note },
@@ -485,12 +507,27 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     userId: string,
     query: { history?: boolean; limit?: number },
   ): Promise<{ cards: AssistantCard[] }> {
-    const { cards } = await new Cards(this.env.DB, userId).list({
-      history: query.history ?? false,
-      limit: Math.min(Math.max(query.limit ?? 20, 1), 50),
-    });
+    const limit = Math.min(Math.max(query.limit ?? 20, 1), 50);
+    // A card about an item marked "do not process" is left out, as its body can quote the item
+    // or name it (decision 734). Pages are read until enough cards are left (at most 10 pages).
+    const board = new Cards(this.env.DB, userId);
+    const cards: Awaited<ReturnType<Cards["list"]>>["cards"] = [];
+    let before: string | undefined;
+    for (let page = 0; page < 10 && cards.length < limit; page++) {
+      const read = await board.list({
+        history: query.history ?? false,
+        limit: 50,
+        ...(before ? { before } : {}),
+      });
+      const marked = await markedRefs(this.env.DB, userId, read.cards);
+      cards.push(
+        ...read.cards.filter((card) => !card.refs.some((r) => marked.has(`${r.type}:${r.id}`))),
+      );
+      if (!read.next) break;
+      before = read.next;
+    }
     return {
-      cards: cards.map((card) => ({
+      cards: cards.slice(0, limit).map((card) => ({
         id: card.id,
         kind: card.kind,
         state: card.state,
@@ -589,4 +626,42 @@ function pageSummary(page: PageSummary): AssistantPageSummary {
     itemId: page.itemId,
     updatedAt: iso(page.updatedAt),
   };
+}
+
+/** The refs (`type:id`) of these cards that point at a marked item, or a highlight or note on one. */
+async function markedRefs(
+  db: D1Database,
+  userId: string,
+  cards: { refs: { type: string; id: string }[] }[],
+): Promise<Set<string>> {
+  const refsOf = (type: string) => [
+    ...new Set(cards.flatMap((c) => c.refs.filter((r) => r.type === type).map((r) => r.id))),
+  ];
+  const marked = new Set<string>();
+  const lookups = [
+    {
+      type: "item",
+      sql: "SELECT id FROM items WHERE user_id = ? AND do_not_process = 1 AND id IN",
+    },
+    {
+      type: "highlight",
+      sql: "SELECT h.id FROM highlights h JOIN items i ON i.id = h.item_id WHERE h.user_id = ? AND i.do_not_process = 1 AND h.id IN",
+    },
+    {
+      type: "note",
+      sql: "SELECT n.id FROM notes n JOIN items i ON i.id = n.item_id WHERE n.user_id = ? AND i.do_not_process = 1 AND n.id IN",
+    },
+  ];
+  for (const { type, sql } of lookups) {
+    const ids = refsOf(type);
+    for (let i = 0; i < ids.length; i += 90) {
+      const chunk = ids.slice(i, i + 90);
+      const { results } = await db
+        .prepare(`${sql} (${chunk.map(() => "?").join(", ")})`)
+        .bind(userId, ...chunk)
+        .all<{ id: string }>();
+      for (const row of results) marked.add(`${type}:${row.id}`);
+    }
+  }
+  return marked;
 }
