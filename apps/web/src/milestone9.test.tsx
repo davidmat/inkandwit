@@ -145,6 +145,35 @@ describe("a draft", () => {
     expect(await screen.findByRole("link", { name: "https://x.com/owner/status/1" })).toBeTruthy();
   });
 
+  it("saves unsaved edits before it is marked published (#274)", async () => {
+    const api = emptyApi();
+    let saved = draft();
+    api.draft = vi.fn(async () => saved);
+    api.updateDraft = vi.fn(async (_id, update) => {
+      saved = draft({ ...saved, ...update });
+      return saved;
+    });
+    api.publishDraft = vi.fn(async (_id, url) => ({
+      ...saved,
+      publishedAt: AT,
+      publishedUrl: url,
+    }));
+    render(<DraftPage api={api} draftId="d1" />);
+    await screen.findByRole("region", { name: "Sources" });
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Edited, not saved" } });
+    fireEvent.change(screen.getByLabelText(/Link to where you published it/), {
+      target: { value: "https://x.com/owner/status/1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Mark published" }));
+    await waitFor(() => expect(api.publishDraft).toHaveBeenCalled());
+    expect(api.updateDraft).toHaveBeenCalledWith("d1", {
+      title: "Edited, not saved",
+      body: draft().body,
+      format: "x",
+    });
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Edited, not saved");
+  });
+
   it("cannot be copied or published while it cites material marked not for publication", async () => {
     const api = emptyApi();
     api.draft = vi.fn(async () =>
