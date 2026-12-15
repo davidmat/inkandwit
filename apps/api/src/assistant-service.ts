@@ -508,7 +508,8 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     query: { history?: boolean; limit?: number },
   ): Promise<{ cards: AssistantCard[] }> {
     const limit = Math.min(Math.max(query.limit ?? 20, 1), 50);
-    // Read the most there is room for, so the cards left out below do not shorten the page.
+    // Read the most the tool allows, so the cards left out below seldom shorten the page (with
+    // many marked ones among the newest 50 it can still come out short).
     const { cards } = await new Cards(this.env.DB, userId).list({
       history: query.history ?? false,
       limit: 50,
