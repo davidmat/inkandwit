@@ -1,10 +1,11 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
-// The files that drive their own Chromium run one at a time, after every other file. While two
-// browsers run at once, Chromium can stop an old service worker mid-hand-over and then never
-// activate the waiting one, though nothing is left in flight (the decision 601 tests), and the
-// push and outbox tests time out the same way.
+// The files that drive their own Chromium are the `browser` project, run one at a time by
+// `test:browser` (CI runs it in its own step, after every package's other tests); `test` runs
+// the rest. While two browsers run at once, Chromium can stop an old service worker
+// mid-hand-over and then never activate the waiting one, though nothing is left in flight (the
+// decision 601 tests, #335), and the push and outbox tests time out the same way.
 const BROWSER = [
   "test/drop.test.ts",
   "test/offline.test.ts",

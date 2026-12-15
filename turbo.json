@@ -52,6 +52,10 @@
     "@library/web#test": {
       "dependsOn": ["^build"],
       "passThroughEnv": ["PLAYWRIGHT_CHROMIUM_PATH"]
+    },
+    "test:browser": {
+      "dependsOn": ["^build"],
+      "passThroughEnv": ["PLAYWRIGHT_CHROMIUM_PATH"]
     }
   }
 }

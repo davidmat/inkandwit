@@ -8,7 +8,7 @@
   "scripts": {
     "bootstrap": "pnpm install",
     "dev": "turbo run dev",
-    "test": "turbo run test",
+    "test": "turbo run test test:browser",
     "check": "biome check . && turbo run typecheck",
     "build": "turbo run build"
   },

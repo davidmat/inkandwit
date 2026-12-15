@@ -48,6 +48,12 @@ jobs:
         env:
           TURBO_SCM_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
         run: pnpm exec turbo run typecheck test build ${{ github.event_name == 'pull_request' && '--affected' || '' }}
+      # The web app's tests that drive Chromium run on their own, after everything else: while
+      # another package's browser runs too, Chromium can stall a service worker hand-over (#335).
+      - name: Web app browser tests (one at a time, on their own)
+        env:
+          TURBO_SCM_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: pnpm exec turbo run test:browser ${{ github.event_name == 'pull_request' && '--affected' || '' }}
       # Boundary tests read other packages' sources, which --affected does not follow: a change in
       # apps/web alone once broke @library/sources' test on main only, and every deploy after it.
       - name: Boundary tests (read other packages' sources)
