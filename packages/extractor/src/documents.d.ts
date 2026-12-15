@@ -10,6 +10,10 @@ export interface PdfExtraction {
   title: string | null;
   author: string | null;
   language: string | null;
+  /** The file's own page count; more than `layout.pages` when a limit cut the rest off. */
+  pageCount: number;
+  /** Whether a limit left pages out. */
+  truncated: boolean;
 }
 
 export interface EpubImage {
@@ -21,6 +25,10 @@ export interface EpubImage {
 export interface EpubExtraction {
   blocks: Block[];
   images: EpubImage[];
+  /** Chapters over the chapter limit, left out of the text (#251). */
+  chaptersLeftOut: number;
+  /** Images the book shows that were left out at the limits (their captions stay) (#251). */
+  imagesLeftOut: number;
   title: string | null;
   author: string | null;
   language: string | null;
