@@ -14,7 +14,10 @@ import {
   SearchResponse,
 } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
+import { encyclopediaTools } from "../src/agent/encyclopedia";
+import { memoryRunNotes } from "../src/agent/run-notes";
 import { dueForCompile } from "../src/agent/schedule";
+import type { ToolHost } from "../src/agent/tools";
 import { EncyclopediaActions } from "../src/encyclopedia/actions";
 import { compilePrompt, planCompile } from "../src/encyclopedia/compile";
 import { evidenceWeight } from "../src/encyclopedia/pages";
@@ -30,7 +33,7 @@ import {
   replaceSection,
   withoutSources,
 } from "../src/encyclopedia/text";
-import { call, createUser, resetModels } from "./helpers";
+import { call, createUser, resetModels, testEnv, vectors } from "./helpers";
 import { article, highlightPassage, saveAndProcess } from "./intelligence";
 
 beforeEach(() => {
@@ -317,6 +320,37 @@ describe("pages written by the Librarian", () => {
     expect((await json("/pages?kind=concept", cookie, PageList)).pages).toEqual([]);
   });
 
+  it("lose their vectors when the Librarian's tools retire or merge them away (#261)", async () => {
+    const { id, cookie } = await createUser();
+    const itemId = await saved(cookie, "vectors", QUEUES);
+    const cite = `[item:${itemId}]`;
+    const host: ToolHost = {
+      env: () => testEnv,
+      userId: () => id,
+      run: () => null,
+      notes: memoryRunNotes(),
+    };
+    const tools = new Map(encyclopediaTools(host).map((t) => [t.name, t]));
+    const run = (name: string, args: unknown) =>
+      tools.get(name)?.execute(args as never, { conversationId: "c" } as never, {} as never);
+    const kept = await concept(id, "Message queues", `Queues hold work ${cite}.`);
+    const twin = await concept(id, "Message brokers", `Brokers hold work ${cite}.`);
+    const lone = await concept(id, "Dead letters", `Some work never succeeds ${cite}.`);
+    for (const pageId of [twin.pageId, lone.pageId])
+      for (const kind of ["page", "concept_page"])
+        vectors.vectors.set(`${id}|${kind}:${pageId}`, { id: `${kind}:${pageId}`, values: [1] });
+    await run("merge_pages", {
+      fromPageId: twin.pageId,
+      intoPageId: kept.pageId,
+      body: `Queues, also called brokers, hold work ${cite}.`,
+      reason: "Same thing",
+    });
+    await run("retire_page", { pageId: lone.pageId, reason: "Nothing supports it" });
+    for (const pageId of [twin.pageId, lone.pageId])
+      for (const kind of ["page", "concept_page"])
+        expect(vectors.vectors.has(`${id}|${kind}:${pageId}`)).toBe(false);
+  });
+
   it("are filed under several parents with typed links (part_of, made_by)", async () => {
     const { id, cookie } = await createUser();
     const itemId = await saved(cookie, "links", QUEUES);
@@ -480,10 +514,13 @@ describe("pages written by the Librarian", () => {
     const retired = await actions.retirePage(twin.pageId, "Nothing supports it any more");
     if ("error" in retired) throw new Error(retired.error);
     expect((await pageOf(cookie, twin.pageId)).status).toBe("retired");
+    // Retiring took the page out of meaning-based search; undoing it puts the page back (#261).
+    vectors.vectors.delete(`${id}|page:${twin.pageId}`);
     expect(
       (await call(`/activity/${retired.activityId}/undo`, { method: "POST", cookie })).status,
     ).toBe(200);
     expect((await pageOf(cookie, twin.pageId)).status).toBe("active");
+    expect(vectors.vectors.has(`${id}|page:${twin.pageId}`)).toBe(true);
 
     const log = Activity.array().parse(
       ((await (await call("/activity", { cookie })).json()) as { activities: unknown[] })

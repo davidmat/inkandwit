@@ -90,7 +90,9 @@ export function Menu({
 
   useEffect(() => {
     if (!open) return;
-    const first = root.current?.querySelector<HTMLElement>(".menu-items button, .menu-items a");
+    const first = root.current?.querySelector<HTMLElement>(
+      ".menu-items button:not(:disabled), .menu-items a[href]",
+    );
     first?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -99,8 +101,9 @@ export function Menu({
       }
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         const items = [
-          ...(root.current?.querySelectorAll<HTMLElement>(".menu-items button, .menu-items a") ??
-            []),
+          ...(root.current?.querySelectorAll<HTMLElement>(
+            ".menu-items button:not(:disabled), .menu-items a[href]",
+          ) ?? []),
         ];
         const at = items.indexOf(document.activeElement as HTMLElement);
         const next = event.key === "ArrowDown" ? at + 1 : at - 1;

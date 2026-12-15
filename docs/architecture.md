@@ -191,7 +191,7 @@ The trigger's nine steps are, in order: stalled pipeline stages, Periodicals che
 
 ## Search
 
-Hybrid: keyword search in D1 full-text indexes and meaning-based search in Vectorize, merged and re-ranked. Indexed content: items, highlights and capture descriptions, notes, transcripts, Encyclopedia pages of every kind. Vector entries are namespaced per user.
+Hybrid: keyword search in D1 full-text indexes and meaning-based search in Vectorize, merged and re-ranked. Indexed content: items, highlights and capture descriptions, notes, transcripts, Encyclopedia pages of every kind. Vector entries are namespaced per user. A deleted highlight and its note, and a retired or merged page, lose their vectors at once; an item in Deleted keeps its index entries and vectors (so a restore needs nothing) until it is deleted for good, and keyword search leaves its entries out meanwhile (decision 717).
 
 ## Sync
 

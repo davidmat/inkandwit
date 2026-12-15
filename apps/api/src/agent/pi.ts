@@ -971,7 +971,7 @@ export class Librarian extends DurableObject<Env> {
       await givePendingBack(env.DB, userId, interrupted.ids, interrupted.at, { count: false });
       this.ctx.storage.kv.delete(TAKING);
     }
-    const plan = await planCompile(env.DB, userId);
+    const plan = await planCompile(env.DB, userId, env.VECTORS);
     if (!plan.items.length && !plan.rewrite.length) {
       await takePending(env.DB, userId, plan.pendingIds);
       return { runId: "", status: "done", reason: "nothing new to take in" };

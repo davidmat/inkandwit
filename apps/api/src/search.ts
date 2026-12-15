@@ -180,7 +180,7 @@ export async function search(
   return { results, meaning: usedMeaning };
 }
 
-async function keywordHits(
+export async function keywordHits(
   db: D1Database,
   userId: string,
   q: string,
@@ -191,14 +191,24 @@ async function keywordHits(
   if (!match) return [];
   const { results } = await db
     .prepare(
-      // Only the words around the match, not the whole article, are read for the snippet. The
-      // match is marked, so a hit in the title alone (whose body excerpt is just its start) and
-      // one found through a stem or a diacritic are told apart from a literal one.
+      // Entries of an item in Deleted (and its highlights and notes) stay indexed, so a restore
+      // needs nothing, but never take a place in the results (#261). Only the words around the
+      // match, not the whole article, are read for the snippet. The match is marked, so a hit in
+      // the title alone (whose body excerpt is just its start) and one found through a stem or a
+      // diacritic are told apart from a literal one.
       `SELECT kind, target_id, snippet(search_index, 1, '${MARK}', '', ' ', 48) AS body FROM search_index
        WHERE search_index MATCH ? AND user_id = ? ${kind ? "AND kind = ?" : ""}
+         AND (item_id IS NULL OR item_id NOT IN (
+           SELECT id FROM items WHERE user_id = ? AND deleted_at IS NOT NULL))
+         -- Nor does an owner's note on the source page of an item in Deleted, which is indexed
+         -- without the item (an empty item_id).
+         AND NOT (kind = 'note' AND COALESCE(item_id, '') = '' AND target_id IN (
+           SELECT n.id FROM notes n JOIN pages p ON p.user_id = n.user_id AND p.id = n.target_id
+           JOIN items i ON i.user_id = p.user_id AND i.id = p.item_id
+           WHERE n.user_id = ? AND n.target_type = 'concept_page' AND i.deleted_at IS NOT NULL))
        ORDER BY bm25(search_index, 5.0, 1.0) LIMIT ?`,
     )
-    .bind(...[match, userId, ...(kind ? [kind] : []), limit])
+    .bind(...[match, userId, ...(kind ? [kind] : []), userId, userId, limit])
     .all<{ kind: SearchKind; target_id: string; body: string }>();
   return results.map((row) => ({
     kind: row.kind,
@@ -273,8 +283,13 @@ async function describeHit(
     if (!row) return null;
     if (!row.item_id) {
       if (itemFilter) return null;
+      // A note on the source page of an item in Deleted is left out with the item.
       const page = await db
-        .prepare("SELECT title FROM pages WHERE user_id = ? AND id = ? AND deleted_at IS NULL")
+        .prepare(
+          `SELECT p.title FROM pages p WHERE p.user_id = ? AND p.id = ? AND p.deleted_at IS NULL
+           AND (p.item_id IS NULL OR NOT EXISTS (
+             SELECT 1 FROM items i WHERE i.user_id = p.user_id AND i.id = p.item_id AND i.deleted_at IS NOT NULL))`,
+        )
         .bind(userId, row.target_id)
         .first<{ title: string }>();
       if (!page) return null;
