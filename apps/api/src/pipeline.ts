@@ -28,7 +28,7 @@ import {
 } from "./media";
 import { describeCapture } from "./media-captures";
 import { type CheckMessage, Periodicals, sourceIo } from "./periodicals";
-import { type ReembedMessage, reembedBatch } from "./reembed";
+import { type ReembedMessage, recoverStalledReembeds, reembedBatch } from "./reembed";
 import { freshReferences } from "./references";
 import { now, sha256Hex } from "./util";
 import { type XApi, xApiFor, xCapture } from "./x-api";
@@ -430,7 +430,7 @@ const STALLED_LIMIT = 50;
 export async function recoverStalledJobs(
   env: Pick<Env, "DB" | "INGEST">,
   at = Date.now(),
-): Promise<{ requeued: number; failed: number }> {
+): Promise<{ requeued: number; failed: number; reembeds: number }> {
   // A video's or an episode's enrichment waits for its transcript, however long that takes: it is
   // not stalled while the transcript is still queued or running (issue #260).
   const { results } = await env.DB.prepare(
@@ -477,7 +477,9 @@ export async function recoverStalledJobs(
       console.error("stalled job", stage, itemId, (error as Error).message);
     }
   }
-  return { requeued, failed };
+  // A re-embedding run is not a job row: its stalls are found by its own time (#261).
+  const reembeds = await recoverStalledReembeds(env, STALLED_AFTER_MS, at);
+  return { requeued, failed, reembeds };
 }
 
 /** What a blocked item says: who blocked it, and how the owner can still save it. */
