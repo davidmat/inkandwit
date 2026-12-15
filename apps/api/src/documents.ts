@@ -91,6 +91,8 @@ export async function extractFile(
   itemId: string,
   url: string,
   snapshot: SnapshotRecord,
+  // Tests stand in a PDF past the limits without building one.
+  readPdf: typeof extractPdf = extractPdf,
 ): Promise<{ enrich: boolean; type: ItemType } | null> {
   const type = fileItemType(snapshot.contentType);
   if (!type) return null;
@@ -116,6 +118,12 @@ export async function extractFile(
   const bytes = new Uint8Array(await object.arrayBuffer());
   if (type === "epub") {
     const book = extractEpub(bytes);
+    if (book.chaptersLeftOut || book.imagesLeftOut)
+      console.warn("an EPUB's chapters or images were left out at the extraction limits", {
+        itemId,
+        chaptersLeftOut: book.chaptersLeftOut,
+        imagesLeftOut: book.imagesLeftOut,
+      });
     // The book's images are stored beside it and shown in the reading view (decision 217).
     for (const image of book.images)
       await env.SNAPSHOTS.put(assetKey(library.userId, itemId, image.name), image.data, {
@@ -132,7 +140,12 @@ export async function extractFile(
         blocks,
         extractor: EPUB_EXTRACTOR,
         quality: blocks.length ? 1 : 0,
-        trace: { file: snapshot.contentType },
+        trace: {
+          file: snapshot.contentType,
+          // Chapters and images over the limits are left out; the trace says how many (#251).
+          ...(book.chaptersLeftOut ? { chaptersLeftOut: book.chaptersLeftOut } : {}),
+          ...(book.imagesLeftOut ? { imagesLeftOut: book.imagesLeftOut } : {}),
+        },
         title: book.title ?? title,
         author: book.author,
         language: book.language,
@@ -140,14 +153,24 @@ export async function extractFile(
       })),
     };
   }
-  const pdf = await extractPdf(bytes);
+  const pdf = await readPdf(bytes);
   const layout = PdfLayout.parse(pdf.layout);
+  // A file past the limits keeps the pages read; the trace and the layout's data say so (#251).
+  if (pdf.truncated)
+    console.warn("a PDF was cut at the extraction limits", {
+      itemId,
+      pages: layout.pages.length,
+      of: pdf.pageCount,
+    });
   await env.SNAPSHOTS.put(layoutKey(library.userId, itemId), JSON.stringify(layout), {
     httpMetadata: { contentType: "application/json" },
   });
   const at = now();
   const id = `${itemId}:page_layout`;
-  const data = { pages: layout.pages.length };
+  const data = {
+    pages: layout.pages.length,
+    ...(pdf.truncated ? { pageCount: pdf.pageCount, truncated: true } : {}),
+  };
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO renditions (id, user_id, item_id, kind, generator, status, data, r2_key, created_at, updated_at)
@@ -179,7 +202,11 @@ export async function extractFile(
       blocks: pdf.blocks as Block[],
       extractor: PDF_EXTRACTOR,
       quality: pdf.blocks.length ? 1 : 0,
-      trace: { file: snapshot.contentType, pages: layout.pages.length },
+      trace: {
+        file: snapshot.contentType,
+        pages: layout.pages.length,
+        ...(pdf.truncated ? { pageCount: pdf.pageCount, truncated: true } : {}),
+      },
       title: pdf.title ?? title,
       author: pdf.author,
       language: pdf.language,
