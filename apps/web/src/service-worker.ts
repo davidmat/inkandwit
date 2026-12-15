@@ -93,6 +93,11 @@ export async function registerServiceWorker(): Promise<void> {
     else if (controlled && !used) go(location.href);
   });
 
+  // Only a start that an older version controls can have one waiting: any other renders at once.
+  // Else the app renders a moment later at most, whatever registering or loading takes.
+  if (!controlled) letStart();
+  else setTimeout(letStart, HAND_OVER_MS);
+
   let registration: ServiceWorkerRegistration;
   try {
     registration = await container.register("/sw.js", { updateViaCache: "none" });
@@ -117,8 +122,6 @@ export async function registerServiceWorker(): Promise<void> {
   // loaded (its icon included), so that nothing reaches the old version as it steps aside; it
   // renders a moment later if the new version has not taken over by then.
   if (registration.waiting && container.controller && !used) {
-    // The moment runs from now: a load the old version holds up does not hold the app back longer.
-    setTimeout(letStart, HAND_OVER_MS);
     await loaded();
     if (registration.waiting && container.controller) offer(registration.waiting);
   } else letStart();
