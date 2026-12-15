@@ -4,7 +4,14 @@
  * are accepted; the rest are asked again, together, of a generative workload.
  */
 import { z } from "zod";
-import type { Answer, ChatMessage, Models, Question, Questions } from "./models.ts";
+import {
+  type Answer,
+  BudgetRefused,
+  type ChatMessage,
+  type Models,
+  type Question,
+  type Questions,
+} from "./models.ts";
 import type { Priority, Workload } from "./workloads.ts";
 
 export interface CascadeAnswer extends Answer {
@@ -49,23 +56,31 @@ export async function cascade(models: Models, request: CascadeRequest): Promise<
   if (!uncertain.length) return { answers, escalated: [], reduced: false };
 
   const escalationPriority = request.escalationPriority ?? request.priority;
-  if (!(await models.admits(request.escalateTo, escalationPriority))) {
-    // Reduced mode: keep the decision model's best guess rather than spending more.
+  // Reduced mode: keep the decision model's best guess rather than spending more.
+  const reduced = () => {
     for (const name of uncertain) {
       const answer = decided[name];
-      if (answer) answers[name] = { ...answer, by: "decision" };
+      if (answer && !answer.invalid) answers[name] = { ...answer, by: "decision" as const };
     }
     return { answers, escalated: [], reduced: true };
-  }
+  };
+  if (!(await models.admits(request.escalateTo, escalationPriority))) return reduced();
 
   const subset: Questions = {};
   for (const name of uncertain) subset[name] = request.questions[name] as Question;
-  const reply = await models.chatJson(
-    request.escalateTo,
-    escalationMessages(request.state, subset),
-    escalationPriority,
-    { maxTokens: 200 + 60 * uncertain.length },
-  );
+  let reply: unknown;
+  try {
+    reply = await models.chatJson(
+      request.escalateTo,
+      escalationMessages(request.state, subset),
+      escalationPriority,
+      { maxTokens: 200 + 60 * uncertain.length },
+    );
+  } catch (error) {
+    // Spending crossed the line between the check above and the call (other calls at once).
+    if (error instanceof BudgetRefused) return reduced();
+    throw error;
+  }
   const parsed = z
     .record(z.string(), z.object({ answer: z.unknown(), confidence: z.number().min(0).max(1) }))
     .parse(reply);
@@ -75,7 +90,8 @@ export async function cascade(models: Models, request: CascadeRequest): Promise<
     const value = generated ? coerceAnswer(question, generated.answer) : undefined;
     if (value !== undefined && generated)
       answers[name] = { value, confidence: generated.confidence, by: "generative" };
-    else if (decided[name]) answers[name] = { ...(decided[name] as Answer), by: "decision" };
+    else if (decided[name] && !decided[name].invalid)
+      answers[name] = { ...(decided[name] as Answer), by: "decision" };
   }
   return { answers, escalated: uncertain, reduced: false };
 }
@@ -88,7 +104,9 @@ function coerceAnswer(question: Question, answer: unknown): boolean | string | n
     return undefined;
   }
   if (question.type === "choice")
-    return typeof answer === "string" && answer in question.criteria ? answer : undefined;
+    return typeof answer === "string" && Object.hasOwn(question.criteria, answer)
+      ? answer
+      : undefined;
   const index = typeof answer === "number" ? answer : Number(answer);
   return Number.isInteger(index) && index >= 0 && index < question.criteria.length
     ? index

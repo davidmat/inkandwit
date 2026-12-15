@@ -578,6 +578,8 @@ export function ItemPage({
       setNotes((list) => [...list.filter((n) => n.id !== saved.id), saved]);
     } catch (e) {
       fail(e);
+      // The note field stays open with what was typed (#274).
+      throw e;
     }
   }
 
