@@ -3,6 +3,7 @@
  * adding its connector to `connectors` below; nothing outside this package names a connector.
  */
 import type { ConnectorInfo } from "@library/schema";
+import { isPublicHost } from "@library/schema/fetch";
 import type { Connector } from "./connector";
 import { feedConnector } from "./feed/connector";
 
@@ -72,7 +73,7 @@ export function withScheme(value: string): string {
 function isWebAddress(value: string): boolean {
   try {
     const url = new URL(value);
-    return (url.protocol === "https:" || url.protocol === "http:") && url.hostname.includes(".");
+    return (url.protocol === "https:" || url.protocol === "http:") && isPublicHost(url.hostname);
   } catch {
     return false;
   }

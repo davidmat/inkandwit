@@ -20,6 +20,7 @@ import {
   type PdfLayout,
   type TimeRange,
 } from "@library/schema";
+import { FetchError, publicFetch, readCapped } from "@library/schema/fetch";
 import { pageLayout } from "./documents";
 import { Highlights } from "./highlights";
 import type { Library } from "./library";
@@ -123,107 +124,49 @@ export async function fetchImage(
     if (!object || !mediaType) throw new CaptureError("the image is not in the item", 422);
     return { bytes: new Uint8Array(await object.arrayBuffer()), mediaType };
   }
-  let url: URL;
+  let fetched: Awaited<ReturnType<typeof publicFetch>>;
   try {
-    url = new URL(source);
-  } catch {
-    throw new CaptureError("the image's address is not valid", 422);
-  }
-  let response: Response | null = null;
-  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const url = new URL(source);
     if (url.protocol !== "https:" && url.protocol !== "http:")
       throw new CaptureError("only images on the web can be fetched; send the image itself", 422);
-    if (!isPublicHost(url.hostname))
-      throw new CaptureError("only images on public hosts can be fetched", 422);
-    response = await fetchImpl(url.href, {
+    fetched = await publicFetch(url, {
       headers: { "User-Agent": "Mozilla/5.0 (compatible; LibraryBot/1.0)", Accept: "image/*" },
-      redirect: "manual",
-    }).catch(() => null);
-    const location =
-      response && response.status >= 300 && response.status < 400
-        ? response.headers.get("location")
-        : null;
-    if (!location) break;
-    try {
-      url = new URL(location, url);
-    } catch {
-      throw new CaptureError("the image could not be fetched", 422);
-    }
-    response = null;
+      timeoutMs: IMAGE_TIMEOUT_MS,
+      fetch: fetchImpl,
+    });
+  } catch (error) {
+    if (error instanceof CaptureError) throw error;
+    if (error instanceof TypeError) throw new CaptureError("the image's address is not valid", 422);
+    if (error instanceof FetchError && error.failure === "host")
+      throw new CaptureError("only images on public hosts can be fetched", 422);
+    if (error instanceof FetchError && error.failure === "address")
+      throw new CaptureError("only images on the web can be fetched; send the image itself", 422);
+    throw new CaptureError("the image could not be fetched", 422);
   }
-  if (!response?.ok) throw new CaptureError("the image could not be fetched", 422);
+  const { response } = fetched;
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
+    throw new CaptureError("the image could not be fetched", 422);
+  }
   const mediaType = imageType(response.headers.get("content-type"));
-  if (!mediaType) throw new CaptureError("the address is not an image", 422);
-  const length = Number(response.headers.get("content-length") ?? "0");
-  if (length > MAX_CAPTURE_BYTES) throw new CaptureError("the image is too large", 413);
-  const bytes = await readCapped(response, MAX_CAPTURE_BYTES);
-  if (!bytes) throw new CaptureError("the image is too large", 413);
+  if (!mediaType) {
+    await response.body?.cancel().catch(() => {});
+    throw new CaptureError("the address is not an image", 422);
+  }
+  let bytes: Uint8Array;
+  try {
+    bytes = await readCapped(response, MAX_CAPTURE_BYTES);
+  } catch (error) {
+    if (error instanceof FetchError && error.failure === "size")
+      throw new CaptureError("the image is too large", 413);
+    throw new CaptureError("the image could not be fetched", 422);
+  }
   if (!looksLike(bytes, mediaType)) throw new CaptureError("the address is not an image", 422);
   return { bytes, mediaType };
 }
 
-const MAX_REDIRECTS = 5;
-
-/**
- * Whether a host name may be fetched: not a loopback, private, link-local or otherwise internal
- * address, and not a name that only resolves inside a network.
- */
-export function isPublicHost(hostname: string): boolean {
-  const host = hostname
-    .toLowerCase()
-    .replace(/^\[|\]$/g, "")
-    .replace(/\.$/, "");
-  if (!host || host === "localhost" || /\.(localhost|local|internal|lan|home\.arpa)$/.test(host))
-    return false;
-  if (!host.includes(".") && !host.includes(":")) return false;
-  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (v4) {
-    const [a, b] = [Number(v4[1]), Number(v4[2])];
-    return !(
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      a >= 224 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 198 && (b === 18 || b === 19))
-    );
-  }
-  if (host.includes(":")) {
-    if (host === "::" || host === "::1") return false;
-    if (/^(fc|fd|fe[89ab])/.test(host)) return false;
-    const mapped = /^::ffff:(.+)$/.exec(host);
-    if (mapped) return mapped[1]?.includes(".") ? isPublicHost(mapped[1]) : false;
-  }
-  return true;
-}
-
-/** A response body, read until it ends or passes the limit (null then), without buffering more. */
-async function readCapped(response: Response, limit: number): Promise<Uint8Array | null> {
-  if (!response.body) return new Uint8Array(await response.arrayBuffer());
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > limit) {
-      await reader.cancel().catch(() => {});
-      return null;
-    }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
-}
+/** An image is fetched within this long, body included. */
+const IMAGE_TIMEOUT_MS = 20_000;
 
 export class CaptureError extends Error {
   constructor(

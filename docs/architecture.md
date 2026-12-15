@@ -95,6 +95,8 @@ The same service worker keeps API reads for offline reading (part 3, decision 52
 
 Each stage is idempotent and retryable. A failed stage leaves the item usable with whatever earlier stages produced.
 
+Every fetch of an address someone else chose (a saved page, a file, a caption track, a feed, an entry's page, an image for a capture, a bench case's media) goes through `publicFetch` and `readCapped` in `@library/schema/fetch` (decision 709). They follow redirects by hand and refuse any hop that is not on a public host (`isPublicHost`, which also reads IPv4 addresses carried inside IPv6 ones). They give each fetch a deadline and read a body only up to its limit. Browser Rendering fetches outside the Worker, so a page's host is checked before it is asked. A PDF or EPUB fetched by the server is held to the upload limit, and a media file sent without its size is held to 64 MB. The API, MCP and bench Workers also set `global_fetch_strictly_public`.
+
 
 ### Media captures (milestone 14)
 
