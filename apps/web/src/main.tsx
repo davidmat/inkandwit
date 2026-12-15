@@ -6,7 +6,7 @@ import { watchInstall } from "./install";
 import { watchLaunchQueue } from "./launch";
 import { handleAppLinks } from "./links";
 import { routeTree } from "./routeTree.gen";
-import { registerServiceWorker, removeServiceWorker } from "./service-worker";
+import { registerServiceWorker, removeServiceWorker, startGate } from "./service-worker";
 import { screenTransition } from "./transitions";
 import { enableOriginTrial, registerWebMcp } from "./webmcp";
 import "./riso.css";
@@ -49,8 +49,13 @@ registerWebMcp(api, () => router.state.location.pathname);
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
 
-createRoot(root).render(
-  <StrictMode>
-    <RouterProvider router={router} />
-  </StrictMode>,
+// A start that asks a new version to take over renders once it has, or a moment later
+// (decision 750): until then nothing the app asks for reaches the old version.
+const started = import.meta.env.PROD && config.serviceWorker ? startGate : Promise.resolve();
+void started.then(() =>
+  createRoot(root).render(
+    <StrictMode>
+      <RouterProvider router={router} />
+    </StrictMode>,
+  ),
 );
