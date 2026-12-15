@@ -210,8 +210,10 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       savedAt: iso(item.createdAt),
       summary: withheld ? null : enrichment.summary,
       keyPoints: withheld ? [] : enrichment.keyPoints,
-      tags: enrichment.tags.map((t) => t.name),
-      topics: enrichment.topics.map((t) => t.name),
+      // Nothing records whether a tag or Topic came from the owner or from enrichment reading the
+      // text, so a withheld item gives none (decision 734).
+      tags: withheld ? [] : enrichment.tags.map((t) => t.name),
+      topics: withheld ? [] : enrichment.topics.map((t) => t.name),
       collections: all
         .filter((c) => collectionIds.includes(c.id))
         .map((c) => ({ id: c.id, name: c.name })),

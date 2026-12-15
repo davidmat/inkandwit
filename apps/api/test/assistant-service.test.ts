@@ -176,7 +176,9 @@ describe("the assistant's library", () => {
     expect(read).toMatchObject({
       title: "Ponds in winter",
       url: "https://example.com/diary",
-      tags: ["diary"],
+      // Even a tag that was given: nothing says it was not made from the text.
+      tags: [],
+      topics: [],
       text: null,
       textLength: 0,
       summary: null,
