@@ -192,6 +192,20 @@ describe("Library views", () => {
     expect(listItems).toHaveBeenCalledWith({ limit: PAGE_SIZE });
   });
 
+  it("takes the All filters from the address when it moves there from another view (#273)", async () => {
+    const listItems = vi.fn(async () => ({ items: [], next: null }));
+    const api = fakeApi({ listItems });
+    const { rerender } = render(<Library api={api} me={me} view="reading" />);
+    await act(async () => {});
+    rerender(<Library api={api} me={me} view="all" initialFilter={{ shelf: "done" }} />);
+    await act(async () => {});
+    expect(listItems).toHaveBeenLastCalledWith({ limit: PAGE_SIZE, shelf: "done" });
+    expect((screen.getByRole("combobox", { name: "Shelf" }) as HTMLSelectElement).value).toBe(
+      "done",
+    );
+    expect(libraryPlace()).toBe("/?shelf=all&in=done");
+  });
+
   it("filters All by shelf and type with selects kept in the address (issue #91)", async () => {
     const listItems = vi.fn(async () => ({ items: [], next: null }));
     render(

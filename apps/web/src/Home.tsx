@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { Api } from "./api";
 import { config } from "./config";
 import { Loading } from "./Layout";
-import { Library, type LibraryView } from "./Library";
+import { type AllFilter, Library, type LibraryView } from "./Library";
 
 /**
  * Where to go after signing in, from `?continue=`: only the API's sign-in hand-offs, which take the
@@ -34,11 +34,14 @@ export function Home({
   api,
   navigate = (url) => window.location.assign(url),
   view,
+  filter,
 }: {
   api: Api;
   navigate?: (url: string) => void;
   /** The Library view to show; read from the address when not given. */
   view?: LibraryView;
+  /** The All view's filters; read from the address when not given. */
+  filter?: AllFilter;
 }) {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
@@ -59,7 +62,15 @@ export function Home({
   if (me === undefined) return <Loading rows={6} />;
   if (me && next) return <p>Signed in. Taking you back to connect {connecting(next)}…</p>;
   if (me)
-    return <Library api={api} me={me} onSignOut={() => setMe(null)} {...(view ? { view } : {})} />;
+    return (
+      <Library
+        api={api}
+        me={me}
+        onSignOut={() => setMe(null)}
+        {...(view ? { view } : {})}
+        {...(filter ? { initialFilter: filter } : {})}
+      />
+    );
   return <SignIn api={api} next={next} onSignedIn={setMe} initialError={error} />;
 }
 
