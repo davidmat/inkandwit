@@ -27,12 +27,14 @@ import {
   forgetRefused,
   isWaiting,
   keepOnly,
-  locked,
+  lockedIfFree,
   OUTBOX_SENT,
   realId,
+  refusalOf,
   remove,
   type Sent,
   SYNC_TAG,
+  takeOutcome,
   waiting,
   waitingId,
 } from "./outbox";
@@ -88,6 +90,8 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
     shown: () => T | Promise<T>,
     /** Replaces an older waiting change of this kind on the same thing, once this one is queued. */
     replaces?: Change["kind"],
+    /** Runs with the change queued, before any sender can take it (dropping what it outdates). */
+    also?: () => Promise<void>,
   ): Promise<T> {
     const current = user as string;
     const value = await shown();
@@ -98,12 +102,41 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
       createdAt: Date.now(),
       shown: value,
     };
+    // Queued at once, whatever a sender is doing: a change is kept even if the window closes while
+    // a send hangs (#271). What it outdates is dropped only while no sender is at work, so a change
+    // halfway out is never dropped; with a sender at work everything goes, in order, instead.
     const seq = await add(full);
-    if (replaces) await dropOlder(replaces, change.subject, seq);
-    void askForSync();
-    const results = await sendNow().catch(() => new Map<string, Sent>());
-    const result = results.get(full.key);
-    if (!result) return value;
+    if (replaces || also)
+      await lockedIfFree(async () => {
+        if (replaces) await dropOlder(replaces, change.subject, seq);
+        await also?.();
+      });
+    // Offline, nothing is tried now: a creation stays untried, so removing it while still
+    // offline drops it instead of sending it and its removal (#271).
+    const results =
+      navigator.onLine === false
+        ? new Map<string, Sent>()
+        : await sendNow().catch(() => new Map<string, Sent>());
+    const result = results.get(full.key) ?? takeOutcome(full.key);
+    takeOutcome(full.key);
+    if (!result) {
+      const stillWaiting = (await waiting(current)).some((queued) => queued.key === full.key);
+      if (stillWaiting) {
+        // Sent later, by this window or the service worker.
+        void askForSync();
+        return value;
+      }
+      // Another sender (the service worker) sent it first: its refusal, or the id it made.
+      const refusal = await refusalOf(full.key);
+      if (refusal) {
+        await forgetRefused(full.key);
+        throw new ApiError(refusal.status ?? 422, refusal.error);
+      }
+      const made = full.temp ? await realId(full.temp) : undefined;
+      return made && full.temp
+        ? (JSON.parse(JSON.stringify(value).replaceAll(full.temp, made)) as T)
+        : value;
+    }
     if (result.state === "refused") {
       // Refused here and now: the screen says so, so the notice for later refusals does not.
       await forgetRefused(full.key);
@@ -118,13 +151,18 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
     return (await waiting(user)).find((change) => change.temp === id);
   }
 
-  /** Removes waiting changes of a kind on one thing that were queued before `before`. */
-  async function dropOlder(kind: Change["kind"], subject: string, before: number) {
+  /**
+   * Removes waiting changes of a kind on one thing that were queued before `before`. Run inside
+   * `lockedIfFree`. A change already tried is kept: it may be on the API, and the newer change follows it.
+   */
+  async function dropOlder(kind: Change["kind"], subject: string | string[], before: number) {
     if (!user) return;
+    const subjects = new Set(Array.isArray(subject) ? subject : [subject]);
     for (const change of await waiting(user))
       if (
         change.kind === kind &&
-        change.subject === subject &&
+        subjects.has(change.subject) &&
+        !change.tried &&
         change.seq !== undefined &&
         change.seq < before
       )
@@ -164,10 +202,11 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
    */
   function whileWaiting<T>(id: string, change: (created: Change) => Promise<T>) {
     if (!isWaiting(id)) return Promise.resolve(undefined);
-    return locked(async () => {
+    // A sender at work may be sending it: then it is treated as sent (#271).
+    return lockedIfFree(async () => {
       const created = await queuedCreate(id);
       return created && !created.tried ? { done: await change(created) } : undefined;
-    });
+    }).then((result) => result ?? undefined);
   }
 
   const outbox: OutboxControl = {
@@ -324,12 +363,11 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
         },
         () => undefined,
         () => undefined,
+        undefined,
+        // A waiting edit of a note now removed is of no use: dropped before anything is sent,
+        // whether it names the note by its waiting id or its real one (#271).
+        () => dropOlder("note-edit", [noteId, id], Number.MAX_SAFE_INTEGER),
       );
-      // A waiting edit of a note now removed is of no use.
-      if (user)
-        for (const change of await waiting(user))
-          if (change.kind === "note-edit" && change.subject === id && change.seq !== undefined)
-            await remove(change.seq);
     },
 
     async deleteHighlight(highlightId) {
