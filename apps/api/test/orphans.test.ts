@@ -4,21 +4,28 @@
  */
 import { env } from "cloudflare:test";
 import { SearchResponse } from "@library/schema";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { memoryRunNotes } from "../src/agent/run-notes";
 import { librarianTools, type ToolHost } from "../src/agent/tools";
 import { EncyclopediaActions } from "../src/encyclopedia/actions";
 import { syncTopicPages } from "../src/encyclopedia/compile";
 import { keywordHits } from "../src/search";
 import { newId } from "../src/util";
-import { call, createUser, drainQueue, testEnv, vectors } from "./helpers";
-import { article, highlightPassage, saveAndProcess } from "./intelligence";
+import { call, createUser, drainQueue, resetModels, testEnv, vectors } from "./helpers";
+import { article, clearQueue, highlightPassage, saveAndProcess } from "./intelligence";
 
 const pond = article("Ponds in winter", [
   "Ponds freeze from the top down, because ice is lighter than the water under it.",
   "Fish slow down and gather in the deepest part of the pond, where the water stays warmest.",
   "Under the ice, plants still make a little oxygen whenever enough light comes through.",
 ]);
+
+// The test files share one runtime and one queue: start from an empty one, as the other files
+// do, so a draining test does not work through what an earlier file left queued.
+beforeEach(() => {
+  resetModels();
+  clearQueue();
+});
 
 const hasVector = (kind: string, id: string) =>
   [...vectors.vectors.keys()].some((key) => key.endsWith(`|${kind}:${id}`));
