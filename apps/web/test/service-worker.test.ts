@@ -12,7 +12,7 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Browser, chromium, type Page } from "playwright";
 import { build } from "vite";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SCREENS, startHarness } from "../screens/harness.ts";
 import { HAND_OVER_MS } from "../src/service-worker.ts";
 import { keptAhead, LARGE, serviceWorkerPlugin } from "../sw-plugin.ts";
@@ -124,16 +124,24 @@ beforeAll(async () => {
   dirs.a = await buildApp("aaaaaaa", apiUrl);
   dirs.b = await buildApp("bbbbbbb", apiUrl);
   dirs.off = await buildApp("ccccccc", apiUrl, "off");
+}, 180_000);
+
+// A browser of its own for each test: with one shared, a hand-over in one test now and then
+// stalled the next test's for good (#335).
+beforeEach(async () => {
   browser = await chromium.launch(
     process.env.PLAYWRIGHT_CHROMIUM_PATH
       ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH }
       : {},
   );
-}, 180_000);
+});
+
+afterEach(async () => {
+  await browser?.close();
+});
 
 afterAll(async () => {
   for (const response of held.splice(0)) response.end();
-  await browser?.close();
   web?.close();
   api?.close();
   for (const dir of Object.values(dirs)) if (dir) rmSync(dir, { recursive: true, force: true });
