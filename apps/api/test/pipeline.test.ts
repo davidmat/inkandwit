@@ -1,10 +1,12 @@
 import { env } from "cloudflare:test";
+import { MAX_UPLOAD_BYTES } from "@library/schema";
 import { describe, expect, it, vi } from "vitest";
 import { gatewayRunner, modelsFor, workloadConfig } from "../src/ai";
 import { Library, STAGE_LEASE_MS } from "../src/library";
-import { StageSkipped } from "../src/media";
+import { StageSkipped, storeMedia, transcribeStored } from "../src/media";
 import {
   BUSY_RETRY_SECONDS,
+  fetchFile,
   fetchPage,
   handleBatch,
   MAX_ATTEMPTS,
@@ -62,6 +64,126 @@ describe("server fetch", () => {
       async () => new Response("no", { status: 403 }),
     );
     expect(html).toBe(longPage);
+  });
+
+  it("refuses a private address before Browser Rendering sees it (#248)", async () => {
+    const browser = { quickAction: vi.fn() };
+    const plain = vi.fn(async () => new Response(longPage));
+    await expect(
+      fetchPage({ BROWSER: browser as never }, "http://169.254.169.254/latest/meta-data", plain),
+    ).rejects.toBeInstanceOf(StageSkipped);
+    expect(plain).not.toHaveBeenCalled();
+    expect(browser.quickAction).not.toHaveBeenCalled();
+  });
+
+  it("refuses a page that redirects to a private address (#248)", async () => {
+    const browser = { quickAction: vi.fn() };
+    const redirect = async () =>
+      new Response(null, { status: 302, headers: { Location: "http://10.0.0.5/admin" } });
+    await expect(
+      fetchPage({ BROWSER: browser as never }, "https://example.com/", redirect),
+    ).rejects.toBeInstanceOf(StageSkipped);
+    expect(browser.quickAction).not.toHaveBeenCalled();
+  });
+
+  it("refuses a redirect loop and a redirect to a non-web address without rendering", async () => {
+    const browser = { quickAction: vi.fn() };
+    let hop = 0;
+    const loop = async () =>
+      new Response(null, { status: 302, headers: { Location: `https://example.com/${++hop}` } });
+    await expect(
+      fetchPage({ BROWSER: browser as never }, "https://example.com/", loop),
+    ).rejects.toThrow(/too many times/);
+    const scheme = async () =>
+      new Response(null, { status: 302, headers: { Location: "javascript:alert(1)" } });
+    await expect(
+      fetchPage({ BROWSER: browser as never }, "https://example.com/", scheme),
+    ).rejects.toThrow(/not a web page/);
+    expect(browser.quickAction).not.toHaveBeenCalled();
+  });
+
+  it("stops reading a page past its size and refuses it, without rendering it (#248)", async () => {
+    const browser = {
+      quickAction: vi.fn(async () => Response.json({ success: true, result: longPage, meta: {} })),
+    };
+    let pulled = 0;
+    const endless = async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          pull(controller) {
+            pulled++;
+            controller.enqueue(new Uint8Array(1024 * 1024).fill(97));
+          },
+        }),
+      );
+    await expect(
+      fetchPage({ BROWSER: browser as never }, "https://example.com/", endless),
+    ).rejects.toThrow(StageSkipped);
+    expect(pulled).toBeLessThan(15);
+    // Browser Rendering would fetch the same page again, with no limit.
+    expect(browser.quickAction).not.toHaveBeenCalled();
+  });
+});
+
+describe("files fetched by the server (#248)", () => {
+  it("skips a file that is not on a public host, without fetching it", async () => {
+    await expect(fetchFile("http://10.0.0.7/paper.pdf")).rejects.toBeInstanceOf(StageSkipped);
+    await expect(fetchFile("file:///etc/passwd")).rejects.toBeInstanceOf(StageSkipped);
+  });
+
+  it("refuses a document over the upload limit by its stated size, before storing it", async () => {
+    const put = vi.fn();
+    const response = new Response("x", {
+      headers: {
+        "content-length": String(MAX_UPLOAD_BYTES + 1),
+        "content-type": "application/pdf",
+      },
+    });
+    await expect(
+      storeMedia({ put } as never, "k", response, MAX_UPLOAD_BYTES),
+    ).rejects.toBeInstanceOf(StageSkipped);
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("stops transcribing when the stored file ends before its size", async () => {
+    const transcribe = vi.fn(async () => ({ cues: [], language: null, duration: 1 }));
+    const bucket = {
+      head: async () => ({ size: 1000, httpMetadata: { contentType: "audio/mpeg" } }),
+      get: async (key: string) =>
+        key.includes("partial") ? null : { arrayBuffer: async () => new ArrayBuffer(0) },
+      put: async () => {},
+      delete: async () => {},
+    };
+    await expect(
+      transcribeStored(
+        bucket as never,
+        { transcribeChunkBytes: 100, transcribe } as never,
+        "user",
+        "item",
+        "media/key",
+      ),
+    ).rejects.toThrow(/ended before its size/);
+    expect(transcribe).not.toHaveBeenCalled();
+  });
+});
+
+describe("storing a media file sent without its size (#248)", () => {
+  it("stops reading past the limit instead of holding the whole file", async () => {
+    let pulled = 0;
+    const endless = new Response(
+      new ReadableStream<Uint8Array>({
+        pull(controller) {
+          pulled++;
+          controller.enqueue(new Uint8Array(1024));
+        },
+      }),
+      { headers: { "Content-Type": "audio/mpeg" } },
+    );
+    await expect(
+      storeMedia(env.SNAPSHOTS, "test/unsized.mp3", endless, 10_000),
+    ).rejects.toBeInstanceOf(StageSkipped);
+    expect(pulled).toBeLessThan(20);
+    expect(await env.SNAPSHOTS.head("test/unsized.mp3")).toBeNull();
   });
 });
 
