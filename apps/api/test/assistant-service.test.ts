@@ -232,6 +232,26 @@ describe("the assistant's library", () => {
     await env.DB.prepare("UPDATE items SET do_not_process = 1 WHERE id = ?").bind(marked.id).run();
     const after = await library.listCards(owner.id, {});
     expect(after.cards.map((c) => c.body)).toEqual(["About card-plain"]);
+    // A card about a highlight on the marked item goes too, and the page is still full.
+    const highlight = await env.DB.prepare(
+      "INSERT INTO highlights (id, user_id, item_id, quote, prefix, suffix, start_offset, end_offset, created_at, updated_at) VALUES (?, ?, ?, 'A line', '', '', 0, 6, ?, ?) RETURNING id",
+    )
+      .bind(`h-${owner.id}`, owner.id, marked.id, at, at)
+      .first<{ id: string }>();
+    await env.DB.prepare(
+      "INSERT INTO cards (id, user_id, kind, body, refs, fades_at, created_at, updated_at) VALUES (?, ?, 'insight', 'About a highlight', ?, ?, ?, ?)",
+    )
+      .bind(
+        `card-highlight-${owner.id}`,
+        owner.id,
+        JSON.stringify([{ type: "highlight", id: highlight?.id }]),
+        at + 86_400_000,
+        at + 10,
+        at + 10,
+      )
+      .run();
+    const one = await library.listCards(owner.id, { limit: 1 });
+    expect(one.cards.map((c) => c.body)).toEqual(["About card-plain"]);
   });
 
   it("still fills the limit when a marked item would have ranked first (#285)", async () => {
