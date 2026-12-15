@@ -3,6 +3,7 @@
  * keeps the feed's ETag and Last-Modified for the next request and a hash of the last body, so a
  * feed that ignores validators but has not changed is still recognised as unchanged.
  */
+import { FetchError, publicFetch, readCapped } from "@library/schema/fetch";
 import type { Checked, Connector, EntryDraft, SourceIo } from "../connector";
 import { SourceError } from "../connector";
 import { hashText, truncate } from "../text";
@@ -57,7 +58,7 @@ export const feedConnector: Connector<FeedItem, FeedCursor> = {
     if (first === "unchanged") return { unchanged: true };
     let { body, response } = first;
     let address: string | undefined;
-    let feed = parseFeed(body, response.url || source.address);
+    let feed = parseFeed(body, first.url);
     if (feed.format === "html") {
       // A site's page: follow the first feed it names, once.
       const named = feed.feeds[0];
@@ -66,7 +67,7 @@ export const feedConnector: Connector<FeedItem, FeedCursor> = {
       if (next === "unchanged") return { unchanged: true };
       ({ body, response } = next);
       address = named;
-      feed = parseFeed(body, response.url || named);
+      feed = parseFeed(body, next.url);
       if (feed.format === "html") throw new SourceError("no feed found at this address", false);
     }
     const marker: Record<string, string> = { hash: hashText(body) };
@@ -153,12 +154,12 @@ function favicon(site: string | null): string | null {
   }
 }
 
-/** Fetches a feed conditionally. */
+/** Fetches a feed conditionally, from public hosts only and up to its size limit (decision 709). */
 async function read(
   address: string,
   cursor: FeedCursor | null,
   io: SourceIo,
-): Promise<"unchanged" | { body: string; response: Response }> {
+): Promise<"unchanged" | { body: string; response: Response; url: string }> {
   const headers: Record<string, string> = {
     Accept: ACCEPT,
     "User-Agent": "Mozilla/5.0 (compatible; LibraryBot/1.0; feed reader)",
@@ -166,24 +167,45 @@ async function read(
   if (cursor?.etag) headers["If-None-Match"] = cursor.etag;
   if (cursor?.lastModified) headers["If-Modified-Since"] = cursor.lastModified;
   let response: Response;
+  let url: URL;
   try {
-    response = await io.fetch(address, {
+    ({ response, url } = await publicFetch(address, {
       headers,
-      redirect: "follow",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+      timeoutMs: TIMEOUT_MS,
+      fetch: io.fetch as typeof fetch,
+    }));
   } catch (error) {
-    throw new SourceError(`the feed could not be reached (${(error as Error).message})`);
+    if (error instanceof FetchError && (error.failure === "host" || error.failure === "address"))
+      throw new SourceError(`the feed is not on a public host (${error.message})`, false);
+    const detail = error instanceof FetchError ? (error.detail ?? error.message) : String(error);
+    throw new SourceError(`the feed could not be reached (${detail})`);
   }
-  if (response.status === 304) return "unchanged";
-  if (response.status === 404 || response.status === 410)
+  const drop = () => response.body?.cancel().catch(() => {});
+  if (response.status === 304) {
+    await drop();
+    return "unchanged";
+  }
+  if (response.status === 404 || response.status === 410) {
+    await drop();
     throw new SourceError(`the feed is gone (${response.status})`, response.status === 404);
-  if (!response.ok) throw new SourceError(`the feed answered ${response.status}`);
-  const length = Number(response.headers.get("Content-Length") ?? 0);
-  if (length > MAX_FEED_BYTES) throw new SourceError("the feed is too large", false);
-  const bytes = await response.arrayBuffer();
-  if (bytes.byteLength > MAX_FEED_BYTES) throw new SourceError("the feed is too large", false);
-  return { body: decodeFeed(bytes, response.headers.get("Content-Type")), response };
+  }
+  if (!response.ok) {
+    await drop();
+    throw new SourceError(`the feed answered ${response.status}`);
+  }
+  let bytes: Uint8Array;
+  try {
+    bytes = await readCapped(response, MAX_FEED_BYTES);
+  } catch (error) {
+    if (error instanceof FetchError && error.failure === "size")
+      throw new SourceError("the feed is too large", false);
+    throw new SourceError(`the feed could not be read (${(error as Error).message})`);
+  }
+  return {
+    body: decodeFeed(bytes.buffer as ArrayBuffer, response.headers.get("Content-Type")),
+    response,
+    url: url.href,
+  };
 }
 
 /** Text in the charset the server or the XML declaration names; UTF-8 otherwise. */
