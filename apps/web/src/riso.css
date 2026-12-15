@@ -664,13 +664,19 @@ a.nav-group:hover {
     position: fixed;
     top: 0;
     transform: translateX(-105%);
-    transition: transform 0.2s ease;
+    /* Hidden once it has slid away, so nothing in it can be reached by Tab or read (#276). */
+    transition:
+      transform 0.2s ease,
+      visibility 0s linear 0.2s;
+    visibility: hidden;
     width: min(300px, 86vw);
     z-index: 30;
   }
 
   .app[data-drawer="open"] .sidebar {
     transform: none;
+    transition: transform 0.2s ease;
+    visibility: visible;
   }
 
   .sidebar {

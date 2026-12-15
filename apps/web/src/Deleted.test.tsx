@@ -1,7 +1,8 @@
 import type { Item } from "@library/schema";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { DeletedPage } from "./Deleted";
+import { CHANGED } from "./events";
 import { Library } from "./Library";
 import { emptyApi } from "./testing";
 
@@ -81,6 +82,9 @@ describe("the Deleted page", () => {
       })),
       restoreItem: vi.fn(async (id: string) => item({ id, title: "Old news", shelf: "stacks" })),
     };
+    const changed = vi.fn();
+    window.addEventListener(CHANGED, changed);
+    onTestFinished(() => window.removeEventListener(CHANGED, changed));
     render(<DeletedPage api={api} />);
     const list = await screen.findByRole("list", { name: "Deleted items" });
     expect(api.listItems).toHaveBeenCalledWith({ view: "deleted", limit: 200 });
@@ -89,6 +93,8 @@ describe("the Deleted page", () => {
     fireEvent.click(within(first as HTMLElement).getByRole("button", { name: "Restore" }));
     await vi.waitFor(() => expect(within(list).queryByText("Old news")).toBeNull());
     expect(api.restoreItem).toHaveBeenCalledWith("1");
+    // The sidebar's counts follow (#275).
+    expect(changed).toHaveBeenCalled();
     // Restore says where the item went, with a way to it (issue #105).
     const notice = screen.getByRole("status");
     expect(notice.textContent).toContain("Restored “Old news” to Stacks.");
@@ -105,5 +111,28 @@ describe("the Deleted page", () => {
     );
     await screen.findByText(/Nothing deleted\./);
     expect(api.deleteItemPermanently).toHaveBeenCalledWith("2");
+  });
+
+  it("tells the sidebar when Delete all stops part way (#275)", async () => {
+    const api = {
+      ...emptyApi(),
+      listItems: vi.fn(async () => ({
+        items: [item({ id: "1", title: "One" }), item({ id: "2", title: "Two" })],
+        next: null,
+      })),
+      deleteItemPermanently: vi.fn(async (id: string) => {
+        if (id === "2") throw new Error("Network down");
+      }),
+    };
+    const changed = vi.fn();
+    window.addEventListener(CHANGED, changed);
+    onTestFinished(() => window.removeEventListener(CHANGED, changed));
+    render(<DeletedPage api={api} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Empty Deleted" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, delete all" }));
+    await vi.waitFor(() => expect(changed).toHaveBeenCalled());
+    expect(api.deleteItemPermanently).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("One")).toBeNull();
+    expect(screen.getByText("Two")).toBeTruthy();
   });
 });

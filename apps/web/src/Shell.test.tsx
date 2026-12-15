@@ -37,6 +37,97 @@ async function renderShell(path: string, a = api()) {
 }
 
 describe("Shell", () => {
+  it("moves focus into the phone's drawer, and closes it on Escape back to More (#276)", async () => {
+    await renderShell("/");
+    const more = screen.getByRole("button", { name: "More" });
+    fireEvent.click(more);
+    const nav = screen.getByRole("navigation", { name: "Sections" });
+    expect(nav.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Close menu");
+    // Shift+Tab from the first stop wraps to the drawer's last, and Tab from there to the first.
+    const stops = [
+      ...nav.querySelectorAll<HTMLElement>(
+        "a[href], button:not(:disabled), input:not(:disabled), [tabindex='0']",
+      ),
+    ].filter((el) => !el.closest("[hidden]"));
+    stops[0]?.focus();
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(stops[stops.length - 1]);
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(document.activeElement).toBe(stops[0]);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(more);
+  });
+
+  it("closes the drawer and its Tab trap when the window grows past the phone's width (#276)", async () => {
+    let matches = true;
+    const listeners = new Set<() => void>();
+    const matchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      get matches() {
+        return query === "(max-width: 800px)" ? matches : false;
+      },
+      media: query,
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    })) as unknown as typeof window.matchMedia;
+    try {
+      await renderShell("/");
+      const more = screen.getByRole("button", { name: "More" });
+      fireEvent.click(more);
+      expect(more.getAttribute("aria-expanded")).toBe("true");
+      matches = false;
+      act(() => {
+        for (const listener of listeners) listener();
+      });
+      expect(more.getAttribute("aria-expanded")).toBe("false");
+      // Tab is the browser's again: nothing is moved or held.
+      const outside = document.createElement("button");
+      document.body.append(outside);
+      outside.focus();
+      const tab = fireEvent.keyDown(window, { key: "Tab" });
+      expect(tab).toBe(true);
+      expect(document.activeElement).toBe(outside);
+      outside.remove();
+    } finally {
+      window.matchMedia = matchMedia;
+    }
+  });
+
+  it("gives focus back to More when a link in the drawer is followed (#276)", async () => {
+    const a = api();
+    let view: ReturnType<typeof render> | undefined;
+    await act(async () => {
+      view = render(
+        <Shell api={a} path="/">
+          <p>Page</p>
+        </Shell>,
+      );
+    });
+    const more = screen.getByRole("button", { name: "More" });
+    fireEvent.click(more);
+    const nav = screen.getByRole("navigation", { name: "Sections" });
+    within(nav).getByRole("link", { name: /^Chat/ }).focus();
+    await act(async () => {
+      view?.rerender(
+        <Shell api={a} path="/chat">
+          <p>Page</p>
+        </Shell>,
+      );
+    });
+    expect(more.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(more);
+  });
+
+  it("closes the drawer when the Add dialog opens (#276)", async () => {
+    await renderShell("/");
+    const more = screen.getByRole("button", { name: "More" });
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole("button", { name: "Add links or files" }));
+    await waitFor(() => expect(more.getAttribute("aria-expanded")).toBe("false"));
+  });
+
   it("groups the places as the spec does: Read, Know, Librarian, Write (milestone 15)", async () => {
     await renderShell("/");
     const nav = screen.getByRole("navigation", { name: "Sections" });
@@ -141,6 +232,32 @@ describe("Shell", () => {
     });
     fireEvent.keyDown(document.body, { key: "/" });
     expect(navigate).toHaveBeenCalledWith("/search");
+  });
+
+  it("leaves / to an editable element and keeps the Collections when they cannot be read (#275)", async () => {
+    const navigate = vi.fn();
+    const a = api();
+    const page = (path: string) => (
+      <Shell api={a} path={path} navigate={navigate}>
+        <div contentEditable="plaintext-only" suppressContentEditableWarning data-testid="editable">
+          Text
+        </div>
+      </Shell>
+    );
+    let view: ReturnType<typeof render> | undefined;
+    await act(async () => {
+      view = render(page("/"));
+    });
+    fireEvent.keyDown(screen.getByTestId("editable"), { key: "/" });
+    fireEvent.keyDown(document.body, { key: "/", isComposing: true });
+    expect(navigate).not.toHaveBeenCalled();
+    expect(await screen.findByText("Sync engines")).toBeTruthy();
+    a.listCollections.mockRejectedValueOnce(new Error("Offline"));
+    await act(async () => {
+      view?.rerender(page("/encyclopedia"));
+    });
+    expect(a.listCollections).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Sync engines")).toBeTruthy();
   });
 
   it("shows Try again, not the sign-in screen, when the account check fails", async () => {

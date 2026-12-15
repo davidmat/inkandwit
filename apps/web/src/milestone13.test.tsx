@@ -210,6 +210,34 @@ describe("the Bulletin's address", () => {
     expect(bulletinViewFrom("")).toBe("board");
   });
 
+  it("does not show a Board list that comes after History was chosen, and loads More once (#275)", async () => {
+    let board: (list: { cards: Card[]; next: string | null }) => void = () => {};
+    const bulletin = vi.fn((q: { history?: boolean; before?: string }) =>
+      q.history
+        ? Promise.resolve(
+            q.before
+              ? { cards: [card({ id: "h2", body: "An older history card." })], next: null }
+              : { cards: [card({ id: "h1", body: "A card that left." })], next: "p2" },
+          )
+        : new Promise<{ cards: Card[]; next: string | null }>((resolve) => {
+            board = resolve;
+          }),
+    );
+    const a = { ...emptyApi(), bulletin } as unknown as Api;
+    const { rerender } = render(<BulletinPage api={a} search="" />);
+    rerender(<BulletinPage api={a} search="?history=true" />);
+    expect(await screen.findByText("A card that left.")).toBeTruthy();
+    await act(async () =>
+      board({ cards: [card({ id: "b1", body: "On the board." })], next: null }),
+    );
+    expect(screen.queryByText("On the board.")).toBeNull();
+    const more = screen.getByRole("button", { name: "More" });
+    fireEvent.click(more);
+    fireEvent.click(more);
+    expect(await screen.findByText("An older history card.")).toBeTruthy();
+    expect(bulletin.mock.calls.filter(([q]) => q.before)).toHaveLength(1);
+  });
+
   it("reads past a page of only changes cards", async () => {
     const changes = card({
       kind: "changes",
