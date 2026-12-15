@@ -1,14 +1,27 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { api } from "../config";
 import { Home } from "../Home";
-import { viewFrom } from "../Library";
+import { filterFrom, viewFrom } from "../Library";
 
-/** The Library; `?shelf=` picks the view (Reading by default). */
+/** What the Library's address may carry: the view, the All view's filters, and where to go next. */
+const KEPT = ["shelf", "in", "type", "collection", "continue"] as const;
+type LibrarySearch = Partial<Record<(typeof KEPT)[number], string>>;
+
+/** The Library; `?shelf=` picks the view (Reading by default), `in`, `type` and `collection` filter All. */
 export const Route = createFileRoute("/")({
-  validateSearch: (search: Record<string, unknown>): { shelf?: string } =>
-    typeof search.shelf === "string" ? { shelf: search.shelf } : {},
+  // Every parameter the Library reads is kept, so a navigation inside the app (Back from an item)
+  // does not strip the All view's filters (#273).
+  validateSearch: (search: Record<string, unknown>): LibrarySearch => {
+    const kept: LibrarySearch = {};
+    for (const key of KEPT) {
+      const value = search[key];
+      if (typeof value === "string") kept[key] = value;
+    }
+    return kept;
+  },
   component: function Index() {
-    const { shelf } = Route.useSearch();
-    return <Home api={api} view={viewFrom(shelf ? `?shelf=${shelf}` : "")} />;
+    const search = Route.useSearch();
+    const params = `?${new URLSearchParams(search as Record<string, string>)}`;
+    return <Home api={api} view={viewFrom(params)} filter={filterFrom(params)} />;
   },
 });
