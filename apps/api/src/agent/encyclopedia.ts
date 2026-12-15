@@ -10,18 +10,16 @@
 
 import type { ToolRegistration } from "@earendil-works/pi-durable";
 import { arr, bool, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
-import { BudgetRefused } from "@library/ai";
 import { Activities } from "../activity";
-import { modelsFor } from "../ai";
 import { EncyclopediaActions, type PageActionResult } from "../encyclopedia/actions";
 import { Comments } from "../encyclopedia/comments";
 import { PAGE_READS_PER_RUN } from "../encyclopedia/compile";
 import { asOfLabel } from "../encyclopedia/dates";
+import { embedPage } from "../encyclopedia/embed";
 import { InstructedActions } from "../encyclopedia/items";
 import { Encyclopedia } from "../encyclopedia/pages";
 import { MAX_PAGE_CHARS } from "../encyclopedia/text";
 import type { ActionResult } from "../librarian";
-import { deleteVectors, pageEmbeddingText, upsertVector } from "../vectors";
 import { instructionOf } from "./cards";
 import { doNotProcess, type ToolHost } from "./tools";
 
@@ -48,25 +46,6 @@ const bodyField = str({
   minLength: 1,
   maxLength: MAX_PAGE_CHARS,
 });
-
-/**
- * Embeds a page for meaning-based search after the Librarian wrote it. Optional work: at 80% of
- * the budget the page is still found by keyword.
- */
-async function embedPage(env: Env, userId: string, pageId: string): Promise<void> {
-  const page = await new Encyclopedia(env.DB, userId).row(pageId);
-  if (page?.status !== "active") return;
-  try {
-    const [vector] = await (await modelsFor(env, userId)).embed(
-      [pageEmbeddingText(page)],
-      "optional",
-    );
-    if (vector) await upsertVector(env.VECTORS, userId, "page", pageId, vector);
-    await deleteVectors(env.VECTORS, [{ kind: "concept_page", id: pageId }]);
-  } catch (error) {
-    if (!(error instanceof BudgetRefused)) throw error;
-  }
-}
 
 export function encyclopediaTools(host: ToolHost): ToolRegistration[] {
   const db = () => host.env().DB;
@@ -272,7 +251,10 @@ export function encyclopediaTools(host: ToolHost): ToolRegistration[] {
       "Merge a page into another that covers the same thing: the kept page takes the body you give, and links move to it.",
     parameters: MergeArgs,
     async execute(args, api) {
-      return written(await actions(api.conversationId).mergePages(args));
+      const result = await actions(api.conversationId).mergePages(args);
+      // The page merged away is retired: its vectors go.
+      if ("ok" in result) await embedPage(host.env(), host.userId(), args.fromPageId);
+      return written(result);
     },
   };
 
@@ -283,7 +265,7 @@ export function encyclopediaTools(host: ToolHost): ToolRegistration[] {
       "Retire a page nothing in the library supports any more, or an orphan not worth keeping.",
     parameters: RetireArgs,
     async execute({ pageId, reason }, api) {
-      return acted(await actions(api.conversationId).retirePage(pageId, reason));
+      return written(await actions(api.conversationId).retirePage(pageId, reason));
     },
   };
 

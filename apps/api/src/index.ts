@@ -126,6 +126,7 @@ import { type R2Part, servedRange } from "./ranges";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
 import { search } from "./search";
+import { deleteVectors } from "./vectors";
 import { webmcp } from "./webmcp";
 
 const app = new Hono<AppEnv>();
@@ -612,8 +613,15 @@ api.delete("/highlights/:id", async (c) => {
   const note = highlight ? await highlights.noteOf(highlight.id) : null;
   const media = highlight?.capture ? await highlights.mediaOf(highlight.id) : null;
   const removed = await highlights.remove(c.req.param("id"));
-  // A deleted highlight is never restored, so a capture's media goes with it.
+  // A deleted highlight is never restored, so a capture's media goes with it, and so do its
+  // vectors and its note's (#261).
   if (removed && media) await c.env.SNAPSHOTS.delete(media.key);
+  // Best effort: the highlight is gone either way, and its mark is still withdrawn below.
+  if (removed)
+    await deleteVectors(c.env.VECTORS, [
+      { kind: "highlight", id: c.req.param("id") },
+      ...(note ? [{ kind: "note" as const, id: note.id }] : []),
+    ]).catch((error) => console.error("deleting a highlight's vectors failed", error));
   if (highlight)
     await withdrawMark(c.env.DB, c.var.userId, {
       type: "highlight",
@@ -837,7 +845,7 @@ api.get("/topics/:id", async (c) => {
 
 /** The Encyclopedia's home: pages by kind and Topic, and the latest changes (decision 213). */
 api.get("/encyclopedia", async (c) => {
-  await syncTopicPages(c.env.DB, c.var.userId);
+  await syncTopicPages(c.env.DB, c.var.userId, c.env.VECTORS);
   return c.json(
     (await new Encyclopedia(c.env.DB, c.var.userId).index()) satisfies EncyclopediaIndex,
   );
@@ -1081,7 +1089,7 @@ api.get("/activity", async (c) => {
 
 /** Undoes an agent action with one tap. */
 api.post("/activity/:id/undo", async (c) => {
-  const result = await new Activities(c.env.DB, c.var.userId).undo(c.req.param("id"));
+  const result = await new Activities(c.env.DB, c.var.userId).undo(c.req.param("id"), c.env);
   if (result === "missing") return c.json({ error: "not found" }, 404);
   if (result === "already") return c.json({ error: "already undone" }, 409);
   if (result === "restore")
