@@ -65,9 +65,11 @@ function typing(event: KeyboardEvent) {
     event.ctrlKey ||
     event.altKey ||
     event.defaultPrevented ||
+    event.isComposing ||
+    (target instanceof HTMLElement && target.isContentEditable) ||
     (target instanceof Element &&
       !!target.closest(
-        "input, textarea, select, [contenteditable='true'], [role='dialog'], .menu-items",
+        "input, textarea, select, [contenteditable]:not([contenteditable='false']), [role='dialog'], .menu-items",
       ))
   );
 }
@@ -162,17 +164,21 @@ export function PeriodicalsPage({
   currentList.current = list;
   // The next page being fetched: the button, its observer and j at the end can all ask for it.
   const loadingMore = useRef<string | null>(null);
+  // Bumped by each fresh load of the list: a next page asked for before a refresh belongs to the
+  // list the refresh replaced, and is dropped (#275).
+  const loads = useRef(0);
   const loadEntries = useCallback(
     async (before?: string) => {
       if (before && loadingMore.current === before) return;
       if (before) loadingMore.current = before;
+      const load = before ? loads.current : ++loads.current;
       let page: Awaited<ReturnType<Api["entries"]>>;
       try {
         page = await api.entries({ ...query, ...(before ? { before } : {}) });
       } finally {
         if (before && loadingMore.current === before) loadingMore.current = null;
       }
-      if (!sameList(currentList.current, list)) return;
+      if (!sameList(currentList.current, list) || load !== loads.current) return;
       if (!before) setLoadedAt(page.asOf ?? 0);
       setEntries((shown) => {
         if (!before || !shown) return page.entries;
@@ -267,7 +273,11 @@ export function PeriodicalsPage({
       return;
     }
     // Wait for the list (the entry may be in it), unless the list failed: then fetch it alone.
-    if (entries === null && !entriesError) return;
+    // Meanwhile the entry open before is not left on screen as if it were this one (#275).
+    if (entries === null && !entriesError) {
+      setOpened((open) => (open?.id === openId ? open : null));
+      return;
+    }
     // Already fetched: a change to the list (marking it read, Save) must not fetch it again.
     if (openedRef.current?.id === openId) return;
     let live = true;

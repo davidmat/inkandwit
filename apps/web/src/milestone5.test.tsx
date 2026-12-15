@@ -334,6 +334,34 @@ describe("the item's details", () => {
     expect(screen.queryByRole("region", { name: "Links" })).toBeNull();
   });
 
+  it("keeps both of two quick clicks on Collection chips (#275)", async () => {
+    let finish: (() => void) | null = null;
+    const setItemCollections = vi.fn(
+      (_id: string, ids: string[]) =>
+        new Promise<string[]>((resolve) => {
+          finish = () => resolve(ids);
+        }),
+    );
+    const api: Api = {
+      ...emptyApi(),
+      listCollections: vi.fn(async () => ({
+        collections: [collection({}), collection({ id: "c2", name: "Rust" })],
+      })),
+      setItemCollections,
+    };
+    render(<ItemDetails api={api} item={ITEM} onItem={vi.fn()} />);
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "Go" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rust" }));
+    await flush();
+    expect(setItemCollections).toHaveBeenCalledTimes(1);
+    await act(async () => finish?.());
+    expect(setItemCollections).toHaveBeenLastCalledWith("item1", ["c1", "c2"]);
+    await act(async () => finish?.());
+    expect(screen.getByRole("button", { name: "Rust" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Go" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("puts the item in Collections and sets its flags", async () => {
     const onItem = vi.fn();
     const api: Api = {

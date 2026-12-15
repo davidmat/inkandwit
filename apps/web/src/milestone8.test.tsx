@@ -67,6 +67,24 @@ describe("the activity log", () => {
   });
 });
 
+describe("the activity log's pages", () => {
+  it("loads the next page once for a double click on More (#275)", async () => {
+    const activityPage = vi.fn(async (before?: string) =>
+      before
+        ? { activities: [activity({ id: "x2", summary: "Older one" })], next: null }
+        : { activities: [activity({})], next: "x1" },
+    );
+    const api: Api = { ...emptyApi(), activity: activityPage };
+    render(<ActivityPage api={api} />);
+    const more = await screen.findByRole("button", { name: "More" });
+    fireEvent.click(more);
+    fireEvent.click(more);
+    expect(await screen.findByText("Older one")).toBeTruthy();
+    expect(activityPage.mock.calls.filter(([before]) => before)).toHaveLength(1);
+    expect(screen.getAllByText("Older one")).toHaveLength(1);
+  });
+});
+
 describe("the activity log's filters", () => {
   it("shows one role's changes with the role chips", async () => {
     const api: Api = {
