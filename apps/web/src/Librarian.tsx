@@ -619,18 +619,31 @@ export function ChatPage({ api, cardId }: { api: Api; cardId?: string | undefine
   }, []);
   /** Bumped by Try again when the conversation could not be loaded. */
   const [attempt, setAttempt] = useState(0);
+  // Answers followed while the page is open; leaving it closes their streams (#275).
+  const following = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    following.current = controller;
+    return () => controller.abort();
+  }, []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt asks for the load again.
   useEffect(() => {
     void run(async () => {
       const history = await api.chat();
       setMessages(history.messages);
-      // An answer still being written when the page opened is followed from where it is.
+      // An answer still being written when the page opened is followed from where it is; one
+      // that cannot be followed is read again with the conversation.
       for (const m of history.messages)
-        if (m.status === "pending" || m.status === "answering") void api.followAnswer(m.id, put);
+        if (m.status === "pending" || m.status === "answering")
+          api.followAnswer(m.id, put, following.current?.signal).catch(() => {});
     });
   }, [api, run, put, attempt]);
   useEffect(() => {
-    if (!cardId) return;
+    // Chat opened without a card is about no card (#275).
+    if (!cardId) {
+      setSubject(null);
+      return;
+    }
     void run(async () => {
       const card = (await api.bulletin()).cards.find((c) => c.id === cardId);
       setSubject(card ?? null);
@@ -665,20 +678,29 @@ export function ChatPage({ api, cardId }: { api: Api; cardId?: string | undefine
       window.removeEventListener("scroll", onScroll);
     };
   }, [writing]);
+  // One message at a time: a second Enter while one is sent is not a second message (#275).
+  const sending = useRef(false);
   async function send(event: FormEvent) {
     event.preventDefault();
     const body = draft.trim();
-    if (!body) return;
+    if (!body || sending.current) return;
+    sending.current = true;
     setBusy(true);
-    await run(async () => {
-      const sent = await api.sendChat(body, subject?.id);
-      setDraft("");
-      setSubject(null);
-      put(sent.message);
-      put(sent.answer);
-      await api.followAnswer(sent.answer.id, put);
-    });
-    setBusy(false);
+    try {
+      await run(async () => {
+        const sent = await api.sendChat(body, subject?.id);
+        setDraft("");
+        setSubject(null);
+        put(sent.message);
+        put(sent.answer);
+        await api.followAnswer(sent.answer.id, put, following.current?.signal).catch((error) => {
+          if ((error as Error).name !== "AbortError") throw error;
+        });
+      });
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
   }
   return (
     <div className="chat">
@@ -727,7 +749,14 @@ export function ChatPage({ api, cardId }: { api: Api; cardId?: string | undefine
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
+              // The Enter that ends an input method's composition is not Send (#275). Safari sends
+              // it after compositionend, with isComposing false but keyCode 229.
+              if (
+                e.key === "Enter" &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing &&
+                e.nativeEvent.keyCode !== 229
+              ) {
                 e.preventDefault();
                 e.currentTarget.form?.requestSubmit();
               }
