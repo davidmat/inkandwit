@@ -23,14 +23,14 @@ Keep Cloudflare deployment credentials out of the environment. They live only in
 
 ## 2. GitHub
 
-- Install the Claude GitHub app on `davidmat/library` if prompted when selecting the repository.
+- Install the Claude GitHub app on `davidmat/inkandwit` if prompted when selecting the repository.
 - Add Actions secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 - Create a GitHub environment named `production` that accepts deploys from `main` only.
 - Protect `main`: require a pull request and passing checks.
 
 ## 3. First session
 
-Start a cloud session on `davidmat/library` with the `library` environment and this prompt:
+Start a cloud session on `davidmat/inkandwit` with the `library` environment and this prompt:
 
 ```
 Read CLAUDE.md and docs/roadmap.md, then implement milestone 1.

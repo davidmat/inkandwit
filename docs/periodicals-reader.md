@@ -1,6 +1,6 @@
 # Periodicals as a feed reader
 
-This is the analysis and specification for the epic "Periodicals as a feed reader" ([#152](https://github.com/davidmat/library/issues/152)). It is **built**: the feed parser and the feed corpus (decisions 446 to 448), storage and the API (decisions 449 to 452) and the reader in the web app (decisions 453 to 455). Where the build made the specification exact, "As built" below says how. The owner asked on 09/12/2026 for a real feed reader, where the whole article is read in the app, with Feedbin as the model.
+This is the analysis and specification for the epic "Periodicals as a feed reader" ([#152](https://github.com/davidmat/inkandwit/issues/152)). It is **built**: the feed parser and the feed corpus (decisions 446 to 448), storage and the API (decisions 449 to 452) and the reader in the web app (decisions 453 to 455). Where the build made the specification exact, "As built" below says how. The owner asked on 09/12/2026 for a real feed reader, where the whole article is read in the app, with Feedbin as the model.
 
 The decisions behind it are numbers 430 to 445 in [decisions](decisions.md). The feeds it must handle are in the [feed corpus](feed-corpus.md).
 
@@ -42,7 +42,7 @@ Feedbin is three panes: sources, the list of entries, and the article. What make
 | Search and saved searches | No | Entries are not in the library's search until saved |
 | Actions (rules that star, mark read or notify) | No | The Librarian reads every entry and promotes its picks |
 | Newsletters by e-mail, Mastodon, sharing services, image proxy, themes and fonts | No | Out of scope; the reading settings are the item reader's |
-| Finding a site's feed with a choice of candidates | Later | [#153](https://github.com/davidmat/library/issues/153) |
+| Finding a site's feed with a choice of candidates | Later | [#153](https://github.com/davidmat/inkandwit/issues/153) |
 
 What stays the Library's own and Feedbin does not have: entries are not items and leave after 30 days (decision 53), the Librarian reads them all and proposes Acquisitions, and Save moves an entry into the library with highlights, enrichment and the Encyclopedia.
 
@@ -204,4 +204,4 @@ Planned as four pull requests, each green on its own. It was built in three: PR 
 
 Search within entries; stars or tags on entries; rules; a diff of updated entries; newsletters by e-mail; a podcast section or playback positions; WebSub or any push from publishers; an image proxy; fetching pages ahead of reading; highlighting an entry without saving it; a new MCP tool; the Apple apps.
 
-Feed discovery ([#153](https://github.com/davidmat/library/issues/153)) and the feed generation service ([#154](https://github.com/davidmat/library/issues/154)) are in the backlog and come after this epic.
+Feed discovery ([#153](https://github.com/davidmat/inkandwit/issues/153)) and the feed generation service ([#154](https://github.com/davidmat/inkandwit/issues/154)) are in the backlog and come after this epic.

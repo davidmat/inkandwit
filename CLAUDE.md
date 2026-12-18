@@ -6,7 +6,7 @@ The design was settled in a long decision session. Treat `docs/` as the source o
 
 ## Where to look
 
-- `docs/roadmap.md`: read first in every session. It gives the rules and the order of the milestones. Each milestone's scope and acceptance criteria are in its GitHub issue (label `roadmap`): read the current one with `gh api repos/davidmat/library/issues/<number>`.
+- `docs/roadmap.md`: read first in every session. It gives the rules and the order of the milestones. Each milestone's scope and acceptance criteria are in its GitHub issue (label `roadmap`): read the current one with `gh api repos/davidmat/inkandwit/issues/<number>`.
 - `docs/product-spec.md`: read when a milestone touches user-facing behaviour, naming, or what is in or out of scope.
 - `docs/architecture.md`: read before adding a service, a queue, a storage binding, a model call, or anything that crosses a service boundary.
 - `docs/data-model.md`: read before creating or changing a table, an API resource, or a sync payload.

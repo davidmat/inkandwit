@@ -53,7 +53,7 @@ The page is still kept as a permanent snapshot either way (decision 12), so you 
 
 ## Saving from a phone
 
-There is no extension on a phone, so everything saved from the iPhone Shortcut or the Android share sheet is saved as a link. That is fine for X: posts, threads and Articles come out whole from a link ([#226](https://github.com/davidmat/library/issues/226)). Paywalled pages and pages behind a sign-in are the ones to save again from Chrome on a computer (below).
+There is no extension on a phone, so everything saved from the iPhone Shortcut or the Android share sheet is saved as a link. That is fine for X: posts, threads and Articles come out whole from a link ([#226](https://github.com/davidmat/inkandwit/issues/226)). Paywalled pages and pages behind a sign-in are the ones to save again from Chrome on a computer (below).
 
 ## When X removes a post
 
