@@ -40,7 +40,17 @@ Once the app is installed, it is in the share sheet. Sharing a link to it opens 
 
 ### From the iPhone: the "Save to Library" Shortcut
 
-Safari has no share target, so a Shortcut puts the app in the share sheet. It opens the Add dialog with the link filled in; nothing is saved until Save is pressed. Make it once, in the Shortcuts app:
+Safari has no share target, so a Shortcut puts the app in the share sheet. It opens the Add dialog with the link filled in; nothing is saved until Save is pressed.
+
+The owner's own copy is in the repository, at [`shortcuts/save-to-library.unsigned.shortcut`](https://github.com/davidmat/inkandwit/blob/main/shortcuts/save-to-library.unsigned.shortcut) (decision 751). It has two actions: "URL Encode" on the Shortcut Input, then "Open URLs" on `https://members.inkandwit.app/share?text=` followed by the encoded input. It takes URLs, Safari web pages, text and articles, so it also works from apps that share a link as text; `/share` finds the links in `text` (decision 527). iOS opens only signed Shortcuts, so sign it on a Mac first:
+
+1. On a Mac signed in with an Apple Account, run `shortcuts sign --mode anyone --input shortcuts/save-to-library.unsigned.shortcut --output "Save to Library.shortcut"` in the repository.
+2. Send `Save to Library.shortcut` to the iPhone (AirDrop, or iCloud Drive) and open it there. Shortcuts asks to add it.
+3. Tap its information button (ⓘ) and check that "Show in Share Sheet" is on.
+
+`plutil -p shortcuts/save-to-library.unsigned.shortcut` prints the file, to check what a copy does. For staging, change the address in "Open URLs" to `https://members.stage.inkandwit.app/share?text=` after adding it.
+
+To make it by hand instead, in the Shortcuts app:
 
 1. Open Shortcuts and tap + to make a new shortcut. Name it "Save to Library".
 2. Tap the shortcut's information button (ⓘ), turn on "Show in Share Sheet", and under "Share Sheet Types" keep only URLs and Safari web pages.
