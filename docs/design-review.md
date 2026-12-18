@@ -136,7 +136,7 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 
 ## What milestone 17 added (milestone 18)
 
-Milestone 18 brings what milestone 17 added or changed to this design ([#54](https://github.com/davidmat/library/issues/54), decision 510). Milestone 17 changed six things on screen; WebMCP itself has no screen. Each has a screen in the harness, so the accessibility test checks it too: `chat-working`, `bulletin-recall-answer`, `membership-memories` and `membership-runs`, beside the existing `chat` and `encyclopedia-page`.
+Milestone 18 brings what milestone 17 added or changed to this design ([#54](https://github.com/davidmat/inkandwit/issues/54), decision 510). Milestone 17 changed six things on screen; WebMCP itself has no screen. Each has a screen in the harness, so the accessibility test checks it too: `chat-working`, `bulletin-recall-answer`, `membership-memories` and `membership-runs`, beside the existing `chat` and `encyclopedia-page`.
 
 ### Chat while the Librarian answers
 

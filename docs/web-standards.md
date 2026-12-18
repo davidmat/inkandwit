@@ -1,17 +1,17 @@
 # Modern web standards
 
-The analysis and the specification for the epic "Modern web standards (PWA and more)" ([#131](https://github.com/davidmat/library/issues/131), decision 380). The build is six pull requests, each with its own issue (see "How to build it"); all six are on `main`, and "Built so far" lists them. The rest of the page is the specification, written before the build.
+The analysis and the specification for the epic "Modern web standards (PWA and more)" ([#131](https://github.com/davidmat/inkandwit/issues/131), decision 380). The build is six pull requests, each with its own issue (see "How to build it"); all six are on `main`, and "Built so far" lists them. The rest of the page is the specification, written before the build.
 
 The owner asked on 09/12/2026 for the web app to adopt modern web standards, "PWA etc.", after an analysis. This page is that analysis: what each standard would give the Library, where it works today, what it costs on Cloudflare Workers, and a recommendation. The scope and the acceptance criteria were written under the owner's standing instruction to decide on his own, and he confirmed them on 10/12/2026 (decisions 480 to 493).
 
 ## Built so far
 
-- Part 1, installable app ([#168](https://github.com/davidmat/library/issues/168), decisions 520 to 522): the manifest written at build time (`apps/web/manifest.ts`, "Ink & Wit staging" on staging), its shortcuts with `/share` opening the Add dialog, screenshots from the screens harness, `launch_handler`, a `theme-color` per colour scheme, Membership's "This device", the safe areas, and the cross-fade between screens.
-- Part 2, service worker and app shell ([#169](https://github.com/davidmat/library/issues/169), decision 524): `apps/web/src/sw.ts`, built by the project's own Vite plugin (`apps/web/sw-plugin.ts`) instead of `vite-plugin-pwa`; the app opens without a network, a new version waits and comes in quietly (decisions 601 and 602), and the repository variable `SERVICE_WORKER=off` is the way back.
-- Part 3, offline reading ([#170](https://github.com/davidmat/library/issues/170), decision 525): API reads, PDF and EPUB files and pictures on reader screens kept per user (`apps/web/src/offline-rules.ts`: an allow-list of the routes kept, where the analysis below had a list of those never kept), the Reading shelf kept ahead, "Offline" in the shell, the offline state in the screens harness, and "Offline copies" with "Remove offline copies" in "This device". An item's side panels are not kept ahead.
-- Part 4, changes made offline ([#171](https://github.com/davidmat/library/issues/171), decision 526): the API's `Idempotency-Key` on the outbox's routes (`apps/api/src/idempotency.ts`, table `idempotency_keys`), the outbox in IndexedDB sent by the app and, with Background Sync, by the service worker, waiting highlights and notes marked in the reader, "1 change could not be applied", and the question at sign-out.
-- Part 5, sharing and files ([#172](https://github.com/davidmat/library/issues/172), decision 527): the manifest's `share_target` and `file_handlers`, `/share` filled from what was shared, a PDF or EPUB opened with the installed app uploaded, "Share" on an item and on a draft, and the iPhone Shortcut below.
-- Part 6, push and badge ([#173](https://github.com/davidmat/library/issues/173), decision 528): the API sends pushes itself (`apps/api/src/web-push.ts`, `apps/api/src/push.ts`, the cron step `push`, the secret `VAPID_KEY` made by provisioning), "Notifications" in "This device" with the devices that receive them, the service worker showing a push and opening the Bulletin, and the app badge. The account's "At most one push notification a day" stays the switch for all devices; each browser is turned on in "This device".
+- Part 1, installable app ([#168](https://github.com/davidmat/inkandwit/issues/168), decisions 520 to 522): the manifest written at build time (`apps/web/manifest.ts`, "Ink & Wit staging" on staging), its shortcuts with `/share` opening the Add dialog, screenshots from the screens harness, `launch_handler`, a `theme-color` per colour scheme, Membership's "This device", the safe areas, and the cross-fade between screens.
+- Part 2, service worker and app shell ([#169](https://github.com/davidmat/inkandwit/issues/169), decision 524): `apps/web/src/sw.ts`, built by the project's own Vite plugin (`apps/web/sw-plugin.ts`) instead of `vite-plugin-pwa`; the app opens without a network, a new version waits and comes in quietly (decisions 601 and 602), and the repository variable `SERVICE_WORKER=off` is the way back.
+- Part 3, offline reading ([#170](https://github.com/davidmat/inkandwit/issues/170), decision 525): API reads, PDF and EPUB files and pictures on reader screens kept per user (`apps/web/src/offline-rules.ts`: an allow-list of the routes kept, where the analysis below had a list of those never kept), the Reading shelf kept ahead, "Offline" in the shell, the offline state in the screens harness, and "Offline copies" with "Remove offline copies" in "This device". An item's side panels are not kept ahead.
+- Part 4, changes made offline ([#171](https://github.com/davidmat/inkandwit/issues/171), decision 526): the API's `Idempotency-Key` on the outbox's routes (`apps/api/src/idempotency.ts`, table `idempotency_keys`), the outbox in IndexedDB sent by the app and, with Background Sync, by the service worker, waiting highlights and notes marked in the reader, "1 change could not be applied", and the question at sign-out.
+- Part 5, sharing and files ([#172](https://github.com/davidmat/inkandwit/issues/172), decision 527): the manifest's `share_target` and `file_handlers`, `/share` filled from what was shared, a PDF or EPUB opened with the installed app uploaded, "Share" on an item and on a draft, and the iPhone Shortcut below.
+- Part 6, push and badge ([#173](https://github.com/davidmat/inkandwit/issues/173), decision 528): the API sends pushes itself (`apps/api/src/web-push.ts`, `apps/api/src/push.ts`, the cron step `push`, the secret `VAPID_KEY` made by provisioning), "Notifications" in "This device" with the devices that receive them, the service worker showing a push and opening the Bulletin, and the app badge. The account's "At most one push notification a day" stays the switch for all devices; each browser is turned on in "This device".
 
 ## The iPhone Shortcut: "Save to Library"
 
@@ -39,7 +39,7 @@ Safari has no share target, so on the iPhone a Shortcut puts the app in the shar
 
 What the owner gets at the end: the Library installed on the Mac's Dock and the iPhone's Home Screen, opening at once and without a network; the Reading shelf readable on a plane, with highlights and notes that sync on landing; one push a day at most when the Bulletin has something; and, on Android and desktop Chrome, the Library in the share sheet and as an app that opens PDFs.
 
-What the web cannot give on Apple devices: a place in the iOS share sheet. Safari has no Web Share Target. An Apple Shortcut that opens the app's share address is the closest a web app gets (see "Sharing in"), and it is the strongest remaining reason for a native app ([#58](https://github.com/davidmat/library/issues/58)).
+What the web cannot give on Apple devices: a place in the iOS share sheet. Safari has no Web Share Target. An Apple Shortcut that opens the app's share address is the closest a web app gets (see "Sharing in"), and it is the strongest remaining reason for a native app ([#58](https://github.com/davidmat/inkandwit/issues/58)).
 
 ## What the web app had before the build
 
@@ -275,12 +275,12 @@ Six pull requests in this order, each green and useful on its own. Part 2 needs 
 
 | Part | What | Size | Issue |
 |---|---|---|---|
-| 1 | Installable app: manifest, "This device", standalone layout, cross-fade | Small | [#168](https://github.com/davidmat/library/issues/168) |
-| 2 | Service worker and app shell | Medium | [#169](https://github.com/davidmat/library/issues/169) |
-| 3 | Offline reading | Medium | [#170](https://github.com/davidmat/library/issues/170) |
-| 4 | Changes made offline: outbox, `Idempotency-Key`, Background Sync | Large | [#171](https://github.com/davidmat/library/issues/171) |
-| 5 | Sharing in and out, file handling | Small | [#172](https://github.com/davidmat/library/issues/172) |
-| 6 | Push for the Bulletin, badge | Medium | [#173](https://github.com/davidmat/library/issues/173) |
+| 1 | Installable app: manifest, "This device", standalone layout, cross-fade | Small | [#168](https://github.com/davidmat/inkandwit/issues/168) |
+| 2 | Service worker and app shell | Medium | [#169](https://github.com/davidmat/inkandwit/issues/169) |
+| 3 | Offline reading | Medium | [#170](https://github.com/davidmat/inkandwit/issues/170) |
+| 4 | Changes made offline: outbox, `Idempotency-Key`, Background Sync | Large | [#171](https://github.com/davidmat/inkandwit/issues/171) |
+| 5 | Sharing in and out, file handling | Small | [#172](https://github.com/davidmat/inkandwit/issues/172) |
+| 6 | Push for the Bulletin, badge | Medium | [#173](https://github.com/davidmat/inkandwit/issues/173) |
 
 The last pull request says `Closes #131`.
 

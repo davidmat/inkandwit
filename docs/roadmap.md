@@ -2,14 +2,14 @@
 
 The roadmap lives on GitHub, not in this file (decision 241). Every milestone is one issue with the label `roadmap`, and the issue holds the milestone's scope and its acceptance criteria. The owner follows them on the GitHub Project board "Library roadmap": https://github.com/users/davidmat/projects/4 (private, on his account; a session cannot change the board itself, it follows the issues).
 
-- All milestones: https://github.com/davidmat/library/issues?q=label%3Aroadmap
-- From a session: `gh api 'repos/davidmat/library/issues?labels=roadmap&state=open&per_page=100'`, then `gh api repos/davidmat/library/issues/<number>` for one.
+- All milestones: https://github.com/davidmat/inkandwit/issues?q=label%3Aroadmap
+- From a session: `gh api 'repos/davidmat/inkandwit/issues?labels=roadmap&state=open&per_page=100'`, then `gh api repos/davidmat/inkandwit/issues/<number>` for one.
 
 This file keeps what does not change from milestone to milestone: the rules and the order.
 
 ## Current milestone
 
-The open `roadmap` issue with the lowest milestone number: milestone 18 ([#54](https://github.com/davidmat/library/issues/54)), which waits on the owner's second acceptance walk. The issue carries the label `in progress` once work on it has started.
+The open `roadmap` issue with the lowest milestone number: milestone 18 ([#54](https://github.com/davidmat/inkandwit/issues/54)), which waits on the owner's second acceptance walk. The issue carries the label `in progress` once work on it has started.
 
 ## Rules
 
@@ -19,11 +19,11 @@ The open `roadmap` issue with the lowest milestone number: milestone 18 ([#54](h
 - Scope is what the issue lists. Anything else waits for its own milestone.
 - The web app comes first (decisions 203, 235). Milestones 11 to 14 are the foundation: they build the concept agreed on 08/12/2026 (decisions 203 to 232). Then come design (15), a first acceptance round (16) alongside the AI optimisation round with WebMCP (17), polish and a second acceptance round (18), multi-user (19), hardening (20) and scaling (21). Everything on the roadmap is built in the cloud.
 - Milestones 11 to 14 are built with the design system as it stands: a new screen is laid out from the existing components and patterns and gets no design canvas of its own, because every screen is redesigned in milestone 15 (decision 233).
-- The model test bench is an epic without a number ([#77](https://github.com/davidmat/library/issues/77)). It starts when milestone 15 is complete and runs alongside milestones 16 and 17 in its own threads, in two phases: design, then implementation (decision 244).
-- Periodicals as a feed reader is an epic without a number ([#152](https://github.com/davidmat/library/issues/152)), asked for by the owner on 09/12/2026 as soon as possible. It runs alongside milestones 16 and 17 in its own threads, in two phases: the analysis and specification (`docs/periodicals-reader.md`, with the feed corpus), then the build in four pull requests (decision 430).
-- Modern web standards (PWA and more) is an epic without a number ([#131](https://github.com/davidmat/library/issues/131)). It is built after milestone 18's polish and before the owner walks its second acceptance round, so that round covers it too (decision 523), in two phases. The analysis is done: `docs/web-standards.md` has a recommendation per standard and the scope and acceptance criteria of the build, which the owner confirmed on 10/12/2026 (decisions 380 and 480 to 493). The build is six pull requests, each with its own issue ([#131](https://github.com/davidmat/library/issues/131) lists them).
-- The landing page at inkandwit.app ([#198](https://github.com/davidmat/library/issues/198)) is not a milestone. The owner asked for it on 11/12/2026, to be built before milestone 19; it was built in pull request #208.
-- The iOS and macOS apps are in the backlog, without a number ([#58](https://github.com/davidmat/library/issues/58)). They are looked at only after milestone 21.
+- The model test bench is an epic without a number ([#77](https://github.com/davidmat/inkandwit/issues/77)). It starts when milestone 15 is complete and runs alongside milestones 16 and 17 in its own threads, in two phases: design, then implementation (decision 244).
+- Periodicals as a feed reader is an epic without a number ([#152](https://github.com/davidmat/inkandwit/issues/152)), asked for by the owner on 09/12/2026 as soon as possible. It runs alongside milestones 16 and 17 in its own threads, in two phases: the analysis and specification (`docs/periodicals-reader.md`, with the feed corpus), then the build in four pull requests (decision 430).
+- Modern web standards (PWA and more) is an epic without a number ([#131](https://github.com/davidmat/inkandwit/issues/131)). It is built after milestone 18's polish and before the owner walks its second acceptance round, so that round covers it too (decision 523), in two phases. The analysis is done: `docs/web-standards.md` has a recommendation per standard and the scope and acceptance criteria of the build, which the owner confirmed on 10/12/2026 (decisions 380 and 480 to 493). The build is six pull requests, each with its own issue ([#131](https://github.com/davidmat/inkandwit/issues/131) lists them).
+- The landing page at inkandwit.app ([#198](https://github.com/davidmat/inkandwit/issues/198)) is not a milestone. The owner asked for it on 11/12/2026, to be built before milestone 19; it was built in pull request #208.
+- The iOS and macOS apps are in the backlog, without a number ([#58](https://github.com/davidmat/inkandwit/issues/58)). They are looked at only after milestone 21.
 
 ## Keeping the issues current
 
@@ -37,31 +37,31 @@ The open `roadmap` issue with the lowest milestone number: milestone 18 ([#54](h
 
 | # | Milestone | Issue |
 |---|---|---|
-| 1 | Foundation | [#37](https://github.com/davidmat/library/issues/37) |
-| 2 | Sign-in and saving | [#38](https://github.com/davidmat/library/issues/38) |
-| 3 | Reader and highlights | [#39](https://github.com/davidmat/library/issues/39) |
-| 4 | Chrome extension | [#40](https://github.com/davidmat/library/issues/40) |
-| 5 | Enrichment, search and links | [#41](https://github.com/davidmat/library/issues/41) |
-| 6 | Media and documents | [#42](https://github.com/davidmat/library/issues/42) |
-| 7 | Periodicals | [#43](https://github.com/davidmat/library/issues/43) |
-| 8 | The Librarian | [#44](https://github.com/davidmat/library/issues/44) |
-| 9 | The Publicist | [#45](https://github.com/davidmat/library/issues/45) |
-| 10 | MCP server | [#46](https://github.com/davidmat/library/issues/46) |
-| 11 | Library, capture and the API client | [#47](https://github.com/davidmat/library/issues/47) |
-| 12 | The Encyclopedia | [#48](https://github.com/davidmat/library/issues/48) |
-| 13 | Librarian Chat and Bulletin cards | [#49](https://github.com/davidmat/library/issues/49) |
-| 14 | Media captures | [#50](https://github.com/davidmat/library/issues/50) |
-| 15 | Design | [#51](https://github.com/davidmat/library/issues/51) |
-| 16 | Acceptance, first round | [#52](https://github.com/davidmat/library/issues/52) |
-| 17 | AI optimisation, with WebMCP | [#53](https://github.com/davidmat/library/issues/53) |
-| | Epic: Model test bench, alongside 16 and 17 | [#77](https://github.com/davidmat/library/issues/77) |
-| | Epic: Periodicals as a feed reader, alongside 16 and 17 | [#152](https://github.com/davidmat/library/issues/152) |
-| 18 | Polish and acceptance, second round | [#54](https://github.com/davidmat/library/issues/54) |
-| | Epic: Modern web standards (PWA and more), before 18's acceptance walk | [#131](https://github.com/davidmat/library/issues/131) |
-| | Landing page at inkandwit.app, before 19 | [#198](https://github.com/davidmat/library/issues/198) |
-| 19 | Multi-user | [#55](https://github.com/davidmat/library/issues/55) |
-| 20 | Hardening | [#56](https://github.com/davidmat/library/issues/56) |
-| 21 | Scaling | [#57](https://github.com/davidmat/library/issues/57) |
-| | Backlog: iOS and macOS apps | [#58](https://github.com/davidmat/library/issues/58) |
-| | Backlog: feed discovery, after the feed reader | [#153](https://github.com/davidmat/library/issues/153) |
-| | Backlog: feed generation service, after the feed reader | [#154](https://github.com/davidmat/library/issues/154) |
+| 1 | Foundation | [#37](https://github.com/davidmat/inkandwit/issues/37) |
+| 2 | Sign-in and saving | [#38](https://github.com/davidmat/inkandwit/issues/38) |
+| 3 | Reader and highlights | [#39](https://github.com/davidmat/inkandwit/issues/39) |
+| 4 | Chrome extension | [#40](https://github.com/davidmat/inkandwit/issues/40) |
+| 5 | Enrichment, search and links | [#41](https://github.com/davidmat/inkandwit/issues/41) |
+| 6 | Media and documents | [#42](https://github.com/davidmat/inkandwit/issues/42) |
+| 7 | Periodicals | [#43](https://github.com/davidmat/inkandwit/issues/43) |
+| 8 | The Librarian | [#44](https://github.com/davidmat/inkandwit/issues/44) |
+| 9 | The Publicist | [#45](https://github.com/davidmat/inkandwit/issues/45) |
+| 10 | MCP server | [#46](https://github.com/davidmat/inkandwit/issues/46) |
+| 11 | Library, capture and the API client | [#47](https://github.com/davidmat/inkandwit/issues/47) |
+| 12 | The Encyclopedia | [#48](https://github.com/davidmat/inkandwit/issues/48) |
+| 13 | Librarian Chat and Bulletin cards | [#49](https://github.com/davidmat/inkandwit/issues/49) |
+| 14 | Media captures | [#50](https://github.com/davidmat/inkandwit/issues/50) |
+| 15 | Design | [#51](https://github.com/davidmat/inkandwit/issues/51) |
+| 16 | Acceptance, first round | [#52](https://github.com/davidmat/inkandwit/issues/52) |
+| 17 | AI optimisation, with WebMCP | [#53](https://github.com/davidmat/inkandwit/issues/53) |
+| | Epic: Model test bench, alongside 16 and 17 | [#77](https://github.com/davidmat/inkandwit/issues/77) |
+| | Epic: Periodicals as a feed reader, alongside 16 and 17 | [#152](https://github.com/davidmat/inkandwit/issues/152) |
+| 18 | Polish and acceptance, second round | [#54](https://github.com/davidmat/inkandwit/issues/54) |
+| | Epic: Modern web standards (PWA and more), before 18's acceptance walk | [#131](https://github.com/davidmat/inkandwit/issues/131) |
+| | Landing page at inkandwit.app, before 19 | [#198](https://github.com/davidmat/inkandwit/issues/198) |
+| 19 | Multi-user | [#55](https://github.com/davidmat/inkandwit/issues/55) |
+| 20 | Hardening | [#56](https://github.com/davidmat/inkandwit/issues/56) |
+| 21 | Scaling | [#57](https://github.com/davidmat/inkandwit/issues/57) |
+| | Backlog: iOS and macOS apps | [#58](https://github.com/davidmat/inkandwit/issues/58) |
+| | Backlog: feed discovery, after the feed reader | [#153](https://github.com/davidmat/inkandwit/issues/153) |
+| | Backlog: feed generation service, after the feed reader | [#154](https://github.com/davidmat/inkandwit/issues/154) |

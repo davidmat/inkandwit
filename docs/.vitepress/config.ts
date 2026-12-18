@@ -85,7 +85,7 @@ export default defineConfig({
       { text: "Architecture", link: "/architecture" },
       { text: "Operations", link: "/operations" },
       { text: "Decisions", link: "/decisions" },
-      { text: "Roadmap", link: "https://github.com/davidmat/library/issues?q=label%3Aroadmap" },
+      { text: "Roadmap", link: "https://github.com/davidmat/inkandwit/issues?q=label%3Aroadmap" },
     ],
     sidebar: sections.map((section) => ({ ...section, collapsed: false })),
     outline: { level: [2, 3] },

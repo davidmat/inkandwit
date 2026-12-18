@@ -2,7 +2,7 @@
 
 Read widely. Think for yourself. Ink & Wit is a personal library for everything the owner wants to come back to: articles, videos, tweets, PDFs, repos and tools. It has a reader, highlights, and two agent roles, the Librarian and the Publicist, that maintain the library and encourage writing from it. The app is at [members.inkandwit.app](https://members.inkandwit.app), and membership is by invitation.
 
-These pages are the `docs/` folder of [davidmat/library](https://github.com/davidmat/library), rebuilt on every merge to `main`.
+These pages are the `docs/` folder of [davidmat/inkandwit](https://github.com/davidmat/inkandwit), rebuilt on every merge to `main`.
 
 ## How these docs are organised
 
@@ -77,4 +77,4 @@ The analysis and specification of an epic, written before it was built, with an 
 
 Milestones 1 to 17 are built: saving, the reader and highlights, the Chrome extension, enrichment and search, media and documents, Periodicals, the Librarian, the Publicist, the MCP server, the Library shelves with the generated API client, the Encyclopedia, Chat with Bulletin cards, media captures, the redesign of every screen, the first acceptance round, and the AI optimisation round with WebMCP. So are the model test bench, Periodicals as a feed reader, the landing page at [inkandwit.app](https://inkandwit.app), and the modern web standards epic (installing, offline, sharing and push), which stays open for one check of push on the owner's iPhone.
 
-Milestone 18, polish and the second acceptance round, is current and waits on the owner's walk through the app. Multi-user (19), hardening (20) and scaling (21) follow; the iOS and macOS apps are in the backlog. The [roadmap](roadmap.md) has the order, and each milestone's scope and acceptance criteria are in its [GitHub issue](https://github.com/davidmat/library/issues?q=label%3Aroadmap).
+Milestone 18, polish and the second acceptance round, is current and waits on the owner's walk through the app. Multi-user (19), hardening (20) and scaling (21) follow; the iOS and macOS apps are in the backlog. The [roadmap](roadmap.md) has the order, and each milestone's scope and acceptance criteria are in its [GitHub issue](https://github.com/davidmat/inkandwit/issues?q=label%3Aroadmap).

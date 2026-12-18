@@ -1,6 +1,6 @@
 # Feed corpus
 
-Periodicals is only as good as its reading of real feeds, and real feeds bend every rule of RSS, Atom and JSON Feed. So the parser is tested against 120 real feeds from the technical sphere, saved in the repository in `feed-corpus/`, the way extraction is tested against the pages in `corpus/` ([test corpus](test-corpus.md)). The owner asked for it on 09/12/2026 with the feed reader ([#152](https://github.com/davidmat/library/issues/152), [specification](periodicals-reader.md)); decision 436.
+Periodicals is only as good as its reading of real feeds, and real feeds bend every rule of RSS, Atom and JSON Feed. So the parser is tested against 120 real feeds from the technical sphere, saved in the repository in `feed-corpus/`, the way extraction is tested against the pages in `corpus/` ([test corpus](test-corpus.md)). The owner asked for it on 09/12/2026 with the feed reader ([#152](https://github.com/davidmat/inkandwit/issues/152), [specification](periodicals-reader.md)); decision 436.
 
 The synthetic fixtures in `packages/sources/test/fixtures` stay: they hold the malformed cases (a truncated file, undeclared entities, Latin-1) that no live feed can be relied on to show.
 
@@ -40,7 +40,7 @@ feed-corpus/
 | `releases` | 7 | GitHub releases, commits and tags, Cloudflare and Claude Code changelogs, PEPs | Code in entries, very short entries |
 | `media` and `social` | 7 | YouTube channel and playlist, three podcasts, Mastodon, Bluesky | Media RSS, enclosures, iTunes fields, posts without titles |
 | `jsonfeed` | 6 | jsonfeed.org, Daring Fireball, Manton Reece, hnrss | JSON Feed 1.0 and 1.1 |
-| `generated` | 3 | Feeds made by `Olshansk/rss-feeds` | Feeds for sites that have none, served as `text/plain` ([#154](https://github.com/davidmat/library/issues/154)) |
+| `generated` | 3 | Feeds made by `Olshansk/rss-feeds` | Feeds for sites that have none, served as `text/plain` ([#154](https://github.com/davidmat/inkandwit/issues/154)) |
 
 Eight feeds from the first list could not be captured from GitHub Actions and are left out: three Substack feeds refuse it, and five addresses failed or no longer exist. One more, a feed of package updates, was dropped because it is mostly private people's addresses.
 

@@ -197,13 +197,13 @@ An always-on agent role, one per user.
 - Entries live in Periodicals and are not items. The Librarian reads all of them and promotes its picks to Acquisition cards. The owner can browse and save directly.
 - Entries expire 30 days after they arrive, read or not, unless saved or promoted.
 - Sources are built on a connector framework so that other source types can be added later without changing Periodicals or the Librarian.
-- Periodicals is a feed reader, with Feedbin as the model (epic [#152](https://github.com/davidmat/library/issues/152), `docs/periodicals-reader.md`). On a wide screen it has three panes: sources and folders, the entry list, and the open entry; on a phone the list and the entry are separate screens.
+- Periodicals is a feed reader, with Feedbin as the model (epic [#152](https://github.com/davidmat/inkandwit/issues/152), `docs/periodicals-reader.md`). On a wide screen it has three panes: sources and folders, the entry list, and the open entry; on a phone the list and the entry are separate screens.
 - An entry is read in the app with the item reader's typography. Its content is kept as blocks, never as the feed's HTML. When a feed sends only an opening, the entry opens as its page, read by the Library's own extractor without a model; when the page cannot be read, the feed's version stays with the reason and "Open original". Each entry has a Feed and Full page toggle, and each source a content setting: Automatic, Feed or Full page.
 - The owner's reading is its own state, apart from the Librarian's. Opening an entry marks it read; Mark as unread and Mark all as read (after a confirmation) do what they say. The views are Unread (the default), All and Saved, and every count is the owner's unread entries. There are no stars: Save is how an entry is kept, and it becomes an item.
 - Sources can be renamed, filed in one folder each, and imported from or exported to OPML. A video entry plays in the reader; podcast audio and video get a player.
 - Feedbin's keys work in Periodicals and are listed in Membership: `j` and `k` or the arrows, `m`, `s`, `v`, `c`, `Shift+A`, `r` and `Escape`.
 - Entries cannot be highlighted. Selecting text offers "Save to highlight", which saves the entry and opens the item.
-- Later, from the backlog: finding a site's feed from its address ([#153](https://github.com/davidmat/library/issues/153)) and a service that makes feeds for sites without one ([#154](https://github.com/davidmat/library/issues/154)).
+- Later, from the backlog: finding a site's feed from its address ([#153](https://github.com/davidmat/inkandwit/issues/153)) and a service that makes feeds for sites without one ([#154](https://github.com/davidmat/inkandwit/issues/154)).
 
 ## The Publicist
 
