@@ -22,7 +22,7 @@ import {
 import { Hono } from "hono";
 import { type Actor, auditRecord, type Condition } from "./admin-audit";
 import { type AppEnv, bearer } from "./auth";
-import { memberLimits, OPEN_INVITE, roomFor, unknownAddress } from "./limits";
+import { CONFIRMED, memberLimits, OPEN_INVITE, roomFor, unknownAddress } from "./limits";
 import { alreadyMemberMail, inviteMail, sendMail } from "./mail";
 import { newId, now, randomToken, sha256Hex } from "./util";
 
@@ -246,7 +246,7 @@ export async function sendInvite(
   }
   const [sender, member] = await Promise.all([
     env.DB.prepare("SELECT name FROM users WHERE id = ?").bind(userId).first<{ name: string }>(),
-    env.DB.prepare("SELECT 1 AS member FROM users WHERE email = ?")
+    env.DB.prepare(`SELECT 1 AS member FROM users WHERE email = ? AND ${CONFIRMED}`)
       .bind(email)
       .first<{ member: number }>(),
   ]);

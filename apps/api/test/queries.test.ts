@@ -245,7 +245,9 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   "account-email.ts: DELETE FROM email_confirmations WHERE created_at <= ? #942a12ce": "secret",
   "account-removal.ts: UPDATE invites SET revoked_at = ? WHERE created_by = ? AND used_at IS NULL AND revoked_at  #99c13e46":
     "removal",
-  "auth.ts: INSERT INTO users (id, name, invite_id, email, email_verified_at, invites_granted, created #db473247":
+  "auth.ts: INSERT INTO users (id, name, invite_id, email, email_verified_at, invites_granted, created #a6b0247e":
+    "secret",
+  "auth.ts: UPDATE users SET email = NULL, updated_at = ?2 WHERE email_verified_at IS NULL AND email = #0e937d0d":
     "secret",
   "auth.ts: SELECT created_at FROM sessions WHERE token_hash = ? AND client = 'web' AND expires_at > ? #d6f566f0":
     "secret",
@@ -274,7 +276,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "admin",
   "limits.ts: (SELECT COUNT(*) FROM users WHERE removal_at IS NULL) + (SELECT COUNT(*) FROM invites WHER #631624cb":
     "ceiling",
-  "limits.ts: NOT EXISTS (SELECT 1 FROM users WHERE email = ?) AND NOT EXISTS (SELECT 1 FROM invites WHE #80ad93ec":
+  "limits.ts: NOT EXISTS (SELECT 1 FROM users WHERE email = ? AND email_verified_at IS NOT NULL) AND NOT #c5d708ec":
     "ceiling",
   "account-removal.ts: UPDATE invites SET created_by = NULL WHERE created_by = ? #86d04b51":
     "removal",
@@ -301,7 +303,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "secret",
   "auth.ts: DELETE FROM sessions WHERE expires_at < ? #fc70a649": "secret",
   "auth.ts: DELETE FROM auth_challenges WHERE expires_at < ? #3ab560f9": "secret",
-  "auth.ts: UPDATE invites SET used_at = ?, used_by = ? WHERE id = ? AND used_at IS NULL AND revoked_a #2427b3a2":
+  "auth.ts: UPDATE invites SET used_at = ?, used_by = ? WHERE id = ? AND used_at IS NULL AND revoked_a #84bddd9f":
     "secret",
   "auth.ts: UPDATE invites SET used_at = NULL, used_by = NULL WHERE id = ? AND used_at = ? AND used_by #2b581ed0":
     "secret",

@@ -21,7 +21,7 @@ import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { confirmEmail } from "./account-email";
-import { memberLimits } from "./limits";
+import { CONFIRMED, memberLimits } from "./limits";
 import { closedAccount, stay } from "./members";
 import { base64url, fromBase64url, newId, now, randomToken, sha256Hex } from "./util";
 
@@ -52,9 +52,10 @@ const SENDER_OPEN =
   "NOT EXISTS (SELECT 1 FROM users sender WHERE sender.id = invites.created_by AND sender.paused_at IS NOT NULL)";
 /**
  * Nor does an invite open a second account for an address that has one: two members can invite
- * the same person, and the link that is opened second finds the account there.
+ * the same person, and the link that is opened second finds the account there. An address is an
+ * account's once it was confirmed (decision 807): one an account only carries stops no invite.
  */
-const ADDRESS_FREE = "NOT EXISTS (SELECT 1 FROM users known WHERE known.email = invites.email)";
+const ADDRESS_FREE = `NOT EXISTS (SELECT 1 FROM users known WHERE known.email = invites.email AND known.${CONFIRMED})`;
 
 /** Looks up an invite that can still be used. */
 async function usableInvite(db: D1Database, token: string) {
@@ -223,15 +224,22 @@ auth.post("/register/verify", async (c) => {
   }
   const { newMemberInvites } = await memberLimits(c.env.DB);
   await c.env.DB.batch([
-    // The account takes the address its invite was made for, unless an account already has it.
-    // The address is verified when the invite was e-mailed: the link was only in that message.
+    // An invite that was e-mailed shows that its address is the new member's: the link was only
+    // in that message. So the address first leaves any account that only carried it, unconfirmed.
+    c.env.DB.prepare(
+      `UPDATE users SET email = NULL, updated_at = ?2
+       WHERE email_verified_at IS NULL
+         AND email = (SELECT i.email FROM invites i WHERE i.id = ?1 AND i.sent_at IS NOT NULL)`,
+    ).bind(challenge.invite_id, at),
+    // The account takes the address its invite was made for, unless an account has confirmed it
+    // as its own. The address is confirmed when the invite was e-mailed.
     c.env.DB.prepare(
       `INSERT INTO users (id, name, invite_id, email, email_verified_at, invites_granted, created_at, updated_at)
        SELECT ?1, ?2, ?3, known.email, CASE WHEN known.sent_at IS NOT NULL THEN ?4 END, ?5, ?4, ?4
        FROM (SELECT 1) one LEFT JOIN (
          SELECT i.email, i.sent_at FROM invites i
          WHERE i.id = ?3 AND i.email IS NOT NULL
-           AND NOT EXISTS (SELECT 1 FROM users u WHERE u.email = i.email)
+           AND NOT EXISTS (SELECT 1 FROM users u WHERE u.email = i.email AND u.${CONFIRMED})
        ) known ON 1`,
     ).bind(challenge.user_id, body.data.name, challenge.invite_id, at, newMemberInvites),
     credentialRow,

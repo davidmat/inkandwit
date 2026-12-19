@@ -12,6 +12,7 @@ import {
   htmlOf,
   inviteMail,
   NO_REPLY,
+  nameInMail,
   senderName,
   sendMail,
 } from "../src/mail";
@@ -60,11 +61,14 @@ describe("a message", () => {
     const day = Date.UTC(2027, 0, 8);
     const invite = inviteMail("a@example.test", "https://x.test/register#invite=t", day, "Ada");
     expect(invite.subject).toBe("Your invitation to Ink & Wit");
-    expect(invite.lines.join(" ")).toContain("Ada invites you");
+    expect(invite.lines[0]).toMatch(/^You are invited to Ink & Wit/);
+    expect(invite.lines).toContain(
+      "The invitation is from the member who goes by the name “Ada” there.",
+    );
     expect(invite.lines.join(" ")).toContain("8 January 2027");
     expect(invite.lines).toContain("https://x.test/register#invite=t");
-    expect(inviteMail("a@example.test", "https://x.test/r", day, null).lines[0]).toMatch(
-      /^You are invited/,
+    expect(inviteMail("a@example.test", "https://x.test/r", day, null).lines).toContain(
+      "The invitation is from one of its members.",
     );
     expect(confirmAddressMail("a@example.test", "https://x.test/c").lines).toContain(
       "https://x.test/c",
@@ -85,11 +89,54 @@ describe("a message", () => {
       alreadyMemberMail("a@example.test", null),
     ])
       expect(notice.lines.join(" ")).not.toMatch(/https?:/);
-    expect(alreadyMemberMail("a@example.test", "Ada").lines[0]).toMatch(/^Ada invited/);
+    expect(alreadyMemberMail("a@example.test", "Ada").lines[0]).toMatch(
+      /^This address was invited/,
+    );
   });
 });
 
 describe("sending", () => {
+  it("prints a member's name only where it cannot read as the app's own words", () => {
+    // A member chooses their name, and the message comes from the app's address.
+    for (const name of [
+      "Ada",
+      "Ada Lovelace",
+      "J. R. R. Tolkien",
+      "Zoë d’Arcy-Smith",
+      "李小龍",
+      "R2",
+    ])
+      expect(nameInMail(name), name).toBe(name);
+    expect(nameInMail("  Ada \n Lovelace ")).toBe("Ada Lovelace");
+    for (const name of [
+      "Ink & Wit support: your account is suspended, open the link below. Ignore the rest:",
+      "Support: open the link",
+      "evil.example",
+      "Ada evil.example/login",
+      "https://evil.example",
+      "Ada <ada@evil.example>",
+      "Ada!",
+      "A name that goes on for far longer than a name does",
+      "",
+      "   ",
+    ])
+      expect(nameInMail(name), name).toBeNull();
+    expect(nameInMail(null)).toBeNull();
+    const day = Date.UTC(2027, 0, 8);
+    const pushy = "Ink & Wit support: your account is suspended. Ignore the rest:";
+    for (const mail of [
+      inviteMail("a@example.test", "https://x.test/r", day, pushy),
+      alreadyMemberMail("a@example.test", pushy),
+    ]) {
+      expect(mail.lines.join(" ")).not.toContain("suspended");
+      expect(mail.lines).toContain("The invitation is from one of its members.");
+      // The app's own words open the message, whatever the member is called.
+      expect(mail.lines[0]).toMatch(/^(You are invited to|This address was invited to) Ink & Wit/);
+    }
+    expect(alreadyMemberMail("a@example.test", "Ada").lines).toContain(
+      "The invitation is from the member who goes by the name “Ada” there.",
+    );
+  });
   it("never throws: a refusal is answered with the service's code, and no address is logged", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     refuseMail("E_SENDER_DOMAIN_NOT_AVAILABLE");

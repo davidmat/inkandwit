@@ -66,9 +66,34 @@ export const roomFor = (ceiling: number, at: number): Condition => ({
   binds: [at, ceiling],
 });
 
-/** True when no account has the address and no open invitation was made for it. */
+/**
+ * An address is an account's once its member has shown that it is theirs (decision 807). One
+ * that nobody confirmed, from an invite the admin passed on by hand, reserves nothing: whoever
+ * confirms it takes it, and the account that only carried it is left without one.
+ */
+export const CONFIRMED = "email_verified_at IS NOT NULL";
+
+/** True when no account has confirmed the address and no open invitation was made for it. */
 export const unknownAddress = (email: string, at: number): Condition => ({
-  sql: `NOT EXISTS (SELECT 1 FROM users WHERE email = ?)
+  sql: `NOT EXISTS (SELECT 1 FROM users WHERE email = ? AND ${CONFIRMED})
         AND NOT EXISTS (SELECT 1 FROM invites WHERE email = ? AND ${OPEN_INVITE} AND expires_at > ?)`,
   binds: [email, email, at],
 });
+
+/**
+ * The statement that takes an address from every account that carries it unconfirmed, for the
+ * batch in which another account confirms it. `when` is that batch's own condition.
+ */
+export const releaseUnconfirmed = (
+  db: D1Database,
+  email: string,
+  but: string,
+  at: number,
+  when: Condition,
+): D1PreparedStatement =>
+  db
+    .prepare(
+      `UPDATE users SET email = NULL, updated_at = ?
+       WHERE email = ? AND email_verified_at IS NULL AND id <> ? AND (${when.sql})`,
+    )
+    .bind(at, email, but, ...when.binds);

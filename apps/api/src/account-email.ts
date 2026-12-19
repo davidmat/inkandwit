@@ -18,6 +18,8 @@ import {
   EMAIL_LINKS_A_DAY,
   type EmailConfirmed,
 } from "@library/schema";
+import type { Condition } from "./admin-audit";
+import { CONFIRMED, releaseUnconfirmed } from "./limits";
 import { addressChangedMail, addressInUseMail, confirmAddressMail, sendMail } from "./mail";
 import { newId, now, randomToken, sha256Hex } from "./util";
 
@@ -80,8 +82,11 @@ export async function askEmailChange(
     return { error: "This is already your address.", status: 409 };
   // An address another account has is answered like any other, so that asking tells nobody who
   // is a member: a link is recorded and a message goes to the address. The message is a notice
-  // to the account that has it, and the link recorded is one that nobody holds.
-  const taken = await env.DB.prepare("SELECT 1 AS taken FROM users WHERE email = ? AND id <> ?")
+  // to the account that has it, and the link recorded is one that nobody holds. An address is an
+  // account's only once it was confirmed: one that an account merely carries reserves nothing.
+  const taken = await env.DB.prepare(
+    `SELECT 1 AS taken FROM users WHERE email = ? AND id <> ? AND ${CONFIRMED}`,
+  )
     .bind(email, userId)
     .first<{ taken: number }>();
   const id = newId();
@@ -164,10 +169,20 @@ export async function confirmEmail(env: Env, input: unknown): Promise<EmailConfi
       error: "This account is closed just now, so its address cannot change.",
       status: 409,
     };
+  // The link is still good and its account open: the condition of every statement below.
+  const good: Condition = {
+    sql: `EXISTS (SELECT 1 FROM email_confirmations c JOIN users mine ON mine.id = c.user_id
+                  WHERE c.token_hash = ? AND c.used_at IS NULL AND c.expires_at > ?
+                    AND c.user_id = ? AND mine.paused_at IS NULL)`,
+    binds: [hash, at, link.user_id],
+  };
   try {
-    // The address first, only while the link is still good and the account open; then the link
-    // is spent. A refusal by the unique index undoes both.
-    const [, spent] = await env.DB.batch([
+    // First the address leaves any account that only carried it, never having confirmed it:
+    // whoever opens the link has shown that the address is theirs. Then this account takes it,
+    // only while the link is still good and the account open; then the link is spent. A refusal
+    // by the unique index, which is over confirmed addresses, undoes all three.
+    const [, , spent] = await env.DB.batch([
+      releaseUnconfirmed(env.DB, link.email, link.user_id, at, good),
       env.DB.prepare(
         `UPDATE users SET email = ?, email_verified_at = ?, updated_at = ?
          WHERE id = ? AND paused_at IS NULL
@@ -181,7 +196,7 @@ export async function confirmEmail(env: Env, input: unknown): Promise<EmailConfi
     ]);
     if (spent?.meta.changes !== 1) return { error: NOT_VALID, status: 400 };
   } catch (error) {
-    // The unique index: another account has this address.
+    // The unique index: another account has confirmed this address since the link was sent.
     if (!/UNIQUE/i.test((error as Error).message)) throw error;
     return { error: "This address cannot be used for this account.", status: 409 };
   }

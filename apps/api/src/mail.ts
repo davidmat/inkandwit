@@ -91,15 +91,35 @@ export async function sendMail(
 
 const DAY = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
 
+/**
+ * A member's name as a message may print it, or null. A member chooses their name freely, and a
+ * message comes from the app's own address, so a name must not be able to read as the app
+ * speaking, or to carry a link. It is printed only when it looks like a name (letters, digits,
+ * spaces and a few marks, 40 characters at most, nothing a mail program would make a link of),
+ * and then in quotation marks after words that say whose it is; otherwise it is left out.
+ */
+export function nameInMail(name: string | null): string | null {
+  const plain = (name ?? "").replace(/\s+/gu, " ").trim();
+  if (!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’-]{0,39}$/u.test(plain)) return null;
+  return /\.[\p{L}\p{N}]/u.test(plain) ? null : plain;
+}
+
+/** Who a message about an invitation is from, in fixed words around the member's name. */
+const sender = (from: string | null) => {
+  const name = nameInMail(from);
+  return name
+    ? `The invitation is from the member who goes by the name “${name}” there.`
+    : "The invitation is from one of its members.";
+};
+
 /** An invite: who it is from, the link, and until when it works. */
 export function inviteMail(to: string, link: string, expiresAt: number, from: string | null): Mail {
   return {
     to,
     subject: "Your invitation to Ink & Wit",
     lines: [
-      from
-        ? `${from} invites you to Ink & Wit, a personal library for everything you want to come back to: articles, videos, PDFs and more, with a reader, highlights and a Librarian that keeps it in order.`
-        : "You are invited to Ink & Wit, a personal library for everything you want to come back to: articles, videos, PDFs and more, with a reader, highlights and a Librarian that keeps it in order.",
+      "You are invited to Ink & Wit, a personal library for everything you want to come back to: articles, videos, PDFs and more, with a reader, highlights and a Librarian that keeps it in order.",
+      sender(from),
       "Membership is by invitation. This link is yours: it works once, until " +
         `${DAY.format(expiresAt)}. Open it, choose a name and create a passkey.`,
       link,
@@ -176,9 +196,8 @@ export function alreadyMemberMail(to: string, from: string | null): Mail {
     to,
     subject: "An invitation to Ink & Wit, where you already are",
     lines: [
-      from
-        ? `${from} invited this address to Ink & Wit. You already have an account with it, so there is nothing to do.`
-        : "This address was invited to Ink & Wit. You already have an account with it, so there is nothing to do.",
+      "This address was invited to Ink & Wit. You already have an account with it, so there is nothing to do.",
+      sender(from),
       "The person who invited you is not told that you are a member. Tell them yourself if you like.",
     ],
   };

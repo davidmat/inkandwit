@@ -106,7 +106,7 @@ describe("an admin's invite", () => {
 
     const message = mailTo(to);
     expect(message?.subject).toBe("Your invitation to Ink & Wit");
-    expect(message?.text).toContain("Owner invites you");
+    expect(message?.text).toContain("goes by the name “Owner” there");
     expect(message?.text).toContain(`${WEB_ORIGIN}/register#invite=`);
     // Only the token's hash is stored, with who sent it.
     const stored = await env.DB.prepare(
@@ -168,6 +168,59 @@ describe("an admin's invite", () => {
     });
   });
 
+  it("reserves nothing for an address nobody confirmed: whoever shows it is theirs takes it", async () => {
+    const owner = await createAdmin();
+    const to = address("mistyped");
+    const byHand = async (name: string) => {
+      refuseMail("E_SENDER_DOMAIN_NOT_AVAILABLE");
+      const { link } = CreatedInvite.parse(
+        await (await post("/admin/invites", { email: to }, owner.cookie)).json(),
+      );
+      refuseMail(null);
+      return cookieFrom(await register(new URL(link as string).hash.replace("#invite=", ""), name));
+    };
+    // The admin typed an address and passed the link on by hand, twice: each account carries the
+    // address, and neither has shown that it reaches them.
+    const first = await byHand("First");
+    const second = await byHand("Second");
+    const carried = { email: to, verified: false, pending: null };
+    expect(await emailOf(first)).toEqual(carried);
+    expect(await emailOf(second)).toEqual(carried);
+
+    // So it is nobody's yet. A third member, whose address it really is, asks for it and is
+    // sent the link itself, not the notice that goes to an address that has an account.
+    const real = await createUser("Real");
+    expect((await post("/membership/email", { email: to }, real.cookie)).status).toBe(202);
+    expect(mailTo(to)?.subject).toBe("Confirm your e-mail address for Ink & Wit");
+    expect((await post("/auth/email/confirm", { token: tokenIn(mailTo(to)) })).status).toBe(200);
+    expect(await emailOf(real.cookie)).toEqual({ email: to, verified: true, pending: null });
+    // The accounts that only carried it are left without an address, to add their own.
+    const none = { email: null, verified: false, pending: null };
+    expect(await emailOf(first)).toEqual(none);
+    expect(await emailOf(second)).toEqual(none);
+    // Now it is one account's, and an invite for it is refused.
+    expect((await post("/admin/invites", { email: to }, owner.cookie)).status).toBe(409);
+  });
+
+  it("gives an e-mailed invite's address to the account it opens, also when another only carried it", async () => {
+    const owner = await createAdmin();
+    const to = address("carried");
+    refuseMail("E_SENDER_DOMAIN_NOT_AVAILABLE");
+    const { link } = CreatedInvite.parse(
+      await (await post("/admin/invites", { email: to }, owner.cookie)).json(),
+    );
+    refuseMail(null);
+    const carrier = cookieFrom(
+      await register(new URL(link as string).hash.replace("#invite=", ""), "Carrier"),
+    );
+    expect(await emailOf(carrier)).toEqual({ email: to, verified: false, pending: null });
+    // The same address is invited again, and this time the message reaches it.
+    expect((await post("/admin/invites", { email: to }, owner.cookie)).status).toBe(201);
+    const holder = cookieFrom(await register(tokenIn(mailTo(to)), "Holder"));
+    expect(await emailOf(holder)).toEqual({ email: to, verified: true, pending: null });
+    expect(await emailOf(carrier)).toEqual({ email: null, verified: false, pending: null });
+  });
+
   it("is not made for an address that has an account or an open invite", async () => {
     const owner = await createAdmin();
     const to = address("twice");
@@ -216,7 +269,7 @@ describe("a member's invitations", () => {
     expect((after.invites[0]?.expiresAt ?? 0) - (after.invites[0]?.createdAt ?? 0)).toBe(
       14 * 86_400_000,
     );
-    expect(mailTo(to)?.text).toContain("Ada invites you");
+    expect(mailTo(to)?.text).toContain("goes by the name “Ada” there");
     // The member is never shown the link.
     expect(JSON.stringify(after)).not.toContain(tokenIn(mailTo(to)));
     const stored = await env.DB.prepare(
@@ -345,7 +398,7 @@ describe("a member's invitations", () => {
     // The address gets a notice that names who invited, with no link: no second account is made.
     const notice = mailTo(known);
     expect(notice?.subject).toBe("An invitation to Ink & Wit, where you already are");
-    expect(notice?.text).toContain("Di invited this address");
+    expect(notice?.text).toContain("goes by the name “Di” there");
     expect(notice?.text).not.toMatch(/#invite=/);
     // When no message can be sent, both are refused alike and use nothing up.
     refuseMail("E_SENDER_DOMAIN_NOT_AVAILABLE");

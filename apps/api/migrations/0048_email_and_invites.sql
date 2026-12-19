@@ -11,7 +11,11 @@ ALTER TABLE users ADD COLUMN email_verified_at INTEGER;
 -- back by itself. Every account that exists starts with three, as a new member does.
 ALTER TABLE users ADD COLUMN invites_granted INTEGER NOT NULL DEFAULT 0;
 UPDATE users SET invites_granted = 3;
-CREATE UNIQUE INDEX users_email ON users(email) WHERE email IS NOT NULL;
+-- An address is one account's once its member has shown that it is theirs. An address nobody
+-- confirmed (an invite the admin passed on by hand) reserves nothing: another account can
+-- confirm it, and then takes it (decision 807).
+CREATE UNIQUE INDEX users_email ON users(email) WHERE email_verified_at IS NOT NULL;
+CREATE INDEX users_email_any ON users(email) WHERE email IS NOT NULL;
 
 -- Who an invite was sent to, and when the mail service took the message. Not sent: the admin was
 -- shown the link to pass on, and the address counts as unverified.
