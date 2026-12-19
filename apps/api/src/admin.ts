@@ -1,8 +1,12 @@
 /**
- * The admin page's API (decision 179): the model behind every workload alias. Only admins reach
- * it. Settings apply to every account, are stored in D1 over the Worker's `WORKLOADS` defaults,
- * and are in use everywhere within `SETTINGS_TTL_MS`. Changing the embedding model re-embeds
- * every library. Admins also invite people (decision 241).
+ * What an admin can do (decisions 179 and 241): choose the model behind every workload alias and
+ * invite people. Settings apply to every account, are stored in D1 over the Worker's `WORKLOADS`
+ * defaults, and are in use everywhere within `SETTINGS_TTL_MS`. Changing the embedding model
+ * re-embeds every library.
+ *
+ * Every change is a function here that takes the admin as an `Actor` and writes its audit record
+ * in the same batch (decision 762). Two doors call them: the admin portal, through `AdminService`,
+ * and the web app's admin page, through the routes at the end of this file.
  */
 import { settingOf, WORKLOAD_KIND, type Workload, WorkloadSetting } from "@library/ai";
 import {
@@ -21,7 +25,8 @@ import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import catalogueFile from "../config/models.json";
-import { adminJobs } from "./admin-jobs";
+import { type Actor, actorOf, auditRecord } from "./admin-audit";
+import { ADDRESS, adminJobs } from "./admin-jobs";
 import { effectiveConfig, forgetSettings, modelsFor, storedSettings, workloadConfig } from "./ai";
 import type { AppEnv } from "./auth";
 import { reembedProgress, startReembed } from "./reembed";
@@ -40,12 +45,8 @@ export async function isAdmin(db: D1Database, userId: string): Promise<boolean> 
   return row?.admin === 1;
 }
 
-const requireAdmin = createMiddleware<AppEnv>(async (c, next) => {
-  if (!(await isAdmin(c.env.DB, c.var.userId))) return c.json({ error: "admins only" }, 403);
-  await next();
-});
-
-async function aiSettings(env: Env): Promise<AiSettings> {
+/** Every workload's model in use and by default, and the models on offer. */
+export async function aiSettings(env: Env): Promise<AiSettings> {
   const base = workloadConfig(env);
   const current = await effectiveConfig(env, { fresh: true });
   const stored = await storedSettings(env.DB);
@@ -75,12 +76,6 @@ function embeddingChanged(a: WorkloadSetting, b: WorkloadSetting): boolean {
 const isAiWorkload = (name: string): name is AiWorkload =>
   (AI_WORKLOADS as readonly string[]).includes(name);
 
-export const admin = new Hono<AppEnv>();
-admin.use("*", requireAdmin);
-admin.route("/jobs", adminJobs);
-
-admin.get("/ai", async (c) => c.json(await aiSettings(c.env)));
-
 /**
  * Why a setting cannot be the workload's model, or null when it can. The bench's "Make default"
  * goes through the same check (decision 338).
@@ -102,65 +97,91 @@ export function settingProblem(
   return null;
 }
 
-/** Sets a workload's model. The body is an `AiSetting` of the workload's kind. */
-admin.put("/ai/:workload", async (c) => {
-  const workload = c.req.param("workload");
-  if (!isAiWorkload(workload)) return c.json({ error: "no such workload" }, 404);
-  const body = AiSetting.safeParse(await c.req.json().catch(() => null));
-  if (!body.success) return c.json({ error: "invalid setting", issues: body.error.issues }, 400);
+/** A change that was refused, with the status a route answers it with. */
+export type Problem = { error: string; status: 400 | 404 | 409 | 503 };
+
+/** Sets a workload's model. The input is an `AiSetting` of the workload's kind. */
+export async function setModel(
+  env: Env,
+  actor: Actor,
+  workload: string,
+  input: unknown,
+): Promise<{ ok: true } | Problem> {
+  if (!isAiWorkload(workload)) return { error: "no such workload", status: 404 };
+  const body = AiSetting.safeParse(input);
+  if (!body.success) return { error: "invalid setting", status: 400 };
   const setting = WorkloadSetting.parse(body.data);
-  const problem = settingProblem(c.env, workload, setting);
-  if (problem) return c.json({ error: problem }, 400);
-  await saveSetting(c.env, c.var.userId, workload, setting, { via: "admin" });
-  return c.json(await aiSettings(c.env));
-});
+  const problem = settingProblem(env, workload, setting);
+  if (problem) return { error: problem, status: 400 };
+  await saveSetting(env, actor, workload, setting, { via: "admin" });
+  return { ok: true };
+}
 
 /** Returns a workload to the model the Worker's configuration names. */
-admin.delete("/ai/:workload", async (c) => {
-  const workload = c.req.param("workload");
-  if (!isAiWorkload(workload)) return c.json({ error: "no such workload" }, 404);
-  await saveSetting(c.env, c.var.userId, workload, null, { via: "admin" });
-  return c.json(await aiSettings(c.env));
-});
+export async function resetModel(
+  env: Env,
+  actor: Actor,
+  workload: string,
+): Promise<{ ok: true } | Problem> {
+  if (!isAiWorkload(workload)) return { error: "no such workload", status: 404 };
+  await saveSetting(env, actor, workload, null, { via: "admin" });
+  return { ok: true };
+}
+
+const KEY_LIKE = /[\w-]{20,}/g;
+
+/**
+ * A provider's error as the admin sees it. It says why a key was refused, which is what the trial
+ * is for, so its words stay; an address (which can carry a key) and anything as long as a key do
+ * not. No library's words can be in it: the query is the admin's own. The whole text is in the
+ * Worker's log.
+ */
+export function withoutSecrets(text: string): string {
+  return text.replace(ADDRESS, "[address]").replace(KEY_LIKE, "[key]").slice(0, 300);
+}
 
 /**
  * Makes one real web search with the provider in use, metered to the admin like any search, so
  * the admin can see that the provider's key in the gateway works.
  */
-admin.post("/ai/websearch/try", async (c) => {
-  const body = z
-    .object({ query: z.string().trim().min(2).max(300) })
-    .safeParse(await c.req.json().catch(() => null));
-  if (!body.success) return c.json({ error: "give a query of 2 to 300 characters" }, 400);
-  const config = await effectiveConfig(c.env, { fresh: true });
-  const query = body.data.query;
-  const trial = { provider: config.websearch.model, query };
+export async function tryWebSearch(
+  env: Env,
+  actor: Actor,
+  input: unknown,
+): Promise<WebSearchTrial | Problem> {
+  const query = z.string().trim().min(2).max(300).safeParse(input);
+  if (!query.success) return { error: "give a query of 2 to 300 characters", status: 400 };
+  const config = await effectiveConfig(env, { fresh: true });
+  const trial = { provider: config.websearch.model, query: query.data };
+  // The search costs money, so it is recorded, and before it is made: a search never goes out
+  // without its record. Its words are the admin's own.
+  await auditRecord(env.DB, actor, "websearch.try", trial.provider, {
+    after: { query: trial.query },
+  }).run();
   try {
-    const results = await (await modelsFor(c.env, c.var.userId)).webSearch(query, "standard", {
+    const results = await (await modelsFor(env, actor.id)).webSearch(query.data, "standard", {
       limit: 3,
     });
-    return c.json({
+    return {
       ...trial,
       ok: true,
       results: results.map((r) => ({ url: r.url, title: r.title })),
       error: null,
-    } satisfies WebSearchTrial);
+    };
   } catch (error) {
-    return c.json({
-      ...trial,
-      ok: false,
-      results: [],
-      error: (error as Error).message,
-    } satisfies WebSearchTrial);
+    const text = error instanceof Error ? error.message : String(error);
+    console.warn("The web search trial failed", { provider: trial.provider, error: text });
+    return { ...trial, ok: false, results: [], error: withoutSecrets(text) };
   }
-});
+}
 
 /** Starts re-embedding again with the model in use, for a run that stopped. */
-admin.post("/ai/reembed", async (c) => {
-  const config = await effectiveConfig(c.env, { fresh: true });
-  await startReembed(c.env, config.embed.model);
-  return c.json(await aiSettings(c.env));
-});
+export async function restartReembed(env: Env, actor: Actor): Promise<void> {
+  const config = await effectiveConfig(env, { fresh: true });
+  // One write per library and a message each, so not one batch: recorded first, as asked for.
+  await auditRecord(env.DB, actor, "reembed.restart", config.embed.model).run();
+  await startReembed(env, config.embed.model);
+}
 
 /** Where a change of model came from: the admin page, or a bench run (decision 338). */
 export type SettingSource =
@@ -169,11 +190,12 @@ export type SettingSource =
 
 /**
  * Writes a workload's setting (null: back to the default) and records the change in
- * `ai_settings_changes`, with the setting before and after, who made it and from where.
+ * `ai_settings_changes` and in the audit log, with the setting before and after, who made it and
+ * from where.
  */
 export async function saveSetting(
   env: Env,
-  userId: string,
+  actor: Actor,
   workload: Workload,
   setting: WorkloadSetting | null,
   source: SettingSource,
@@ -185,7 +207,7 @@ export async function saveSetting(
         `INSERT INTO ai_settings (workload, setting, updated_by, updated_at) VALUES (?, ?, ?, ?)
          ON CONFLICT (workload) DO UPDATE SET setting = excluded.setting,
            updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
-      ).bind(workload, JSON.stringify(setting), userId, at)
+      ).bind(workload, JSON.stringify(setting), actor.id, at)
     : env.DB.prepare("DELETE FROM ai_settings WHERE workload = ?").bind(workload);
   await env.DB.batch([
     write,
@@ -197,8 +219,16 @@ export async function saveSetting(
       workload,
       JSON.stringify(before),
       setting ? JSON.stringify(setting) : null,
-      userId,
+      actor.id,
       JSON.stringify(source),
+      at,
+    ),
+    auditRecord(
+      env.DB,
+      actor,
+      setting ? "model.set" : "model.reset",
+      workload,
+      { before, after: setting },
       at,
     ),
   ]);
@@ -243,50 +273,137 @@ async function inviteById(db: D1Database, id: string): Promise<Invite | null> {
 }
 
 /** Every invite, newest first. Tokens are never stored, so no link can be listed. */
-admin.get("/invites", async (c) => {
-  const { results } = await c.env.DB.prepare(
-    `SELECT ${INVITE_COLUMNS} FROM invites i LEFT JOIN users u ON u.id = i.used_by ORDER BY i.created_at DESC, i.id LIMIT 200`,
-  ).all<InviteRow>();
-  return c.json({ invites: results.map(invite) } satisfies InviteList);
-});
+export async function listInvites(db: D1Database): Promise<InviteList> {
+  const { results } = await db
+    .prepare(
+      `SELECT ${INVITE_COLUMNS} FROM invites i LEFT JOIN users u ON u.id = i.used_by ORDER BY i.created_at DESC, i.id LIMIT 200`,
+    )
+    .all<InviteRow>();
+  return { invites: results.map(invite) };
+}
 
 /**
  * Makes a one-time invite and answers with its link, the only time the link exists: only the
  * token's SHA-256 is stored. The token is in the link's fragment, so it never reaches a server log.
  */
-admin.post("/invites", async (c) => {
-  const body = CreateInvite.safeParse(await c.req.json().catch(() => ({})));
-  if (!body.success) return c.json({ error: "invalid invite", issues: body.error.issues }, 400);
+export async function createInvite(
+  env: Env,
+  actor: Actor,
+  input: unknown,
+): Promise<CreatedInvite | Problem> {
+  const body = CreateInvite.safeParse(input ?? {});
+  if (!body.success) return { error: "invalid invite", status: 400 };
   const id = newId();
   const token = randomToken();
   const at = now();
-  await c.env.DB.prepare(
-    "INSERT INTO invites (id, token_hash, note, created_at, expires_at, created_by) VALUES (?, ?, ?, ?, ?, ?)",
-  )
-    .bind(
+  const expiresAt = at + body.data.days * 86_400_000;
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO invites (id, token_hash, note, created_at, expires_at, created_by) VALUES (?, ?, ?, ?, ?, ?)",
+    ).bind(id, await sha256Hex(token), body.data.note || null, at, expiresAt, actor.id),
+    auditRecord(
+      env.DB,
+      actor,
+      "invite.create",
       id,
-      await sha256Hex(token),
-      body.data.note || null,
+      { after: { note: body.data.note || null, expiresAt } },
       at,
-      at + body.data.days * 86_400_000,
-      c.var.userId,
-    )
-    .run();
-  const link = new URL(`/register#invite=${token}`, c.env.WEB_ORIGIN).toString();
-  const created = await inviteById(c.env.DB, id);
-  return c.json({ invite: created as Invite, link } satisfies CreatedInvite, 201);
-});
+    ),
+  ]);
+  const link = new URL(`/register#invite=${token}`, env.WEB_ORIGIN).toString();
+  const created = await inviteById(env.DB, id);
+  return { invite: created as Invite, link };
+}
 
 /** Withdraws an invite that has not been used yet. */
+export async function revokeInvite(
+  db: D1Database,
+  actor: Actor,
+  id: string,
+): Promise<Invite | Problem> {
+  const at = now();
+  // One batch: the record is written only when this call is the one that withdraws the invite,
+  // and first, while the invite is still unused.
+  const [, withdrawn] = await db.batch([
+    auditRecord(
+      db,
+      actor,
+      "invite.revoke",
+      id,
+      { before: { revoked: false }, after: { revoked: true } },
+      at,
+      {
+        sql: "EXISTS (SELECT 1 FROM invites WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL)",
+        binds: [id],
+      },
+    ),
+    db
+      .prepare(
+        "UPDATE invites SET revoked_at = ? WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL",
+      )
+      .bind(at, id),
+  ]);
+  const found = await inviteById(db, id);
+  if (!found) return { error: "no such invite", status: 404 };
+  if (withdrawn?.meta.changes !== 1 && found.usedAt !== null)
+    return { error: "This invite has already been used.", status: 409 };
+  return found;
+}
+
+// The web app's admin page reaches the same functions through these routes, until the page goes
+// (decision 778).
+const requireAdmin = createMiddleware<AppEnv>(async (c, next) => {
+  if (!(await isAdmin(c.env.DB, c.var.userId))) return c.json({ error: "admins only" }, 403);
+  await next();
+});
+const appActor = (c: { env: Env; var: { userId: string } }) =>
+  actorOf(c.env.DB, c.var.userId, "app");
+/** Whether a function's answer is a refusal. */
+export const isProblem = (answer: unknown): answer is Problem =>
+  typeof answer === "object" && answer !== null && "error" in answer && "status" in answer;
+
+export const admin = new Hono<AppEnv>();
+admin.use("*", requireAdmin);
+admin.route("/jobs", adminJobs);
+
+admin.get("/ai", async (c) => c.json(await aiSettings(c.env)));
+
+admin.put("/ai/:workload", async (c) => {
+  const body: unknown = await c.req.json().catch(() => null);
+  const done = await setModel(c.env, await appActor(c), c.req.param("workload"), body);
+  if (isProblem(done)) return c.json({ error: done.error }, done.status);
+  return c.json(await aiSettings(c.env));
+});
+
+admin.delete("/ai/:workload", async (c) => {
+  const done = await resetModel(c.env, await appActor(c), c.req.param("workload"));
+  if (isProblem(done)) return c.json({ error: done.error }, done.status);
+  return c.json(await aiSettings(c.env));
+});
+
+admin.post("/ai/websearch/try", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { query?: unknown } | null;
+  const trial = await tryWebSearch(c.env, await appActor(c), body?.query);
+  if (isProblem(trial)) return c.json({ error: trial.error }, trial.status);
+  return c.json(trial);
+});
+
+admin.post("/ai/reembed", async (c) => {
+  await restartReembed(c.env, await appActor(c));
+  return c.json(await aiSettings(c.env));
+});
+
+admin.get("/invites", async (c) => c.json(await listInvites(c.env.DB)));
+
+admin.post("/invites", async (c) => {
+  const body: unknown = await c.req.json().catch(() => ({}));
+  const created = await createInvite(c.env, await appActor(c), body);
+  if (isProblem(created)) return c.json({ error: created.error }, created.status);
+  return c.json(created, 201);
+});
+
 admin.delete("/invites/:id", async (c) => {
-  const result = await c.env.DB.prepare(
-    "UPDATE invites SET revoked_at = ? WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL",
-  )
-    .bind(now(), c.req.param("id"))
-    .run();
-  const found = await inviteById(c.env.DB, c.req.param("id"));
-  if (!found) return c.json({ error: "no such invite" }, 404);
-  if (result.meta.changes !== 1 && found.usedAt !== null)
-    return c.json({ error: "This invite has already been used." }, 409);
+  const found = await revokeInvite(c.env.DB, await appActor(c), c.req.param("id"));
+  if (isProblem(found)) return c.json({ error: found.error }, found.status);
   return c.json(found);
 });

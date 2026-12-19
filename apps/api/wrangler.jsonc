@@ -20,6 +20,7 @@
     // (decision 183).
     "MCP_ORIGIN": "http://localhost:8788",
     "BENCH_ORIGIN": "http://localhost:8791",
+    "ADMIN_ORIGIN": "http://localhost:8792",
     // The Chrome extension's ID is fixed by the public key in apps/extension/manifest.json.
     "EXTENSION_ORIGINS": "chrome-extension://oggkbdkhnammeockkocgfbfnegonbold",
     // The Chrome Web Store item's ID, accepted as one more extension origin. Empty here: the
@@ -109,6 +110,7 @@
         "WEB_ORIGIN": "https://members.stage.inkandwit.app",
         "MCP_ORIGIN": "https://mcp.stage.inkandwit.app",
         "BENCH_ORIGIN": "https://bench.stage.inkandwit.app",
+        "ADMIN_ORIGIN": "https://admin.stage.inkandwit.app",
         "EXTENSION_ORIGINS": "chrome-extension://oggkbdkhnammeockkocgfbfnegonbold",
         // The Chrome Web Store item's ID, accepted as one more extension origin. Empty here: the
         // production deploy fills it in from the repository variable CHROME_WEB_STORE_ITEM_ID
@@ -195,6 +197,7 @@
         "WEB_ORIGIN": "https://members.inkandwit.app",
         "MCP_ORIGIN": "https://mcp.inkandwit.app",
         "BENCH_ORIGIN": "https://bench.inkandwit.app",
+        "ADMIN_ORIGIN": "https://admin.inkandwit.app",
         // The unpacked build, and the Chrome Web Store item (decision 509).
         "EXTENSION_ORIGINS": "chrome-extension://oggkbdkhnammeockkocgfbfnegonbold,chrome-extension://lpjionhfoicobghbabhlecpkcnmhidpb",
         // The Chrome Web Store item's ID, accepted as one more extension origin. Empty here: the

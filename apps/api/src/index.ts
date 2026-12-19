@@ -74,6 +74,7 @@ import { acceptAcquisition, saveEntry } from "./acquire";
 import { highlightQuote, startProcessing } from "./actions";
 import { Activities } from "./activity";
 import { admin } from "./admin";
+import { adminSignIn } from "./admin-service";
 import { AgentBudgetRefused, agentRuntime, DraftNotWritten } from "./agent/runtime";
 import { modelsFor } from "./ai";
 import { assistantSignIn } from "./assistant-service";
@@ -170,6 +171,8 @@ app.post("/extension/sessions", extensionSession);
 app.delete("/extension/sessions", endExtensionSession);
 /** The sign-in hand-off for the model test bench (decision 332). */
 app.get("/bench-sign-in", benchSignIn);
+/** The sign-in hand-off for the admin portal (decision 762). */
+app.get("/admin-sign-in", adminSignIn);
 
 /**
  * The MCP server and its OAuth server moved to their own Worker (decision 183). A connector still
@@ -1553,6 +1556,7 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
+export { AdminService } from "./admin-service";
 export { Librarian } from "./agent/pi";
 export { AssistantService } from "./assistant-service";
 export { BenchService } from "./bench-service";

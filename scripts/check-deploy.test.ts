@@ -1,7 +1,13 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
-import { ATTEMPTS, check, checkInBrowser, RETRY_DELAY_MS } from "./check-deploy.ts";
+import {
+  ATTEMPTS,
+  check,
+  checkInBrowser,
+  checkPortalDoor,
+  RETRY_DELAY_MS,
+} from "./check-deploy.ts";
 
 function site(
   apiCommit: string,
@@ -105,6 +111,92 @@ describe("check with the landing page", () => {
     await expect(
       check(...urls, site("abc", "abc"), rest[0], rest[1], "https://stage.unhidden.test"),
     ).rejects.toThrow(/X-Robots-Tag/);
+  });
+});
+
+describe("check with the admin portal", () => {
+  const CSP = "default-src 'none'; style-src 'self'; frame-ancestors 'none'";
+  type Door = { page?: Response; post?: Response; commit?: string };
+  /** The other Workers at `abc`, and a portal that answers a visitor with no session as told. */
+  const withPortal = (door: Door = {}) => {
+    const others = site("abc", "abc");
+    return async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (url.hostname !== "admin.test") return others(input);
+      if (url.pathname === "/health")
+        return Response.json({ ok: true, commit: door.commit ?? "abc" });
+      if (init?.method === "POST")
+        return (
+          door.post ??
+          new Response("Cross-site request refused.", {
+            status: 403,
+            headers: { "content-security-policy": CSP },
+          })
+        );
+      return (
+        door.page ??
+        new Response("Sign in again.", { status: 401, headers: { "content-security-policy": CSP } })
+      );
+    };
+  };
+  const all = [
+    "https://mcp.test",
+    "https://bench.test",
+    "https://landing.test",
+    "https://admin.test",
+  ] as const;
+  const run = (door?: Door) =>
+    check("https://api.test", "https://web.test", "abc", withPortal(door), ...all);
+
+  it("passes when it carries the commit and its door is shut", async () => {
+    await expect(run()).resolves.toBeUndefined();
+  });
+
+  it("fails when it runs another commit", async () => {
+    await expect(run({ commit: "old" })).rejects.toThrow(/Admin portal reports commit old/);
+  });
+
+  it("passes when the portal sends a client that says nothing of itself to sign in", async () => {
+    const redirect = new Response(null, {
+      status: 302,
+      headers: { location: "/sign-in", "content-security-policy": CSP },
+    });
+    await expect(run({ page: redirect })).resolves.toBeUndefined();
+  });
+
+  it("fails when a visitor with no session is shown a page", async () => {
+    await expect(
+      run({
+        page: new Response("<h1>Members</h1>", { headers: { "content-security-policy": CSP } }),
+      }),
+    ).rejects.toThrow(/answered 200 to a request with no session/);
+  });
+
+  it("fails when the redirect leads anywhere but its own sign-in", async () => {
+    const elsewhere = new Response(null, {
+      status: 302,
+      headers: { location: "https://elsewhere.test/sign-in-here", "content-security-policy": CSP },
+    });
+    await expect(run({ page: elsewhere })).rejects.toThrow(/nor a redirect to \/sign-in/);
+  });
+
+  it("fails when a form posted from elsewhere is taken", async () => {
+    const taken = new Response(null, { status: 303, headers: { "content-security-policy": CSP } });
+    await expect(run({ post: taken })).rejects.toThrow(
+      /answered 303 to a form posted from elsewhere/,
+    );
+  });
+
+  it("fails when an answer allows scripts or framing", async () => {
+    const open = new Response(null, { status: 302, headers: { location: "/sign-in" } });
+    await expect(run({ page: open })).rejects.toThrow(/content security policy ""/);
+    const framed = new Response(null, {
+      status: 302,
+      headers: { location: "/sign-in", "content-security-policy": "default-src 'none'" },
+    });
+    await expect(
+      checkPortalDoor("https://admin.test", withPortal({ page: framed })),
+    ).rejects.toThrow(/content security policy/);
   });
 });
 

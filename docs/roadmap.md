@@ -9,7 +9,7 @@ This file keeps what does not change from milestone to milestone: the rules and 
 
 ## Current milestone
 
-The open `roadmap` issue with the lowest milestone number: milestone 19 ([#55](https://github.com/davidmat/inkandwit/issues/55)). Its analysis was agreed with the owner on 19/12/2026 (decisions 760 to 771) and its acceptance criteria are in the issue; it is built in eight pull requests. Milestone 18 was accepted on 19/12/2026 (decision 514); small polish and fixes go on outside a milestone, each as its own issue and pull request. The issue carries the label `in progress` once work on it has started.
+The open `roadmap` issue with the lowest milestone number: milestone 19 ([#55](https://github.com/davidmat/inkandwit/issues/55)). Its analysis was agreed with the owner on 19/12/2026 (decisions 760 to 771) and its acceptance criteria are in the issue; it is built in eight pull requests. Built so far: the tests that show every library stays private, and the admin portal beside the app's admin page (decisions 773 to 778); removing that page is next. Milestone 18 was accepted on 19/12/2026 (decision 514); small polish and fixes go on outside a milestone, each as its own issue and pull request. The issue carries the label `in progress` once work on it has started.
 
 ## Rules
 

@@ -1,0 +1,710 @@
+/**
+ * The admin portal's Worker, offline, against a stand-in `AdminService` (decision 762): the door
+ * (sign-in, the session cookie, sign-out), who is refused before and after it, what every answer
+ * carries, and that each page asks the service for the right thing and shows what it answered.
+ */
+
+import { env } from "cloudflare:test";
+import { ADMIN_API_METHODS } from "@library/schema";
+import { beforeEach, describe, expect, it } from "vitest";
+import { sessionCookie, stateCookie } from "../src/auth";
+import { app } from "../src/index";
+import { SECURITY_HEADERS } from "../src/security";
+import { Library } from "./library";
+
+const ORIGIN = new URL(env.ADMIN_ORIGIN).origin;
+const WEB = new URL(env.WEB_ORIGIN).origin;
+
+let library: Library;
+beforeEach(() => {
+  library = new Library();
+});
+
+const envWith = (extra: Partial<Env> = {}) =>
+  ({ ...env, LIBRARY: library, ...extra }) as unknown as Env;
+
+const request = (path: string, init: RequestInit = {}, extra: Partial<Env> = {}) =>
+  app.request(new URL(path, ORIGIN).href, { redirect: "manual", ...init }, envWith(extra));
+
+const get = (path: string, cookie?: string, headers: Record<string, string> = {}) =>
+  request(path, { headers: { ...(cookie ? { Cookie: cookie } : {}), ...headers } });
+
+const post = (
+  path: string,
+  cookie: string | undefined,
+  form: Record<string, string> = {},
+  headers: Record<string, string> = { Origin: ORIGIN },
+) =>
+  request(path, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      ...(cookie ? { Cookie: cookie } : {}),
+      ...headers,
+    },
+    body: new URLSearchParams(form).toString(),
+  });
+
+const cookieOf = (response: Response, name: string) =>
+  response.headers
+    .getSetCookie()
+    .map((line) => new RegExp(`^${name}=([^;]*)`).exec(line)?.[1])
+    .find((value) => value !== undefined);
+
+/** Signs in through /sign-in and /auth and returns the session cookie. */
+async function signIn(adminId = "owner"): Promise<string> {
+  const start = await get("/sign-in");
+  const state = new URL(start.headers.get("Location") ?? "").searchParams.get("state") ?? "";
+  const back = await get(
+    `/auth?ticket=${library.ticket(state, adminId)}&state=${state}`,
+    `${stateCookie(env)}=${state}`,
+  );
+  expect(back.status).toBe(200);
+  const token = cookieOf(back, sessionCookie(env));
+  if (!token) throw new Error("no session");
+  library.calls = [];
+  return `${sessionCookie(env)}=${token}`;
+}
+
+const called = (name: string) => library.calls.filter((call) => call[0] === name);
+
+describe("the door", () => {
+  it("reports its commit", async () => {
+    const health = await get("/health");
+    expect(await health.json()).toEqual({
+      ok: true,
+      service: "admin",
+      environment: env.ENVIRONMENT,
+      commit: env.COMMIT,
+    });
+  });
+
+  it("sends the browser to the API with a fresh state kept in a cookie", async () => {
+    const start = await get("/sign-in");
+    expect(start.status).toBe(302);
+    const to = new URL(start.headers.get("Location") ?? "");
+    expect(to.origin + to.pathname).toBe(new URL("/admin-sign-in", env.API_ORIGIN).href);
+    const state = to.searchParams.get("state") ?? "";
+    expect(state).toMatch(/^[A-Za-z0-9_-]{24,}$/);
+    const set = start.headers.getSetCookie().join("\n");
+    expect(set).toContain(`${stateCookie(env)}=${state}`);
+    expect(set).toMatch(/HttpOnly/i);
+    expect(set).toMatch(/SameSite=Lax/i);
+    expect(set).toMatch(/Path=\//);
+    const again = await get("/sign-in");
+    expect(new URL(again.headers.get("Location") ?? "").searchParams.get("state")).not.toBe(state);
+  });
+
+  it("starts a session from a ticket made for this browser's state, once", async () => {
+    const start = await get("/sign-in");
+    const state = new URL(start.headers.get("Location") ?? "").searchParams.get("state") ?? "";
+    const ticket = library.ticket(state);
+    const back = await get(`/auth?ticket=${ticket}&state=${state}`, `${stateCookie(env)}=${state}`);
+    expect(back.status).toBe(200);
+    const html = await back.text();
+    expect(html).toContain("Signed in as Owner");
+    // A page that goes on by itself, so the next request starts from the portal's own page.
+    expect(html).toContain('<meta http-equiv="refresh" content="0;url=/"');
+    const set = back.headers.getSetCookie();
+    const session = set.find((line) => line.startsWith(`${sessionCookie(env)}=`)) ?? "";
+    expect(session).toMatch(/HttpOnly/i);
+    expect(session).toMatch(/SameSite=Strict/i);
+    expect(session).toMatch(/Path=\//);
+    expect(Number(/Max-Age=(\d+)/.exec(session)?.[1])).toBeGreaterThan(12 * 3600 - 60);
+    expect(Number(/Max-Age=(\d+)/.exec(session)?.[1])).toBeLessThanOrEqual(12 * 3600);
+    expect(session).not.toMatch(/Domain=/i);
+    // The state is spent with the ticket.
+    expect(set.some((line) => line.startsWith(`${stateCookie(env)}=;`))).toBe(true);
+    const twice = await get(
+      `/auth?ticket=${ticket}&state=${state}`,
+      `${stateCookie(env)}=${state}`,
+    );
+    expect(twice.status).toBe(403);
+    expect(cookieOf(twice, sessionCookie(env))).toBeUndefined();
+  });
+
+  it("names its cookies so that no other host can set them, once deployed", async () => {
+    const deployed = { ENVIRONMENT: "production" } as unknown as Partial<Env>;
+    const start = await request("/sign-in", {}, deployed);
+    const state = new URL(start.headers.get("Location") ?? "").searchParams.get("state") ?? "";
+    expect(start.headers.getSetCookie().join("\n")).toMatch(
+      new RegExp(`^__Host-admin_state=${state};.*Secure`, "i"),
+    );
+    const back = await request(
+      `/auth?ticket=${library.ticket(state)}&state=${state}`,
+      { headers: { Cookie: `__Host-admin_state=${state}` } },
+      deployed,
+    );
+    const session = back.headers.getSetCookie().find((l) => l.startsWith("__Host-admin_session="));
+    expect(session).toMatch(/Secure/i);
+    expect(session).toMatch(/HttpOnly/i);
+    expect(session).toMatch(/SameSite=Strict/i);
+    expect(session).not.toMatch(/Domain=/i);
+    // The cookie of local development opens nothing there.
+    const token = /=([^;]+)/.exec(session ?? "")?.[1];
+    expect(
+      (await request("/", { headers: { Cookie: `admin_session=${token}` } }, deployed)).status,
+    ).toBe(302);
+    expect(
+      (await request("/", { headers: { Cookie: `__Host-admin_session=${token}` } }, deployed))
+        .status,
+    ).toBe(200);
+  });
+
+  it("refuses a ticket that did not start in this browser, and leaves it unspent", async () => {
+    const start = await get("/sign-in");
+    const state = new URL(start.headers.get("Location") ?? "").searchParams.get("state") ?? "";
+    const ticket = library.ticket(state);
+    const tries = [
+      get(`/auth?ticket=${ticket}&state=${state}`),
+      get(
+        `/auth?ticket=${ticket}&state=${state}`,
+        `${stateCookie(env)}=another-state-entirely-000`,
+      ),
+      get(`/auth?ticket=${ticket}&state=`, `${stateCookie(env)}=`),
+      get(`/auth?ticket=${ticket}`, `${stateCookie(env)}=${state}`),
+    ];
+    for (const response of await Promise.all(tries)) {
+      expect(response.status).toBe(403);
+      expect(cookieOf(response, sessionCookie(env))).toBeUndefined();
+      expect(await response.text()).toContain("did not start here");
+    }
+    expect(library.tickets.has(ticket)).toBe(true);
+    expect(library.sessions.size).toBe(0);
+  });
+
+  it("refuses a ticket the service does not take: wrong, or of an account that is no admin", async () => {
+    const start = await get("/sign-in");
+    const state = new URL(start.headers.get("Location") ?? "").searchParams.get("state") ?? "";
+    const cookie = `${stateCookie(env)}=${state}`;
+    expect((await get(`/auth?ticket=made-up&state=${state}`, cookie)).status).toBe(403);
+    const member = library.ticket(state, "m2");
+    const refused = await get(`/auth?ticket=${member}&state=${state}`, cookie);
+    expect(refused.status).toBe(403);
+    expect(cookieOf(refused, sessionCookie(env))).toBeUndefined();
+  });
+
+  it("signs out: the service ends the session and the cookie goes", async () => {
+    const cookie = await signIn();
+    const out = await post("/sign-out", cookie);
+    expect(out.status).toBe(303);
+    expect(out.headers.get("Location")).toBe("/signed-out");
+    expect(out.headers.getSetCookie().some((l) => l.startsWith(`${sessionCookie(env)}=;`))).toBe(
+      true,
+    );
+    expect(called("signOut").length).toBe(1);
+    expect((await get("/", cookie)).status).toBe(302);
+    expect(await (await get("/signed-out")).text()).toContain("Signed out");
+  });
+});
+
+/** A path for each route, with something in place of each parameter. */
+const pathOf = (pattern: string) =>
+  pattern.replace(":workload", "summarise").replace(":job", "bulletin").replace(":id", "inv-open");
+const OPEN = new Set(["/health", "/sign-in", "/auth", "/signed-out"]);
+const routes = () =>
+  app.routes
+    .filter((route) => route.path !== "*" && route.method !== "ALL")
+    .map((route) => ({ method: route.method, path: route.path }));
+
+describe("who gets in", () => {
+  it("knows which routes are the door's", () => {
+    const paths = routes().map((r) => `${r.method} ${r.path}`);
+    expect(paths.filter((p) => OPEN.has(p.split(" ")[1] ?? "")).sort()).toEqual([
+      "GET /auth",
+      "GET /health",
+      "GET /sign-in",
+      "GET /signed-out",
+    ]);
+    expect(paths.length).toBeGreaterThan(15);
+    // Only pages and form posts.
+    expect(new Set(routes().map((r) => r.method))).toEqual(new Set(["GET", "POST"]));
+  });
+
+  it("sends every page to the door and refuses every change without a session", async () => {
+    const member = "__Host-session=a-library-session-token-0123456789abcdef";
+    const keys: (string | undefined)[] = [
+      undefined,
+      // The web app's session is not the portal's, whatever it is called here.
+      member,
+      `${sessionCookie(env)}=a-library-session-token-0123456789abcdef`,
+      `${sessionCookie(env)}=`,
+    ];
+    for (const route of routes().filter((r) => !OPEN.has(r.path))) {
+      for (const cookie of keys) {
+        const response =
+          route.method === "GET"
+            ? await get(pathOf(route.path), cookie)
+            : await post(pathOf(route.path), cookie, {
+                note: "x",
+                days: "7",
+                model: "anthropic/haiku",
+              });
+        const what = `${route.method} ${route.path} with ${cookie ?? "no cookie"}`;
+        if (route.method === "GET") {
+          expect(response.status, what).toBe(302);
+          expect(response.headers.get("Location"), what).toBe("/sign-in");
+        } else {
+          expect(response.status, what).toBe(401);
+        }
+        expect(await response.text(), what).not.toContain("Owner");
+      }
+    }
+    expect(library.calls).toEqual([]);
+  });
+
+  it("sends only a person going to a page to sign in, never a picture, a font or a script", async () => {
+    const page = { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document" };
+    const typed = await get("/members", undefined, { "Sec-Fetch-Site": "none", ...page });
+    expect(typed.status).toBe(302);
+    expect(typed.headers.get("Location")).toBe("/sign-in");
+    // What a page of the portal's own may ask for besides pages. Sent to sign in, any of these
+    // would walk the hand-off unseen and start a session, right after a sign-out too.
+    const notPages = [
+      { "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "image" },
+      { "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "font" },
+      { "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "style" },
+      { "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty" },
+      { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "iframe" },
+    ];
+    for (const headers of notPages) {
+      const own = { "Sec-Fetch-Site": "same-origin", ...headers };
+      for (const path of ["/members", "/favicon.ico", "/fonts/missing.woff2", "/sign-in"]) {
+        const response = await get(path, undefined, own);
+        expect(response.status, `${path} ${JSON.stringify(headers)}`).toBe(401);
+        expect(response.headers.get("Location")).toBeNull();
+        expect(cookieOf(response, stateCookie(env))).toBeUndefined();
+      }
+      // The way back is a page too: a ticket is not spent by anything else.
+      const ticket = library.ticket("state-1");
+      const back = await get(
+        `/auth?ticket=${ticket}&state=state-1`,
+        `${stateCookie(env)}=state-1`,
+        own,
+      );
+      expect(back.status).toBe(403);
+      expect(cookieOf(back, sessionCookie(env))).toBeUndefined();
+      expect(library.tickets.has(ticket)).toBe(true);
+    }
+    expect(library.sessions.size).toBe(0);
+    // A client that says nothing about itself is no browser, and has no cookie to gain.
+    expect((await get("/members")).status).toBe(302);
+  });
+
+  it("opens every page for a signed-in admin", async () => {
+    const cookie = await signIn();
+    for (const route of routes().filter((r) => r.method === "GET" && !OPEN.has(r.path))) {
+      const response = await get(pathOf(route.path), cookie);
+      expect(response.status, route.path).toBe(200);
+      expect(await response.text(), route.path).toContain("Signed in as");
+    }
+  });
+
+  it("ends the session the moment the account is no longer an admin", async () => {
+    const cookie = await signIn();
+    expect((await get("/members", cookie)).status).toBe(200);
+    library.admins.delete("owner");
+    const page = await get("/members", cookie);
+    expect(page.status).toBe(302);
+    expect(page.headers.get("Location")).toBe("/sign-in");
+    expect(page.headers.getSetCookie().some((l) => l.startsWith(`${sessionCookie(env)}=;`))).toBe(
+      true,
+    );
+    const change = await post("/invites", cookie, { note: "late", days: "7" });
+    expect(change.status).toBe(401);
+    expect(called("createInvite")).toEqual([]);
+  });
+
+  it("sends the admin to the door when the service refuses in the middle of a request", async () => {
+    const cookie = await signIn();
+    // The session check passes, then the role goes before the page's own call.
+    const token = cookie.split("=")[1] ?? "";
+    const real = library.session.bind(library);
+    library.session = async (t: string) => {
+      const admin = await real(t);
+      library.sessions.delete(token);
+      return admin;
+    };
+    const page = await get("/members", cookie);
+    expect(page.status).toBe(302);
+    expect(page.headers.get("Location")).toBe("/sign-in");
+  });
+});
+
+describe("where a request comes from", () => {
+  it("takes a change only from the portal's own pages", async () => {
+    const cookie = await signIn();
+    const form = { note: "from elsewhere", days: "7" };
+    const refused: Record<string, string>[] = [
+      // The web app shares the portal's site, so the browser sends the cookie: the origin decides.
+      { Origin: WEB },
+      { Origin: WEB, "Sec-Fetch-Site": "same-site" },
+      { Origin: "https://evil.example", "Sec-Fetch-Site": "cross-site" },
+      { Origin: "null" },
+      {},
+      // Whatever Origin says, the browser's own account of the request must agree.
+      { Origin: ORIGIN, "Sec-Fetch-Site": "same-site" },
+      { Origin: ORIGIN, "Sec-Fetch-Site": "cross-site" },
+      { Origin: `${ORIGIN}.evil.example` },
+    ];
+    for (const headers of refused) {
+      const response = await post("/invites", cookie, form, headers);
+      expect(response.status, JSON.stringify(headers)).toBe(403);
+      expect(await response.text()).toBe("Cross-site request refused.");
+    }
+    expect(library.calls).toEqual([]);
+    const own = await post("/invites", cookie, form, {
+      Origin: ORIGIN,
+      "Sec-Fetch-Site": "same-origin",
+    });
+    expect(own.status).toBe(200);
+    expect(called("createInvite").length).toBe(1);
+  });
+
+  it("lets another site only navigate to a page, never fetch, frame or embed one", async () => {
+    const cookie = await signIn();
+    const navigate = { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document" };
+    for (const site of ["same-site", "cross-site"]) {
+      const link = await get("/members", cookie, { "Sec-Fetch-Site": site, ...navigate });
+      expect(link.status, site).toBe(200);
+      const refused = [
+        { "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty" },
+        { "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "image" },
+        { "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "script" },
+        { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "iframe" },
+        { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "embed" },
+        {},
+      ];
+      for (const headers of refused) {
+        const response = await get("/members", cookie, { "Sec-Fetch-Site": site, ...headers });
+        expect(response.status, `${site} ${JSON.stringify(headers)}`).toBe(403);
+        expect(await response.text()).not.toContain("Owner");
+      }
+    }
+    expect((await get("/members", cookie, { "Sec-Fetch-Site": "same-origin" })).status).toBe(200);
+    expect((await get("/members", cookie, { "Sec-Fetch-Site": "none", ...navigate })).status).toBe(
+      200,
+    );
+  });
+
+  it("takes no method but GET and POST", async () => {
+    const cookie = await signIn();
+    for (const method of ["PUT", "DELETE", "PATCH", "OPTIONS"]) {
+      const response = await request("/invites", {
+        method,
+        headers: { Cookie: cookie, Origin: ORIGIN },
+      });
+      expect(response.status, method).toBe(405);
+      expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
+    }
+    expect(library.calls).toEqual([]);
+  });
+});
+
+describe("what every answer carries", () => {
+  it("has the headers on pages, redirects, refusals and errors alike", async () => {
+    const cookie = await signIn();
+    library.failing = "members";
+    const answers: Record<string, Response> = {
+      page: await get("/", cookie),
+      door: await get("/sign-in"),
+      "signed out": await get("/signed-out"),
+      "not signed in": await get("/models"),
+      refused: await post("/invites", cookie, {}, { Origin: WEB }),
+      "not found": await get("/no-such-page", cookie),
+      "no such method": await request("/", { method: "DELETE" }),
+      broken: await get("/members", cookie),
+      health: await get("/health"),
+    };
+    expect(answers.broken?.status).toBe(500);
+    expect(await answers.broken?.text()).toBe("Something went wrong. Nothing was changed.");
+    expect(answers["not found"]?.status).toBe(404);
+    for (const [what, response] of Object.entries(answers))
+      for (const [name, value] of Object.entries(SECURITY_HEADERS))
+        expect(response.headers.get(name), `${name} on ${what}`).toBe(value);
+    const policy = SECURITY_HEADERS["Content-Security-Policy"] ?? "";
+    expect(policy).toContain("default-src 'none'");
+    expect(policy).toContain("frame-ancestors 'none'");
+    expect(policy).toContain("form-action 'self'");
+    expect(policy).not.toMatch(/script-src|unsafe|\*|https?:/);
+    expect(SECURITY_HEADERS["Cache-Control"]).toBe("no-store");
+    // Not "no-referrer": a browser then posts the portal's own forms with `Origin: null`, which
+    // the door refuses (test/node/browser.test.ts shows it in Chromium).
+    expect(SECURITY_HEADERS["Referrer-Policy"]).toBe("same-origin");
+  });
+
+  it("runs no script and styles nothing inline, as its policy says", async () => {
+    const cookie = await signIn();
+    library.settings.reembed = {
+      model: "@cf/embed",
+      done: 3,
+      total: 9,
+      running: true,
+      startedAt: Date.now(),
+      finishedAt: null,
+    };
+    const pages = ["/", "/members", "/invites", "/models", "/jobs", "/audit", "/signed-out"];
+    for (const path of pages) {
+      const html = await (await get(path, cookie)).text();
+      expect(html, path).not.toMatch(/<script/i);
+      expect(html, path).not.toMatch(/\sstyle=/i);
+      expect(html, path).not.toMatch(/\son[a-z]+=/i);
+      expect(html, path).not.toMatch(/javascript:/i);
+      expect(html, path).toContain('<link rel="stylesheet" href="/admin.css"');
+      expect(html, path).toContain('<html lang="en">');
+    }
+  });
+
+  it("shows a name as text, whatever is in it", async () => {
+    const cookie = await signIn();
+    const html = await (await get("/members", cookie)).text();
+    expect(html).toContain("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;");
+    expect(html).not.toContain("<script>alert");
+  });
+
+  it("is bound to nothing but the service and its own stylesheet", () => {
+    const allowed = new Set([
+      "ENVIRONMENT",
+      "COMMIT",
+      "ADMIN_ORIGIN",
+      "API_ORIGIN",
+      "WEB_ORIGIN",
+      "BENCH_ORIGIN",
+      "LIBRARY",
+      "ASSETS",
+    ]);
+    // The test runner adds bindings of its own, which the deployed Worker does not have.
+    const own = Object.keys(env).filter((key) => !key.startsWith("__VITEST_POOL_WORKERS_"));
+    expect(own.filter((key) => !allowed.has(key))).toEqual([]);
+    expect(own).toContain("LIBRARY");
+  });
+});
+
+describe("the pages", () => {
+  it("shows the overview's counts and the latest of the audit log", async () => {
+    const cookie = await signIn();
+    const html = await (await get("/", cookie)).text();
+    expect(html).toContain("<b>2</b>members, 1 of them an admin");
+    expect(html).toContain("<b>1</b>invite still open");
+    expect(html).toContain("Chose a model");
+    expect(html).toContain('aria-current="page">Overview</a>');
+    expect(html).toContain("2026-12-19 09:30 UTC");
+  });
+
+  it("lists members as accounts", async () => {
+    const cookie = await signIn();
+    const html = await (await get("/members", cookie)).text();
+    expect(html).toContain('<span class="chip">Admin</span>');
+    expect(html).toContain("No session now");
+    expect(called("members").length).toBe(1);
+  });
+
+  it("makes an invite and shows its link once", async () => {
+    const cookie = await signIn();
+    const made = await post("/invites", cookie, { note: " for Lin ", days: "3" });
+    expect(made.status).toBe(200);
+    const html = await made.text();
+    expect(called("createInvite")).toEqual([["createInvite", { note: "for Lin", days: 3 }]]);
+    const link = /register#invite=secret-inv-\d+/.exec(html)?.[0];
+    expect(link).toBeTruthy();
+    expect(html).toContain("Copy this link now.");
+    const after = await (await get("/invites", cookie)).text();
+    expect(after).toContain("for Lin");
+    expect(after).not.toContain("register#invite=");
+
+    const bad = await post("/invites", cookie, { days: "400" });
+    expect(bad.status).toBe(400);
+    expect(await bad.text()).toContain("1 to 30 days");
+    // Without a note, none is sent.
+    await post("/invites", cookie, { note: "", days: "7" });
+    expect(called("createInvite").at(-1)).toEqual(["createInvite", { days: 7 }]);
+  });
+
+  it("withdraws an open invite, and offers that only for open ones", async () => {
+    const cookie = await signIn();
+    const html = await (await get("/invites", cookie)).text();
+    expect(html).toContain('action="/invites/inv-open/revoke"');
+    expect(html).not.toContain('action="/invites/inv-used/revoke"');
+    expect(html).toContain("Used by Ada");
+    const done = await post("/invites/inv-open/revoke", cookie);
+    expect(done.status).toBe(303);
+    expect(done.headers.get("Location")).toBe("/invites");
+    expect(await (await get("/invites", cookie)).text()).toContain("Withdrawn");
+    const used = await post("/invites/inv-used/revoke", cookie);
+    expect(used.status).toBe(409);
+    expect(await used.text()).toContain("already been used");
+  });
+
+  it("offers a workload's models best first and sets the one chosen", async () => {
+    const cookie = await signIn();
+    const html = await (await get("/models", cookie)).text();
+    const summarise = html.slice(html.indexOf('id="summarise"'), html.indexOf('id="agent"'));
+    // Ranked by the workload's score, then the unscored ones by price.
+    expect(
+      [...summarise.matchAll(/<option value="([^"]+)"[^>]*>[^<]* · /g)].map((m) => m[1]),
+    ).toEqual(["anthropic/haiku", "anthropic/sonnet", "mistral/small"]);
+    expect(summarise).toContain('<option value="anthropic/sonnet" selected');
+    expect(summarise).toContain("Haiku (Anthropic) · scored 0.95 · $1 in, $5 out per M tokens");
+    expect(summarise).toContain("Now: Sonnet · the default");
+    expect(summarise).not.toContain("Reset to the default");
+    // The Librarian's model takes no fallback, and one that is not on the list says so.
+    const agent = html.slice(html.indexOf('id="agent"'), html.indexOf('id="embed"'));
+    expect(agent).not.toContain('name="fallback"');
+    expect(agent).toContain("custom/unlisted (not on the list)");
+    expect(agent).toContain('action="/models/agent/reset"');
+
+    const set = await post("/models/summarise", cookie, {
+      model: "anthropic/haiku",
+      fallback: "mistral/small",
+    });
+    expect(set.status).toBe(303);
+    expect(set.headers.get("Location")).toBe("/models#summarise");
+    expect(called("setModel")).toEqual([
+      [
+        "setModel",
+        "summarise",
+        {
+          kind: "chat",
+          model: "anthropic/haiku",
+          fallback: "mistral/small",
+          price: { input: 1, output: 5 },
+        },
+      ],
+    ]);
+  });
+
+  it("sets a model that is not on the list from its typed options", async () => {
+    const cookie = await signIn();
+    await post("/models/embed", cookie, {
+      other: "1",
+      name: "openai/text-embedding-9",
+      protocol: "openai",
+      dimensions: "1024",
+      minSimilarity: "0.35",
+      priceInput: "0.02",
+      priceOutput: "0",
+    });
+    expect(called("setModel")[0]?.[2]).toEqual({
+      kind: "embedding",
+      model: "openai/text-embedding-9",
+      protocol: "openai",
+      dimensions: 1024,
+      minSimilarity: 0.35,
+      price: { input: 0.02, output: 0 },
+    });
+    await post("/models/websearch", cookie, { other: "1", name: "linkup", limit: "8" });
+    expect(called("setModel")[1]?.[2]).toEqual({
+      kind: "search",
+      model: "linkup",
+      limit: 8,
+      price: { input: 5000, output: 0 },
+    });
+  });
+
+  it("says why a model could not be used, and changes nothing", async () => {
+    const cookie = await signIn();
+    const none = await post("/models/summarise", cookie, { model: "@cf/embed" });
+    expect(none.status).toBe(400);
+    expect(await none.text()).toContain("Choose a model from the list.");
+    const unnamed = await post("/models/summarise", cookie, { other: "1", name: " " });
+    expect(await unnamed.text()).toContain("Give the model&#39;s name.");
+    expect(called("setModel")).toEqual([]);
+    const refused = await post("/models/embed", cookie, {
+      other: "1",
+      name: "big/embedder",
+      dimensions: "3072",
+    });
+    expect(refused.status).toBe(400);
+    const html = await refused.text();
+    expect(html).toContain("That could not be used: the search index holds vectors of 1024");
+    expect((await post("/models/no-such-workload", cookie, { model: "x" })).status).toBe(404);
+    expect((await post("/models/no-such-workload/reset", cookie)).status).toBe(404);
+  });
+
+  it("resets a model, tries a search and restarts re-embedding", async () => {
+    const cookie = await signIn();
+    const reset = await post("/models/agent/reset", cookie);
+    expect(reset.status).toBe(303);
+    expect(reset.headers.get("Location")).toBe("/models#agent");
+    expect(called("resetModel")).toEqual([["resetModel", "agent"]]);
+
+    const tried = await post("/models/websearch/try", cookie, { query: "queues" });
+    expect(tried.status).toBe(200);
+    const html = await tried.text();
+    expect(html).toContain("exa answered “queues” with 1 result.");
+    expect(html).toContain("On queues");
+    const failed = await (await post("/models/websearch/try", cookie, { query: "fail" })).text();
+    expect(failed).toContain("exa did not answer: 401 from the provider");
+    const short = await post("/models/websearch/try", cookie, { query: "q" });
+    expect(short.status).toBe(400);
+    expect(await short.text()).toContain("give a query of 2 to 300 characters");
+    // "try" and "reembed" are not taken for workloads.
+    expect(called("setModel")).toEqual([]);
+
+    const again = await post("/models/embed/reembed", cookie);
+    expect(again.status).toBe(303);
+    expect(called("restartReembed").length).toBe(1);
+  });
+
+  it("shows re-embedding under way and looks again by itself", async () => {
+    const cookie = await signIn();
+    expect(await (await get("/models", cookie)).text()).not.toContain('http-equiv="refresh"');
+    library.settings.reembed = {
+      model: "@cf/embed",
+      done: 3,
+      total: 9,
+      running: true,
+      startedAt: Date.now(),
+      finishedAt: null,
+    };
+    const html = await (await get("/models", cookie)).text();
+    expect(html).toContain("Re-embedding every library with Embedder: 3 of 9 done.");
+    expect(html).toContain('<meta http-equiv="refresh" content="10"');
+    expect(html).toContain('action="/models/embed/reembed"');
+  });
+
+  it("lists the background jobs with their last run and runs one", async () => {
+    const cookie = await signIn();
+    const html = await (await get("/jobs", cookie)).text();
+    expect(html).toContain("could not read [address]");
+    expect(html).toContain("by Owner: 2 cards faded, 1 changes card");
+    expect(html).toContain('<span class="chip failed">Failed</span>');
+    expect(html).not.toContain('http-equiv="refresh"');
+
+    const run = await post("/jobs/bulletin/run", cookie);
+    expect(run.status).toBe(303);
+    expect(run.headers.get("Location")).toBe("/jobs#bulletin");
+    expect(called("runJob")).toEqual([["runJob", "bulletin"]]);
+    const running = await (await get("/jobs", cookie)).text();
+    expect(running).toContain("Queued…");
+    expect(running).not.toContain('action="/jobs/bulletin/run"');
+    expect(running).toContain('<meta http-equiv="refresh" content="5"');
+    // Pressed twice: the run under way is shown, not a second one started.
+    expect((await post("/jobs/bulletin/run", cookie)).status).toBe(303);
+
+    const unknown = await post("/jobs/no-such-job/run", cookie);
+    expect(unknown.status).toBe(404);
+  });
+
+  it("pages through the audit log", async () => {
+    const cookie = await signIn();
+    const first = await (await get("/audit", cookie)).text();
+    expect(first).toContain("{&quot;model&quot;:&quot;anthropic/haiku&quot;}");
+    expect(first).toContain('href="/audit?before=41"');
+    expect(first).not.toContain(">Newest<");
+    const older = await (await get("/audit?before=41", cookie)).text();
+    expect(called("audit")).toEqual([
+      ["audit", undefined],
+      ["audit", "41"],
+    ]);
+    expect(older).toContain(">Newest<");
+    expect(older).not.toContain(">Older<");
+  });
+
+  it("asks the service for nothing its contract does not name", () => {
+    const stand = Object.getOwnPropertyNames(Library.prototype).filter(
+      (name) => name !== "constructor" && name !== "ticket",
+    );
+    expect(stand.sort()).toEqual([...ADMIN_API_METHODS].sort());
+  });
+});

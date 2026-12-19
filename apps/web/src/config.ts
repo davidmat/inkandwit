@@ -5,6 +5,8 @@ import { withOutbox } from "./outbox-api";
 export const config = {
   apiUrl: import.meta.env.VITE_API_URL ?? "http://localhost:8787",
   commit: import.meta.env.VITE_COMMIT ?? "local",
+  /** The admin portal's address (decision 762), for the link an admin follows to it. */
+  adminUrl: import.meta.env.VITE_ADMIN_URL ?? "http://localhost:8792",
   /** Chrome's WebMCP origin-trial token for this environment's web host, when it has one. */
   webmcpTrialToken: import.meta.env.VITE_WEBMCP_TRIAL_TOKEN,
   /** Screens cross-fade (decision 522); the screens harness turns it off. */

@@ -106,6 +106,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin-sign-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The sign-in hand-off for the admin portal (decision 762) */
+        get: operations["adminSignIn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/register/options": {
         parameters: {
             query?: never;
@@ -3256,6 +3273,10 @@ export interface components {
         };
         /** @enum {string} */
         ShelfMover: "owner" | "system" | "librarian";
+        SignInQuery: {
+            /** @constant */
+            verify?: "user";
+        };
         Source: {
             id: string;
             kind: string;
@@ -3633,6 +3654,33 @@ export interface operations {
             };
         };
     };
+    adminSignIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirects onward. */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     registerOptions: {
         parameters: {
             query?: never;
@@ -3710,7 +3758,9 @@ export interface operations {
     };
     signInOptions: {
         parameters: {
-            query?: never;
+            query?: {
+                verify?: "user";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3739,7 +3789,9 @@ export interface operations {
     };
     signInVerify: {
         parameters: {
-            query?: never;
+            query?: {
+                verify?: "user";
+            };
             header?: never;
             path?: never;
             cookie?: never;

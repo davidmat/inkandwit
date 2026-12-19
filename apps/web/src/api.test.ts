@@ -28,6 +28,14 @@ describe("api client", () => {
       challengeId: "c1",
       response: { id: "cred" },
     });
+
+    // Before the admin portal, both steps ask the passkey to check who is using it.
+    calls.length = 0;
+    await api.signIn({ verifyUser: true });
+    expect(calls.map((request) => request.url)).toEqual([
+      "https://api.test/auth/sign-in/options?verify=user",
+      "https://api.test/auth/sign-in/verify?verify=user",
+    ]);
   });
 
   it("treats 401 from /me as signed out and surfaces other errors", async () => {

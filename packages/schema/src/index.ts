@@ -11,6 +11,7 @@ export * from "./knowledge";
 export * from "./librarian";
 export * from "./library";
 export * from "./periodicals";
+export * from "./portal";
 export * from "./publicist";
 export * from "./push";
 export * from "./urls";

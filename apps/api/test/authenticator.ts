@@ -75,6 +75,8 @@ export class SoftwareAuthenticator {
   readonly credentialId = crypto.getRandomValues(new Uint8Array(16));
   userHandle?: string;
   private counter = 0;
+  /** Whether it checks who is using it (a fingerprint, a PIN). Off: it proves presence alone. */
+  verifiesUser = true;
 
   constructor(readonly origin: string) {}
 
@@ -129,7 +131,7 @@ export class SoftwareAuthenticator {
       this.credentialId,
       coseKey,
     );
-    const authData = await this.authenticatorData(0x45, attested); // UP | UV | AT
+    const authData = await this.authenticatorData(this.verifiesUser ? 0x45 : 0x41, attested); // UP | UV | AT
     const id = b64url(this.credentialId);
     return {
       id,
@@ -147,7 +149,7 @@ export class SoftwareAuthenticator {
   /** Answers `navigator.credentials.get()` for the given options. */
   async signIn(options: { challenge: string }) {
     if (!this.keys) throw new Error("register first");
-    const authData = await this.authenticatorData(0x05); // UP | UV
+    const authData = await this.authenticatorData(this.verifiesUser ? 0x05 : 0x01); // UP | UV
     const clientData = this.clientData("webauthn.get", options.challenge);
     const signed = concat(authData, await sha256(clientData));
     const raw = new Uint8Array(

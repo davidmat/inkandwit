@@ -17,6 +17,7 @@ import type {
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { Api } from "./api";
 import { BackgroundJobs } from "./BackgroundJobs";
+import { config } from "./config";
 import { Failure, Loading, PageHeader } from "./Layout";
 
 /** What each workload is called on the page and what it does, in the product's words. */
@@ -595,6 +596,11 @@ export function AdminPage({ api }: { api: Api }) {
         Which model each AI feature uses, for every account. A change is in use within seconds, no
         deploy needed. Every call still goes through AI Gateway, which holds the provider keys and
         meters it.
+      </p>
+      <p role="note" className="settings-intro">
+        This page is moving to the admin portal, a separate site that asks for your passkey each
+        time. Everything here is there too, with the members and a log of what admins did.{" "}
+        <a href={config.adminUrl}>Open the admin portal</a>
       </p>
       <div className="workload-rows">
         {settings.workloads.map((state) => (

@@ -463,7 +463,11 @@ export function Shell({
       <main className="welcome">
         <div className="welcome-card">
           <Lockup />
-          {path === "/" || path.startsWith("/register") ? children : <SignIn api={api} />}
+          {path === "/" || path.startsWith("/register") || path === "/confirm" ? (
+            children
+          ) : (
+            <SignIn api={api} />
+          )}
         </div>
         <ApiCommitMark api={api} />
       </main>
