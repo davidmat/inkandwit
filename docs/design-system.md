@@ -11,7 +11,7 @@ Tokens are in `docs/design/riso-tokens.json`, the source of truth for both the w
 - Two inks on paper: the `ink` blue and the `pink` second ink on `paper`. Other colours appear only as states (`danger`, `success`) or inside the content.
 - The inks mean something (decision 582): blue is the published text, what the owner collects; pink is their own reading, such as highlights, notes and the Add button; where the two overprint is understanding, such as the Encyclopedia and the misregistered page title.
 - Pink is a fill, never text (2.1:1 on paper). Text on pink uses `on-pink`, the dark navy in both themes, so a pink button's label passes 4.5:1 at any size (decision 306).
-- Contrast is tested: `apps/web/test/a11y.test.ts` runs axe over every screen of the screen harness, phone and desktop, light and dark, every state, and fails on any WCAG 2.1 AA finding (decision 306).
+- Contrast is tested: `apps/web/test/a11y.test.ts` runs axe over every screen of the screen harness, at phone, desktop and two iPad sizes (decision 753), light and dark, every state, and fails on any WCAG 2.1 AA finding (decision 306).
 - Depth comes from hard offset shadows (`offset`, `offset-selected`) and 2px `ink-line` borders. No blur, gradients or translucency.
 - Loud chrome, quiet reading: the reader body is Spectral at 60 to 70 characters a line in `ink-reading`.
 - One misregistration per screen: the pink overprint ghost sits behind the page title only.
