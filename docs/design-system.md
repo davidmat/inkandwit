@@ -67,6 +67,19 @@ Every page shows exactly one of these while it is not ready (decision 295), from
 
 `/` opens Search and `n` opens Add from any page, never while typing (decision 298). A skip link leads to the content. Menus and dialogs close on Escape and give focus back to what opened them; menu items move with the arrow keys. A menu opens below its button, or above it where there is no room below, as on the last rows of a list over the phone's tab bar (decision 784). The focus ring is 3px at a 2px offset everywhere: `focus` on paper, and `on-plate` white on the plate (the sidebar, the phone's top bar and the skip link), where the pink is 1.3:1 (decision 781).
 
+## Touch
+
+Where the pointer is a finger (`pointer: coarse`: a phone, an iPad), every control answers a press over 44 by 44 pixels or more, and no control's area is cut short by its neighbour's (decision 788). The rules are one block at the end of `apps/web/src/riso.css`; with a mouse nothing changes.
+
+- A field or a select is drawn 44 tall, with its text at 16 px, because Safari on the iPhone zooms the page in on a field with smaller text.
+- A button keeps a shape smaller than its hit area: 40 px tall, a small one 36, an icon button 40 across, a chip that is pressed 32. The hit area grows around the shape to 44 (an `::after` on the control), into room that the control's margin or its row's gap keeps free.
+- Tabs, the drawer's places, menu items, the sources of Periodicals, and the label of a checkbox or a radio button are 44 tall. A box is drawn at 20 px.
+- In a list, the title's hit area is all of the row's text. The site's name under a Library row's title is text there, not a second link 14 px tall (the row asks the same media query, `TOUCH` in `Library.tsx`): the reader and the row's More menu open the original.
+- Words that act (Dismiss, Discuss, Correct, Forget) have no shape to keep, so their row is 44 tall.
+- A link in a sentence stays text, as WCAG's target size rule allows: its line sets its height. A citation's number takes its line's height and a finger's width around the figure.
+
+`apps/web/test/touch.test.ts` opens every screen of the harness as a phone (every state) and as an iPad both ways up, and presses around each control by asking the browser what is under each point, so an area grown by `::after` counts and one covered by a neighbour does not. A control under a layer the app opens on purpose (a dialog, a menu, the phone's drawer, the reader's details as a sheet: `OVERLAYS` in the test) is left out; anything else that covers a control, a sticky bar or a positioned card, fails the test. It also fails when a phone page scrolls sideways. The harness draws its phone and tablet sizes with touch on, so the pictures show these sizes.
+
 ## The tab's title
 
 Every page names itself in the browser's tab (decision 785): what is open, then its place, then the app's name, such as "Agent scaffolding · Encyclopedia · Ink & Wit". The shell names the place from the address (`apps/web/src/title.ts`), so a page has a title while it loads; a page that shows one thing (an item, an Encyclopedia page, a Periodicals entry, a source or folder, a Collection, a draft, a Library view other than Reading, a search) adds its name with `usePageTitle`. On staging the last part is "Ink & Wit staging", as in the manifest.

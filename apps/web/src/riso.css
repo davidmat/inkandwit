@@ -781,6 +781,9 @@ a.nav-group:hover {
     align-items: center;
     gap: 14px;
     padding: calc(18px + var(--safe-top)) 0 calc(14px + var(--safe-bottom));
+    /* The account menu opens out of the rail, over the page: the rail and what opens from it
+       lie above whatever the page positions (a card, a row's hit area). */
+    z-index: 30;
   }
 
   .sidebar-head .wordmark,
@@ -4573,5 +4576,226 @@ kbd {
   .update-notice.outbox-notice {
     bottom: calc(140px + var(--safe-bottom));
     max-width: none;
+  }
+}
+
+/* Touch sizes (decision 788). Where the pointer is a finger (a phone, an iPad) every control has
+   a hit area of 44 by 44 pixels or more, and no two areas overlap. A field is drawn that tall. A
+   button, a chip or a link keeps the shape it is drawn with, and its hit area grows around it
+   (`::after`) into room its own margin or its row's gap keeps free. A link in a sentence stays
+   text. `apps/web/test/touch.test.ts` presses every control on every screen of the harness. */
+@media (pointer: coarse) {
+  /* 16px or more in a field: Safari on the iPhone zooms the page in for anything smaller. */
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+  select,
+  textarea,
+  .add-dialog textarea,
+  .chat-compose textarea {
+    font-size: 16px;
+    min-height: 44px;
+  }
+
+  /* The hit area: 44 pixels or more each way, centred on what is drawn. */
+  :where(
+    button,
+    a.button,
+    .icon-button,
+    a.chip,
+    label.chip,
+    .quiet-action,
+    .wordmark,
+    .upload,
+    .meta-line a,
+    .feed-article-header h1 a,
+    summary
+  ) {
+    position: relative;
+  }
+
+  :where(
+    button,
+    a.button,
+    .icon-button,
+    a.chip,
+    label.chip,
+    .quiet-action,
+    .wordmark,
+    .upload,
+    .meta-line a,
+    .feed-article-header h1 a,
+    summary
+  )::after {
+    content: "";
+    inset: min(0px, calc((100% - 44px) / 2));
+    position: absolute;
+  }
+
+  /* Buttons are drawn a little taller than with a mouse: 40 pixels, a small one 36. */
+  button,
+  a.button {
+    min-height: 40px;
+  }
+
+  button.small,
+  a.button.small,
+  .row-actions.small button,
+  .row-actions button.small {
+    min-height: 36px;
+  }
+
+  .icon-button {
+    min-height: 40px;
+    min-width: 40px;
+  }
+
+  /* Words that act (Dismiss, Correct, Forget) have no shape to keep: their row is 44 tall. */
+  .quiet-action,
+  button.quiet-action {
+    align-items: center;
+    display: inline-flex;
+    min-height: 44px;
+  }
+
+  .row-actions {
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* A chip that is pressed is drawn at 32, with rows 44 apart; one that only names stays small. */
+  a.chip,
+  button.chip,
+  label.chip {
+    align-items: center;
+    display: inline-flex;
+    min-height: 32px;
+  }
+
+  .chips {
+    gap: 12px 8px;
+  }
+
+  /* Tabs, the drawer's places, menu items and the sources of Periodicals are 44 tall. */
+  .view-tabs a,
+  .settings-contents a {
+    align-items: center;
+    display: inline-flex;
+    gap: 4px;
+    justify-content: center;
+    /* Two more than 44: the row under the tabs overlaps their last pixels. */
+    min-height: 46px;
+    /* A tab of one short word ("All", before its count arrives) is still a finger wide. */
+    min-width: 44px;
+  }
+
+  .sidebar .nav,
+  .sidebar .nav.sub,
+  .menu-items > button,
+  .menu-items > a,
+  .source-pick,
+  .sources-toggle {
+    min-height: 44px;
+  }
+
+  /* The small buttons of the reader's details: drawn at 36, with rows 44 apart. */
+  .reader-rail button:not(.chip, .icon-button) {
+    margin-block: 4px;
+    min-height: 36px;
+  }
+
+  button.chip {
+    margin: 6px 8px 6px 0;
+  }
+
+  .chip-row {
+    gap: 0;
+  }
+
+  .folder-toggle.icon-button {
+    height: 44px;
+    width: 44px;
+  }
+
+  /* A box or a radio button is pressed by its label, 44 tall; the box is drawn larger. */
+  label:has(> input:is([type="checkbox"], [type="radio"])) {
+    align-items: center;
+    display: flex;
+    gap: 10px;
+    min-height: 44px;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    flex: none;
+    height: 20px;
+    margin: 0;
+    width: 20px;
+  }
+
+  /* A row of a list: the title's hit area is all of the row's text. The Library draws the site's
+     name under a title as text there (`TOUCH` in Library.tsx): the reader and the row's menu open
+     the original. */
+  .item-row,
+  .result-row,
+  .tiles > li,
+  .cards.compact > li,
+  .card-refs > li,
+  .citations > li,
+  .feed-files > li,
+  .rail-links > li > div:first-child {
+    min-height: 44px;
+    position: relative;
+  }
+
+  .item-row > a.item-title::after,
+  .result-row > a.item-title::after,
+  .tiles > li > .tile-title::after,
+  .cards.compact > li > a:first-child::after,
+  .card-refs > li > a::after,
+  .citations > li > a::after,
+  .feed-files > li > a::after,
+  .rail-links > li > div:first-child > a::after {
+    content: "";
+    inset: 0;
+    position: absolute;
+  }
+
+  /* One line of text in a row 44 tall sits in its middle. */
+  .citations > li,
+  .feed-files > li,
+  .rail-links > li > div:first-child {
+    padding-block: 11px;
+  }
+
+  /* The entry's title is a link to the original: all of the heading is. */
+  .feed-article-header h1 a {
+    display: block;
+  }
+
+  .card-refs > li {
+    align-items: center;
+    display: flex;
+    gap: 6px;
+  }
+
+  /* Links that stand alone on a line. */
+  .back a,
+  .rail-topics a {
+    align-items: center;
+    display: inline-flex;
+    min-height: 44px;
+  }
+
+  .rail-topics {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
+  }
+
+  /* A citation's number is in a sentence, so its line sets its height: it takes that, and a
+     finger's width around the figure. */
+  .cite a {
+    margin: -8px;
+    padding: 8px;
   }
 }

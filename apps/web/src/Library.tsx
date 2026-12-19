@@ -323,19 +323,22 @@ function UpNextBlock({ entries }: { entries: UpNextEntry[] }) {
 /** The width under which riso.css hides a row's main move (keep the two in step). */
 const NARROW = "(max-width: 800px)";
 
-/** Whether the screen is narrow enough that a row's main move lives in its menu. */
-function useNarrow(): boolean {
-  const query = () => (typeof window.matchMedia === "function" ? window.matchMedia(NARROW) : null);
-  const [narrow, setNarrow] = useState(() => query()?.matches ?? false);
+/** Where the pointer is a finger: riso.css sizes every control for one there (decision 788). */
+const TOUCH = "(pointer: coarse)";
+
+/** Whether a media query holds, kept current as the window or the pointer changes. */
+function useMedia(media: string): boolean {
+  const query = () => (typeof window.matchMedia === "function" ? window.matchMedia(media) : null);
+  const [matches, setMatches] = useState(() => query()?.matches ?? false);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the query is fixed.
   useEffect(() => {
     const list = query();
     if (!list) return;
-    const change = () => setNarrow(list.matches);
+    const change = () => setMatches(list.matches);
     list.addEventListener("change", change);
     return () => list.removeEventListener("change", change);
   }, []);
-  return narrow;
+  return matches;
 }
 
 /** The address's host, for items saved without a site name. */
@@ -674,7 +677,11 @@ function LibraryRow({
 }) {
   const title = item.title ?? item.url;
   const [primary, ...rest] = movesFor(item.shelf);
-  const narrow = useNarrow();
+  // On a phone the row's main move lives in its menu.
+  const narrow = useMedia(NARROW);
+  // Under a finger all of the row's text opens the reader, so the site's name is text there, not a
+  // second link 14 pixels tall inside the first: the reader and the menu open the original.
+  const touch = useMedia(TOUCH);
   return (
     <li className="card-row lib-row">
       <div className="grow item-row">
@@ -684,6 +691,8 @@ function LibraryRow({
         <small className="meta">
           {item.url.startsWith("upload:") ? (
             "Uploaded file"
+          ) : touch ? (
+            (item.site ?? hostOf(item.url))
           ) : (
             <a href={item.url} rel="noopener noreferrer">
               {item.site ?? hostOf(item.url)}

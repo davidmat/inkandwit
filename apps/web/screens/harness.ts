@@ -356,6 +356,9 @@ export async function startHarness(port = 5199) {
         viewport: SIZES[size],
         colorScheme: theme,
         deviceScaleFactor: 1,
+        // A phone and an iPad are touched, not pointed at: `pointer: coarse` and `hover: none`
+        // match there, so the pictures show the touch sizes (decision 788).
+        hasTouch: size !== "desktop",
       });
       await page.clock.setFixedTime(new Date("2026-12-09T09:00:00Z"));
       await page.addInitScript((s) => {
