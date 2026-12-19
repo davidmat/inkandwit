@@ -274,12 +274,51 @@ describe("saving a link to an X post", () => {
     const again = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
     expect(again.id).toBe(saved.id);
     await drainQueue(deps);
-    expect(x.calls.filter((c) => c === `/2/tweets/${id}`)).toHaveLength(2);
+    // Each save asks for the text with the pictures, then once more without them.
+    expect(x.calls.filter((c) => c === `/2/tweets/${id}`)).toHaveLength(4);
     // Another member's save reads it again too, for an item of their own.
     const grace = await createUser();
     await saveLink(grace.cookie, `https://x.com/adalovelace/status/${id}`);
     await drainQueue(deps);
-    expect(x.calls.filter((c) => c === `/2/tweets/${id}`)).toHaveLength(3);
+    expect(x.calls.filter((c) => c === `/2/tweets/${id}`)).toHaveLength(6);
+  });
+
+  it("lays an Article out from its lines: headings, paragraphs and pictures in their places (#346)", () => {
+    const long =
+      "A paragraph long enough to read as body text, well past the length of any heading line.";
+    const text = [
+      "Opening words.",
+      " ",
+      "Ramp into the singularity",
+      long,
+      "Two gaps:",
+      "Understanding gap",
+      "Deployment gap",
+      " ",
+      "Graph from here.",
+      "Why is this so hard?",
+      long,
+    ].join("\n");
+    const pic = (n: number) => ({
+      src: `https://pbs.twimg.com/media/P${n}.jpg`,
+      alt: "",
+      video: false,
+    });
+    const html = articleHtml(text, undefined, [pic(1), pic(2), pic(3)]);
+    expect(html.split("\n")).toEqual([
+      "<p>Opening words.</p>",
+      '<figure><img src="https://pbs.twimg.com/media/P1.jpg" alt=""></figure>',
+      "<h2>Ramp into the singularity</h2>",
+      `<p>${long}</p>`,
+      "<p>Two gaps:</p>",
+      "<p>Understanding gap</p>",
+      "<p>Deployment gap</p>",
+      '<figure><img src="https://pbs.twimg.com/media/P2.jpg" alt=""></figure>',
+      "<p>Graph from here.</p>",
+      "<h2>Why is this so hard?</h2>",
+      `<p>${long}</p>`,
+      '<figure><img src="https://pbs.twimg.com/media/P3.jpg" alt=""></figure>',
+    ]);
   });
 
   it("keeps an Article's text when its links come without usable offsets (#346)", () => {
@@ -295,6 +334,60 @@ describe("saving a link to an X post", () => {
     // A link over the whole text with no address keeps its words.
     const bare = { urls: [{ start: 0, end: Array.from(text).length }] };
     expect(articleHtml(text, bare)).toContain("Second paragraph with a link.");
+  });
+
+  it("keeps an Article's cover and pictures from the API (#346)", async () => {
+    const id = newPostId();
+    const post = apiPost(id, "https://t.co/art", {
+      entities: { urls: [{ start: 0, end: 16, expanded_url: `https://x.com/i/article/${id}` }] },
+    });
+    const body =
+      "A paragraph long enough to read as body text, well past the length of any heading line.";
+    const x = fakeX((url) => {
+      if (url.pathname === `/2/tweets/${id}`) {
+        expect(url.searchParams.get("expansions")).toBe(
+          "article.cover_media,article.media_entities",
+        );
+        return {
+          data: {
+            id,
+            text: post.text,
+            article: {
+              title: "Musings",
+              plain_text: `Intro.\n \nFirst section\n${body}`,
+              cover_media: "3_100",
+              media_entities: [{ media_id: "100" }, { media_key: "3_200" }, "300"],
+            },
+          },
+          includes: {
+            media: [
+              { media_key: "3_100", type: "photo", url: "https://pbs.twimg.com/media/COVER.jpg" },
+              {
+                media_key: "3_200",
+                type: "photo",
+                url: "https://pbs.twimg.com/media/CHART.jpg",
+                alt_text: "A chart",
+              },
+              {
+                media_key: "7_300",
+                type: "video",
+                preview_image_url: "https://pbs.twimg.com/media/CLIP.jpg",
+              },
+            ],
+          },
+        };
+      }
+      return { data: [post], includes: { users: [ADA] } };
+    });
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue({ ...noFetch, xApi: x.api });
+    const blocks = await blocksOf(saved.id);
+    expect(blocks).toContain("https://pbs.twimg.com/media/COVER.jpg");
+    expect(blocks).toContain("https://pbs.twimg.com/media/CHART.jpg");
+    expect(blocks).toContain("https://pbs.twimg.com/media/CLIP.jpg");
+    expect(blocks.indexOf("CHART.jpg")).toBeLessThan(blocks.indexOf("First section"));
+    expect(blocks).toMatch(/"heading"[^}]*"level":2[^}]*First section|First section[^}]*"heading"/);
   });
 
   it("keeps no Article whose text is only blank, and says the reader got the title only (#346)", async () => {
@@ -318,7 +411,8 @@ describe("saving a link to an X post", () => {
     expect(blocks).toContain(`https://x.com/adalovelace/status/${id}`);
     await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
     await drainQueue(deps);
-    expect(x.calls.filter((c) => c === `/2/tweets/${id}`)).toHaveLength(2);
+    // Each save asks for the text with the pictures, then once more without them.
+    expect(x.calls.filter((c) => c === `/2/tweets/${id}`)).toHaveLength(4);
   });
 
   it("reads again an Article kept without its text before #346", async () => {

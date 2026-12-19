@@ -20,12 +20,12 @@ A guide to the two ways a page gets into the library, and which one to use for w
 | GitHub repositories | Whole | Whole |
 | An X post | Whole, through the X API | Whole |
 | An X thread | Whole thread by the author, with quoted posts and pictures | Whole thread, as you see it |
-| An X Article (X's long-form posts) | Title and text as plain paragraphs, without its pictures. X's API sometimes gives only the title: the reader then says so and links to the Article (decision 670) | Whole Article, with its headings and the pictures inside it |
+| An X Article (X's long-form posts) | Title, cover, text and pictures. X's API gives the text without its layout, so headings are guessed and lists, quotes and embedded posts stay plain paragraphs (decision 672). When X gives only the title, the reader says so and links to the Article (decision 670) | Whole Article, with its headings and the pictures inside it |
 | **Paywalled pages** you subscribe to (news, Substack, Medium) | The teaser, or nothing | **Whole**, as you can read it |
 | **Pages behind a sign-in** (your accounts, intranets, LinkedIn) | The sign-in page, or nothing | **Whole** |
 | **Sites that check for bots** (Cloudflare, DataDome) | Refused, with a note saying so | **Whole**, once you have passed the check yourself |
 
-The rows in bold are where the extension matters. In short: use the extension for anything you pay for and anything you have to sign in to see. On X, a link is enough; the extension still keeps an Article's headings and inner pictures, which X's API gives only as plain text. For everything else, a link is as good.
+The rows in bold are where the extension matters. In short: use the extension for anything you pay for and anything you have to sign in to see. On X, a link is enough; the extension still keeps an Article's exact layout (lists, quotes, embedded posts), which X's API does not give. For everything else, a link is as good.
 
 ## What the extension adds
 
