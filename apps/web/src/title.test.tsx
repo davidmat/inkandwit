@@ -3,7 +3,7 @@ import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Shell } from "./Shell";
 import { emptyApi } from "./testing";
-import { placeFor, titleFor, usePageTitle } from "./title";
+import { nameApp, placeFor, titleFor, usePageTitle } from "./title";
 
 afterEach(cleanup);
 
@@ -42,6 +42,18 @@ describe("the tab's title (#361)", () => {
     );
     expect(titleFor(null, "Encyclopedia")).toBe("Encyclopedia · Ink & Wit");
     expect(titleFor(null, null)).toBe("Ink & Wit");
+  });
+
+  it("ends in the environment's name, as its manifest has it", () => {
+    nameApp("Ink & Wit staging");
+    try {
+      expect(titleFor("Agent scaffolding", "Encyclopedia")).toBe(
+        "Agent scaffolding · Encyclopedia · Ink & Wit staging",
+      );
+      expect(document.title).toMatch(/Ink & Wit staging$/);
+    } finally {
+      nameApp("Ink & Wit");
+    }
   });
 
   it("is the place while the page loads, gains the thing's name, and follows it", async () => {

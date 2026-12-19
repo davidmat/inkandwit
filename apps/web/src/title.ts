@@ -10,8 +10,17 @@
  */
 import { useEffect } from "react";
 
-/** The app's name as the manifest has it: "Ink & Wit staging" on staging (decision 520). */
-export const APP_NAME: string = import.meta.env.VITE_APP_NAME || "Ink & Wit";
+/**
+ * The app's name. `main.tsx` gives the environment's name at the start (`nameApp`), as the
+ * manifest has it: "Ink & Wit staging" on staging (decision 520). This module reads no build
+ * variable itself, so the pages that use it can be bundled without Vite, as the drop test does.
+ */
+let app = "Ink & Wit";
+
+export function nameApp(name: string) {
+  app = name;
+  show();
+}
 
 /** The places by the start of their address; an item is read in the Library. */
 const PLACES: [string, string][] = [
@@ -39,7 +48,7 @@ export function placeFor(path: string): string | null {
 
 /** The title for a thing in a place; either may be missing. */
 export function titleFor(name: string | null, place: string | null): string {
-  return [name, place, APP_NAME].filter(Boolean).join(" · ");
+  return [name, place, app].filter(Boolean).join(" · ");
 }
 
 let place: string | null = null;

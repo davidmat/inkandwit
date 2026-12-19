@@ -7,6 +7,7 @@ import { watchLaunchQueue } from "./launch";
 import { handleAppLinks } from "./links";
 import { routeTree } from "./routeTree.gen";
 import { registerServiceWorker, removeServiceWorker, startGate } from "./service-worker";
+import { nameApp } from "./title";
 import { screenTransition } from "./transitions";
 import { enableOriginTrial, registerWebMcp } from "./webmcp";
 import "./riso.css";
@@ -31,6 +32,9 @@ declare module "@tanstack/react-router" {
     router: typeof router;
   }
 }
+
+// The tab's title ends in this environment's name (decision 785).
+nameApp(config.appName);
 
 // The service worker keeps the app on the device, only in a build (decision 524).
 if (import.meta.env.PROD) {
