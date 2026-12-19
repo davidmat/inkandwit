@@ -474,7 +474,7 @@ describe("saving a link to an X post", () => {
       .bind(id)
       .run();
     text = "The second reading.";
-    const first = await refreshOldXArticles(testEnv);
+    const first = await refreshOldXArticles(testEnv, x.api);
     expect(first.refreshed).toBeGreaterThanOrEqual(1);
     await drainQueue(deps);
     expect(await blocksOf(saved.id)).toContain("The second reading.");
@@ -483,6 +483,36 @@ describe("saving a link to an X post", () => {
       .bind(id)
       .first<{ thread: string }>();
     expect(row?.thread).toContain('"layout":2');
+  });
+
+  it("leaves an item its text when the refresh read comes back with only the title (#346)", async () => {
+    const id = newPostId();
+    const post = apiPost(id, "https://t.co/art", {
+      entities: { urls: [{ start: 0, end: 16, expanded_url: `https://x.com/i/article/${id}` }] },
+    });
+    let article: { title: string; plain_text?: string } = { title: "T", plain_text: "Kept text." };
+    const x = fakeX((url) => {
+      if (url.pathname === `/2/tweets/${id}`) return { data: { id, text: post.text, article } };
+      return { data: [post], includes: { users: [ADA] } };
+    });
+    const deps = { ...noFetch, xApi: x.api };
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    await env.DB.prepare(
+      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":2', '') WHERE post_id = ?",
+    )
+      .bind(id)
+      .run();
+    article = { title: "T" };
+    const result = await refreshOldXArticles(testEnv, x.api);
+    expect(result).toMatchObject({ refreshed: 0, unchanged: 1 });
+    await drainQueue(deps);
+    const item = await env.DB.prepare("SELECT status FROM items WHERE id = ?")
+      .bind(saved.id)
+      .first<{ status: string }>();
+    expect(item?.status).toBe("ready");
+    expect(await blocksOf(saved.id)).toContain("Kept text.");
   });
 
   it("leaves to a new save the Articles a refresh cannot improve (#346)", async () => {
@@ -519,7 +549,7 @@ describe("saving a link to an X post", () => {
       ),
     ]);
     const reads = x.calls.length;
-    await refreshOldXArticles(testEnv);
+    await refreshOldXArticles(testEnv, x.api);
     await drainQueue(deps);
     expect(x.calls.length).toBe(reads);
   });

@@ -1,13 +1,15 @@
 /**
  * X Articles kept in an older layout are read again into the items that hold them (#346, decision
- * 672), so no one has to save the link again: a few at a time, on every run of the cron step
- * `x-compliance`. Once read, a capture holds the current layout and is not picked again.
+ * 672), so no one has to save the link again, on every run of the cron step `x-compliance`. X is
+ * read first; only once the new capture holds the Article's text in the current layout are the
+ * items captured again (from that capture, without another read), so an item never loses text it
+ * has to a read that came back with less. Once read, a capture is not picked again.
  */
 import type { Item } from "@library/schema";
 import { xPost } from "@library/schema/urls";
 import { Library } from "./library";
 import type { PipelineMessage } from "./pipeline";
-import { ARTICLE_LAYOUT } from "./x-api";
+import { ARTICLE_LAYOUT, type XApi, xArticleLacksText, xCapture } from "./x-api";
 
 /**
  * Most captures looked at in one run. Only captures kept before the layout was marked match, a
@@ -18,6 +20,7 @@ const REFRESH_A_RUN = 50;
 
 export async function refreshOldXArticles(
   env: Pick<Env, "DB" | "INGEST">,
+  api: XApi,
 ): Promise<Record<string, number>> {
   const rows = await env.DB.prepare(
     `SELECT post_id FROM x_captures WHERE removed_at IS NULL
@@ -30,6 +33,7 @@ export async function refreshOldXArticles(
     .bind(`%"layout":${ARTICLE_LAYOUT}%`, REFRESH_A_RUN)
     .all<{ post_id: string }>();
   let refreshed = 0;
+  let unchanged = 0;
   for (const { post_id: postId } of rows.results) {
     const items = await env.DB.prepare(
       // Only an item whose page the server read: one saved from the browser holds the Article as
@@ -49,12 +53,28 @@ export async function refreshOldXArticles(
         error: string | null;
         enrichment: Item["enrichment"];
       }>();
-    for (const item of items.results) {
-      let target: ReturnType<typeof xPost> = null;
+    const held = items.results.filter((item) => {
       try {
-        target = xPost(new URL(item.url));
-      } catch {}
-      if (target?.id !== postId) continue;
+        return xPost(new URL(item.url))?.id === postId;
+      } catch {
+        return false;
+      }
+    });
+    // No item to bring up to date: no read.
+    if (held.length === 0) continue;
+    const address = `https://x.com/i/status/${postId}`;
+    try {
+      await xCapture(env.DB, api, address);
+    } catch (error) {
+      console.error("Reading an X Article again failed; trying on the next run", error);
+      continue;
+    }
+    // Title only, or not read (the day's limit): the items keep what they have.
+    if (await xArticleLacksText(env.DB, address)) {
+      unchanged++;
+      continue;
+    }
+    for (const item of held) {
       const library = new Library(env.DB, item.user_id);
       if (!(await library.restartCapture(item.id))) continue;
       try {
@@ -70,5 +90,5 @@ export async function refreshOldXArticles(
       }
     }
   }
-  return { refreshed };
+  return { refreshed, unchanged };
 }

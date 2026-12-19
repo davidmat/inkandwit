@@ -67,7 +67,8 @@ export async function runJob(env: Env, job: JobName, force: boolean): Promise<Co
       // hold them (#346): a failure here never holds up the compliance check.
       let refreshed: Counts = {};
       try {
-        if (xApiFor(env)) refreshed = await refreshOldXArticles(env);
+        const api = xApiFor(env);
+        if (api) refreshed = await refreshOldXArticles(env, api);
       } catch (error) {
         console.error("Refreshing old X Articles failed", error);
       }
