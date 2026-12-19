@@ -8,8 +8,10 @@ import type {
 } from "@library/schema";
 import {
   type FormEvent,
+  type RefObject,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -87,6 +89,33 @@ function readCollapsed(): string[] {
 type SourceEdit = { source: Source; field: "title" | "folder" | "content" };
 
 /**
+ * How many panes Periodicals shows, from the width it has beside the sidebar (decision 786):
+ * sources, entries and the open entry from 1130 pixels; entries and the entry from 780, with the
+ * sources behind the list's title; below that one pane at a time. The article keeps a column of
+ * 520 pixels or more in each.
+ */
+export type Panes = 1 | 2 | 3;
+export function panesFor(width: number): Panes {
+  return width >= 1130 ? 3 : width >= 780 ? 2 : 1;
+}
+
+/** The panes that fit the block now; three where it cannot be measured. */
+function usePanes(block: RefObject<HTMLElement | null>): Panes {
+  const [panes, setPanes] = useState<Panes>(3);
+  // Measured before the first paint, so the page never shows three panes and then folds.
+  useLayoutEffect(() => {
+    const element = block.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const measure = () => setPanes(panesFor(element.clientWidth));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [block]);
+  return panes;
+}
+
+/**
  * Periodicals as a feed reader (epic #152): sources and folders, the entry list and the open
  * entry, in three panes on a wide screen and list then article on a phone (decision 453). Where
  * the owner is lives in the address (`place`), so a reload and the back button keep it. Entries
@@ -122,6 +151,12 @@ export function PeriodicalsPage({
   const importKind = useRef("");
   const fileInput = useRef<HTMLInputElement>(null);
   const article = useRef<ArticleActions | null>(null);
+  const block = useRef<HTMLElement>(null);
+  const panes = usePanes(block);
+  /** With fewer than three panes the sources are behind the list's title: open or not. */
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const sourcesToggle = useRef<HTMLButtonElement>(null);
+  const sourcesId = useId();
 
   // The list stays the same object while only the open entry changes.
   const { source: listSource, folder: listFolder, view: listView } = place;
@@ -131,6 +166,9 @@ export function PeriodicalsPage({
   );
 
   useEffect(() => rememberView(place.view), [place.view]);
+  // Another list was picked: its entries take the sources' place again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the list changes.
+  useEffect(() => setSourcesOpen(false), [list]);
 
   const run = useCallback(async (action: () => Promise<unknown>) => {
     try {
@@ -443,9 +481,15 @@ export function PeriodicalsPage({
         checkList();
         return;
       }
+      if (key === "Escape" && sourcesOpen && panes < 3) {
+        event.preventDefault();
+        setSourcesOpen(false);
+        sourcesToggle.current?.focus();
+        return;
+      }
       if (key === "Escape" && openId) {
-        // On a phone the article is its own screen: Escape goes back to the list.
-        if (window.matchMedia?.("(max-width: 699px)").matches) {
+        // With one pane the article is its own screen: Escape goes back to the list.
+        if (panes === 1) {
           event.preventDefault();
           navigate(placeHref(list));
         }
@@ -577,8 +621,13 @@ export function PeriodicalsPage({
           <span className="source-name">{sourceName(source)}</span>
           {source.unreadCount > 0 ? <Count n={source.unreadCount} /> : null}
           {source.status !== "ok" ? " " : null}
+          {/* Why a source is not working is long: the row shows the dot, a screen reader hears
+              the line, and the More menu and the link's title show it (#376). */}
           {source.status !== "ok" ? (
-            <small data-testid="source-status" className="source-status">
+            <small
+              data-testid="source-status"
+              className={source.status === "failing" ? "visually-hidden" : "source-status"}
+            >
               {statusLine(source)}
             </small>
           ) : null}
@@ -608,7 +657,18 @@ export function PeriodicalsPage({
   const allHref = placeHref({ ...list, source: null, folder: null, entry: null });
 
   const sourcesPane = (
-    <nav className="feed-sources" aria-label="Sources">
+    // A click on a source closes the sources where they share the list's pane, also on the list
+    // already shown, which changes no address.
+    // biome-ignore lint/a11y/useKeyWithClickEvents: keys reach the links themselves.
+    // biome-ignore lint/a11y/noStaticElementInteractions: the links are what is pressed.
+    <nav
+      id={sourcesId}
+      className="feed-sources"
+      aria-label="Sources"
+      onClick={(event) => {
+        if ((event.target as Element).closest?.("a.source-pick")) setSourcesOpen(false);
+      }}
+    >
       {sources === null ? (
         sourcesError ? (
           <Failure message={sourcesError} onRetry={() => void loadSources().catch(() => {})} />
@@ -701,81 +761,108 @@ export function PeriodicalsPage({
       <Empty>No entries yet. New ones appear here after the next check.</Empty>
     );
 
+  // With fewer than three panes the list's title opens the sources in the list's place.
+  const pickingSource = panes < 3 && sourcesOpen;
   const listPane = (
     <div className="feed-list">
       <div className="feed-list-head">
-        <h2>{listTitle}</h2>
-        <button
-          type="button"
-          className="small"
-          disabled={unreadHere === 0 || newest === 0}
-          onClick={() => setConfirmAll(true)}
-        >
-          Mark all as read
-        </button>
-      </div>
-      <nav className="view-tabs" aria-label="Entry views">
-        {VIEWS.map((v) => (
-          <a
-            key={v.view}
-            href={placeHref({ ...list, view: v.view, entry: null })}
-            aria-current={v.view === list.view ? "page" : undefined}
-          >
-            {v.label}
-            {v.view === "unread" && unreadHere > 0 ? (
-              <span className="count"> {unreadHere}</span>
-            ) : null}
-          </a>
-        ))}
-      </nav>
-      {shown === null ? (
-        entriesError ? (
-          <Failure message={entriesError} onRetry={() => void firstEntries()} />
+        {panes < 3 ? (
+          <h2>
+            <button
+              ref={sourcesToggle}
+              type="button"
+              className="sources-toggle"
+              aria-expanded={sourcesOpen}
+              aria-controls={sourcesId}
+              onClick={() => setSourcesOpen((open) => !open)}
+            >
+              <span className="visually-hidden">Sources:</span>{" "}
+              <span className="list-title">{listTitle}</span>
+              <Icon name="down" size={16} />
+            </button>
+          </h2>
         ) : (
-          <Loading rows={6} />
-        )
-      ) : shown.length === 0 ? (
-        emptyList
-      ) : (
-        <ul aria-label="Entries" className="entry-rows">
-          {shown.map((entry) => {
-            const source = byId.get(entry.sourceId);
-            const name = source ? sourceName(source) : (entry.sourceTitle ?? "");
-            const unread = entry.readAt === null;
-            const current = entry.id === openId;
-            return (
-              <li
-                key={entry.id}
-                data-entry={entry.id}
-                className={["entry-row", unread ? "unread" : "read", current ? "current" : ""].join(
-                  " ",
-                )}
-              >
-                <small className="meta">
-                  <SourceIcon url={source?.iconUrl ?? null} name={name} />
-                  <span className="entry-source">{name}</span>
-                  <span className="entry-age">{ago(entry.publishedAt ?? entry.createdAt)}</span>
-                </small>
-                <a
-                  className="item-title"
-                  href={entryHref(entry)}
-                  aria-current={current ? "true" : undefined}
+          <h2>{listTitle}</h2>
+        )}
+        {pickingSource ? null : (
+          <button
+            type="button"
+            className="small"
+            disabled={unreadHere === 0 || newest === 0}
+            onClick={() => setConfirmAll(true)}
+          >
+            Mark all as read
+          </button>
+        )}
+      </div>
+      {pickingSource ? sourcesPane : null}
+      {/* The entries stay in the page while a source is picked, so the list keeps its place. */}
+      <div className="feed-entries" hidden={pickingSource}>
+        <nav className="view-tabs" aria-label="Entry views">
+          {VIEWS.map((v) => (
+            <a
+              key={v.view}
+              href={placeHref({ ...list, view: v.view, entry: null })}
+              aria-current={v.view === list.view ? "page" : undefined}
+            >
+              {v.label}
+              {v.view === "unread" && unreadHere > 0 ? (
+                <span className="count"> {unreadHere}</span>
+              ) : null}
+            </a>
+          ))}
+        </nav>
+        {shown === null ? (
+          entriesError ? (
+            <Failure message={entriesError} onRetry={() => void firstEntries()} />
+          ) : (
+            <Loading rows={6} />
+          )
+        ) : shown.length === 0 ? (
+          emptyList
+        ) : (
+          <ul aria-label="Entries" className="entry-rows">
+            {shown.map((entry) => {
+              const source = byId.get(entry.sourceId);
+              const name = source ? sourceName(source) : (entry.sourceTitle ?? "");
+              const unread = entry.readAt === null;
+              const current = entry.id === openId;
+              return (
+                <li
+                  key={entry.id}
+                  data-entry={entry.id}
+                  className={[
+                    "entry-row",
+                    unread ? "unread" : "read",
+                    current ? "current" : "",
+                  ].join(" ")}
                 >
-                  {unread ? (
-                    <span className="unread-dot">
-                      <span className="visually-hidden">Unread: </span>
-                    </span>
-                  ) : null}
-                  {entry.title ?? entry.url}
-                </a>
-                {entry.summary ? <p className="summary">{entry.summary}</p> : null}
-                {entry.state === "saved" ? <small className="entry-saved">Saved</small> : null}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {next && shown ? <MoreRows onMore={() => void run(() => loadEntries(next))} /> : null}
+                  <small className="meta">
+                    <SourceIcon url={source?.iconUrl ?? null} name={name} />
+                    <span className="entry-source">{name}</span>
+                    <span className="entry-age">{ago(entry.publishedAt ?? entry.createdAt)}</span>
+                  </small>
+                  <a
+                    className="item-title"
+                    href={entryHref(entry)}
+                    aria-current={current ? "true" : undefined}
+                  >
+                    {unread ? (
+                      <span className="unread-dot">
+                        <span className="visually-hidden">Unread: </span>
+                      </span>
+                    ) : null}
+                    {entry.title ?? entry.url}
+                  </a>
+                  {entry.summary ? <p className="summary">{entry.summary}</p> : null}
+                  {entry.state === "saved" ? <small className="entry-saved">Saved</small> : null}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {next && shown ? <MoreRows onMore={() => void run(() => loadEntries(next))} /> : null}
+      </div>
     </div>
   );
 
@@ -791,6 +878,7 @@ export function PeriodicalsPage({
       nextHref={nextRow && openId ? entryHref(nextRow) : null}
       actions={article}
       onEntry={(entry) => changed(entry, opened)}
+      onePane={panes === 1}
       navigate={navigate}
       entryError={openError}
       onRetryEntry={() => setOpenAttempt((n) => n + 1)}
@@ -808,7 +896,11 @@ export function PeriodicalsPage({
   const editingSource = editing ? (byId.get(editing.source.id) ?? editing.source) : null;
 
   return (
-    <section className={openId ? "periodicals entry-open" : "periodicals"}>
+    <section
+      ref={block}
+      className={openId ? "periodicals entry-open" : "periodicals"}
+      data-panes={panes}
+    >
       <PageHeader title="Periodicals">
         <button
           type="button"
@@ -908,7 +1000,7 @@ export function PeriodicalsPage({
       {imported ? <ImportReport sources={imported} onClose={() => setImported(null)} /> : null}
 
       <div className="feed-panes">
-        {sourcesPane}
+        {panes === 3 ? sourcesPane : null}
         {listPane}
         {articlePane}
       </div>

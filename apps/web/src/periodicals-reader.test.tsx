@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type Api, ApiError } from "./api";
 import { handleAppLinks } from "./links";
-import { PeriodicalsPage, REFRESH_AFTER_MS } from "./Periodicals";
+import { PeriodicalsPage, panesFor, REFRESH_AFTER_MS } from "./Periodicals";
 import { firstOrigin } from "./PeriodicalsArticle";
 import { placeHref, readPlace } from "./periodicals-place";
 import { emptyApi } from "./testing";
@@ -12,7 +12,24 @@ import { emptyApi } from "./testing";
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
+
+/**
+ * Gives the page a width to measure, as a browser would: jsdom lays nothing out, so without this
+ * the page shows its three panes.
+ */
+function pageWidth(width: number) {
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+}
 
 const FEED: ConnectorInfo = {
   kind: "feed",
@@ -876,5 +893,112 @@ describe("Periodicals as a feed reader", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Save to highlight" }));
     await waitFor(() => expect(saveEntry).toHaveBeenCalledWith("e1"));
     await waitFor(() => expect(address()).toBe("/items/item7"));
+  });
+});
+
+describe("Periodicals: panes from the room beside the sidebar (#357, #376)", () => {
+  it("counts three panes from 1130 pixels, two from 780 and one below", () => {
+    // The page's width at windows of 1440, 1180, 1024 and 820 pixels, and on a phone.
+    expect([1136, 876, 904, 700, 358].map(panesFor)).toEqual([3, 2, 2, 1, 1]);
+    expect([1130, 1129, 780, 779].map(panesFor)).toEqual([3, 2, 2, 1]);
+  });
+
+  it("shows the sources in their own pane when there is room for three", async () => {
+    render(<Periodicals api={api({})} />);
+    await screen.findByRole("link", { name: /Why queues beat cron jobs/ });
+    expect(screen.getByRole("navigation", { name: "Sources" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Sources: / })).toBeNull();
+    expect(screen.getByRole("heading", { name: "All entries", level: 2 })).toBeTruthy();
+  });
+
+  it("puts the sources behind the list's title with two panes, and closes them on a choice", async () => {
+    pageWidth(900);
+    const { container } = render(
+      <Periodicals
+        api={api({
+          sources: async () => ({
+            sources: [source(), source({ id: "s2", title: "Slow Reads", unreadCount: 0 })],
+          }),
+        })}
+      />,
+    );
+    await screen.findByRole("link", { name: /Why queues beat cron jobs/ });
+    expect(container.querySelector(".periodicals")?.getAttribute("data-panes")).toBe("2");
+    // The sources are not shown until asked for; the list's title is the button that asks.
+    expect(screen.queryByRole("navigation", { name: "Sources" })).toBeNull();
+    const toggle = screen.getByRole("button", { name: "Sources: All entries" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByRole("button", { name: "Mark all as read" })).toBeTruthy();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const sources = screen.getByRole("navigation", { name: "Sources" });
+    expect(toggle.getAttribute("aria-controls")).toBe(sources.id);
+    // They take the entries' place: the entries and their button are out of the way.
+    expect(screen.queryByRole("link", { name: /Why queues beat cron jobs/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mark all as read" })).toBeNull();
+
+    // Escape closes them and gives focus back to the title.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("navigation", { name: "Sources" })).toBeNull();
+    expect(document.activeElement).toBe(toggle);
+    expect(screen.getByRole("link", { name: /Why queues beat cron jobs/ })).toBeTruthy();
+
+    // A choice opens that source's list and closes the sources.
+    fireEvent.click(toggle);
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Sources" })).getByRole("link", {
+        name: /Slow Reads/,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("address").textContent).toBe("/periodicals/sources/s2?view=unread"),
+    );
+    expect(screen.queryByRole("navigation", { name: "Sources" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Sources: Slow Reads" })).toBeTruthy();
+
+    // So does the list already shown, which changes no address.
+    fireEvent.click(screen.getByRole("button", { name: "Sources: Slow Reads" }));
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Sources" })).getByRole("link", {
+        name: /Slow Reads/,
+      }),
+    );
+    expect(screen.queryByRole("navigation", { name: "Sources" })).toBeNull();
+  });
+
+  it("goes back to the list on Escape only where the entry is the one pane shown", async () => {
+    pageWidth(900);
+    const two = render(<Periodicals api={api({})} at="/periodicals/entries/e1" />);
+    await screen.findByRole("article", { name: "Entry" });
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getByTestId("address").textContent).toBe("/periodicals/entries/e1");
+    two.unmount();
+
+    pageWidth(358);
+    const one = render(<Periodicals api={api({})} at="/periodicals/entries/e1" />);
+    await screen.findByRole("article", { name: "Entry" });
+    expect(one.container.querySelector(".periodicals")?.getAttribute("data-panes")).toBe("1");
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.getByTestId("address").textContent).toBe("/periodicals?view=unread"),
+    );
+  });
+
+  it("keeps a failing source's reason out of the row: a dot, and the words for a screen reader and the menu", async () => {
+    render(
+      <Periodicals
+        api={api({
+          sources: async () => ({
+            sources: [source({ status: "failing", error: "The feed answered 404" })],
+          }),
+        })}
+      />,
+    );
+    const status = await screen.findByTestId("source-status");
+    expect(status.textContent).toBe("Not working: The feed answered 404");
+    expect(status.className).toBe("visually-hidden");
+    fireEvent.click(screen.getByRole("button", { name: "More for Field Notes" }));
+    expect(screen.getAllByText("Not working: The feed answered 404")).toHaveLength(2);
   });
 });

@@ -53,6 +53,8 @@ Both web fonts are under the SIL Open Font License and are bundled in the Apple 
 | iOS | Large title, system search field, tab bar on `paper-raised` (Library, Periodicals, Encyclopedia, Librarian, Desk) with the current tab on a pink pill; reader toolbar (Aa, highlight, ask the Librarian, Done); Done and Archive are swipes on Library rows |
 | macOS | Source list on `plate`, unified toolbar, list and reader |
 
+A page that splits into panes counts them from the width it has beside the sidebar, not from the window's: the sidebar takes 256 px of a wide window and 72 px of an upright tablet's, so the window's width says little about the room a page has. Periodicals does (decision 786): three panes from 1130 px of page, two from 780, one below, and text that is read beside another pane keeps a column of 520 px or more. `apps/web/test/design.test.ts` measures the column at the harness's sizes and at the widths between them.
+
 ## States
 
 Every page shows exactly one of these while it is not ready (decision 295), from `apps/web/src/Layout.tsx`:
