@@ -31,6 +31,6 @@ describe("dated sources", () => {
     render(<div>{sources}</div>);
     const list = screen.getByRole("region", { name: "Sources" }).textContent;
     expect(list).toContain(asOfText({ day: "2021-05-04", basis: "published" }));
-    expect(list).toContain("· Done ·");
+    expect(list).toContain("Done · published");
   });
 });

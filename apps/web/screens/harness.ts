@@ -111,6 +111,8 @@ export const SCREENS: Screen[] = [
   { name: "encyclopedia", path: "/encyclopedia", states: ["ready", "empty", "loading", "error"] },
   { name: "encyclopedia-kind", path: "/encyclopedia?kind=concept", states: ["ready"] },
   { name: "encyclopedia-page", path: "/encyclopedia/pg1", states: ["ready", "loading", "error"] },
+  // A long Topic page: forty items and thirty sources (#366).
+  { name: "encyclopedia-topic", path: "/encyclopedia/pg2", states: ["ready"] },
   { name: "collections", path: "/collections", states: ["ready", "empty"] },
   { name: "collection", path: "/collections/c1", states: ["ready", "empty"] },
   { name: "chat", path: "/chat", states: ["ready", "empty", "error"] },

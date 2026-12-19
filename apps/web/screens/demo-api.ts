@@ -209,7 +209,14 @@ export const demoApi: Api = {
   encyclopedia: () => data(F.ENCYCLOPEDIA, { kinds: [], topics: [], recent: [], total: 0 }),
   pageKinds: () => ok({ kinds: [] }),
   pages: () => data({ pages: F.PAGES, next: null }, { pages: [], next: null }),
-  page: () => data(F.PAGE, { ...F.PAGE, body: "", citations: [], links: [], comments: [] }),
+  page: (id) =>
+    data(id === F.TOPIC_PAGE.id ? F.TOPIC_PAGE : F.PAGE, {
+      ...F.PAGE,
+      body: "",
+      citations: [],
+      links: [],
+      comments: [],
+    }),
   commentOnPage: () => fail(),
   replyToComment: () => fail(),
   usage: () => ok(F.USAGE),
