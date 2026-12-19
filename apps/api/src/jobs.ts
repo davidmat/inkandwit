@@ -14,6 +14,8 @@ import { modelsFor } from "./ai";
 import { fadeCards, reportChanges, usersWithUnreported } from "./cards";
 import { pruneChat } from "./chat";
 import { rewriteOldSummaries } from "./enrichment";
+import { expireRequests } from "./invite-requests";
+import { forgetUnusedInvites } from "./invites";
 import { runSchedule } from "./periodicals";
 import { recoverStalledJobs } from "./pipeline";
 import { sendDuePushes } from "./push";
@@ -76,10 +78,15 @@ export async function runJob(env: Env, job: JobName, force: boolean): Promise<Co
       }
       return { ...counts, ...refreshed };
     }
-    case "removals":
-      // Deletes the accounts whose 30 days to undo have passed (milestone 19, criterion 12).
-      // "Run now" deletes nothing sooner: the time is the account's, not the schedule's.
-      return runRemovals(env, at);
+    case "removals": {
+      // Deletes what is past its day: requests for an invitation that waited 90 days (criterion
+      // 8), invites nobody used 30 days after they closed (decision 812), then the accounts
+      // whose 30 days to undo have passed (criterion 12). "Run now" deletes nothing sooner: the
+      // time is the request's, the invite's or the account's, not the schedule's.
+      const requests = await expireRequests(env.DB, at);
+      const invites = await forgetUnusedInvites(env.DB, at);
+      return { ...(await runRemovals(env, at)), requests, invites };
+    }
   }
 }
 

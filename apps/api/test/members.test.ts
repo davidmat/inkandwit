@@ -642,6 +642,7 @@ describe("the removals step", () => {
       "admin_sign_ins",
       "ai_settings",
       "ai_settings_changes",
+      "invite_requests",
       "job_runs",
       "portal_settings",
       "users",

@@ -13,15 +13,17 @@ import {
   InviteList,
   MEMBER_LIMIT_DEFAULTS,
   MyInvites,
+  UNUSED_INVITE_DAYS,
 } from "@library/schema";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Actor } from "../src/admin-audit";
-import { setInvitesLeft } from "../src/invites";
+import { forgetUnusedInvites, setInvitesLeft } from "../src/invites";
+import { runJob } from "../src/jobs";
 import { memberLimits, setMemberLimits } from "../src/limits";
 import { changeMember } from "../src/members";
 import { newId, randomToken, sha256Hex } from "../src/util";
 import { SoftwareAuthenticator } from "./authenticator";
-import { call, cookieFrom, createUser, passkeyChecked, WEB_ORIGIN } from "./helpers";
+import { call, cookieFrom, createUser, passkeyChecked, testEnv, WEB_ORIGIN } from "./helpers";
 import { mailTo, refuseMail, sentMail, tokenIn } from "./mail";
 
 const EXTENSION = env.EXTENSION_ORIGINS.split(",")[0] as string;
@@ -468,6 +470,57 @@ describe("a member's invitations", () => {
     expect(notTheirs.status).toBe(404);
     expect((await mine(flo.cookie)).invites[0]?.state).toBe("open");
     expect(await mine(other.cookie)).toEqual({ invites: [], left: 1 });
+  });
+});
+
+describe("an invite nobody used", () => {
+  it("is deleted 30 days after it expired or was withdrawn, with its address, by the removals step", async () => {
+    const day = 86_400_000;
+    const at = Date.now();
+    const dee = await member("Dee", 6);
+    const sent = async (name: string) => {
+      const email = address(name);
+      const all = MyInvites.parse(await (await post("/invites", { email }, dee.cookie)).json());
+      return { email, id: all.invites.find((i) => i.email === email)?.id as string };
+    };
+    const [open, expired, longExpired, withdrawn, longWithdrawn, used] = [
+      await sent("open"),
+      await sent("expired"),
+      await sent("long-expired"),
+      await sent("withdrawn"),
+      await sent("long-withdrawn"),
+      await sent("used"),
+    ];
+    const set = (column: string, value: number, id: string) =>
+      env.DB.prepare(`UPDATE invites SET ${column} = ? WHERE id = ?`).bind(value, id).run();
+    await set("expires_at", at - day, expired.id);
+    await set("expires_at", at - UNUSED_INVITE_DAYS * day - 1000, longExpired.id);
+    await set("revoked_at", at - day, withdrawn.id);
+    await set("revoked_at", at - UNUSED_INVITE_DAYS * day - 1000, longWithdrawn.id);
+    // One that was used stays however old it is: it is how its member joined.
+    expect((await register(tokenIn(mailTo(used.email)), "Joined")).status).toBe(200);
+    await set("expires_at", at - 400 * day, used.id);
+
+    const before = await mine(dee.cookie);
+    const counts = await runJob(testEnv, "removals", false);
+    expect(counts.invites).toBeGreaterThanOrEqual(2);
+    const kept = (
+      await env.DB.prepare("SELECT id FROM invites WHERE created_by = ?").bind(dee.id).all<{
+        id: string;
+      }>()
+    ).results.map((row) => row.id);
+    expect(kept.sort()).toEqual([open.id, expired.id, withdrawn.id, used.id].sort());
+    // The addresses went with them.
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM invites WHERE email IN (?, ?)")
+        .bind(longExpired.email, longWithdrawn.email)
+        .first(),
+    ).toEqual({ n: 0 });
+    // What the member has left is as it was: a supply counts open and used invitations only.
+    expect((await mine(dee.cookie)).left).toBe(before.left);
+    expect(UNUSED_INVITE_DAYS).toBe(30);
+    // Safe to run twice.
+    expect(await forgetUnusedInvites(env.DB)).toBe(0);
   });
 });
 

@@ -3363,6 +3363,22 @@
         ],
         "additionalProperties": false
       },
+      "InviteRequestForm": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "$ref": "#/components/schemas/EmailAddress"
+          },
+          "words": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "additionalProperties": false
+      },
       "Item": {
         "type": "object",
         "properties": {
@@ -7572,6 +7588,28 @@
         "security": [],
         "responses": {
           "302": {
+            "description": "Redirects onward."
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/invite-requests": {
+      "post": {
+        "operationId": "requestInvite",
+        "summary": "The landing page's form for asking for an invitation: takes that page's form, not JSON, and sends the browser to a page of the landing site (decision 810)",
+        "security": [],
+        "responses": {
+          "303": {
             "description": "Redirects onward."
           },
           "default": {

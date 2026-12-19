@@ -110,6 +110,29 @@ export interface AuditPage {
   next: string | null;
 }
 
+/** A request for an invitation that waits for the admin's answer. */
+export interface InviteRequest {
+  id: string;
+  /** The address the request was made for. Nothing shows that its sender holds it. */
+  email: string;
+  /** The line its sender added about themself; null when they added none. */
+  words: string | null;
+  createdAt: number;
+  /** When it is deleted unanswered. */
+  expiresAt: number;
+  /** What is already known of the address: an account has it, or an open invite was made for it. */
+  known: "member" | "invited" | null;
+}
+
+/** The requests that wait, oldest first, and whether the form takes more. */
+export interface InviteRequests {
+  /** Whether the admin lets the form take requests. */
+  open: boolean;
+  waiting: InviteRequest[];
+  /** The most that can wait at once: at this number the form takes none. */
+  max: number;
+}
+
 /** The numbers on the portal's first page. */
 export interface PortalOverview {
   /** Accounts that are not leaving: open and paused ones. */
@@ -122,6 +145,8 @@ export interface PortalOverview {
   openInvites: number;
   /** The ceiling on members: no invite is made once members and open invites reach it. */
   memberCeiling: number;
+  /** Requests for an invitation that wait for an answer. */
+  waitingRequests: number;
   /** Background jobs whose latest run failed. */
   failedJobs: number;
   /** Whether every library is being re-embedded. */
@@ -182,6 +207,18 @@ export interface AdminApi {
   /** Withdraws an invite that has not been used. */
   revokeInvite(token: string, id: string): Promise<Answer<Invite | Failed>>;
 
+  /** The requests for an invitation that wait, and whether the form takes more. */
+  requests(token: string): Promise<Answer<InviteRequests>>;
+  /**
+   * Answers a request with an invite, e-mailed to its address, and removes the request. As with
+   * `createInvite`, the answer has the link only when no e-mail carries it.
+   */
+  approveRequest(token: string, id: string): Promise<Answer<CreatedInvite | Failed>>;
+  /** Removes a request. Nothing is sent to its address. */
+  declineRequest(token: string, id: string): Promise<Answer<{ ok: true } | Failed>>;
+  /** Opens the form on the landing page, or closes it. */
+  setRequestsOpen(token: string, open: boolean): Promise<Answer<{ open: boolean }>>;
+
   /** Every background job with its latest run. Error texts carry no address or site name. */
   jobs(token: string): Promise<Answer<JobState[]>>;
   runJob(token: string, job: string): Promise<Answer<{ run: JobRun } | { busy: JobRun } | Failed>>;
@@ -209,6 +246,10 @@ export const ADMIN_API_METHODS = [
   "invites",
   "createInvite",
   "revokeInvite",
+  "requests",
+  "approveRequest",
+  "declineRequest",
+  "setRequestsOpen",
   "jobs",
   "runJob",
   "audit",

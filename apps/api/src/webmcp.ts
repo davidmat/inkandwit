@@ -21,6 +21,7 @@ import { Hono } from "hono";
 import { AgentBudgetRefused, agentRuntime } from "./agent/runtime";
 import { AssistantActions } from "./assistant";
 import type { AppEnv } from "./auth";
+import { savingAllowed, tooMany } from "./rate-limits";
 
 const ORIGIN: WebMcpOrigin = { via: "webmcp" };
 
@@ -40,6 +41,7 @@ async function body<T>(
 webmcp.post("/items", async (c) => {
   const input = await body(c.req.raw, WebMcpSave);
   if (!input) return c.json({ error: "give a url" }, 400);
+  if (!(await savingAllowed(c.env, c.var.userId))) return tooMany(c);
   const result = await actions(c.env, c.var.userId).save(input.url, input.reason);
   if ("error" in result) return c.json({ error: result.error }, 400);
   return c.json({ item: result.item, existing: result.existing } satisfies WebMcpSaved);
