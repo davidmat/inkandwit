@@ -2,7 +2,13 @@ import type { Block, Highlight, Item, ItemContent, Note } from "@library/schema"
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
-import { hideRepeatedTitle, ItemPage, PROCESSING_POLL_MS, PROGRESS_SAVE_MS } from "./ItemPage";
+import {
+  hideRepeatedTitle,
+  ItemPage,
+  PROCESSING_POLL_MS,
+  PROGRESS_SAVE_MS,
+  TOUCH_SELECTION_SETTLE_MS,
+} from "./ItemPage";
 import { Popover, place } from "./Popover";
 import { AUTO_HIGHLIGHT_KEY, DETAILS_KEY } from "./Reading";
 import { emptyApi } from "./testing";
@@ -363,6 +369,28 @@ describe("item page", () => {
     fireEvent.pointerUp(reader, { pointerType: "touch" });
     await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
     expect(api.createHighlight).not.toHaveBeenCalled();
+    // The handles may still drag it further: Highlight waits until it keeps still (#393),
+    // and then sits at the bottom of the screen, clear of the system's own menu.
+    expect(screen.queryByRole("toolbar", { name: "Selection" })).toBeNull();
+    const toolbar = await screen.findByRole(
+      "toolbar",
+      { name: "Selection" },
+      { timeout: TOUCH_SELECTION_SETTLE_MS + 1000 },
+    );
+    expect(toolbar.className).toContain("unanchored");
+    // Dragging a handle again puts it away until the selection is still once more.
+    selectText(reader, "oldest program", "do it");
+    expect(screen.queryByRole("toolbar", { name: "Selection" })).toBeNull();
+    expect(
+      await screen.findByRole(
+        "toolbar",
+        { name: "Selection" },
+        { timeout: TOUCH_SELECTION_SETTLE_MS + 1000 },
+      ),
+    ).toBeTruthy();
+    // A selection changed from a keyboard is no finger's: it is offered at once.
+    fireEvent.keyDown(document.body, { key: "ArrowRight", shiftKey: true });
+    selectText(reader, "oldest program", "there is");
     expect(screen.getByRole("toolbar", { name: "Selection" })).toBeTruthy();
 
     // A mouse, with the Membership setting off.

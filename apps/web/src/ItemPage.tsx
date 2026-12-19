@@ -19,6 +19,15 @@ import { detailsAsSheet, readAutoHighlight, readDetailsOpen, storeDetailsOpen } 
 
 /** Quiet time after scrolling before the reading position is saved. */
 export const PROGRESS_SAVE_MS = 1000;
+/**
+ * A selection made with a finger is still being adjusted with its handles: its toolbar waits until
+ * the selection has kept still this long, and sits at the bottom of the screen, clear of the
+ * system's own menu and handles (#393).
+ */
+export const TOUCH_SELECTION_SETTLE_MS = 600;
+/** No anchor: the panel sits at the bottom of the window. */
+const AT_THE_BOTTOM = () => null;
+
 /** How often an item that is still being processed is checked again. */
 export const PROCESSING_POLL_MS = 3000;
 
@@ -85,6 +94,12 @@ export function ItemPage({
   const [shared, setShared] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selector | null>(null);
+  /** The last press was a finger's, so a selection now is being made with handles. */
+  const touchRef = useRef(false);
+  /** A finger's selection has kept still long enough to offer Highlight. */
+  const [settled, setSettled] = useState(true);
+  /** The selection shown was made with a finger: its panel sits at the bottom. */
+  const [byTouch, setByTouch] = useState(false);
   const [active, setActive] = useState<string | null>(null);
   /** The highlight just made with "Highlight and add note": its note field opens at once. */
   const [noteFirst, setNoteFirst] = useState<string | null>(null);
@@ -368,10 +383,36 @@ export function ItemPage({
   }, [highlights, notes, content, viewReady]);
 
   // Offer to highlight whatever the reader selects in the content.
+  // With a finger, the first word is selected by a long press and the handles then drag it to a
+  // sentence: Highlight waits until the selection keeps still (#393).
   useEffect(() => {
-    const update = () => setSelection(viewRef.current?.currentSelection() ?? null);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onDown = (event: PointerEvent) => {
+      touchRef.current = event.pointerType === "touch";
+    };
+    // A selection made from a keyboard (Shift and the arrows, Cmd+A) is no finger's.
+    const onKey = () => {
+      touchRef.current = false;
+    };
+    const update = () => {
+      const current = viewRef.current?.currentSelection() ?? null;
+      setSelection(current);
+      setByTouch(touchRef.current);
+      clearTimeout(timer);
+      if (current && touchRef.current) {
+        setSettled(false);
+        timer = setTimeout(() => setSettled(true), TOUCH_SELECTION_SETTLE_MS);
+      } else setSettled(true);
+    };
+    document.addEventListener("pointerdown", onDown, { capture: true });
+    document.addEventListener("keydown", onKey, { capture: true });
     document.addEventListener("selectionchange", update);
-    return () => document.removeEventListener("selectionchange", update);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("pointerdown", onDown, { capture: true });
+      document.removeEventListener("keydown", onKey, { capture: true });
+      document.removeEventListener("selectionchange", update);
+    };
   }, []);
 
   // Save the reading position after scrolling stops, and when the page is hidden. Video and audio
@@ -1073,8 +1114,12 @@ export function ItemPage({
         </div>
       )}
 
-      {selection && !selecting && (
-        <Popover anchor={selectionAnchor} role="toolbar" label="Selection">
+      {selection && !selecting && settled && (
+        <Popover
+          anchor={byTouch ? AT_THE_BOTTOM : selectionAnchor}
+          role="toolbar"
+          label="Selection"
+        >
           <button
             type="button"
             className="primary"

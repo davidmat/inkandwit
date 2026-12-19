@@ -4287,9 +4287,18 @@ kbd {
 }
 
 .floating.popover.unanchored {
-  bottom: 1.5rem;
+  bottom: calc(1.5rem + var(--safe-bottom));
   left: 50%;
+  max-width: calc(100vw - 32px);
+  width: max-content;
   transform: translateX(-50%);
+}
+
+/* On a phone the tab bar holds the bottom: a panel without an anchor sits above it. */
+@media (max-width: 800px) {
+  .floating.popover.unanchored {
+    bottom: calc(84px + var(--safe-bottom));
+  }
 }
 
 .popover-quote {

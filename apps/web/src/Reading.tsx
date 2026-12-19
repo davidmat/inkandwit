@@ -42,8 +42,9 @@ export function ReadingSetting() {
       </label>
       <p>
         <small>
-          With a mouse or trackpad. Off, or on a touch screen, a Highlight button appears next to
-          the selection instead. Saved on this browser.
+          With a mouse or trackpad. Off, a Highlight button appears next to the selection instead;
+          on a touch screen it appears at the bottom once the selection keeps still. Saved on this
+          browser.
         </small>
       </p>
     </fieldset>
