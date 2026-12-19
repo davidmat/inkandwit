@@ -6,7 +6,7 @@
  * model and so runs whatever the budget.
  */
 
-import type { Item, UpNextEntry } from "@library/schema";
+import { type Item, STARTED_FRACTION, type UpNextEntry } from "@library/schema";
 import { reportChanges } from "./cards";
 import { itemLabel, LibrarianActions } from "./librarian";
 import { ITEM_COLUMNS, type ItemRow, toItem } from "./library";
@@ -21,8 +21,15 @@ export const AGE_AFTER_MS = 30 * DAY;
  * at most 1,000; after a long gap the rest move on the next scheduled check (issue #88).
  */
 export const AGE_PER_REVIEW = 100;
-/** How many items Up next shows. */
+/** How many items Up next shows at most. */
 export const UP_NEXT_SIZE = 5;
+/**
+ * Up next is a choice from the Reading shelf, never the shelf again: it takes at most this share
+ * of the shelf's items, so a shelf of four gets two and a shelf of one gets none (decision 821).
+ */
+const UP_NEXT_SHARE = 0.5;
+/** From this share on, a started item's reason says that its end is near. */
+const NEARLY_FINISHED = 0.75;
 /** At most this many of them are Stacks items the Librarian resurfaced. */
 const RESURFACED_IN_UP_NEXT = 1;
 /** How many related Stacks items one finish or highlight may bring back. */
@@ -84,11 +91,11 @@ interface Candidate extends ItemRow {
 }
 
 /**
- * Up next: the five highest-ranked Reading items, each with a one-line reason. An item scores on
- * its triage score, how well its Topics, author and site match the interest profile, whether the
- * owner has started it, and how new it is. A Stacks item the Librarian resurfaced may take one
- * place. Ranking is computed on every request, so it follows every change to the Library, and it
- * writes nothing.
+ * Up next: the highest-ranked Reading items, five at most and never more than half the shelf,
+ * each with a one-line reason. An item scores on its triage score, how well its Topics, author
+ * and site match the interest profile, whether the owner has started it, and how new it is. A
+ * Stacks item the Librarian resurfaced may take one place. Ranking is computed on every request,
+ * so it follows every change to the Library, and it writes nothing.
  */
 export async function upNext(
   db: D1Database,
@@ -122,13 +129,21 @@ export async function upNext(
       b.item.createdAt - a.item.createdAt ||
       a.item.id.localeCompare(b.item.id),
   );
+  // The list beside it holds the whole shelf, so Up next takes at most half of it: a block that
+  // named every item again would choose nothing. A resurfaced item is not on that list.
+  const shelf = results.filter((row) => row.shelf === "reading").length;
+  const room = Math.floor(shelf * UP_NEXT_SHARE);
   const chosen: typeof scored = [];
   let resurfaced = 0;
+  let fromShelf = 0;
   for (const entry of scored) {
     if (chosen.length >= size) break;
     if (entry.item.shelf === "stacks") {
       if (resurfaced >= RESURFACED_IN_UP_NEXT) continue;
       resurfaced++;
+    } else {
+      if (fromShelf >= room) continue;
+      fromShelf++;
     }
     chosen.push(entry);
   }
@@ -155,7 +170,8 @@ function score(
   ].filter((s): s is { label: string; w: number } => s.w !== undefined);
   const interest = signals.length ? signals.reduce((a, s) => a + s.w, 0) / signals.length : 0;
   const age = Math.max(0, at - item.createdAt) / DAY;
-  const started = item.progress === "in_progress";
+  // Opening an item leaves a few per cent: it is started from a tenth on, as on its row.
+  const started = item.progress === "in_progress" && item.readingFraction >= STARTED_FRACTION;
   const value =
     0.45 * (item.triageScore ?? 0.5) +
     0.3 * ((interest + 1) / 2) +
@@ -163,18 +179,30 @@ function score(
     0.1 * Math.exp(-age / 30) +
     (item.shelf === "stacks" ? 0.2 : 0);
   const best = signals.filter((s) => s.w > 0).sort((a, b) => b.w - a.w)[0];
-  const reason =
-    item.shelf === "stacks"
-      ? "Back from the Stacks: related to something you just finished or highlighted."
-      : started
-        ? `You are ${Math.round(item.readingFraction * 100)}% through it.`
-        : best
-          ? `Matches ${best.label}.`
-          : (item.triageScore ?? 0) >= 0.75
-            ? "Rated highly relevant when you saved it."
-            : age < 2
-              ? "Saved recently."
-              : "Next on your Reading shelf.";
+  const relevant = (item.triageScore ?? 0) >= 0.75;
+  let reason: string;
+  if (item.shelf === "stacks") {
+    reason = "Back from the Stacks: related to what you just read.";
+  } else if (started) {
+    // The bar beside the reason already shows how far the owner is, so the reason says what the
+    // bar cannot: why this one, of everything started (#365).
+    const share = `${Math.round(item.readingFraction * 100)}% in`;
+    reason = best
+      ? `${share}, and it matches ${best.label}.`
+      : relevant
+        ? `${share}, and rated highly relevant when you saved it.`
+        : item.readingFraction >= NEARLY_FINISHED
+          ? `${share}: nearly finished.`
+          : `You are ${Math.round(item.readingFraction * 100)}% through it.`;
+  } else {
+    reason = best
+      ? `Matches ${best.label}.`
+      : relevant
+        ? "Rated highly relevant when you saved it."
+        : age < 2
+          ? "Saved recently."
+          : "Next on your Reading shelf.";
+  }
   return { item, score: value, reason };
 }
 

@@ -246,7 +246,7 @@ export function librarianTools(host: ToolHost): ToolRegistration[] {
   const listReading: ToolRegistration<typeof NoArgs> = {
     name: "list_reading",
     description:
-      "The Reading shelf, newest save first, with triage scores, progress and when the owner last touched each item; and Up next, the five the owner is shown first.",
+      "The Reading shelf, newest save first, with triage scores, progress and when the owner last touched each item; and Up next, the few (five at most) the owner is shown first, each with its reason.",
     parameters: NoArgs,
     replay: "safe",
     async execute() {

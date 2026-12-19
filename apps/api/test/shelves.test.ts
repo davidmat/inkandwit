@@ -345,34 +345,152 @@ describe("progress", () => {
 });
 
 describe("Up next", () => {
+  /** What the owner said they care about, as the profile keeps it. */
+  const interest = (userId: string, kind: string, key: string, weight: number) =>
+    env.DB.prepare(
+      "INSERT INTO interests (id, user_id, kind, key, learned, correction, created_at, updated_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?)",
+    )
+      .bind(newId(), userId, kind, key, weight, Date.now(), Date.now())
+      .run();
+  const read = (id: string, fraction: number) =>
+    env.DB.prepare("UPDATE items SET progress = 'in_progress', reading_fraction = ? WHERE id = ?")
+      .bind(fraction, id)
+      .run();
+
   it("shows the five highest-ranked Reading items with a reason each", async () => {
     const { id: userId, cookie } = await createUser();
     const ids: string[] = [];
-    for (let i = 0; i < 7; i++)
+    for (let i = 0; i < 10; i++)
       ids.push(await addItem(userId, `Item ${i}`, { triage: i / 10, ageDays: 5 }));
     await addItem(userId, "A reference", { shelf: "reference", triage: 1 });
     await addItem(userId, "Archived", { shelf: "stacks", triage: 1 });
-    await send(`/items/${ids[1]}/progress`, cookie, "PUT", { offset: 10, fraction: 0.4 });
+    await send(`/items/${ids[4]}/progress`, cookie, "PUT", { offset: 10, fraction: 0.4 });
 
     const next = await json("/up-next", cookie, UpNext);
     expect(next.entries).toHaveLength(5);
     expect(next.entries.map((e) => e.rank)).toEqual([1, 2, 3, 4, 5]);
     expect(next.entries.every((e) => e.item.shelf === "reading")).toBe(true);
     for (const entry of next.entries) expect(entry.reason.length).toBeGreaterThan(5);
-    expect(next.entries.find((e) => e.item.id === ids[1])?.reason).toMatch(/40% through/);
-    expect(next.entries[0]?.item.title).toBe("Item 6");
+    // Having started it lifts an item over better-rated ones it would otherwise follow.
+    expect(next.entries.map((e) => e.item.title)).toEqual([
+      "Item 9",
+      "Item 8",
+      "Item 4",
+      "Item 7",
+      "Item 6",
+    ]);
+    expect(next.entries.find((e) => e.item.id === ids[4])?.reason).toMatch(/40% through/);
+  });
+
+  it("is a choice from the shelf: at most half of it, and nothing from a shelf of one (#365)", async () => {
+    const { id: userId, cookie } = await createUser();
+    const titles = async () =>
+      (await json("/up-next", cookie, UpNext)).entries.map((e) => e.item.title);
+    await addItem(userId, "The only one", { triage: 0.9 });
+    expect(await titles()).toEqual([]);
+    await addItem(userId, "Second", { triage: 0.5 });
+    await addItem(userId, "Third", { triage: 0.4 });
+    expect(await titles()).toEqual(["The only one"]);
+    await addItem(userId, "Fourth", { triage: 0.7 });
+    expect(await titles()).toEqual(["The only one", "Fourth"]);
+    // A resurfaced Stacks item is not on the list beside it, so it takes no place from the shelf.
+    const back = await addItem(userId, "Back again", { shelf: "stacks", triage: 0.2 });
+    await env.DB.prepare("UPDATE items SET resurfaced_at = ? WHERE id = ?")
+      .bind(Date.now(), back)
+      .run();
+    expect((await titles()).sort()).toEqual(["Back again", "Fourth", "The only one"]);
+  });
+
+  it("counts an item as started from a tenth on, like its row (#365)", async () => {
+    const { id: userId, cookie } = await createUser();
+    const opened = await addItem(userId, "Only opened", { triage: 0.5, ageDays: 5 });
+    const started = await addItem(userId, "Really started", { triage: 0.5, ageDays: 5 });
+    await addItem(userId, "Untouched", { triage: 0.6, ageDays: 5 });
+    for (let i = 0; i < 3; i++) await addItem(userId, `Other ${i}`, { triage: 0.1, ageDays: 5 });
+    await read(opened, 0.04);
+    await read(started, 0.1);
+
+    const next = await json("/up-next", cookie, UpNext);
+    expect(next.entries.map((e) => e.item.title)).toEqual([
+      "Really started",
+      "Untouched",
+      "Only opened",
+    ]);
+    expect(next.entries[0]?.reason).toBe("You are 10% through it.");
+    // One glance is not a start: nothing about 4%, and no lift over a better-rated item.
+    expect(next.entries[2]?.reason).toBe("Next on your Reading shelf.");
+  });
+
+  it("says why a started item is worth going on with, not only how far the owner is (#365)", async () => {
+    const { id: userId, cookie } = await createUser();
+    const at = Date.now();
+    const add = async (title: string, over: { triage?: number; url?: string; author?: string }) => {
+      const id = await addItem(userId, title, {
+        triage: over.triage ?? 0.5,
+        ageDays: 5,
+        ...(over.url ? { url: over.url } : {}),
+      });
+      if (over.author)
+        await env.DB.prepare("UPDATE items SET author = ? WHERE id = ?")
+          .bind(over.author, id)
+          .run();
+      return id;
+    };
+    const onTopic = await add("On a Topic", {});
+    const byAuthor = await add("By an author", { author: "Ursula Franklin" });
+    const onSite = await add("On a site", { url: "https://calm.example/essay" });
+    const rated = await add("Rated", { triage: 0.9 });
+    const nearly = await add("Nearly through", {});
+    const plain = await add("Plain", { triage: 0.4 });
+    for (let i = 0; i < 6; i++) await addItem(userId, `Other ${i}`, { triage: 0.1, ageDays: 5 });
+
+    const topic = newId();
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO topics (id, user_id, name, created_at, updated_at) VALUES (?, ?, 'Calm software', ?, ?)",
+      ).bind(topic, userId, at, at),
+      env.DB.prepare(
+        "INSERT INTO item_topics (id, user_id, item_id, topic_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+      ).bind(newId(), userId, onTopic, topic, at, at),
+    ]);
+    await interest(userId, "topic", "Calm software", 0.9);
+    await interest(userId, "author", "Ursula Franklin", 0.8);
+    await interest(userId, "site", "calm.example", 0.7);
+    await read(onTopic, 0.37);
+    await read(byAuthor, 0.5);
+    await read(onSite, 0.25);
+    await read(rated, 0.6);
+    await read(nearly, 0.82);
+    await read(plain, 0.3);
+
+    const reasons = new Map(
+      (await json("/up-next", cookie, UpNext)).entries.map((e) => [e.item.title, e.reason]),
+    );
+    // Five started items, five reasons: each says what the progress bar beside it cannot.
+    expect(Object.fromEntries(reasons)).toEqual({
+      "On a Topic": "37% in, and it matches your Topic Calm software.",
+      "By an author": "50% in, and it matches Ursula Franklin's writing.",
+      "On a site": "25% in, and it matches what you read on calm.example.",
+      Rated: "60% in, and rated highly relevant when you saved it.",
+      "Nearly through": "82% in: nearly finished.",
+    });
+    expect(new Set(reasons.values()).size).toBeGreaterThanOrEqual(3);
+    // The sixth started item has nothing more to say for itself, and says so plainly.
+    expect(reasons.has("Plain")).toBe(false);
   });
 
   it("is re-ranked after the Library changes, and ranking writes no Bulletin entry", async () => {
     const { id: userId, cookie } = await createUser();
     const top = await addItem(userId, "Top", { triage: 0.9 });
     await addItem(userId, "Second", { triage: 0.5 });
+    for (let i = 0; i < 3; i++)
+      await addItem(userId, `Other ${i}`, { triage: 0.3 - i / 10, ageDays: 5 });
     const titles = async () =>
       (await json("/up-next", cookie, UpNext)).entries.map((e) => e.item.title);
     expect(await titles()).toEqual(["Top", "Second"]);
 
     await send(`/items/${top}/shelf`, cookie, "PUT", { shelf: "stacks" });
-    expect(await titles()).toEqual(["Second"]);
+    expect(await titles()).toEqual(["Second", "Other 0"]);
     await addItem(userId, "New and important", { triage: 1 });
     expect(await titles()).toEqual(["New and important", "Second"]);
 

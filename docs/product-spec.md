@@ -36,7 +36,7 @@ Use these names in code, API and UI. Plain words for core actions; the library a
 | Done | The shelf of items the owner has finished, and the action that moves an item there |
 | Stacks | The shelf of items the owner archived or left untouched for 30 days; kept and searchable |
 | Archive | The owner's act of moving an item to the Stacks |
-| Up next | The Librarian's ranked five from the Reading shelf, shown in the Library |
+| Up next | The Librarian's ranked few from the Reading shelf, five at most, shown in the Library |
 | Snapshot | The permanent copy of an item's original content, taken at save time |
 | Highlight | A marked passage in an item, or a captured image, PDF region or video moment, with an optional note |
 | Collection | A manual grouping, managed only by the owner. Many-to-many, like a playlist |
@@ -120,9 +120,10 @@ The three ways in are the owner's own saves, Periodicals, and the Librarian's Ac
 
 - **Views:** four tabs inside the Library: Reading (the default), Reference, Stacks and All, each with its count. All includes Done items and names each row's shelf. All has filters: one row of selects for the shelf (Done included), the type and the Collection; they are kept in the address and the All tab returns to them after switching tabs (decisions 309 and 313). The list keeps its place and width whether or not Up next is beside it, and an item's Back button returns to the Library view the owner was last in (with its filters), Reading by default.
 - **Order:** newest save first.
-- **Progress:** every row shows a thin progress bar, except on Reference, which is looked up rather than read through (decision 313). Reaching the end of an item never moves it; the reader then offers Done, and the row shows "Finished?" beside the bar.
+- **Progress:** a row shows a thin progress bar at the end of its line of metadata once the item is really started, from a tenth of the way through (decision 820): one glance at an item leaves a few per cent, and a sliver on every row says nothing. Reference, which is looked up rather than read through (decision 313), and Done have none. Reaching the end of an item never moves it; the reader then offers Done, and the row shows a full bar and "Finished?", wherever the owner has scrolled back to since.
+- **A row has one link**, its title, which opens the reader. The site's name under it is text (decision 820); the reader and the row's More menu open the original.
 - **A save that failed:** its row is titled by the page's address (without the scheme), says why the page could not be read, and offers Retry, which saves the address again so the server reads the page once more (decisions 752 and 792). A file that could not be read has no Retry.
-- **Up next:** a block of five beside the list on desktop and above it on a phone, with a one-line reason each. It ranks the Reading shelf, may include a Stacks item worth a second look, and is re-ranked whenever the Library changes. It is never a Bulletin card.
+- **Up next:** a block of up to five beside the list on desktop and above it on a phone, with a one-line reason each. It ranks the Reading shelf, may include a Stacks item worth a second look, and is re-ranked whenever the Library changes. It is a choice, so it never takes more than half of the shelf: a shelf of four gets two, a shelf of one gets none, and the list beside it keeps every item with its moves (decision 821). An item counts as started from a tenth of the way through, as on its row, and a started item's reason says why it is worth going on with ("37% in, and it matches your Topic AI agents"), not only how far the owner is. It is never a Bulletin card.
 - **Row actions:** the shelf's main move (Done, or Move to Reading) on the row; the other moves (Archive, Keep as reference), Add to Collection, Open original and Delete in the row's menu, on every shelf (decisions 300 and 467); each move can be undone at once. The reader offers Add to Collection too.
 
 ## Reading
