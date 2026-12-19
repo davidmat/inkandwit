@@ -127,6 +127,10 @@ class Budget {
 /**
  * The `removals` step: deletes the accounts whose time to undo has passed, oldest first. Answers
  * how many are gone, how many are not finished yet, and what was deleted on the way.
+ *
+ * An account that cannot be deleted does not hold back the ones behind it: the step goes on with
+ * the next, and fails at the end with what it did, so the run is recorded as failed and the
+ * account is tried again on the next one.
  */
 export async function runRemovals(
   env: Pick<Env, "DB" | "SNAPSHOTS" | "VECTORS" | "LIBRARIAN">,
@@ -142,11 +146,33 @@ export async function runRemovals(
     .bind(at)
     .all<{ id: string }>();
   const budget = new Budget(calls);
+  const failures: string[] = [];
   for (const { id } of results) {
-    if (!budget.spent && (await removeAccount(env, id, at, budget, counts))) counts.removed++;
-    else counts.unfinished++;
+    try {
+      if (!budget.spent && (await removeAccount(env, id, at, budget, counts))) counts.removed++;
+      else counts.unfinished++;
+    } catch (error) {
+      counts.unfinished++;
+      failures.push((error as Error).message);
+    }
   }
+  if (failures.length) throw new RemovalsFailed(counts, results.length, failures);
   return counts;
+}
+
+/** A run in which some account could not be deleted, with what the run did all the same. */
+export class RemovalsFailed extends Error {
+  constructor(
+    readonly counts: Counts,
+    due: number,
+    failures: string[],
+  ) {
+    super(
+      `${failures.length} of ${due} accounts could not be deleted and will be tried again: ${failures[0]}. ` +
+        `Deleted in this run: ${counts.removed} accounts, ${counts.rows} rows, ${counts.files} files, ${counts.vectors} vectors.`,
+    );
+    this.name = "RemovalsFailed";
+  }
 }
 
 /** Deletes one account. False: the run's calls were spent first, and the next run goes on. */

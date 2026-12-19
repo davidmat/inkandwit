@@ -8,7 +8,12 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import { beforeEach, describe, expect, it } from "vitest";
-import { FILE_PREFIXES, MEMBER_TABLES, runRemovals } from "../src/account-removal";
+import {
+  FILE_PREFIXES,
+  MEMBER_TABLES,
+  RemovalsFailed,
+  runRemovals,
+} from "../src/account-removal";
 import type { Actor } from "../src/admin-audit";
 import { type AgentRuntime, type AgentTask, agentRuntime } from "../src/agent/runtime";
 import { librarianSchedule, publicistSchedule } from "../src/agent/schedule";
@@ -733,6 +738,39 @@ describe("the removals step", () => {
     expect(await filesOf(alice.id)).toEqual([]);
     expect(vectorsOf(alice.id)).toEqual([]);
     expect(await librarianState(alice.id)).toEqual({ rows: 0, keys: 0 });
+  });
+
+  it("goes on with the accounts behind one that cannot be deleted, and fails the run", async () => {
+    const owner = await admin();
+    const stuck = await createUser("Stuck");
+    const behind = await createUser("Behind");
+    await change(owner, "remove", stuck.id);
+    await change(owner, "remove", behind.id);
+    // The older one first, as the step takes them.
+    await env.DB.prepare("UPDATE users SET removal_at = ? WHERE id = ?")
+      .bind(Date.now() - 2000, stuck.id)
+      .run();
+    await due(behind.id);
+    // Its Librarian holds another account's id, so it refuses to forget.
+    await runInDurableObject(librarian(stuck.id), (_instance, state) =>
+      state.storage.kv.put("userId", "someone-else"),
+    );
+
+    const failed = await runRemovals(testEnv).catch((error: unknown) => error);
+    expect(failed).toBeInstanceOf(RemovalsFailed);
+    expect((failed as RemovalsFailed).counts).toMatchObject({ removed: 1, unfinished: 1 });
+    expect((failed as RemovalsFailed).message).toContain("1 of 2 accounts could not be deleted");
+    // The one behind it is gone all the same, and the stuck one is as it was, still closed.
+    expect(await account(behind.id)).toBeNull();
+    expect(await account(stuck.id)).not.toBeNull();
+    expect(await connector().userActive(stuck.id)).toBe(false);
+
+    // Put right, the next run deletes it.
+    await runInDurableObject(librarian(stuck.id), (_instance, state) =>
+      state.storage.kv.put("userId", stuck.id),
+    );
+    expect(await runRemovals(testEnv)).toMatchObject({ removed: 1, unfinished: 0 });
+    expect(await account(stuck.id)).toBeNull();
   });
 
   it("never touches an account that is open, paused, still within its 30 days, or an admin's", async () => {

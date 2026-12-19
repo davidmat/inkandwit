@@ -53,7 +53,7 @@ The background job **Account removals** (`removals`, every 15 minutes) looks for
 3. its vectors in the search index and its rows in every table that belongs to a member, 56 of them;
 4. the account itself, its admin portal sessions if it ever had any, and the invite that created it.
 
-A large library takes more than one run. The job keeps no place: each run deletes from the start until nothing is left, so a run that failed is simply followed by the next, and **Run now** does no harm.
+A large library takes more than one run. The job keeps no place: each run deletes from the start until nothing is left, so a run that failed is simply followed by the next, and **Run now** does no harm. An account that cannot be deleted does not hold back the ones behind it: the run goes on with the next account, then is recorded as failed with what it deleted, and the account is tried again on the next run.
 
 What is left afterwards (decision 805):
 
