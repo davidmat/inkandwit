@@ -151,6 +151,7 @@ export function emptyApi(): Api {
     membership: fail("membership"),
     membershipCard: fail("membershipCard"),
     updateMembership: fail("updateMembership"),
+    leave: fail("leave"),
     interests: vi.fn(async () => ({ interests: [] })),
     correctInterest: fail("correctInterest"),
     register: fail("register"),

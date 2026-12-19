@@ -35,6 +35,7 @@ import {
   type SourceIo,
 } from "@library/sources";
 import { changeRow } from "./changes";
+import { accountOpenSql } from "./members";
 import { connectorAccount } from "./membership";
 import { newId, now } from "./util";
 
@@ -1109,7 +1110,7 @@ export async function runSchedule(
   { force = false }: { force?: boolean } = {},
 ): Promise<{ queued: number; expired: number }> {
   const { results } = await env.DB.prepare(
-    `SELECT id, user_id FROM sources WHERE deleted_at IS NULL
+    `SELECT id, user_id FROM sources WHERE deleted_at IS NULL AND ${accountOpenSql("sources.user_id")}
        AND (next_check_at <= ?1 OR (?2 = 1 AND failures = 0 AND COALESCE(last_checked_at, 0) <= ?1 - ?3))
      ORDER BY next_check_at LIMIT ?4`,
   )

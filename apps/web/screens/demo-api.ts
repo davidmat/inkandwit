@@ -3,14 +3,24 @@
  * The screen's state comes from `localStorage["screens.state"]`:
  * `ready` (the default), `empty`, `loading` (page data never arrives), `error` (page data fails)
  * `signed-out` or `offline` (no network, and page data not kept on the device, as the service
- * worker answers then). The account and its Collections always load, so the shell is drawn.
+ * worker answers then), `member` (signed in to an account that is not an admin's) or `leaving`
+ * (signed out, and signing in finds an account its member deleted and can still keep). The
+ * account and its Collections always load, so the shell is drawn.
  */
 import type { Item, Shelf } from "@library/schema";
 import { type Api, ApiError } from "../src/api";
 import { OFFLINE_MESSAGE } from "../src/offline-rules";
 import * as F from "./fixtures";
 
-type State = "ready" | "empty" | "loading" | "error" | "signed-out" | "offline";
+type State =
+  | "ready"
+  | "empty"
+  | "loading"
+  | "error"
+  | "signed-out"
+  | "offline"
+  | "member"
+  | "leaving";
 const state = (localStorage.getItem("screens.state") ?? "ready") as State;
 
 const never = <T>() => new Promise<T>(() => {});
@@ -47,7 +57,12 @@ const found = (id: string): Item => {
 const ok = <T>(value: T) => Promise.resolve(value);
 
 export const demoApi: Api = {
-  me: () => ok(state === "signed-out" ? null : { id: "u1", name: "David", admin: true }),
+  me: () =>
+    ok(
+      state === "signed-out" || state === "leaving"
+        ? null
+        : { id: "u1", name: "David", admin: state !== "member" },
+    ),
   health: () => ok({ status: "ok", commit: "demo", environment: "local" }),
   upload: () => ok({ id: "new", type: "pdf", status: "queued" }),
   save: () => ok({ id: "new", type: "article", status: "queued" }),
@@ -315,6 +330,7 @@ export const demoApi: Api = {
   runJob: () => fail(),
   membership: () => data(F.MEMBERSHIP, F.MEMBERSHIP),
   updateMembership: () => ok(F.MEMBERSHIP),
+  leave: () => fail(),
   membershipCard: () => ok(F.MEMBERSHIP_CARD),
   interests: () => ok({ interests: state === "empty" ? [] : F.INTERESTS }),
   correctInterest: () => fail(),
@@ -328,6 +344,14 @@ export const demoApi: Api = {
   deleteDraft: () => ok(undefined),
   publishDraft: () => fail(),
   register: () => fail(),
-  signIn: () => fail(),
+  signIn: () =>
+    state === "leaving"
+      ? Promise.reject(
+          new ApiError(
+            409,
+            "You deleted this account. It will be gone for good on 8 January 2027. Until then you can keep it.",
+          ),
+        )
+      : fail(),
   signOut: () => ok(undefined),
 };

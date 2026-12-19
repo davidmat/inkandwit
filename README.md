@@ -10,7 +10,7 @@ Status: milestones 1 to 17 are built, with the model test bench, the Periodicals
 
 `CLAUDE.md` holds the standing instructions for coding agents. Everything else is in `docs/`, also published as a site, https://docs.inkandwit.app/, rebuilt on every merge that changes it (`pnpm --filter @library/docs dev` previews it). Its home page lists every page by section:
 
-- **Guides:** `docs/getting-started.md`, `docs/assistants.md` (the Ink & Wit connector and its Agent Skill), `docs/accounts.md` (invites and passkeys).
+- **Guides:** `docs/getting-started.md`, `docs/assistants.md` (the Ink & Wit connector and its Agent Skill), `docs/accounts.md` (invites, passkeys, pausing and deleting an account).
 - **Migration guides:** `docs/inkandwit-move.md`.
 - **Product:** `docs/product-spec.md` (what the product does, vocabulary, scope), `docs/brand.md`, `docs/design-system.md`, `docs/design-review.md`.
 - **Feature specs:** `docs/periodicals-reader.md`, `docs/web-standards.md`.

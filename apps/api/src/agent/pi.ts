@@ -312,6 +312,27 @@ export class Librarian extends DurableObject<Env> {
     if (!known) this.ctx.storage.kv.put("userId", userId);
   }
 
+  /**
+   * Deletes everything this object holds: its runs, their notes, the agent's sessions and its
+   * alarm. For an account that is being deleted for good (`account-removal.ts`), and only that:
+   * the database says whether the account's time to undo has passed, not the caller. False: it
+   * has not, and nothing was deleted.
+   */
+  async forget(userId: string): Promise<boolean> {
+    const due = await this.hostEnv()
+      .DB.prepare(
+        "SELECT 1 AS due FROM users WHERE id = ? AND removal_at IS NOT NULL AND removal_at <= ?",
+      )
+      .bind(userId, now())
+      .first<{ due: number }>();
+    if (!due) return false;
+    const known = this.ctx.storage.kv.get<string>("userId");
+    if (known && known !== userId) return false;
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    return true;
+  }
+
   private runFor(session: string): RunRow | null {
     const rows = this.ctx.storage.sql
       .exec<Record<string, string | null>>(

@@ -3764,7 +3764,8 @@
           "bulletin",
           "summaries",
           "push",
-          "x-compliance"
+          "x-compliance",
+          "removals"
         ]
       },
       "JobRun": {
@@ -3881,6 +3882,31 @@
           "job",
           "last",
           "active"
+        ],
+        "additionalProperties": false
+      },
+      "LeaveRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "Leaving": {
+        "type": "object",
+        "properties": {
+          "removalAt": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "removalAt"
         ],
         "additionalProperties": false
       },
@@ -6369,6 +6395,10 @@
           "verify": {
             "type": "string",
             "const": "user"
+          },
+          "keep": {
+            "type": "string",
+            "const": "account"
           }
         },
         "additionalProperties": false
@@ -7505,6 +7535,15 @@
               "type": "string",
               "const": "user"
             }
+          },
+          {
+            "name": "keep",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "account"
+            }
           }
         ],
         "responses": {
@@ -7544,6 +7583,15 @@
             "schema": {
               "type": "string",
               "const": "user"
+            }
+          },
+          {
+            "name": "keep",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "account"
             }
           }
         ],
@@ -12157,6 +12205,58 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Membership"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/leave": {
+      "post": {
+        "operationId": "leaveMembership",
+        "summary": "Deletes the member's own account: closed at once, gone for good after 30 days, kept by signing in before then",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Leaving"
                 }
               }
             }

@@ -41,9 +41,13 @@ export type PasskeyVerifyRequest = z.infer<typeof PasskeyVerifyRequest>;
 /**
  * Query of the two sign-in steps. `verify=user` asks the passkey to check who is using it (a
  * fingerprint, a face or a PIN), and refuses an answer that did not: the step before the admin
- * portal (decision 776). Without it a passkey may answer with presence alone.
+ * portal (decision 776). Without it a passkey may answer with presence alone. `keep=account`, on
+ * the second step, reopens an account its member deleted, while that can still be undone.
  */
-export const SignInQuery = z.object({ verify: z.literal("user").optional() });
+export const SignInQuery = z.object({
+  verify: z.literal("user").optional(),
+  keep: z.literal("account").optional(),
+});
 
 /** Body of `POST /auth/register/verify`. */
 export const RegisterVerifyRequest = PasskeyVerifyRequest.extend({

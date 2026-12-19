@@ -45,11 +45,30 @@ export function isFailed(answer: unknown): answer is Failed {
   );
 }
 
+/**
+ * What an account is: open; paused (every door refuses it and nothing runs for it, the library
+ * untouched); or leaving (paused, and deleted for good at a set time, until which that can be
+ * undone).
+ */
+export const MEMBER_STATES = ["open", "paused", "leaving"] as const;
+/** Days a removal can be undone before the account is deleted for good. */
+export const REMOVAL_GRACE_DAYS = 30;
+export type MemberState = (typeof MEMBER_STATES)[number];
+
+/** What an admin can do to a member's account. */
+export const MEMBER_CHANGES = ["pause", "resume", "remove", "restore"] as const;
+export type MemberChange = (typeof MEMBER_CHANGES)[number];
+
 /** A member, as the admin sees one: the account, never the library. */
 export interface PortalMember {
   id: string;
   name: string;
   admin: boolean;
+  state: MemberState;
+  /** Who closed a paused or leaving account: the admin, or the member deleting their own. */
+  closedBy: "admin" | "member" | null;
+  /** When a leaving account is deleted. */
+  removalAt: number | null;
   joinedAt: number;
   /** How many passkeys the account has. */
   passkeys: number;
@@ -86,8 +105,12 @@ export interface AuditPage {
 
 /** The numbers on the portal's first page. */
 export interface PortalOverview {
+  /** Accounts that are not leaving: open and paused ones. */
   members: number;
   admins: number;
+  /** Paused accounts, and accounts on their way out. */
+  paused: number;
+  leaving: number;
   /** Invites that can still be used. */
   openInvites: number;
   /** Background jobs whose latest run failed. */
@@ -110,6 +133,15 @@ export interface AdminApi {
 
   overview(token: string): Promise<Answer<PortalOverview>>;
   members(token: string): Promise<Answer<PortalMember[]>>;
+  /**
+   * Pauses, resumes, removes or restores a member's account. Removing pauses it at once and
+   * deletes it after 30 days, until which restoring undoes it. Never an admin's account.
+   */
+  changeMember(
+    token: string,
+    change: MemberChange,
+    id: string,
+  ): Promise<Answer<{ state: MemberState; removalAt: number | null } | Failed>>;
 
   models(token: string): Promise<Answer<AiSettings>>;
   /** Sets a workload's model. The setting is an `AiSetting` of the workload's kind. */
@@ -146,6 +178,7 @@ export const ADMIN_API_METHODS = [
   "signOut",
   "overview",
   "members",
+  "changeMember",
   "models",
   "setModel",
   "resetModel",

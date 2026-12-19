@@ -277,6 +277,17 @@ export const MembershipUpdate = z
   .refine((u) => Object.keys(u).length > 0, "nothing to update");
 export type MembershipUpdate = z.infer<typeof MembershipUpdate>;
 
+/**
+ * Body of `POST /membership/leave`: the account's own name, typed by the member to confirm that
+ * they mean to delete their account.
+ */
+export const LeaveRequest = z.object({ name: z.string().max(100) });
+export type LeaveRequest = z.infer<typeof LeaveRequest>;
+
+/** A member who deleted their account: when it is gone for good, until which they can keep it. */
+export const Leaving = z.object({ removalAt: z.number() });
+export type Leaving = z.infer<typeof Leaving>;
+
 export const InterestKind = z.enum(["topic", "author", "site"]);
 export type InterestKind = z.infer<typeof InterestKind>;
 

@@ -8,7 +8,17 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Browser, chromium, type Page } from "playwright";
 import { createServer, type ViteDevServer } from "vite";
-export type State = "ready" | "empty" | "loading" | "error" | "signed-out" | "offline";
+export type State =
+  | "ready"
+  | "empty"
+  | "loading"
+  | "error"
+  | "signed-out"
+  | "offline"
+  /** Signed in to an account that is not an admin's. */
+  | "member"
+  /** Signed out, and signing in finds an account its member deleted and can still keep. */
+  | "leaving";
 
 export interface Screen {
   name: string;
@@ -222,6 +232,17 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    // An admin's account cannot be deleted (`ready`); a member's asks for its name (`member`).
+    name: "membership-delete",
+    path: "/membership",
+    states: ["ready", "member"],
+    act: async (page) => {
+      await page.evaluate(() =>
+        document.querySelector("#delete-account-section")?.scrollIntoView({ block: "start" }),
+      );
+    },
+  },
+  {
     name: "add-shortcut",
     path: "/share",
     states: ["ready"],
@@ -238,8 +259,23 @@ export const SCREENS: Screen[] = [
     states: ["ready", "signed-out"],
   },
   { name: "sign-in", path: "/", states: ["signed-out"] },
+  // Where the app lands once a member has deleted their account.
+  { name: "sign-in-closed", path: "/?closed=2027-01-08", states: ["signed-out"] },
+  {
+    name: "sign-in-keep",
+    path: "/",
+    states: ["leaving"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+      await page.getByRole("button", { name: "Keep my account" }).waitFor();
+    },
+  },
   { name: "register", path: "/register#invite=demo", states: ["signed-out"] },
 ];
+
+/** A screen with a state that has nobody signed in, so it is drawn without the app's shell. */
+export const hasSignedOutState = (screen: Screen) =>
+  screen.states.some((state) => state === "signed-out" || state === "leaving");
 
 export const SIZES = {
   desktop: { width: 1440, height: 900 },

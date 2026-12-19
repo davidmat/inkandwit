@@ -233,20 +233,26 @@ const REASONS = {
   everyone: "a background step over every account, which hands each row to its own person",
   part: "a part of a larger statement that names the person",
   built: "built from a list of conditions, and the first one names the person",
+  removal:
+    "the removals step, on invites that name an account being deleted: the ones it made lose its id, the one it joined on goes",
 } as const;
 
 const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
+  "account-removal.ts: UPDATE invites SET created_by = NULL WHERE created_by = ? #86d04b51":
+    "removal",
+  "account-removal.ts: DELETE FROM invites WHERE used_by = ?1 AND NOT EXISTS (SELECT 1 FROM users WHERE id = ?1) #83a74824":
+    "removal",
   "admin.ts: SELECT i.id, i.note, i.created_at, i.expires_at, i.used_at, i.revoked_at, u.name AS used_b #fdd74a20":
     "parent",
   "admin.ts: SELECT i.id, i.note, i.created_at, i.expires_at, i.used_at, i.revoked_at, u.name AS used_b #b27c2b1b":
     "parent",
-  "admin-service.ts: SELECT (SELECT COUNT(*) FROM users WHERE deleted_at IS NULL) AS members, (SELECT COUNT(*)  #c89165bd":
+  "admin-service.ts: SELECT (SELECT COUNT(*) FROM users WHERE removal_at IS NULL) AS members, (SELECT COUNT(*)  #3b63ea17":
     "admin",
   "admin.ts: EXISTS (SELECT 1 FROM invites WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL) #8a1bc942":
     "admin",
   "admin.ts: UPDATE invites SET revoked_at = ? WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL #31dc5845":
     "admin",
-  "agent/schedule.ts: SELECT DISTINCT user_id AS id FROM entries WHERE state = 'unread' AND deleted_at IS NULL A #809bd226":
+  "agent/schedule.ts: SELECT DISTINCT user_id AS id FROM entries WHERE state = 'unread' AND deleted_at IS NULL A #a1c7f1f6":
     "everyone",
   "assistant-service.ts: DELETE FROM assistant_sign_ins WHERE expires_at < ? #081fdcbf": "secret",
   "assistant-service.ts: UPDATE assistant_sign_ins SET used_at = ? WHERE ticket_hash = ? AND used_at IS NULL #a7f3e499":
@@ -268,7 +274,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   "cards.ts: EXISTS (SELECT 1 FROM acquisitions WHERE id = ? AND state = 'withdrawn' AND updated_at = ? #024db7d0":
     "part",
   "cards.ts: EXISTS (SELECT 1 FROM cards WHERE id = ? AND data = ?) #12500275": "part",
-  "cards.ts: SELECT DISTINCT user_id FROM activities WHERE card_id IS NULL AND role = 'librarian' AND o #42281624":
+  "cards.ts: SELECT DISTINCT user_id FROM activities WHERE card_id IS NULL AND role = 'librarian' AND o #5d69fe81":
     "everyone",
   "collections.ts: INSERT INTO collection_items (id, user_id, collection_id, item_id, created_at, updated_at) #ff2723d2":
     "parent",
@@ -285,9 +291,9 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   "encyclopedia/pages.ts: (EXISTS (SELECT 1 FROM page_citations c0 WHERE c0.page_id = ${alias}.id AND c0.revision =  #f9f83346":
     "part",
   "encyclopedia/pending.ts: EXISTS (SELECT 1 FROM pages WHERE id = ?) #b29ba3bf": "part",
-  "encyclopedia/sources.ts: SELECT p.user_id, p.item_id FROM pages p JOIN items i ON i.id = p.item_id WHERE p.kind = ' #a3095cac":
+  "encyclopedia/sources.ts: SELECT p.user_id, p.item_id FROM pages p JOIN items i ON i.id = p.item_id WHERE p.kind = ' #0f3dc558":
     "everyone",
-  "enrichment.ts: SELECT r.user_id, r.item_id, r.generator FROM renditions r JOIN items i ON i.id = r.item_i #ec996a1a":
+  "enrichment.ts: SELECT r.user_id, r.item_id, r.generator FROM renditions r JOIN items i ON i.id = r.item_i #d9603980":
     "everyone",
   "enrichment.ts: UPDATE renditions SET updated_at = ?, generator = ? WHERE item_id = ? AND kind = 'summary' #44725dcf":
     "everyone",
@@ -311,7 +317,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "parent",
   "periodicals.ts: SELECT id, key, content_hash, state, deleted_at FROM entries WHERE source_id = ? AND key I #49da953e":
     "parent",
-  "periodicals.ts: SELECT id, user_id FROM sources WHERE deleted_at IS NULL AND (next_check_at <= ?1 OR (?2 = #7aeae513":
+  'periodicals.ts: SELECT id, user_id FROM sources WHERE deleted_at IS NULL AND ${accountOpenSql("sources.use #4c7baf9d':
     "everyone",
   "periodicals.ts: UPDATE sources SET next_check_at = ? WHERE id IN (SELECT value FROM json_each(?)) #cf444031":
     "everyone",
@@ -327,7 +333,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "part",
   "publicist.ts: p.id, p.angle, p.why_now, p.format, p.topic, p.claims, p.support, p.state, p.verdicts, p.c #dccf7c66":
     "part",
-  "publicist.ts: SELECT user_id, id, checks FROM pitches WHERE state = 'checking' AND deleted_at IS NULL AN #c35ae030":
+  "publicist.ts: SELECT user_id, id, checks FROM pitches WHERE state = 'checking' AND deleted_at IS NULL AN #203a51ca":
     "everyone",
   "push.ts: DELETE FROM push_devices WHERE id = ? #78ab3378": "parent",
   "push.ts: UPDATE push_devices SET last_push_at = ? WHERE id = ? #d2fa8729": "parent",

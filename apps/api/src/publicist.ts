@@ -19,6 +19,7 @@ import {
 } from "@library/schema";
 import { Activities, type ActivityDraft } from "./activity";
 import { changeRow } from "./changes";
+import { accountOpenSql } from "./members";
 import { newId, now } from "./util";
 
 const DAY = 24 * 3600_000;
@@ -822,7 +823,10 @@ export class PublicistActions {
 export const CHECK_RETRY_MS = 3600_000;
 export const MAX_CHECKS = 3;
 
-/** Pitches whose grounding check did not finish: asked again, or withheld after three tries. */
+/**
+ * Pitches whose grounding check did not finish: asked again, or withheld after three tries. A
+ * paused account's wait until it is resumed.
+ */
 export async function stalledChecks(
   db: D1Database,
   at = now(),
@@ -831,6 +835,7 @@ export async function stalledChecks(
   const { results } = await db
     .prepare(
       `SELECT user_id, id, checks FROM pitches WHERE state = 'checking' AND deleted_at IS NULL AND updated_at <= ?
+         AND ${accountOpenSql("pitches.user_id")}
        ORDER BY updated_at LIMIT ?`,
     )
     .bind(at - CHECK_RETRY_MS, limit)

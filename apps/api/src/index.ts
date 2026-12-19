@@ -36,6 +36,7 @@ import {
   type ItemList,
   ItemQuery,
   ItemUpdate,
+  LeaveRequest,
   type LinkList,
   LinkUpdate,
   MAX_UPLOAD_BYTES,
@@ -69,6 +70,7 @@ import { RETIRED_PATHS } from "@library/schema/contract";
 import { openApiDocument } from "@library/schema/openapi";
 import { connectorList } from "@library/sources";
 import { Hono } from "hono";
+import { deleteCookie } from "hono/cookie";
 import { cors } from "hono/cors";
 import { acceptAcquisition, saveEntry } from "./acquire";
 import { highlightQuote, startProcessing } from "./actions";
@@ -78,7 +80,16 @@ import { adminSignIn } from "./admin-service";
 import { AgentBudgetRefused, agentRuntime, DraftNotWritten } from "./agent/runtime";
 import { modelsFor } from "./ai";
 import { assistantSignIn } from "./assistant-service";
-import { type AppEnv, allowedOrigins, auth, requireUser, sameOrigin } from "./auth";
+import {
+  type AppEnv,
+  allowedOrigins,
+  auth,
+  bearer,
+  forgetSessions,
+  requireUser,
+  SESSION_COOKIE,
+  sameOrigin,
+} from "./auth";
 import { benchSignIn } from "./bench-service";
 import { Acquisitions } from "./bulletin";
 import { Cards } from "./cards";
@@ -111,6 +122,7 @@ import { Ledger } from "./ledger";
 import { Library, uploadUrl } from "./library";
 import { fileKey, itemMedia, visualPassAutomatic, youtubeUrl } from "./media";
 import { ASSET_PATH, assetKey, CaptureError, createCapture } from "./media-captures";
+import { leave } from "./members";
 import { Members } from "./membership";
 import { OwnerMemories } from "./memories";
 import { Periodicals } from "./periodicals";
@@ -1340,6 +1352,28 @@ api.patch("/membership", async (c) => {
   const body = MembershipUpdate.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
   return c.json(await new Members(c.env.DB, c.var.userId).update(body.data));
+});
+
+// A member deletes their own account (milestone 19, criterion 12): it closes at once and is gone
+// for good after 30 days; signing in before then keeps it. The member types the account's name,
+// so no stray call closes an account.
+api.post("/membership/leave", async (c) => {
+  // Only the web app's own session: the token the extension keeps for months closes no account.
+  if (bearer(c.req.header("Authorization")))
+    return c.json({ error: "Delete your account in the web app, at the end of Membership." }, 403);
+  const body = LeaveRequest.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request" }, 400);
+  const me = await c.env.DB.prepare("SELECT name FROM users WHERE id = ?")
+    .bind(c.var.userId)
+    .first<{ name: string }>();
+  if (!me || body.data.name.trim() !== me.name.trim())
+    return c.json({ error: "Type the name of your account to delete it." }, 400);
+  const left = await leave(c.env.DB, c.var.userId);
+  if ("error" in left) return c.json({ error: left.error }, left.status);
+  // Its sessions are refused from now on; they are kept, so keeping the account restores them.
+  forgetSessions();
+  deleteCookie(c, SESSION_COOKIE, { path: "/", secure: true });
+  return c.json(left);
 });
 
 /** The learned interest profile, strongest first. */

@@ -21,6 +21,7 @@ import {
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { AppearanceSetting } from "./Appearance";
 import type { Api } from "./api";
+import { DeleteAccountSection } from "./DeleteAccount";
 import { Failure, Loading, PageHeader } from "./Layout";
 import { MembershipCardSection } from "./MembershipCard";
 import { ReadingSetting } from "./Reading";
@@ -531,6 +532,7 @@ const SECTIONS: [string, string][] = [
   ["librarian-runs-section", "The Librarian's runs"],
   ["this-device-section", "This device"],
   ["shortcuts-section", "Keyboard shortcuts"],
+  ["delete-account-section", "Delete your account"],
 ];
 
 /** Membership settings, notes and the interest profile. */
@@ -849,6 +851,7 @@ export function MembershipPage({ api }: { api: Api }) {
             <h3>In Periodicals</h3>
             <ShortcutList shortcuts={PERIODICALS_SHORTCUTS} />
           </section>
+          <DeleteAccountSection api={api} />
         </div>
       </div>
     </div>

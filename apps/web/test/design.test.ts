@@ -8,7 +8,7 @@
  */
 import type { Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { SCREENS, type Screen, startHarness } from "../screens/harness.ts";
+import { hasSignedOutState, SCREENS, type Screen, startHarness } from "../screens/harness.ts";
 
 vi.setConfig({ testTimeout: 180_000 });
 
@@ -146,9 +146,7 @@ describe("the tab's title (#361)", () => {
   ];
 
   it("is given for every address the harness draws", () => {
-    const drawn = new Set(
-      SCREENS.filter((s) => !s.states.includes("signed-out")).map((s) => s.path),
-    );
+    const drawn = new Set(SCREENS.filter((s) => !hasSignedOutState(s)).map((s) => s.path));
     expect([...drawn].filter((path) => !TITLES.some(([p]) => p === path))).toEqual([]);
   });
 

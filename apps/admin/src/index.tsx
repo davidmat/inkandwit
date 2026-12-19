@@ -10,6 +10,9 @@ import {
   type Answer,
   isFailed,
   isRefused,
+  MEMBER_CHANGES,
+  type MemberChange,
+  REMOVAL_GRACE_DAYS,
   type WebSearchTrial,
 } from "@library/schema";
 import type { Context } from "hono";
@@ -36,6 +39,7 @@ import {
   MembersPage,
   ModelsPage,
   OverviewPage,
+  RemoveMemberPage,
   type Section,
 } from "./pages";
 import { secure } from "./security";
@@ -137,7 +141,35 @@ app.get("/", async (c) => {
 
 app.get("/members", async (c) => {
   const members = need(await library(c.env).members(c.var.token));
-  return page(c, "Members", "members", <MembersPage members={members} />);
+  return page(c, "Members", "members", <MembersPage members={members} at={Date.now()} />);
+});
+
+// The step before a removal: a page of its own, since the portal runs no script to ask with.
+app.get("/members/:id/remove", async (c) => {
+  const members = need(await library(c.env).members(c.var.token));
+  const member = members.find((m) => m.id === c.req.param("id"));
+  if (!member || member.admin || member.state === "leaving") return c.notFound();
+  return page(
+    c,
+    `Remove ${member.name}?`,
+    "members",
+    <RemoveMemberPage member={member} removalAt={Date.now() + REMOVAL_GRACE_DAYS * 86_400_000} />,
+  );
+});
+
+app.post("/members/:id/:change", async (c) => {
+  const change = c.req.param("change") as MemberChange;
+  if (!MEMBER_CHANGES.includes(change)) return c.notFound();
+  const done = need(await library(c.env).changeMember(c.var.token, change, c.req.param("id")));
+  if (!isFailed(done)) return c.redirect("/members", 303);
+  const members = need(await library(c.env).members(c.var.token));
+  return page(
+    c,
+    "Members",
+    "members",
+    <MembersPage members={members} at={Date.now()} error={done.error} />,
+    { status: members.some((m) => m.id === c.req.param("id")) ? 409 : 404 },
+  );
 });
 
 app.get("/invites", async (c) => {

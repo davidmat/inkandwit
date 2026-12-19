@@ -125,6 +125,10 @@ const ACTIONS: Record<string, string> = {
   "invite.create": "Made an invite",
   "invite.revoke": "Withdrew an invite",
   "job.run": "Ran a background job",
+  "member.pause": "Paused a member",
+  "member.resume": "Resumed a member",
+  "member.remove": "Removed a member",
+  "member.restore": "Took back a member's removal",
 };
 const VIA: Record<AuditEntry["via"], string> = {
   portal: "Portal",
@@ -183,8 +187,16 @@ export const OverviewPage: FC<{ overview: PortalOverview }> = ({ overview }) => 
         <b>{overview.members}</b>
         {overview.members === 1 ? "member" : "members"}, {overview.admins} of them{" "}
         {overview.admins === 1 ? "an admin" : "admins"}
+        {overview.paused ? `, ${overview.paused} paused` : ""}
         <a href="/members">Members</a>
       </div>
+      {overview.leaving ? (
+        <div class="card stat">
+          <b>{overview.leaving}</b>
+          {overview.leaving === 1 ? "account" : "accounts"} closed and waiting to be deleted
+          <a href="/members">Members</a>
+        </div>
+      ) : null}
       <div class="card stat">
         <b>{overview.openInvites}</b>
         {overview.openInvites === 1 ? "invite" : "invites"} still open
@@ -217,7 +229,72 @@ export const OverviewPage: FC<{ overview: PortalOverview }> = ({ overview }) => 
   </>
 );
 
-export const MembersPage: FC<{ members: PortalMember[] }> = ({ members }) => (
+/** A day as the pages show it: a removal happens on a day, not at a minute. */
+const Day: FC<{ at: number }> = ({ at }) => (
+  <time datetime={new Date(at).toISOString()}>{new Date(at).toISOString().slice(0, 10)}</time>
+);
+
+function memberState(member: PortalMember): Child {
+  if (member.state === "open") return "Open";
+  if (member.state === "paused") return <span class="chip">Paused</span>;
+  return (
+    <>
+      <span class="chip failed">Closed</span>{" "}
+      {member.closedBy === "member" ? "by the member" : "by an admin"}, deleted on{" "}
+      <Day at={member.removalAt ?? 0} />
+    </>
+  );
+}
+
+const MemberAction: FC<{
+  member: PortalMember;
+  change: string;
+  label: string;
+  danger?: boolean;
+}> = ({ member, change, label, danger }) => (
+  <form method="post" action={`/members/${encodeURIComponent(member.id)}/${change}`}>
+    <button
+      type="submit"
+      {...(danger ? { class: "danger" } : {})}
+      aria-label={`${label}: ${member.name}`}
+    >
+      {label}
+    </button>
+  </form>
+);
+
+/** What the admin can do to this account now. An admin's account is neither paused nor removed. */
+function memberActions(member: PortalMember, at: number): Child {
+  if (member.admin) return <span class="muted">An admin's account stays open</span>;
+  if (member.state === "leaving")
+    return (member.removalAt ?? 0) > at ? (
+      <MemberAction member={member} change="restore" label="Reopen the account" />
+    ) : (
+      <span class="muted">Being deleted</span>
+    );
+  return (
+    <div class="actions">
+      {member.state === "paused" ? (
+        <MemberAction member={member} change="resume" label="Resume" />
+      ) : (
+        <MemberAction member={member} change="pause" label="Pause" />
+      )}
+      <a
+        class="button danger"
+        href={`/members/${encodeURIComponent(member.id)}/remove`}
+        aria-label={`Remove: ${member.name}`}
+      >
+        Remove…
+      </a>
+    </div>
+  );
+}
+
+export const MembersPage: FC<{ members: PortalMember[]; at: number; error?: string }> = ({
+  members,
+  at,
+  error,
+}) => (
   <>
     <header class="head">
       <div>
@@ -230,17 +307,31 @@ export const MembersPage: FC<{ members: PortalMember[] }> = ({ members }) => (
         Invite someone
       </a>
     </header>
+    {error ? (
+      <p class="error" role="alert">
+        {error}
+      </p>
+    ) : null}
+    <p class="muted">
+      A paused account is refused everywhere and nothing runs for it; its library stays as it is,
+      and resuming gives all of it back. A removed account is closed at once and deleted for good 30
+      days later. Until that day it can be reopened.
+    </p>
     <section class="table-wrap" aria-label="Members" tabindex={0}>
       <table>
         <thead>
           <tr>
             <th scope="col">Name</th>
             <th scope="col">Role</th>
+            <th scope="col">Account</th>
             <th scope="col">Joined</th>
             <th scope="col" class="num">
               Passkeys
             </th>
             <th scope="col">Last signed in</th>
+            <th scope="col">
+              <span class="muted">Change</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -248,6 +339,7 @@ export const MembersPage: FC<{ members: PortalMember[] }> = ({ members }) => (
             <tr>
               <td>{member.name}</td>
               <td>{member.admin ? <span class="chip">Admin</span> : "Member"}</td>
+              <td>{memberState(member)}</td>
               <td>
                 <When at={member.joinedAt} />
               </td>
@@ -259,11 +351,50 @@ export const MembersPage: FC<{ members: PortalMember[] }> = ({ members }) => (
                   <When at={member.lastSignInAt} />
                 )}
               </td>
+              <td>{memberActions(member, at)}</td>
             </tr>
           ))}
         </tbody>
       </table>
     </section>
+  </>
+);
+
+/** The step before a removal: what it does, and the button that does it. */
+export const RemoveMemberPage: FC<{ member: PortalMember; removalAt: number }> = ({
+  member,
+  removalAt,
+}) => (
+  <>
+    <header class="head">
+      <div>
+        <h1>Remove {member.name}?</h1>
+        <p class="lede">The account closes now and is deleted for good in 30 days.</p>
+      </div>
+    </header>
+    <div class="card">
+      <ul>
+        <li>
+          From now on {member.name} cannot sign in, and the extension and connectors of the account
+          are refused. Nothing runs for it.
+        </li>
+        <li>
+          On <Day at={removalAt} /> everything of the account is deleted: the library, its files,
+          the Encyclopedia, the Librarian's memory and the account itself. That cannot be undone.
+        </li>
+        <li>Until that day you can reopen the account from the members page, with all of it.</li>
+      </ul>
+      <form method="post" action={`/members/${encodeURIComponent(member.id)}/remove`}>
+        <div class="actions">
+          <button type="submit" class="danger">
+            Remove {member.name}
+          </button>
+          <a class="button" href="/members">
+            Keep the account
+          </a>
+        </div>
+      </form>
+    </div>
   </>
 );
 
