@@ -102,12 +102,11 @@ export async function requestInvite(c: Context<{ Bindings: Env }>): Promise<Resp
     )
     .bind(newId(), form.data.email, form.data.words || null, at, REQUESTS_WAITING_MAX)
     .run();
+  // Counted for every request, stored or not, so that the answer takes as long for an address
+  // that already waits as for one that does not.
+  const waiting = await waitingRequests(db);
   if (stored.meta.changes === 1) return to(REQUEST_PAGES.taken);
-  return to(
-    (await waitingRequests(db)) >= REQUESTS_WAITING_MAX
-      ? REQUEST_PAGES.closed
-      : REQUEST_PAGES.taken,
-  );
+  return to(waiting >= REQUESTS_WAITING_MAX ? REQUEST_PAGES.closed : REQUEST_PAGES.taken);
 }
 
 type Row = {

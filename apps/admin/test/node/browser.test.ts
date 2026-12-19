@@ -193,6 +193,24 @@ describe("the portal in a browser", () => {
       ["changeMember", "pause", "m2"],
       ["changeMember", "remove", "m2"],
     ]);
+
+    // A request from the homepage is answered by a form, and so is closing the homepage's form.
+    await page.getByRole("link", { name: "Requests", exact: true }).first().click();
+    await page
+      .getByRole("button", { name: /^Approve: / })
+      .first()
+      .click();
+    await page.getByText(/^Approved: an invite was sent to /).waitFor();
+    await page
+      .getByRole("button", { name: /^Decline: / })
+      .first()
+      .click();
+    await page.getByText("No request waits.").waitFor();
+    await page.getByRole("button", { name: "Close the form" }).click();
+    await page.getByRole("button", { name: "Open the form" }).waitFor();
+    expect(called("approveRequest")).toEqual([["approveRequest", "req-1"]]);
+    expect(called("declineRequest")).toEqual([["declineRequest", "req-2"]]);
+    expect(called("setRequestsOpen")).toEqual([["setRequestsOpen", false]]);
   });
 
   it("signs out with its own form, and the session is gone", async () => {
