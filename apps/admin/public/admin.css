@@ -198,10 +198,15 @@ button.danger {
 .table-wrap {
   overflow-x: auto;
 }
-/* A time and a button stay on one line; a narrow screen scrolls the table instead. */
-td time,
+/* A button stays on one line, and on a wide screen a time does too. A table that still does not
+   fit a narrow screen scrolls sideways. */
 td button {
   white-space: nowrap;
+}
+@media (min-width: 721px) {
+  td time {
+    white-space: nowrap;
+  }
 }
 table {
   width: 100%;
