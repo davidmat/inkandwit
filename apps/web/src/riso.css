@@ -1695,13 +1695,18 @@ textarea.draft-body {
   font-weight: 400;
 }
 
-/* Progress: a thin bar on rows, in Up next and in the reader; "Finished?" at the end. */
+/* Progress: a thin bar on rows, in Up next and in the reader; "Finished?" at the end. On a row it
+   ends the metadata line, and is there only once the item is really started (decision 820). */
 
 .progress {
   align-items: center;
   display: inline-flex;
   gap: 8px;
   vertical-align: middle;
+}
+
+.meta > .progress {
+  margin-left: 4px;
 }
 
 .progress-bar {
@@ -4939,9 +4944,9 @@ kbd {
     width: 20px;
   }
 
-  /* A row of a list: the title's hit area is all of the row's text. The Library draws the site's
-     name under a title as text there (`TOUCH` in Library.tsx): the reader and the row's menu open
-     the original. */
+  /* A row of a list: the title's hit area is all of the row's text. The site's name under a
+     Library row's title is text on every screen (decision 820): the reader and the row's menu
+     open the original. */
   .item-row,
   .result-row,
   .tiles > li,

@@ -18,9 +18,8 @@ export function ItemRow({ item, link = true }: { item: Item; link?: boolean }) {
       <small className="meta">
         {item.site}
         {item.type !== "article" ? ` · ${TYPE_LABEL[item.type]}` : ""}
-        {` · ${SHELF_LABEL[item.shelf]}`}
+        {` · ${SHELF_LABEL[item.shelf]}`} <ProgressBar item={item} />
       </small>
-      <ProgressBar item={item} />
     </div>
   );
 }

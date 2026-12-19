@@ -1,11 +1,12 @@
-import type {
-  Collection,
-  Item,
-  ItemType,
-  Me,
-  Shelf,
-  ShelfCounts,
-  UpNextEntry,
+import {
+  type Collection,
+  type Item,
+  type ItemType,
+  type Me,
+  type Shelf,
+  type ShelfCounts,
+  STARTED_FRACTION,
+  type UpNextEntry,
 } from "@library/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Api } from "./api";
@@ -260,11 +261,23 @@ const MOVED: Record<Shelf, string> = {
   reading: "Moved “%” to Reading.",
 };
 
+/**
+ * How far through an item a list says the owner is, from 0 to 1, or null where a bar would say
+ * nothing (decision 820): Reference is looked up, not read through; Done says it already; and
+ * under a tenth the item is not started. Once the end was reached the answer is the end, wherever
+ * the owner scrolled back to since, so the bar and "Finished?" agree.
+ */
+export function shownProgress(item: Item): number | null {
+  if (item.status !== "ready" || item.shelf === "reference" || item.shelf === "done") return null;
+  if (item.progress === "finished") return 1;
+  return item.readingFraction >= STARTED_FRACTION ? item.readingFraction : null;
+}
+
 /** A thin bar of how far the owner is through an item; "Finished?" once at the end. */
 export function ProgressBar({ item }: { item: Item }) {
-  // Reference is looked up, not read through: no bar and no "Finished?" (acceptance round 1).
-  if (item.status !== "ready" || item.shelf === "reference") return null;
-  const percent = Math.round(item.readingFraction * 100);
+  const shown = shownProgress(item);
+  if (shown === null) return null;
+  const percent = Math.round(shown * 100);
   return (
     <span className="progress">
       <span
@@ -277,9 +290,7 @@ export function ProgressBar({ item }: { item: Item }) {
       >
         <span style={{ width: `${percent}%` }} />
       </span>
-      {item.progress === "finished" && item.shelf !== "done" ? (
-        <small className="finished">Finished?</small>
-      ) : null}
+      {item.progress === "finished" ? <span className="finished">Finished?</span> : null}
     </span>
   );
 }
@@ -322,9 +333,6 @@ function UpNextBlock({ entries }: { entries: UpNextEntry[] }) {
 
 /** The width under which riso.css hides a row's main move (keep the two in step). */
 const NARROW = "(max-width: 800px)";
-
-/** Where the pointer is a finger: riso.css sizes every control for one there (decision 788). */
-const TOUCH = "(pointer: coarse)";
 
 /** Whether a media query holds, kept current as the window or the pointer changes. */
 function useMedia(media: string): boolean {
@@ -706,9 +714,6 @@ function LibraryRow({
   const [primary, ...rest] = movesFor(item.shelf);
   // On a phone the row's main move lives in its menu.
   const narrow = useMedia(NARROW);
-  // Under a finger all of the row's text opens the reader, so the site's name is text there, not a
-  // second link 14 pixels tall inside the first: the reader and the menu open the original.
-  const touch = useMedia(TOUCH);
   return (
     <li className="card-row lib-row">
       <div className="grow item-row">
@@ -726,12 +731,10 @@ function LibraryRow({
             </>
           ) : upload ? (
             "Uploaded file"
-          ) : touch ? (
-            (item.site ?? hostOf(item.url))
           ) : (
-            <a href={item.url} rel="noopener noreferrer">
-              {item.site ?? hostOf(item.url)}
-            </a>
+            // Text, not a second link under the title's: the reader and the row's menu open the
+            // original (decision 820).
+            (item.site ?? hostOf(item.url))
           )}
           {item.type !== "article" && (
             <>
@@ -752,9 +755,9 @@ function LibraryRow({
             </>
           ) : (
             <> · {ago(item.createdAt)}</>
-          )}
+          )}{" "}
+          <ProgressBar item={item} />
         </small>
-        <ProgressBar item={item} />
       </div>
       <div className="row-actions">
         {failed && !upload ? (

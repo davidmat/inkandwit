@@ -91,7 +91,10 @@ describe("Library", () => {
     ]);
     const link = within(rows[2] as HTMLElement).getByRole("link", { name: "A good read" });
     expect(link.getAttribute("href")).toBe("/items/3"); // opens the reading view
-    expect(within(rows[2] as HTMLElement).getByRole("link", { name: "example.com" })).toBeTruthy();
+    // The site's name is text: the row has one link, its title, and the menu opens the original
+    // (#364).
+    expect(within(rows[2] as HTMLElement).getByText(/example\.com/)).toBeTruthy();
+    expect(within(rows[2] as HTMLElement).getAllByRole("link")).toHaveLength(1);
     expect(rows[3]?.textContent).toContain("site unreachable");
   });
 
@@ -647,6 +650,50 @@ describe("Library views", () => {
         .getByRole("progressbar")
         .getAttribute("aria-valuenow"),
     ).toBe("50");
+  });
+
+  it("draws a bar only for real progress, and one that agrees with Finished? (#364)", async () => {
+    const bar = (row: HTMLElement) =>
+      within(row).queryByRole("progressbar")?.getAttribute("aria-valuenow") ?? null;
+    const listItems = vi.fn(async () => ({
+      items: [
+        // One glance at an item leaves a few per cent: not started.
+        item({ id: "1", title: "Glanced at", status: "ready", readingFraction: 0.06 }),
+        item({ id: "2", title: "Never opened", status: "ready", readingFraction: 0 }),
+        item({ id: "3", title: "Started", status: "ready", readingFraction: 0.1 }),
+        // The end was reached, and the owner scrolled back to a passage since.
+        item({
+          id: "4",
+          title: "Read, then reopened",
+          status: "ready",
+          readingFraction: 0.14,
+          progress: "finished",
+        }),
+        // Done says it: no bar and no question.
+        item({
+          id: "5",
+          title: "Done with",
+          status: "ready",
+          shelf: "done",
+          readingFraction: 1,
+          progress: "finished",
+        }),
+      ],
+      next: null,
+    }));
+    render(<Library api={fakeApi({ listItems })} me={me} view="all" />);
+    const rows = (await screen.findAllByRole("listitem")) as HTMLElement[];
+    expect(rows.map(bar)).toEqual([null, null, "10", "100", null]);
+    expect(rows.map((row) => within(row).queryByText("Finished?") !== null)).toEqual([
+      false,
+      false,
+      false,
+      true,
+      false,
+    ]);
+    // The bar ends the line of metadata, not a line of its own.
+    const started = rows[2] as HTMLElement;
+    expect(within(started).getByRole("progressbar").closest(".meta")).not.toBeNull();
   });
 });
 

@@ -712,6 +712,32 @@ describe("the phone gives its screen to the page (#360)", () => {
   });
 });
 
+describe("Up next says why (#365)", () => {
+  it("shows each reason whole on a phone's card, and never repeats one", async () => {
+    // The demo's reasons are the sentences the API writes (`score()` in apps/api/src/review.ts),
+    // so one that grew past a card's two lines would be cut here as it would be in use.
+    for (const size of ["phone", "tablet"] as const) {
+      const page = await harness.open(named("library-reading"), size, "light", "ready");
+      try {
+        const reasons = await page.evaluate(() =>
+          [...document.querySelectorAll(".up-next-list small.meta")].map((reason) => ({
+            text: reason.textContent ?? "",
+            cut: reason.scrollHeight > reason.clientHeight + 1,
+          })),
+        );
+        expect(reasons.length, size).toBeGreaterThan(2);
+        expect(
+          reasons.filter((reason) => reason.cut).map((reason) => reason.text),
+          size,
+        ).toEqual([]);
+        expect(new Set(reasons.map((reason) => reason.text)).size, size).toBe(reasons.length);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+});
+
 describe("the phone's tab bar says where something is new (#378)", () => {
   it("marks Periodicals and the Librarian with a dot that stands out from the bar", async () => {
     for (const theme of THEMES) {
@@ -995,11 +1021,12 @@ describe("pink is Add and what is the member's own (#363)", () => {
 
   it("prints links in the ink in both themes, never in pink", async () => {
     for (const theme of THEMES) {
-      const page = await harness.open(named("library-reading"), "desktop", theme, "ready");
+      // The Stacks end on a link in a sentence: "Deleted items wait in Deleted…".
+      const page = await harness.open(named("library-stacks"), "desktop", theme, "ready");
       try {
         const [red, , blue] = parse(
           await page
-            .locator(".lib-row .meta a")
+            .locator(".list-foot a")
             .first()
             .evaluate((link) => getComputedStyle(link).color),
         );
