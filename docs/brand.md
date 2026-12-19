@@ -369,7 +369,7 @@ Rules:
 - The sizes and weights are the styles in `docs/design/riso-tokens.json`. Brand applications use the same scale.
 - Display titles are tight and heavy (weight 800, negative tracking). They are the one place a pink ghost appears on a screen.
 - The tagline is always Spectral italic, in sentence case, with both full stops: "Read widely. Think for yourself."
-- Spaced capitals are for the descriptor and the motto line only, at `meta` size or close to it, tracked at about 0.3em. Nothing else is set in capitals.
+- Spaced capitals are for the descriptor and the motto line, at `meta` size or close to it, tracked at about 0.3em, and for the interface's labels (`overline`, 11 px, tracked 0.08em): a rail's heading, a card's kind, a group in the sidebar. Nothing larger is set in capitals (decision 799).
 - Long text is Spectral at 60 to 70 characters a line. This holds for the landing page and anything printed as much as for the reader.
 - Two faces only. No script, no monospace outside code, no third display face for a campaign.
 - Both faces are under the SIL Open Font License.

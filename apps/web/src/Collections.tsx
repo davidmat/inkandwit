@@ -2,6 +2,7 @@ import type { Collection, CollectionDetail } from "@library/schema";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import type { Api } from "./api";
 import { DropZone } from "./DropZone";
+import { Icon } from "./Icon";
 import { ItemRow } from "./ItemRow";
 import { Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
 import { usePageTitle } from "./title";
@@ -125,9 +126,31 @@ export function CollectionPage({ api, collectionId }: { api: Api; collectionId: 
     );
   const page = (
     <section>
-      <p className="back">
-        <a href="/collections">← Collections</a>
-      </p>
+      {/* Back and the Collection's own menu sit in a bar, as on every page opened from a list. */}
+      <nav className="reader-bar page-bar" aria-label="Collection">
+        <a className="icon-button" href="/collections" aria-label="Back to Collections">
+          <Icon name="back" size={18} />
+        </a>
+        <span className="grow" />
+        {detail ? (
+          <Menu label="More for this Collection">
+            <button
+              type="button"
+              className="danger"
+              onClick={async () => {
+                try {
+                  await api.deleteCollection(collectionId);
+                  setRemoved(true);
+                } catch (e) {
+                  setError((e as Error).message);
+                }
+              }}
+            >
+              Remove Collection
+            </button>
+          </Menu>
+        ) : null}
+      </nav>
       {error && !detail ? <Failure message={error} onRetry={() => void refresh()} /> : null}
       {error && detail ? <p role="alert">{error}</p> : null}
       {!detail ? (
@@ -153,22 +176,6 @@ export function CollectionPage({ api, collectionId }: { api: Api; collectionId: 
                 Rename
               </button>
             ) : null}
-            <Menu label="More for this Collection">
-              <button
-                type="button"
-                className="danger"
-                onClick={async () => {
-                  try {
-                    await api.deleteCollection(collectionId);
-                    setRemoved(true);
-                  } catch (e) {
-                    setError((e as Error).message);
-                  }
-                }}
-              >
-                Remove Collection
-              </button>
-            </Menu>
           </form>
           <div className="page-actions collection-settings">
             <label className="toggle">

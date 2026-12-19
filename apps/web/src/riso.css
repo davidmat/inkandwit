@@ -19,7 +19,7 @@
   --paper-raised: #ffffff;
   --ink: #1f3fb0;
   --ink-reading: #1a2f80;
-  --ink-muted: #3a55b8;
+  --ink-muted: #4d66c2;
   --ink-line: #1f3fb0;
   --pink: #ff7fb6;
   --on-pink: #10163a;
@@ -47,6 +47,24 @@
   --font-reading: Spectral, Georgia, serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 
+  /*
+   * Type sizes (decision 796). Every font size in this file is one of these, or an `em` of the
+   * text it sits in; `apps/web/test/design.test.ts` fails on any other. A size names what it is
+   * first used for, and others of that size borrow it.
+   */
+  --text-overline: 11px; /* a label in capitals: a rail's heading, a card's kind, a tab's name */
+  --text-meta: 12px; /* source, time and counts; 13px on a phone and under a finger, below */
+  --text-small: 13px; /* a second line: a row's summary, a hint, a caption */
+  --text-label: 14px; /* buttons, chips, navigation */
+  --text-body: 15px; /* the interface's sentences */
+  --text-title: 16px; /* an item's title in a list; a field under a finger */
+  --text-prose: 17px; /* the Librarian's words and quotes, in the reading face */
+  --text-reading: 19px; /* an article, an Encyclopedia page, a draft */
+  --text-heading: 20px; /* a section of a page */
+  --text-display-s: clamp(24px, 2.4vw, 32px); /* an entry's title, in a pane */
+  --text-display-m: 32px; /* a page's title where room is short; a draft's title */
+  --text-display-l: clamp(32px, 4.5vw, 44px); /* a page's title, and an article's */
+
   --radius-note: 10px;
   --radius-card: 14px;
   --radius-pill: 999px;
@@ -63,7 +81,7 @@
     --paper-raised: #18205a;
     --ink: #f7f3ea;
     --ink-reading: #ece8f6;
-    --ink-muted: #c9c6e8;
+    --ink-muted: #aab0e0;
     --ink-line: #8fa2ff;
     --on-pink: #10163a;
     --mark: #5a2a5c;
@@ -92,7 +110,7 @@
   --paper-raised: #18205a;
   --ink: #f7f3ea;
   --ink-reading: #ece8f6;
-  --ink-muted: #c9c6e8;
+  --ink-muted: #aab0e0;
   --ink-line: #8fa2ff;
   --on-pink: #10163a;
   --mark: #5a2a5c;
@@ -115,6 +133,13 @@
   color-scheme: dark;
 }
 
+/* Small type is hardest to read at arm's length: metadata is a size up on a phone and a tablet. */
+@media (max-width: 800px), (pointer: coarse) {
+  :root {
+    --text-meta: 13px;
+  }
+}
+
 /* Base */
 
 * {
@@ -127,7 +152,7 @@ body {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: var(--text-body);
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
 }
@@ -144,7 +169,7 @@ a {
 }
 
 h1 {
-  font-size: clamp(32px, 5vw, 44px);
+  font-size: var(--text-display-l);
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 1;
@@ -152,7 +177,7 @@ h1 {
 }
 
 h2 {
-  font-size: 22px;
+  font-size: var(--text-heading);
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.15;
@@ -160,7 +185,7 @@ h2 {
 }
 
 h3 {
-  font-size: 17px;
+  font-size: var(--text-title);
   font-weight: 700;
   margin: 24px 0 8px;
 }
@@ -169,11 +194,13 @@ p {
   margin: 0 0 12px;
 }
 
+/* Metadata steps back by its ink, lighter than a title's by 1.6 to 1 or more (#372), not by being
+   small and bold. */
 small,
 .meta {
   color: var(--ink-muted);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--text-meta);
+  font-weight: 500;
 }
 
 hr {
@@ -185,7 +212,7 @@ hr {
 blockquote {
   color: var(--ink-reading);
   font-family: var(--font-reading);
-  font-size: 17px;
+  font-size: var(--text-prose);
   font-style: italic;
   line-height: 1.55;
   margin: 0 0 8px;
@@ -207,7 +234,7 @@ a.button {
   color: var(--ink);
   cursor: pointer;
   display: inline-flex;
-  font: 600 14px / 1 var(--font-display);
+  font: 600 var(--text-label) / 1 var(--font-display);
   gap: 6px;
   margin: 2px 6px 2px 0;
   min-height: 36px;
@@ -277,7 +304,7 @@ textarea {
   border: 2px solid var(--ink-line);
   border-radius: 12px;
   color: var(--ink);
-  font: 400 15px / 1.4 var(--font-display);
+  font: 400 var(--text-body) / 1.4 var(--font-display);
   max-width: 100%;
   min-height: 40px;
   padding: 8px 12px;
@@ -285,7 +312,7 @@ textarea {
 
 textarea {
   font-family: var(--font-reading);
-  font-size: 16px;
+  font-size: var(--text-title);
   line-height: 1.55;
   width: 100%;
 }
@@ -334,7 +361,7 @@ td {
 }
 
 th {
-  font-size: 13px;
+  font-size: var(--text-small);
 }
 
 /* Cards: any list of things (items, entries, sources, results, activity). */
@@ -391,7 +418,7 @@ div.cards > .card,
 
 .item-row .item-title {
   color: var(--ink);
-  font-size: 17px;
+  font-size: var(--text-title);
   font-weight: 600;
   line-height: 1.25;
   text-decoration: none;
@@ -508,7 +535,7 @@ div.cards > .card,
    a halftone dot sits behind a letter (decision 782). */
 .nav-group {
   color: var(--on-plate);
-  font-size: 11px;
+  font-size: var(--text-overline);
   font-weight: 700;
   letter-spacing: 0.06em;
   padding: 0 12px 2px;
@@ -526,7 +553,7 @@ div.cards > .card,
 
 .sidebar .count {
   color: var(--on-plate);
-  font-size: 12px;
+  font-size: var(--text-meta);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
 }
@@ -549,7 +576,7 @@ a.nav-group:hover {
   color: var(--on-plate);
   display: flex;
   font: inherit;
-  font-size: 15px;
+  font-size: var(--text-body);
   font-weight: 600;
   gap: 10px;
   margin: 0;
@@ -560,7 +587,7 @@ a.nav-group:hover {
 }
 
 .sidebar .nav.sub {
-  font-size: 14px;
+  font-size: var(--text-label);
   min-height: 30px;
   padding-left: 40px;
   overflow: hidden;
@@ -589,7 +616,8 @@ a.nav-group:hover {
   padding-top: 12px;
 }
 
-/* Open, the menu and its button are one translucent surface: the menu pops out of the button. */
+/* Open, the menu and its button are one surface, a lighter tint of the plate: the menu pops out of
+   the button. */
 .account-panel {
   border-radius: 22px;
 }
@@ -777,7 +805,7 @@ a.nav-group:hover {
     display: flex;
     flex: 1;
     flex-direction: column;
-    font-size: 11px;
+    font-size: var(--text-overline);
     font-weight: 600;
     gap: 2px;
     margin: 0;
@@ -964,7 +992,7 @@ html:active-view-transition-type(screen) .content {
 /* The item page header. */
 
 .item-header h1 {
-  font-size: clamp(34px, 5.5vw, 56px);
+  font-size: var(--text-display-l);
   letter-spacing: -0.035em;
   line-height: 0.98;
 }
@@ -974,7 +1002,7 @@ html:active-view-transition-type(screen) .content {
   color: var(--ink-muted);
   display: flex;
   flex-wrap: wrap;
-  font-size: 14px;
+  font-size: var(--text-label);
   font-weight: 600;
   gap: 4px 6px;
 }
@@ -989,7 +1017,7 @@ html:active-view-transition-type(screen) .content {
   --reader-highlight: var(--mark);
   --reader-highlight-note: var(--mark);
   font-family: var(--font-reading);
-  font-size: 19px;
+  font-size: var(--text-reading);
   line-height: 1.65;
   max-width: 680px;
 }
@@ -1005,6 +1033,22 @@ html:active-view-transition-type(screen) .content {
   text-shadow: none;
 }
 
+/* Headings inside text that is read follow the text's size, so none is smaller than a deeper one. */
+.content .reader h2,
+.generated h2 {
+  font-size: 1.15em;
+}
+
+.content .reader h3,
+.generated h3 {
+  font-size: 1em;
+}
+
+.content .reader :is(h4, h5, h6),
+.generated :is(h4, h5, h6) {
+  font-size: 0.9em;
+}
+
 .content .reader a {
   color: var(--link);
 }
@@ -1018,8 +1062,10 @@ html:active-view-transition-type(screen) .content {
   text-underline-offset: 4px;
 }
 
+/* A quotation is part of what is read: the text's own ink, set apart by its rule and its slant. */
 .content .reader blockquote {
   border-left: 4px solid var(--pink);
+  color: var(--reader-text);
   font-style: italic;
   padding-left: 1.2rem;
 }
@@ -1069,7 +1115,7 @@ html:active-view-transition-type(screen) .content {
 
 footer {
   color: var(--ink-muted);
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 
 /* Section layouts (Layout.tsx): page header, chips, row cards, timelines. */
@@ -1089,7 +1135,7 @@ footer {
 }
 
 .page-header h1 {
-  font-size: clamp(32px, 4.5vw, 44px);
+  font-size: var(--text-display-l);
   margin: 0;
   /* The one misregistration per screen: a pink ghost behind the screen title. */
   text-shadow: var(--overprint-x) var(--overprint-y) 0 var(--pink);
@@ -1097,7 +1143,7 @@ footer {
 
 .page-header .lede {
   color: var(--ink-muted);
-  font-size: 15px;
+  font-size: var(--text-body);
   margin: 0;
   max-width: 560px;
 }
@@ -1153,7 +1199,7 @@ footer {
   border-radius: var(--radius-pill);
   color: var(--ink);
   display: inline-block;
-  font-size: 12px;
+  font-size: var(--text-meta);
   font-weight: 700;
   line-height: 1;
   padding: 4px 10px;
@@ -1180,7 +1226,7 @@ footer {
   color: var(--ink-muted);
   display: flex;
   flex-wrap: wrap;
-  font-size: 13px;
+  font-size: var(--text-small);
   font-weight: 600;
   gap: 8px;
   justify-content: space-between;
@@ -1212,7 +1258,7 @@ footer {
 .rank {
   color: var(--ink-muted);
   flex: none;
-  font-size: 22px;
+  font-size: var(--text-heading);
   font-variant-numeric: tabular-nums;
   font-weight: 800;
   min-width: 1.6em;
@@ -1222,7 +1268,7 @@ footer {
 .prose {
   color: var(--ink-reading);
   font-family: var(--font-reading);
-  font-size: 18px;
+  font-size: var(--text-prose);
   line-height: 1.55;
   margin: 10px 0;
   white-space: pre-wrap;
@@ -1314,7 +1360,6 @@ footer {
 }
 
 .search-box {
-  font-size: 18px;
   min-height: 52px;
   width: 100%;
 }
@@ -1347,7 +1392,7 @@ footer {
 }
 
 .split h2 {
-  font-size: 20px;
+  font-size: var(--text-heading);
   margin: 0 0 12px;
 }
 
@@ -1373,7 +1418,7 @@ footer {
 
 .row-actions.small button,
 .row-actions button.small {
-  font-size: 12px;
+  font-size: var(--text-meta);
   min-height: 30px;
   padding: 0 10px;
 }
@@ -1391,7 +1436,7 @@ footer {
 
 .summary {
   color: var(--ink-muted);
-  font-size: 15px;
+  font-size: var(--text-body);
   line-height: 1.45;
   margin: 6px 0 10px;
 }
@@ -1430,7 +1475,7 @@ footer {
 
 .tile-title {
   color: var(--ink);
-  font-size: 18px;
+  font-size: var(--text-title);
   font-weight: 700;
   line-height: 1.2;
   text-decoration: none;
@@ -1438,12 +1483,6 @@ footer {
 
 .tiles .chip {
   justify-self: start;
-}
-
-.back {
-  font-size: 14px;
-  font-weight: 600;
-  margin: 0 0 12px;
 }
 
 .title-form {
@@ -1460,7 +1499,7 @@ input.title-input {
   border-color: transparent;
   box-shadow: none;
   flex: 1;
-  font-size: clamp(32px, 5vw, 48px);
+  font-size: var(--text-display-l);
   font-weight: 800;
   letter-spacing: -0.03em;
   margin-left: -10px;
@@ -1491,7 +1530,7 @@ button.danger {
 .generated {
   color: var(--ink-reading);
   font-family: var(--font-reading);
-  font-size: 19px;
+  font-size: var(--text-reading);
   line-height: 1.65;
   margin-bottom: 32px;
 }
@@ -1509,7 +1548,7 @@ button.danger {
 /* Writing desk. */
 
 .pitch-angle {
-  font-size: 22px;
+  font-size: var(--text-heading);
   letter-spacing: -0.01em;
   line-height: 1.2;
   margin: 10px 0 0;
@@ -1530,14 +1569,14 @@ button.danger {
 }
 
 .draft-form .title-input {
-  font-size: clamp(28px, 4vw, 40px);
+  font-size: var(--text-display-m);
 }
 
 textarea.draft-body {
   box-shadow: var(--offset);
   color: var(--ink-reading);
   font-family: var(--font-reading);
-  font-size: 18px;
+  font-size: var(--text-reading);
   line-height: 1.6;
   min-height: 420px;
   padding: 18px 20px;
@@ -1550,7 +1589,7 @@ textarea.draft-body {
 }
 
 .split-side .card h2 {
-  font-size: 17px;
+  font-size: var(--text-title);
   margin: 0 0 8px;
 }
 
@@ -1604,7 +1643,7 @@ textarea.draft-body {
   border-radius: var(--radius-pill);
   cursor: pointer;
   display: inline-flex;
-  font-size: 14px;
+  font-size: var(--text-label);
   font-weight: 600;
   min-height: 36px;
   padding: 0 14px;
@@ -1652,7 +1691,7 @@ textarea.draft-body {
 
 .view-tabs .count {
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: var(--text-small);
   font-weight: 400;
 }
 
@@ -1705,7 +1744,7 @@ textarea.draft-body {
   border: 2px solid #10163a;
   border-radius: var(--radius-pill);
   color: #10163a;
-  font-size: 12px;
+  font-size: var(--text-meta);
   font-weight: 700;
   padding: 2px 10px;
   white-space: nowrap;
@@ -1768,7 +1807,7 @@ textarea.draft-body {
   border-radius: var(--radius-card);
   box-shadow: var(--offset);
   font-family: var(--font-display);
-  font-size: 22px;
+  font-size: var(--text-heading);
   font-weight: 700;
   padding: 16px 24px;
 }
@@ -1905,7 +1944,7 @@ textarea.draft-body {
 }
 
 .sources {
-  font-size: 15px;
+  font-size: var(--text-body);
   line-height: 1.5;
 }
 
@@ -2042,7 +2081,7 @@ button.link {
 /* Where a card came from: a note in the head, never a pill that could pass for a button. */
 .card-origin {
   color: var(--ink-muted);
-  font-size: 12px;
+  font-size: var(--text-meta);
   font-style: italic;
   font-weight: 600;
 }
@@ -2051,7 +2090,7 @@ button.link {
   border: 2px solid var(--outcome-ink);
   border-radius: 4px;
   color: var(--outcome-ink);
-  font-size: 11px;
+  font-size: var(--text-overline);
   font-weight: 800;
   letter-spacing: 0.08em;
   padding: 2px 8px;
@@ -2072,7 +2111,7 @@ button.link {
   border-left: 3px solid var(--pink);
   color: var(--ink-reading);
   font-family: var(--font-reading);
-  font-size: 15px;
+  font-size: var(--text-body);
   font-style: italic;
   line-height: 1.45;
   margin: 0;
@@ -2080,14 +2119,14 @@ button.link {
 }
 
 .card-quotes .quiet-action {
-  font-size: 12px;
+  font-size: var(--text-meta);
   margin-left: 9px;
 }
 
 .card-refs {
   display: flex;
   flex-wrap: wrap;
-  font-size: 13px;
+  font-size: var(--text-small);
   gap: 4px 16px;
   list-style: none;
   margin: 10px 0 0;
@@ -2096,7 +2135,7 @@ button.link {
 
 .card-refs small {
   color: var(--ink-muted);
-  font-size: 11px;
+  font-size: var(--text-overline);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -2152,7 +2191,6 @@ button.link {
 }
 
 .chat-message.from-owner .prose {
-  font-size: 17px;
   margin: 4px 0 0;
 }
 
@@ -2163,7 +2201,7 @@ button.link {
 
 .chat-author time {
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: var(--text-small);
 }
 
 /* A recall card's answer is the owner's highlight, marked as it is in the reader (decision 510). */
@@ -2173,14 +2211,14 @@ button.link {
 
 .recall-answer figcaption {
   color: var(--ink-muted);
-  font-size: 12px;
+  font-size: var(--text-meta);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .recall-answer blockquote {
   font-family: var(--font-reading);
-  font-size: 18px;
+  font-size: var(--text-prose);
   line-height: 1.6;
   margin: 4px 0 0;
 }
@@ -2196,7 +2234,7 @@ button.link {
 /* While the Librarian works: what it did so far, then the answer as it is written, then a status. */
 .chat-steps {
   color: var(--ink-muted);
-  font-size: 14px;
+  font-size: var(--text-label);
   margin: 4px 0 8px;
   padding-left: 18px;
 }
@@ -2205,7 +2243,7 @@ button.link {
   align-items: center;
   color: var(--ink-muted);
   display: flex;
-  font-size: 14px;
+  font-size: var(--text-label);
   gap: 8px;
   margin: 4px 0 0;
 }
@@ -2275,7 +2313,7 @@ button.link {
 
 .capture-kind {
   font-family: var(--font-display);
-  font-size: 0.8rem;
+  font-size: var(--text-meta);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--ink-muted);
@@ -2296,7 +2334,7 @@ button.link {
 
 .page-figure figcaption {
   color: var(--ink-muted);
-  font-size: 0.95rem;
+  font-size: var(--text-label);
   margin-top: 0.6rem;
 }
 
@@ -2441,7 +2479,7 @@ button.link {
   border: 0;
   border-radius: 8px;
   color: var(--ink);
-  font: 600 14px / 1.2 var(--font-display);
+  font: 600 var(--text-label) / 1.2 var(--font-display);
   justify-content: flex-start;
   margin: 0;
   min-height: 36px;
@@ -2498,7 +2536,7 @@ button.link {
 
 .lockup-small {
   color: var(--ink-muted);
-  font-size: 11px;
+  font-size: var(--text-overline);
   font-weight: 600;
   letter-spacing: 0.3em;
   margin: 0;
@@ -2525,7 +2563,7 @@ button.link {
 
 .lockup-tagline {
   font-family: var(--font-reading);
-  font-size: 18px;
+  font-size: var(--text-reading);
   font-style: italic;
   margin: 0 0 10px;
 }
@@ -2539,7 +2577,7 @@ button.link {
 
 .welcome-line {
   color: var(--ink-muted);
-  font-size: 16px;
+  font-size: var(--text-title);
 }
 
 .welcome form label {
@@ -2549,7 +2587,7 @@ button.link {
 }
 
 button.large {
-  font-size: 16px;
+  font-size: var(--text-title);
   justify-content: center;
   min-height: 48px;
   width: 100%;
@@ -2578,10 +2616,6 @@ button.large {
 
 .lib-row {
   gap: 10px;
-}
-
-.lib-row .item-title {
-  font-size: 16px;
 }
 
 .lib-row .row-actions {
@@ -2640,13 +2674,12 @@ button.large {
 }
 
 .up-next-list .rank {
-  font-size: 18px;
   min-width: 1.2em;
   text-align: left;
 }
 
 .up-next-list .item-title {
-  font-size: 15px;
+  font-size: var(--text-body);
 }
 
 /* A row still titled by its address (before extraction) breaks anywhere rather than push the
@@ -2678,7 +2711,7 @@ button.large {
 
   .up-next h2 {
     color: var(--ink-muted);
-    font-size: 11px;
+    font-size: var(--text-overline);
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
@@ -2781,7 +2814,7 @@ input.title-input {
 
 .collection-settings .toggle {
   color: var(--ink-muted);
-  font-size: 14px;
+  font-size: var(--text-label);
 }
 
 /* The reader (milestone 15): a toolbar that stays in reach, the text at once, and the item's
@@ -2791,10 +2824,10 @@ input.title-input {
   max-width: var(--page-wide);
 }
 
+/* The bar is paper: what scrolls under it is cut off at its line, never seen through it (#383). */
 .reader-bar {
   align-items: center;
-  backdrop-filter: blur(6px);
-  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  background: var(--paper);
   border-bottom: 1px solid var(--hairline);
   display: flex;
   gap: 8px;
@@ -2807,6 +2840,12 @@ input.title-input {
 
 .reader-bar .grow {
   flex: 1;
+}
+
+/* A page that is a list (a Collection) has the same bar, and leaves it at the top of the page:
+   only a page for reading keeps its bar in reach. */
+.reader-bar.page-bar {
+  position: static;
 }
 
 .reader-bar .rail-link {
@@ -2830,13 +2869,13 @@ input.title-input {
 }
 
 .reader-main .item-header h1 {
-  font-size: clamp(30px, 4.4vw, 46px);
+  font-size: var(--text-display-l);
   text-shadow: none;
 }
 
 .reader-rail {
   border-left: 1px solid var(--hairline);
-  font-size: 14px;
+  font-size: var(--text-label);
   max-height: calc(100vh - 80px);
   overflow-y: auto;
   padding-left: 24px;
@@ -2859,7 +2898,7 @@ input.title-input {
 .rail-section > legend.rail-heading {
   color: var(--ink-muted);
   font-family: var(--font-display);
-  font-size: 11px;
+  font-size: var(--text-overline);
   font-weight: 700;
   letter-spacing: 0.08em;
   margin: 0 0 8px;
@@ -2876,7 +2915,7 @@ input.title-input {
 .rail-summary .summary-gist {
   color: var(--ink);
   font-family: var(--font-display);
-  font-size: 16px;
+  font-size: var(--text-title);
   font-weight: 600;
   line-height: 1.35;
   margin: 0;
@@ -2910,7 +2949,7 @@ input.title-input {
 
 .summary-why {
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: var(--text-small);
   line-height: 1.4;
   margin: 12px 0 0;
 }
@@ -2920,7 +2959,7 @@ input.title-input {
   border-radius: var(--radius-pill);
   color: var(--ink);
   font-family: var(--font-display);
-  font-size: 10px;
+  font-size: var(--text-overline);
   font-weight: 700;
   letter-spacing: 0.06em;
   margin-right: 4px;
@@ -2930,7 +2969,7 @@ input.title-input {
 }
 
 .rail-section h3 {
-  font-size: 14px;
+  font-size: var(--text-label);
   margin: 12px 0 6px;
 }
 
@@ -2965,7 +3004,7 @@ input.title-input {
 .rail-list blockquote {
   border-left: 3px solid var(--mark);
   font-family: var(--font-reading);
-  font-size: 15px;
+  font-size: var(--text-body);
   padding-left: 10px;
 }
 
@@ -2985,7 +3024,7 @@ input.title-input {
 
 .chip-form input {
   border-radius: var(--radius-pill);
-  font-size: 13px;
+  font-size: var(--text-small);
   padding: 6px 12px;
   width: 160px;
 }
@@ -3060,7 +3099,6 @@ input.title-input {
     border-left: 2px solid var(--ink-line);
     border-top: 0;
     bottom: 0;
-    box-shadow: -10px 0 28px rgba(16, 22, 58, 0.18);
     box-sizing: border-box;
     margin: 0;
     max-height: none;
@@ -3160,7 +3198,7 @@ input.title-input {
 
 /* Buttons in the rail are small and quiet, so the owner's words lead. */
 .reader-rail button:not(.chip) {
-  font-size: 12px;
+  font-size: var(--text-meta);
   min-height: 0;
   padding: 4px 10px;
 }
@@ -3200,7 +3238,7 @@ input.title-input {
 
 .sub-tabs {
   border-bottom: 0;
-  font-size: 14px;
+  font-size: var(--text-label);
   margin-bottom: 12px;
 }
 
@@ -3231,7 +3269,7 @@ button.quiet-action {
   border: 0;
   box-shadow: none;
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: var(--text-small);
   font-weight: 700;
   min-height: 0;
   padding: 4px 6px;
@@ -3247,7 +3285,7 @@ button.quiet-action {
   align-items: center;
   color: var(--ink);
   display: inline-flex;
-  font-size: 11px;
+  font-size: var(--text-overline);
   gap: 6px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -3262,7 +3300,7 @@ button.quiet-action {
 }
 
 .card-time {
-  font-size: 12px;
+  font-size: var(--text-meta);
   margin-left: auto;
 }
 
@@ -3272,7 +3310,6 @@ button.quiet-action {
 }
 
 .bulletin-card .prose {
-  font-size: 17px;
   margin: 8px 0;
 }
 
@@ -3327,7 +3364,7 @@ button.quiet-action {
 }
 
 .periodicals .page-header h1 {
-  font-size: 32px;
+  font-size: var(--text-display-m);
 }
 
 .feed-panes {
@@ -3425,7 +3462,7 @@ button.quiet-action {
   display: flex;
   flex: 1;
   flex-wrap: wrap;
-  font-size: 14px;
+  font-size: var(--text-label);
   gap: 2px 6px;
   min-width: 0;
   padding: 7px 6px 7px 8px;
@@ -3448,12 +3485,12 @@ button.quiet-action {
 .source-pick .source-status {
   color: var(--ink-muted);
   flex-basis: 100%;
-  font-size: 12px;
+  font-size: var(--text-meta);
 }
 
 .source-pick .count {
   color: var(--ink-muted);
-  font-size: 12px;
+  font-size: var(--text-meta);
   font-weight: 700;
 }
 
@@ -3486,7 +3523,7 @@ button.quiet-action {
   background: var(--ink);
   color: var(--paper);
   display: inline-flex;
-  font: 800 10px / 1 var(--font-display);
+  font: 800 var(--text-overline) / 1 var(--font-display);
   justify-content: center;
 }
 
@@ -3549,7 +3586,7 @@ button.quiet-action {
 }
 
 .feed-list-head h2 {
-  font-size: 18px;
+  font-size: var(--text-title);
   margin: 0;
   min-width: 0;
   overflow: hidden;
@@ -3614,7 +3651,7 @@ button.quiet-action {
   align-items: center;
   color: var(--ink-muted);
   display: flex;
-  font-size: 12px;
+  font-size: var(--text-meta);
   gap: 6px;
 }
 
@@ -3634,7 +3671,7 @@ button.quiet-action {
 .entry-row .item-title {
   color: var(--ink);
   display: block;
-  font-size: 16px;
+  font-size: var(--text-title);
   font-weight: 700;
   line-height: 1.3;
   margin: 3px 0 2px;
@@ -3677,14 +3714,14 @@ button.quiet-action {
   -webkit-line-clamp: 2;
   color: var(--ink-muted);
   display: -webkit-box;
-  font-size: 13px;
+  font-size: var(--text-small);
   margin: 0;
   overflow: hidden;
 }
 
 .entry-row .entry-saved {
   color: var(--success);
-  font-size: 12px;
+  font-size: var(--text-meta);
   font-weight: 700;
 }
 
@@ -3713,7 +3750,7 @@ button.quiet-action {
 }
 
 .feed-bar .button.small {
-  font-size: 12px;
+  font-size: var(--text-meta);
   min-height: 30px;
   padding: 0 10px;
 }
@@ -3751,7 +3788,7 @@ button.quiet-action {
 }
 
 .feed-article-header h1 {
-  font-size: clamp(24px, 2.4vw, 34px);
+  font-size: var(--text-display-s);
   line-height: 1.15;
   margin: 6px 0;
 }
@@ -3769,7 +3806,7 @@ button.quiet-action {
   align-items: center;
   color: var(--ink-muted);
   display: flex;
-  font-size: 14px;
+  font-size: var(--text-label);
   font-weight: 600;
   gap: 6px;
   margin: 0;
@@ -3806,7 +3843,7 @@ button.quiet-action {
   box-shadow: var(--offset);
   display: flex;
   flex-wrap: wrap;
-  font-size: 14px;
+  font-size: var(--text-label);
   gap: 8px 12px;
   margin-top: 16px;
   max-width: 680px;
@@ -3922,7 +3959,7 @@ button.quiet-action {
 
 .menu-note {
   color: var(--ink-muted);
-  font-size: 12px;
+  font-size: var(--text-meta);
   margin: 4px 10px 6px;
   max-width: 240px;
 }
@@ -3988,18 +4025,20 @@ button.chip[aria-pressed="true"] {
   padding: 0 1px;
 }
 
-/* A draft's title is one line of input: keep long titles readable on phones. */
+/* A draft's title is one line of input: keep long titles readable on phones. Type this small
+   carries no overprint, which would read as a blur (#383). */
 @media (max-width: 800px) {
   .draft-form .title-input {
-    font-size: 22px;
+    font-size: var(--text-heading);
     letter-spacing: -0.01em;
+    text-shadow: none;
   }
 }
 
 /* Membership, Activity and AI settings (M15 part 7): sections on hairlines, a contents list,
    quiet rows, and a save bar that says whether there is anything to save. */
 button.small {
-  font-size: 12px;
+  font-size: var(--text-meta);
   min-height: 30px;
   padding: 0 10px;
 }
@@ -4033,7 +4072,7 @@ button.small {
   border-radius: var(--radius-pill);
   color: var(--ink);
   display: block;
-  font-size: 14px;
+  font-size: var(--text-label);
   font-weight: 600;
   padding: 6px 12px;
   text-decoration: none;
@@ -4082,7 +4121,7 @@ button.small {
 .settings-page .settings-section h2,
 .admin-page .settings-section h2 {
   float: left;
-  font-size: 20px;
+  font-size: var(--text-heading);
   font-weight: 800;
   margin: 0 0 6px;
   padding: 0;
@@ -4211,7 +4250,7 @@ button.small {
 .memory-text small,
 .run-when small {
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: var(--text-small);
 }
 
 .memory-row.past .memory-text {
@@ -4235,7 +4274,7 @@ button.small {
 
 .run-figures-caption {
   color: var(--ink-muted);
-  font-size: 12px;
+  font-size: var(--text-meta);
   letter-spacing: 0.08em;
   margin: 12px 0 0;
   text-transform: uppercase;
@@ -4257,11 +4296,11 @@ button.small {
 
 .run-figures dt {
   color: var(--ink-muted);
-  font-size: 13px;
+  font-size: var(--text-small);
 }
 
 .run-figures dd {
-  font-size: 22px;
+  font-size: var(--text-heading);
   font-variant-numeric: tabular-nums;
   font-weight: 800;
   margin: 0;
@@ -4399,7 +4438,7 @@ kbd {
   border-bottom-width: 2px;
   border-radius: 4px;
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: var(--text-small);
   padding: 1px 6px;
 }
 
@@ -4434,7 +4473,7 @@ kbd {
 }
 
 .workload-head h2 {
-  font-size: 17px;
+  font-size: var(--text-title);
   margin: 0 0 2px;
 }
 
@@ -4454,7 +4493,7 @@ kbd {
 .workload-form > summary {
   color: var(--ink-muted);
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--text-small);
   font-weight: 700;
   margin-top: 6px;
   width: max-content;
@@ -4486,7 +4525,7 @@ kbd {
 
   .settings-contents a {
     border: 2px solid var(--ink-line);
-    font-size: 13px;
+    font-size: var(--text-small);
     white-space: nowrap;
   }
 
@@ -4609,7 +4648,7 @@ kbd {
 
 .popover-about {
   color: var(--ink-muted, inherit);
-  font-size: 13px;
+  font-size: var(--text-small);
   font-weight: 600;
   max-width: 12rem;
   overflow: hidden;
@@ -4649,7 +4688,7 @@ kbd {
 }
 
 .job-row h3 {
-  font-size: 16px;
+  font-size: var(--text-title);
   margin: 0 0 2px;
 }
 
@@ -4658,11 +4697,11 @@ kbd {
 }
 
 .job-row .job-does {
-  font-size: 13px;
+  font-size: var(--text-small);
 }
 
 .job-row .job-last {
-  font-size: 13px;
+  font-size: var(--text-small);
   font-weight: 700;
   margin-top: 4px;
 }
@@ -4729,7 +4768,7 @@ kbd {
   textarea,
   .add-dialog textarea,
   .chat-compose textarea {
-    font-size: 16px;
+    font-size: var(--text-title);
     min-height: 44px;
   }
 
