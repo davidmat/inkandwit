@@ -8,7 +8,7 @@ Membership is by invitation. If you have none, ask for one at the end of `https:
 
 After that, open `https://members.inkandwit.app` and choose **Sign in with a passkey**. A passkey belongs to that address, so one made on staging (`members.stage.inkandwit.app`) is never offered on production.
 
-Lost your passkey, or need one on a device your passkey manager does not reach? The admin can send a link that adds one to your account: see [Accounts, invites and passkeys](accounts.md).
+Keep two passkeys. Under Membership, **Ways to sign in**, choose **Add a passkey** on a second device, or on any device your passkey manager does not reach. If you lose every passkey, choose **Lost your passkey?** on the sign-in card and type your account's e-mail address: the link you are sent works once, for an hour, and lets you create a new passkey. It only goes to an address you confirmed, so look at **E-mail address** in Membership while you can sign in. More in [Accounts, invites and passkeys](accounts.md#lost-your-passkey).
 
 ## 2. Install the app
 

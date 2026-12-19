@@ -60,7 +60,7 @@ Two numbers, set in the portal under Invites (decision 808):
 - **Ceiling on members**, 25 unless changed. No invite is made, by the admin or by a member, once members and open invites together reach it. Accounts that are being removed do not count. An invite that was made is always honoured, so the ceiling is checked when an invite is made, not when it is used.
 - **Invitations a new member starts with**, 3 unless changed. It applies to accounts made afterwards.
 
-An invite nobody used is deleted 30 days after it expired or was withdrawn, with the address it was for, by the background job **Account removals** (decision 812). Until then it shows in the lists as expired or withdrawn. An invite that was used stays: it is how its member joined.
+An invite nobody used is deleted 30 days after it expired or was withdrawn, with the address it was for, by the background job **Account removals** (decision 812). Until then it shows in the lists as expired or withdrawn. An invite that was used stays: it is how its member joined. A link back into an account ([Lost your passkey](#lost-your-passkey)) is deleted a day after it was made, used or not.
 
 ## Limits on calls
 
@@ -71,15 +71,16 @@ The API refuses a caller who asks too often, with status 429 and `Retry-After: 6
 | Signing in, and confirming an e-mail address | 20 calls a minute | the caller's connection |
 | Making an account from an invite | 10 calls a minute | the caller's connection |
 | The request slip on the landing page | 3 a minute | the caller's connection |
+| Asking for a link back into an account | 5 calls a minute | the caller's connection |
 | Saving: a link, a page from the extension, an upload, an entry, an accepted suggestion, by a member or by their connected assistant | 60 a minute | the member |
 
-A sign-in and a registration are two calls each, so the first two allow about half as many attempts. The web app keeps a save that was refused and sends it again by itself, as it does for a save made offline; the extension shows the message. The counts are Cloudflare's (the Workers Rate Limiting binding): they are kept for a minute at the place the call arrived, they are approximate, and the address they are counted by is not stored by the app. They stop a caller who hammers a door. How much a member may use over a day is a separate matter, planned with fair use in this milestone.
+A sign-in is two calls and making an account three (the page first asks what its link is for), so the first two allow fewer attempts than calls. The web app keeps a save that was refused and sends it again by itself, as it does for a save made offline; the extension shows the message. The counts are Cloudflare's (the Workers Rate Limiting binding): they are kept for a minute at the place the call arrived, they are approximate, and the address they are counted by is not stored by the app. They stop a caller who hammers a door. How much a member may use over a day is a separate matter, planned with fair use in this milestone.
 
-Asking to recover an account by e-mail will get its limit with that feature, also in this milestone.
+A link back into an account has a second limit, which no change of connection gets around: one account is sent 3 in any 24 hours, whoever asks (see [Lost your passkey](#lost-your-passkey)).
 
 ## E-mail address
 
-Every account has one e-mail address, used only for the account itself (decision 807): the invitation, the link that confirms an address, a notice to the old address when it changes, a notice when the account is closed, and a notice when someone else invites the address or asks to use it for another account. Nothing from a library is ever e-mailed, and there are no newsletters or reminders. Signing in does not use the address: an account is its passkey.
+Every account has one e-mail address, used only for the account itself (decision 807): the invitation, the link that confirms an address, a notice to the old address when it changes, a notice when the account is closed, a notice when someone else invites the address or asks to use it for another account, the link back into the account when every passkey is lost, and a notice when a passkey is added or removed. Nothing from a library is ever e-mailed, and there are no newsletters or reminders. Signing in does not use the address: an account is its passkey.
 
 An address counts as confirmed only when its mailbox has shown that it receives mail: by holding the invitation, or by a confirmation link. A confirmed address belongs to one account. An address that nobody confirmed, which an account carries only when the admin passed its invite on by hand, reserves nothing: when another account confirms that address, or an e-mailed invitation for it is used, that account takes it and the one that only carried it is left without an address, for its member to add their own.
 
@@ -93,6 +94,37 @@ Asking again makes the earlier link useless once the new one is on its way, and 
 
 Accounts made before e-mail existed have no address until their member adds one there. The admin sees each member's address in the portal, under Members, with "Not confirmed" beside one that is not.
 
+## Ways to sign in
+
+An account is signed in to with a passkey, and it can have several (decisions 764 and 814). In the web app, under Membership, **Ways to sign in** lists the account's passkeys: the day each was made, when it last signed in, and whether its maker says it is kept in a passkey manager, which carries it to your other devices, or on one device only.
+
+- **Add a passkey** makes one more, on the device in front of you or in its passkey manager. Do this on a second device before you need it: it is what saves you when the first one is lost. An account holds 20 at most.
+- **Remove** takes one away, after asking once. It opens nothing from then on, and every other session of the account ends, in a browser or in the extension, because a passkey is most often removed when a device is gone. The session you are in stays. A connected assistant stays connected: disconnect it under Connectors if it should not. Delete the passkey in your passkey manager too, so it is not offered again.
+- The last passkey cannot be removed. Add another first.
+
+Either change needs a passkey that checked who you are on that device in the last 10 minutes, as changing the e-mail address does: without one the passkey is asked for first. The extension's session cannot make either change. After each change a notice goes to the account's confirmed address, and a passkey you did not add is a reason to remove it and tell the admin.
+
+Signing in with Google is planned in this milestone and not built yet.
+
+## Lost your passkey
+
+A member who has no passkey left gets back in through the account's confirmed e-mail address, without the admin (decision 813):
+
+1. On the sign-in card, choose **Lost your passkey?**, type the account's e-mail address and choose **Send me a link**.
+2. The message that arrives has a link that works once, for an hour. Open it on the device you want to use.
+3. The page names the account and asks for nothing else: choose **Create passkey**. You are signed in, with the library as it was.
+
+The link adds a passkey and removes none: afterwards, remove the lost one under [Ways to sign in](#ways-to-sign-in), which also signs out the device that held it.
+
+What to know:
+
+- The page answers the same for every address, at once, so it cannot be used to find out who is a member. A message leaves only for an open account that confirmed that address.
+- An account is sent 3 links in any 24 hours. A newer link makes an earlier, unused one useless once it is on its way.
+- A paused or closed account is sent nothing, and a link asked for earlier opens nothing while the account is paused.
+- An account without a confirmed address cannot be reached this way. Membership says so under Ways to sign in, so confirm an address while you can sign in. Otherwise the admin can make a link by hand (below).
+- The admin's account is never sent a link: it opens the admin portal, and a mailbox alone must not. The admin keeps a second passkey, and falls back on the workflow below.
+- Whoever reads the mailbox of a member's confirmed address can get into that account this way, as with any service that sends a link by e-mail. A notice goes to the address each time a passkey is added, and the admin can pause an account at once.
+
 ## The first account of an environment
 
 The first account of an environment becomes its admin. While an environment has no account there is no admin to make an invite, so the first one is made like this:
@@ -103,11 +135,11 @@ The first account of an environment becomes its admin. While an environment has 
 
 ## Add a passkey to an existing account
 
-When a passkey is lost, or after the move to a new address (a passkey belongs to the web app's address, decision 576), the same workflow adds a passkey to an account that already exists (decision 578):
+A member adds a passkey under [Ways to sign in](#ways-to-sign-in), and one who lost every passkey asks for a link [by e-mail](#lost-your-passkey). For what those two do not reach, the same workflow adds a passkey to an account that already exists (decision 578): the admin's own account, a member's account that has no confirmed address, and every account after a move to a new address (a passkey belongs to the web app's address, decision 576).
 
 1. Run `node scripts/create-invite.ts token production` (or `staging`) as above.
 2. Run **Create first invite** with the purpose **passkey** and the hash. Give the account's name, or leave it empty for the admin's account.
-3. Open the link. The page asks for a name, which is ignored: the passkey is added to that account, and its library, Encyclopedia and settings are kept.
+3. Open the link. The page names the account and asks for nothing else: the passkey is added to that account, and its library, Encyclopedia and settings are kept.
 
 Delete the old passkey in Passwords (macOS) or your password manager afterwards, so it is not offered again.
 
@@ -131,7 +163,7 @@ Within the 30 days, signing in with the passkey says on which day the account wi
 
 ## What deletion removes
 
-The background job **Account removals** (`removals`, every 15 minutes) first deletes the requests for an invitation that waited 90 days and the unused invites that closed 30 days ago. It then looks for accounts whose day has passed and deletes, in this order (decision 804):
+The background job **Account removals** (`removals`, every 15 minutes) first deletes the requests for an invitation that waited 90 days, the links back into an account that were made more than a day ago, and the unused invites that closed 30 days ago. It then looks for accounts whose day has passed and deletes, in this order (decision 804):
 
 1. what the Librarian keeps for the account in its Durable Object: its conversations and its schedule;
 2. the account's files: snapshots, renditions and EPUB pictures, media, captures, and uploads still waiting;
