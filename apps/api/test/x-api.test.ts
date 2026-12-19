@@ -322,6 +322,27 @@ describe("saving a link to an X post", () => {
     ]);
   });
 
+  it("keeps every later picture in its own gap when one cannot be shown (#346)", () => {
+    const pic = (n: number) => ({
+      src: `https://pbs.twimg.com/media/P${n}.jpg`,
+      alt: "",
+      video: false,
+    });
+    const html = articleHtml("One.\n \nTwo.\n \nThree.\n \nFour.", undefined, [
+      pic(1),
+      null,
+      pic(3),
+    ]);
+    expect(html.split("\n")).toEqual([
+      "<p>One.</p>",
+      '<figure><img src="https://pbs.twimg.com/media/P1.jpg" alt=""></figure>',
+      "<p>Two.</p>",
+      "<p>Three.</p>",
+      '<figure><img src="https://pbs.twimg.com/media/P3.jpg" alt=""></figure>',
+      "<p>Four.</p>",
+    ]);
+  });
+
   it("keeps an Article's text when its links come without usable offsets (#346)", () => {
     const text = "First paragraph.\n\nSecond paragraph with a link.";
     // Offsets missing: such a link used to swallow everything after it.

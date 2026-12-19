@@ -355,7 +355,7 @@ const SENTENCE_END = /[.!,;:…"”'’)\]]$/;
 export function articleHtml(
   text: string,
   entities: Entities | undefined,
-  media: ArticleMedia[] = [],
+  media: (ArticleMedia | null)[] = [],
 ): string {
   const html = articleBlocksHtml(lines(linkRuns(text, entities, () => false)), media);
   // Links that do not fit the text never cost the text itself.
@@ -365,7 +365,7 @@ export function articleHtml(
   );
 }
 
-function articleBlocksHtml(all: XRun[][], media: ArticleMedia[]): string {
+function articleBlocksHtml(all: XRun[][], media: (ArticleMedia | null)[]): string {
   const plain = (line: XRun[]) => line.map((run) => run.text).join("");
   if (!all.some((line) => plain(line).trim())) return "";
   const pictures = [...media];
@@ -388,7 +388,7 @@ function articleBlocksHtml(all: XRun[][], media: ArticleMedia[]): string {
     const tag = heading ? "h2" : "p";
     out.push(`<${tag}>${runsHtml(line)}</${tag}>`);
   });
-  out.push(...pictures.map(figureHtml));
+  out.push(...pictures.filter((p): p is ArticleMedia => p !== null).map(figureHtml));
   return out.join("\n");
 }
 
@@ -522,15 +522,24 @@ export class Mapper {
     return [...this.media.values()].find((m) => m.media_key.endsWith(`_${id}`));
   }
 
-  /** An Article's pictures in the order X lists them, its cover left out (it is shown apart). */
-  private articleMedia(refs: MediaRef[] | undefined, cover: MediaRef | undefined): ArticleMedia[] {
+  /**
+   * An Article's pictures in the order X lists them, its cover left out (it is shown apart). One
+   * that cannot be shown (missing from the answer, or a video without a poster) keeps its place as
+   * null, so the pictures after it still fill their own gaps in the text.
+   */
+  private articleMedia(
+    refs: MediaRef[] | undefined,
+    cover: MediaRef | undefined,
+  ): (ArticleMedia | null)[] {
     const coverKey = this.mediaFor(cover)?.media_key;
-    const out: ArticleMedia[] = [];
+    const out: (ArticleMedia | null)[] = [];
     for (const ref of refs ?? []) {
       const item = this.mediaFor(ref);
-      if (!item || item.media_key === coverKey) continue;
-      const src = item.type === "photo" ? item.url : item.preview_image_url;
-      if (src) out.push({ src, alt: item.alt_text ?? "", video: item.type !== "photo" });
+      if (item && item.media_key === coverKey) continue;
+      const src = item ? (item.type === "photo" ? item.url : item.preview_image_url) : undefined;
+      out.push(
+        item && src ? { src, alt: item.alt_text ?? "", video: item.type !== "photo" } : null,
+      );
     }
     return out;
   }
