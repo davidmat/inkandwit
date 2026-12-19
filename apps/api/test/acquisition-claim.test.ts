@@ -3,11 +3,12 @@
  * before it saves, only the claim's holder records the outcome, and a decline waits for it.
  */
 import { env } from "cloudflare:test";
-import { Acquisition } from "@library/schema";
+import { Acquisition, AcquisitionAccepted, SaveResponse } from "@library/schema";
 import { describe, expect, it } from "vitest";
 import { Acquisitions } from "../src/bulletin";
 import { LibrarianActions } from "../src/librarian";
-import { call, createUser } from "./helpers";
+import { StageSkipped } from "../src/media";
+import { ARTICLE, call, createUser, drainQueue, noFetch } from "./helpers";
 
 async function propose(userId: string, url: string): Promise<string> {
   const proposed = await new LibrarianActions(env.DB, userId).proposeAcquisition({
@@ -31,6 +32,39 @@ const itemsAt = async (userId: string, url: string) =>
   )?.n;
 
 describe("accepting an Acquisition", () => {
+  it("answers with the item when the page was saved in the meantime, and tries a failed one again (#340)", async () => {
+    const { id: userId, cookie } = await createUser();
+    const url = "https://twice.example/kept-since";
+    const id = await propose(userId, url);
+    // Saved by the owner after the suggestion was made, under another spelling of the address.
+    const kept = SaveResponse.parse(
+      await (
+        await call("/items", {
+          method: "POST",
+          cookie,
+          body: JSON.stringify({ url: "https://www.twice.example/kept-since/?utm_source=x" }),
+        })
+      ).json(),
+    );
+    await drainQueue({
+      ...noFetch,
+      fetchPage: async () => {
+        throw new StageSkipped("the site did not answer");
+      },
+    });
+    const accepted = await call(`/acquisitions/${id}/accept`, { method: "POST", cookie });
+    expect(accepted.ok).toBe(true);
+    expect(AcquisitionAccepted.parse(await accepted.json()).itemId).toBe(kept.id);
+    const items = await env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ?")
+      .bind(userId)
+      .first<{ n: number }>();
+    expect(items?.n).toBe(1);
+    await drainQueue({ ...noFetch, fetchPage: async () => ARTICLE });
+    expect(await (await call(`/items/${kept.id}`, { cookie })).json()).toMatchObject({
+      status: "ready",
+    });
+  });
+
   it("refuses an accept while another holds the claim, and saves nothing", async () => {
     const { id: userId, cookie } = await createUser();
     const url = "https://twice.example/held";

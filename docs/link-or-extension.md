@@ -61,4 +61,6 @@ X's terms ask that posts read through its API be removed once they are deleted, 
 
 ## Saving again
 
-If an item came out thin from a link, open the original in Chrome (Open original is in the item's menu in the Library) and save it with the extension. That makes a second, whole item beside the thin one: delete the thin one, which moves it to Deleted.
+One page is one item, however often and from wherever you save it: a second save of a page you already keep gives you the item you have, never a copy (decision 752).
+
+If an item came out thin from a link, open the original in Chrome (Open original is in the item's menu in the Library) and save it with the extension. The page as your browser shows it replaces the thin one in the same item, and your highlights and notes stay (decision 466). An item that failed is tried again when you save it again, from a link or with the extension. So is an X Article that came out with only its title: save its link again later and the same item is read again.

@@ -340,11 +340,17 @@ export class Library {
   }
 
   /**
-   * What a save that carries the page (the extension) does with an address the owner already
-   * keeps (decisions 466 and 706): `recapture` an item to take the new page into, `same` a
-   * finished item answered as it is, or null to make a new item.
+   * What a save does with an address the owner already keeps, so one page is one item (decisions
+   * 466, 706 and 752): `recapture` an item to capture again, `same` an item answered as it is, or
+   * null when the page is not kept and the save makes a new item. `carriesPage` says the save
+   * brought the page itself (the extension). `exceptId` is an item that does not count: the one
+   * the save is made for, when it may be at the same address.
    */
-  async savedPage(url: string): Promise<{ action: "recapture" | "same"; item: Item } | null> {
+  async savedPage(
+    url: string,
+    carriesPage: boolean,
+    exceptId?: string,
+  ): Promise<{ action: "recapture" | "same"; item: Item; fetched: boolean } | null> {
     let site: string;
     try {
       site = siteOf(url);
@@ -352,37 +358,41 @@ export class Library {
       return null;
     }
     const key = pageKey(url);
+    // Every item of the site is looked at, not only the newest: a page kept long ago on a site
+    // with many items (X, YouTube) is still the one item for its address.
     const rows = await this.db
       .prepare(
-        `SELECT i.id, i.url, i.status,
-           (SELECT capture_method || ' ' || content_type FROM snapshots s
-              WHERE s.user_id = i.user_id AND s.item_id = i.id AND s.deleted_at IS NULL
-              ORDER BY s.created_at DESC LIMIT 1) AS capture
-         FROM items i WHERE i.user_id = ? AND i.site = ? AND i.deleted_at IS NULL
-         ORDER BY i.created_at DESC LIMIT 200`,
+        `SELECT id, url, status FROM items
+         WHERE user_id = ? AND site = ? AND deleted_at IS NULL ORDER BY created_at DESC`,
       )
       .bind(this.userId, site)
-      .all<{ id: string; url: string; status: ItemStatus; capture: string | null }>();
-    const row = rows.results.find((r) => pageKey(r.url) === key);
+      .all<{ id: string; url: string; status: ItemStatus }>();
+    const row = rows.results.find((r) => r.id !== exceptId && pageKey(r.url) === key);
     if (!row) return null;
-    const [method, type] = (row.capture ?? "").split(" ");
-    let action: "recapture" | "same" | null = null;
-    // A failed item, however it was captured (a page saved while a bot check showed), and a ready
-    // one whose page the server fetched take the browser's page (decision 466).
-    if (
+    const capture = await this.db
+      .prepare(
+        `SELECT capture_method || ' ' || content_type AS capture FROM snapshots
+         WHERE user_id = ? AND item_id = ? AND deleted_at IS NULL
+         ORDER BY created_at DESC LIMIT 1`,
+      )
+      .bind(this.userId, row.id)
+      .first<{ capture: string }>();
+    const [method, type] = (capture?.capture ?? "").split(" ");
+    // A failed item is tried again, with the browser's page or by the server (a page saved while
+    // a bot check showed, a site that was down). A ready one whose page the server fetched takes
+    // the browser's page (decision 466).
+    const recapture =
       row.status === "failed" ||
-      (row.status === "ready" && method === "server" && type === "text/html")
-    )
-      action = "recapture";
-    // A ready item from the browser, or a file the server stored (a PDF, an episode's audio), is
-    // answered as it is: the toolbar button is also how the owner brings back highlights, and
-    // every load of a page differs a little, so a click must neither copy nor re-read it (#266).
-    else if (row.status === "ready") action = "same";
-    // An item still in the pipeline is left alone, and the save makes a new item, so the page
-    // the browser sent is never dropped (decision 466).
-    if (!action) return null;
+      (carriesPage && row.status === "ready" && method === "server" && type === "text/html");
+    // Anything else is answered as it is. A ready item from the browser, or a file the server
+    // stored: the toolbar button is also how the owner brings back highlights, and every load of
+    // a page differs a little, so a click must neither copy nor re-read it (#266). A link saved
+    // twice, and an item still in the pipeline (a second click a moment after the first): a
+    // second item would be a copy (#340).
     const item = await this.getItem(row.id);
-    return item ? { action, item } : null;
+    // Whether what it holds is a page the server fetched, which the server may fetch again.
+    const fetched = row.status === "ready" && method === "server" && type === "text/html";
+    return item ? { action: recapture ? "recapture" : "same", item, fetched } : null;
   }
 
   /**

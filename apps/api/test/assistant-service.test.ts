@@ -308,6 +308,10 @@ describe("the assistant's library", () => {
       itemId: saved.itemId,
       alreadySaved: true,
     });
+    // Another spelling of the same address is the same page (#340).
+    expect(
+      await library.save(caller, { url: "https://www.example.com/new-essay/?utm_source=x" }),
+    ).toMatchObject({ itemId: saved.itemId, alreadySaved: true });
 
     expect(await library.tag(caller, { itemId: item.id, tags: ["winter", "nature"] })).toEqual({
       summary: expect.stringContaining("winter"),
@@ -615,6 +619,28 @@ describe("the assistant's Encyclopedia, Acquisitions and Periodicals", () => {
     expect((await service().listAcquisitions(id)).acquisitions[0]?.state).toBe("pending");
     expect((await service().listSources(id)).sources).toEqual([]);
     expect(await new Library(env.DB, id).getItem(saved.itemId)).toBeNull();
+  });
+
+  it("logs an accept for a page already kept, and its undo leaves the item (#340)", async () => {
+    const { id, cookie } = await createUser();
+    const at = Date.now();
+    const kept = await new Library(env.DB, id).createItem("https://www.example.com/kept-page/");
+    const acquisitionId = crypto.randomUUID();
+    await env.DB.prepare(
+      `INSERT INTO acquisitions (id, user_id, url, title, reason, origin, state, created_at, updated_at)
+       VALUES (?, ?, 'https://example.com/kept-page', 'Kept', 'Fits your reading', 'web_search', 'pending', ?, ?)`,
+    )
+      .bind(acquisitionId, id, at, at)
+      .run();
+    const accepted = await service().acceptAcquisition(caller(id), { acquisitionId });
+    if ("error" in accepted) throw new Error(accepted.error);
+    expect(accepted.itemId).toBe(kept.id);
+    const { activities } = ActivityList.parse(await (await call("/activity", { cookie })).json());
+    const logged = activities.find((a) => a.action === "accept_acquisition");
+    expect(logged).toMatchObject({ role: "assistant", targetId: kept.id });
+    expect((await call(`/activity/${logged?.id}/undo`, { method: "POST", cookie })).ok).toBe(true);
+    expect((await service().listAcquisitions(id)).acquisitions[0]?.state).toBe("pending");
+    expect(await new Library(env.DB, id).getItem(kept.id)).not.toBeNull();
   });
 });
 

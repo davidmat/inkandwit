@@ -2,11 +2,13 @@
 import { env } from "cloudflare:test";
 import { Activity, ItemHighlights, RelationType, SaveResponse } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
+import { startProcessing } from "../src/actions";
 import { duplicateGroups, sameAddress } from "../src/agent/tools";
 import { activeRelationTypes } from "../src/connect";
 import { EncyclopediaActions } from "../src/encyclopedia/actions";
 import { LibrarianActions } from "../src/librarian";
-import { call, createUser, drainQueue, resetModels } from "./helpers";
+import { Library } from "../src/library";
+import { call, createUser, drainQueue, resetModels, testEnv } from "./helpers";
 import { article, clearQueue, highlightPassage, saveAndProcess } from "./intelligence";
 
 beforeEach(() => {
@@ -37,14 +39,13 @@ const highlightsOf = async (cookie: string, itemId: string) =>
 describe("merging duplicate items", () => {
   it("finds an article saved twice and merges its highlights, notes and Collections, undoably", async () => {
     const { id: userId, cookie } = await createUser();
-    // Two saves of the same page while the first is still in the pipeline make two items
-    // (decision 706); a finished item would be answered as it is.
+    // A save never makes a second item for a page (#340), so the copy is one from before that:
+    // it is made past the save route.
     const kept = await saveOnly(cookie, "https://www.example.com/backpressure/", PAGE);
-    const dup = await saveOnly(
-      cookie,
-      "https://example.com/backpressure?utm_source=feed#top",
-      PAGE,
-    );
+    const library = new Library(env.DB, userId);
+    const dup = (await library.createItem("https://example.com/backpressure?utm_source=feed#top"))
+      .id;
+    expect(await startProcessing(testEnv, library, dup, PAGE)).toBeNull();
     await drainQueue();
     expect(sameAddress("https://www.example.com/backpressure/")).toBe(
       sameAddress("https://example.com/backpressure?utm_source=feed#top"),

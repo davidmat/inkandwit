@@ -11,7 +11,7 @@ import {
   describe,
   timeAt,
 } from "@library/reader/text";
-import type { Highlight, Note, Position } from "@library/schema";
+import type { Highlight, Item, Note, Position } from "@library/schema";
 import { pageLayout } from "./documents";
 import { Highlights } from "./highlights";
 import type { Library } from "./library";
@@ -43,6 +43,30 @@ export async function startProcessing(
     await library.recordFailure(itemId, "snapshot", reason);
     await env.SNAPSHOTS.delete(incomingKey(library.userId, itemId)).catch(() => {});
     return reason;
+  }
+}
+
+/**
+ * A save found the page already kept (`Library.savedPage`). A failed item is sent through the
+ * pipeline again, for the server to fetch, so what the save attaches to is not left dead; any
+ * other item is left as it is (decision 752).
+ */
+export async function retryIfFailed(
+  env: Env,
+  library: Library,
+  kept: { action: "recapture" | "same"; item: Item },
+): Promise<void> {
+  if (kept.item.status !== "failed") return;
+  if (!(await library.restartCapture(kept.item.id))) return;
+  try {
+    await env.INGEST.send({
+      stage: "snapshot",
+      userId: library.userId,
+      itemId: kept.item.id,
+    } satisfies PipelineMessage);
+  } catch {
+    // It stays the failed item it was; the next save tries again.
+    await library.abandonRestart(kept.item);
   }
 }
 
