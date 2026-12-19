@@ -157,6 +157,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/email/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirms an e-mail address with the token of its confirmation link */
+        post: operations["confirmEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/sign-in/options": {
         parameters: {
             query?: never;
@@ -1446,6 +1463,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/membership/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The account's e-mail address, whether it is confirmed, and one waiting to be */
+        get: operations["accountEmail"];
+        put?: never;
+        /** Sends a confirmation link to a new address; the account's address changes when it is opened */
+        post: operations["changeEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The invitations the member sent, and how many more they can send */
+        get: operations["myInvites"];
+        put?: never;
+        /** E-mails an invitation to an address, from the member's supply */
+        post: operations["sendInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/invites/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Withdraws an invitation the member sent that has not been used */
+        delete: operations["withdrawInvite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/membership/card": {
         parameters: {
             query?: never;
@@ -1804,7 +1874,7 @@ export interface paths {
         /** Invites */
         get: operations["invites"];
         put?: never;
-        /** Makes an invite; the link is only in this answer */
+        /** Makes an invite; e-mailed to its address, or a link only in this answer */
         post: operations["createInvite"];
         delete?: never;
         options?: never;
@@ -1936,6 +2006,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccountEmail: {
+            email: string | null;
+            verified: boolean;
+            pending: string | null;
+        };
         Acquisition: {
             id: string;
             url: string;
@@ -2214,6 +2289,9 @@ export interface components {
             };
             at: number;
         };
+        ChangeEmail: {
+            email: components["schemas"]["EmailAddress"];
+        };
         ChangePage: {
             changes: components["schemas"]["Change"][];
             cursor: number;
@@ -2328,6 +2406,9 @@ export interface components {
         };
         /** @enum {string} */
         CommentState: "open" | "answered" | "reopened";
+        ConfirmEmail: {
+            token: string;
+        };
         ConnectorInfo: {
             kind: string;
             label: string;
@@ -2384,7 +2465,7 @@ export interface components {
         };
         CreatedInvite: {
             invite: components["schemas"]["Invite"];
-            link: string;
+            link: string | null;
         };
         CreateDraft: {
             format: components["schemas"]["PitchFormat"];
@@ -2403,8 +2484,9 @@ export interface components {
             note?: string;
         };
         CreateInvite: {
+            email?: components["schemas"]["EmailAddress"];
             note?: string;
-            /** @default 7 */
+            /** @default 14 */
             days: number;
         };
         CreateNote: {
@@ -2450,6 +2532,10 @@ export interface components {
             body?: string;
             format?: components["schemas"]["PitchFormat"];
             topic?: string;
+        };
+        EmailAddress: string;
+        EmailConfirmed: {
+            email: string;
         };
         Enclosure: {
             url: string;
@@ -2612,6 +2698,9 @@ export interface components {
         Invite: {
             id: string;
             note: string | null;
+            email: string | null;
+            sent: boolean;
+            invitedBy: string | null;
             createdAt: number;
             expiresAt: number;
             usedAt: number | null;
@@ -2848,6 +2937,10 @@ export interface components {
         };
         /** @enum {string} */
         MediaStageStatus: "none" | "pending" | "done" | "failed";
+        MemberLimits: {
+            memberCeiling: number;
+            newMemberInvites: number;
+        };
         Membership: {
             settings: components["schemas"]["MembershipSettings"];
             budgetEur: number;
@@ -2919,6 +3012,19 @@ export interface components {
             budgetEur?: number;
             notes?: string;
         };
+        MyInvite: {
+            id: string;
+            email: string;
+            createdAt: number;
+            expiresAt: number;
+            state: components["schemas"]["MyInviteState"];
+        };
+        MyInvites: {
+            invites: components["schemas"]["MyInvite"][];
+            left: number;
+        };
+        /** @enum {string} */
+        MyInviteState: "open" | "used" | "expired" | "withdrawn";
         NewOwnerMemory: {
             kind: components["schemas"]["OwnerMemoryKind"];
             body: string;
@@ -3281,6 +3387,9 @@ export interface components {
             matchedBy: ("keyword" | "meaning")[];
             score: number;
             withheld?: boolean;
+        };
+        SendInvite: {
+            email: components["schemas"]["EmailAddress"];
         };
         /** @enum {string} */
         Shelf: "reading" | "reference" | "done" | "stacks";
@@ -3768,6 +3877,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    confirmEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailConfirmed"];
                 };
             };
             /** @description The request failed; `error` says why. */
@@ -6778,6 +6922,165 @@ export interface operations {
             };
         };
     };
+    accountEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountEmail"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    changeEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountEmail"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    myInvites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyInvites"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sendInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyInvites"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    withdrawInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyInvites"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     membershipCard: {
         parameters: {
             query?: never;
@@ -7818,8 +8121,9 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    email?: string;
                     note?: string;
-                    /** @default 7 */
+                    /** @default 14 */
                     days?: number;
                 };
             };

@@ -3,6 +3,7 @@
  * admin, laid over the defaults in the API Worker's configuration.
  */
 import { z } from "zod";
+import { EmailAddress, INVITE_DAYS } from "./account";
 
 export const AI_WORKLOADS = [
   "summarise",
@@ -146,33 +147,43 @@ export const AiSettings = z.object({
 export type AiSettings = z.infer<typeof AiSettings>;
 
 /**
- * An invite, as the admin page lists it (decision 241). The token is never stored, so a link can
- * be shown only once, in the answer to `POST /admin/invites`.
+ * An invite, as the admin lists it (decision 241). The token is never stored, so a link exists
+ * only in the e-mail that carries it, or, when no e-mail was sent, once in the answer that made it.
  */
 export const Invite = z.object({
   id: z.string(),
   note: z.string().nullable(),
+  /** The address it was made for; null for an invite made as a bare link. */
+  email: z.string().nullable(),
+  /** Whether it was e-mailed to that address. */
+  sent: z.boolean(),
+  /** The name of the account that made it; null once that account is gone. */
+  invitedBy: z.string().nullable(),
   createdAt: z.number(),
   expiresAt: z.number(),
   usedAt: z.number().nullable(),
   /** The account it created, once used. */
   usedBy: z.string().nullable(),
-  /** Set when an admin withdrew it before it was used. */
+  /** Set when it was withdrawn before it was used. */
   revoked: z.boolean(),
 });
 export type Invite = z.infer<typeof Invite>;
 
 export const INVITE_MAX_DAYS = 30;
 
-/** Body of `POST /admin/invites`. */
+/** An admin's new invite. With an address it is e-mailed there; without, it is a link to pass on. */
 export const CreateInvite = z.object({
+  email: EmailAddress.optional(),
   note: z.string().trim().max(200).optional(),
-  days: z.number().int().min(1).max(INVITE_MAX_DAYS).default(7),
+  days: z.number().int().min(1).max(INVITE_MAX_DAYS).default(INVITE_DAYS),
 });
 export type CreateInvite = z.input<typeof CreateInvite>;
 
-/** Answer of `POST /admin/invites`: the link, shown this once. */
-export const CreatedInvite = z.object({ invite: Invite, link: z.string() });
+/**
+ * Answer to an admin's new invite. The link is here, this once, only when no e-mail carries it:
+ * the invite had no address, or the mail service did not take the message.
+ */
+export const CreatedInvite = z.object({ invite: Invite, link: z.string().nullable() });
 export type CreatedInvite = z.infer<typeof CreatedInvite>;
 
 /** Answer of `GET /admin/invites`, newest first. */

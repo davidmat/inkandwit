@@ -115,8 +115,20 @@
           <h2>What the library keeps</h2>
           <ul>
             <li>
-              <strong>Your account.</strong> Your name, your passkeys, and a session cookie set by
-              the API at api.inkandwit.app. No e-mail address is stored.
+              <strong>Your account.</strong> Your name, your e-mail address, your passkeys, and a
+              session cookie set by the API at api.inkandwit.app. The address is used only for
+              messages about the account itself: your invitation, a link to confirm an address, a
+              notice to the old address when it changes, a notice when the account is closed, and
+              a notice when someone invites your address or asks to use it for another account.
+              Nobody who does that is told that you are a member.
+              Nothing from your library is e-mailed, and there are no newsletters. The owner sees
+              members&rsquo; names and addresses, and nothing of what a member saves or reads.
+            </li>
+            <li>
+              <strong>Invitations you send.</strong> The address of each person you invite, and
+              that the invitation came from you. The owner sees these too. An invitation that was
+              not used is kept with its address while your account exists, and is deleted with
+              your account.
             </li>
             <li>
               <strong>What you save,</strong> from the extension, the web app or an assistant you
@@ -158,6 +170,9 @@
             their API terms.
           </p>
           <p>
+            Messages about your account are sent through Cloudflare&rsquo;s e-mail service.
+          </p>
+          <p>
             If you turn on notifications, each notification goes through the push service of your
             browser&rsquo;s maker (such as Google, Apple, Mozilla or Microsoft) to reach your
             device. Its content is encrypted so that the push service cannot read it. Nobody else
@@ -172,7 +187,8 @@
           </p>
           <p>
             You can delete your whole account yourself, at the end of Membership in the app, or ask
-            the owner to as described under Contact. The account closes at once. Everything in it
+            the owner to as described under Contact. The account closes at once, and a message to
+            your address says so. Everything in it
             is deleted 30 days later: your library, highlights, notes, Encyclopedia, files and what
             the Librarian keeps about you. Signing in within those 30 days lets you keep the
             account instead. After the deletion, rows that were deleted stay for up to 30 more days
@@ -183,10 +199,12 @@
 
           <h2>Contact</h2>
           <p>
-            Every member is invited in person by the owner, so every member already has a way to
-            reach them: write to the owner at the address your invitation came from, with any
-            question or to have your account and everything in it removed. Ink &amp; Wit has no
-            public sign-up, so nobody holds an account without having been invited this way.
+            Ink &amp; Wit has no public sign-up: every member is invited by the owner or by
+            another member, so every member knows someone who can reach the owner. With a question,
+            write to the owner if they invited you, or ask the member who invited you to pass it
+            on. Messages about your account come from an address that reads no replies. To have
+            your account and everything in it removed you need nobody: delete it yourself, at the
+            end of Membership in the app.
           </p>
 
           <h2>Changes</h2>

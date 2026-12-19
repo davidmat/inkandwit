@@ -743,7 +743,7 @@ export function Invites({ api }: { api: Api }) {
             type="button"
             onClick={() =>
               void navigator.clipboard
-                ?.writeText(created.link)
+                ?.writeText(created.link ?? "")
                 .then(() => setCopied(true))
                 .catch(() => {})
             }

@@ -40,6 +40,7 @@ export const MEMBER_TABLES = [
   "contents",
   "credentials",
   "drafts",
+  "email_confirmations",
   "encyclopedia_pending",
   "entry_contents",
   "events",
@@ -214,7 +215,14 @@ async function removeAccount(
 
   // What names the account without holding its rows, then the account, then the invite it joined
   // on, whose note may name the person. One batch: the account is never left half deleted here.
-  const [, , , , account] = await env.DB.batch([
+  const [, , , , , account] = await env.DB.batch([
+    // The invitations the account sent that were never used go with it, open or not: each holds
+    // the address of a person who never joined, and nobody is left whose invitation it was.
+    env.DB.prepare(
+      `DELETE FROM invites WHERE created_by = ?1 AND used_at IS NULL
+         AND EXISTS (SELECT 1 FROM users WHERE id = ?1 AND removal_at IS NOT NULL AND removal_at <= ?2 AND admin = 0)`,
+    ).bind(userId, at),
+    // One that was used made an account, which keeps it: only its sender's id goes.
     env.DB.prepare("UPDATE invites SET created_by = NULL WHERE created_by = ?").bind(userId),
     env.DB.prepare("UPDATE job_runs SET requested_by = NULL WHERE requested_by = ?").bind(userId),
     env.DB.prepare("DELETE FROM admin_sessions WHERE admin_id = ?").bind(userId),

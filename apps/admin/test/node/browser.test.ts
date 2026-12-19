@@ -103,7 +103,7 @@ function serveElsewhere(request: IncomingMessage, response: ServerResponse) {
   response.writeHead(200, { "Content-Type": "text/html" });
   response.end(`<!doctype html><title>Elsewhere</title>
     <form method="post" action="${PORTAL}/invites">
-      <input name="note" value="planted"><input name="days" value="7">
+      <input name="email" value="planted@example.test"><input name="note" value="planted">
       <button>Win a prize</button>
     </form>
     <a href="${PORTAL}/members">A link to the portal</a>`);
@@ -167,10 +167,13 @@ describe("the portal in a browser", () => {
   it("takes its own forms", async () => {
     const page = await open();
     await page.getByRole("link", { name: "Invites", exact: true }).first().click();
-    await page.getByLabel(/Who it is for/).fill("for Ada");
-    await page.getByRole("button", { name: "Create invite" }).click();
-    await page.locator(".link-once").waitFor();
-    expect(called("createInvite")).toEqual([["createInvite", { note: "for Ada", days: 7 }]]);
+    await page.getByLabel("E-mail address").fill("ada@example.test");
+    await page.getByLabel(/Note to yourself/).fill("for Ada");
+    await page.getByRole("button", { name: "Send invite" }).click();
+    await page.getByText("Sent to ada@example.test.").waitFor();
+    expect(called("createInvite")).toEqual([
+      ["createInvite", { email: "ada@example.test", note: "for Ada" }],
+    ]);
 
     await page.getByRole("link", { name: "Background jobs" }).click();
     await page.getByRole("button", { name: "Run now: Bulletin and Chat" }).click();

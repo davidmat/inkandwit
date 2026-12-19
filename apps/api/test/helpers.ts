@@ -100,6 +100,16 @@ export async function createUser(name = "Test user"): Promise<{ id: string; cook
   return { id, cookie: `__Host-session=${token}` };
 }
 
+/**
+ * Marks a user's sessions as begun by a passkey that checked who was using it (a fingerprint, a
+ * face or a PIN) at this time, which `createUser`'s session is not.
+ */
+export async function passkeyChecked(userId: string, at = Date.now()) {
+  await env.DB.prepare("UPDATE sessions SET passkey_at = ? WHERE user_id = ?")
+    .bind(at, userId)
+    .run();
+}
+
 export const noFetch: StageDeps = {
   fetchPage: async (url) => {
     throw new Error(`unexpected server fetch of ${url}`);

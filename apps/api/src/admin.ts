@@ -29,8 +29,10 @@ import { type Actor, actorOf, auditRecord } from "./admin-audit";
 import { ADDRESS, adminJobs } from "./admin-jobs";
 import { effectiveConfig, forgetSettings, modelsFor, storedSettings, workloadConfig } from "./ai";
 import type { AppEnv } from "./auth";
+import { allOf, inviteInsert, inviteLink, mailInvite, type NewInvite, whyNot } from "./invites";
+import { memberLimits, roomFor, unknownAddress } from "./limits";
 import { reembedProgress, startReembed } from "./reembed";
-import { newId, now, randomToken, sha256Hex } from "./util";
+import { newId, now, randomToken } from "./util";
 
 export const catalogue = z
   .object({ models: z.array(AiCatalogueModel) })
@@ -240,20 +242,27 @@ export async function saveSetting(
 type InviteRow = {
   id: string;
   note: string | null;
+  email: string | null;
+  sent_at: number | null;
   created_at: number;
   expires_at: number;
   used_at: number | null;
   used_by_name: string | null;
+  invited_by_name: string | null;
   revoked_at: number | null;
 };
 
-const INVITE_COLUMNS =
-  "i.id, i.note, i.created_at, i.expires_at, i.used_at, i.revoked_at, u.name AS used_by_name";
+const INVITE_ROWS = `SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_at,
+    u.name AS used_by_name, s.name AS invited_by_name
+  FROM invites i LEFT JOIN users u ON u.id = i.used_by LEFT JOIN users s ON s.id = i.created_by`;
 
 function invite(row: InviteRow): Invite {
   return {
     id: row.id,
     note: row.note,
+    email: row.email,
+    sent: row.sent_at !== null,
+    invitedBy: row.invited_by_name,
     createdAt: row.created_at,
     expiresAt: row.expires_at,
     usedAt: row.used_at,
@@ -263,28 +272,24 @@ function invite(row: InviteRow): Invite {
 }
 
 async function inviteById(db: D1Database, id: string): Promise<Invite | null> {
-  const row = await db
-    .prepare(
-      `SELECT ${INVITE_COLUMNS} FROM invites i LEFT JOIN users u ON u.id = i.used_by WHERE i.id = ?`,
-    )
-    .bind(id)
-    .first<InviteRow>();
+  const row = await db.prepare(`${INVITE_ROWS} WHERE i.id = ?`).bind(id).first<InviteRow>();
   return row ? invite(row) : null;
 }
 
 /** Every invite, newest first. Tokens are never stored, so no link can be listed. */
 export async function listInvites(db: D1Database): Promise<InviteList> {
   const { results } = await db
-    .prepare(
-      `SELECT ${INVITE_COLUMNS} FROM invites i LEFT JOIN users u ON u.id = i.used_by ORDER BY i.created_at DESC, i.id LIMIT 200`,
-    )
+    .prepare(`${INVITE_ROWS} ORDER BY i.created_at DESC, i.id LIMIT 200`)
     .all<InviteRow>();
   return { invites: results.map(invite) };
 }
 
 /**
- * Makes a one-time invite and answers with its link, the only time the link exists: only the
- * token's SHA-256 is stored. The token is in the link's fragment, so it never reaches a server log.
+ * Makes a one-time invite. With an address it is e-mailed there, and the answer has no link: the
+ * link exists only in the message, which is how the new account's address is known to be its
+ * member's. Without one, or when the mail service does not take the message, the answer has the
+ * link, the only time it exists: only the token's SHA-256 is stored. None is made once members
+ * and open invites reach the ceiling, or for an address that has an account or an open invite.
  */
 export async function createInvite(
   env: Env,
@@ -293,27 +298,48 @@ export async function createInvite(
 ): Promise<CreatedInvite | Problem> {
   const body = CreateInvite.safeParse(input ?? {});
   if (!body.success) return { error: "invalid invite", status: 400 };
-  const id = newId();
-  const token = randomToken();
   const at = now();
-  const expiresAt = at + body.data.days * 86_400_000;
-  await env.DB.batch([
-    env.DB.prepare(
-      "INSERT INTO invites (id, token_hash, note, created_at, expires_at, created_by) VALUES (?, ?, ?, ?, ?, ?)",
-    ).bind(id, await sha256Hex(token), body.data.note || null, at, expiresAt, actor.id),
+  const email = body.data.email ?? null;
+  const { memberCeiling } = await memberLimits(env.DB);
+  const made: NewInvite = {
+    id: newId(),
+    token: randomToken(),
+    email,
+    note: body.data.note || null,
+    expiresAt: at + body.data.days * 86_400_000,
+    by: actor.id,
+    fromSupply: false,
+  };
+  const when = [roomFor(memberCeiling, at), ...(email ? [unknownAddress(email, at)] : [])];
+  // The record first, while the conditions still hold: it is written only when the invite is.
+  const [, inserted] = await env.DB.batch([
     auditRecord(
       env.DB,
       actor,
       "invite.create",
-      id,
-      // Not the note: it may name a person, and a record is never deleted (decision 800).
-      { after: { expiresAt } },
+      made.id,
+      // Neither the note nor the address: either may name a person, and a record is never
+      // deleted (decision 800). `addressed` says what was asked for, an invite for an address
+      // or a bare link: whether the message left is not known yet.
+      { after: { expiresAt: made.expiresAt, addressed: email !== null } },
       at,
+      allOf(when),
     ),
+    await inviteInsert(env.DB, made, at, when),
   ]);
-  const link = new URL(`/register#invite=${token}`, env.WEB_ORIGIN).toString();
-  const created = await inviteById(env.DB, id);
-  return { invite: created as Invite, link };
+  if (inserted?.meta.changes !== 1)
+    return (await whyNot(env.DB, email, at)) === "known"
+      ? { error: "This address already has an account or an open invite.", status: 409 }
+      : {
+          error: `The ceiling of ${memberCeiling} members is reached, counting open invites. Raise it under Limits to invite more.`,
+          status: 409,
+        };
+  const mailed = email !== null && (await mailInvite(env, { ...made, email }, actor.name || null));
+  // The message was not taken, so the admin is shown the link: a record never changes, so that
+  // is a record of its own, written once the outcome is known.
+  if (email !== null && !mailed) await auditRecord(env.DB, actor, "invite.unsent", made.id).run();
+  const created = await inviteById(env.DB, made.id);
+  return { invite: created as Invite, link: mailed ? null : inviteLink(env, made.token) };
 }
 
 /** Withdraws an invite that has not been used yet. */

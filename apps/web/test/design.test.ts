@@ -143,6 +143,7 @@ describe("the tab's title (#361)", () => {
       `/confirm?continue=${encodeURIComponent("https://api.screens.test/admin-sign-in?state=abcdefghijklmnop0123")}`,
       "Confirm it is you · Ink & Wit",
     ],
+    ["/confirm-email#token=demo", "Confirm your e-mail address · Ink & Wit"],
   ];
 
   it("is given for every address the harness draws", () => {
@@ -181,6 +182,7 @@ describe("the tab's title (#361)", () => {
     for (const [name, title] of [
       ["sign-in", "Sign in · Ink & Wit"],
       ["register", "Join · Ink & Wit"],
+      ["confirm-email", "Confirm your e-mail address · Ink & Wit"],
     ] as const) {
       const page = await harness.open(named(name), "desktop", "light", "signed-out");
       try {

@@ -25,6 +25,7 @@ import type {
   JobRun,
   JobState,
   MemberChange,
+  MemberLimits,
   PortalAdmin,
   PortalMember,
   PortalOverview,
@@ -49,7 +50,9 @@ import {
 import { type Actor, auditPage, auditRecord } from "./admin-audit";
 import { portalJobs, runJobNow } from "./admin-jobs";
 import { type AppEnv, forgetSessions, SESSION_COOKIE } from "./auth";
-import { changeMember, type MemberChanged, stateOf } from "./members";
+import { setInvitesLeft } from "./invites";
+import { memberLimits, OPEN_INVITE, setMemberLimits } from "./limits";
+import { changeMember, type MemberChanged, stateOf, tellClosed } from "./members";
 import { reembedProgress } from "./reembed";
 import { now, randomToken, sha256Hex } from "./util";
 
@@ -193,7 +196,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
          (SELECT COUNT(*) FROM users WHERE admin = 1) AS admins,
          (SELECT COUNT(*) FROM users WHERE paused_at IS NOT NULL AND removal_at IS NULL) AS paused,
          (SELECT COUNT(*) FROM users WHERE removal_at IS NOT NULL) AS leaving,
-         (SELECT COUNT(*) FROM invites WHERE used_at IS NULL AND revoked_at IS NULL AND expires_at > ?) AS open_invites`,
+         (SELECT COUNT(*) FROM invites WHERE ${OPEN_INVITE} AND expires_at > ?) AS open_invites`,
     )
       .bind(at)
       .first<{
@@ -211,6 +214,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
       paused: counts?.paused ?? 0,
       leaving: counts?.leaving ?? 0,
       openInvites: counts?.open_invites ?? 0,
+      memberCeiling: (await memberLimits(this.env.DB)).memberCeiling,
       failedJobs: jobs.filter((job) => job.last?.status === "failed").length,
       reembedding: reembed?.running ?? false,
       latest: (await auditPage(this.env.DB, undefined, 8)).entries,
@@ -223,8 +227,12 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     // The account only: nothing here reads a library.
     const { results } = await this.env.DB.prepare(
       `SELECT u.id, u.name, u.admin, u.created_at, u.paused_at, u.paused_by, u.removal_at,
+         u.email, u.email_verified_at, u.invites_granted,
+         (SELECT COUNT(*) FROM invites i WHERE i.created_by = u.id AND i.from_supply = 1
+            AND i.user_id IS NULL AND i.revoked_at IS NULL
+            AND (i.used_at IS NOT NULL OR i.expires_at > ?1)) AS invites_held,
          (SELECT COUNT(*) FROM credentials c WHERE c.user_id = u.id) AS passkeys,
-         (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS last_sign_in
+         (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?1) AS last_sign_in
        FROM users u ORDER BY u.created_at, u.id LIMIT 500`,
     )
       .bind(at)
@@ -236,6 +244,10 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
         paused_at: number | null;
         paused_by: "admin" | "member" | null;
         removal_at: number | null;
+        email: string | null;
+        email_verified_at: number | null;
+        invites_granted: number;
+        invites_held: number;
         passkeys: number;
         last_sign_in: number | null;
       }>();
@@ -249,6 +261,9 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
       joinedAt: row.created_at,
       passkeys: row.passkeys,
       lastSignInAt: row.last_sign_in,
+      email: row.email,
+      emailVerified: row.email_verified_at !== null,
+      invitesLeft: Math.max(0, row.invites_granted - row.invites_held),
     }));
   }
 
@@ -264,7 +279,33 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     const changed = await changeMember(this.env.DB, actor, change, id);
     // A session this instance checked is forgotten, so the change holds here at once.
     forgetSessions();
-    return "error" in changed ? { error: changed.error } : changed;
+    if ("error" in changed) return { error: changed.error };
+    if (change === "remove" && changed.removalAt !== null)
+      this.ctx.waitUntil(tellClosed(this.env, id, "admin", changed.removalAt));
+    return changed;
+  }
+
+  async setInvites(
+    token: string,
+    id: string,
+    left: number,
+  ): Promise<Answer<{ left: number } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const set = await setInvitesLeft(this.env.DB, actor, id, left);
+    return "error" in set ? { error: set.error } : set;
+  }
+
+  async limits(token: string): Promise<Answer<MemberLimits>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return memberLimits(this.env.DB);
+  }
+
+  async setLimits(token: string, input: unknown): Promise<Answer<MemberLimits | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const set = await setMemberLimits(this.env.DB, actor, input);
+    return "error" in set ? { error: set.error } : set;
   }
 
   async models(token: string): Promise<Answer<AiSettings>> {

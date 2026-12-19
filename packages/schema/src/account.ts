@@ -1,0 +1,96 @@
+/**
+ * An account's e-mail address and a member's invitations (milestone 19, criteria 6 and 7;
+ * docs/accounts.md). The address is a verified contact, never the account's key (decision 764):
+ * it is set from an invitation that was e-mailed to it, or through a confirmation link.
+ */
+import { z } from "zod";
+
+/** An e-mail address as an account keeps one: trimmed and in lower case, so one address is one. */
+export const EmailAddress = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(254)
+  .regex(/^[^\s@<>(),;:"\\]+@[^\s@<>(),;:"\\]+\.[^\s@.<>(),;:"\\]{2,}$/);
+export type EmailAddress = z.infer<typeof EmailAddress>;
+
+/** Days an invitation stays open. */
+export const INVITE_DAYS = 14;
+/** Hours a confirmation link for an address works. */
+export const EMAIL_CONFIRM_HOURS = 24;
+/**
+ * Minutes after a passkey checked who is using it (a fingerprint, a face or a PIN) during which a
+ * member can ask to change their address. Later, or after a passkey that only showed someone was
+ * there, the web app asks for the passkey again first: the address is where a lost account is
+ * recovered.
+ */
+export const EMAIL_CHANGE_FRESH_MINUTES = 10;
+/**
+ * The most messages one account can have sent to addresses it types, in any 24 hours: invitations
+ * (one withdrawn comes back to the supply, and still counts here) and confirmation links. They
+ * keep a member from using the app to fill a stranger's mailbox.
+ */
+export const INVITATIONS_A_DAY = 10;
+export const EMAIL_LINKS_A_DAY = 5;
+
+/** Answer of `GET /membership/email` and of asking for a change. */
+export const AccountEmail = z.object({
+  /** The account's address; null for an account made before one was asked for. */
+  email: z.string().nullable(),
+  /** Whether the member has shown that the address is theirs. */
+  verified: z.boolean(),
+  /** An address whose confirmation link has been sent and not yet opened. */
+  pending: z.string().nullable(),
+});
+export type AccountEmail = z.infer<typeof AccountEmail>;
+
+/** Body of `POST /membership/email`: the address to send a confirmation link to. */
+export const ChangeEmail = z.object({ email: EmailAddress });
+export type ChangeEmail = z.infer<typeof ChangeEmail>;
+
+/** Body of `POST /auth/email/confirm`: the token of a confirmation link. */
+export const ConfirmEmail = z.object({ token: z.string().min(20).max(200) });
+export type ConfirmEmail = z.infer<typeof ConfirmEmail>;
+
+/** Answer of `POST /auth/email/confirm`: the address the account now has. */
+export const EmailConfirmed = z.object({ email: z.string() });
+export type EmailConfirmed = z.infer<typeof EmailConfirmed>;
+
+export const MyInviteState = z.enum(["open", "used", "expired", "withdrawn"]);
+export type MyInviteState = z.infer<typeof MyInviteState>;
+
+/** An invitation a member sent. Its link exists only in the e-mail. */
+export const MyInvite = z.object({
+  id: z.string(),
+  email: z.string(),
+  createdAt: z.number(),
+  expiresAt: z.number(),
+  state: MyInviteState,
+});
+export type MyInvite = z.infer<typeof MyInvite>;
+
+/** Answer of `GET /invites` and of every change to it: the member's invitations, newest first. */
+export const MyInvites = z.object({
+  invites: z.array(MyInvite),
+  /** How many more the member can send now. One that expired or was withdrawn comes back. */
+  left: z.number().int().nonnegative(),
+});
+export type MyInvites = z.infer<typeof MyInvites>;
+
+/** Body of `POST /invites`. */
+export const SendInvite = z.object({ email: EmailAddress });
+export type SendInvite = z.infer<typeof SendInvite>;
+
+/** The limits on membership an admin sets in the portal. */
+export const MemberLimits = z.object({
+  /** No invitation is made, and no account, once members and open invitations reach this. */
+  memberCeiling: z.number().int().min(1).max(10_000),
+  /** Invitations a new member starts with. */
+  newMemberInvites: z.number().int().min(0).max(100),
+});
+export type MemberLimits = z.infer<typeof MemberLimits>;
+
+export const MEMBER_LIMIT_DEFAULTS: MemberLimits = { memberCeiling: 25, newMemberInvites: 3 };
+
+/** The most invitations an admin can leave a member with. */
+export const INVITES_LEFT_MAX = 100;

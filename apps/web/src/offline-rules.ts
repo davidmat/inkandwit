@@ -70,6 +70,9 @@ export const NOT_KEPT = [
   "/connectors",
   "/membership",
   "/membership/card",
+  // The account's address and invitations: read fresh, never from a kept copy.
+  "/membership/email",
+  "/invites",
   "/interests",
   "/memories",
   "/librarian/runs",

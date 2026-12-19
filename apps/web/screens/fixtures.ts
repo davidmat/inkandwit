@@ -3,6 +3,7 @@
  * Every value is typed by the contract's schemas, so a change to the API shows up here.
  */
 import type {
+  AccountEmail,
   Activity,
   AiSettings,
   Block,
@@ -25,6 +26,7 @@ import type {
   Link,
   Membership,
   MembershipCard,
+  MyInvites,
   Note,
   OwnerMemory,
   Page,
@@ -1516,10 +1518,46 @@ export const CONNECTORS: ConnectorInfo[] = [
   },
 ];
 
+/** The member's own address and invitations, in Membership. */
+export const ACCOUNT_EMAIL: AccountEmail = {
+  email: "david@example.com",
+  verified: true,
+  pending: null,
+};
+export const MY_INVITES: MyInvites = {
+  left: 1,
+  invites: [
+    {
+      id: "mi1",
+      email: "sam@example.com",
+      createdAt: NOW - 2 * DAY,
+      expiresAt: NOW + 12 * DAY,
+      state: "open",
+    },
+    {
+      id: "mi2",
+      email: "mira@example.com",
+      createdAt: NOW - 20 * DAY,
+      expiresAt: NOW - 6 * DAY,
+      state: "used",
+    },
+    {
+      id: "mi3",
+      email: "jo@example.com",
+      createdAt: NOW - 40 * DAY,
+      expiresAt: NOW - 26 * DAY,
+      state: "expired",
+    },
+  ],
+};
+
 export const INVITES: Invite[] = [
   {
     id: "iv1",
     note: "For Sam",
+    email: null,
+    sent: false,
+    invitedBy: "David",
     createdAt: NOW - DAY,
     expiresAt: NOW + 6 * DAY,
     usedAt: null,
@@ -1529,6 +1567,9 @@ export const INVITES: Invite[] = [
   {
     id: "iv2",
     note: "First invite",
+    email: null,
+    sent: false,
+    invitedBy: null,
     createdAt: NOW - 30 * DAY,
     expiresAt: NOW - 29 * DAY,
     usedAt: NOW - 30 * DAY,

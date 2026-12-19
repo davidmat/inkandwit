@@ -34,7 +34,18 @@ export interface Library {
   pitch: string;
   draft: string;
   device: string;
+  invite: string;
 }
+
+/**
+ * The address `seed` gives Alice's account. Each test file seeds an Alice of its own, and an
+ * address belongs to one account, so it is made from an id of this library, which Bob must be
+ * shown no more than the canary. Not from her own id: an invitation she sent outlives her
+ * account, with the address it went to. And not the canary: an address is the account's, which
+ * the admin sees, and the canary stands for what is in the library.
+ */
+export const addressOf = (library: Library, who = "alice") =>
+  `${who}-${library.invite.toLowerCase()}@example.test`;
 
 const db = env.DB;
 
@@ -81,6 +92,7 @@ export async function seed(alice: { id: string; cookie: string }): Promise<Libra
     pitch: newId(),
     draft: newId(),
     device: newId(),
+    invite: newId(),
   };
   const relation = newId();
   await insert("highlights", {
@@ -355,6 +367,28 @@ export async function seed(alice: { id: string; cookie: string }): Promise<Libra
       alice.id,
     )
     .run();
+  // Her address, one waiting to be confirmed, and an invitation she sent.
+  await db
+    .prepare("UPDATE users SET email = ?, email_verified_at = ?, invites_granted = 3 WHERE id = ?")
+    .bind(addressOf(library), at, alice.id)
+    .run();
+  await insert("email_confirmations", {
+    id: newId(),
+    user_id: alice.id,
+    email: addressOf(library, "pending"),
+    token_hash: newId(),
+    created_at: at,
+    expires_at: at + 3600_000,
+  });
+  await insert("invites", {
+    id: library.invite,
+    token_hash: newId(),
+    email: addressOf(library, "friend"),
+    from_supply: 1,
+    created_by: alice.id,
+    created_at: at,
+    expires_at: at + 86_400_000,
+  });
   return library;
 }
 
