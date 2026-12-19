@@ -81,6 +81,14 @@ const ADDRESS_FREE = `NOT EXISTS (SELECT 1 FROM users known WHERE known.email = 
  * the owner made through the repository (decision 578) is not such a link.
  */
 const NOT_AN_ADMINS_WAY_BACK = "(invites.recovery = 0 OR u.admin = 0)";
+/**
+ * Nor one whose account has confirmed an address since: the link was sent to the address the
+ * account had then, and a member most often moves to a new address because the old mailbox is
+ * no longer theirs. (Confirming an address also deletes these links, `confirmEmail`: this is
+ * the door's own check, whatever changed the address.)
+ */
+const SENT_TO_THE_ADDRESS_IT_HAS =
+  "(invites.recovery = 0 OR u.email_verified_at <= invites.created_at)";
 
 /** Looks up an invite that can still be used. */
 async function usableInvite(db: D1Database, token: string) {
@@ -89,7 +97,8 @@ async function usableInvite(db: D1Database, token: string) {
       `SELECT invites.id, invites.user_id, u.name FROM invites LEFT JOIN users u ON u.id = invites.user_id
        WHERE invites.token_hash = ? AND invites.used_at IS NULL AND invites.revoked_at IS NULL
          AND invites.expires_at > ? AND (invites.user_id IS NULL OR u.paused_at IS NULL)
-         AND ${NOT_AN_ADMINS_WAY_BACK} AND ${SENDER_OPEN} AND ${ADDRESS_FREE}`,
+         AND ${NOT_AN_ADMINS_WAY_BACK} AND ${SENT_TO_THE_ADDRESS_IT_HAS}
+         AND ${SENDER_OPEN} AND ${ADDRESS_FREE}`,
     )
     .bind(await sha256Hex(token), now())
     .first<{ id: string; user_id: string | null; name: string | null }>();
@@ -257,14 +266,17 @@ auth.post("/register/verify", async (c) => {
     at,
   ] as const;
   const existing = await c.env.DB.prepare(
-    `SELECT u.name, u.paused_at, (i.recovery = 1 AND u.admin = 1) AS admins
+    `SELECT u.name, u.paused_at,
+            (i.recovery = 1 AND (u.admin = 1 OR u.email_verified_at IS NULL
+                                 OR u.email_verified_at > i.created_at)) AS shut
      FROM invites i JOIN users u ON u.id = i.user_id WHERE i.id = ?`,
   )
     .bind(challenge.invite_id)
-    .first<{ name: string; paused_at: number | null; admins: number }>();
-  if (existing && (existing.paused_at !== null || existing.admins === 1)) {
+    .first<{ name: string; paused_at: number | null; shut: number }>();
+  if (existing && (existing.paused_at !== null || existing.shut === 1)) {
     // The account a passkey link names was paused or removed after the link was opened, or a
-    // link asked for by e-mail names an account that is an admin's now.
+    // link asked for by e-mail names an account that is an admin's now, or one that has
+    // confirmed an address since the link was sent.
     await release();
     return c.json({ error: NOT_VALID_INVITE }, 403);
   }

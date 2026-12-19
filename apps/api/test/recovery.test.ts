@@ -12,7 +12,15 @@ import { NO_ROOM_FOR_A_PASSKEY } from "../src/auth";
 import { forgetRecoveryLinks, sendRecovery } from "../src/recovery";
 import { newId, sha256Hex } from "../src/util";
 import { SoftwareAuthenticator } from "./authenticator";
-import { call, cookieFrom, createUser, settleBackground, testEnv, WEB_ORIGIN } from "./helpers";
+import {
+  call,
+  cookieFrom,
+  createUser,
+  passkeyChecked,
+  settleBackground,
+  testEnv,
+  WEB_ORIGIN,
+} from "./helpers";
 import { mailTo, refuseMail, sentMail, tokenIn } from "./mail";
 
 const address = (name: string) => `${name}-${newId().toLowerCase()}@example.test`;
@@ -187,6 +195,73 @@ describe("a recovery link", () => {
     }
     // The link was not spent by the refusal: it works for the member the account is again.
     expect((await addPasskeyWith(token, new SoftwareAuthenticator(WEB_ORIGIN))).status).toBe(200);
+  });
+
+  it("opens nothing once its account has confirmed another address, which can ask for one at once", async () => {
+    const old = address("ray");
+    const ray = await withEmail("Ray", old);
+    await ask(old);
+    const token = tokenIn(mailTo(old));
+    expect((await linkOf(token)).status).toBe(200);
+
+    // The member moves the account to a new address, as Membership does it.
+    const moved = address("ray-new");
+    await passkeyChecked(ray.id);
+    expect((await post("/membership/email", { email: moved }, ray.cookie)).status).toBe(202);
+    const confirmed = await post("/auth/email/confirm", { token: tokenIn(mailTo(moved)) });
+    expect(confirmed.status).toBe(200);
+
+    // The link in the old mailbox opens nothing, and its record is gone.
+    expect((await linkOf(token)).status).toBe(403);
+    expect((await addPasskeyWith(token, new SoftwareAuthenticator(WEB_ORIGIN))).status).toBe(403);
+    const links = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM invites WHERE user_id = ? AND recovery = 1",
+    )
+      .bind(ray.id)
+      .first<{ n: number }>();
+    expect(links?.n).toBe(0);
+    // The old address is no way in any more, and the new one is, without waiting out the hour.
+    expect(await sendRecovery(testEnv, old)).toBe("no account");
+    expect(await ask(moved)).toEqual(SAME);
+    expect(mailTo(moved)?.subject).toBe(SUBJECT);
+    expect((await linkOf(tokenIn(mailTo(moved)))).status).toBe(200);
+  });
+
+  it("opens nothing for an address confirmed after it was sent, however the address changed", async () => {
+    const to = address("sam");
+    const sam = await withEmail("Sam", to);
+    await ask(to);
+    const token = tokenIn(mailTo(to));
+    // The page was opened and the passkey step asked for while the link was good.
+    const start = await post("/auth/register/options", { token });
+    expect(start.status).toBe(200);
+    const { challengeId, options } = (await start.json()) as {
+      challengeId: string;
+      options: { challenge: string; user: { id: string } };
+    };
+    // The account's address was confirmed anew since, by a path that left the link in place.
+    await env.DB.prepare("UPDATE users SET email_verified_at = ? WHERE id = ?")
+      .bind(Date.now() + 1000, sam.id)
+      .run();
+    expect((await linkOf(token)).status).toBe(403);
+    const made = await post("/auth/register/verify", {
+      challengeId,
+      response: await new SoftwareAuthenticator(WEB_ORIGIN).register(options),
+    });
+    expect(made.status).toBe(403);
+    expect(made.headers.get("set-cookie")).toBeNull();
+    const passkeys = await env.DB.prepare("SELECT COUNT(*) AS n FROM credentials WHERE user_id = ?")
+      .bind(sam.id)
+      .first<{ n: number }>();
+    expect(passkeys?.n).toBe(0);
+    // A passkey link the owner made by hand is not sent to an address, and still works.
+    const byHand = `hand-${newId()}${newId()}`;
+    await env.DB.prepare(
+      "INSERT INTO invites (id, token_hash, note, created_at, expires_at, user_id) VALUES (?, ?, 'Passkey link', ?, ?, ?)",
+    )
+      .bind(newId(), await sha256Hex(byHand), Date.now(), Date.now() + 86_400_000, sam.id)
+      .run();
+    expect((await linkOf(byHand)).status).toBe(200);
   });
 
   it("is answered alike for every address, and sent only for an open member's confirmed one", async () => {
