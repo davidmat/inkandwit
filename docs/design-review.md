@@ -80,7 +80,7 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 
 - Interaction: comments are at the end, far from the passage they are about; Part of and implements are lines above the text.
 - Hierarchy: the sources list is long and at full weight, above the comments.
-- Design: on desktop the text column with a right rail: Part of and related pages, then Sources as a compact numbered list, then revisions. Comments sit in the rail with their state and the passage they quote; the comment box closes the text column (decision 302; pinning each thread beside its passage is left for later). On a phone the rail's content follows the text.
+- Design: on desktop the text column with a right rail: Part of and related pages, the owner's notes, the comment threads with their state and the passage they quote, then the Sources, one entry an item, and the revisions (decision 822, which put the owner's own above the Sources and grouped them; before it the Sources were a numbered list of every passage, above the comments). The comment box closes the text column, straight under the text (decision 302; pinning each thread beside its passage is left for later). On a phone the rail's content follows the text.
 
 ### Collections
 

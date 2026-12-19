@@ -81,6 +81,8 @@ Every page starts at one left edge (decision 795). Beside the sidebar the conten
 
 A page that splits into panes counts them from the width it has beside the sidebar, not from the window's: the sidebar takes 256 px of a wide window and 72 px of an upright tablet's, so the window's width says little about the room a page has. Periodicals does (decision 786): three panes from 1130 px of page, two from 780, one below, and text that is read beside another pane keeps a column of 520 px or more. `apps/web/test/design.test.ts` measures the column at the harness's sizes and at the widths between them.
 
+A page with a rail beside its text puts the member's own first (decision 822). An Encyclopedia page's text is followed straight by the comment box, and its rail reads, from the top: related pages, the member's notes, the comment threads, the Sources, the revisions. A source is listed once for each item: the numbers it is cited under, its title, where it sits and when it was true, and its highlights and notes folded behind their count ("2 highlights and 1 note"). A list that only supports the page is cut to five with a button for the rest ("Show all 40"), as a Topic's items are. Under 1100 px the rail follows the text in the same order.
+
 ## States
 
 Every page shows exactly one of these while it is not ready (decision 295), from `apps/web/src/Layout.tsx`:

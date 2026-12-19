@@ -14,6 +14,7 @@ import {
   ANSWER_POLL_MS,
   EncyclopediaHome,
   EncyclopediaPage,
+  numberRuns,
   PageBody,
   TopicRedirect,
 } from "./Encyclopedia";
@@ -279,8 +280,125 @@ describe("a page", () => {
     ]);
     expect(container.querySelector("b")).toBeNull();
     expect(container.textContent).toContain("<b>stay</b>");
+    // One source: the item, cited as itself and by one highlight, under the numbers of both.
     const sources = screen.getByRole("region", { name: "Sources" });
-    expect(within(sources).getAllByRole("listitem")).toHaveLength(2);
+    const groups = [...sources.querySelectorAll(".source-groups > li")];
+    expect(groups).toHaveLength(1);
+    expect(groups[0]?.querySelector(".source-numbers")?.textContent).toBe("Cited as 1, 2");
+    expect(
+      within(sources).getByRole("link", { name: "Link rot and archiving" }).getAttribute("href"),
+    ).toBe("/items/item1");
+    expect(sources.querySelector("summary")?.textContent).toBe("1 highlight");
+  });
+
+  it("lists a source once, however many of its passages the page cites (#366)", () => {
+    const cite = (type: "item" | "highlight" | "note", id: string, itemId: string, of: string) => ({
+      type,
+      id,
+      itemId,
+      title: of,
+      quote: type === "item" ? null : `What ${id} says`,
+      shelf: "done" as const,
+      asOf:
+        type === "note"
+          ? { day: "2026-12-02", basis: "written" as const }
+          : { day: "2021-05-04", basis: "published" as const },
+      capture: null,
+    });
+    render(
+      <PageBody
+        body="One [highlight:h1]. Two [item:b]. Three [highlight:h2]. Four [note:n1]. Five [highlight:h3]. Six [item:gone]."
+        citations={[
+          cite("highlight", "h1", "a", "Raft in 2021"),
+          cite("item", "b", "b", "Paxos made simple"),
+          cite("highlight", "h2", "a", "Raft in 2021"),
+          cite("note", "n1", "a", "Raft in 2021"),
+          cite("highlight", "h3", "a", "Raft in 2021"),
+        ]}
+      />,
+    );
+    const sources = screen.getByRole("region", { name: "Sources" });
+    const groups = [...sources.querySelectorAll(".source-groups > li")];
+    // In the order each is first cited; what left the library still has its number.
+    expect(groups.map((g) => g.querySelector(".source-title")?.textContent)).toEqual([
+      "Raft in 2021",
+      "Paxos made simple",
+      "No longer in the library",
+    ]);
+    expect(groups.map((g) => g.querySelector(".source-numbers")?.textContent)).toEqual([
+      "Cited as 1, 3–5",
+      "Cited as 2",
+      "Cited as 6",
+    ]);
+    const raft = groups[0] as HTMLElement;
+    expect(raft.querySelector(".source-head .meta")?.textContent).toMatch(
+      /^Done · published .*2021/,
+    );
+    expect(raft.querySelector("summary")?.textContent).toBe("3 highlights and 1 note");
+    // Folded away, each passage keeps its own number, its words and a way to it.
+    const passages = [...raft.querySelectorAll("details li")];
+    expect(passages.map((li) => li.getAttribute("value"))).toEqual(["1", "3", "4", "5"]);
+    expect(passages[2]?.textContent).toMatch(/What n1 says.*your note, written .*2026/);
+    expect(passages[0]?.textContent).not.toMatch(/published/);
+    expect(
+      within(passages[0] as HTMLElement)
+        .getByRole("link")
+        .getAttribute("href"),
+    ).toBe("/items/a#highlight-h1");
+    // An item cited as itself and nothing more has nothing to unfold.
+    expect(groups[1]?.querySelector("details")).toBeNull();
+    expect(raft.querySelectorAll('a[href="/items/a"]')).toHaveLength(1);
+  });
+
+  it("writes a source's numbers as runs", () => {
+    expect(numberRuns([3])).toBe("3");
+    expect(numberRuns([1, 2])).toBe("1, 2");
+    expect(numberRuns([1, 2, 3, 4])).toBe("1–4");
+    expect(numberRuns([2, 5, 6, 7, 9, 10])).toBe("2, 5–7, 9, 10");
+  });
+
+  it("puts the comment box under the text and the member's own first beside it (#366)", async () => {
+    const items = Array.from({ length: 40 }, (_, i) => ({
+      ...ITEM,
+      id: `t${i}`,
+      title: `Item ${i + 1}`,
+    }));
+    const api: Api = {
+      ...emptyApi(),
+      page: vi.fn(async () => ({ ...PAGE, kind: "topic", topicItems: items })),
+    };
+    render(<EncyclopediaPage api={api} pageId="p1" />);
+    await flush();
+    const after = (a: Element, b: Element) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const text = document.querySelector(".page-body") as Element;
+    const form = screen.getByRole("form", { name: "New comment" });
+    const topic = screen.getByRole("region", { name: "Items in this Topic" });
+    expect(text.parentElement?.nextElementSibling).toBe(form);
+    expect(after(form, topic)).toBe(true);
+    const rail = screen.getByRole("complementary", { name: "About this page" });
+    expect(
+      [...rail.children].map((section) => section.getAttribute("aria-label") ?? section.tagName),
+    ).toEqual(["Related pages", "Your notes", "Comments", "Sources", "DETAILS"]);
+
+    // Five of the Topic's items, and the rest when asked for.
+    expect(within(topic).getAllByRole("listitem")).toHaveLength(5);
+    const all = within(topic).getByRole("button", { name: "Show all 40" });
+    expect(all.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(all);
+    expect(within(topic).getAllByRole("listitem")).toHaveLength(40);
+    fireEvent.click(within(topic).getByRole("button", { name: "Show the first five" }));
+    expect(within(topic).getAllByRole("listitem")).toHaveLength(5);
+  });
+
+  it("shows a Topic's six or seven items without a button", async () => {
+    const items = Array.from({ length: 7 }, (_, i) => ({ ...ITEM, id: `t${i}` }));
+    const api: Api = { ...emptyApi(), page: vi.fn(async () => ({ ...PAGE, topicItems: items })) };
+    render(<EncyclopediaPage api={api} pageId="p1" />);
+    await flush();
+    const topic = screen.getByRole("region", { name: "Items in this Topic" });
+    expect(within(topic).getAllByRole("listitem")).toHaveLength(7);
+    expect(within(topic).queryByRole("button")).toBeNull();
   });
 
   it("keeps the owner's notes apart, links pages, and shows comment threads", async () => {
