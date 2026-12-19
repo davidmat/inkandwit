@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   type ApiAnswer,
   type ApiPost,
+  articleHtml,
   textRuns,
   threadOf,
   transientXError,
@@ -279,6 +280,21 @@ describe("saving a link to an X post", () => {
     await saveLink(grace.cookie, `https://x.com/adalovelace/status/${id}`);
     await drainQueue(deps);
     expect(x.calls.filter((c) => c === `/2/tweets/${id}`)).toHaveLength(3);
+  });
+
+  it("keeps an Article's text when its links come without usable offsets (#346)", () => {
+    const text = "First paragraph.\n\nSecond paragraph with a link.";
+    // Offsets missing: such a link used to swallow everything after it.
+    const missing = { urls: [{ url: "https://t.co/a" } as never] };
+    expect(articleHtml(text, missing)).toBe(
+      "<p>First paragraph.</p>\n<p>Second paragraph with a link.</p>",
+    );
+    // Offsets past the end are left out too.
+    const outside = { urls: [{ start: 10, end: 9999, expanded_url: "https://example.com" }] };
+    expect(articleHtml(text, outside)).toContain("Second paragraph");
+    // A link over the whole text with no address keeps its words.
+    const bare = { urls: [{ start: 0, end: Array.from(text).length }] };
+    expect(articleHtml(text, bare)).toContain("Second paragraph with a link.");
   });
 
   it("keeps no Article whose text is only blank, and says the reader got the title only (#346)", async () => {

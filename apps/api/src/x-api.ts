@@ -230,7 +230,17 @@ export function textRuns(
   dropped: (entity: UrlEntity) => boolean,
 ): XRun[][] {
   const chars = Array.from(text);
-  const urls = [...(entities?.urls ?? [])].sort((a, b) => a.start - b.start);
+  // Only links whose place in the text is known: an Article's entities may come in another shape,
+  // and a link without numeric offsets used to swallow the rest of the text (#346).
+  const urls = (entities?.urls ?? [])
+    .filter(
+      (u) =>
+        Number.isInteger(u.start) &&
+        Number.isInteger(u.end) &&
+        u.start < u.end &&
+        u.end <= chars.length,
+    )
+    .sort((a, b) => a.start - b.start);
   const runs: XRun[] = [];
   let at = 0;
   for (const entity of urls) {
@@ -239,7 +249,10 @@ export function textRuns(
       runs.push({ text: decodeEntities(chars.slice(at, entity.start).join("")) });
     if (!dropped(entity)) {
       const href = entity.unwound_url ?? entity.expanded_url ?? entity.url;
-      const label = entity.display_url ?? href ?? "";
+      // A link X gave no address for keeps its own words.
+      const label = href
+        ? (entity.display_url ?? href)
+        : decodeEntities(chars.slice(entity.start, entity.end).join(""));
       runs.push(href ? { text: label, href } : { text: label });
     }
     at = entity.end;
@@ -292,7 +305,13 @@ export function hasArticleText(article: ApiPost["article"]): boolean {
 
 /** An Article's plain text as the cleaned HTML the extractor turns into blocks. */
 export function articleHtml(text: string, entities: Entities | undefined): string {
-  return textRuns(text, entities, () => false)
+  const html = paragraphsHtml(textRuns(text, entities, () => false));
+  // Links that do not fit the text never cost the text itself (#346).
+  return html || (entities ? paragraphsHtml(textRuns(text, undefined, () => false)) : "");
+}
+
+function paragraphsHtml(paragraphs: XRun[][]): string {
+  return paragraphs
     .map((paragraph) => {
       const inner = paragraph
         .map((run) => {
@@ -529,6 +548,9 @@ export async function readThread(
         post: post.id,
         fields: Object.keys(article ?? {}),
         textLength: article?.plain_text?.length ?? null,
+        // The shape of its links (key names only), in case they are what made the text vanish.
+        linkKeys: Object.keys(article?.entities?.urls?.[0] ?? {}),
+        entityKinds: Object.keys(article?.entities ?? {}),
       });
     }
   }
