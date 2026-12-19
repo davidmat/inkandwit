@@ -69,11 +69,13 @@ async function takeChallenge(db: D1Database, id: string, purpose: "register" | "
 }
 
 /**
- * Starts a web session after a passkey was checked, and records when (`passkey_at`): the admin
- * portal's sign-in asks for a check less than five minutes old (decision 762). The session this
- * browser held before, if any, ends, so confirming with a passkey leaves one session, not two.
+ * Starts a web session after a passkey answered. When the passkey checked who was using it (a
+ * fingerprint, a face or a PIN: `verified`), the session records when (`passkey_at`): the admin
+ * portal's sign-in asks for such a check less than five minutes old (decisions 762 and 776). A
+ * passkey that proved presence alone signs in, and leaves it empty. The session this browser held
+ * before, if any, ends, so confirming with a passkey leaves one session, not two.
  */
-async function startSession(c: Context<AppEnv>, userId: string) {
+async function startSession(c: Context<AppEnv>, userId: string, verified: boolean) {
   const token = randomToken();
   const at = now();
   const held = getCookie(c, SESSION_COOKIE);
@@ -88,7 +90,7 @@ async function startSession(c: Context<AppEnv>, userId: string) {
     ),
     c.env.DB.prepare(
       "INSERT INTO sessions (token_hash, user_id, created_at, expires_at, passkey_at) VALUES (?, ?, ?, ?, ?)",
-    ).bind(await sha256Hex(token), userId, at, at + SESSION_TTL_MS, at),
+    ).bind(await sha256Hex(token), userId, at, at + SESSION_TTL_MS, verified ? at : null),
   ]);
   setCookie(c, SESSION_COOKIE, token, {
     httpOnly: true,
@@ -152,7 +154,8 @@ auth.post("/register/verify", async (c) => {
   }
   if (!verification.verified || !verification.registrationInfo)
     return c.json({ error: "passkey not accepted" }, 400);
-  const { credential, credentialDeviceType, credentialBackedUp } = verification.registrationInfo;
+  const { credential, credentialDeviceType, credentialBackedUp, userVerified } =
+    verification.registrationInfo;
   const at = now();
   // Claim the invite first: the conditional update makes a second use of the same invite fail.
   const claim = await c.env.DB.prepare(
@@ -199,7 +202,7 @@ auth.post("/register/verify", async (c) => {
       await release();
       throw error;
     }
-    await startSession(c, challenge.user_id);
+    await startSession(c, challenge.user_id, userVerified);
     return c.json({ id: challenge.user_id, name: existing.name });
   }
   await c.env.DB.batch([
@@ -215,13 +218,22 @@ auth.post("/register/verify", async (c) => {
     await release();
     throw error;
   });
-  await startSession(c, challenge.user_id);
+  await startSession(c, challenge.user_id, userVerified);
   return c.json({ id: challenge.user_id, name: body.data.name });
 });
 
+/** What a passkey that proved presence alone is told when asked to check who is using it. */
+export const NOT_VERIFIED =
+  "This passkey did not check who you are. Use one that asks for your fingerprint, your face or a PIN.";
+
 auth.post("/sign-in/options", async (c) => {
   const { rpID } = relyingParty(c.env);
-  const options = await generateAuthenticationOptions({ rpID, userVerification: "preferred" });
+  // The step before the admin portal asks the passkey to check who is using it (decision 776).
+  const strict = c.req.query("verify") === "user";
+  const options = await generateAuthenticationOptions({
+    rpID,
+    userVerification: strict ? "required" : "preferred",
+  });
   const challengeId = newId();
   const at = now();
   // Anyone may ask for sign-in options, so each request clears the expired challenges (#264).
@@ -274,10 +286,15 @@ auth.post("/sign-in/verify", async (c) => {
     return c.json({ error: `passkey not accepted: ${(error as Error).message}` }, 401);
   }
   if (!verification.verified) return c.json({ error: "passkey not accepted" }, 401);
+  const { userVerified } = verification.authenticationInfo;
+  // Asked to check who is using it, a passkey that only proved presence is refused, before
+  // anything changes: the browser keeps the session it had.
+  if (c.req.query("verify") === "user" && !userVerified)
+    return c.json({ error: NOT_VERIFIED }, 401);
   await c.env.DB.prepare("UPDATE credentials SET counter = ?, last_used_at = ? WHERE id = ?")
     .bind(verification.authenticationInfo.newCounter, now(), stored.id)
     .run();
-  await startSession(c, stored.user_id);
+  await startSession(c, stored.user_id, userVerified);
   return c.json({ id: stored.user_id, name: stored.name });
 });
 

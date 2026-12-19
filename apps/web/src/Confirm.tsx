@@ -3,10 +3,11 @@ import type { Api } from "./api";
 import { continueTo } from "./Home";
 
 /**
- * The step before the admin portal (decision 762). The portal opens only when a passkey was
- * checked for this session in the last five minutes; when that was longer ago, the API's
- * `/admin-sign-in` sends the admin here to use the passkey again, and this page sends them back.
- * It leads nowhere else: `?continue=` must be that hand-off.
+ * The step before the admin portal (decisions 762 and 776). The portal opens only when a passkey
+ * checked who was using it (fingerprint, face or PIN) for this session in the last five minutes;
+ * when that was longer ago or never, the API's `/admin-sign-in` sends the admin here to use the
+ * passkey again, and this page sends them back. It leads nowhere else: `?continue=` must be that
+ * hand-off.
  */
 export function Confirm({
   api,
@@ -40,7 +41,7 @@ export function Confirm({
           setError(null);
           setBusy(true);
           try {
-            await api.signIn();
+            await api.signIn({ verifyUser: true });
             // The shell loads the account again on this event, as after any sign-in.
             window.dispatchEvent(new Event("library:signed-in"));
             navigate(next);

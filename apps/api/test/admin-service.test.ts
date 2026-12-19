@@ -17,6 +17,7 @@ import {
   PASSKEY_FRESH_MS,
 } from "../src/admin-service";
 import { forgetSettings, workloadConfig } from "../src/ai";
+import { NOT_VERIFIED } from "../src/auth";
 import { BenchService } from "../src/bench-service";
 import { newId, sha256Hex } from "../src/util";
 import { SoftwareAuthenticator } from "./authenticator";
@@ -161,10 +162,11 @@ describe("the portal's sign-in hand-off", () => {
     expect(PASSKEY_FRESH_MS).toBe(5 * 60_000);
   });
 
-  it("opens after the admin confirms with the passkey, which ends the older session", async () => {
-    const post = (path: string, body: unknown, cookie?: string) =>
-      call(path, { method: "POST", body: JSON.stringify(body), ...(cookie ? { cookie } : {}) });
-    const authenticator = new SoftwareAuthenticator(WEB_ORIGIN);
+  const post = (path: string, body: unknown, cookie?: string) =>
+    call(path, { method: "POST", body: JSON.stringify(body), ...(cookie ? { cookie } : {}) });
+
+  /** A new account with the admin role, registered with this passkey. */
+  async function registerAdmin(authenticator: SoftwareAuthenticator) {
     const start = await post("/auth/register/options", {
       token: await createInvite(),
       name: "Owner",
@@ -178,34 +180,81 @@ describe("the portal's sign-in hand-off", () => {
       response: await authenticator.register(registration.options),
       name: "Owner",
     });
-    const first = cookieFrom(registered);
-    const me = (await (await call("/me", { cookie: first })).json()) as { id: string };
+    const cookie = cookieFrom(registered);
+    const me = (await (await call("/me", { cookie })).json()) as { id: string };
     await env.DB.prepare("UPDATE users SET admin = 1 WHERE id = ?").bind(me.id).run();
+    return { id: me.id, cookie };
+  }
+
+  /** Signs in with the passkey: as the confirm page does (`?verify=user`), or as the sign-in page. */
+  async function signInWith(authenticator: SoftwareAuthenticator, query: string, cookie?: string) {
+    const options = (await (await post(`/auth/sign-in/options${query}`, {})).json()) as {
+      challengeId: string;
+      options: { challenge: string; userVerification: string };
+    };
+    const response = await post(
+      `/auth/sign-in/verify${query}`,
+      { challengeId: options.challengeId, response: await authenticator.signIn(options.options) },
+      cookie,
+    );
+    return { response, asked: options.options.userVerification };
+  }
+
+  const sentTo = async (cookie: string) =>
+    new URL((await handOff(STATE, cookie)).headers.get("Location") ?? "").pathname;
+
+  it("opens after the admin confirms with the passkey, which ends the older session", async () => {
+    const authenticator = new SoftwareAuthenticator(WEB_ORIGIN);
+    const { id, cookie: first } = await registerAdmin(authenticator);
     // A new session has just had its passkey checked.
     await ticketFor(first);
 
     // Hours later the check is old: the hand-off asks for the passkey again.
     await passkeyChecked(first, Date.now() - 3 * 3600_000);
-    const asked = await handOff(STATE, first);
-    expect(new URL(asked.headers.get("Location") ?? "").pathname).toBe("/confirm");
+    expect(await sentTo(first)).toBe("/confirm");
 
-    const options = (await (await post("/auth/sign-in/options", {})).json()) as {
-      challengeId: string;
-      options: { challenge: string };
-    };
-    const confirmed = await post(
-      "/auth/sign-in/verify",
-      { challengeId: options.challengeId, response: await authenticator.signIn(options.options) },
-      first,
-    );
+    const { response: confirmed, asked } = await signInWith(authenticator, "?verify=user", first);
+    expect(asked).toBe("required");
     expect(confirmed.status).toBe(200);
     const second = cookieFrom(confirmed);
     expect(second).not.toBe(first);
     const session = await service().signIn(await ticketFor(second), STATE);
-    expect(session?.admin.id).toBe(me.id);
+    expect(session?.admin.id).toBe(id);
     // One session for this browser, not two.
     expect((await call("/me", { cookie: first })).status).toBe(401);
     expect((await call("/me", { cookie: second })).status).toBe(200);
+  });
+
+  it("opens only after a passkey that checked who was using it", async () => {
+    // A security key with no PIN proves that someone touched it, not who.
+    const authenticator = new SoftwareAuthenticator(WEB_ORIGIN);
+    authenticator.verifiesUser = false;
+    const { cookie: first } = await registerAdmin(authenticator);
+    // It signs in to the library, and the portal asks for more.
+    expect((await call("/me", { cookie: first })).status).toBe(200);
+    expect(await sentTo(first)).toBe("/confirm");
+
+    // The confirm page asks the passkey to check the person. One that cannot is refused, and
+    // the session the browser had stays.
+    const refused = await signInWith(authenticator, "?verify=user", first);
+    expect(refused.response.status).toBe(401);
+    expect(await refused.response.json()).toEqual({ error: NOT_VERIFIED });
+    expect((await call("/me", { cookie: first })).status).toBe(200);
+
+    // The sign-in page does not ask, so the key still signs in, and still opens no portal.
+    const plain = await signInWith(authenticator, "", first);
+    expect(plain.asked).toBe("preferred");
+    expect(plain.response.status).toBe(200);
+    const second = cookieFrom(plain.response);
+    expect(await sentTo(second)).toBe("/confirm");
+
+    // With a PIN or a fingerprint on it, the same passkey opens the portal.
+    authenticator.verifiesUser = true;
+    const checked = await signInWith(authenticator, "?verify=user", second);
+    expect(checked.response.status).toBe(200);
+    expect(await service().signIn(await ticketFor(cookieFrom(checked.response)), STATE)).not.toBe(
+      null,
+    );
   });
 
   it("takes only the web app's own session", async () => {

@@ -67,7 +67,9 @@ describe("the way to the admin portal", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Confirm with your passkey" }));
     });
+    // The passkey is asked to check who is using it, not only that someone is there.
     expect(api.signIn).toHaveBeenCalledTimes(1);
+    expect(api.signIn).toHaveBeenCalledWith({ verifyUser: true });
     expect(navigate).toHaveBeenCalledWith(HAND_OFF);
     expect(signedIn).toHaveBeenCalledTimes(1);
     window.removeEventListener("library:signed-in", signedIn);

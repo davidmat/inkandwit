@@ -11,7 +11,7 @@ It was built in milestone 19 ([#55](https://github.com/davidmat/inkandwit/issues
 
 1. Go to `https://admin.inkandwit.app`, or follow the link at the top of the app's admin page.
 2. If the app does not know you in this browser, it asks you to sign in with your passkey, as always.
-3. If your passkey was last checked more than five minutes ago, the app shows a page with one button, **Confirm with your passkey**. Press it and answer your device's prompt.
+3. If your passkey has not checked that it is you in the last five minutes, the app shows a page with one button, **Confirm with your passkey**. Press it and answer your device's prompt with your fingerprint, your face or its PIN. A security key with no PIN set cannot open the portal: it shows that someone touched it, not who.
 4. The portal opens on its Overview.
 
 Only an account with the admin role gets in. The first account of an environment has it ([Accounts, invites and passkeys](accounts.md)). A session in the portal lasts 12 hours. **Sign out** in the portal ends it and leaves your session in the app alone.
@@ -44,11 +44,11 @@ A test seeds a library whose every field carries one made-up word, calls every m
 The app has one sign-in system: an account and its passkeys. The portal adds no second one. It asks the API who is signed in, through the same hand-off the test bench uses (decision 332), and asks for more than the app does.
 
 1. `GET /sign-in` on the portal keeps a random `state` in a cookie for ten minutes (`__Host-admin_state`, `SameSite=Lax`) and sends the browser to the API's `GET /admin-sign-in?state=…`.
-2. The API looks at the web app's session cookie. With no session, it sends the browser to the web app's sign-in, which comes back. For an account that is not an admin, it answers 403. For an admin whose session has no passkey check from the last five minutes, it sends the browser to the web app's `/confirm`, which asks for the passkey and comes back.
+2. The API looks at the web app's session cookie. With no session, it sends the browser to the web app's sign-in, which comes back. For an account that is not an admin, it answers 403. For an admin whose session has no passkey check of the person from the last five minutes, it sends the browser to the web app's `/confirm`, which asks for the passkey and comes back.
 3. Otherwise the API makes a ticket and sends the browser to the portal's `/auth?ticket=…&state=…`. A ticket works once, for two minutes, and only with the state it was made for. The API stores its hash (`admin_sign_ins`), never the ticket.
 4. The portal checks that the state is the one in this browser's cookie, then spends the ticket through `AdminService.signIn`. The service starts a session, stores its hash (`admin_sessions`), writes `portal.sign-in` to the audit log and returns the token. The portal sets it as `__Host-admin_session` (`HttpOnly`, `Secure`, `SameSite=Strict`, twelve hours) and answers a page that moves on to the Overview. It is a page and not a redirect because a `Strict` cookie is only sent on a request that starts from the portal's own pages.
 
-**The passkey check.** `sessions.passkey_at` is the time a session began with a passkey. The web app's `/confirm` page asks for the passkey again, which starts a new session and ends the one the browser held. A session that began any other way has no such time, so a way of signing in without a passkey, such as the Google sign-in planned for this milestone, never opens the portal by itself.
+**The passkey check.** `sessions.passkey_at` is the time a session began with a passkey that verified its user (WebAuthn's user verification: a fingerprint, a face or a PIN). A passkey that only showed someone was present signs in to the library and leaves it empty. The web app's `/confirm` page asks for the passkey again with user verification required (`?verify=user` on both sign-in calls), and the API refuses an answer without it, before any session changes. A confirmation starts a new session and ends the one the browser held. A session that began any other way has no such time, so a way of signing in without a passkey, such as the Google sign-in planned for this milestone, never opens the portal by itself.
 
 ## What guards it
 

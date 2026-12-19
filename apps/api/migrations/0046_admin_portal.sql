@@ -1,10 +1,10 @@
 -- Migration 0046: the admin portal (decision 762; docs/admin-portal.md).
 
--- When a passkey was last checked for a session. The portal's sign-in asks for a check less than
--- five minutes old. NULL: never, as for the extension's sessions, which start from a hand-off.
+-- When a passkey last checked who was using it (a fingerprint, a face or a PIN) to start a
+-- session. The portal's sign-in asks for such a check less than five minutes old. NULL: never, as
+-- for the extension's sessions, which start from a hand-off, for a passkey that showed presence
+-- alone, and for every session from before this column: the first visit to the portal confirms.
 ALTER TABLE sessions ADD COLUMN passkey_at INTEGER;
--- Every web session so far began with a passkey.
-UPDATE sessions SET passkey_at = created_at WHERE client = 'web';
 
 -- One-time sign-in tickets for the portal Worker, bound to the state the portal keeps in a cookie.
 -- A table of its own, so a ticket made for the bench opens nothing here.

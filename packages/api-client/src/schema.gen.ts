@@ -3273,6 +3273,10 @@ export interface components {
         };
         /** @enum {string} */
         ShelfMover: "owner" | "system" | "librarian";
+        SignInQuery: {
+            /** @constant */
+            verify?: "user";
+        };
         Source: {
             id: string;
             kind: string;
@@ -3754,7 +3758,9 @@ export interface operations {
     };
     signInOptions: {
         parameters: {
-            query?: never;
+            query?: {
+                verify?: "user";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3783,7 +3789,9 @@ export interface operations {
     };
     signInVerify: {
         parameters: {
-            query?: never;
+            query?: {
+                verify?: "user";
+            };
             header?: never;
             path?: never;
             cookie?: never;

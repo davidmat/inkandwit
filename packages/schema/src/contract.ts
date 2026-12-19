@@ -25,6 +25,7 @@ import {
   RegisterOptionsRequest,
   RegisterVerifyRequest,
   RelationTypeList,
+  SignInQuery,
   UploadQuery,
   WebSearchTry,
 } from "./api";
@@ -281,6 +282,7 @@ export const CONTRACT: Operation[] = [
     path: "/auth/sign-in/options",
     summary: "Starts signing in with a passkey",
     auth: false,
+    query: SignInQuery,
     response: PasskeyChallenge,
   }),
   op({
@@ -289,6 +291,7 @@ export const CONTRACT: Operation[] = [
     path: "/auth/sign-in/verify",
     summary: "Finishes signing in",
     auth: false,
+    query: SignInQuery,
     body: PasskeyVerifyRequest,
     response: Me,
   }),
