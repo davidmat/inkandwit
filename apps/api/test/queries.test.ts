@@ -165,11 +165,40 @@ function fingerprint(text: string): string {
 }
 
 /**
+ * A statement without what its `SET` assigns, up to the `WHERE` or `RETURNING` of the same
+ * statement: `SET user_id = ?` writes the person and chooses no row.
+ */
+function withoutAssignments(sql: string): string {
+  let out = "";
+  let i = 0;
+  const word = (at: number, pattern: RegExp) =>
+    (at === 0 || /\W/.test(sql[at - 1] as string)) && pattern.test(sql.slice(at, at + 10));
+  while (i < sql.length) {
+    if (!word(i, /^SET\b/i)) {
+      out += sql[i++];
+      continue;
+    }
+    let depth = 0;
+    i += 3;
+    while (i < sql.length) {
+      const c = sql[i] as string;
+      if (c === "(") depth++;
+      else if (c === ")" && depth-- === 0) break;
+      else if (depth === 0 && word(i, /^(WHERE|RETURNING)\b/i)) break;
+      i++;
+    }
+    out += "SET ";
+  }
+  return out;
+}
+
+/**
  * Whether a statement compares `user_id` to something (`user_id = ?`, `x.user_id IN (...)`,
- * `= x.user_id`). `user_id` in a select list or in an insert's columns compares nothing.
+ * `= x.user_id`). `user_id` in a select list, in an insert's columns or in what an update sets
+ * compares nothing.
  */
 function comparesPerson(sql: string): boolean {
-  return /\buser_id\s*(=|IN\b)|=\s*(\w+\.)?user_id\b/i.test(sql);
+  return /\buser_id\s*(=|IN\b)|=\s*(\w+\.)?user_id\b/i.test(withoutAssignments(sql));
 }
 
 /**
@@ -339,6 +368,27 @@ describe("queries name the person", () => {
     expect(comparesPerson("SELECT DISTINCT user_id AS id FROM entries WHERE state = 'x'")).toBe(
       false,
     );
+    // What an update sets is written, not compared.
+    expect(comparesPerson("UPDATE items SET user_id = ? WHERE id = ?")).toBe(false);
+    expect(comparesPerson("UPDATE items SET title = ? WHERE user_id = ? AND id = ?")).toBe(true);
+    expect(
+      comparesPerson(
+        "INSERT INTO push_devices (id) VALUES (?) ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id",
+      ),
+    ).toBe(false);
+    expect(
+      comparesPerson(
+        "UPDATE items SET title = (SELECT name FROM topics t WHERE t.user_id = ?) WHERE id = ?",
+      ),
+    ).toBe(false);
+    expect(
+      comparesPerson(
+        "UPDATE items SET title = ? WHERE id IN (SELECT item_id FROM notes WHERE user_id = ?)",
+      ),
+    ).toBe(true);
+    expect(
+      comparesPerson("UPDATE items SET title = ? WHERE user_id = ? RETURNING user_id = ?"),
+    ).toBe(true);
   });
 
   it("every statement on a personal table compares the person, or is listed with its reason", () => {

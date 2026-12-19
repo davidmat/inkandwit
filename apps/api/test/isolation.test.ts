@@ -160,6 +160,29 @@ const NO_TEXT = [
   "usage",
 ];
 
+/**
+ * What a response says. An event stream may never end, so it is read for a moment only: what it
+ * sends first is what a reader who should not have it would be shown.
+ */
+async function textOf(response: Response): Promise<string> {
+  if (!response.headers.get("Content-Type")?.includes("text/event-stream")) return response.text();
+  const reader = response.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  const until = Date.now() + 1000;
+  let text = "";
+  while (text.length < 65_536 && Date.now() < until) {
+    const chunk = await Promise.race([
+      reader.read(),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), until - Date.now())),
+    ]);
+    if (!chunk || chunk.done) break;
+    text += decoder.decode(chunk.value, { stream: true });
+  }
+  await reader.cancel().catch(() => {});
+  return text;
+}
+
 describe("every library stays private", () => {
   let alice: { id: string; cookie: string };
   let bob: { id: string; cookie: string };
@@ -224,7 +247,7 @@ describe("every library stays private", () => {
         },
         environment,
       );
-      const text = o.response === "events" ? "" : await response.text();
+      const text = await textOf(response);
       await response.body?.cancel().catch(() => {});
       if (names && response.status !== 404)
         problems.push(
