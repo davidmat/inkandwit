@@ -741,6 +741,11 @@ describe("reader states (milestone 15)", () => {
       expect(screen.getByRole("complementary", { name: "Details" })).toBeTruthy();
       fireEvent.pointerDown(screen.getByRole("heading", { level: 1 }));
       expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
+      // Esc puts it away too, with the focus outside it.
+      fireEvent.click(screen.getByRole("button", { name: "Details" }));
+      expect(screen.getByRole("complementary", { name: "Details" })).toBeTruthy();
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
     } finally {
       vi.unstubAllGlobals();
     }

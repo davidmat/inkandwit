@@ -123,9 +123,20 @@ export function ItemPage({
       setDetailsOpen(false);
       storeDetailsOpen(false);
     };
+    // Esc puts the sheet away wherever the focus is, unless a field or a popover has it.
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as Element | null;
+      if (event.key !== "Escape" || !detailsAsSheet() || document.querySelector(".popover")) return;
+      if (target?.closest?.("textarea, input, [role='dialog']")) return;
+      showDetails(false);
+    };
     document.addEventListener("pointerdown", onPress);
-    return () => document.removeEventListener("pointerdown", onPress);
-  }, [detailsOpen]);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPress);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [detailsOpen, showDetails]);
   const articleRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<ReaderView | PdfView | null>(null);
   const mediaRef = useRef<MediaHandle | null>(null);
