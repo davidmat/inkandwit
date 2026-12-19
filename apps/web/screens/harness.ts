@@ -388,6 +388,21 @@ export async function startHarness(port = 5199) {
             `${screen.name} (${size}) drew nothing: ${problems.join("; ") || "no error seen"}`,
           );
         });
+      // …and it waits for nothing more: the shell has its account and no list is still loading.
+      // On a busy machine the rows came after the pause below, and a test measured a page
+      // without them: deploys stopped on a column of 0 pixels and on no progress bar at all
+      // (#357, #358). A screen drawn in its `loading` state waits on purpose.
+      if (state !== "loading") {
+        await page
+          .waitForFunction(() => !document.querySelector(".app-pending, .loading"), null, {
+            timeout: 30_000,
+          })
+          .catch(() => {
+            throw new Error(
+              `${screen.name} (${size}, ${state}) was still loading after 30 seconds: ${problems.join("; ") || "no error seen"}`,
+            );
+          });
+      }
       await screen.act?.(page);
       await page.waitForTimeout(400);
       return page;

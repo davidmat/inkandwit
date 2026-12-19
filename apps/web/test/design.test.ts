@@ -80,6 +80,9 @@ describe("the reading progress bar (#358)", () => {
       for (const name of ["library-reading", "reader-article"]) {
         const page = await harness.open(named(name), "desktop", theme, "ready");
         try {
+          // The bar is drawn with its row, which a busy machine draws late: a deploy stopped
+          // here on a page with no bar yet.
+          await page.locator(".progress-bar").first().waitFor({ state: "attached" });
           const bars = await page.evaluate(() =>
             [...document.querySelectorAll(".progress-bar")].map((bar) => ({
               track: getComputedStyle(bar).backgroundColor,
