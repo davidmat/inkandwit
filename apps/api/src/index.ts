@@ -128,6 +128,7 @@ import { librarianRuns } from "./run-scores";
 import { search } from "./search";
 import { deleteVectors } from "./vectors";
 import { webmcp } from "./webmcp";
+import { xArticleLacksText } from "./x-api";
 
 const app = new Hono<AppEnv>();
 
@@ -222,6 +223,15 @@ api.post("/items", async (c) => {
   // tried again, and any other item the owner already keeps is answered as it is.
   const html = body.data.html;
   const known = await library.savedPage(body.data.url, html !== undefined);
+  // A link to an X Article that X gave only the title of is read again when it is saved again,
+  // into the same item (decision 670): X may have the text by now.
+  if (
+    known?.action === "same" &&
+    html === undefined &&
+    known.fetched &&
+    (await xArticleLacksText(c.env.DB, body.data.url))
+  )
+    known.action = "recapture";
   if (known?.action === "same")
     return c.json(
       {

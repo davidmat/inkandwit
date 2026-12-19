@@ -267,13 +267,18 @@ describe("saving a link to an X post", () => {
     });
     const deps = { ...noFetch, xApi: x.api };
     const ada = await createUser();
-    await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
     await drainQueue(deps);
-    // Another member's save: the same member's would be answered with the item it has (#340).
+    // Saved again by the same member: read again into the item it has, not a copy (#340).
+    const again = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    expect(again.id).toBe(saved.id);
+    await drainQueue(deps);
+    expect(x.calls.filter((c) => c === `/2/tweets/${id}`)).toHaveLength(2);
+    // Another member's save reads it again too, for an item of their own.
     const grace = await createUser();
     await saveLink(grace.cookie, `https://x.com/adalovelace/status/${id}`);
     await drainQueue(deps);
-    expect(x.calls.filter((c) => c === `/2/tweets/${id}`)).toHaveLength(2);
+    expect(x.calls.filter((c) => c === `/2/tweets/${id}`)).toHaveLength(3);
   });
 
   it("keeps no Article whose text is only blank, and says the reader got the title only (#346)", async () => {

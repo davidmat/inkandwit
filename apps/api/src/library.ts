@@ -350,7 +350,7 @@ export class Library {
     url: string,
     carriesPage: boolean,
     exceptId?: string,
-  ): Promise<{ action: "recapture" | "same"; item: Item } | null> {
+  ): Promise<{ action: "recapture" | "same"; item: Item; fetched: boolean } | null> {
     let site: string;
     try {
       site = siteOf(url);
@@ -390,7 +390,9 @@ export class Library {
     // twice, and an item still in the pipeline (a second click a moment after the first): a
     // second item would be a copy (#340).
     const item = await this.getItem(row.id);
-    return item ? { action: recapture ? "recapture" : "same", item } : null;
+    // Whether what it holds is a page the server fetched, which the server may fetch again.
+    const fetched = row.status === "ready" && method === "server" && type === "text/html";
+    return item ? { action: recapture ? "recapture" : "same", item, fetched } : null;
   }
 
   /**
