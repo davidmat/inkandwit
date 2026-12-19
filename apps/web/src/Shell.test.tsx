@@ -187,6 +187,13 @@ describe("Shell", () => {
     expect(await screen.findByRole("link", { name: /^Library\s*12\s*reading$/ })).toBeTruthy();
     expect(await screen.findByRole("link", { name: /^Periodicals\s*7\s*unread$/ })).toBeTruthy();
     expect(await screen.findByRole("link", { name: /^Bulletin\s*2\s*new$/ })).toBeTruthy();
+    // The phone's tab bar has room for a dot, not a number; the number is still said (#378).
+    const tabs = within(document.querySelector(".tabbar") as HTMLElement);
+    for (const name of ["Periodicals, 7 unread", "Librarian, 2 new on the Bulletin"]) {
+      expect(tabs.getByRole("link", { name }).querySelector(".tab-dot"), name).toBeTruthy();
+    }
+    expect(tabs.getByRole("link", { name: "Library" }).querySelector(".tab-dot")).toBeNull();
+    expect(tabs.getByRole("link", { name: "Encyclopedia" }).querySelector(".tab-dot")).toBeNull();
     // A move elsewhere in the app (Archive, Done, Delete) updates the count at once.
     a.shelves.mockResolvedValue({ reading: 11, reference: 0, stacks: 1, done: 0, all: 12 });
     act(() => libraryChanged());

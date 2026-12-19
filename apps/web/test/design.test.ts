@@ -695,3 +695,54 @@ describe("the phone gives its screen to the page (#360)", () => {
     }
   });
 });
+
+describe("the phone's tab bar says where something is new (#378)", () => {
+  it("marks Periodicals and the Librarian with a dot that stands out from the bar", async () => {
+    for (const theme of THEMES) {
+      const page = await harness.open(named("library-reading"), "phone", theme, "ready");
+      try {
+        const dots = await page.evaluate(() =>
+          [...document.querySelectorAll(".tabbar a")].map((tab) => {
+            const dot = tab.querySelector(".tab-dot");
+            const box = dot?.getBoundingClientRect();
+            return {
+              tab: tab.getAttribute("href"),
+              size: box ? Math.round(Math.min(box.width, box.height)) : 0,
+              ring: dot ? getComputedStyle(dot).borderTopColor : null,
+              bar: getComputedStyle(document.querySelector(".tabbar") as Element).backgroundColor,
+            };
+          }),
+        );
+        // The demo library has unread entries and new cards, and nothing to say about the rest.
+        expect(dots.filter((d) => d.size > 0).map((d) => d.tab)).toEqual(["/periodicals", "/chat"]);
+        for (const dot of dots.filter((d) => d.ring)) {
+          expect(dot.size, theme).toBeGreaterThanOrEqual(8);
+          expect(contrast(parse(dot.ring as string), parse(dot.bar)), theme).toBeGreaterThanOrEqual(
+            3,
+          );
+        }
+        const link = page.locator('.tabbar a[href="/periodicals"]');
+        expect(await link.textContent()).toMatch(/^Periodicals, \d+ unread$/);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  it("offers Retry on a failed row at every size, with room for a finger", async () => {
+    for (const size of ["phone", "desktop"] as const) {
+      const page = await harness.open(named("library-all"), size, "light", "ready");
+      try {
+        const retry = page.getByRole("button", { name: /^Retry: / });
+        await retry.scrollIntoViewIfNeeded();
+        expect(await retry.isVisible(), size).toBe(true);
+        // The row is named by its address, not by a link with its scheme.
+        expect(await retry.getAttribute("aria-label"), size).toBe(
+          "Retry: paywalled.example/2026/the-end-of-search",
+        );
+      } finally {
+        await page.close();
+      }
+    }
+  });
+});

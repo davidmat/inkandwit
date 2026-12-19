@@ -1,5 +1,5 @@
 import type { Item } from "@library/schema";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
 import { Home } from "./Home";
@@ -87,12 +87,81 @@ describe("Library", () => {
       "Saving…",
       "Extracting…",
       null,
-      "Failed",
+      "Couldn't read this page.",
     ]);
     const link = within(rows[2] as HTMLElement).getByRole("link", { name: "A good read" });
     expect(link.getAttribute("href")).toBe("/items/3"); // opens the reading view
     expect(within(rows[2] as HTMLElement).getByRole("link", { name: "example.com" })).toBeTruthy();
     expect(rows[3]?.textContent).toContain("site unreachable");
+  });
+
+  it("offers Retry on a save that failed, and names the row by its address (#378)", async () => {
+    let status: Item["status"] = "failed";
+    const failed = () =>
+      item({
+        id: "4",
+        title: null,
+        url: "https://www.example.com/2026/a-long-read/?utm=x",
+        status,
+        error: status === "failed" ? "The page answered 403." : null,
+      });
+    const save = vi.fn(async () => {
+      status = "queued";
+      return { id: "4", type: "article" as const, status: "queued" as const };
+    });
+    const api = fakeApi({
+      listItems: vi.fn(async () => ({
+        items: [failed(), item({ id: "5", status: "ready" })],
+        next: null,
+      })),
+      save,
+    });
+    render(
+      <Library api={api} me={{ id: "u", name: "David", admin: false }} onSignOut={() => {}} />,
+    );
+    const list = await screen.findByRole("list", { name: "Saved items" });
+    const [row, other] = within(list).getAllByRole("listitem") as [HTMLElement, HTMLElement];
+    // The address without its scheme, www, query or closing slash; the line under it says why.
+    expect(within(row).getByRole("link", { name: "example.com/2026/a-long-read" })).toBeTruthy();
+    expect(within(row).getByTestId("status").parentElement?.textContent).toContain(
+      // The reason is a sentence; its closing dot gives way to the dots between the line's parts.
+      "Couldn't read this page. The page answered 403 · ",
+    );
+    // Retry is the failed row's one button; a row that is fine has none.
+    expect(within(other).queryByRole("button", { name: /^Retry/ })).toBeNull();
+    expect(within(row).queryByRole("button", { name: /^Done: / })).toBeNull();
+    fireEvent.click(
+      within(row).getByRole("button", { name: "Retry: example.com/2026/a-long-read" }),
+    );
+    // Saving the address again starts the capture again, and the row says so.
+    await waitFor(() => expect(save).toHaveBeenCalledWith(failed().url));
+    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("Saving…"));
+    expect(screen.queryByRole("button", { name: /^Retry/ })).toBeNull();
+  });
+
+  it("offers no Retry for a file that could not be read", async () => {
+    const api = fakeApi({
+      listItems: vi.fn(async () => ({
+        items: [
+          item({
+            id: "6",
+            title: "notes.pdf",
+            url: "upload:6",
+            status: "failed",
+            error: "no text",
+          }),
+        ],
+        next: null,
+      })),
+    });
+    render(
+      <Library api={api} me={{ id: "u", name: "David", admin: false }} onSignOut={() => {}} />,
+    );
+    const row = within(await screen.findByRole("list", { name: "Saved items" })).getByRole(
+      "listitem",
+    );
+    expect(within(row).getByTestId("status").textContent).toBe("Couldn't read this file.");
+    expect(within(row).queryByRole("button", { name: /^Retry/ })).toBeNull();
   });
 
   it("names the type of items that are not articles", async () => {
