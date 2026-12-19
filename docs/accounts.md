@@ -101,7 +101,7 @@ A large library takes more than one run. The job keeps no place: each run delete
 What is left afterwards (decision 805):
 
 - The audit log keeps its records of what an admin did to the account (paused, removed). They hold the account's id and no name. A member who deleted their own account leaves no record there.
-- An invitation the member sent that someone used stays, without its sender, and so does one that was withdrawn or expired, with the address it was for. The portal shows "A removed account" as its sender.
+- An invitation the member sent that someone used stays, without its sender. The portal shows "A removed account" as its sender.
 - A connected assistant's grant is kept by the connector's own Worker. It is revoked the next time the assistant uses it, and it expires by itself after 30 days without use. It opens nothing in the meantime, because every call checks the account.
 - Cloudflare keeps 30 days of history of the database so that a mistake can be undone (D1 Time Travel). Deleted rows are in that history until it ages out. Nothing reads them unless the whole database is restored to an earlier moment.
 
