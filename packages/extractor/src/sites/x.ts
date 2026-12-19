@@ -529,6 +529,15 @@ function postBlocks(post: Omit<XPostData, "quoted">, doc?: Document): Block[] {
       content: [{ text: post.card.title ?? post.card.url, href: post.card.url }],
     });
   if (post.article) blocks.push(...articleBlocks(post.article, doc));
+  // X gave only the Article's title (#346): say so, with the way to read it.
+  if (post.article && !post.article.html)
+    blocks.push({
+      type: "paragraph",
+      content: [
+        { text: "X gave only this Article's title, not its text. " },
+        { text: "Read it on X", href: post.url },
+      ],
+    });
   return blocks;
 }
 
