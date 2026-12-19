@@ -22,7 +22,9 @@ The list there shows what the member sent and what became of it. **Withdraw** cl
 
 A new member starts with 3. The admin sets how many each member has left in the portal, under Members, in the column "Invitations left": type the number and choose **Set**. Setting it to 0 stops a member inviting.
 
-An invitation is refused, and uses nothing up, when the address already has an account or an open invitation, when the ceiling is reached, or when the mail service does not take the message. A member's invitations are at most 10 messages in any 24 hours, counting those withdrawn since: the supply says how many people a member brings in, and this says how often the app writes to an address on a member's word. It is sent only from the web app's own session: the extension's session and a connected assistant cannot invite.
+An invitation is refused, and uses nothing up, when the member already has an open invitation to that address, when the ceiling is reached, or when the mail service does not take the message. A member's invitations are at most 10 messages in any 24 hours, counting those withdrawn since: the supply says how many people a member brings in, and this says how often the app writes to an address on a member's word. It is sent only from the web app's own session: the extension's session and a connected assistant cannot invite.
+
+Inviting tells a member nothing about who else is a member. An address that already has an account is answered exactly like any other: the invitation is listed as open and counts against the supply until it is withdrawn or expires. What that address receives is not a link but a notice that the member invited it and that its account already exists. Two members can invite the same person; each gets a link, and once one of them has made the account the other opens nothing. (The admin, who sees every member's address in the portal anyway, is told when an address is already known.)
 
 An invitation opens nothing while the account that sent it is paused or being removed. It works again when that account is open again, and it is withdrawn when the account is deleted.
 
@@ -35,7 +37,7 @@ Two numbers, set in the portal under Invites (decision 808):
 
 ## E-mail address
 
-Every account has one e-mail address, used only for the account itself (decision 807): the invitation, the link that confirms an address, a notice to the old address when it changes, and a notice when the account is closed. Nothing from a library is ever e-mailed, and there are no newsletters or reminders. Signing in does not use the address: an account is its passkey.
+Every account has one e-mail address, used only for the account itself (decision 807): the invitation, the link that confirms an address, a notice to the old address when it changes, a notice when the account is closed, and a notice when someone else invites the address or asks to use it for another account. Nothing from a library is ever e-mailed, and there are no newsletters or reminders. Signing in does not use the address: an account is its passkey.
 
 An address belongs to one account, and it counts as confirmed only when its mailbox has shown that it receives mail: by holding the invitation, or by a confirmation link.
 
@@ -45,7 +47,7 @@ In the web app, under Membership, **E-mail address** shows the address and wheth
 2. Open the link in the message, within 24 hours, on any device, and choose **Confirm this address**. Opening the link alone confirms nothing, so a mail program that follows links for a preview does no harm.
 3. The account's address changes at that moment, and the old address receives a notice that it changed.
 
-Asking again makes the earlier link useless, and an account can ask for 5 links in any 24 hours. An address that another account already has is refused in words that do not say why, so the form cannot be used to find out who is a member.
+Asking again makes the earlier link useless once the new one is on its way, and an account can ask for 5 links in any 24 hours. A link that is refused is not used up: one opened while the account is paused works when the account is open again. Asking for an address that another account already has is answered exactly like any other, so the form cannot be used to find out who is a member: it shows as waiting, and what the address receives is a notice to the account that has it, with no link.
 
 Accounts made before e-mail existed have no address until their member adds one there. The admin sees each member's address in the portal, under Members, with "Not confirmed" beside one that is not.
 

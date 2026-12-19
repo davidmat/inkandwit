@@ -320,17 +320,54 @@ describe("a member's invitations", () => {
     expect((await register(token, "In time")).status).toBe(200);
   });
 
-  it("are not made for an address that has an account or an open invitation, and use nothing up", async () => {
+  it("tell the member nothing about who is a member: an address with an account is answered like any other", async () => {
     const di = await member("Di", 3);
-    const to = address("known");
-    await post("/invites", { email: to }, di.cookie);
-    const again = await post("/invites", { email: to }, di.cookie);
+    const known = address("known");
+    const holder = await createUser("Holder");
+    await env.DB.prepare("UPDATE users SET email = ?, email_verified_at = ? WHERE id = ?")
+      .bind(known, Date.now(), holder.id)
+      .run();
+    const toMember = await post("/invites", { email: known }, di.cookie);
+    const toStranger = await post("/invites", { email: address("stranger") }, di.cookie);
+    expect(toMember.status).toBe(toStranger.status);
+    const listed = MyInvites.parse(await toMember.json());
+    // It is kept and counted like any invitation, and shown as open.
+    expect(listed.left).toBe(2);
+    expect(listed.invites.find((invite) => invite.email === known)?.state).toBe("open");
+    // The address gets a notice that names who invited, with no link: no second account is made.
+    const notice = mailTo(known);
+    expect(notice?.subject).toBe("An invitation to Ink & Wit, where you already are");
+    expect(notice?.text).toContain("Di invited this address");
+    expect(notice?.text).not.toMatch(/#invite=/);
+    // When no message can be sent, both are refused alike and use nothing up.
+    refuseMail("E_SENDER_DOMAIN_NOT_AVAILABLE");
+    const other = await createUser("Other holder");
+    const second = address("second-known");
+    await env.DB.prepare("UPDATE users SET email = ?, email_verified_at = ? WHERE id = ?")
+      .bind(second, Date.now(), other.id)
+      .run();
+    expect((await post("/invites", { email: second }, di.cookie)).status).toBe(503);
+    expect((await post("/invites", { email: address("unsent") }, di.cookie)).status).toBe(503);
+    expect((await mine(di.cookie)).left).toBe(1);
+  });
+
+  it("are one to an address from each member, and the link opened second finds the account there", async () => {
+    const [eli, fay] = [await member("Eli", 2), await member("Fay", 2)];
+    const to = address("both");
+    expect((await post("/invites", { email: to }, eli.cookie)).status).toBe(201);
+    const first = tokenIn(mailTo(to));
+    // The same member, the same address: refused with what the member already knows.
+    const again = await post("/invites", { email: to }, eli.cookie);
     expect(again.status).toBe(409);
-    expect(await again.json()).toEqual({
-      error: "This address already has an account or an open invitation.",
-    });
-    expect((await post("/invites", { email: "nobody" }, di.cookie)).status).toBe(400);
-    expect((await mine(di.cookie)).left).toBe(2);
+    expect(await again.json()).toEqual({ error: "You have already invited this address." });
+    expect((await mine(eli.cookie)).left).toBe(1);
+    // Another member is not told that an invitation is out, and theirs is sent too.
+    expect((await post("/invites", { email: to }, fay.cookie)).status).toBe(201);
+    const second = tokenIn(mailTo(to));
+    expect(second).not.toBe(first);
+    expect((await register(second, "Both")).status).toBe(200);
+    expect((await register(first, "Both again")).status).toBe(403);
+    expect((await post("/invites", { email: "nobody" }, eli.cookie)).status).toBe(400);
   });
 
   it("use nothing up when the mail service does not take the message", async () => {

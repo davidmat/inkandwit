@@ -23,7 +23,7 @@ import { Hono } from "hono";
 import { type Actor, auditRecord, type Condition } from "./admin-audit";
 import { type AppEnv, bearer } from "./auth";
 import { memberLimits, OPEN_INVITE, roomFor, unknownAddress } from "./limits";
-import { inviteMail, sendMail } from "./mail";
+import { alreadyMemberMail, inviteMail, sendMail } from "./mail";
 import { newId, now, randomToken, sha256Hex } from "./util";
 
 export const INVITE_MS = INVITE_DAYS * 86_400_000;
@@ -49,6 +49,12 @@ const SENT_TODAY = "created_by = ? AND from_supply = 1 AND user_id IS NULL AND c
 const notTooManyToday = (userId: string, at: number): Condition => ({
   sql: `(SELECT COUNT(*) FROM invites WHERE ${SENT_TODAY}) < ?`,
   binds: [userId, at - DAY_MS, INVITATIONS_A_DAY],
+});
+
+/** True while the member has no open invitation of their own to this address. */
+const notInvitedByMe = (userId: string, email: string, at: number): Condition => ({
+  sql: `NOT EXISTS (SELECT 1 FROM invites WHERE created_by = ? AND email = ? AND ${OPEN_INVITE} AND expires_at > ?)`,
+  binds: [userId, email, at],
 });
 
 /** True while the member has an invitation left. */
@@ -108,8 +114,12 @@ export async function mailInvite(
   env: Env,
   invite: Pick<NewInvite, "id" | "token" | "expiresAt"> & { email: string },
   from: string | null,
+  /** The address has an account already: it gets a notice in place of the link. */
+  member = false,
 ): Promise<boolean> {
-  const mail = inviteMail(invite.email, inviteLink(env, invite.token), invite.expiresAt, from);
+  const mail = member
+    ? alreadyMemberMail(invite.email, from)
+    : inviteMail(invite.email, inviteLink(env, invite.token), invite.expiresAt, from);
   const { sent } = await sendMail(env, mail);
   if (sent)
     await env.DB.prepare("UPDATE invites SET sent_at = ? WHERE id = ?")
@@ -212,7 +222,7 @@ export async function sendInvite(
       supplyOf(userId, at),
       notTooManyToday(userId, at),
       roomFor(memberCeiling, at),
-      unknownAddress(email, at),
+      notInvitedByMe(userId, email, at),
     ])
   ).run();
   if (made.meta.changes !== 1) {
@@ -226,14 +236,24 @@ export async function sendInvite(
         error: "You have sent as many invitations as one day allows. Try again tomorrow.",
         status: 429,
       };
-    return (await whyNot(env.DB, email, at)) === "known"
-      ? { error: "This address already has an account or an open invitation.", status: 409 }
-      : { error: "There is no room for new members just now.", status: 409 };
+    const mine = notInvitedByMe(userId, email, at);
+    const fresh = await env.DB.prepare(`SELECT 1 AS fresh WHERE ${mine.sql}`)
+      .bind(...mine.binds)
+      .first<{ fresh: number }>();
+    return fresh
+      ? { error: "There is no room for new members just now.", status: 409 }
+      : { error: "You have already invited this address.", status: 409 };
   }
-  const sender = await env.DB.prepare("SELECT name FROM users WHERE id = ?")
-    .bind(userId)
-    .first<{ name: string }>();
-  if (!(await mailInvite(env, { ...invite, email }, sender?.name ?? null))) {
+  const [sender, member] = await Promise.all([
+    env.DB.prepare("SELECT name FROM users WHERE id = ?").bind(userId).first<{ name: string }>(),
+    env.DB.prepare("SELECT 1 AS member FROM users WHERE email = ?")
+      .bind(email)
+      .first<{ member: number }>(),
+  ]);
+  // An address that has an account is answered like any other, so that inviting tells a member
+  // nothing about who else is one: the invitation is kept and counted, and a message goes to the
+  // address. That message is a notice, and the invitation's link is one nobody holds.
+  if (!(await mailInvite(env, { ...invite, email }, sender?.name ?? null, member != null))) {
     // Not sent: the invitation never existed, and the member's supply is as it was.
     await env.DB.prepare("DELETE FROM invites WHERE id = ? AND created_by = ? AND used_at IS NULL")
       .bind(invite.id, userId)

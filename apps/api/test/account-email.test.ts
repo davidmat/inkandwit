@@ -119,13 +119,32 @@ describe("an account's e-mail address", () => {
     expect((await emailOf(cy.cookie)).pending).toBeNull();
   });
 
-  it("is one account's only: an address another account has is refused, at asking and at confirming", async () => {
+  it("is one account's only, and asking for an address tells nobody whose it is", async () => {
     const taken = address("taken");
     await withEmail("Di", taken);
     const ed = await createUser("Ed");
-    const refused = await post("/membership/email", { email: taken }, ed.cookie);
-    expect(refused.status).toBe(409);
-    expect(mailTo(taken)).toBeUndefined();
+    // Asking for an address another account has is answered as for a free one.
+    const asked = await post("/membership/email", { email: taken }, ed.cookie);
+    const free = address("free");
+    const askedFree = await post("/membership/email", { email: free }, ed.cookie);
+    expect(asked.status).toBe(askedFree.status);
+    expect(Object.keys(await asked.json())).toEqual(Object.keys(await askedFree.json()));
+    // What went to the address is a notice to its account, with no link in it.
+    const notice = mailTo(taken);
+    expect(notice?.subject).toBe("Your e-mail address and Ink & Wit");
+    expect(notice?.text).not.toMatch(/#token=|#invite=/);
+    const stored = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM email_confirmations WHERE user_id = ? AND email = ?",
+    )
+      .bind(ed.id, taken)
+      .first<{ n: number }>();
+    expect(stored?.n).toBe(1);
+    expect((await emailOf(ed.cookie)).email).toBeNull();
+    // And when no message can be sent, both are refused alike.
+    refuseMail("E_SENDER_DOMAIN_NOT_AVAILABLE");
+    expect((await post("/membership/email", { email: taken }, ed.cookie)).status).toBe(503);
+    expect((await post("/membership/email", { email: address("x") }, ed.cookie)).status).toBe(503);
+    refuseMail(null);
 
     // Two accounts ask for the same free address; the first to confirm has it.
     const flo = await createUser("Flo");
@@ -143,7 +162,7 @@ describe("an account's e-mail address", () => {
     expect(holders?.n).toBe(1);
   });
 
-  it("is confirmed by the latest link only, within 24 hours, and not for a paused account", async () => {
+  it("is confirmed by the latest link only, and within 24 hours", async () => {
     const gus = await createUser("Gus");
     const [first, second] = [address("first"), address("second")];
     await post("/membership/email", { email: first }, gus.cookie);
@@ -155,31 +174,44 @@ describe("an account's e-mail address", () => {
       .bind(Date.now() - 1, gus.id)
       .run();
     expect((await confirm(tokenIn(mailTo(second)))).status).toBe(400);
-
-    const third = address("third");
-    await post("/membership/email", { email: third }, gus.cookie);
-    await env.DB.prepare("UPDATE users SET paused_at = ? WHERE id = ?")
-      .bind(Date.now(), gus.id)
-      .run();
-    forgetSessions();
-    expect((await confirm(tokenIn(mailTo(third)))).status).toBe(400);
-    const row = await env.DB.prepare("SELECT email FROM users WHERE id = ?")
-      .bind(gus.id)
-      .first<{ email: string | null }>();
-    expect(row?.email).toBeNull();
     expect((await confirm("not-a-token-not-a-token-not-a-token")).status).toBe(400);
   });
 
-  it("refuses what is not an address, the address the account already has, and says when no mail could be sent", async () => {
+  it("is not used up by a refusal: a link opened while the account is paused works once it is open", async () => {
+    const ida = await createUser("Ida");
+    const wanted = address("ida");
+    await post("/membership/email", { email: wanted }, ida.cookie);
+    const token = tokenIn(mailTo(wanted));
+    await env.DB.prepare("UPDATE users SET paused_at = ? WHERE id = ?")
+      .bind(Date.now(), ida.id)
+      .run();
+    forgetSessions();
+    expect((await confirm(token)).status).toBe(409);
+    const row = await env.DB.prepare("SELECT email FROM users WHERE id = ?")
+      .bind(ida.id)
+      .first<{ email: string | null }>();
+    expect(row?.email).toBeNull();
+
+    await env.DB.prepare("UPDATE users SET paused_at = NULL WHERE id = ?").bind(ida.id).run();
+    forgetSessions();
+    expect((await confirm(token)).status).toBe(200);
+    expect((await emailOf(ida.cookie)).email).toBe(wanted);
+  });
+
+  it("refuses what is not an address and the address the account already has, and keeps the earlier link when no mail could be sent", async () => {
     const mine = address("mine");
     const hal = await withEmail("Hal", mine);
     expect((await post("/membership/email", { email: "no at sign" }, hal.cookie)).status).toBe(400);
     expect((await post("/membership/email", { email: mine }, hal.cookie)).status).toBe(409);
 
+    const earlier = address("earlier");
+    await post("/membership/email", { email: earlier }, hal.cookie);
     refuseMail("E_SENDER_DOMAIN_NOT_AVAILABLE");
     const unsent = await post("/membership/email", { email: address("unsent") }, hal.cookie);
     expect(unsent.status).toBe(503);
-    expect(await emailOf(hal.cookie)).toEqual({ email: mine, verified: true, pending: null });
+    // Nothing changed: the link asked for before is still the one that waits, and it works.
+    expect(await emailOf(hal.cookie)).toEqual({ email: mine, verified: true, pending: earlier });
+    expect((await confirm(tokenIn(mailTo(earlier)))).status).toBe(200);
   });
 
   it("sends a member's confirmation links to no more than five addresses a day", async () => {

@@ -1,7 +1,8 @@
 /**
- * Account e-mail (decisions 766 and 809): an invite, the link that confirms an address, and the
- * notices that an address changed or an account was closed. Nothing else is ever sent, and no
- * message carries anything from a library.
+ * Account e-mail (decisions 766 and 809): an invite, the link that confirms an address, the
+ * notices that an address changed or an account was closed, and the two notices to an address
+ * that already has an account when someone invites it or asks to use it. Nothing else is ever
+ * sent, and no message carries anything from a library.
  *
  * Sent through Cloudflare Email Service with the `EMAIL` binding, from `MAIL_FROM`. The service is
  * in beta and a domain can be waiting to be onboarded, so sending never throws: the caller learns
@@ -148,5 +149,37 @@ export function accountClosedMail(to: string, by: "admin" | "member", removalAt:
             `Your Ink & Wit account was closed by the person who looks after it. Everything in it is deleted for good on ${day}.`,
             "If that is a mistake, ask the person who invited you before that day: until then the account can be reopened with everything in it.",
           ],
+  };
+}
+
+/**
+ * To an address that already has an account, when another account asks to use it. The one who
+ * asked is answered as for any address, so asking tells nobody who is a member.
+ */
+export function addressInUseMail(to: string): Mail {
+  return {
+    to,
+    subject: "Your e-mail address and Ink & Wit",
+    lines: [
+      "Someone asked to use this address for another Ink & Wit account. It is the address of your account, and an address belongs to one account, so nothing changed.",
+      "If it was you, sign in to the account that has this address. If it was not, there is nothing you need to do.",
+    ],
+  };
+}
+
+/**
+ * To an address that already has an account, when a member invites it. The member who invited is
+ * answered as for any address, and no second account is made.
+ */
+export function alreadyMemberMail(to: string, from: string | null): Mail {
+  return {
+    to,
+    subject: "An invitation to Ink & Wit, where you already are",
+    lines: [
+      from
+        ? `${from} invited this address to Ink & Wit. You already have an account with it, so there is nothing to do.`
+        : "This address was invited to Ink & Wit. You already have an account with it, so there is nothing to do.",
+      "The person who invited you is not told that you are a member. Tell them yourself if you like.",
+    ],
   };
 }

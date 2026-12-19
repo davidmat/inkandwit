@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   accountClosedMail,
   addressChangedMail,
+  addressInUseMail,
+  alreadyMemberMail,
   confirmAddressMail,
   htmlOf,
   inviteMail,
@@ -54,7 +56,7 @@ describe("a message", () => {
     expect(message?.html).toContain(`<p>${NO_REPLY.replace("&", "&#38;")}</p>`);
   });
 
-  it("is one of four, and none carries anything from a library", () => {
+  it("is one of six, and none carries anything from a library", () => {
     const day = Date.UTC(2027, 0, 8);
     const invite = inviteMail("a@example.test", "https://x.test/register#invite=t", day, "Ada");
     expect(invite.subject).toBe("Your invitation to Ink & Wit");
@@ -76,6 +78,14 @@ describe("a message", () => {
     expect(accountClosedMail("a@example.test", "admin", day).lines.join(" ")).toContain(
       "8 January 2027",
     );
+    // The two notices to an address that already has an account carry no link.
+    for (const notice of [
+      addressInUseMail("a@example.test"),
+      alreadyMemberMail("a@example.test", "Ada"),
+      alreadyMemberMail("a@example.test", null),
+    ])
+      expect(notice.lines.join(" ")).not.toMatch(/https?:/);
+    expect(alreadyMemberMail("a@example.test", "Ada").lines[0]).toMatch(/^Ada invited/);
   });
 });
 

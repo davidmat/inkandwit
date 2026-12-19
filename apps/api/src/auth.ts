@@ -50,6 +50,11 @@ const VerifyBody = PasskeyVerifyRequest;
  */
 const SENDER_OPEN =
   "NOT EXISTS (SELECT 1 FROM users sender WHERE sender.id = invites.created_by AND sender.paused_at IS NOT NULL)";
+/**
+ * Nor does an invite open a second account for an address that has one: two members can invite
+ * the same person, and the link that is opened second finds the account there.
+ */
+const ADDRESS_FREE = "NOT EXISTS (SELECT 1 FROM users known WHERE known.email = invites.email)";
 
 /** Looks up an invite that can still be used. */
 async function usableInvite(db: D1Database, token: string) {
@@ -58,7 +63,7 @@ async function usableInvite(db: D1Database, token: string) {
       `SELECT invites.id, invites.user_id, u.name FROM invites LEFT JOIN users u ON u.id = invites.user_id
        WHERE invites.token_hash = ? AND invites.used_at IS NULL AND invites.revoked_at IS NULL
          AND invites.expires_at > ? AND (invites.user_id IS NULL OR u.paused_at IS NULL)
-         AND ${SENDER_OPEN}`,
+         AND ${SENDER_OPEN} AND ${ADDRESS_FREE}`,
     )
     .bind(await sha256Hex(token), now())
     .first<{ id: string; user_id: string | null; name: string | null }>();
@@ -170,7 +175,7 @@ auth.post("/register/verify", async (c) => {
   const at = now();
   // Claim the invite first: the conditional update makes a second use of the same invite fail.
   const claim = await c.env.DB.prepare(
-    `UPDATE invites SET used_at = ?, used_by = ? WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ? AND ${SENDER_OPEN}`,
+    `UPDATE invites SET used_at = ?, used_by = ? WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ? AND ${SENDER_OPEN} AND ${ADDRESS_FREE}`,
   )
     .bind(at, challenge.user_id, challenge.invite_id, at)
     .run();

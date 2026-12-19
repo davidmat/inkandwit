@@ -172,14 +172,14 @@ describe("invitations in Membership", () => {
       ...emptyApi(),
       myInvites: vi.fn(async () => ({ invites: [], left: 1 })),
       sendInvite: vi.fn(async () => {
-        throw new ApiError(409, "This address already has an account or an open invitation.");
+        throw new ApiError(409, "You have already invited this address.");
       }),
     };
     render(<InvitationsSection api={refused} />);
     await screen.findByText("You have 1 invitation left.");
     type("E-mail address of the person you invite", "sam@example.test");
     await press("Send invitation");
-    expect((await screen.findByRole("alert")).textContent).toContain("already has an account");
+    expect((await screen.findByRole("alert")).textContent).toContain("already invited");
     // What was typed is still there to correct.
     expect(
       (screen.getByLabelText("E-mail address of the person you invite") as HTMLInputElement).value,

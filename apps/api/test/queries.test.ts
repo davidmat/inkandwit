@@ -243,8 +243,6 @@ const REASONS = {
 
 const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   "account-email.ts: DELETE FROM email_confirmations WHERE created_at <= ? #942a12ce": "secret",
-  "account-email.ts: UPDATE email_confirmations SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND ex #1d41573f":
-    "secret",
   "account-removal.ts: UPDATE invites SET revoked_at = ? WHERE created_by = ? AND used_at IS NULL AND revoked_at  #99c13e46":
     "removal",
   "auth.ts: INSERT INTO users (id, name, invite_id, email, email_verified_at, invites_granted, created #db473247":
@@ -256,6 +254,8 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   "invites.ts: (SELECT COUNT(*) FROM invites WHERE created_by = ? AND from_supply = 1 AND user_id IS NULL #4ae4bf24":
     "sender",
   "invites.ts: SELECT COUNT(*) AS n FROM invites WHERE created_by = ? AND from_supply = 1 AND user_id IS  #2712f82c":
+    "sender",
+  "invites.ts: NOT EXISTS (SELECT 1 FROM invites WHERE created_by = ? AND email = ? AND ${OPEN_INVITE} AN #969d7a57":
     "sender",
   "invites.ts: UPDATE invites SET sent_at = ? WHERE id = ? #9dcd7918": "parent",
   "invites.ts: SELECT id, email, created_at, expires_at, used_at, revoked_at FROM invites WHERE created_b #3356a2c9":
@@ -301,7 +301,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "secret",
   "auth.ts: DELETE FROM sessions WHERE expires_at < ? #fc70a649": "secret",
   "auth.ts: DELETE FROM auth_challenges WHERE expires_at < ? #3ab560f9": "secret",
-  "auth.ts: UPDATE invites SET used_at = ?, used_by = ? WHERE id = ? AND used_at IS NULL AND revoked_a #580da7e4":
+  "auth.ts: UPDATE invites SET used_at = ?, used_by = ? WHERE id = ? AND used_at IS NULL AND revoked_a #2427b3a2":
     "secret",
   "auth.ts: UPDATE invites SET used_at = NULL, used_by = NULL WHERE id = ? AND used_at = ? AND used_by #2b581ed0":
     "secret",

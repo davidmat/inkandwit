@@ -282,9 +282,13 @@ describe("every library stays private", () => {
   async function expectNothingOfAlice() {
     const his = await everythingOf(bob.id);
     const typed = new Set(["chat_messages", "idempotency_keys", "librarian_runs", "events"]);
-    for (const [table, rows] of Object.entries(his)) {
+    for (const [table, all] of Object.entries(his)) {
       if (!typed.has(table))
-        expect(rows.includes(CANARY), `Bob's ${table} holds the canary`).toBe(false);
+        expect(all.includes(CANARY), `Bob's ${table} holds the canary`).toBe(false);
+      // Her address where Bob typed it is his own request to use it, which waits for a link that
+      // nobody holds: asking tells him nothing about whose it is (account-email.test.ts). Her
+      // address is made from an id of hers, so it is taken out before the ids are looked for.
+      const rows = table === "email_confirmations" ? all.replaceAll(addressOf(library), "") : all;
       for (const id of [...Object.values(library), alice.id])
         expect(rows.includes(id), `Bob's ${table} holds an id of Alice's`).toBe(false);
     }
