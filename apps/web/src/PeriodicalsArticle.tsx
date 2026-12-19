@@ -71,6 +71,7 @@ export function PeriodicalsArticle({
   nextHref,
   actions,
   onEntry,
+  onePane = false,
   navigate,
   entryError = null,
   onRetryEntry,
@@ -95,6 +96,8 @@ export function PeriodicalsArticle({
   actions: RefObject<ArticleActions | null>;
   /** The entry changed (read state, saved): the list follows. */
   onEntry: (entry: Entry) => void;
+  /** The article is the only pane shown (a phone, an upright tablet): the page scrolls, not it. */
+  onePane?: boolean;
   navigate: (href: string) => void;
 }) {
   const [content, setContent] = useState<EntryContent | null>(null);
@@ -180,11 +183,11 @@ export function PeriodicalsArticle({
     return () => view.destroy();
   }, [content, entry?.title]);
 
-  // A new entry starts at the top of the pane (or of the page, on a phone).
+  // A new entry starts at the top of the pane (or of the page, where it is the only pane).
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the entry changes.
   useEffect(() => {
     pane.current?.scrollTo?.({ top: 0 });
-    if (window.matchMedia?.("(max-width: 699px)").matches) window.scrollTo?.({ top: 0 });
+    if (onePane) window.scrollTo?.({ top: 0 });
   }, [entryId]);
 
   // Selecting text offers "Save to highlight": entries cannot be highlighted (decision 441).
@@ -315,8 +318,15 @@ export function PeriodicalsArticle({
               </span>
             ) : null}
             <span className="grow" />
-            <a className="button small" href={entry.url} target="_blank" rel="noopener noreferrer">
-              Open original
+            <a
+              className="icon-button"
+              href={entry.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Open original"
+            >
+              <span aria-hidden="true">↗</span>
+              <span className="visually-hidden">Open original</span>
             </a>
           </>
         ) : (
