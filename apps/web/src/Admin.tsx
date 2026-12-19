@@ -404,7 +404,7 @@ function FeatureSection({
           </Row>
         ) : null}
         <Row>
-          <fieldset className="plain">
+          <fieldset>
             <legend>
               <small>Price, in {PRICE_UNIT[state.kind]}, for the monthly budget</small>
             </legend>

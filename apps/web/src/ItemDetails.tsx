@@ -132,7 +132,7 @@ export function ItemDetails({
           </ul>
         </section>
       )}
-      <fieldset className="plain rail-section rail-settings">
+      <fieldset className="rail-section rail-settings">
         <legend className="rail-heading">Settings</legend>
         <label>
           <input

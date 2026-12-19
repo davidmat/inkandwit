@@ -255,10 +255,11 @@ textarea {
   width: 100%;
 }
 
+/* The muted ink at full strength: thinned to 80% it was 4.2:1 on a field (decision 782). */
 input::placeholder,
 textarea::placeholder {
   color: var(--ink-muted);
-  opacity: 0.8;
+  opacity: 1;
 }
 
 input[type="checkbox"],
@@ -271,26 +272,17 @@ label {
   font-weight: 600;
 }
 
+/* A fieldset groups fields and draws nothing itself (decision 783): a card is a `.card`. */
 fieldset {
-  background: var(--paper-raised);
-  border: 2px solid var(--ink-line);
-  border-radius: var(--radius-card);
-  box-shadow: var(--offset);
-  margin: 0 0 20px;
-  padding: 12px 16px 16px;
-}
-
-fieldset.plain {
-  background: none;
   border: 0;
-  box-shadow: none;
   margin: 0;
+  min-width: 0;
   padding: 0;
 }
 
 legend {
   font-weight: 800;
-  padding: 0 6px;
+  padding: 0;
 }
 
 table {
@@ -406,6 +398,14 @@ div.cards > .card,
   top: 0;
 }
 
+/* On the plate the focus ring is white: the pink ring is 1.3:1 on the blue (decision 781). The
+   skip link lands on the plate too, on the sidebar or the phone's top bar. */
+.sidebar,
+.topbar,
+.skip-link {
+  --focus: var(--on-plate);
+}
+
 .sidebar-head {
   align-items: center;
   display: flex;
@@ -469,8 +469,10 @@ div.cards > .card,
   gap: 2px;
 }
 
+/* Small text on the plate is `on-plate`, told apart by size and case: muted, it was 2.9:1 where
+   a halftone dot sits behind a letter (decision 782). */
 .nav-group {
-  color: var(--on-plate-muted);
+  color: var(--on-plate);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -488,7 +490,7 @@ div.cards > .card,
 }
 
 .sidebar .count {
-  color: var(--on-plate-muted);
+  color: var(--on-plate);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
@@ -1492,12 +1494,6 @@ textarea.draft-body {
   margin: 0 0 8px;
 }
 
-/* Settings forms (Membership): grouped in cards, with the Save button kept in reach. */
-
-.settings fieldset {
-  margin: 0;
-}
-
 .stack-form label:has(> input[type="checkbox"]) {
   align-items: center;
   display: flex;
@@ -1619,8 +1615,10 @@ textarea.draft-body {
   width: 80px;
 }
 
+/* The fill is the ink of the bar's own line: `plate` cannot be told from the track on dark paper
+   (1.2:1), while `ink-line` is 7:1 on paper in both themes (decision 780). */
 .progress-bar > span {
-  background: var(--plate);
+  background: var(--ink-line);
   display: block;
   height: 100%;
 }
@@ -1843,12 +1841,6 @@ textarea.draft-body {
 
 .cite a {
   text-decoration: none;
-}
-
-.comment-form fieldset {
-  border: 0;
-  margin: 0;
-  padding: 0;
 }
 
 .sources {
@@ -2357,6 +2349,21 @@ button.link {
   position: absolute;
   top: calc(100% + 6px);
   z-index: 40;
+}
+
+/* No room below (the last rows of a list, over the phone's tab bar): the menu opens upward. */
+.menu-items[data-side="above"] {
+  bottom: calc(100% + 6px);
+  top: auto;
+}
+
+/* Taller than the room on either side: it scrolls inside the room it has. */
+.menu-items[data-scrolls] {
+  overflow-y: auto;
+}
+
+.menu-items[data-scrolls] > * {
+  flex: none;
 }
 
 .menu-items.end {
@@ -3592,25 +3599,6 @@ button.quiet-action {
   color: var(--danger);
 }
 
-.choice-list {
-  border: 0;
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-}
-
-.choice-list label {
-  align-items: baseline;
-  display: flex;
-  gap: 8px;
-}
-
-.choice-list small {
-  color: var(--ink-muted);
-  display: block;
-}
-
 .stack-form {
   display: grid;
   gap: 12px;
@@ -3619,6 +3607,34 @@ button.quiet-action {
 .stack-form label {
   display: grid;
   gap: 6px;
+}
+
+/* A short list of choices, each a radio beside its name and one line on what it does. After the
+   form's own label rule, which would stack the radio over its name. */
+.choice-list {
+  display: grid;
+  gap: 12px;
+}
+
+.choice-list legend {
+  margin-bottom: 10px;
+}
+
+.choice-list label {
+  align-items: baseline;
+  display: flex;
+  font-weight: 400;
+  gap: 10px;
+}
+
+.choice-list input[type="radio"] {
+  flex: none;
+  margin: 0;
+}
+
+.choice-list small {
+  color: var(--ink-muted);
+  display: block;
 }
 
 /* Between 700 and 1100 pixels the sources are a row of chips above the list and the article. */
@@ -3795,10 +3811,6 @@ button.chip[aria-pressed="true"] {
   border-radius: 2px;
   color: var(--mark-ink);
   padding: 0 1px;
-}
-
-fieldset.chip-row {
-  min-width: 0;
 }
 
 /* A draft's title is one line of input: keep long titles readable on phones. */

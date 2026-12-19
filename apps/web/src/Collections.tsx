@@ -4,6 +4,7 @@ import type { Api } from "./api";
 import { DropZone } from "./DropZone";
 import { ItemRow } from "./ItemRow";
 import { Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
+import { usePageTitle } from "./title";
 
 /** Every Collection, most recently used first, and a form to create one. */
 export function CollectionsPage({ api }: { api: Api }) {
@@ -85,6 +86,7 @@ export function CollectionsPage({ api }: { api: Api }) {
 /** One Collection: its items, renaming, the "not for publication" switch and removal. */
 export function CollectionPage({ api, collectionId }: { api: Api; collectionId: string }) {
   const [detail, setDetail] = useState<CollectionDetail | null>(null);
+  usePageTitle(detail?.collection.name);
   const [name, setName] = useState("");
   const [removed, setRemoved] = useState(false);
   const [error, setError] = useState<string | null>(null);

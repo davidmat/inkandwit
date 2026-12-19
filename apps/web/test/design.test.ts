@@ -1,0 +1,425 @@
+// @vitest-environment node
+/**
+ * What the design and UX review of December 2026 measured (#356), kept from slipping back. Each
+ * test draws screens of the screens harness in Chromium and measures what the owner sees: the
+ * colours as painted, where a menu lands, what the tab is called. axe (`a11y.test.ts`) checks
+ * text contrast; it does not measure a bar against its track, a focus ring against the surface
+ * behind it, or a placeholder.
+ */
+import type { Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { SCREENS, type Screen, startHarness } from "../screens/harness.ts";
+
+vi.setConfig({ testTimeout: 180_000 });
+
+let harness: Awaited<ReturnType<typeof startHarness>>;
+
+beforeAll(async () => {
+  harness = await startHarness(5195);
+}, 120_000);
+
+afterAll(async () => {
+  await harness?.close();
+});
+
+const THEMES = ["light", "dark"] as const;
+
+function named(name: string): Screen {
+  const screen = SCREENS.find((s) => s.name === name);
+  if (!screen) throw new Error(`No screen named ${name}`);
+  return screen;
+}
+
+type Rgba = [number, number, number, number];
+
+/** A computed colour, `rgb(r, g, b)` or `rgba(r, g, b, a)`, as numbers. */
+function parse(colour: string): Rgba {
+  const parts = colour.match(/[\d.]+/g)?.map(Number);
+  if (!colour.startsWith("rgb") || !parts || parts.length < 3)
+    throw new Error(`Not an rgb colour: ${colour}`);
+  return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0, parts[3] ?? 1];
+}
+
+/** `top` printed over `under`, by its alpha. */
+function over(top: Rgba, under: Rgba): Rgba {
+  const mix = (i: 0 | 1 | 2) => top[i] * top[3] + under[i] * (1 - top[3]);
+  return [mix(0), mix(1), mix(2), 1];
+}
+
+/** WCAG's contrast ratio between two opaque colours. */
+function contrast(a: Rgba, b: Rgba): number {
+  const luminance = ([r, g, b]: Rgba) => {
+    const linear = (v: number) => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+  };
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (light + 0.05) / (dark + 0.05);
+}
+
+/** A token's colour as the page resolves it, such as `--paper`. */
+async function token(page: Page, name: string): Promise<Rgba> {
+  return parse(
+    await page.evaluate((property) => {
+      const probe = document.createElement("i");
+      probe.style.color = `var(${property})`;
+      document.body.append(probe);
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    }, name),
+  );
+}
+
+describe("the reading progress bar (#358)", () => {
+  it("has a fill that stands out from its track in both themes", async () => {
+    for (const theme of THEMES) {
+      for (const name of ["library-reading", "reader-article"]) {
+        const page = await harness.open(named(name), "desktop", theme, "ready");
+        try {
+          const bars = await page.evaluate(() =>
+            [...document.querySelectorAll(".progress-bar")].map((bar) => ({
+              track: getComputedStyle(bar).backgroundColor,
+              fill: getComputedStyle(bar.firstElementChild as Element).backgroundColor,
+            })),
+          );
+          expect(bars.length, `${name} shows a progress bar`).toBeGreaterThan(0);
+          for (const bar of bars) {
+            expect(
+              contrast(parse(bar.fill), parse(bar.track)),
+              `${name}, ${theme}: fill ${bar.fill} on track ${bar.track}`,
+            ).toBeGreaterThanOrEqual(3);
+          }
+        } finally {
+          await page.close();
+        }
+      }
+    }
+  });
+});
+
+describe("the tab's title (#361)", () => {
+  /** The title each address of the harness gets; a name comes from the demo data. */
+  const TITLES: [path: string, title: string | RegExp][] = [
+    ["/", "Library · Ink & Wit"],
+    ["/?shelf=reference", "Reference · Library · Ink & Wit"],
+    ["/?shelf=stacks", "Stacks · Library · Ink & Wit"],
+    ["/?shelf=all", "All · Library · Ink & Wit"],
+    ["/share", "Library · Ink & Wit"],
+    ["/items/a1", "The bitter lesson, revisited · Library · Ink & Wit"],
+    ["/items/v1", "Building durable agents on Workers · Library · Ink & Wit"],
+    // No title was found for it: the reader's heading is the site's name.
+    ["/items/f1", /^[^·]+ · Library · Ink & Wit$/],
+    ["/encyclopedia", "Encyclopedia · Ink & Wit"],
+    ["/encyclopedia?kind=concept", "Encyclopedia · Ink & Wit"],
+    ["/encyclopedia/pg1", "Agent scaffolding · Encyclopedia · Ink & Wit"],
+    ["/collections", "Collections · Ink & Wit"],
+    ["/collections/c1", "Agent design · Collections · Ink & Wit"],
+    ["/chat", "Chat · Ink & Wit"],
+    ["/bulletin", "Bulletin · Ink & Wit"],
+    ["/bulletin?history=true", "Bulletin · Ink & Wit"],
+    ["/desk", "Writing desk · Ink & Wit"],
+    ["/desk/drafts/dr1", "Software that leaves you alone · Writing desk · Ink & Wit"],
+    ["/search", "Search · Ink & Wit"],
+    ["/periodicals", "Periodicals · Ink & Wit"],
+    ["/periodicals?view=all", "Periodicals · Ink & Wit"],
+    ["/periodicals/folders/Engineering?view=all", "Engineering · Periodicals · Ink & Wit"],
+    ["/periodicals/sources/src2?view=unread", "Ink & Switch · Periodicals · Ink & Wit"],
+    [
+      "/periodicals/entries/en1?view=unread",
+      "Prompt injection is still unsolved · Periodicals · Ink & Wit",
+    ],
+    ["/periodicals/entries/en5?view=all", "How the brain keeps time · Periodicals · Ink & Wit"],
+    ["/periodicals/entries/en4?view=all", /^[^·]+ · Periodicals · Ink & Wit$/],
+    ["/periodicals/entries/en6?view=all", /^[^·]+ · Periodicals · Ink & Wit$/],
+    ["/periodicals/entries/en9?view=all", /^[^·]+ · Periodicals · Ink & Wit$/],
+    ["/membership", "Membership · Ink & Wit"],
+    ["/activity", "Activity · Ink & Wit"],
+    ["/deleted", "Deleted · Ink & Wit"],
+    ["/admin", "AI settings · Ink & Wit"],
+    [
+      `/confirm?continue=${encodeURIComponent("https://api.screens.test/admin-sign-in?state=abcdefghijklmnop0123")}`,
+      "Confirm it is you · Ink & Wit",
+    ],
+  ];
+
+  it("is given for every address the harness draws", () => {
+    const drawn = new Set(
+      SCREENS.filter((s) => !s.states.includes("signed-out")).map((s) => s.path),
+    );
+    expect([...drawn].filter((path) => !TITLES.some(([p]) => p === path))).toEqual([]);
+  });
+
+  it("names what is open, then its place, then the app", async () => {
+    const wrong: string[] = [];
+    const queue = [...TITLES];
+    // A few pages at a time: each is one screen drawn once.
+    await Promise.all(
+      Array.from({ length: 4 }, async () => {
+        for (let next = queue.shift(); next; next = queue.shift()) {
+          const [path, title] = next;
+          const page = await harness.open(
+            { name: path, path, states: ["ready"] },
+            "desktop",
+            "light",
+            "ready",
+          );
+          try {
+            const shown = await page.title();
+            const right = typeof title === "string" ? shown === title : title.test(shown);
+            if (!right) wrong.push(`${path}: "${shown}", expected ${title}`);
+          } finally {
+            await page.close();
+          }
+        }
+      }),
+    );
+    expect(wrong).toEqual([]);
+  });
+
+  it("names the form on the card when signed out", async () => {
+    for (const [name, title] of [
+      ["sign-in", "Sign in · Ink & Wit"],
+      ["register", "Join · Ink & Wit"],
+    ] as const) {
+      const page = await harness.open(named(name), "desktop", "light", "signed-out");
+      try {
+        expect(await page.title()).toBe(title);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  it("follows the page: a search names its words, and the next page drops the last one's name", async () => {
+    const page = await harness.open(named("search"), "desktop", "light", "ready");
+    try {
+      expect(await page.title()).toBe("agent undo · Search · Ink & Wit");
+      await page.locator(".sidebar").getByRole("link", { name: "Encyclopedia" }).click();
+      await page.waitForFunction(() => document.title === "Encyclopedia · Ink & Wit");
+      await page.getByRole("link", { name: "Agent scaffolding" }).first().click();
+      await page.waitForFunction(
+        () => document.title === "Agent scaffolding · Encyclopedia · Ink & Wit",
+      );
+      await page.goBack();
+      await page.waitForFunction(() => document.title === "Encyclopedia · Ink & Wit");
+    } finally {
+      await page.close();
+    }
+  });
+});
+
+describe("a row's More menu on a phone (#370)", () => {
+  /** Where the open menu's items are, and whether a tap at each one's middle reaches it. */
+  const measure = (page: Page) =>
+    page.evaluate(() => {
+      const edge = (selector: string, side: "top" | "bottom") =>
+        document.querySelector(selector)?.getBoundingClientRect()[side] ?? null;
+      const menu = document.querySelector(".menu-items");
+      return {
+        side: menu?.getAttribute("data-side") ?? null,
+        clearTop: edge(".topbar", "bottom") ?? 0,
+        clearBottom: edge(".tabbar", "top") ?? window.innerHeight,
+        items: [...(menu?.querySelectorAll("button, a") ?? [])].map((item) => {
+          const box = item.getBoundingClientRect();
+          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          return {
+            label: (item.textContent ?? "").trim(),
+            top: box.top,
+            bottom: box.bottom,
+            reached: hit === item || item.contains(hit),
+          };
+        }),
+      };
+    });
+
+  it("opens upward on the last row, with every item in reach above the tab bar", async () => {
+    const page = await harness.open(named("library-reading"), "phone", "light", "ready");
+    try {
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await page
+        .getByRole("button", { name: /^More for / })
+        .last()
+        .click();
+      await page.locator(".menu-items").waitFor();
+      const menu = await measure(page);
+      expect(menu.side).toBe("above");
+      expect(menu.items.length).toBeGreaterThan(2);
+      for (const item of menu.items) {
+        expect(item.top, `${item.label} is under the top bar`).toBeGreaterThanOrEqual(
+          menu.clearTop,
+        );
+        expect(item.bottom, `${item.label} is above the tab bar`).toBeLessThanOrEqual(
+          menu.clearBottom,
+        );
+        expect(item.reached, `${item.label} can be tapped`).toBe(true);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("still opens downward where there is room", async () => {
+    const page = await harness.open(named("library-reading"), "phone", "light", "ready");
+    try {
+      await page
+        .getByRole("button", { name: /^More for / })
+        .first()
+        .click();
+      await page.locator(".menu-items").waitFor();
+      const menu = await measure(page);
+      expect(menu.side).toBe("below");
+      for (const item of menu.items) expect(item.reached, `${item.label} can be tapped`).toBe(true);
+    } finally {
+      await page.close();
+    }
+  });
+});
+
+describe("the focus ring and placeholders (#373)", () => {
+  /** The ring around the focused element, as painted. */
+  const ring = (page: Page) =>
+    page.evaluate(() => {
+      const el = document.activeElement as HTMLElement;
+      const style = getComputedStyle(el);
+      return {
+        label: (el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 30),
+        colour: style.outlineColor,
+        width: Number.parseFloat(style.outlineWidth),
+        style: style.outlineStyle,
+      };
+    });
+
+  it("is 3:1 or more against the plate, its halftone dots, paper and raised paper", async () => {
+    for (const theme of THEMES) {
+      const page = await harness.open(named("library-reading"), "desktop", theme, "ready");
+      try {
+        const plate = await token(page, "--plate");
+        const dot = over(await token(page, "--halftone"), plate);
+        // Tab from the top: the skip link, then the sidebar's controls, all on the plate.
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        for (let i = 0; i < 6; i++) {
+          await page.keyboard.press("Tab");
+          const on = await page.evaluate(
+            () => !!document.activeElement?.closest(".sidebar, .skip-link"),
+          );
+          expect(on, `${theme}: Tab stop ${i + 1} is the skip link or in the sidebar`).toBe(true);
+          const stop = await ring(page);
+          expect(stop.style, `${theme}: ${stop.label}`).toBe("solid");
+          expect(stop.width, `${theme}: ${stop.label}`).toBeGreaterThanOrEqual(3);
+          for (const [surface, colour] of [
+            ["the plate", plate],
+            ["a halftone dot", dot],
+          ] as const) {
+            expect(
+              contrast(parse(stop.colour), colour),
+              `${theme}: the ring of "${stop.label}" (${stop.colour}) on ${surface}`,
+            ).toBeGreaterThanOrEqual(3);
+          }
+        }
+        // In the content the surfaces are paper and raised paper. The keyboard was used last, so
+        // focus given from here shows its ring as a Tab would.
+        await page.evaluate(() =>
+          document.querySelector<HTMLElement>(".content a[href], .content button")?.focus(),
+        );
+        const stop = await ring(page);
+        expect(stop.style, `${theme}: ${stop.label}`).toBe("solid");
+        for (const name of ["--paper", "--paper-raised"]) {
+          expect(
+            contrast(parse(stop.colour), await token(page, name)),
+            `${theme}: the ring of "${stop.label}" (${stop.colour}) on ${name}`,
+          ).toBeGreaterThanOrEqual(3);
+        }
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  it("shows placeholders at 4.5:1 or more on their field", async () => {
+    for (const theme of THEMES) {
+      // The search box, and the Add dialog's field.
+      for (const name of ["search", "add-dialog"]) {
+        const page = await harness.open(named(name), "desktop", theme, "ready");
+        try {
+          const fields = await page.evaluate(() =>
+            [...document.querySelectorAll<HTMLElement>("input[placeholder], textarea[placeholder]")]
+              .filter((field) => field.getClientRects().length > 0)
+              .map((field) => {
+                const placeholder = getComputedStyle(field, "::placeholder");
+                return {
+                  text: field.getAttribute("placeholder") ?? "",
+                  colour: placeholder.color,
+                  opacity: Number.parseFloat(placeholder.opacity),
+                  field: getComputedStyle(field).backgroundColor,
+                };
+              }),
+          );
+          expect(fields.length, `${name} has a field with a placeholder`).toBeGreaterThan(0);
+          for (const field of fields) {
+            const under = parse(field.field);
+            const [r, g, b, a] = parse(field.colour);
+            const shown = over([r, g, b, a * field.opacity], under);
+            expect(
+              contrast(shown, under),
+              `${name}, ${theme}: placeholder "${field.text}"`,
+            ).toBeGreaterThanOrEqual(4.5);
+          }
+        } finally {
+          await page.close();
+        }
+      }
+    }
+  });
+});
+
+describe("a fieldset draws nothing itself (#381)", () => {
+  it("has no frame, fill or shadow in the dialogs, the comment box and the details", async () => {
+    for (const name of [
+      "periodicals-content",
+      "encyclopedia-page",
+      "library-add-to-collection",
+      "reader-details",
+      "search",
+    ]) {
+      for (const size of ["desktop", "phone"] as const) {
+        const page = await harness.open(named(name), size, "light", "ready");
+        try {
+          const drawn = await page.evaluate(() =>
+            [...document.querySelectorAll("fieldset")].map((fieldset) => {
+              const style = getComputedStyle(fieldset);
+              // A frame has sides; a hairline under a section of the details is not one.
+              return {
+                shadow: style.boxShadow,
+                fill: style.backgroundColor,
+                sides: `${style.borderLeftWidth} ${style.borderRightWidth}`,
+              };
+            }),
+          );
+          for (const fieldset of drawn) {
+            expect(fieldset, `${name}, ${size}`).toEqual({
+              shadow: "none",
+              fill: "rgba(0, 0, 0, 0)",
+              sides: "0px 0px",
+            });
+          }
+        } finally {
+          await page.close();
+        }
+      }
+    }
+  });
+
+  it("is found on the screens that had a stray frame", async () => {
+    for (const name of ["periodicals-content", "encyclopedia-page"]) {
+      const page = await harness.open(named(name), "desktop", "light", "ready");
+      try {
+        expect(await page.locator("fieldset").count(), name).toBeGreaterThan(0);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+});

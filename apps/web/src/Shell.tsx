@@ -20,6 +20,7 @@ import { OutboxNotice, SignOutCheck, useOutbox, useWaitingCount } from "./Outbox
 import { useKeepReadingShelf, useOnline } from "./offline";
 import { setBadge } from "./push";
 import { signOutHere, signOutSteps } from "./sign-out";
+import { placeFor, usePlaceTitle } from "./title";
 import { Lockup, Wordmark } from "./Wordmark";
 
 type Place = { href: string; label: string; icon: IconName; count?: keyof Counts };
@@ -270,6 +271,18 @@ export function Shell({
   const [saving, setSaving] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const counts = useCounts(api, me);
+  // The tab's title names the place (decision 785); signed out, it names the form on the card.
+  usePlaceTitle(
+    me === null
+      ? path.startsWith("/register")
+        ? "Join"
+        : path === "/confirm"
+          ? placeFor(path)
+          : "Sign in"
+      : me
+        ? placeFor(path)
+        : null,
+  );
   // The app badge is the number of new Bulletin cards (decision 528).
   useEffect(() => {
     if (counts.cards !== undefined) setBadge(counts.cards);

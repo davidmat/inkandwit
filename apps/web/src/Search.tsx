@@ -9,6 +9,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import type { Api } from "./api";
 import { Empty, Failure, PageHeader } from "./Layout";
 import { TYPE_LABEL } from "./Library";
+import { usePageTitle } from "./title";
 
 /** Quiet time after typing before searching. */
 export const SEARCH_DEBOUNCE_MS = 250;
@@ -67,6 +68,7 @@ export function Search({ api }: { api: Api }) {
     const asked = new URLSearchParams(window.location.search).get("kind") ?? "";
     return KIND_CHIPS.some(([value]) => value === asked) ? (asked as SearchKind | "") : "";
   });
+  usePageTitle(q);
   useEffect(() => {
     const url = new URL(window.location.href);
     if (q.trim()) url.searchParams.set("q", q);
@@ -144,7 +146,7 @@ export function Search({ api }: { api: Api }) {
         className="search-box"
       />
       <div className="search-filters">
-        <fieldset className="plain chip-row">
+        <fieldset className="chip-row">
           <legend className="visually-hidden">Kind</legend>
           {KIND_CHIPS.map(([value, label]) => (
             <button

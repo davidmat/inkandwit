@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Dialog, Menu } from "./Layout";
+import { Dialog, Menu, menuPlacement } from "./Layout";
 
 afterEach(cleanup);
 
@@ -19,6 +19,37 @@ function renderMenu(onRename = vi.fn()) {
   );
   return screen.getByRole("button", { name: "More for Notes" });
 }
+
+describe("where a menu opens (#370)", () => {
+  // A phone 844 tall: the top bar ends at 56 and the tab bar starts at 784.
+  const clear = { top: 56, bottom: 784 };
+
+  it("is below its button while it fits there", () => {
+    expect(menuPlacement({ top: 300, bottom: 336 }, 240, clear)).toEqual({
+      side: "below",
+      maxHeight: null,
+    });
+  });
+
+  it("is above the button of a last row, where the tab bar leaves no room below", () => {
+    expect(menuPlacement({ top: 620, bottom: 656 }, 240, clear)).toEqual({
+      side: "above",
+      maxHeight: null,
+    });
+  });
+
+  it("takes the larger side and scrolls when it fits on neither", () => {
+    // 234 below, 430 above: above, and no taller than the room there.
+    expect(menuPlacement({ top: 500, bottom: 536 }, 500, clear)).toEqual({
+      side: "above",
+      maxHeight: 430,
+    });
+    expect(menuPlacement({ top: 100, bottom: 136 }, 800, clear)).toEqual({
+      side: "below",
+      maxHeight: 634,
+    });
+  });
+});
 
 describe("Menu", () => {
   it("opens on its button with the first item focused, and moves with the arrow keys", () => {

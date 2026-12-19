@@ -2,7 +2,7 @@
  * Page structure and states shared by every section (milestone 15, decisions 294 and 295): a page
  * header, the loading, error and empty states, and the menu behind a row's or a page's More button.
  */
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 
 export function PageHeader({
@@ -66,9 +66,44 @@ export function Failure({ message, onRetry }: { message: string; onRetry?: () =>
   );
 }
 
+/** The gap between a menu and its button, and the room its offset shadow needs at the far end. */
+const MENU_GAP = 6;
+const MENU_EDGE = 8;
+
 /**
- * A menu behind a button: opens below it, closes on Escape, on a click outside and after a choice,
- * and gives focus back to the button. `label` names the button for screen readers.
+ * Where an open menu goes (decision 784): below its button, or above it when it does not fit
+ * below and there is more room above. The room ends at the phone's top bar and tab bar, which
+ * stay over the page. Where neither side fits, the menu takes the larger one and scrolls.
+ */
+export function menuPlacement(
+  button: { top: number; bottom: number },
+  menuHeight: number,
+  clear: { top: number; bottom: number },
+): { side: "below" | "above"; maxHeight: number | null } {
+  const below = clear.bottom - button.bottom - MENU_GAP - MENU_EDGE;
+  const above = button.top - clear.top - MENU_GAP - MENU_EDGE;
+  if (menuHeight <= below) return { side: "below", maxHeight: null };
+  if (menuHeight <= above) return { side: "above", maxHeight: null };
+  const side = above > below ? "above" : "below";
+  return { side, maxHeight: Math.max(Math.floor(Math.max(above, below)), 0) };
+}
+
+/** The part of the window a menu may cover: under the phone's top bar and above its tab bar. */
+function clearOfBars(): { top: number; bottom: number } {
+  const edge = (selector: string, side: "top" | "bottom") => {
+    const box = document.querySelector(selector)?.getBoundingClientRect();
+    return box && box.height > 0 ? box[side] : null;
+  };
+  return {
+    top: Math.max(edge(".topbar", "bottom") ?? 0, 0),
+    bottom: Math.min(edge(".tabbar", "top") ?? window.innerHeight, window.innerHeight),
+  };
+}
+
+/**
+ * A menu behind a button: opens below it, or above it where there is no room below, closes on
+ * Escape, on a click outside and after a choice, and gives focus back to the button. `label` names
+ * the button for screen readers.
  */
 export function Menu({
   label,
@@ -87,6 +122,20 @@ export function Menu({
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const items = useRef<HTMLDivElement>(null);
+  const [placed, setPlaced] = useState<ReturnType<typeof menuPlacement> | null>(null);
+
+  // Measured before the menu is painted, so it never shows below and then jumps.
+  useLayoutEffect(() => {
+    if (!open || !trigger.current || !items.current) return setPlaced(null);
+    setPlaced(
+      menuPlacement(
+        trigger.current.getBoundingClientRect(),
+        items.current.offsetHeight,
+        clearOfBars(),
+      ),
+    );
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -140,7 +189,15 @@ export function Menu({
         // A click on an item runs it, then the menu closes.
         // biome-ignore lint/a11y/useKeyWithClickEvents: keys reach the items themselves.
         // biome-ignore lint/a11y/noStaticElementInteractions: the items are buttons and links.
-        <div id={id} className={`menu-items ${align}`} onClick={() => setOpen(false)}>
+        <div
+          ref={items}
+          id={id}
+          className={`menu-items ${align}`}
+          data-side={placed?.side}
+          data-scrolls={placed?.maxHeight == null ? undefined : ""}
+          style={placed?.maxHeight == null ? undefined : { maxHeight: placed.maxHeight }}
+          onClick={() => setOpen(false)}
+        >
           {children}
         </div>
       ) : null}

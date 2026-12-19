@@ -350,7 +350,7 @@ Pink is scarce on purpose. A screen has one pink focal point besides any highlig
 - Text is `ink`, `ink-reading` or `ink-muted` on `paper` and `paper-raised`. `ink-muted` is for metadata only.
 - Pink is a fill, never text and never a thin line that carries meaning: it measures 2.1:1 on paper.
 - Text and icons on a pink fill use `on-pink`, the dark navy, in both themes.
-- Text on `plate` uses `on-plate`, and `on-plate-muted` for counts.
+- Text on `plate` uses `on-plate`, also for counts and the small group labels, which are told apart by size and case. `on-plate-muted` is for secondary text of 14 px and up: smaller, it drops under 3:1 where a halftone dot sits behind a letter (decision 782).
 - Text on a highlight uses `mark-ink`.
 - `danger` and `success` are states, not brand colours. They never appear in a lockup, an illustration or a printed piece.
 - No other colour is added for a campaign, a season or a section. Colour inside saved content (images, code highlighting) is the content's own.

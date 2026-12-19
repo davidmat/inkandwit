@@ -10,7 +10,7 @@ import type { Api } from "./api";
 export function ItemCollections({
   api,
   itemId,
-  className = "plain rail-section",
+  className = "rail-section",
   legendClass = "rail-heading",
 }: {
   api: Api;

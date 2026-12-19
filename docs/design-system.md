@@ -11,7 +11,7 @@ Tokens are in `docs/design/riso-tokens.json`, the source of truth for both the w
 - Two inks on paper: the `ink` blue and the `pink` second ink on `paper`. Other colours appear only as states (`danger`, `success`) or inside the content.
 - The inks mean something (decision 582): blue is the published text, what the owner collects; pink is their own reading, such as highlights, notes and the Add button; where the two overprint is understanding, such as the Encyclopedia and the misregistered page title.
 - Pink is a fill, never text (2.1:1 on paper). Text on pink uses `on-pink`, the dark navy in both themes, so a pink button's label passes 4.5:1 at any size (decision 306).
-- Contrast is tested: `apps/web/test/a11y.test.ts` runs axe over every screen of the screen harness, at phone, desktop and two iPad sizes (decision 753), light and dark, every state, and fails on any WCAG 2.1 AA finding (decision 306).
+- Contrast is tested: `apps/web/test/a11y.test.ts` runs axe over every screen of the screen harness, at phone, desktop and two iPad sizes (decision 753), light and dark, every state, and fails on any WCAG 2.1 AA finding (decision 306). What axe does not measure is measured in `apps/web/test/design.test.ts` (decisions 780 to 782): a progress bar's fill against its track and the focus ring against the surface behind it at 3:1, a placeholder against its field at 4.5:1.
 - Depth comes from hard offset shadows (`offset`, `offset-selected`) and 2px `ink-line` borders. No blur, gradients or translucency.
 - Loud chrome, quiet reading: the reader body is Spectral at 60 to 70 characters a line in `ink-reading`.
 - One misregistration per screen: the pink overprint ghost sits behind the page title only.
@@ -63,8 +63,14 @@ Every page shows exactly one of these while it is not ready (decision 295), from
 
 ## Keyboard
 
-`/` opens Search and `n` opens Add from any page, never while typing (decision 298). A skip link leads to the content. Menus and dialogs close on Escape and give focus back to what opened them; menu items move with the arrow keys. The focus ring is 3px `focus` at a 2px offset everywhere.
+`/` opens Search and `n` opens Add from any page, never while typing (decision 298). A skip link leads to the content. Menus and dialogs close on Escape and give focus back to what opened them; menu items move with the arrow keys. A menu opens below its button, or above it where there is no room below, as on the last rows of a list over the phone's tab bar (decision 784). The focus ring is 3px at a 2px offset everywhere: `focus` on paper, and `on-plate` white on the plate (the sidebar, the phone's top bar and the skip link), where the pink is 1.3:1 (decision 781).
+
+## The tab's title
+
+Every page names itself in the browser's tab (decision 785): what is open, then its place, then the app's name, such as "Agent scaffolding · Encyclopedia · Ink & Wit". The shell names the place from the address (`apps/web/src/title.ts`), so a page has a title while it loads; a page that shows one thing (an item, an Encyclopedia page, a Periodicals entry, a source or folder, a Collection, a draft, a Library view other than Reading, a search) adds its name with `usePageTitle`. On staging the last part is "Ink & Wit staging", as in the manifest.
 
 ## Components
 
 Button, Chip, QueueCard, SidebarNav, TabBar, DisplayTitle, Highlight and Note are specified in the artifact, each with guidelines and a live preview in both themes. Milestone 15 adds, in the web app: PageHeader, Loading, Failure, Empty and Menu (`Layout.tsx`).
+
+A progress bar is a thin `ink-line` outline on `paper`, filled with the same `ink-line` (decision 780). A `fieldset` groups fields and draws nothing itself: no frame, fill or shadow (decision 783). A placeholder is `ink-muted` at full strength (decision 782).
