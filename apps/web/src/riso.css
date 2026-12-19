@@ -1039,6 +1039,28 @@ footer {
   max-width: 560px;
 }
 
+/* A place the phone's tab bar names (the Library, the Encyclopedia, the Librarian's Chat and
+   Bulletin) says its title to a screen reader and does not draw it there: the bar under the
+   thumb names the place, and the page starts a title higher (decision 791). */
+@media (max-width: 800px) {
+  .page-header.tab-place {
+    margin: 0;
+  }
+
+  .page-header.tab-place + .view-tabs {
+    margin-bottom: 16px;
+  }
+
+  .page-header.tab-place h1 {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+}
+
 .page-actions {
   align-items: center;
   display: flex;
@@ -2603,7 +2625,28 @@ button.large {
 }
 
 @media (max-width: 1000px) {
-  /* On one column, Up next is a horizontal strip above the list. */
+  /* On one column, Up next is a horizontal strip above the list: a label and cards of two lines
+     of title and two of reason at most, so the list starts in the first third of a phone
+     (decision 791). */
+  .split:has(> .up-next) {
+    gap: 12px;
+  }
+
+  .split > .up-next {
+    gap: 6px;
+  }
+
+  .split:has(> .up-next) .lib-rows {
+    margin-top: 0;
+  }
+
+  .up-next h2 {
+    color: var(--ink-muted);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
   .up-next-list {
     display: flex;
     gap: 10px;
@@ -2617,9 +2660,18 @@ button.large {
     background: var(--paper-raised);
     border: 2px solid var(--ink-line);
     border-radius: var(--radius-card);
-    flex: 0 0 240px;
+    flex: 0 0 min(280px, 78vw);
     margin: 0;
+    padding: 10px 14px;
     scroll-snap-align: start;
+  }
+
+  .up-next-list .item-title,
+  .up-next-list .meta {
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    display: -webkit-box;
+    overflow: hidden;
   }
 }
 
@@ -3030,6 +3082,47 @@ input.title-input {
 @media (max-width: 800px) {
   .reader-bar {
     top: calc(56px + var(--safe-top));
+  }
+
+  /* While a page for reading scrolls down, the phone's bars step away, and the first scroll up
+     brings them back (decision 789; `bars.ts` marks the document). The top bar and the page's
+     toolbar leave upward, the tab bar downward. */
+  .topbar,
+  .tabbar,
+  .reader-bar {
+    transition: transform 0.2s ease;
+  }
+
+  [data-bars="away"] .topbar {
+    transform: translateY(-100%);
+  }
+
+  [data-bars="away"] .reader-bar {
+    transform: translateY(calc(-100% - 56px - var(--safe-top)));
+  }
+
+  [data-bars="away"] .tabbar {
+    transform: translateY(100%);
+  }
+
+  /* The status bar of an installed app keeps the plate behind it when the top bar has left. */
+  .app::before {
+    background: var(--plate);
+    content: "";
+    height: var(--safe-top);
+    left: 0;
+    position: fixed;
+    right: 0;
+    top: 0;
+    z-index: 9;
+  }
+}
+
+@media (max-width: 800px) and (prefers-reduced-motion: reduce) {
+  .topbar,
+  .tabbar,
+  .reader-bar {
+    transition: none;
   }
 }
 
@@ -4694,6 +4787,12 @@ kbd {
   .source-pick,
   .sources-toggle {
     min-height: 44px;
+  }
+
+  /* A link in a menu sits in the middle of its 44 pixels, as a button's words do. */
+  .menu-items > a {
+    align-items: center;
+    display: flex;
   }
 
   /* The small buttons of the reader's details: drawn at 36, with rows 44 apart. */

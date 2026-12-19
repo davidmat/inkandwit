@@ -1,11 +1,12 @@
 import { ReaderView } from "@library/reader";
 import type { ContentOrigin, Enclosure, Entry, EntryContent, Source } from "@library/schema";
 import { youtubeVideoId } from "@library/schema/urls";
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Api, ApiError } from "./api";
+import { useBarsAway } from "./bars";
 import { Icon } from "./Icon";
 import { hideRepeatedTitle } from "./ItemPage";
-import { Failure, Loading } from "./Layout";
+import { Failure, Loading, Menu } from "./Layout";
 import { YouTubePlayer } from "./Media";
 
 const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
@@ -56,6 +57,12 @@ function fileName(url: string): string {
 }
 
 /**
+ * Under this width the article's toolbar does not fit on one row (535 pixels at touch sizes), so
+ * it keeps Save, previous and next, and the rest moves behind More (decision 790).
+ */
+export const COMPACT_BAR = 600;
+
+/**
  * The open entry (decision 454): its source, title, author and date, then the content as blocks
  * drawn by the item reader's view, read-only. The toolbar saves it, marks it read or unread,
  * switches between the feed's version and the page's, and opens the original.
@@ -100,6 +107,8 @@ export function PeriodicalsArticle({
   onePane?: boolean;
   navigate: (href: string) => void;
 }) {
+  // Where the article is its own screen and the page scrolls, the phone's bars step away.
+  useBarsAway(onePane);
   const [content, setContent] = useState<EntryContent | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
@@ -110,6 +119,17 @@ export function PeriodicalsArticle({
   const [attempt, setAttempt] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const pane = useRef<HTMLElement>(null);
+  const [compact, setCompact] = useState(false);
+  // Measured before the first paint, so the toolbar never shows on two rows and then folds.
+  useLayoutEffect(() => {
+    const element = pane.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const measure = () => setCompact(element.clientWidth < COMPACT_BAR);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   // The entry on screen now: a switch between Feed and Full page that
   // answers after the owner moved on must not replace the next article.
   const openEntry = useRef(entryId);
@@ -270,6 +290,9 @@ export function PeriodicalsArticle({
   const enclosures = (content?.enclosures ?? []).filter(
     (e) => !(video && /^https?:\/\/(?:[\w-]+\.)?(?:youtube\.com|youtu\.be)\//.test(e.url)),
   );
+  /** The saved entry's place in the library. */
+  const saved =
+    entry?.state === "saved" && entry.itemId ? `/items/${encodeURIComponent(entry.itemId)}` : null;
   const sourceName = source?.title ?? entry?.sourceTitle ?? source?.address ?? "";
   const pageFailed = content?.pageError ?? null;
 
@@ -279,12 +302,24 @@ export function PeriodicalsArticle({
         <a className="icon-button feed-back" href={listHref} aria-label="Back to the list">
           <Icon name="back" size={18} />
         </a>
-        {entry ? (
+        {entry && compact ? (
           <>
-            {entry.state === "saved" && entry.itemId ? (
+            {saved ? (
               <small data-testid="entry-saved" className="entry-saved">
-                Saved ·{" "}
-                <a href={`/items/${encodeURIComponent(entry.itemId)}`}>Open in the library</a>
+                Saved
+              </small>
+            ) : (
+              <button type="button" className="small primary" onClick={() => void act(save)}>
+                Save
+              </button>
+            )}
+            <span className="grow" />
+          </>
+        ) : entry ? (
+          <>
+            {saved ? (
+              <small data-testid="entry-saved" className="entry-saved">
+                Saved · <a href={saved}>Open in the library</a>
               </small>
             ) : (
               <button type="button" className="small primary" onClick={() => void act(save)}>
@@ -343,6 +378,28 @@ export function PeriodicalsArticle({
             <span aria-hidden="true">↓</span>
             <span className="visually-hidden">Next entry</span>
           </a>
+        ) : null}
+        {/* On a phone the toolbar is one row: what is used less is behind More (decision 790). */}
+        {entry && compact ? (
+          <Menu label="More for this entry">
+            <button type="button" onClick={toggleRead}>
+              {read ? "Mark as unread" : "Mark as read"}
+            </button>
+            {canPage ? (
+              <button type="button" onClick={() => showOrigin("page")}>
+                Show the full page
+              </button>
+            ) : null}
+            {canFeed ? (
+              <button type="button" onClick={() => showOrigin("feed")}>
+                Show the feed's version
+              </button>
+            ) : null}
+            {saved ? <a href={saved}>Open in the library</a> : null}
+            <a href={entry.url} target="_blank" rel="noopener noreferrer">
+              Open original
+            </a>
+          </Menu>
         ) : null}
       </nav>
       {actionError ? <p role="alert">{actionError}</p> : null}

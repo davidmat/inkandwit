@@ -368,7 +368,7 @@ export function BulletinPage({
   const history = view === "history";
   return (
     <div>
-      <PageHeader title="Bulletin" />
+      <PageHeader title="Bulletin" tab />
       <LibrarianSwitch current="bulletin" />
       <nav className="view-tabs sub-tabs" aria-label="Bulletin views">
         <a
@@ -712,7 +712,7 @@ export function ChatPage({ api, cardId }: { api: Api; cardId?: string | undefine
   }
   return (
     <div className="chat">
-      <PageHeader title="Chat" />
+      <PageHeader title="Chat" tab />
       <LibrarianSwitch current="chat" />
       {messages === null ? (
         error ? (
