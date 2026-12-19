@@ -68,7 +68,7 @@ describe("the activity log", () => {
 });
 
 describe("the activity log's pages", () => {
-  it("loads the next page once for a double click on More (#275)", async () => {
+  it("loads the next page once for a double click on its button (#275)", async () => {
     const activityPage = vi.fn(async (before?: string) =>
       before
         ? { activities: [activity({ id: "x2", summary: "Older one" })], next: null }
@@ -76,7 +76,7 @@ describe("the activity log's pages", () => {
     );
     const api: Api = { ...emptyApi(), activity: activityPage };
     render(<ActivityPage api={api} />);
-    const more = await screen.findByRole("button", { name: "More" });
+    const more = await screen.findByRole("button", { name: "Show earlier changes" });
     fireEvent.click(more);
     fireEvent.click(more);
     expect(await screen.findByText("Older one")).toBeTruthy();
@@ -86,24 +86,114 @@ describe("the activity log's pages", () => {
 });
 
 describe("the activity log's filters", () => {
-  it("shows one role's changes with the role chips", async () => {
+  it("asks the API for one place's changes or one role's, so they are found beyond a page (#369)", async () => {
+    type Only = { about?: string; role?: string };
+    const list = vi.fn(async (_before?: string, only: Only = {}) => ({
+      activities:
+        only.about === "library"
+          ? [activity({ id: "l1", summary: "Archived one" })]
+          : only.about === "periodicals"
+            ? []
+            : only.role === "publicist"
+              ? [activity({ id: "p1", role: "publicist", summary: "Pitched one" })]
+              : [
+                  activity({ id: "e1", targetType: "page", summary: "Revised one" }),
+                  activity({ id: "p1", role: "publicist", summary: "Pitched one" }),
+                ],
+      next: null,
+    }));
+    const api: Api = { ...emptyApi(), activity: list as Api["activity"] };
+    render(<ActivityPage api={api} />);
+    expect(await screen.findByText("Revised one")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Everything" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Library" }));
+    expect(await screen.findByText("Archived one")).toBeTruthy();
+    expect(screen.queryByText("Revised one")).toBeNull();
+    expect(list).toHaveBeenLastCalledWith(undefined, { about: "library" });
+    // Both at once, and a choice that finds nothing keeps the filters to choose again.
+    fireEvent.click(screen.getByRole("button", { name: "Periodicals" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "By" }), {
+      target: { value: "publicist" },
+    });
+    await waitFor(() =>
+      expect(list).toHaveBeenLastCalledWith(undefined, { about: "periodicals", role: "publicist" }),
+    );
+    expect(await screen.findByText(/No changes like that/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Everything" }));
+    expect(await screen.findByText("Pitched one")).toBeTruthy();
+    expect(list).toHaveBeenLastCalledWith(undefined, { role: "publicist" });
+  });
+
+  it("offers no filters for a log that holds nothing", async () => {
+    render(<ActivityPage api={emptyApi()} />);
+    expect(await screen.findByText(/Nothing has been changed for you yet/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Everything" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "By" })).toBeNull();
+  });
+});
+
+describe("the activity log by day", () => {
+  it("gives a day a label, a change its time, and folds a day's revisions of one page (#369)", async () => {
+    const day = new Date(2026, 5, 3);
+    const hour = (h: number, m = 0) => new Date(2026, 5, 3, h, m).getTime();
+    const revisions = Array.from({ length: 10 }, (_, i) =>
+      activity({
+        id: `r${i}`,
+        action: "revise_page",
+        targetType: "page",
+        targetId: "pg1",
+        summary: `Revised “Agent scaffolding” (${i % 2 ? "Tools" : "Memory"})`,
+        reason: `Reason ${i}.`,
+        createdAt: hour(9, 0) - i * 20 * 60_000,
+      }),
+    );
+    const undo = vi.fn(async (id: string) =>
+      activity({ ...(revisions.find((r) => r.id === id) as Activity), undoneAt: hour(12) }),
+    );
     const api: Api = {
       ...emptyApi(),
       activity: vi.fn(async () => ({
-        activities: [
-          activity({ id: "l1", summary: "Archived one" }),
-          activity({ id: "p1", role: "publicist", summary: "Pitched one" }),
-        ],
+        activities: [activity({ id: "i1", createdAt: hour(10) }), ...revisions],
         next: null,
       })),
+      undo,
     };
     render(<ActivityPage api={api} />);
-    expect(await screen.findByText("Pitched one")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Publicist" }));
-    expect(screen.queryByText("Archived one")).toBeNull();
-    expect(screen.getByText("Pitched one")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Everyone" }));
-    expect(screen.getByText("Archived one")).toBeTruthy();
+    const label = new Intl.DateTimeFormat(undefined, {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+    }).format(day);
+    const section = await screen.findByRole("region", { name: label });
+    expect(within(section).getByRole("heading", { level: 2, name: label })).toBeTruthy();
+    const rows = within(section).getByRole("list", { name: `Changes, ${label}` });
+    // Eleven changes, two rows.
+    expect([...rows.children]).toHaveLength(2);
+    const [single, fold] = [...rows.children] as [HTMLElement, HTMLElement];
+    const time = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
+    expect(within(single).getByText(time.format(hour(10))).tagName).toBe("TIME");
+    expect(within(fold).getByText("Revised “Agent scaffolding”")).toBeTruthy();
+    expect(fold.querySelector("small.meta")?.textContent).toBe(
+      `10 times, ${time.format(hour(9, 0) - 9 * 20 * 60_000)} to ${time.format(hour(9))} · Librarian`,
+    );
+    // Each revision keeps its own reason and Undo, behind the row.
+    expect(fold.querySelector("details")?.open).toBe(false);
+    expect(within(fold).getByText("Show each of the 10")).toBeTruthy();
+    const each = within(fold).getByRole("list", { name: "Each: Revised “Agent scaffolding”" });
+    expect(each.children).toHaveLength(10);
+    expect(within(each).getByText(/Reason 3\./)).toBeTruthy();
+    // A change under the row is undone by itself; its Undo is told apart by its time.
+    fireEvent.click(
+      within(each).getByRole("button", {
+        name: `Undo: Revised “Agent scaffolding” (Tools), ${time.format(hour(9, 0) - 20 * 60_000)}`,
+        hidden: true,
+      }),
+    );
+    await waitFor(() => expect(undo).toHaveBeenCalledWith("r1"));
+    expect(await within(each).findByText("Undone")).toBeTruthy();
+    expect(each.children).toHaveLength(10);
   });
 });
 

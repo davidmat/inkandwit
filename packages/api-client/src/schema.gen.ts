@@ -1281,7 +1281,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What agent roles and assistants did, newest first */
+        /** What agent roles and assistants did, newest first, all of it or one place's or role's */
         get: operations["activity"];
         put?: never;
         post?: never;
@@ -2186,6 +2186,8 @@ export interface components {
             undoneAt: number | null;
             createdAt: number;
         };
+        /** @enum {string} */
+        ActivityAbout: "library" | "encyclopedia" | "periodicals" | "writing";
         ActivityList: {
             activities: components["schemas"]["Activity"][];
             next: string | null;
@@ -2199,6 +2201,11 @@ export interface components {
             /** @constant */
             via: "chat";
             messageId: string;
+        };
+        ActivityQuery: {
+            before?: string;
+            about?: components["schemas"]["ActivityAbout"];
+            role?: components["schemas"]["ActivityRole"];
         };
         /** @enum {string} */
         ActivityRole: "librarian" | "publicist" | "assistant";
@@ -6637,6 +6644,8 @@ export interface operations {
         parameters: {
             query?: {
                 before?: string;
+                about?: "library" | "encyclopedia" | "periodicals" | "writing";
+                role?: "librarian" | "publicist" | "assistant";
             };
             header?: never;
             path?: never;

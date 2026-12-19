@@ -7,7 +7,7 @@
  * (signed out, and signing in finds an account its member deleted and can still keep). The
  * account and its Collections always load, so the shell is drawn.
  */
-import type { Card, Item, Shelf } from "@library/schema";
+import { ACTIVITY_TARGETS, type Card, type Item, type Shelf } from "@library/schema";
 import { type Api, ApiError } from "../src/api";
 import { OFFLINE_MESSAGE } from "../src/offline-rules";
 import * as F from "./fixtures";
@@ -324,7 +324,21 @@ export const demoApi: Api = {
       ],
     }),
   exportSources: () => fail(),
-  activity: () => data({ activities: F.ACTIVITY, next: null }, { activities: [], next: null }),
+  activity: (_before, only = {}) =>
+    data(
+      {
+        activities: F.ACTIVITY.filter(
+          (a) =>
+            (!only.role || a.role === only.role) &&
+            (!only.about ||
+              (only.about === "library"
+                ? !Object.values(ACTIVITY_TARGETS).flat().includes(a.targetType)
+                : ACTIVITY_TARGETS[only.about].includes(a.targetType))),
+        ),
+        next: null,
+      },
+      { activities: [], next: null },
+    ),
   undo: () => fail(),
   bulletin: (options) =>
     data(

@@ -4,12 +4,14 @@
  * the steps that undo it. Undo is generic: it puts back column values, soft-deletes rows the action
  * created and restores rows it soft-deleted. Nothing here, or in any agent tool, deletes a row.
  */
-import type {
-  Activity,
-  ActivityList,
-  ActivityOrigin,
-  ActivityRole,
-  SyncedEntity,
+import {
+  ACTIVITY_TARGETS,
+  type Activity,
+  type ActivityAbout,
+  type ActivityList,
+  type ActivityOrigin,
+  type ActivityRole,
+  type SyncedEntity,
 } from "@library/schema";
 import { changeRow } from "./changes";
 import { type ItemRow, toItem } from "./library";
@@ -206,16 +208,41 @@ export class Activities {
     };
   }
 
-  /** Newest first. */
-  async list(limit = 50, before?: string): Promise<ActivityList> {
+  /**
+   * Newest first: all of it, or only what was done to one place (`about`) or by one role, so a
+   * change to an item is found without paging past the Encyclopedia's upkeep (decision 824).
+   */
+  async list(
+    limit = 50,
+    before?: string,
+    only: { about?: ActivityAbout | undefined; role?: ActivityRole | undefined } = {},
+  ): Promise<ActivityList> {
     const [at, id] = before ? splitCursor(before) : [Number.MAX_SAFE_INTEGER, ""];
+    const where: string[] = [];
+    const bind: string[] = [];
+    if (only.about) {
+      // The Library is whatever no other place holds, so no kind of change is left unfindable.
+      const targets =
+        only.about === "library"
+          ? Object.values(ACTIVITY_TARGETS).flat()
+          : ACTIVITY_TARGETS[only.about];
+      where.push(
+        `target_type ${only.about === "library" ? "NOT IN" : "IN"} (${targets.map(() => "?").join(", ")})`,
+      );
+      bind.push(...targets);
+    }
+    if (only.role) {
+      where.push("role = ?");
+      bind.push(only.role);
+    }
     const { results } = await this.db
       .prepare(
         `SELECT id, role, origin, action, target_type, target_id, summary, reason, undo, undone_at, created_at
          FROM activities WHERE user_id = ? AND (created_at < ? OR (created_at = ? AND id > ?))
+         ${where.map((condition) => `AND ${condition}`).join(" ")}
          ORDER BY created_at DESC, id LIMIT ?`,
       )
-      .bind(this.userId, at, at, id, limit + 1)
+      .bind(this.userId, at, at, id, ...bind, limit + 1)
       .all<ActivityRow>();
     const page = results.slice(0, limit).map(toActivity);
     const last = page.at(-1);
