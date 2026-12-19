@@ -6,6 +6,14 @@
  */
 import type { z } from "zod";
 import {
+  AccountEmail,
+  ChangeEmail,
+  ConfirmEmail,
+  EmailConfirmed,
+  MyInvites,
+  SendInvite,
+} from "./account";
+import {
   AiSetting,
   AiSettings,
   CreatedInvite,
@@ -277,6 +285,15 @@ export const CONTRACT: Operation[] = [
     auth: false,
     body: RegisterVerifyRequest,
     response: Me,
+  }),
+  op({
+    id: "confirmEmail",
+    method: "post",
+    path: "/auth/email/confirm",
+    summary: "Confirms an e-mail address with the token of its confirmation link",
+    auth: false,
+    body: ConfirmEmail,
+    response: EmailConfirmed,
   }),
   op({
     id: "signInOptions",
@@ -960,6 +977,46 @@ export const CONTRACT: Operation[] = [
     response: Leaving,
   }),
   op({
+    id: "accountEmail",
+    method: "get",
+    path: "/membership/email",
+    summary: "The account's e-mail address, whether it is confirmed, and one waiting to be",
+    response: AccountEmail,
+  }),
+  op({
+    id: "changeEmail",
+    method: "post",
+    path: "/membership/email",
+    summary:
+      "Sends a confirmation link to a new address; the account's address changes when it is opened",
+    body: ChangeEmail,
+    response: AccountEmail,
+    status: 202,
+  }),
+  op({
+    id: "myInvites",
+    method: "get",
+    path: "/invites",
+    summary: "The invitations the member sent, and how many more they can send",
+    response: MyInvites,
+  }),
+  op({
+    id: "sendInvite",
+    method: "post",
+    path: "/invites",
+    summary: "E-mails an invitation to an address, from the member's supply",
+    body: SendInvite,
+    response: MyInvites,
+    status: 201,
+  }),
+  op({
+    id: "withdrawInvite",
+    method: "delete",
+    path: "/invites/{id}",
+    summary: "Withdraws an invitation the member sent that has not been used",
+    response: MyInvites,
+  }),
+  op({
     id: "membershipCard",
     method: "get",
     path: "/membership/card",
@@ -1190,7 +1247,7 @@ export const CONTRACT: Operation[] = [
     id: "createInvite",
     method: "post",
     path: "/admin/invites",
-    summary: "Makes an invite; the link is only in this answer",
+    summary: "Makes an invite; e-mailed to its address, or a link only in this answer",
     admin: true,
     body: CreateInvite,
     status: 201,

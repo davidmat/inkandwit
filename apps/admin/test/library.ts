@@ -12,6 +12,7 @@ import type {
   Invite,
   JobState,
   MemberChange,
+  MemberLimits,
   MemberState,
   PortalAdmin,
   PortalMember,
@@ -48,6 +49,9 @@ export class Library implements AdminApi {
       joinedAt: T0,
       passkeys: 2,
       lastSignInAt: T0,
+      email: "owner@example.test",
+      emailVerified: true,
+      invitesLeft: 3,
     },
     {
       id: "m2",
@@ -59,12 +63,21 @@ export class Library implements AdminApi {
       joinedAt: T0 + 3600_000,
       passkeys: 1,
       lastSignInAt: null,
+      email: "m2@example.test",
+      emailVerified: false,
+      invitesLeft: 0,
     },
   ];
+  memberLimits: MemberLimits = { memberCeiling: 25, newMemberInvites: 3 };
+  /** Whether the mail service takes an invite's message. */
+  mail = true;
   inviteList: Invite[] = [
     {
       id: "inv-open",
       note: "for Grace",
+      email: "grace@example.test",
+      sent: true,
+      invitedBy: "Owner",
       createdAt: T0,
       expiresAt: Date.now() + 5 * 86_400_000,
       usedAt: null,
@@ -74,6 +87,9 @@ export class Library implements AdminApi {
     {
       id: "inv-used",
       note: null,
+      email: null,
+      sent: false,
+      invitedBy: null,
       createdAt: T0,
       expiresAt: T0 + 86_400_000,
       usedAt: T0 + 1000,
@@ -262,6 +278,7 @@ export class Library implements AdminApi {
       paused: this.membersList.filter((m) => m.state === "paused").length,
       leaving: this.membersList.filter((m) => m.state === "leaving").length,
       openInvites: 1,
+      memberCeiling: this.memberLimits.memberCeiling,
       failedJobs: 1,
       reembedding: false,
       latest: this.log,
@@ -290,6 +307,30 @@ export class Library implements AdminApi {
       member.closedBy = member.state === "open" ? null : "admin";
       member.removalAt = removalAt;
       return { state: member.state, removalAt };
+    });
+  }
+  async setInvites(token: string, id: string, left: number) {
+    return this.#call(token, "setInvites", [id, left], () => {
+      const member = this.membersList.find((m) => m.id === id);
+      if (!member) return { error: "no such member" };
+      if (!Number.isInteger(left) || left < 0 || left > 100)
+        return { error: "A member can have from 0 to 100 invitations left." };
+      member.invitesLeft = left;
+      return { left };
+    });
+  }
+  async limits(token: string) {
+    return this.#call(token, "limits", [], () => this.memberLimits);
+  }
+  async setLimits(token: string, input: unknown) {
+    return this.#call(token, "setLimits", [input], () => {
+      const { memberCeiling, newMemberInvites } = input as MemberLimits;
+      if (!Number.isInteger(memberCeiling) || memberCeiling < 1 || memberCeiling > 10_000)
+        return { error: "The ceiling is a whole number from 1 to 10,000." };
+      if (!Number.isInteger(newMemberInvites) || newMemberInvites < 0 || newMemberInvites > 100)
+        return { error: "A new member starts with 0 to 100 invitations." };
+      this.memberLimits = { memberCeiling, newMemberInvites };
+      return this.memberLimits;
     });
   }
   async models(token: string) {
@@ -326,21 +367,31 @@ export class Library implements AdminApi {
   async invites(token: string) {
     return this.#call(token, "invites", [], () => ({ invites: this.inviteList }));
   }
+  /** As the service does: e-mailed when it has an address and the mail service takes it. */
   async createInvite(token: string, input: unknown) {
     return this.#call(token, "createInvite", [input], () => {
-      const { note, days } = input as { note?: string; days: number };
-      if (!Number.isInteger(days) || days < 1 || days > 30) return { error: "invalid invite" };
+      const { note, email } = input as { note?: string; email?: string };
+      if (email !== undefined && !/^\S+@\S+\.\S+$/.test(email)) return { error: "invalid invite" };
+      if (email && this.inviteList.some((i) => i.email === email && !i.revoked && !i.usedAt))
+        return { error: "This address already has an account or an open invite." };
+      const sent = email !== undefined && this.mail;
       const invite: Invite = {
         id: `inv-${this.#next++}`,
         note: note ?? null,
+        email: email ?? null,
+        sent,
+        invitedBy: "Owner",
         createdAt: Date.now(),
-        expiresAt: Date.now() + days * 86_400_000,
+        expiresAt: Date.now() + 14 * 86_400_000,
         usedAt: null,
         usedBy: null,
         revoked: false,
       };
       this.inviteList = [invite, ...this.inviteList];
-      return { invite, link: `https://members.test/register#invite=secret-${invite.id}` };
+      return {
+        invite,
+        link: sent ? null : `https://members.test/register#invite=secret-${invite.id}`,
+      };
     });
   }
   async revokeInvite(token: string, id: string) {

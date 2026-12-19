@@ -70,8 +70,9 @@ import { RETIRED_PATHS } from "@library/schema/contract";
 import { openApiDocument } from "@library/schema/openapi";
 import { connectorList } from "@library/sources";
 import { Hono } from "hono";
-import { deleteCookie } from "hono/cookie";
+import { deleteCookie, getCookie } from "hono/cookie";
 import { cors } from "hono/cors";
+import { accountEmail, askEmailChange } from "./account-email";
 import { acceptAcquisition, saveEntry } from "./acquire";
 import { highlightQuote, startProcessing } from "./actions";
 import { Activities } from "./activity";
@@ -89,6 +90,7 @@ import {
   requireUser,
   SESSION_COOKIE,
   sameOrigin,
+  sessionBegan,
 } from "./auth";
 import { benchSignIn } from "./bench-service";
 import { Acquisitions } from "./bulletin";
@@ -116,13 +118,14 @@ import { entryContent } from "./entry-content";
 import { endExtensionSession, extensionSession, extensionSignIn } from "./extension-sign-in";
 import { Highlights } from "./highlights";
 import { idempotency } from "./idempotency";
+import { invites } from "./invites";
 import { handleQueue, type JobMessage, runScheduledJobs } from "./jobs";
 import { Knowledge } from "./knowledge";
 import { Ledger } from "./ledger";
 import { Library, uploadUrl } from "./library";
 import { fileKey, itemMedia, visualPassAutomatic, youtubeUrl } from "./media";
 import { ASSET_PATH, assetKey, CaptureError, createCapture } from "./media-captures";
-import { leave } from "./members";
+import { leave, tellClosed } from "./members";
 import { Members } from "./membership";
 import { OwnerMemories } from "./memories";
 import { Periodicals } from "./periodicals";
@@ -1370,11 +1373,33 @@ api.post("/membership/leave", async (c) => {
     return c.json({ error: "Type the name of your account to delete it." }, 400);
   const left = await leave(c.env.DB, c.var.userId);
   if ("error" in left) return c.json({ error: left.error }, left.status);
+  c.executionCtx.waitUntil(tellClosed(c.env, c.var.userId, "member", left.removalAt));
   // Its sessions are refused from now on; they are kept, so keeping the account restores them.
   forgetSessions();
   deleteCookie(c, SESSION_COOKIE, { path: "/", secure: true });
   return c.json(left);
 });
+
+// The account's e-mail address (milestone 19, criterion 6). It changes only when the link sent to
+// the new address is opened, which `POST /auth/email/confirm` does.
+api.get("/membership/email", async (c) => c.json(await accountEmail(c.env.DB, c.var.userId)));
+
+api.post("/membership/email", async (c) => {
+  const body: unknown = await c.req.json().catch(() => null);
+  // Only the web app's own session, and one begun with the passkey a moment ago.
+  const token = bearer(c.req.header("Authorization")) ? undefined : getCookie(c, SESSION_COOKIE);
+  const asked = await askEmailChange(
+    c.env,
+    c.var.userId,
+    await sessionBegan(c.env.DB, token),
+    body,
+  );
+  // 403: the session is older than ten minutes, and the web app asks for the passkey again.
+  if ("error" in asked) return c.json({ error: asked.error }, asked.status);
+  return c.json(asked, 202);
+});
+
+api.route("/invites", invites);
 
 /** The learned interest profile, strongest first. */
 api.get("/interests", async (c) =>

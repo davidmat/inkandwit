@@ -1,0 +1,276 @@
+/**
+ * An account's e-mail address (milestone 19, criterion 6; docs/accounts.md): one verified, unique
+ * address, changed only through a confirmation link. A closed account's member is told at it.
+ */
+import { env } from "cloudflare:test";
+import {
+  AccountEmail,
+  EMAIL_CHANGE_FRESH_MINUTES,
+  EMAIL_CONFIRM_HOURS,
+  EMAIL_LINKS_A_DAY,
+} from "@library/schema";
+import { afterEach, describe, expect, it } from "vitest";
+import { SIGN_IN_AGAIN } from "../src/account-email";
+import { ADMIN_SESSION_TTL_MS, AdminService } from "../src/admin-service";
+import { forgetSessions } from "../src/auth";
+import { newId, randomToken, sha256Hex } from "../src/util";
+import { call, createUser, settleBackground, testEnv, WEB_ORIGIN } from "./helpers";
+import { mailTo, refuseMail, sentMail, tokenIn } from "./mail";
+
+const EXTENSION = env.EXTENSION_ORIGINS.split(",")[0] as string;
+const address = (name: string) => `${name}-${newId().toLowerCase()}@example.test`;
+
+const post = (path: string, body: unknown, cookie?: string) =>
+  call(path, { method: "POST", body: JSON.stringify(body), ...(cookie ? { cookie } : {}) });
+const emailOf = async (cookie: string) =>
+  AccountEmail.parse(await (await call("/membership/email", { cookie })).json());
+const confirm = (token: string) => post("/auth/email/confirm", { token });
+
+/** A member whose address is this one, confirmed. */
+async function withEmail(name: string, email: string) {
+  const user = await createUser(name);
+  await env.DB.prepare("UPDATE users SET email = ?, email_verified_at = ? WHERE id = ?")
+    .bind(email, Date.now(), user.id)
+    .run();
+  return user;
+}
+
+afterEach(() => {
+  refuseMail(null);
+});
+
+describe("an account's e-mail address", () => {
+  it("is put on the account only when the link sent to it is opened", async () => {
+    const ada = await createUser("Ada");
+    expect(await emailOf(ada.cookie)).toEqual({ email: null, verified: false, pending: null });
+
+    const to = address("ada");
+    const asked = await post("/membership/email", { email: `  ${to.toUpperCase()}` }, ada.cookie);
+    expect(asked.status).toBe(202);
+    // Asked for, and nothing on the account yet.
+    expect(AccountEmail.parse(await asked.json())).toEqual({
+      email: null,
+      verified: false,
+      pending: to,
+    });
+    const message = mailTo(to);
+    expect(message?.subject).toBe("Confirm your e-mail address for Ink & Wit");
+    expect(message?.text).toContain(`${WEB_ORIGIN}/confirm-email#token=`);
+    // Only the token's hash is stored.
+    const stored = await env.DB.prepare(
+      "SELECT token_hash, expires_at - created_at AS lasts FROM email_confirmations WHERE user_id = ?",
+    )
+      .bind(ada.id)
+      .first<{ token_hash: string; lasts: number }>();
+    expect(stored).toEqual({
+      token_hash: await sha256Hex(tokenIn(message)),
+      lasts: EMAIL_CONFIRM_HOURS * 3600_000,
+    });
+
+    // The link is opened anywhere, signed in or not.
+    const confirmed = await confirm(tokenIn(message));
+    expect(confirmed.status).toBe(200);
+    expect(await confirmed.json()).toEqual({ email: to });
+    expect(await emailOf(ada.cookie)).toEqual({ email: to, verified: true, pending: null });
+    // It works once.
+    expect((await confirm(tokenIn(message))).status).toBe(400);
+  });
+
+  it("keeps the address it has until the new one is confirmed, then tells the old one", async () => {
+    const old = address("old");
+    const bo = await withEmail("Bo", old);
+    const next = address("new");
+    await post("/membership/email", { email: next }, bo.cookie);
+    expect(await emailOf(bo.cookie)).toEqual({ email: old, verified: true, pending: next });
+    expect(mailTo(old)).toBeUndefined();
+
+    expect((await confirm(tokenIn(mailTo(next)))).status).toBe(200);
+    expect(await emailOf(bo.cookie)).toEqual({ email: next, verified: true, pending: null });
+    expect(mailTo(old)?.subject).toBe("The e-mail address of your Ink & Wit account changed");
+    // The notice does not say where the account went.
+    expect(mailTo(old)?.text).not.toContain(next);
+  });
+
+  it("is asked for only from the web app's own session, begun with the passkey a moment ago", async () => {
+    const cy = await createUser("Cy");
+    const before = sentMail.length;
+    // A session begun longer ago: the web app asks for the passkey again.
+    await env.DB.prepare("UPDATE sessions SET created_at = ? WHERE user_id = ?")
+      .bind(Date.now() - (EMAIL_CHANGE_FRESH_MINUTES * 60_000 + 1000), cy.id)
+      .run();
+    const stale = await post("/membership/email", { email: address("cy") }, cy.cookie);
+    expect(stale.status).toBe(403);
+    expect(await stale.json()).toEqual({ error: SIGN_IN_AGAIN });
+
+    // The extension's token, however new, asks for nothing.
+    const token = randomToken();
+    await env.DB.prepare(
+      "INSERT INTO sessions (token_hash, user_id, client, created_at, expires_at) VALUES (?, ?, 'extension', ?, ?)",
+    )
+      .bind(await sha256Hex(token), cy.id, Date.now(), Date.now() + 3600_000)
+      .run();
+    const fromExtension = await call("/membership/email", {
+      method: "POST",
+      body: JSON.stringify({ email: address("cy") }),
+      headers: { Origin: EXTENSION, Authorization: `Bearer ${token}` },
+    });
+    expect(fromExtension.status).toBe(403);
+    expect(sentMail.length).toBe(before);
+    expect((await emailOf(cy.cookie)).pending).toBeNull();
+  });
+
+  it("is one account's only: an address another account has is refused, at asking and at confirming", async () => {
+    const taken = address("taken");
+    await withEmail("Di", taken);
+    const ed = await createUser("Ed");
+    const refused = await post("/membership/email", { email: taken }, ed.cookie);
+    expect(refused.status).toBe(409);
+    expect(mailTo(taken)).toBeUndefined();
+
+    // Two accounts ask for the same free address; the first to confirm has it.
+    const flo = await createUser("Flo");
+    const wanted = address("wanted");
+    await post("/membership/email", { email: wanted }, ed.cookie);
+    const edToken = tokenIn(mailTo(wanted));
+    await post("/membership/email", { email: wanted }, flo.cookie);
+    const floToken = tokenIn(mailTo(wanted));
+    expect((await confirm(floToken)).status).toBe(200);
+    expect((await confirm(edToken)).status).toBe(409);
+    expect((await emailOf(ed.cookie)).email).toBeNull();
+    const holders = await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE email = ?")
+      .bind(wanted)
+      .first<{ n: number }>();
+    expect(holders?.n).toBe(1);
+  });
+
+  it("is confirmed by the latest link only, within 24 hours, and not for a paused account", async () => {
+    const gus = await createUser("Gus");
+    const [first, second] = [address("first"), address("second")];
+    await post("/membership/email", { email: first }, gus.cookie);
+    await post("/membership/email", { email: second }, gus.cookie);
+    // Asking again ends the link asked for before.
+    expect((await confirm(tokenIn(mailTo(first)))).status).toBe(400);
+
+    await env.DB.prepare("UPDATE email_confirmations SET expires_at = ? WHERE user_id = ?")
+      .bind(Date.now() - 1, gus.id)
+      .run();
+    expect((await confirm(tokenIn(mailTo(second)))).status).toBe(400);
+
+    const third = address("third");
+    await post("/membership/email", { email: third }, gus.cookie);
+    await env.DB.prepare("UPDATE users SET paused_at = ? WHERE id = ?")
+      .bind(Date.now(), gus.id)
+      .run();
+    forgetSessions();
+    expect((await confirm(tokenIn(mailTo(third)))).status).toBe(400);
+    const row = await env.DB.prepare("SELECT email FROM users WHERE id = ?")
+      .bind(gus.id)
+      .first<{ email: string | null }>();
+    expect(row?.email).toBeNull();
+    expect((await confirm("not-a-token-not-a-token-not-a-token")).status).toBe(400);
+  });
+
+  it("refuses what is not an address, the address the account already has, and says when no mail could be sent", async () => {
+    const mine = address("mine");
+    const hal = await withEmail("Hal", mine);
+    expect((await post("/membership/email", { email: "no at sign" }, hal.cookie)).status).toBe(400);
+    expect((await post("/membership/email", { email: mine }, hal.cookie)).status).toBe(409);
+
+    refuseMail("E_SENDER_DOMAIN_NOT_AVAILABLE");
+    const unsent = await post("/membership/email", { email: address("unsent") }, hal.cookie);
+    expect(unsent.status).toBe(503);
+    expect(await emailOf(hal.cookie)).toEqual({ email: mine, verified: true, pending: null });
+  });
+
+  it("sends a member's confirmation links to no more than five addresses a day", async () => {
+    const eve = await createUser("Eve");
+    for (let n = 0; n < EMAIL_LINKS_A_DAY; n++)
+      expect((await post("/membership/email", { email: address("eve") }, eve.cookie)).status).toBe(
+        202,
+      );
+    const before = sentMail.length;
+    const refused = await post("/membership/email", { email: address("eve") }, eve.cookie);
+    expect(refused.status).toBe(429);
+    expect(sentMail.length).toBe(before);
+    // A day later the count starts again, and the day's old links are gone.
+    await env.DB.prepare(
+      "UPDATE email_confirmations SET created_at = created_at - ? WHERE user_id = ?",
+    )
+      .bind(86_400_000, eve.id)
+      .run();
+    expect((await post("/membership/email", { email: address("eve") }, eve.cookie)).status).toBe(
+      202,
+    );
+    const kept = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM email_confirmations WHERE user_id = ?",
+    )
+      .bind(eve.id)
+      .first<{ n: number }>();
+    expect(kept?.n).toBe(1);
+  });
+
+  it("can be confirmed by a member whose invite was passed on as a link", async () => {
+    const mine = address("unverified");
+    const ida = await createUser("Ida");
+    await env.DB.prepare("UPDATE users SET email = ? WHERE id = ?").bind(mine, ida.id).run();
+    expect(await emailOf(ida.cookie)).toEqual({ email: mine, verified: false, pending: null });
+    expect((await post("/membership/email", { email: mine }, ida.cookie)).status).toBe(202);
+    await confirm(tokenIn(mailTo(mine)));
+    expect(await emailOf(ida.cookie)).toEqual({ email: mine, verified: true, pending: null });
+  });
+});
+
+describe("a member whose account is closed", () => {
+  const ctx = {
+    background: [] as Promise<unknown>[],
+    waitUntil(promise: Promise<unknown>) {
+      this.background.push(promise);
+    },
+    passThroughOnException() {},
+    props: {},
+  };
+
+  it("is told at their confirmed address when an admin removes the account", async () => {
+    const owner = await createUser("Owner");
+    await env.DB.prepare("UPDATE users SET admin = 1 WHERE id = ?").bind(owner.id).run();
+    const token = randomToken();
+    await env.DB.prepare(
+      "INSERT INTO admin_sessions (token_hash, admin_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+    )
+      .bind(await sha256Hex(token), owner.id, Date.now(), Date.now() + ADMIN_SESSION_TTL_MS)
+      .run();
+    const service = new AdminService(ctx as unknown as ExecutionContext, testEnv);
+
+    const to = address("removed");
+    const member = await withEmail("Jo", to);
+    const unconfirmed = await createUser("Kit");
+    await env.DB.prepare("UPDATE users SET email = ? WHERE id = ?")
+      .bind(address("kit"), unconfirmed.id)
+      .run();
+    const before = sentMail.length;
+
+    // Pausing writes to no one.
+    await service.changeMember(token, "pause", member.id);
+    await Promise.all(ctx.background);
+    expect(sentMail.length).toBe(before);
+
+    const removed = await service.changeMember(token, "remove", member.id);
+    await service.changeMember(token, "remove", unconfirmed.id);
+    await Promise.all(ctx.background);
+    expect(removed).toMatchObject({ state: "leaving" });
+    expect(mailTo(to)?.subject).toBe("Your Ink & Wit account is closed");
+    expect(mailTo(to)?.text).toContain("closed by the person who looks after it");
+    // Only an address the member confirmed is written to.
+    expect(sentMail.length).toBe(before + 1);
+  });
+
+  it("is told when they delete the account themselves, with how to keep it", async () => {
+    const to = address("leaving");
+    const member = await withEmail("Lee", to);
+    const left = await post("/membership/leave", { name: "Lee" }, member.cookie);
+    expect(left.status).toBe(200);
+    await settleBackground();
+    expect(mailTo(to)?.text).toContain("You deleted your Ink & Wit account");
+    expect(mailTo(to)?.text).toContain("Keep my account");
+  });
+});

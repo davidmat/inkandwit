@@ -8,6 +8,7 @@
  * Nothing here returns anything from a library: no title, address, site name, text or search word
  * (decision 763). A test puts a canary into a library and reads every answer for it.
  */
+import type { MemberLimits } from "./account";
 import type { AiSettings, CreatedInvite, Invite, InviteList, WebSearchTrial } from "./admin";
 import type { JobRun, JobState } from "./jobs";
 
@@ -74,6 +75,12 @@ export interface PortalMember {
   passkeys: number;
   /** When a session of the account last began; null when none is live. */
   lastSignInAt: number | null;
+  /** The account's address; null for an account made before one was asked for. */
+  email: string | null;
+  /** Whether the member has shown that the address is theirs. */
+  emailVerified: boolean;
+  /** Invitations the member can still send. */
+  invitesLeft: number;
 }
 
 /** Where an admin's action came from. `app` is the web app's admin page, until it goes. */
@@ -113,6 +120,8 @@ export interface PortalOverview {
   leaving: number;
   /** Invites that can still be used. */
   openInvites: number;
+  /** The ceiling on members: no invite is made once members and open invites reach it. */
+  memberCeiling: number;
   /** Background jobs whose latest run failed. */
   failedJobs: number;
   /** Whether every library is being re-embedded. */
@@ -143,6 +152,13 @@ export interface AdminApi {
     id: string,
   ): Promise<Answer<{ state: MemberState; removalAt: number | null } | Failed>>;
 
+  /** Sets how many invitations a member can still send, from 0 to 100. */
+  setInvites(token: string, id: string, left: number): Promise<Answer<{ left: number } | Failed>>;
+  /** The ceiling on members and the invitations a new member starts with. */
+  limits(token: string): Promise<Answer<MemberLimits>>;
+  /** Sets them. The input is a `MemberLimits`. */
+  setLimits(token: string, input: unknown): Promise<Answer<MemberLimits | Failed>>;
+
   models(token: string): Promise<Answer<AiSettings>>;
   /** Sets a workload's model. The setting is an `AiSetting` of the workload's kind. */
   setModel(
@@ -158,7 +174,10 @@ export interface AdminApi {
   restartReembed(token: string): Promise<Answer<{ ok: true }>>;
 
   invites(token: string): Promise<Answer<InviteList>>;
-  /** Makes an invite. The input is a `CreateInvite`; the link in the answer exists this once. */
+  /**
+   * Makes an invite and e-mails it to its address. The input is a `CreateInvite`. The answer has
+   * the link, this once, only when no e-mail carries it.
+   */
   createInvite(token: string, input: unknown): Promise<Answer<CreatedInvite | Failed>>;
   /** Withdraws an invite that has not been used. */
   revokeInvite(token: string, id: string): Promise<Answer<Invite | Failed>>;
@@ -179,6 +198,9 @@ export const ADMIN_API_METHODS = [
   "overview",
   "members",
   "changeMember",
+  "setInvites",
+  "limits",
+  "setLimits",
   "models",
   "setModel",
   "resetModel",

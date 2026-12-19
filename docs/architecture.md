@@ -27,6 +27,7 @@ Everything runs on Cloudflare.
 | Pages that need a real browser | Browser Rendering |
 | X posts, threads and Articles saved as a link | The X API, pay-per-use (decision 666) |
 | All model calls | AI Gateway |
+| Messages about an account: an invitation, a confirmation link, two notices | Email Service, in beta (decisions 766 and 809) |
 
 The library's D1 databases (`library-staging-weur`, `library-production-weur`) have their primary in Western Europe, where the owner is (decision 410). Every query is a round trip from the Worker to the primary, so the database's region sets the floor of every API answer. D1 cannot move a database, so a move is a new database that the deploy creates and fills from the old one (`scripts/move-database.ts`); the old database stays, untouched, as a backup. A rollback of the API to a version from before the move would read that old database, frozen at the move, so past that point the fix is a forward one.
 
@@ -204,7 +205,9 @@ Hybrid: keyword search in D1 full-text indexes and meaning-based search in Vecto
 
 ## Identity
 
-- Invite-only accounts.
+- Invite-only accounts. The admin invites by e-mail address, and every member has a supply of invitations that the admin sets; no invite is made once members and open invites reach the ceiling on members (`apps/api/src/invites.ts`, `apps/api/src/limits.ts`, decision 808). An invite's link exists only in the message that carries it: the database holds its hash.
+- An account has one e-mail address, unique, and it is confirmed only when its mailbox showed that it receives mail: by holding the invitation, or by a link the member confirms on the web app's `/confirm-email` page (`apps/api/src/account-email.ts`, decision 807). The address is a contact, never a way in: nobody signs in with it. Changing it needs the web app's own session and a sign-in less than 10 minutes old.
+- Mail is sent by the API Worker through the `EMAIL` binding of Cloudflare Email Service, from the address in `MAIL_FROM` (`apps/api/src/mail.ts`, decision 809). There are four messages and no other: an invitation, the link that confirms an address, a notice to the old address when it changes, and a notice that an account was closed. Sending never throws. When the service does not take a message, the admin's invite is shown once as a link to pass on, a member's invitation is not made, and a change of address is refused, so nothing waits on a message that never left. No address is written to a log or to the audit log.
 - Passkeys on the web from milestone 2. Sign in with Apple arrives with the native apps.
 - A session is checked in D1, and an API Worker instance then trusts it for 30 seconds from its own memory, keyed by the token's hash; admin rights are always read from the database (decision 412).
 - The web app's session is an HttpOnly cookie on the API's host. The Chrome extension has no host permission, not even for the API, so the browser sends it no cookie: it holds a session of its own (`sessions.client = 'extension'`, 180 days) and sends it as a bearer token, and the API answers its `chrome-extension://` origin with CORS headers. It gets that session by connecting once: its own page opens the API's `GET /extension-sign-in`, which (after the web app's sign-in when needed) shows a page that posts a one-time code to the tab that opened it, with the extension's origin as the only target; the extension exchanges the code at `POST /extension/sessions`, once, within two minutes, and only from that extension. A session works only the way its client sends it (decision 507; `apps/api/src/extension-sign-in.ts`).

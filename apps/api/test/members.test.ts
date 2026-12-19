@@ -543,6 +543,16 @@ async function everyTable(userId: string, library: { page: string; highlight: st
       { ticket_hash: newId(), state_hash: "hash", expires_at: at, created_at: at },
     ],
     [
+      "email_confirmations",
+      {
+        id: newId(),
+        email: "alice-new@example.test",
+        token_hash: newId(),
+        created_at: at,
+        expires_at: at,
+      },
+    ],
+    [
       "concept_page_highlights",
       {
         id: newId(),
@@ -633,6 +643,7 @@ describe("the removals step", () => {
       "ai_settings",
       "ai_settings_changes",
       "job_runs",
+      "portal_settings",
       "users",
       "x_capture_claims",
       "x_capture_posts",

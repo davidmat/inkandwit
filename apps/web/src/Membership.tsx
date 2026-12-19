@@ -19,9 +19,11 @@ import {
   type PublicistSettings,
 } from "@library/schema";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { EmailSection } from "./AccountEmail";
 import { AppearanceSetting } from "./Appearance";
 import type { Api } from "./api";
 import { DeleteAccountSection } from "./DeleteAccount";
+import { InvitationsSection } from "./Invitations";
 import { Failure, Loading, PageHeader } from "./Layout";
 import { MembershipCardSection } from "./MembershipCard";
 import { ReadingSetting } from "./Reading";
@@ -530,6 +532,8 @@ const SECTIONS: [string, string][] = [
   ["owner-memory-section", "About you"],
   ["interest-profile-section", "Interest profile"],
   ["librarian-runs-section", "The Librarian's runs"],
+  ["invitations-section", "Invitations"],
+  ["email-section", "E-mail address"],
   ["this-device-section", "This device"],
   ["shortcuts-section", "Keyboard shortcuts"],
   ["delete-account-section", "Delete your account"],
@@ -841,6 +845,8 @@ export function MembershipPage({ api }: { api: Api }) {
           <OwnerMemorySection api={api} />
           <InterestProfileSection api={api} />
           <LibrarianRunsSection api={api} />
+          <InvitationsSection api={api} />
+          <EmailSection api={api} />
           <ThisDeviceSection api={api} pushOn={push} />
           <section aria-labelledby="shortcuts" id="shortcuts-section" className="settings-section">
             <h2 id="shortcuts">Keyboard shortcuts</h2>

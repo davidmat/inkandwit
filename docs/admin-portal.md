@@ -5,7 +5,7 @@ The admin portal is where an admin runs Ink & Wit for everyone who uses it: the 
 It was built in milestone 19 ([#55](https://github.com/davidmat/inkandwit/issues/55)). Two things about its state today:
 
 - The web app's admin page and the API's `/admin` routes still exist beside it. They do the same things through the same functions and write to the same audit log. They are removed in the pull request that follows, once the owner has signed in to the portal on production (decision 778).
-- Planned in later pull requests of the milestone, and not in the portal yet: pausing and removing a member, invite requests to approve, each member's fair-use allowance, statistics, and problems a member reported.
+- Planned in later pull requests of the milestone, and not in the portal yet: invite requests to approve, each member's fair-use allowance, statistics, and problems a member reported.
 
 ## Opening the portal
 
@@ -20,9 +20,9 @@ Only an account with the admin role gets in. The first account of an environment
 
 | Page | What you see and do there |
 |---|---|
-| Overview | How many members and admins there are, how many accounts are paused or being removed, how many invites are open, how many background jobs failed on their last run, and the latest records of the audit log |
-| Members | Every account: its name, its role, when it joined, how many passkeys it has, when it last signed in, and whether it is open, paused or being removed (with the day, and whether the admin or the member closed it). **Pause** and **Resume**; **Remove**, which asks once more on its own page, and **Reopen the account** until the day of deletion. An admin's account has no actions ([Accounts](accounts.md)) |
-| Invites | Make an invite (its link is shown once, on the page that follows), see which are open, used or withdrawn, and withdraw an open one |
+| Overview | How many members and admins there are and how much room is left under the ceiling on members, how many accounts are paused or being removed, how many invites are open, how many background jobs failed on their last run, and the latest records of the audit log |
+| Members | Every account: its name, its e-mail address (with "Not confirmed" beside one that is not), its role, when it joined, how many passkeys it has, when it last signed in, and whether it is open, paused or being removed (with the day, and whether the admin or the member closed it). **Invitations left**: the number of invitations the member can still send, with **Set** to change it. **Pause** and **Resume**; **Remove**, which asks once more on its own page, and **Reopen the account** until the day of deletion. An admin's account can be neither paused nor removed ([Accounts](accounts.md)) |
+| Invites | Invite someone by e-mail address: the invitation is e-mailed, and the portal never shows its link unless the mail service did not take the message, in which case the link is shown once to pass on. **Limits**: the ceiling on members and the number of invitations a new member starts with. The list shows every invite, the admin's and each member's: who it is for, who sent it, and whether it is open, used, expired or withdrawn, with **Withdraw** for an open one |
 | Models | For each workload, the model in use, its fallback and its price; choose another from the catalogue or type one that is not listed, reset to the default, try the web search provider, and restart re-embedding |
 | Background jobs | Every step of the 15-minute schedule with its last run, and **Run now** |
 | Audit log | What admins did, newest first, with the value before and after |
@@ -33,7 +33,7 @@ A link in the menu leads to the [model test bench](test-bench.md), which stays i
 
 The admin sees accounts, settings and counts. No answer the portal gets from the API carries a title, an address of a saved page, a site name, a passage of text or a search word from a library (decision 763). Two places need care for that:
 
-- **Members** are listed by what an account is, not by what it holds: there is no count of items and no "last saved".
+- **Members** are listed by what an account is, not by what it holds: there is no count of items and no "last saved". An account's e-mail address is part of the account, and the admin sees it, as they see the address an invite is for: they are who a person is to the admin, not what the person reads.
 - **A background job's error** can quote a page's address or a feed's title. The portal gets the text with every address replaced by `[address]`, every quoted passage by `[text]` and every host name by `[site]` (`withoutLibraryWords` in `apps/api/src/admin-jobs.ts`). The whole text stays in the Worker's log.
 - **A failed web search trial** shows the provider's own words, which say why a key was refused, with every address replaced by `[address]` and anything as long as a key by `[key]` (`withoutSecrets` in `apps/api/src/admin.ts`). No library's words can be in it: the query is the admin's own. The whole text is in the Worker's log.
 
@@ -75,14 +75,16 @@ Every change an admin makes is written to `admin_audit`, whichever door it came 
 | `model.set`, `model.reset` | A workload's model is chosen or returned to its default |
 | `reembed.restart` | Re-embedding is started again |
 | `websearch.try` | The web search provider is tried with one query |
-| `invite.create`, `invite.revoke` | An invite is made or withdrawn |
+| `invite.create`, `invite.revoke` | An admin makes an invite, or withdraws one (their own or a member's). A member's own invitations are not an admin's doing and are not in this log |
+| `member.invites` | The number of invitations a member has left is set |
+| `limits.set` | The ceiling on members or a new member's number of invitations is changed |
 | `member.pause`, `member.resume` | A member's account is paused or opened again |
 | `member.remove`, `member.restore` | A member's account is closed with its day of deletion, or that is taken back |
 | `job.run` | A background job is started with Run now |
 
 A change and its record go to the database in one batch, so neither exists without the other. A change that is made only when a condition holds (an invite not yet used, no run of the job under way) writes its record under the same condition in that batch, so a second press that changes nothing leaves no record. Two actions are more than one write to the database: a web search trial is a paid call to the provider, and a restart of re-embedding writes a row and queues a message for every library. Their record is written first, as what was asked for, so neither happens without one; such a record can stand for a search or a restart that then failed. A `job.run` record names the run, and how the run went is on the run itself. A test gives each change a record the table refuses and checks that nothing was changed.
 
-A record holds ids, settings and times. It holds no name but the admin's own and no text a person typed: the note on an invite is kept with the invite and not copied into its record (decision 800). The log outlives every account, so what it says about a deleted member is the account's id and what the admin did.
+A record holds ids, settings and times. It holds no name but the admin's own and no text a person typed: the address and the note of an invite are kept with the invite and not copied into its record, which says when the invite ends and whether it was e-mailed (decision 800). The log outlives every account, so what it says about a deleted member is the account's id and what the admin did.
 
 The log only grows. Three triggers on the table refuse an `UPDATE`, a `DELETE` and an `INSERT` that would replace a record (SQLite's `INSERT OR REPLACE` removes the old row without firing a delete trigger). Records are read newest first by `seq`, the order they were written in, 50 to a page.
 

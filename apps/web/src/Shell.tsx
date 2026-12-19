@@ -276,7 +276,7 @@ export function Shell({
     me === null
       ? path.startsWith("/register")
         ? "Join"
-        : path === "/confirm"
+        : path === "/confirm" || path === "/confirm-email"
           ? placeFor(path)
           : "Sign in"
       : me
@@ -476,7 +476,10 @@ export function Shell({
       <main className="welcome">
         <div className="welcome-card">
           <Lockup />
-          {path === "/" || path.startsWith("/register") || path === "/confirm" ? (
+          {path === "/" ||
+          path.startsWith("/register") ||
+          path === "/confirm" ||
+          path === "/confirm-email" ? (
             children
           ) : (
             <SignIn api={api} />

@@ -228,25 +228,65 @@ function unfiltered(): string[] {
 const REASONS = {
   secret:
     "found by a secret only its owner holds (a session, ticket, code or invite token), or swept by its expiry",
-  admin: "invites are the admin's, not a member's",
+  admin:
+    "an admin's view of every invite, or an admin's change to an account, through the admin's own door",
   parent: "reached by the id of a row this code read or wrote for this person in the same call",
   everyone: "a background step over every account, which hands each row to its own person",
   part: "a part of a larger statement that names the person",
   built: "built from a list of conditions, and the first one names the person",
   removal:
     "the removals step, on invites that name an account being deleted: the ones it made lose its id, the one it joined on goes",
+  sender:
+    "an invitation is its sender's: `invites.user_id` names the account a passkey link is for, so a member's invitations are found by `created_by`",
+  ceiling: "a count over every account and open invitation, for the ceiling on members",
 } as const;
 
 const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
+  "account-email.ts: DELETE FROM email_confirmations WHERE created_at <= ? #942a12ce": "secret",
+  "account-email.ts: UPDATE email_confirmations SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND ex #1d41573f":
+    "secret",
+  "account-removal.ts: UPDATE invites SET revoked_at = ? WHERE created_by = ? AND used_at IS NULL AND revoked_at  #99c13e46":
+    "removal",
+  "auth.ts: INSERT INTO users (id, name, invite_id, email, email_verified_at, invites_granted, created #db473247":
+    "secret",
+  "auth.ts: SELECT created_at FROM sessions WHERE token_hash = ? AND client = 'web' AND expires_at > ? #d6f566f0":
+    "secret",
+  "invites.ts: (SELECT COUNT(*) FROM invites WHERE created_by = ? AND from_supply = 1 AND user_id IS NULL #fa77acdd":
+    "sender",
+  "invites.ts: (SELECT COUNT(*) FROM invites WHERE created_by = ? AND from_supply = 1 AND user_id IS NULL #4ae4bf24":
+    "sender",
+  "invites.ts: SELECT COUNT(*) AS n FROM invites WHERE created_by = ? AND from_supply = 1 AND user_id IS  #2712f82c":
+    "sender",
+  "invites.ts: UPDATE invites SET sent_at = ? WHERE id = ? #9dcd7918": "parent",
+  "invites.ts: SELECT id, email, created_at, expires_at, used_at, revoked_at FROM invites WHERE created_b #3356a2c9":
+    "sender",
+  "invites.ts: SELECT u.invites_granted AS granted, (SELECT COUNT(*) FROM invites WHERE created_by = ? AN #6baff35d":
+    "sender",
+  "invites.ts: DELETE FROM invites WHERE id = ? AND created_by = ? AND used_at IS NULL #d6a3336c":
+    "sender",
+  "invites.ts: UPDATE invites SET revoked_at = ? WHERE id = ? AND created_by = ? AND from_supply = 1 AND  #a53a982b":
+    "sender",
+  "invites.ts: SELECT used_at FROM invites WHERE id = ? AND created_by = ? AND from_supply = 1 #8a888b10":
+    "sender",
+  "invites.ts: SELECT u.invites_granted - (SELECT COUNT(*) FROM invites WHERE created_by = ? AND from_sup #0153c882":
+    "admin",
+  "invites.ts: UPDATE users SET invites_granted = (SELECT COUNT(*) FROM invites WHERE created_by = ? AND  #31c0479f":
+    "admin",
+  "limits.ts: (SELECT COUNT(*) FROM users WHERE removal_at IS NULL) + (SELECT COUNT(*) FROM invites WHER #631624cb":
+    "ceiling",
+  "limits.ts: NOT EXISTS (SELECT 1 FROM users WHERE email = ?) AND NOT EXISTS (SELECT 1 FROM invites WHE #80ad93ec":
+    "ceiling",
   "account-removal.ts: UPDATE invites SET created_by = NULL WHERE created_by = ? #86d04b51":
     "removal",
   "account-removal.ts: DELETE FROM invites WHERE used_by = ?1 AND NOT EXISTS (SELECT 1 FROM users WHERE id = ?1) #83a74824":
     "removal",
-  "admin.ts: SELECT i.id, i.note, i.created_at, i.expires_at, i.used_at, i.revoked_at, u.name AS used_b #fdd74a20":
-    "parent",
-  "admin.ts: SELECT i.id, i.note, i.created_at, i.expires_at, i.used_at, i.revoked_at, u.name AS used_b #b27c2b1b":
-    "parent",
-  "admin-service.ts: SELECT (SELECT COUNT(*) FROM users WHERE removal_at IS NULL) AS members, (SELECT COUNT(*)  #3b63ea17":
+  "admin-service.ts: SELECT (SELECT COUNT(*) FROM users WHERE removal_at IS NULL) AS members, (SELECT COUNT(*)  #6cc2cc23":
+    "admin",
+  "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #25ebfeff":
+    "admin",
+  "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #4c9669b4":
+    "admin",
+  "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #06e24677":
     "admin",
   "admin.ts: EXISTS (SELECT 1 FROM invites WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL) #8a1bc942":
     "admin",
@@ -261,7 +301,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "secret",
   "auth.ts: DELETE FROM sessions WHERE expires_at < ? #fc70a649": "secret",
   "auth.ts: DELETE FROM auth_challenges WHERE expires_at < ? #3ab560f9": "secret",
-  "auth.ts: UPDATE invites SET used_at = ?, used_by = ? WHERE id = ? AND used_at IS NULL AND revoked_a #a5df2379":
+  "auth.ts: UPDATE invites SET used_at = ?, used_by = ? WHERE id = ? AND used_at IS NULL AND revoked_a #580da7e4":
     "secret",
   "auth.ts: UPDATE invites SET used_at = NULL, used_by = NULL WHERE id = ? AND used_at = ? AND used_by #2b581ed0":
     "secret",

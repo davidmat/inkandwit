@@ -5,6 +5,7 @@
  */
 import { ApiError, createClient, unwrap } from "@library/api-client";
 import {
+  AccountEmail,
   Activity,
   ActivityList,
   type AiSetting,
@@ -32,6 +33,7 @@ import {
   Draft,
   DraftList,
   type DraftUpdate,
+  EmailConfirmed,
   EncyclopediaIndex,
   Entry,
   EntryContent,
@@ -68,6 +70,7 @@ import {
   Membership,
   MembershipCard,
   type MembershipUpdate,
+  MyInvites,
   type NewOwnerMemory,
   type NewPushDevice,
   Note,
@@ -303,6 +306,19 @@ export interface Api {
    * days. `name` is the account's name, typed by the member.
    */
   leave(name: string): Promise<Leaving>;
+  /** The account's e-mail address, whether it is confirmed, and one waiting to be. */
+  accountEmail(): Promise<AccountEmail>;
+  /**
+   * Sends a confirmation link to an address. Fails with an `ApiError` of status 403 when the
+   * session was not begun with the passkey in the last ten minutes: sign in again, then retry.
+   */
+  changeEmail(email: string): Promise<AccountEmail>;
+  /** Confirms an address with the token of its link. Needs no session. */
+  confirmEmail(token: string): Promise<EmailConfirmed>;
+  /** The invitations the member sent, and how many more they can send. */
+  myInvites(): Promise<MyInvites>;
+  sendInvite(email: string): Promise<MyInvites>;
+  withdrawInvite(id: string): Promise<MyInvites>;
   /** The learned interest profile. */
   interests(): Promise<InterestProfile>;
   /** Corrects (or with null, clears the correction of) one line of the profile. */
@@ -889,6 +905,28 @@ export function createApi(
     },
     async leave(name) {
       return Leaving.parse(await unwrap(client.POST("/membership/leave", { body: { name } })));
+    },
+    async accountEmail() {
+      return AccountEmail.parse(await unwrap(client.GET("/membership/email")));
+    },
+    async changeEmail(email) {
+      return AccountEmail.parse(
+        await unwrap(client.POST("/membership/email", { body: { email } })),
+      );
+    },
+    async confirmEmail(token) {
+      return EmailConfirmed.parse(
+        await unwrap(client.POST("/auth/email/confirm", { body: { token } })),
+      );
+    },
+    async myInvites() {
+      return MyInvites.parse(await unwrap(client.GET("/invites")));
+    },
+    async sendInvite(email) {
+      return MyInvites.parse(await unwrap(client.POST("/invites", { body: { email } })));
+    },
+    async withdrawInvite(inviteId) {
+      return MyInvites.parse(await unwrap(client.DELETE("/invites/{id}", id(inviteId))));
     },
     async interests() {
       return InterestProfile.parse(await unwrap(client.GET("/interests")));

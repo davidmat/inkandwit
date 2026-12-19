@@ -1,0 +1,173 @@
+/**
+ * An account's e-mail address (milestone 19, criterion 6; decisions 764 and 807;
+ * docs/accounts.md): one verified, unique address, which is a contact and never the account's
+ * key. It comes from an invitation that was e-mailed to it, or from a confirmation link, and
+ * changes only through a confirmation link: the account keeps the address it has until the link
+ * sent to the new one is confirmed, and the old address is then told.
+ *
+ * Asking for a change needs the web app's own session, begun with the passkey in the last ten
+ * minutes: the address is where a lost account is recovered, so a session left open on a device
+ * does not move it.
+ */
+import {
+  type AccountEmail,
+  ChangeEmail,
+  ConfirmEmail,
+  EMAIL_CHANGE_FRESH_MINUTES,
+  EMAIL_CONFIRM_HOURS,
+  EMAIL_LINKS_A_DAY,
+  type EmailConfirmed,
+} from "@library/schema";
+import { addressChangedMail, confirmAddressMail, sendMail } from "./mail";
+import { newId, now, randomToken, sha256Hex } from "./util";
+
+export const EMAIL_CONFIRM_MS = EMAIL_CONFIRM_HOURS * 3600_000;
+export const EMAIL_CHANGE_FRESH_MS = EMAIL_CHANGE_FRESH_MINUTES * 60_000;
+
+/** What `POST /membership/email` answers when the session is older than that: 403 with this. */
+export const SIGN_IN_AGAIN = "Use your passkey again to change your e-mail address.";
+
+const DAY_MS = 86_400_000;
+const TOO_MANY =
+  "You have asked for as many confirmation links as one day allows. Try again tomorrow.";
+
+type Refused = { error: string; status: 400 | 403 | 409 | 429 | 503 };
+
+export async function accountEmail(db: D1Database, userId: string): Promise<AccountEmail> {
+  const at = now();
+  const [account, pending] = await Promise.all([
+    db
+      .prepare("SELECT email, email_verified_at FROM users WHERE id = ?")
+      .bind(userId)
+      .first<{ email: string | null; email_verified_at: number | null }>(),
+    db
+      .prepare(
+        `SELECT email FROM email_confirmations
+         WHERE user_id = ? AND used_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1`,
+      )
+      .bind(userId, at)
+      .first<{ email: string }>(),
+  ]);
+  return {
+    email: account?.email ?? null,
+    verified: account?.email_verified_at != null,
+    pending: pending?.email ?? null,
+  };
+}
+
+/** The link that confirms an address. The token is in the fragment, as an invite's is. */
+export const confirmLink = (env: Pick<Env, "WEB_ORIGIN">, token: string) =>
+  new URL(`/confirm-email#token=${token}`, env.WEB_ORIGIN).toString();
+
+/**
+ * Sends a confirmation link to the address the member wants. `sessionBegan` is when the session
+ * that asks was started with the passkey. A link asked for earlier stops working.
+ */
+export async function askEmailChange(
+  env: Env,
+  userId: string,
+  sessionBegan: number | null,
+  input: unknown,
+): Promise<AccountEmail | Refused> {
+  const body = ChangeEmail.safeParse(input);
+  if (!body.success) return { error: "That is not an e-mail address.", status: 400 };
+  const { email } = body.data;
+  const at = now();
+  if (sessionBegan === null || at - sessionBegan > EMAIL_CHANGE_FRESH_MS)
+    return { error: SIGN_IN_AGAIN, status: 403 };
+  const current = await accountEmail(env.DB, userId);
+  if (current.email === email && current.verified)
+    return { error: "This is already your address.", status: 409 };
+  const taken = await env.DB.prepare("SELECT 1 AS taken FROM users WHERE email = ? AND id <> ?")
+    .bind(email, userId)
+    .first<{ taken: number }>();
+  if (taken) return { error: "This address cannot be used for this account.", status: 409 };
+  const id = newId();
+  const token = randomToken();
+  // A day's links are kept for the day, spent, so that they can be counted: a member cannot have
+  // the app write to address after address. The count is in the statement that makes the link.
+  const [, , made] = await env.DB.batch([
+    env.DB.prepare("DELETE FROM email_confirmations WHERE created_at <= ?").bind(at - DAY_MS),
+    env.DB.prepare(
+      "UPDATE email_confirmations SET used_at = ? WHERE user_id = ? AND used_at IS NULL",
+    ).bind(at, userId),
+    env.DB.prepare(
+      `INSERT INTO email_confirmations (id, user_id, email, token_hash, created_at, expires_at)
+       SELECT ?, ?, ?, ?, ?, ?
+       WHERE (SELECT COUNT(*) FROM email_confirmations WHERE user_id = ? AND created_at > ?) < ?`,
+    ).bind(
+      id,
+      userId,
+      email,
+      await sha256Hex(token),
+      at,
+      at + EMAIL_CONFIRM_MS,
+      userId,
+      at - DAY_MS,
+      EMAIL_LINKS_A_DAY,
+    ),
+  ]);
+  if (made?.meta.changes !== 1) return { error: TOO_MANY, status: 429 };
+  const { sent } = await sendMail(env, confirmAddressMail(email, confirmLink(env, token)));
+  if (!sent) {
+    await env.DB.prepare("DELETE FROM email_confirmations WHERE id = ? AND user_id = ?")
+      .bind(id, userId)
+      .run();
+    return {
+      error: "The confirmation link could not be sent just now. Try again later.",
+      status: 503,
+    };
+  }
+  return accountEmail(env.DB, userId);
+}
+
+const NOT_VALID =
+  "This link is not valid any more. Ask for a new one in Membership, under E-mail address.";
+
+/**
+ * Puts the address of a confirmation link on its account. The link works once, for 24 hours, and
+ * not for an account that is paused. The address the account had is told that it changed.
+ */
+export async function confirmEmail(env: Env, input: unknown): Promise<EmailConfirmed | Refused> {
+  const body = ConfirmEmail.safeParse(input);
+  if (!body.success) return { error: NOT_VALID, status: 400 };
+  const at = now();
+  // Spent in the statement that reads it, so a link works once.
+  const link = await env.DB.prepare(
+    `UPDATE email_confirmations SET used_at = ?
+     WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?
+     RETURNING user_id, email`,
+  )
+    .bind(at, await sha256Hex(body.data.token), at)
+    .first<{ user_id: string; email: string }>();
+  if (!link) return { error: NOT_VALID, status: 400 };
+  const before = await env.DB.prepare(
+    "SELECT email, email_verified_at FROM users WHERE id = ? AND paused_at IS NULL",
+  )
+    .bind(link.user_id)
+    .first<{ email: string | null; email_verified_at: number | null }>();
+  if (!before) return { error: NOT_VALID, status: 400 };
+  try {
+    await env.DB.prepare(
+      "UPDATE users SET email = ?, email_verified_at = ?, updated_at = ? WHERE id = ? AND paused_at IS NULL",
+    )
+      .bind(link.email, at, at, link.user_id)
+      .run();
+  } catch (error) {
+    // The unique index: another account took this address in the meantime.
+    if (!/UNIQUE/i.test((error as Error).message)) throw error;
+    return { error: "This address cannot be used for this account.", status: 409 };
+  }
+  if (before.email && before.email_verified_at !== null && before.email !== link.email)
+    await sendMail(env, addressChangedMail(before.email));
+  return { email: link.email };
+}
+
+/** The verified address to write to about the account, or null. */
+export async function contactOf(db: D1Database, userId: string): Promise<string | null> {
+  const row = await db
+    .prepare("SELECT email FROM users WHERE id = ? AND email_verified_at IS NOT NULL")
+    .bind(userId)
+    .first<{ email: string | null }>();
+  return row?.email ?? null;
+}

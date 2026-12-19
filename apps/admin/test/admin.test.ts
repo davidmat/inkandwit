@@ -314,7 +314,7 @@ describe("who gets in", () => {
     expect(page.headers.getSetCookie().some((l) => l.startsWith(`${sessionCookie(env)}=;`))).toBe(
       true,
     );
-    const change = await post("/invites", cookie, { note: "late", days: "7" });
+    const change = await post("/invites", cookie, { email: "late@example.test" });
     expect(change.status).toBe(401);
     expect(called("createInvite")).toEqual([]);
   });
@@ -338,7 +338,7 @@ describe("who gets in", () => {
 describe("where a request comes from", () => {
   it("takes a change only from the portal's own pages", async () => {
     const cookie = await signIn();
-    const form = { note: "from elsewhere", days: "7" };
+    const form = { email: "elsewhere@example.test", note: "from elsewhere" };
     const refused: Record<string, string>[] = [
       // The web app shares the portal's site, so the browser sends the cookie: the origin decides.
       { Origin: WEB },
@@ -508,7 +508,8 @@ describe("the pages", () => {
     const html = await (await get("/members", cookie)).text();
     expect(html).toContain('action="/members/m2/pause"');
     expect(html).toContain('href="/members/m2/remove"');
-    expect(html).not.toContain('action="/members/owner/');
+    // An admin's account has its invitations to set, and no form that pauses or removes it.
+    expect(html).not.toMatch(/(action|href)="\/members\/owner\/(pause|resume|remove|restore)"/);
     expect(html).not.toContain('href="/members/owner/');
     expect(html).toContain("An admin&#39;s account stays open");
 
@@ -582,25 +583,93 @@ describe("the pages", () => {
     expect(html).not.toContain('action="/members/m2/');
   });
 
-  it("makes an invite and shows its link once", async () => {
+  it("sends an invite to an address, and shows no link when it was e-mailed", async () => {
     const cookie = await signIn();
-    const made = await post("/invites", cookie, { note: " for Lin ", days: "3" });
+    const made = await post("/invites", cookie, { email: " lin@example.test ", note: " for Lin " });
     expect(made.status).toBe(200);
     const html = await made.text();
-    expect(called("createInvite")).toEqual([["createInvite", { note: "for Lin", days: 3 }]]);
-    const link = /register#invite=secret-inv-\d+/.exec(html)?.[0];
-    expect(link).toBeTruthy();
-    expect(html).toContain("Copy this link now.");
+    expect(called("createInvite")).toEqual([
+      ["createInvite", { email: "lin@example.test", note: "for Lin" }],
+    ]);
+    expect(html).toContain("Sent to lin@example.test.");
+    // The link is in the message only.
+    expect(html).not.toContain("register#invite=");
     const after = await (await get("/invites", cookie)).text();
-    expect(after).toContain("for Lin");
-    expect(after).not.toContain("register#invite=");
+    expect(after).toContain("lin@example.test");
+    expect(after).toContain("(for Lin)");
+    expect(after).toContain("<td>Owner</td>");
 
-    const bad = await post("/invites", cookie, { days: "400" });
+    // The portal invites by address: without one, nothing is asked of the service.
+    const none = await post("/invites", cookie, { note: "nobody" });
+    expect(none.status).toBe(400);
+    expect(await none.text()).toContain("Give the e-mail address to invite.");
+    expect(called("createInvite").length).toBe(1);
+    const bad = await post("/invites", cookie, { email: "not an address" });
     expect(bad.status).toBe(400);
-    expect(await bad.text()).toContain("1 to 30 days");
-    // Without a note, none is sent.
-    await post("/invites", cookie, { note: "", days: "7" });
-    expect(called("createInvite").at(-1)).toEqual(["createInvite", { days: 7 }]);
+    expect(await bad.text()).toContain("That is not an e-mail address");
+    // Without a note, none is sent; and an address is invited once.
+    const again = await post("/invites", cookie, { email: "lin@example.test", note: "" });
+    expect(called("createInvite").at(-1)).toEqual(["createInvite", { email: "lin@example.test" }]);
+    expect(again.status).toBe(409);
+    expect(await again.text()).toContain("already has an account or an open invite");
+  });
+
+  it("shows the link once when the message could not be sent", async () => {
+    const cookie = await signIn();
+    library.mail = false;
+    const made = await post("/invites", cookie, { email: "ada@example.test" });
+    expect(made.status).toBe(200);
+    const html = await made.text();
+    expect(html).toContain("The message could not be sent.");
+    expect(/register#invite=secret-inv-\d+/.exec(html)?.[0]).toBeTruthy();
+    const after = await (await get("/invites", cookie)).text();
+    expect(after).not.toContain("register#invite=");
+    expect(after).toContain("Not e-mailed");
+  });
+
+  it("sets the ceiling on members and a new member's invitations", async () => {
+    const cookie = await signIn();
+    const html = await (await get("/invites", cookie)).text();
+    expect(html).toMatch(/name="memberCeiling"[^>]*value="25"/);
+    expect(html).toMatch(/name="newMemberInvites"[^>]*value="3"/);
+    const set = await post("/invites/limits", cookie, {
+      memberCeiling: "40",
+      newMemberInvites: "5",
+    });
+    expect(set.status).toBe(303);
+    expect(set.headers.get("Location")).toBe("/invites#limits");
+    expect(called("setLimits")).toEqual([
+      ["setLimits", { memberCeiling: 40, newMemberInvites: 5 }],
+    ]);
+    expect(await (await get("/invites", cookie)).text()).toMatch(
+      /name="memberCeiling"[^>]*value="40"/,
+    );
+    expect(await (await get("/", cookie)).text()).toContain("under the ceiling of 40");
+    const bad = await post("/invites/limits", cookie, {
+      memberCeiling: "0",
+      newMemberInvites: "5",
+    });
+    expect(bad.status).toBe(400);
+    expect(await bad.text()).toContain("The ceiling is a whole number from 1 to 10,000.");
+  });
+
+  it("shows each member's address and sets the invitations they have left", async () => {
+    const cookie = await signIn();
+    const html = await (await get("/members", cookie)).text();
+    expect(html).toContain("owner@example.test");
+    expect(html).toContain('m2@example.test <span class="chip">Not confirmed</span>');
+    expect(html).toMatch(/action="\/members\/m2\/invites"[\s\S]*?name="left"[^>]*value="0"/);
+    const set = await post("/members/m2/invites", cookie, { left: "4" });
+    expect(set.status).toBe(303);
+    expect(set.headers.get("Location")).toBe("/members");
+    expect(called("setInvites")).toEqual([["setInvites", "m2", 4]]);
+    expect(await (await get("/members", cookie)).text()).toMatch(
+      /action="\/members\/m2\/invites"[\s\S]*?name="left"[^>]*value="4"/,
+    );
+    const bad = await post("/members/m2/invites", cookie, { left: "500" });
+    expect(bad.status).toBe(400);
+    expect(await bad.text()).toContain("from 0 to 100 invitations");
+    expect((await post("/members/nobody/invites", cookie, { left: "1" })).status).toBe(404);
   });
 
   it("withdraws an open invite, and offers that only for open ones", async () => {

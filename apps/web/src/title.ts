@@ -38,6 +38,7 @@ const PLACES: [string, string][] = [
   ["/deleted", "Deleted"],
   ["/admin", "AI settings"],
   ["/confirm", "Confirm it is you"],
+  ["/confirm-email", "Confirm your e-mail address"],
 ];
 
 /** The name of the place an address is in, or null where the app's name says enough. */

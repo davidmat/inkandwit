@@ -10,7 +10,9 @@
  * signing in. An admin's account can be neither paused nor removed.
  */
 import { type MemberChange, type MemberState, REMOVAL_GRACE_DAYS } from "@library/schema";
+import { contactOf } from "./account-email";
 import { type Actor, auditRecord, type Condition } from "./admin-audit";
+import { accountClosedMail, sendMail } from "./mail";
 import { now } from "./util";
 
 /** How long a removal can be undone before the account is deleted. */
@@ -227,4 +229,19 @@ export async function closedAccount(
     message: "This account is paused. Ask the person who invited you.",
     status: 403,
   };
+}
+
+/**
+ * Writes to a member whose account was closed, at their verified address: by whom, until when it
+ * can be undone, and how. An account without such an address gets no message, and a message that
+ * is not taken changes nothing: the account is closed either way.
+ */
+export async function tellClosed(
+  env: Env,
+  userId: string,
+  by: "admin" | "member",
+  removalAt: number,
+): Promise<void> {
+  const to = await contactOf(env.DB, userId);
+  if (to) await sendMail(env, accountClosedMail(to, by, removalAt));
 }

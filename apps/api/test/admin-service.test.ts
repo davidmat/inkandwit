@@ -19,6 +19,8 @@ import {
 import { forgetSettings, workloadConfig } from "../src/ai";
 import { NOT_VERIFIED } from "../src/auth";
 import { BenchService } from "../src/bench-service";
+import { setInvitesLeft } from "../src/invites";
+import { memberLimits, setMemberLimits } from "../src/limits";
 import { changeMember } from "../src/members";
 import { newId, sha256Hex } from "../src/util";
 import { SoftwareAuthenticator } from "./authenticator";
@@ -32,7 +34,7 @@ import {
   testEnv,
   WEB_ORIGIN,
 } from "./helpers";
-import { CANARY, seed } from "./isolation-seed";
+import { addressOf, CANARY, seed } from "./isolation-seed";
 
 const ctx = {
   waitUntil() {},
@@ -354,6 +356,10 @@ const CALLS: Record<
   overview: (api, token) => api.overview(token),
   members: (api, token) => api.members(token),
   changeMember: (api, token) => api.changeMember(token, "pause", "no-such-member"),
+  setInvites: (api, token) => api.setInvites(token, "no-such-member", 3),
+  limits: (api, token) => api.limits(token),
+  // The test database's own ceiling: every file makes accounts in it.
+  setLimits: (api, token) => api.setLimits(token, { memberCeiling: 10_000, newMemberInvites: 3 }),
   models: (api, token) => api.models(token),
   setModel: (api, token) =>
     api.setModel(token, "summarise", {
@@ -508,11 +514,11 @@ describe("the audit log", () => {
     expect(log[1]).toMatchObject({ before: { model: base?.model }, after: setting });
     expect(log[2]).toMatchObject({ before: setting, after: null });
     // The time it lasts, and not its note, which may name a person: a record is never deleted.
-    expect(Object.keys(log[3]?.after ?? {})).toEqual(["expiresAt"]);
+    expect(Object.keys(log[3]?.after ?? {})).toEqual(["expiresAt", "mailed"]);
     expect(log[4]).toMatchObject({ before: { revoked: false }, after: { revoked: true } });
     expect(log[5]?.after).toMatchObject({ run: started.run.id });
     // An invite's link is never recorded.
-    expect(JSON.stringify(log)).not.toContain(created.link.split("#invite=")[1]);
+    expect(JSON.stringify(log)).not.toContain(created.link?.split("#invite=")[1]);
 
     // What was refused is not recorded as done.
     expect(await api.setModel(token, "no-such-workload", setting)).toEqual({
@@ -529,7 +535,7 @@ describe("the audit log", () => {
   it("leaves a record for every method that changes something, and none for one that reads", async () => {
     // A method added to the service lands in CALLS (the test above fails otherwise), and so here:
     // unless it is named as a read, it must leave a record.
-    const READS = ["overview", "members", "models", "invites", "jobs", "audit"];
+    const READS = ["overview", "members", "limits", "models", "invites", "jobs", "audit"];
     const { admin, token } = await signedIn("Recorder");
     const records = async () => (await auditOf(admin.id)).length;
     const made = await service().createInvite(token, { note: "to withdraw", days: 7 });
@@ -539,6 +545,7 @@ describe("the audit log", () => {
       ...CALLS,
       revokeInvite: (api, session) => api.revokeInvite(session, made.invite.id),
       changeMember: (api, session) => api.changeMember(session, "pause", member.id),
+      setInvites: (api, session) => api.setInvites(session, member.id, 2),
     };
     for (const [name, make] of Object.entries(calls)) {
       const before = await records();
@@ -592,7 +599,15 @@ describe("the audit log", () => {
     await expect(changes.createInvite(testEnv, lost, { note: "never made" })).rejects.toThrow();
     expect(await count("invites WHERE note = 'never made'")).toBe(0);
 
+    const limits = await memberLimits(env.DB);
+    await expect(
+      setMemberLimits(env.DB, lost, { memberCeiling: 7, newMemberInvites: 9 }),
+    ).rejects.toThrow();
+    expect(await memberLimits(env.DB)).toEqual(limits);
+
     const member = await createUser("Member");
+    await expect(setInvitesLeft(env.DB, lost, member.id, 5)).rejects.toThrow();
+    expect(await count("users WHERE id = ? AND invites_granted = 0", member.id)).toBe(1);
     for (const change of ["pause", "remove"] as const) {
       await expect(changeMember(env.DB, lost, change, member.id)).rejects.toThrow();
       expect(await count("users WHERE id = ? AND paused_at IS NULL", member.id)).toBe(1);
@@ -762,6 +777,7 @@ describe("what the portal can see", () => {
     const answers: Record<string, unknown> = {
       overview: await api.overview(token),
       members: await api.members(token),
+      limits: await api.limits(token),
       models: await api.models(token),
       invites: await api.invites(token),
       jobs: await api.jobs(token),
@@ -772,11 +788,16 @@ describe("what the portal can see", () => {
       const text = JSON.stringify(answer);
       expect(isRefused(answer), name).toBe(false);
       expect(text, `${name} holds the canary`).not.toContain(CANARY);
-      for (const id of Object.values(library))
+      // Every id but her invitation's: an invitation is the account's, as her address is, and
+      // the admin sees accounts.
+      const { invite: _invite, ...inLibrary } = library;
+      for (const id of Object.values(inLibrary))
         expect(text, `${name} holds an id from the library`).not.toContain(id);
     }
-    // The member is there as an account, and the failed step as a failure.
+    // The member is there as an account, with her address, and the failed step as a failure.
     expect(JSON.stringify(answers.members)).toContain(alice.id);
+    expect(JSON.stringify(answers.members)).toContain(addressOf(library));
+    expect(JSON.stringify(answers.invites)).toContain(addressOf(library, "friend"));
     const jobs = answers.jobs as { job: string; last: { error: string | null } | null }[];
     expect(jobs.find((j) => j.job === "periodicals")?.last?.error).toBe(
       "could not read [address] for [text] at [site]",

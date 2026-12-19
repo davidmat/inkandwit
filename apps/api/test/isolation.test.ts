@@ -15,7 +15,7 @@ import { AssistantService } from "../src/assistant-service";
 import type { PipelineMessage } from "../src/pipeline";
 import { newVapidKey } from "../src/web-push";
 import { call, createUser, drainQueue, queued, settleBackground, testEnv } from "./helpers";
-import { CANARY, everythingOf, type Library, PAGE, seed } from "./isolation-seed";
+import { addressOf, CANARY, everythingOf, type Library, PAGE, seed } from "./isolation-seed";
 
 /**
  * Which of Alice's things a route's parameters name, by the start of its path. A new route with a
@@ -27,6 +27,7 @@ const OWNED: [prefix: string, params: Record<string, keyof Library | "literal">]
   ["/webmcp/items/{id}", { id: "item" }],
   ["/webmcp/pages/{id}", { id: "page" }],
   ["/items/{id}", { id: "item" }],
+  ["/invites/{id}", { id: "invite" }],
   ["/highlights/{id}", { id: "highlight" }],
   ["/notes/{id}", { id: "note" }],
   ["/collections/{id}", { id: "collection" }],
@@ -90,6 +91,9 @@ const BODIES: Record<string, (a: Library) => { body: unknown; outcome?: Outcome;
     updateMembership: () => ({ body: { notes: "Bob's notes" } }),
     // Alice's name closes no account from Bob's session: not hers, and not his.
     leaveMembership: () => ({ body: { name: "Alice" } }),
+    // Alice's address is not Bob's to take, and he learns nothing by asking or by inviting it.
+    changeEmail: (a) => ({ body: { email: addressOf(a) } }),
+    sendInvite: (a) => ({ body: { email: addressOf(a) } }),
     correctInterest: () => ({ body: { kind: "topic", key: "bob", correction: 1 } }),
     addMemory: () => ({ body: { kind: "fact", body: "Bob likes maps" } }),
     updateMemory: () => ({ body: { body: "Bob's memory" } }),
@@ -134,8 +138,9 @@ function pathFor(o: Operation, library: Library): string | null {
 }
 
 /**
- * Personal tables whose rows hold no words of their owner: sign-in and session records, ties
- * between two things, counters and the pipeline's own bookkeeping. Every other personal table
+ * Personal tables whose rows hold no words of their owner: sign-in and session records, an
+ * address waiting to be confirmed, ties between two things, counters and the pipeline's own
+ * bookkeeping. Every other personal table
  * must hold the canary for Alice, so a new table with text fails here until `seed` fills it.
  */
 const NO_TEXT = [
@@ -145,6 +150,7 @@ const NO_TEXT = [
   "collection_items",
   "concept_page_highlights",
   "credentials",
+  "email_confirmations",
   "extension_sign_ins",
   "idempotency_keys",
   "invites",

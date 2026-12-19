@@ -1,0 +1,152 @@
+/**
+ * Account e-mail (decisions 766 and 809): an invite, the link that confirms an address, and the
+ * notices that an address changed or an account was closed. Nothing else is ever sent, and no
+ * message carries anything from a library.
+ *
+ * Sent through Cloudflare Email Service with the `EMAIL` binding, from `MAIL_FROM`. The service is
+ * in beta and a domain can be waiting to be onboarded, so sending never throws: the caller learns
+ * whether the message was taken and decides what that means (an admin's invite is then shown as a
+ * link to pass on). An address is never written to the log.
+ */
+import { REMOVAL_GRACE_DAYS } from "@library/schema";
+
+export interface Mail {
+  to: string;
+  subject: string;
+  /** Paragraphs of plain text. A line that is only a link is shown as a link in the HTML part. */
+  lines: string[];
+}
+
+type Message = {
+  to: string;
+  from: { email: string; name: string };
+  subject: string;
+  text: string;
+  html: string;
+};
+type Send = (message: Message) => Promise<{ messageId: string }>;
+
+let mailService: Send | null = null;
+/** Tests take messages with a stand-in mail service; null puts the binding back. */
+export function useMailService(send: Send | null) {
+  mailService = send;
+}
+
+export type Sent = { sent: true } | { sent: false; reason: string };
+
+const escaped = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+const isLink = (line: string) => /^https:\/\/\S+$|^http:\/\/localhost\S*$/.test(line);
+
+/** The HTML part: the same words, with a link where a line is one. No picture, no tracking. */
+export function htmlOf(lines: string[]): string {
+  const body = lines
+    .map((line) =>
+      isLink(line)
+        ? `<p><a href="${escaped(line)}">${escaped(line)}</a></p>`
+        : `<p>${escaped(line)}</p>`,
+    )
+    .join("\n");
+  return `<!doctype html>\n<html lang="en"><body>\n${body}\n</body></html>`;
+}
+
+/** The name mail comes from: staging says that it is staging. */
+export const senderName = (environment: string) =>
+  environment === "production" ? "Ink & Wit" : `Ink & Wit ${environment}`;
+
+/**
+ * The last line of every message. The sending address has no mailbox behind it, so the message
+ * says so instead of letting a reply go nowhere unanswered.
+ */
+export const NO_REPLY =
+  "This message was sent by Ink & Wit, inkandwit.app. Replies to it are not read.";
+
+/** Sends one message. Never throws: a message that was not taken is answered with the reason. */
+export async function sendMail(
+  env: Pick<Env, "EMAIL" | "MAIL_FROM" | "ENVIRONMENT">,
+  mail: Mail,
+): Promise<Sent> {
+  const lines = [...mail.lines, NO_REPLY];
+  const message: Message = {
+    to: mail.to,
+    from: { email: env.MAIL_FROM, name: senderName(env.ENVIRONMENT) },
+    subject: mail.subject,
+    text: `${lines.join("\n\n")}\n`,
+    html: htmlOf(lines),
+  };
+  try {
+    await (mailService ? mailService(message) : env.EMAIL.send(message));
+    return { sent: true };
+  } catch (error) {
+    const code =
+      error instanceof Error && "code" in error && typeof error.code === "string"
+        ? error.code
+        : "E_UNKNOWN";
+    // The service's code says why, such as a domain that is not onboarded; never the address.
+    console.error("mail not sent", mail.subject, code);
+    return { sent: false, reason: code };
+  }
+}
+
+const DAY = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
+
+/** An invite: who it is from, the link, and until when it works. */
+export function inviteMail(to: string, link: string, expiresAt: number, from: string | null): Mail {
+  return {
+    to,
+    subject: "Your invitation to Ink & Wit",
+    lines: [
+      from
+        ? `${from} invites you to Ink & Wit, a personal library for everything you want to come back to: articles, videos, PDFs and more, with a reader, highlights and a Librarian that keeps it in order.`
+        : "You are invited to Ink & Wit, a personal library for everything you want to come back to: articles, videos, PDFs and more, with a reader, highlights and a Librarian that keeps it in order.",
+      "Membership is by invitation. This link is yours: it works once, until " +
+        `${DAY.format(expiresAt)}. Open it, choose a name and create a passkey.`,
+      link,
+      "If you did not expect this, do nothing: no account exists until the link is used.",
+    ],
+  };
+}
+
+/** The link that puts a new address on an account. */
+export function confirmAddressMail(to: string, link: string): Mail {
+  return {
+    to,
+    subject: "Confirm your e-mail address for Ink & Wit",
+    lines: [
+      "You asked to use this address for your Ink & Wit account. Open this link within 24 hours to confirm it:",
+      link,
+      "If you did not ask for this, do nothing: the account keeps its address.",
+    ],
+  };
+}
+
+/** To the address an account had, when it gets another one. */
+export function addressChangedMail(to: string): Mail {
+  return {
+    to,
+    subject: "The e-mail address of your Ink & Wit account changed",
+    lines: [
+      "Your Ink & Wit account now uses another e-mail address, confirmed from a link sent to it. This address is no longer used for the account.",
+      "If you did not do this, sign in with your passkey and change it back in Membership, and tell the person who invited you.",
+    ],
+  };
+}
+
+/** To a member whose account was closed: by whom, until when it can be undone, and how. */
+export function accountClosedMail(to: string, by: "admin" | "member", removalAt: number): Mail {
+  const day = DAY.format(removalAt);
+  return {
+    to,
+    subject: "Your Ink & Wit account is closed",
+    lines:
+      by === "member"
+        ? [
+            `You deleted your Ink & Wit account. It is closed now, and everything in it is deleted for good on ${day}, ${REMOVAL_GRACE_DAYS} days after you closed it.`,
+            "To keep it, sign in with your passkey before that day and choose Keep my account.",
+          ]
+        : [
+            `Your Ink & Wit account was closed by the person who looks after it. Everything in it is deleted for good on ${day}.`,
+            "If that is a mistake, ask the person who invited you before that day: until then the account can be reopened with everything in it.",
+          ],
+  };
+}

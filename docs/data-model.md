@@ -8,7 +8,7 @@ This describes entities and relationships, not final column lists. Milestones de
 
 | Entity | Purpose | Key fields and relations |
 |---|---|---|
-| User | An account | identity, invite used, admin; when it was paused and by whom (the admin or its member), and the day it is deleted when it is being removed (decision 801) |
+| User | An account | identity, invite used, admin; its e-mail address, lower-cased and unique, and when that address was confirmed (decision 807); how many invitations it was given (decision 808); when it was paused and by whom (the admin or its member), and the day it is deleted when it is being removed (decision 801) |
 | Item | Anything saved | type, URL, title, author, the day it says it was published (decision 327), source site, language, shelf (reading, reference, done, stacks) with when and by whom it was moved, progress (unread, in progress or finished, with the share read and the text offset, PDF page or playback position; never changes the shelf), last touched, resurfaced (a Stacks item brought back to Up next), triage score, "not for publication" flag, "do not process" flag (no content sent to model providers) |
 | Snapshot | Original content at save time | belongs to Item; pointer to R2 object; capture method (client or server); content hash |
 | Content | Canonical extracted form | belongs to Item; structured blocks; extractor name and version; quality score |
@@ -81,6 +81,9 @@ As built in milestone 13 (migration 0017, decisions 268 to 278): cards are the t
 | Usage | Model spend ledger | user, workload alias, tokens or units, cost, time |
 | AI setting | The model behind a workload alias, set in the admin portal or on the app's admin page; applies to every account | workload alias, model and request options, price, changed by, time |
 | AI setting change | Every change of a workload's model, from the admin page or the model test bench (decision 338) | workload, setting before and after (after empty: back to the default), changed by, source (admin, or the bench run with its score, case count and dataset version), time |
+| Invite | What makes one account, or adds a passkey to one (decisions 241, 578 and 808) | token hash (the link itself is stored nowhere), the address it is for, when it was e-mailed (empty when it was passed on as a link), who sent it, whether it came out of a member's supply, note (the admin's own, never sent), expires, used and by whom, withdrawn; for a passkey link, the account it is for |
+| E-mail confirmation | A link sent to an address a member wants on their account; the address changes when the link is confirmed (decision 807); 24 hours, and a new one replaces the old | user, address, token hash, created, expires, used |
+| Portal setting | A setting of the whole environment that the admin changes in the portal: the ceiling on members and the number of invitations a new member starts with (decision 808) | key, value, time |
 | Bench sign-in | One-time ticket that signs the admin in to the model test bench (decision 332) | ticket hash, user, state hash, expires, used |
 | Admin sign-in | One-time ticket that signs an admin in to the admin portal (decision 762); a table of its own, so a bench ticket opens nothing there | ticket hash, admin, state hash, expires, used |
 | Admin session | A session in the admin portal, kept by the API because the portal Worker holds no data; twelve hours | token hash, admin, created, expires |

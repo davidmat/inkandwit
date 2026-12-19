@@ -4,9 +4,50 @@ A guide for the admin, with what a member can do about their own account. Accoun
 
 ## Invite someone
 
-In the [admin portal](admin-portal.md), under Invites, **Create invite** shows a one-time link once. The web app's admin page does the same until it is removed (decision 778). Copy it and send it yourself. The list below it shows which invites were used and by whom, and lets you withdraw one that is still unused.
+In the [admin portal](admin-portal.md), under Invites, type the person's e-mail address and choose **Send invite**. The invitation is e-mailed to that address and stays open for 14 days. Its link is in that message and nowhere else: the portal never shows it, and only its fingerprint is stored. The note beside the address is for you; it is not sent. The admin can invite as many people as the ceiling allows (see [Limits](#limits)).
 
-The person opens the link, types their name and creates a passkey ([Getting started](getting-started.md)).
+The list under the form shows every invite: who it is for, who sent it, and whether it is open, used (and by whom), expired or withdrawn. **Withdraw** closes one that is still open, the admin's own or a member's.
+
+If the mail service does not take the message, the invite is still made and the portal shows its link once, with the words "The message could not be sent". Copy it and pass it on yourself. The new member's address then counts as not confirmed, since the link did not travel through it, and Membership asks them to confirm it.
+
+The web app's admin page still makes an invite as a link shown once, without an address, until that page is removed (decision 778).
+
+The person opens the link, types their name and creates a passkey ([Getting started](getting-started.md)). Their account has the invite's address, already confirmed, because only that mailbox held the link.
+
+## A member's invitations
+
+Every member has a few invitations to give, as early Gmail did (decision 808). In the web app, under Membership, **Invitations** says how many are left and takes an e-mail address. The invitation is e-mailed with the member's name and works like the admin's: once, for 14 days. A member never sees the link.
+
+The list there shows what the member sent and what became of it. **Withdraw** closes an open invitation. One that is withdrawn or expires comes back to the member's supply; one that was used is spent.
+
+A new member starts with 3. The admin sets how many each member has left in the portal, under Members, in the column "Invitations left": type the number and choose **Set**. Setting it to 0 stops a member inviting.
+
+An invitation is refused, and uses nothing up, when the address already has an account or an open invitation, when the ceiling is reached, or when the mail service does not take the message. A member's invitations are at most 10 messages in any 24 hours, counting those withdrawn since: the supply says how many people a member brings in, and this says how often the app writes to an address on a member's word. It is sent only from the web app's own session: the extension's session and a connected assistant cannot invite.
+
+An invitation opens nothing while the account that sent it is paused or being removed. It works again when that account is open again, and it is withdrawn when the account is deleted.
+
+## Limits
+
+Two numbers, set in the portal under Invites (decision 808):
+
+- **Ceiling on members**, 25 unless changed. No invite is made, by the admin or by a member, once members and open invites together reach it. Accounts that are being removed do not count. An invite that was made is always honoured, so the ceiling is checked when an invite is made, not when it is used.
+- **Invitations a new member starts with**, 3 unless changed. It applies to accounts made afterwards.
+
+## E-mail address
+
+Every account has one e-mail address, used only for the account itself (decision 807): the invitation, the link that confirms an address, a notice to the old address when it changes, and a notice when the account is closed. Nothing from a library is ever e-mailed, and there are no newsletters or reminders. Signing in does not use the address: an account is its passkey.
+
+An address belongs to one account, and it counts as confirmed only when its mailbox has shown that it receives mail: by holding the invitation, or by a confirmation link.
+
+In the web app, under Membership, **E-mail address** shows the address and whether it is confirmed. To change it, or to confirm one that is not confirmed yet:
+
+1. Type the address and choose **Send confirmation link**. If the sign-in on that device is more than 10 minutes old, the passkey is asked for first, so a session left open cannot move the account to someone else's address.
+2. Open the link in the message, within 24 hours, on any device, and choose **Confirm this address**. Opening the link alone confirms nothing, so a mail program that follows links for a preview does no harm.
+3. The account's address changes at that moment, and the old address receives a notice that it changed.
+
+Asking again makes the earlier link useless, and an account can ask for 5 links in any 24 hours. An address that another account already has is refused in words that do not say why, so the form cannot be used to find out who is a member.
+
+Accounts made before e-mail existed have no address until their member adds one there. The admin sees each member's address in the portal, under Members, with "Not confirmed" beside one that is not.
 
 ## The first account of an environment
 
@@ -34,13 +75,13 @@ In the [admin portal](admin-portal.md), under Members, every account that is not
 
 Three things go on for a paused account, because they are promises that do not pause (decision 802): what is kept for a limited time still expires (Periodicals entries, faded cards, old Chat), a post that X reports deleted is still removed, and a change of the embedding model still re-embeds the library, so its search works when it is resumed.
 
-**Remove** asks once more on a page of its own. It then closes the account the same way and sets the day, 30 days later, on which everything in it is deleted. Until that day **Reopen the account** takes the removal back and opens the account. After that day nothing brings it back.
+**Remove** asks once more on a page of its own. It then closes the account the same way and sets the day, 30 days later, on which everything in it is deleted. The member is told by e-mail, at their confirmed address, that the account is closed and on which day it is deleted. Until that day **Reopen the account** takes the removal back and opens the account. After that day nothing brings it back. Pausing sends no message.
 
 An admin's account can be neither paused nor removed, in the portal or by its own member, so an environment is never left without one (decision 803).
 
 ## Delete your own account
 
-A member deletes their own account in the web app, at the end of Membership, by typing the account's name. Only the web app's own session can do it: the extension's session and a connected assistant cannot. The account closes at once, and that device is signed out with its offline copies and waiting changes removed. Everything is deleted 30 days later.
+A member deletes their own account in the web app, at the end of Membership, by typing the account's name. Only the web app's own session can do it: the extension's session and a connected assistant cannot. The account closes at once, and that device is signed out with its offline copies and waiting changes removed. Everything is deleted 30 days later. A message to the account's confirmed address says so, with the day, in case it was not the member who did it.
 
 Within the 30 days, signing in with the passkey says on which day the account will be gone and offers **Keep my account**. The passkey is asked for once more, and the account is open again with everything in it. An account that the admin removed cannot be kept this way: its member is told to ask the admin.
 
@@ -50,15 +91,15 @@ The background job **Account removals** (`removals`, every 15 minutes) looks for
 
 1. what the Librarian keeps for the account in its Durable Object: its conversations and its schedule;
 2. the account's files: snapshots, renditions and EPUB pictures, media, captures, and uploads still waiting;
-3. its vectors in the search index and its rows in every table that belongs to a member, 56 of them;
-4. the account itself, its admin portal sessions if it ever had any, and the invite that created it.
+3. its vectors in the search index and its rows in every table that belongs to a member, 57 of them;
+4. the account itself with its e-mail address, its admin portal sessions if it ever had any, and the invite that created it. Invitations it sent that are still open are withdrawn.
 
 A large library takes more than one run. The job keeps no place: each run deletes from the start until nothing is left, so a run that failed is simply followed by the next, and **Run now** does no harm. An account that cannot be deleted does not hold back the ones behind it: the run goes on with the next account, then is recorded as failed with what it deleted, and the account is tried again on the next run.
 
 What is left afterwards (decision 805):
 
 - The audit log keeps its records of what an admin did to the account (paused, removed). They hold the account's id and no name. A member who deleted their own account leaves no record there.
-- An invite the member made for someone else stays, without its maker.
+- An invitation the member sent that someone used stays, without its sender, and so does one that was withdrawn or expired, with the address it was for. The portal shows "A removed account" as its sender.
 - A connected assistant's grant is kept by the connector's own Worker. It is revoked the next time the assistant uses it, and it expires by itself after 30 days without use. It opens nothing in the meantime, because every call checks the account.
 - Cloudflare keeps 30 days of history of the database so that a mistake can be undone (D1 Time Travel). Deleted rows are in that history until it ages out. Nothing reads them unless the whole database is restored to an earlier moment.
 

@@ -8,6 +8,7 @@ import {
   AI_WORKLOADS,
   type AiWorkload,
   type Answer,
+  type CreatedInvite,
   isFailed,
   isRefused,
   MEMBER_CHANGES,
@@ -157,6 +158,22 @@ app.get("/members/:id/remove", async (c) => {
   );
 });
 
+app.post("/members/:id/invites", async (c) => {
+  const form = await c.req.parseBody();
+  const set = need(
+    await library(c.env).setInvites(c.var.token, c.req.param("id"), Number(form.left)),
+  );
+  if (!isFailed(set)) return c.redirect("/members", 303);
+  const members = need(await library(c.env).members(c.var.token));
+  return page(
+    c,
+    "Members",
+    "members",
+    <MembersPage members={members} at={Date.now()} error={set.error} />,
+    { status: members.some((m) => m.id === c.req.param("id")) ? 400 : 404 },
+  );
+});
+
 app.post("/members/:id/:change", async (c) => {
   const change = c.req.param("change") as MemberChange;
   if (!MEMBER_CHANGES.includes(change)) return c.notFound();
@@ -172,53 +189,61 @@ app.post("/members/:id/:change", async (c) => {
   );
 });
 
-app.get("/invites", async (c) => {
+/** The invites page with what it needs, and whatever the last form answered. */
+async function invitesPage(
+  c: Context<PortalEnv>,
+  extra: { created?: CreatedInvite; error?: string; limitsError?: string; status?: 400 | 409 } = {},
+) {
   const { invites } = need(await library(c.env).invites(c.var.token));
-  return page(c, "Invites", "invites", <InvitesPage invites={invites} at={Date.now()} />);
-});
+  const limits = need(await library(c.env).limits(c.var.token));
+  const { status, ...shown } = extra;
+  return page(
+    c,
+    "Invites",
+    "invites",
+    <InvitesPage invites={invites} limits={limits} at={Date.now()} {...shown} />,
+    status ? { status } : {},
+  );
+}
+
+app.get("/invites", (c) => invitesPage(c));
 
 app.post("/invites", async (c) => {
   const form = await c.req.parseBody();
-  const note = typeof form.note === "string" ? form.note.trim() : "";
+  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+  const [email, note] = [text(form.email), text(form.note)];
+  // The portal invites by address: a link with no address is not made here.
+  if (!email) return invitesPage(c, { error: "Give the e-mail address to invite.", status: 400 });
   const created = need(
-    await library(c.env).createInvite(c.var.token, {
-      ...(note ? { note } : {}),
-      days: Number(form.days ?? 7),
+    await library(c.env).createInvite(c.var.token, { email, ...(note ? { note } : {}) }),
+  );
+  if (!isFailed(created)) return invitesPage(c, { created });
+  // A link that was not e-mailed exists in this answer only, so it is shown here and not after a
+  // redirect.
+  return created.error === "invalid invite"
+    ? invitesPage(c, {
+        error: "That is not an e-mail address, or the note has more than 200 characters.",
+        status: 400,
+      })
+    : invitesPage(c, { error: created.error, status: 409 });
+});
+
+app.post("/invites/limits", async (c) => {
+  const form = await c.req.parseBody();
+  const set = need(
+    await library(c.env).setLimits(c.var.token, {
+      memberCeiling: Number(form.memberCeiling),
+      newMemberInvites: Number(form.newMemberInvites),
     }),
   );
-  const { invites } = need(await library(c.env).invites(c.var.token));
-  // The link exists in this answer only, so it is shown here and not after a redirect.
-  return isFailed(created)
-    ? page(
-        c,
-        "Invites",
-        "invites",
-        <InvitesPage
-          invites={invites}
-          at={Date.now()}
-          error="An invite stays open for 1 to 30 days, and its note has at most 200 characters."
-        />,
-        { status: 400 },
-      )
-    : page(
-        c,
-        "Invites",
-        "invites",
-        <InvitesPage invites={invites} at={Date.now()} created={created} />,
-      );
+  if (isFailed(set)) return invitesPage(c, { limitsError: set.error, status: 400 });
+  return c.redirect("/invites#limits", 303);
 });
 
 app.post("/invites/:id/revoke", async (c) => {
   const found = need(await library(c.env).revokeInvite(c.var.token, c.req.param("id")));
   if (!isFailed(found)) return c.redirect("/invites", 303);
-  const { invites } = need(await library(c.env).invites(c.var.token));
-  return page(
-    c,
-    "Invites",
-    "invites",
-    <InvitesPage invites={invites} at={Date.now()} error={found.error} />,
-    { status: 409 },
-  );
+  return invitesPage(c, { error: found.error, status: 409 });
 });
 
 const isWorkload = (name: string): name is AiWorkload =>

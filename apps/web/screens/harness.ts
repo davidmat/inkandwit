@@ -247,6 +247,28 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    // Invitations left and sent (`ready`), and a new member's three (`empty`).
+    name: "membership-invitations",
+    path: "/membership",
+    states: ["ready", "empty"],
+    act: async (page) => {
+      await page.evaluate(() =>
+        document.querySelector("#invitations-section")?.scrollIntoView({ block: "start" }),
+      );
+    },
+  },
+  {
+    // A confirmed address (`ready`), one waiting for its link (`member`), none yet (`empty`).
+    name: "membership-email",
+    path: "/membership",
+    states: ["ready", "member", "empty"],
+    act: async (page) => {
+      await page.evaluate(() =>
+        document.querySelector("#email-section")?.scrollIntoView({ block: "start" }),
+      );
+    },
+  },
+  {
     // An admin's account cannot be deleted (`ready`); a member's asks for its name (`member`).
     name: "membership-delete",
     path: "/membership",
@@ -273,6 +295,8 @@ export const SCREENS: Screen[] = [
     path: `/confirm?continue=${encodeURIComponent("https://api.screens.test/admin-sign-in?state=abcdefghijklmnop0123")}`,
     states: ["ready", "signed-out"],
   },
+  // Where the link in a confirmation mail leads, on any device.
+  { name: "confirm-email", path: "/confirm-email#token=demo", states: ["ready", "signed-out"] },
   { name: "sign-in", path: "/", states: ["signed-out"] },
   // Where the app lands once a member has deleted their account.
   { name: "sign-in-closed", path: "/?closed=2027-01-08", states: ["signed-out"] },

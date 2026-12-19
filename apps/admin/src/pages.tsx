@@ -15,11 +15,13 @@ import type {
   JobName,
   JobRun,
   JobState,
+  MemberLimits,
   PortalAdmin,
   PortalMember,
   PortalOverview,
   WebSearchTrial,
 } from "@library/schema";
+import { INVITE_DAYS, INVITES_LEFT_MAX } from "@library/schema";
 import type { Child, FC } from "hono/jsx";
 import { modelOption, PRICE_UNIT, rankedModels } from "./models";
 import { FEATURES, JOBS } from "./words";
@@ -129,6 +131,8 @@ const ACTIONS: Record<string, string> = {
   "member.resume": "Resumed a member",
   "member.remove": "Removed a member",
   "member.restore": "Took back a member's removal",
+  "member.invites": "Set a member's invitations",
+  "limits.set": "Changed the limits on membership",
 };
 const VIA: Record<AuditEntry["via"], string> = {
   portal: "Portal",
@@ -199,7 +203,9 @@ export const OverviewPage: FC<{ overview: PortalOverview }> = ({ overview }) => 
       ) : null}
       <div class="card stat">
         <b>{overview.openInvites}</b>
-        {overview.openInvites === 1 ? "invite" : "invites"} still open
+        {overview.openInvites === 1 ? "invite" : "invites"} still open, room for{" "}
+        {Math.max(0, overview.memberCeiling - overview.members - overview.openInvites)} more under
+        the ceiling of {overview.memberCeiling}
         <a href="/invites">Invites</a>
       </div>
       <div class="card stat">
@@ -263,6 +269,18 @@ const MemberAction: FC<{
   </form>
 );
 
+/** The account's address; one its member has not confirmed says so. */
+function memberEmail(member: PortalMember): Child {
+  if (!member.email) return <span class="muted">None yet</span>;
+  return member.emailVerified ? (
+    member.email
+  ) : (
+    <>
+      {member.email} <span class="chip">Not confirmed</span>
+    </>
+  );
+}
+
 /** What the admin can do to this account now. An admin's account is neither paused nor removed. */
 function memberActions(member: PortalMember, at: number): Child {
   if (member.admin) return <span class="muted">An admin's account stays open</span>;
@@ -315,13 +333,15 @@ export const MembersPage: FC<{ members: PortalMember[]; at: number; error?: stri
     <p class="muted">
       A paused account is refused everywhere and nothing runs for it; its library stays as it is,
       and resuming gives all of it back. A removed account is closed at once and deleted for good 30
-      days later. Until that day it can be reopened.
+      days later. Until that day it can be reopened. A member invites people from their own supply
+      of invitations, in Membership; set how many each has left here.
     </p>
     <section class="table-wrap" aria-label="Members" tabindex={0}>
       <table>
         <thead>
           <tr>
             <th scope="col">Name</th>
+            <th scope="col">E-mail</th>
             <th scope="col">Role</th>
             <th scope="col">Account</th>
             <th scope="col">Joined</th>
@@ -329,6 +349,7 @@ export const MembersPage: FC<{ members: PortalMember[]; at: number; error?: stri
               Passkeys
             </th>
             <th scope="col">Last signed in</th>
+            <th scope="col">Invitations left</th>
             <th scope="col">
               <span class="muted">Change</span>
             </th>
@@ -338,6 +359,7 @@ export const MembersPage: FC<{ members: PortalMember[]; at: number; error?: stri
           {members.map((member) => (
             <tr>
               <td>{member.name}</td>
+              <td>{memberEmail(member)}</td>
               <td>{member.admin ? <span class="chip">Admin</span> : "Member"}</td>
               <td>{memberState(member)}</td>
               <td>
@@ -349,6 +371,30 @@ export const MembersPage: FC<{ members: PortalMember[]; at: number; error?: stri
                   <span class="muted">No session now</span>
                 ) : (
                   <When at={member.lastSignInAt} />
+                )}
+              </td>
+              <td>
+                {member.state === "leaving" ? (
+                  <span class="muted">None</span>
+                ) : (
+                  <form
+                    class="inline"
+                    method="post"
+                    action={`/members/${encodeURIComponent(member.id)}/invites`}
+                  >
+                    <input
+                      type="number"
+                      name="left"
+                      min="0"
+                      max={INVITES_LEFT_MAX}
+                      value={member.invitesLeft}
+                      required
+                      aria-label={`Invitations left: ${member.name}`}
+                    />
+                    <button type="submit" aria-label={`Set invitations: ${member.name}`}>
+                      Set
+                    </button>
+                  </form>
                 )}
               </td>
               <td>{memberActions(member, at)}</td>
@@ -409,27 +455,65 @@ function inviteState(invite: Invite, at: number): Child {
   );
 }
 
+/** Who an invite is for: its address, with the admin's note, or a bare link. */
+function inviteFor(invite: Invite): Child {
+  const note = invite.note ? <span class="muted"> ({invite.note})</span> : null;
+  if (!invite.email)
+    return (
+      <>
+        <span class="muted">A link, no address</span>
+        {note}
+      </>
+    );
+  return (
+    <>
+      {invite.email}
+      {note}
+      {invite.sent ? null : (
+        <>
+          {" "}
+          <span class="chip">Not e-mailed</span>
+        </>
+      )}
+    </>
+  );
+}
+
 export const InvitesPage: FC<{
   invites: Invite[];
+  limits: MemberLimits;
   at: number;
   created?: CreatedInvite;
   error?: string;
-}> = ({ invites, at, created, error }) => (
+  limitsError?: string;
+}> = ({ invites, limits, at, created, error, limitsError }) => (
   <>
     <header class="head">
       <div>
         <h1>Invites</h1>
         <p class="lede">
-          An invite is a link that makes one account. It is shown once, when it is made: only its
-          fingerprint is stored.
+          An invite makes one account. It is e-mailed to its address, stays open for {INVITE_DAYS}{" "}
+          days and works once. The link is in that message only: only its fingerprint is stored.
         </p>
       </div>
     </header>
-    {created ? (
+    {created && created.link === null ? (
       <div class="notice" role="status">
         <p>
-          <strong>Copy this link now.</strong> It is shown this once and works once
-          {created.invite.note ? `, for “${created.invite.note}”` : ""}.
+          <strong>Sent to {created.invite.email}.</strong> The link is in that message and nowhere
+          else.
+        </p>
+      </div>
+    ) : null}
+    {created && created.link !== null ? (
+      <div class="notice" role="status">
+        <p>
+          <strong>
+            The message could not be sent. Copy this link now and pass it on yourself.
+          </strong>{" "}
+          It is shown this once and works once
+          {created.invite.email ? `, for ${created.invite.email}` : ""}. The new member is asked to
+          confirm the address in Membership.
         </p>
         <span class="link-once">{created.link}</span>
       </div>
@@ -444,16 +528,56 @@ export const InvitesPage: FC<{
         <legend>New invite</legend>
         <div class="row">
           <label>
-            Who it is for (a note to yourself)
-            <input type="text" name="note" maxlength={200} autocomplete="off" />
+            E-mail address
+            <input type="email" name="email" maxlength={254} autocomplete="off" required />
           </label>
           <label>
-            Days it stays open
-            <input type="number" name="days" min="1" max="30" value="7" required />
+            Note to yourself (not sent)
+            <input type="text" name="note" maxlength={200} autocomplete="off" />
           </label>
           <button class="primary" type="submit">
-            Create invite
+            Send invite
           </button>
+        </div>
+      </fieldset>
+    </form>
+    <form method="post" action="/invites/limits" id="limits">
+      <fieldset>
+        <legend>Limits</legend>
+        <p class="muted">
+          No invite is made, by you or by a member, once members and open invites together reach the
+          ceiling. A member invites from their own supply; set what each has left under{" "}
+          <a href="/members">Members</a>.
+        </p>
+        {limitsError ? (
+          <p class="error" role="alert">
+            {limitsError}
+          </p>
+        ) : null}
+        <div class="row">
+          <label>
+            Ceiling on members
+            <input
+              type="number"
+              name="memberCeiling"
+              min="1"
+              max="10000"
+              value={limits.memberCeiling}
+              required
+            />
+          </label>
+          <label>
+            Invitations a new member starts with
+            <input
+              type="number"
+              name="newMemberInvites"
+              min="0"
+              max="100"
+              value={limits.newMemberInvites}
+              required
+            />
+          </label>
+          <button type="submit">Save limits</button>
         </div>
       </fieldset>
     </form>
@@ -462,6 +586,7 @@ export const InvitesPage: FC<{
         <thead>
           <tr>
             <th scope="col">For</th>
+            <th scope="col">Sent by</th>
             <th scope="col">Made</th>
             <th scope="col">State</th>
             <th scope="col">
@@ -472,9 +597,11 @@ export const InvitesPage: FC<{
         <tbody>
           {invites.map((invite) => {
             const open = invite.usedAt === null && !invite.revoked && invite.expiresAt > at;
+            const whose = invite.email ?? invite.note;
             return (
               <tr>
-                <td>{invite.note ?? <span class="muted">No note</span>}</td>
+                <td>{inviteFor(invite)}</td>
+                <td>{invite.invitedBy ?? <span class="muted">A removed account</span>}</td>
                 <td>
                   <When at={invite.createdAt} />
                 </td>
@@ -485,7 +612,7 @@ export const InvitesPage: FC<{
                       <button
                         type="submit"
                         class="danger"
-                        aria-label={`Withdraw the invite${invite.note ? ` for ${invite.note}` : ""}`}
+                        aria-label={`Withdraw the invite${whose ? ` for ${whose}` : ""}`}
                       >
                         Withdraw
                       </button>

@@ -20,6 +20,8 @@ import type { Context, MiddlewareHandler } from "hono";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
+import { confirmEmail } from "./account-email";
+import { memberLimits } from "./limits";
 import { closedAccount, stay } from "./members";
 import { base64url, fromBase64url, newId, now, randomToken, sha256Hex } from "./util";
 
@@ -42,13 +44,21 @@ const RegisterOptionsBody = z.object({
 // The contract's bounded shape: anyone may post here, so the response's map is bounded (#252).
 const VerifyBody = PasskeyVerifyRequest;
 
+/**
+ * An invite opens nothing while the account that sent it is paused or leaving (decision 808): it
+ * works again when that account is open again, and is withdrawn when the account is deleted.
+ */
+const SENDER_OPEN =
+  "NOT EXISTS (SELECT 1 FROM users sender WHERE sender.id = invites.created_by AND sender.paused_at IS NOT NULL)";
+
 /** Looks up an invite that can still be used. */
 async function usableInvite(db: D1Database, token: string) {
   return db
     .prepare(
-      `SELECT i.id, i.user_id, u.name FROM invites i LEFT JOIN users u ON u.id = i.user_id
-       WHERE i.token_hash = ? AND i.used_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > ?
-         AND (i.user_id IS NULL OR u.paused_at IS NULL)`,
+      `SELECT invites.id, invites.user_id, u.name FROM invites LEFT JOIN users u ON u.id = invites.user_id
+       WHERE invites.token_hash = ? AND invites.used_at IS NULL AND invites.revoked_at IS NULL
+         AND invites.expires_at > ? AND (invites.user_id IS NULL OR u.paused_at IS NULL)
+         AND ${SENDER_OPEN}`,
     )
     .bind(await sha256Hex(token), now())
     .first<{ id: string; user_id: string | null; name: string | null }>();
@@ -160,7 +170,7 @@ auth.post("/register/verify", async (c) => {
   const at = now();
   // Claim the invite first: the conditional update makes a second use of the same invite fail.
   const claim = await c.env.DB.prepare(
-    "UPDATE invites SET used_at = ?, used_by = ? WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ?",
+    `UPDATE invites SET used_at = ?, used_by = ? WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ? AND ${SENDER_OPEN}`,
   )
     .bind(at, challenge.user_id, challenge.invite_id, at)
     .run();
@@ -206,10 +216,19 @@ auth.post("/register/verify", async (c) => {
     await startSession(c, challenge.user_id, userVerified);
     return c.json({ id: challenge.user_id, name: existing.name });
   }
+  const { newMemberInvites } = await memberLimits(c.env.DB);
   await c.env.DB.batch([
+    // The account takes the address its invite was made for, unless an account already has it.
+    // The address is verified when the invite was e-mailed: the link was only in that message.
     c.env.DB.prepare(
-      "INSERT INTO users (id, name, invite_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-    ).bind(challenge.user_id, body.data.name, challenge.invite_id, at, at),
+      `INSERT INTO users (id, name, invite_id, email, email_verified_at, invites_granted, created_at, updated_at)
+       SELECT ?1, ?2, ?3, known.email, CASE WHEN known.sent_at IS NOT NULL THEN ?4 END, ?5, ?4, ?4
+       FROM (SELECT 1) one LEFT JOIN (
+         SELECT i.email, i.sent_at FROM invites i
+         WHERE i.id = ?3 AND i.email IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM users u WHERE u.email = i.email)
+       ) known ON 1`,
+    ).bind(challenge.user_id, body.data.name, challenge.invite_id, at, newMemberInvites),
     credentialRow,
     // The first account of an environment is its admin, who invites everyone else (decision 241).
     c.env.DB.prepare(
@@ -309,6 +328,14 @@ auth.post("/sign-in/verify", async (c) => {
   return c.json({ id: stored.user_id, name: stored.name });
 });
 
+// The link in a confirmation mail leads to the web app, which posts its token here. No session
+// is asked for: the link is often opened on another device than the one that asked.
+auth.post("/email/confirm", async (c) => {
+  const confirmed = await confirmEmail(c.env, await c.req.json().catch(() => null));
+  if ("error" in confirmed) return c.json({ error: confirmed.error }, confirmed.status);
+  return c.json(confirmed);
+});
+
 auth.post("/sign-out", async (c) => {
   const token = getCookie(c, SESSION_COOKIE);
   if (token) {
@@ -362,6 +389,24 @@ export async function sessionUser(
   if (knownSessions.size >= SESSION_CHECKS_KEPT) knownSessions.clear();
   knownSessions.set(key, { user, until: Math.min(at + SESSION_CHECK_MS, row.expires_at) });
   return user;
+}
+
+/**
+ * When the web app's session with this token was begun, which is when its passkey was last used;
+ * null without a live one. Read from the database, not from what this instance remembers.
+ */
+export async function sessionBegan(
+  db: D1Database,
+  token: string | undefined,
+): Promise<number | null> {
+  if (!token) return null;
+  const row = await db
+    .prepare(
+      "SELECT created_at FROM sessions WHERE token_hash = ? AND client = 'web' AND expires_at > ?",
+    )
+    .bind(await sha256Hex(token), now())
+    .first<{ created_at: number }>();
+  return row?.created_at ?? null;
 }
 
 /** The token of an `Authorization: Bearer` header. */
