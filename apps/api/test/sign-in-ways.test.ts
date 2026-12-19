@@ -165,6 +165,21 @@ describe("the ways to sign in", () => {
     expect((await signIn(second)).status).toBe(200);
   });
 
+  it("keeps one passkey when both of two are removed at the same moment", async () => {
+    const di = await join("Di");
+    const first = (await ways(di.cookie)).passkeys[0]?.id as string;
+    const second = (await add(di.cookie)).authenticator;
+    const other = (await ways(di.cookie)).passkeys.find((p) => p.id !== first)?.id as string;
+    const answers = await Promise.all([remove(first, di.cookie), remove(other, di.cookie)]);
+    expect(answers.map((answer) => answer.status).sort()).toEqual([200, 409]);
+    const left = (await ways(di.cookie)).passkeys.map((p) => p.id);
+    expect(left).toHaveLength(1);
+    // Whichever is left still signs in.
+    const kept = left[0] === first ? di.authenticator : second;
+    expect((await signIn(kept)).status).toBe(200);
+    await settleBackground();
+  });
+
   it("changes only for the web app's own session, after a passkey checked who uses it a moment ago", async () => {
     const di = await join("Di");
     const mine = (await ways(di.cookie)).passkeys[0]?.id as string;
