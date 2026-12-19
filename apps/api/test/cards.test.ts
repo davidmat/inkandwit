@@ -8,6 +8,7 @@ import {
   Card,
   CardActed,
   CardList,
+  CardsMarkedSeen,
   ChatHistory,
   ChatSent,
   Collection,
@@ -383,6 +384,67 @@ describe("the board and the card history", () => {
     // Another owner cannot see or act on it.
     const other = await createUser();
     expect((await call(`/cards/${fading}`, { cookie: other.cookie })).status).toBe(404);
+  });
+});
+
+describe("a card is new until the owner has seen it (#367)", () => {
+  const seen = async (cookie: string, ids: string[]) =>
+    (
+      await json("/cards/seen", cookie, CardsMarkedSeen, {
+        method: "POST",
+        body: JSON.stringify({ ids }),
+      })
+    ).seen;
+  const states = async (cookie: string) =>
+    Object.fromEntries((await board(cookie)).map((c) => [c.id, c.state]));
+
+  it("the cards the board showed are seen: they stay on the board and are new no longer", async () => {
+    const { id: userId, cookie } = await createUser();
+    const cards = new Cards(env.DB, userId);
+    const first = await cards.post({ kind: "insight", body: "On screen." });
+    const second = await cards.post({ kind: "connection", body: "On screen too." });
+    const below = await cards.post({ kind: "question", body: "Under the fold." });
+    expect(await seen(cookie, [first, second, first])).toBe(2);
+    expect(await states(cookie)).toEqual({ [first]: "seen", [second]: "seen", [below]: "new" });
+    // Said again, and of a card that does not exist, it changes nothing.
+    expect(await seen(cookie, [first, "no-such-card"])).toBe(0);
+    // A seen card still fades after 7 days, and can still be acted on.
+    expect((await act(cookie, first, "noted")).card.state).toBe("acted");
+    expect(await fadeCards(env.DB, Date.now() + 8 * DAY, userId)).toBe(2);
+    // One change row for each card that became seen, none for the repeat.
+    const { results } = await env.DB.prepare(
+      "SELECT entity_id FROM changes WHERE user_id = ? AND entity = 'card' AND fields LIKE '%\"seen\"%'",
+    )
+      .bind(userId)
+      .all<{ entity_id: string }>();
+    expect(results.map((r) => r.entity_id).sort()).toEqual([first, second].sort());
+  });
+
+  it("does not put back a card that left the board while the word was on its way", async () => {
+    const { id: userId, cookie } = await createUser();
+    const cards = new Cards(env.DB, userId);
+    const noted = await cards.post({ kind: "insight", body: "Noted at once." });
+    const dismissed = await cards.post({ kind: "connection", body: "Dismissed at once." });
+    await act(cookie, noted, "noted");
+    await json(`/cards/${dismissed}/dismiss`, cookie, Card, { method: "POST" });
+    expect(await seen(cookie, [noted, dismissed])).toBe(0);
+    expect(await board(cookie)).toEqual([]);
+    expect(Object.fromEntries((await history(cookie)).map((c) => [c.id, c.state]))).toEqual({
+      [noted]: "acted",
+      [dismissed]: "dismissed",
+    });
+  });
+
+  it("takes only a list of ids, and never another member's card", async () => {
+    const { id: userId, cookie } = await createUser();
+    const card = await new Cards(env.DB, userId).post({ kind: "insight", body: "Hers." });
+    const other = await createUser();
+    expect(await seen(other.cookie, [card])).toBe(0);
+    expect((await json(`/cards/${card}`, cookie, Card)).state).toBe("new");
+    for (const body of [{}, { ids: [] }, { ids: Array.from({ length: 51 }, (_, i) => `c${i}`) }])
+      expect(
+        (await call("/cards/seen", { method: "POST", cookie, body: JSON.stringify(body) })).status,
+      ).toBe(400);
   });
 });
 

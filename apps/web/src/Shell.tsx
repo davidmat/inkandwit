@@ -11,7 +11,7 @@ import { AddDialog } from "./AddDialog";
 import type { Api } from "./api";
 import { ApiCommitMark } from "./BuildInfo";
 import { sharedText } from "./capture";
-import { CHANGED } from "./events";
+import { CARDS_CHANGED, CHANGED } from "./events";
 import { SignIn } from "./Home";
 import { Icon, type IconName } from "./Icon";
 import { Failure } from "./Layout";
@@ -224,7 +224,8 @@ export const COUNTS_MS = 60_000;
 /**
  * Reading count, unread entries and new cards; each is left out when it cannot be read. They are
  * read when the account loads, every minute, when the window regains focus and after a save, not
- * on every page change; they are cleared when the account goes.
+ * on every page change; they are cleared when the account goes. The count of new cards is also
+ * read again when the board says cards were seen or one left it.
  */
 function useCounts(api: Api, me: Me | null | undefined): Partial<Counts> {
   const [counts, setCounts] = useState<Partial<Counts>>({});
@@ -233,15 +234,8 @@ function useCounts(api: Api, me: Me | null | undefined): Partial<Counts> {
     if (!me) return;
     let live = true;
     const set = (patch: Partial<Counts>) => live && setCounts((c) => ({ ...c, ...patch }));
-    const load = () => {
-      api.shelves().then(
-        (s) => set({ reading: s.reading }),
-        () => {},
-      );
-      api.sources().then(
-        (s) => set({ unread: s.sources.reduce((n, source) => n + source.unreadCount, 0) }),
-        () => {},
-      );
+    // A card is new until the board has shown it (decision 823), so this is what is unread.
+    const loadCards = () => {
       api.bulletin().then(
         // The day's changes card is not shown (it is under Recent changes), so it is not counted.
         (b) =>
@@ -251,17 +245,30 @@ function useCounts(api: Api, me: Me | null | undefined): Partial<Counts> {
         () => {},
       );
     };
+    const load = () => {
+      api.shelves().then(
+        (s) => set({ reading: s.reading }),
+        () => {},
+      );
+      api.sources().then(
+        (s) => set({ unread: s.sources.reduce((n, source) => n + source.unreadCount, 0) }),
+        () => {},
+      );
+      loadCards();
+    };
     load();
     const timer = setInterval(load, COUNTS_MS);
     window.addEventListener("focus", load);
     window.addEventListener("library:saved", load);
     window.addEventListener(CHANGED, load);
+    window.addEventListener(CARDS_CHANGED, loadCards);
     return () => {
       live = false;
       clearInterval(timer);
       window.removeEventListener("focus", load);
       window.removeEventListener("library:saved", load);
       window.removeEventListener(CHANGED, load);
+      window.removeEventListener(CARDS_CHANGED, loadCards);
     };
   }, [api, me]);
   return counts;

@@ -813,6 +813,100 @@ describe("an Encyclopedia page keeps the member's own in reach (#366)", () => {
   });
 });
 
+describe("the Bulletin quiets down (#367)", () => {
+  // The harness's board is a second visit: its two newest cards are new, the others were seen.
+  const board = (page: Page) =>
+    page.evaluate(() => {
+      const cards = [...document.querySelectorAll(".bulletin-board > .bulletin-card")];
+      return {
+        cards: cards.length,
+        framed: cards
+          .map((card, i) => ({ i, style: getComputedStyle(card) }))
+          .filter(
+            ({ style }) =>
+              Number.parseFloat(style.borderLeftWidth) > 0 ||
+              Number.parseFloat(style.borderTopWidth) > 1,
+          )
+          .map(({ i }) => i),
+        offsets: cards.filter((card) => getComputedStyle(card).boxShadow !== "none").length,
+        dots: cards.map((card) => card.querySelector(".new-dot") !== null),
+        filled: cards.map(
+          (card) => [...card.querySelectorAll("button.primary")].map((b) => b.textContent)[0],
+        ),
+      };
+    });
+
+  it("frames the newest card alone, and counts a card as new only until the board has shown it", async () => {
+    const page = await harness.open(named("bulletin"), "desktop", "light", "ready");
+    try {
+      const badge = page.locator('.sidebar a[href="/bulletin"]');
+      expect((await badge.textContent())?.replace(/\s+/g, " ").trim()).toBe("Bulletin 2 new");
+      // One list on hairlines; the review counted a frame for each of 11 cards.
+      const first = await board(page);
+      expect(first.cards).toBe(5);
+      expect(first.framed).toEqual([0]);
+      expect(first.offsets).toBe(1);
+      expect(first.dots).toEqual([true, true, false, false, false]);
+      // A filled button decides something; Noted only says a card was read.
+      expect(first.filled).toEqual([
+        undefined,
+        "Show the answer",
+        undefined,
+        "Save to Library",
+        "Add to the Collection",
+      ]);
+      // The board showed its new cards for a moment: the sidebar counts none, and the board
+      // keeps its dots while it is being read.
+      await expect
+        .poll(async () => (await badge.textContent())?.trim(), { timeout: 10_000 })
+        .toBe("Bulletin");
+      expect((await board(page)).dots).toEqual(first.dots);
+      // The next reading of the board has nothing new, and so nothing framed.
+      await page.getByRole("link", { name: "History" }).click();
+      await page.locator(".bulletin-card[data-outcome]").first().waitFor();
+      const past = await board(page);
+      expect(past.framed).toEqual([]);
+      await page.getByRole("link", { name: "Board", exact: true }).click();
+      await page.locator('.bulletin-card[data-state="seen"]').first().waitFor();
+      const second = await board(page);
+      expect(second.cards).toBe(5);
+      expect(second.dots).toEqual([false, false, false, false, false]);
+      expect(second.framed).toEqual([]);
+      expect(second.offsets).toBe(0);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("keeps a card's two quiet words together where its actions wrap on a phone", async () => {
+    const page = await harness.open(named("bulletin"), "phone", "light", "ready");
+    try {
+      const exits = await page.evaluate(() =>
+        [...document.querySelectorAll(".bulletin-board .card-exits")].map((exits) => {
+          const words = [...exits.children].map((word) => word.getBoundingClientRect());
+          const row = (exits.parentElement as Element).getBoundingClientRect();
+          const style = getComputedStyle(exits.parentElement as Element);
+          return {
+            words: words.length,
+            tops: new Set(words.map((word) => Math.round(word.top))).size,
+            // The words end where the card's text ends, give or take a word's own padding.
+            gap: Math.round(
+              row.right - Number.parseFloat(style.paddingRight) - (words.at(-1)?.right ?? 0),
+            ),
+          };
+        }),
+      );
+      expect(exits.map((e) => e.words)).toEqual([1, 2, 1, 2, 2]);
+      for (const e of exits) {
+        expect(e.tops, "Discuss and Dismiss are on one line").toBe(1);
+        expect(Math.abs(e.gap), "at the end of the row").toBeLessThanOrEqual(6);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+});
+
 describe("the phone's tab bar says where something is new (#378)", () => {
   it("marks Periodicals and the Librarian with a dot that stands out from the bar", async () => {
     for (const theme of THEMES) {

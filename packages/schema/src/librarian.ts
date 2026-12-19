@@ -199,6 +199,14 @@ export const CardQuery = z.object({
 });
 export type CardQuery = z.infer<typeof CardQuery>;
 
+/** Body of `POST /cards/seen`: the cards the board had on screen for a moment. */
+export const CardsSeen = z.object({ ids: z.array(z.string().min(1).max(100)).min(1).max(50) });
+export type CardsSeen = z.infer<typeof CardsSeen>;
+
+/** Answer of `POST /cards/seen`: how many cards were new and are now seen. */
+export const CardsMarkedSeen = z.object({ seen: z.number().int() });
+export type CardsMarkedSeen = z.infer<typeof CardsMarkedSeen>;
+
 /** Body of `POST /cards/:id/act`: one of the card's action keys. */
 export const CardAct = z.object({ action: z.string().min(1).max(100) });
 export type CardAct = z.infer<typeof CardAct>;

@@ -85,7 +85,15 @@ describe("the Bulletin", () => {
     const api: Api = {
       ...emptyApi(),
       bulletin: vi.fn(async () => ({
-        cards: [card(), card({ id: "c2", kind: "contradiction", body: "A contradiction." })],
+        cards: [
+          card(),
+          card({
+            id: "c2",
+            kind: "collection_suggestion",
+            body: "Three saves fit a Collection.",
+            actions: [{ key: "add", label: "Add to the Collection" }],
+          }),
+        ],
         next: null,
       })),
       actOnCard,
@@ -99,17 +107,29 @@ describe("the Bulletin", () => {
       "/chat?card=c1",
     );
     expect(within(insight).queryByLabelText("Reply")).toBeNull(); // threaded replies are gone
+    // A card that only tells something has one way off the board, and it is not a filled button:
+    // Noted and Dismiss did the same, and the page did not say how they differ (#367).
+    expect(within(insight).queryByRole("button", { name: "Dismiss" })).toBeNull();
+    expect(within(insight).getByRole("button", { name: "Noted" }).className).toBe("small");
+    // The newest card is the one frame of the board while it is new.
+    expect(insight.classList.contains("focal")).toBe(true);
+    expect(document.querySelectorAll(".bulletin-board .focal")).toHaveLength(1);
     fireEvent.click(within(insight).getByRole("button", { name: "Noted" }));
     await waitFor(() => expect(actOnCard).toHaveBeenCalledWith("c1", "noted"));
     // Done shows as a stamp on a quieted card, not an "Acted on" label (Bulletin round 2).
     expect(await within(insight).findByText("Noted", {}, { timeout: 5000 })).toBeTruthy();
     expect(insight.getAttribute("data-outcome")).toBe("noted");
     expect(within(insight).queryByRole("button", { name: "Noted" })).toBeNull();
+    expect(insight.classList.contains("focal")).toBe(false);
 
-    const contradiction = screen.getByRole("article", { name: "Contradiction" });
-    fireEvent.click(within(contradiction).getByRole("button", { name: "Dismiss" }));
-    expect(await within(contradiction).findByText("Dismissed")).toBeTruthy();
-    expect(contradiction.getAttribute("data-outcome")).toBe("set-aside");
+    // A card that asks for a decision can leave the board without one: Dismiss.
+    const suggestion = screen.getByRole("article", { name: "Collection suggestion" });
+    expect(
+      within(suggestion).getByRole("button", { name: "Add to the Collection" }).className,
+    ).toBe("primary small");
+    fireEvent.click(within(suggestion).getByRole("button", { name: "Dismiss" }));
+    expect(await within(suggestion).findByText("Dismissed")).toBeTruthy();
+    expect(suggestion.getAttribute("data-outcome")).toBe("set-aside");
     expect(dismissCard).toHaveBeenCalledWith("c2");
     // Its role queries over several cards are slow in jsdom when the suite runs in parallel.
   }, 15_000);

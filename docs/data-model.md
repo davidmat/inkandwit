@@ -58,7 +58,7 @@ As built for the feed reader (migration 0034, decisions 446 to 452): `entries` g
 | Entity | Purpose | Key fields and relations |
 |---|---|---|
 | Activity | Log of every agent action and every action an external assistant or browser agent takes | role (Librarian, Publicist or assistant), origin (MCP client or WebMCP), action, target, reason, undo data, undone flag |
-| Card | One thing on the Bulletin | kind (recommendation, acquisition, insight, contradiction, connection, source suggestion, Collection suggestion, Encyclopedia update, changes, question); origin (automatic or asked in Chat); state (new, seen, acted on, dismissed, faded); body; actions; the records it points to |
+| Card | One thing on the Bulletin | kind (recommendation, acquisition, insight, contradiction, connection, source suggestion, Collection suggestion, Encyclopedia update, changes, question); origin (automatic or asked in Chat); state (new until the board has shown it or Discuss opened it, then seen; acted on, dismissed, faded); body; actions; the records it points to |
 | Chat message | One turn of the owner's conversation with the Librarian; kept for 7 days | author (owner, Librarian, or an outside assistant by name); body; the Cards it shows; the Card it discusses |
 | Acquisition | A suggested piece of content, shown as a Card | URL or Entry; reason; origin (Periodicals, reference followed, web search); state (pending, accepted, declined) |
 | Pitch | A Publicist suggestion | angle, why now, format, topic, claims with the Highlights, Notes or Items each cites, supporting Highlights and Notes, grounding check result, state |

@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { libraryChanged } from "./events";
+import { cardsChanged, libraryChanged } from "./events";
 import { isCurrent, Shell } from "./Shell";
 import { emptyApi } from "./testing";
 
@@ -198,6 +198,15 @@ describe("Shell", () => {
     a.shelves.mockResolvedValue({ reading: 11, reference: 0, stacks: 1, done: 0, all: 12 });
     act(() => libraryChanged());
     expect(await screen.findByRole("link", { name: /^Library\s*11\s*reading$/ })).toBeTruthy();
+    // The board showed its cards, so none is new: only the count of cards is read again (#367).
+    const [shelves, sources] = [a.shelves.mock.calls.length, a.sources.mock.calls.length];
+    a.bulletin.mockResolvedValue({ cards: [{ state: "seen" }] as never, next: null });
+    act(() => cardsChanged());
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: /^Bulletin/ }).textContent?.trim()).toBe("Bulletin"),
+    );
+    expect(tabs.getByRole("link", { name: "Librarian" }).querySelector(".tab-dot")).toBeNull();
+    expect([a.shelves.mock.calls.length, a.sources.mock.calls.length]).toEqual([shelves, sources]);
   });
 
   it("shows the welcome screen without the shell when signed out", async () => {
