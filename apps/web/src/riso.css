@@ -743,6 +743,22 @@ a.nav-group:hover {
     border-radius: var(--radius-pill);
     display: inline-flex;
     padding: 3px 14px;
+    position: relative;
+  }
+
+  /* Something new behind a tab (unread entries, new cards): a pink dot in an ink ring, at the
+     icon's shoulder. The ring is what tells it from the paper, and from the pink pill of the
+     tab that is open. */
+  .tab-dot {
+    background: var(--pink);
+    border: 2px solid var(--ink-line);
+    border-radius: 50%;
+    box-sizing: border-box;
+    height: 10px;
+    position: absolute;
+    right: 8px;
+    top: 0;
+    width: 10px;
   }
 
   .tabbar [aria-current="page"] {

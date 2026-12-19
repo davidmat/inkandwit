@@ -46,11 +46,32 @@ const GROUPS: [string, Place[]][] = [
 ];
 
 /** The phone's tab bar: the iOS app's five (design system), Chat and the Bulletin as one. */
-const TABS: { href: string; label: string; icon: IconName; also?: string }[] = [
+/**
+ * A tab with `news` carries a dot while there is something new behind it: unread entries, new
+ * Bulletin cards (#378). The sidebar gives the numbers; the tab bar has room for a dot.
+ */
+const TABS: {
+  href: string;
+  label: string;
+  icon: IconName;
+  also?: string;
+  news?: { count: keyof Counts; word: string };
+}[] = [
   { href: "/", label: "Library", icon: "library" },
-  { href: "/periodicals", label: "Periodicals", icon: "periodicals" },
+  {
+    href: "/periodicals",
+    label: "Periodicals",
+    icon: "periodicals",
+    news: { count: "unread", word: "unread" },
+  },
   { href: "/encyclopedia", label: "Encyclopedia", icon: "book" },
-  { href: "/chat", label: "Librarian", icon: "chat", also: "/bulletin" },
+  {
+    href: "/chat",
+    label: "Librarian",
+    icon: "chat",
+    also: "/bulletin",
+    news: { count: "cards", word: "new on the Bulletin" },
+  },
 ];
 
 export function isCurrent(path: string, href: string) {
@@ -638,8 +659,14 @@ export function Shell({
           >
             <span className="tab-icon">
               <Icon name={tab.icon} size={20} />
+              {tab.news && counts[tab.news.count] ? <span className="tab-dot" /> : null}
             </span>
             {tab.label}
+            {tab.news && counts[tab.news.count] ? (
+              <span className="visually-hidden">
+                , {counts[tab.news.count]} {tab.news.word}
+              </span>
+            ) : null}
           </a>
         ))}
         <button ref={more} type="button" aria-expanded={drawer} onClick={() => setDrawer(true)}>
