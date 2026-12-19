@@ -7,7 +7,7 @@
  * (signed out, and signing in finds an account its member deleted and can still keep). The
  * account and its Collections always load, so the shell is drawn.
  */
-import type { Item, Shelf } from "@library/schema";
+import type { Card, Item, Shelf } from "@library/schema";
 import { type Api, ApiError } from "../src/api";
 import { OFFLINE_MESSAGE } from "../src/offline-rules";
 import * as F from "./fixtures";
@@ -56,6 +56,13 @@ const found = (id: string): Item => {
 };
 
 const ok = <T>(value: T) => Promise.resolve(value);
+
+/** The cards the board reported as seen: the next reading of the Bulletin has them seen. */
+const seenCards = new Set<string>();
+const boardCards = (): Card[] =>
+  [F.QUOTED_CARD, ...F.CARDS].map((c) =>
+    c.state === "new" && seenCards.has(c.id) ? { ...c, state: "seen" } : c,
+  );
 
 export const demoApi: Api = {
   me: () =>
@@ -322,9 +329,14 @@ export const demoApi: Api = {
   undo: () => fail(),
   bulletin: (options) =>
     data(
-      { cards: options?.history ? F.PAST_CARDS : [F.QUOTED_CARD, ...F.CARDS], next: null },
+      { cards: options?.history ? F.PAST_CARDS : boardCards(), next: null },
       { cards: [], next: null },
     ),
+  markCardsSeen: (ids) => {
+    const fresh = boardCards().filter((c) => c.state === "new" && ids.includes(c.id));
+    for (const c of fresh) seenCards.add(c.id);
+    return ok({ seen: fresh.length });
+  },
   actOnCard: () => fail(),
   dismissCard: () => fail(),
   chat: () => data({ messages: F.CHAT, keepDays: 7 }, { messages: [], keepDays: 7 }),

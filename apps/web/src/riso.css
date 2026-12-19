@@ -3381,9 +3381,44 @@ button.quiet-action {
   margin-left: auto;
 }
 
-.bulletin-board {
+/* The board and the card history are one list on hairlines (decision 823): a card there is a row.
+   Only the newest card, while it is new, keeps the frame, with the offset of the one element the
+   screen is about. A card in a Chat answer stands alone and keeps its frame. */
+.cards.bulletin-board {
   display: grid;
-  gap: 14px;
+  gap: 0;
+}
+
+.cards.bulletin-board > .bulletin-card {
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
+  padding: 18px 4px;
+}
+
+.cards.bulletin-board > .bulletin-card:first-child {
+  border-top: 1px solid var(--hairline);
+}
+
+.cards.bulletin-board > .bulletin-card.focal {
+  background: var(--paper-raised);
+  border: 2px solid var(--ink-line);
+  border-radius: var(--radius-card);
+  margin-bottom: 14px;
+  padding: 14px 16px;
+}
+
+/* A card that left the board keeps its coloured edge and its stamp in the list; the dashed frame
+   is for one that stands alone. */
+.cards.bulletin-board > .bulletin-card[data-outcome] {
+  padding-left: 20px;
+}
+
+.cards.bulletin-board > .bulletin-card[data-outcome]::before {
+  bottom: 18px;
+  left: 4px;
+  top: 18px;
 }
 
 .bulletin-card .prose {
@@ -3398,8 +3433,14 @@ button.quiet-action {
   margin-top: 10px;
 }
 
-.bulletin-card .row-actions .grow {
-  flex: 1;
+/* Discuss and Dismiss stay together at the row's end, also where the row wraps on a phone; the
+   last word ends where the card's text ends, its padding outside. */
+.card-exits {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+  margin-left: auto;
+  margin-right: -6px;
 }
 
 @media (max-width: 800px) {

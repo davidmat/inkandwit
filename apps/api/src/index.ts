@@ -6,6 +6,8 @@ import {
   AddToCollection,
   CardAct,
   CardQuery,
+  type CardsMarkedSeen,
+  CardsSeen,
   type ChatMessage,
   type ChatSaved,
   ChatSend,
@@ -1184,6 +1186,17 @@ api.post("/cards/:id/act", async (c) => {
   return c.json(result);
 });
 
+/**
+ * The board had these cards on screen for a moment: each new one is seen, and no longer counted
+ * as new (decision 823). Ids that name no new card of the owner's change nothing.
+ */
+api.post("/cards/seen", async (c) => {
+  const body = CardsSeen.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  const seen = await new Cards(c.env.DB, c.var.userId).markSeen(body.data.ids);
+  return c.json({ seen } satisfies CardsMarkedSeen);
+});
+
 /** Dismissing takes a card off the board; it stays in the card history. */
 api.post("/cards/:id/dismiss", async (c) => {
   const card = await new Cards(c.env.DB, c.var.userId).dismiss(c.req.param("id"));
@@ -1205,7 +1218,7 @@ api.post("/chat", async (c) => {
   const cards = new Cards(c.env.DB, c.var.userId);
   if (body.data.cardId) {
     if (!(await cards.get(body.data.cardId))) return c.json({ error: "no such card" }, 404);
-    await cards.markSeen(body.data.cardId);
+    await cards.markSeen([body.data.cardId]);
   }
   const chat = new Chat(c.env.DB, c.var.userId);
   const sent = await chat.send("owner", body.data.body, { cardId: body.data.cardId ?? null });

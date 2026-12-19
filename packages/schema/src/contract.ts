@@ -78,6 +78,8 @@ import {
   CardActed,
   CardList,
   CardQuery,
+  CardsMarkedSeen,
+  CardsSeen,
   ChatHistory,
   ChatSaved,
   ChatSend,
@@ -948,6 +950,14 @@ export const CONTRACT: Operation[] = [
     path: "/cards/{id}",
     summary: "One card",
     response: Card,
+  }),
+  op({
+    id: "markCardsSeen",
+    method: "post",
+    path: "/cards/seen",
+    summary: "Marks new cards as seen: the board had them on screen",
+    body: CardsSeen,
+    response: CardsMarkedSeen,
   }),
   op({
     id: "actOnCard",

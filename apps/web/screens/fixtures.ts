@@ -1059,6 +1059,7 @@ const card = (over: Partial<Card> & Pick<Card, "id" | "kind" | "body">): Card =>
   ...over,
 });
 
+/** The board as it is on a second visit: the two newest cards are new, the rest were seen. */
 export const CARDS: Card[] = [
   card({
     id: "k0",
@@ -1082,10 +1083,13 @@ export const CARDS: Card[] = [
       { type: "item", id: "a1", label: "The bitter lesson, revisited" },
       { type: "item", id: "t1", label: "Thread: why every agent needs an undo button" },
     ],
+    actions: [{ key: "noted", label: "Noted" }],
+    state: "seen",
   }),
   card({
     id: "k2",
     kind: "acquisition",
+    state: "seen",
     body: "Cited in a passage you highlighted: the original 2019 essay.",
     actions: [
       { key: "accept", label: "Save to Library" },
@@ -1132,6 +1136,7 @@ export const CARDS: Card[] = [
   card({
     id: "k4",
     kind: "collection_suggestion",
+    state: "seen",
     body: "Three items you saved this week fit “Agent design”.",
     refs: [{ type: "collection", id: "c1", label: "Agent design" }],
     actions: [{ key: "add", label: "Add to the Collection" }],

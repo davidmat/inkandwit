@@ -14,6 +14,7 @@ import {
   Card,
   CardActed,
   CardList,
+  CardsMarkedSeen,
   ChatHistory,
   ChatMessage,
   ChatSaved,
@@ -271,6 +272,8 @@ export interface Api {
   undo(id: string): Promise<Activity>;
   /** The Bulletin's board, or (`history`) the cards that left it. */
   bulletin(options?: { history?: boolean; before?: string }): Promise<CardList>;
+  /** The board had these new cards on screen: they are seen, and counted as new no longer. */
+  markCardsSeen(ids: string[]): Promise<CardsMarkedSeen>;
   /** Takes one of a card's actions (its `actions[].key`). */
   actOnCard(id: string, action: string): Promise<CardActed>;
   dismissCard(id: string): Promise<Card>;
@@ -806,6 +809,9 @@ export function createApi(
       if (options.history) query.history = "true";
       if (options.before) query.before = options.before;
       return CardList.parse(await unwrap(client.GET("/bulletin", { params: { query } })));
+    },
+    async markCardsSeen(ids) {
+      return CardsMarkedSeen.parse(await unwrap(client.POST("/cards/seen", { body: { ids } })));
     },
     async actOnCard(cardId, action) {
       return CardActed.parse(
