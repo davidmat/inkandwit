@@ -49,7 +49,7 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 - Interaction: works; Save is a dashed button until there is something to save, which reads as disabled but is not labelled.
 - Hierarchy: fine.
 - Feel: the dialog's frame is thin against the dimmed page.
-- Design: a proper modal sheet with the offset shadow, the link field first, the file area second, and Save as the pink primary. Escape closes it, focus starts in the link field and returns to the Add button on close. On a phone it is a bottom sheet.
+- Design: a proper modal sheet with the offset shadow, the link field first, the file area second, and Save as the primary button (pink at first; filled with the ink since decision 794, which keeps pink for Add). Escape closes it, focus starts in the link field and returns to the Add button on close. On a phone it is a bottom sheet.
 
 ### The reader
 

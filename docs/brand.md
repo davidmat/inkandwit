@@ -325,11 +325,11 @@ The palette is two inks on paper. The values, with their light and dark variants
 | Ink | Stands for | Tokens | Where it appears |
 |---|---|---|---|
 | Blue | Ink: the published world, the text as printed | `ink`, `ink-reading`, `ink-muted`, `ink-line`, `plate` | All text, borders, hard shadows, the sidebar and other plate surfaces |
-| Pink | Wit: the member's own reading and their own move | `pink`, `mark`, `offset-selected` | Highlights, the primary button, the selected chip, the shadow of the current card, the ghost behind a title |
+| Pink | Wit: the member's own reading and their own move | `pink`, `mark`, `offset-selected` | Highlights, a note's edge, the Add button, the dot on what is unread or new, the shadow of the current card, the ghost behind a title |
 | Paper | The page both are printed on | `paper`, `paper-raised` | Backgrounds, cards, inputs |
 | Overprint | Understanding | No token: it is the result of printing blue over pink | The wordmark, page titles, duotone images |
 
-The meaning is functional (decision 582). A highlight is the clearest case: the `mark` fill under a passage is the member's wit laid over the published ink. The same reasoning explains the rest. Pink marks what is the member's (a highlight, a selection) or the one thing they are invited to do (the primary action). Blue carries everything the sources and the system say.
+The meaning is functional (decision 582). A highlight is the clearest case: the `mark` fill under a passage is the member's wit laid over the published ink. The same reasoning explains the rest. Pink marks what is the member's (a highlight, a note, what they have not read yet) or the one thing they are invited to do: inside the app that is Add, on every screen, and on the signed-out card it is the form's one button (decision 794). Every other button, and whatever is chosen (a chip, a segment), is filled with the blue ink, `action`. Blue carries everything the sources and the system say.
 
 The Librarian has no ink of its own. It is the ampersand: it works between the two inks and never gets a third colour, a gradient or a glow to mark "AI" text. What the Librarian writes is printed in blue like any other text, with its citations.
 
@@ -343,7 +343,7 @@ In the dark theme the roles hold and the values change: `paper` becomes the midn
 | About a quarter | Blue: text, lines and at most one plate surface |
 | A twentieth to a tenth | Pink |
 
-Pink is scarce on purpose. A screen has one pink focal point besides any highlights in the text. If two things on a screen are pink fills, one of them is wrong. A cover, a poster or a social card may reverse the balance and flood a plate or a pink field, since it has one job.
+Pink is scarce on purpose. A screen has one pink focal point besides any highlights in the text. If two things on a screen are pink fills to press, one of them is wrong: inside the app the one is Add, so no page has a pink button of its own (decision 794). A cover, a poster or a social card may reverse the balance and flood a plate or a pink field, since it has one job.
 
 ### Contrast rules
 
