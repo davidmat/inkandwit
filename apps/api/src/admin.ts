@@ -319,8 +319,9 @@ export async function createInvite(
       "invite.create",
       made.id,
       // Neither the note nor the address: either may name a person, and a record is never
-      // deleted (decision 800).
-      { after: { expiresAt: made.expiresAt, mailed: email !== null } },
+      // deleted (decision 800). `addressed` says what was asked for, an invite for an address
+      // or a bare link: whether the message left is not known yet.
+      { after: { expiresAt: made.expiresAt, addressed: email !== null } },
       at,
       allOf(when),
     ),
@@ -334,6 +335,9 @@ export async function createInvite(
           status: 409,
         };
   const mailed = email !== null && (await mailInvite(env, { ...made, email }, actor.name || null));
+  // The message was not taken, so the admin is shown the link: a record never changes, so that
+  // is a record of its own, written once the outcome is known.
+  if (email !== null && !mailed) await auditRecord(env.DB, actor, "invite.unsent", made.id).run();
   const created = await inviteById(env.DB, made.id);
   return { invite: created as Invite, link: mailed ? null : inviteLink(env, made.token) };
 }

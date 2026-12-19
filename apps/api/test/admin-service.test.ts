@@ -514,7 +514,7 @@ describe("the audit log", () => {
     expect(log[1]).toMatchObject({ before: { model: base?.model }, after: setting });
     expect(log[2]).toMatchObject({ before: setting, after: null });
     // The time it lasts, and not its note, which may name a person: a record is never deleted.
-    expect(Object.keys(log[3]?.after ?? {})).toEqual(["expiresAt", "mailed"]);
+    expect(Object.keys(log[3]?.after ?? {})).toEqual(["expiresAt", "addressed"]);
     expect(log[4]).toMatchObject({ before: { revoked: false }, after: { revoked: true } });
     expect(log[5]?.after).toMatchObject({ run: started.run.id });
     // An invite's link is never recorded.

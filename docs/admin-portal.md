@@ -75,7 +75,8 @@ Every change an admin makes is written to `admin_audit`, whichever door it came 
 | `model.set`, `model.reset` | A workload's model is chosen or returned to its default |
 | `reembed.restart` | Re-embedding is started again |
 | `websearch.try` | The web search provider is tried with one query |
-| `invite.create`, `invite.revoke` | An admin makes an invite, or withdraws one (their own or a member's). A member's own invitations are not an admin's doing and are not in this log |
+| `invite.create`, `invite.revoke` | An admin makes an invite, or withdraws one (their own or a member's). The record of a new invite says whether it was made for an address, not whether its message left: a record is written with the invite and never changes. A member's own invitations are not an admin's doing and are not in this log |
+| `invite.unsent` | The mail service did not take an invite's message, so the admin was shown its link to pass on |
 | `member.invites` | The number of invitations a member has left is set |
 | `limits.set` | The ceiling on members or a new member's number of invitations is changed |
 | `member.pause`, `member.resume` | A member's account is paused or opened again |

@@ -125,6 +125,7 @@ const ACTIONS: Record<string, string> = {
   "reembed.restart": "Started re-embedding again",
   "websearch.try": "Tried a web search",
   "invite.create": "Made an invite",
+  "invite.unsent": "Was shown an invite's link, its message not taken",
   "invite.revoke": "Withdrew an invite",
   "job.run": "Ran a background job",
   "member.pause": "Paused a member",

@@ -151,6 +151,14 @@ describe("an admin's invite", () => {
     );
     expect(invite).toMatchObject({ email: to, sent: false });
     expect(link?.startsWith(`${WEB_ORIGIN}/register#invite=`)).toBe(true);
+    // The log says what happened: an invite for an address, whose link the admin was shown.
+    const { results } = await env.DB.prepare(
+      "SELECT action, after FROM admin_audit WHERE subject = ? ORDER BY seq",
+    )
+      .bind(invite.id)
+      .all<{ action: string; after: string | null }>();
+    expect(results.map((r) => r.action)).toEqual(["invite.create", "invite.unsent"]);
+    expect(JSON.parse(results[0]?.after ?? "{}")).toMatchObject({ addressed: true });
     const registered = await register(new URL(link as string).hash.replace("#invite=", ""), "Lin");
     // The admin passed the link on, so nothing shows that the address reaches this person.
     expect(await emailOf(cookieFrom(registered))).toEqual({
@@ -187,7 +195,7 @@ describe("an admin's invite", () => {
     expect(results.map((r) => r.action)).toEqual(["invite.create"]);
     expect(JSON.parse(results[0]?.after ?? "{}")).toEqual({
       expiresAt: invite.expiresAt,
-      mailed: true,
+      addressed: true,
     });
     expect(JSON.stringify(results)).not.toContain("example.test");
     expect(JSON.stringify(results)).not.toContain("cousin");
