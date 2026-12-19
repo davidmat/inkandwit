@@ -6,6 +6,7 @@
  * text contrast; it does not measure a bar against its track, a focus ring against the surface
  * behind it, or a placeholder.
  */
+import { readFileSync } from "node:fs";
 import type { Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { hasSignedOutState, SCREENS, type Screen, startHarness } from "../screens/harness.ts";
@@ -751,6 +752,255 @@ describe("the phone's tab bar says where something is new (#378)", () => {
         expect(await retry.getAttribute("aria-label"), size).toBe(
           "Retry: paywalled.example/2026/the-end-of-search",
         );
+      } finally {
+        await page.close();
+      }
+    }
+  });
+});
+
+describe("a dashed line means something is not here (#371)", () => {
+  /**
+   * Every rule of the stylesheet that draws a dashed line, with what is not there (decision 793).
+   * A solid line holds what the library has; a control is never dashed, pressable or not.
+   */
+  const DASHED: Record<string, string> = {
+    ".empty": "nothing here yet",
+    ".drop-overlay": "the place a dropped file lands",
+    ".drop-area": "the place a dropped file lands",
+    ".card.bulletin-card[data-outcome]": "a card that left the board",
+    ".chat-message.from-assistant": "a question from outside the library",
+    ".chat-outside": "words from outside the library",
+    '.content .reader mark.reader-highlight[data-highlight^="waiting-"], .pdf-highlight[data-highlight^="waiting-"]':
+      "a highlight not sent yet",
+  };
+
+  it("is drawn only by the rules listed here", () => {
+    const css = readFileSync(new URL("../src/riso.css", import.meta.url), "utf8").replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+    const dashed = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .filter(([, , body]) => /\bdashed\b/.test(body ?? ""))
+      .map(([, selector]) => (selector ?? "").trim().replace(/\s+/g, " "));
+    expect(dashed.sort()).toEqual(Object.keys(DASHED).sort());
+  });
+
+  it("is never the outline of a control, on any screen", async () => {
+    const found: string[] = [];
+    const queue = [...SCREENS];
+    // A few pages at a time: each is one screen drawn once.
+    await Promise.all(
+      Array.from({ length: 4 }, async () => {
+        for (let screen = queue.shift(); screen; screen = queue.shift()) {
+          const state = screen.states.includes("ready") ? "ready" : screen.states[0];
+          if (!state) continue;
+          const page = await harness.open(screen, "desktop", "light", state);
+          try {
+            const dashed = await page.evaluate(() =>
+              [
+                ...document.querySelectorAll(
+                  'button, a, input, select, textarea, summary, label, [role="button"], [role="tab"], [role="menuitem"]',
+                ),
+              ]
+                .filter((control) => {
+                  const style = getComputedStyle(control);
+                  const sides = ["Top", "Right", "Bottom", "Left"] as const;
+                  return (
+                    sides.some(
+                      (side) =>
+                        style[`border${side}Style`] === "dashed" &&
+                        Number.parseFloat(style[`border${side}Width`]) > 0,
+                    ) ||
+                    (style.outlineStyle === "dashed" && Number.parseFloat(style.outlineWidth) > 0)
+                  );
+                })
+                .map(
+                  (control) => (control.textContent ?? "").trim().slice(0, 30) || control.tagName,
+                ),
+            );
+            for (const control of dashed) found.push(`${screen.name}: ${control}`);
+          } finally {
+            await page.close();
+          }
+        }
+      }),
+    );
+    expect(found).toEqual([]);
+  });
+
+  it("draws a button that cannot be pressed solid and quiet, and the file button as a button", async () => {
+    for (const theme of THEMES) {
+      const page = await harness.open(named("add-dialog"), "desktop", theme, "ready");
+      try {
+        const save = page.getByRole("button", { name: "Save", exact: true });
+        expect(await save.isDisabled(), theme).toBe(true);
+        const drawn = await save.evaluate((button) => {
+          const style = getComputedStyle(button);
+          return { line: style.borderTopStyle, cursor: style.cursor, shadow: style.boxShadow };
+        });
+        expect(drawn, theme).toEqual({ line: "solid", cursor: "not-allowed", shadow: "none" });
+        // The drop area keeps its dashes, and the button inside it reads as a button.
+        expect(
+          await page
+            .locator(".drop-area")
+            .evaluate((area) => getComputedStyle(area).borderTopStyle),
+        ).toBe("dashed");
+        expect(
+          await page.locator(".upload").evaluate((label) => getComputedStyle(label).borderTopStyle),
+        ).toBe("solid");
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  it("gives a note a solid pink edge, the member's own mark", async () => {
+    const page = await harness.open(named("reader-details"), "desktop", "light", "ready");
+    try {
+      const note = page.locator(".note-body").first();
+      const edge = await note.evaluate((body) => {
+        const style = getComputedStyle(body);
+        return { line: style.borderTopStyle, colour: style.borderTopColor };
+      });
+      expect(edge.line).toBe("solid");
+      expect(parse(edge.colour)).toEqual(await token(page, "--pink"));
+    } finally {
+      await page.close();
+    }
+  });
+});
+
+describe("pink is Add and what is the member's own (#363)", () => {
+  /** Every control on the page that is filled with the pink ink, by its words or its class. */
+  const pinkControls = (page: Page) =>
+    page.evaluate(() => {
+      const probe = document.createElement("i");
+      probe.style.color = "var(--pink)";
+      document.body.append(probe);
+      const pink = getComputedStyle(probe).color;
+      probe.remove();
+      return [...document.querySelectorAll('button, a.button, .chip, [role="button"]')]
+        .filter((control) => getComputedStyle(control).backgroundColor === pink)
+        .map((control) =>
+          control.classList.contains("save-button")
+            ? "Add"
+            : (control.textContent ?? "").trim().slice(0, 30) || control.className,
+        );
+    });
+
+  it("fills no button but Add inside the app, and one button on the card when signed out", async () => {
+    const wrong: string[] = [];
+    const queue = SCREENS.flatMap((screen) =>
+      (["desktop", "phone"] as const).map((size) => ({ screen, size })),
+    );
+    // A few pages at a time: each is one screen drawn once.
+    await Promise.all(
+      Array.from({ length: 4 }, async () => {
+        for (let next = queue.shift(); next; next = queue.shift()) {
+          const { screen, size } = next;
+          const state = screen.states.includes("ready") ? "ready" : screen.states[0];
+          if (!state) continue;
+          const page = await harness.open(screen, size, "light", state);
+          try {
+            const pink = await pinkControls(page);
+            const shell = (await page.locator(".sidebar, .topbar").count()) > 0;
+            // Signed out there is no Add: the card's one button is the screen's pink.
+            const right = shell ? pink.every((name) => name === "Add") : pink.length <= 1;
+            if (!right) wrong.push(`${screen.name}, ${size}: ${pink.join(" | ")}`);
+          } finally {
+            await page.close();
+          }
+        }
+      }),
+    );
+    expect(wrong).toEqual([]);
+  });
+
+  it("keeps the signed-out card's button quiet while it cannot be pressed, under the pointer too", async () => {
+    const page = await harness.open(named("sign-in"), "desktop", "light", "signed-out");
+    try {
+      const button = page.locator(".welcome button").first();
+      const pink = await token(page, "--pink");
+      expect(parse(await button.evaluate((b) => getComputedStyle(b).backgroundColor))).toEqual(
+        pink,
+      );
+      await button.evaluate((b) => {
+        (b as HTMLButtonElement).disabled = true;
+      });
+      await button.hover({ force: true });
+      const drawn = await button.evaluate((b) => {
+        const style = getComputedStyle(b);
+        return { fill: style.backgroundColor, shadow: style.boxShadow, cursor: style.cursor };
+      });
+      expect(parse(drawn.fill)).not.toEqual(pink);
+      expect(drawn.shadow).toBe("none");
+      expect(drawn.cursor).toBe("not-allowed");
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("draws what is chosen one way: filled with the ink", async () => {
+    const chosen: [screen: string, selector: string][] = [
+      ["encyclopedia", ".chips.kinds .chip.filled"],
+      ["periodicals-entry", '.segmented button[aria-pressed="true"]'],
+      ["search", 'button.chip[aria-pressed="true"]'],
+      ["activity", 'button.chip[aria-pressed="true"]'],
+      ["reader-details", '.reader-rail button.chip[aria-pressed="true"]'],
+    ];
+    for (const theme of THEMES) {
+      for (const [name, selector] of chosen) {
+        const page = await harness.open(named(name), "desktop", theme, "ready");
+        try {
+          const drawn = await page
+            .locator(selector)
+            .first()
+            .evaluate((chip) => {
+              const style = getComputedStyle(chip);
+              return { fill: style.backgroundColor, words: style.color };
+            });
+          const where = `${name}, ${theme}`;
+          expect(parse(drawn.fill), where).toEqual(await token(page, "--action"));
+          expect(parse(drawn.words), where).toEqual(await token(page, "--on-action"));
+        } finally {
+          await page.close();
+        }
+      }
+    }
+  });
+
+  it("keeps a filled button's words at 4.5:1 or more, under the pointer too", async () => {
+    for (const theme of THEMES) {
+      const page = await harness.open(named("encyclopedia"), "desktop", theme, "ready");
+      try {
+        const search = page.getByRole("button", { name: "Search", exact: true });
+        const fills = [await search.evaluate((b) => getComputedStyle(b).backgroundColor)];
+        await search.hover();
+        fills.push(await search.evaluate((b) => getComputedStyle(b).backgroundColor));
+        expect(fills[0], theme).not.toBe(fills[1]);
+        const words = parse(await search.evaluate((b) => getComputedStyle(b).color));
+        for (const fill of fills) {
+          expect(contrast(words, parse(fill as string)), theme).toBeGreaterThanOrEqual(4.5);
+        }
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  it("prints links in the ink in both themes, never in pink", async () => {
+    for (const theme of THEMES) {
+      const page = await harness.open(named("library-reading"), "desktop", theme, "ready");
+      try {
+        const [red, , blue] = parse(
+          await page
+            .locator(".lib-row .meta a")
+            .first()
+            .evaluate((link) => getComputedStyle(link).color),
+        );
+        // Blue leads in an ink, red in the pink.
+        expect(blue, theme).toBeGreaterThan(red);
       } finally {
         await page.close();
       }

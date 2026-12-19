@@ -370,7 +370,7 @@ code,
 .link-once {
   display: block;
   padding: 10px 12px;
-  border: 2px dashed var(--ink-line);
+  border: 2px solid var(--ink-line);
   border-radius: 10px;
   background: var(--paper);
   user-select: all;

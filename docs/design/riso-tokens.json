@@ -83,7 +83,7 @@
           "light": "#ff7fb6",
           "dark": "#ff7fb6"
         },
-        "usage": "The second ink. Fills only: primary buttons, selected chips, the overprint ghost behind display type, selected card shadow. Never text on paper (2.1:1)."
+        "usage": "The second ink. Fills only: the Add button, the member's own marks and place (a note's edge, an unread dot, the phone's current tab, the avatar), the overprint ghost behind display type, the selected card's shadow. Never text on paper (2.1:1), and no button but Add inside the app (decision 794)."
       },
       {
         "name": "on-pink",
@@ -137,9 +137,33 @@
         "name": "link",
         "value": {
           "light": "#1f3fb0",
-          "dark": "#ff9cc8"
+          "dark": "#a9b8ff"
         },
-        "usage": "Inline links and the reader's note text. Underlined in body copy."
+        "usage": "Inline links and the reader's note text. Underlined in body copy. The light ink in the dark theme, never pink (decision 794)."
+      },
+      {
+        "name": "action",
+        "value": {
+          "light": "#1f3fb0",
+          "dark": "#8fa2ff"
+        },
+        "usage": "The fill of the button a page is about, and of what is chosen: a chip, a kind, a segment. The ink, filled in (decision 794)."
+      },
+      {
+        "name": "on-action",
+        "value": {
+          "light": "#ffffff",
+          "dark": "#10163a"
+        },
+        "usage": "Text and icons on an action fill (8.8:1 light, 7.4:1 dark)."
+      },
+      {
+        "name": "action-hover",
+        "value": {
+          "light": "#1a2f80",
+          "dark": "#b4c0ff"
+        },
+        "usage": "An action fill under the pointer: one step stronger."
       },
       {
         "name": "focus",
@@ -329,7 +353,7 @@
       {
         "name": "radius-note",
         "value": "10px",
-        "usage": "Reader notes (dashed)."
+        "usage": "Reader notes, notices, drop areas."
       },
       {
         "name": "radius-card",
