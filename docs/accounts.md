@@ -76,7 +76,7 @@ The API refuses a caller who asks too often, with status 429 and `Retry-After: 6
 
 A sign-in is two calls and making an account three (the page first asks what its link is for), so the first two allow fewer attempts than calls. The web app keeps a save that was refused and sends it again by itself, as it does for a save made offline; the extension shows the message. The counts are Cloudflare's (the Workers Rate Limiting binding): they are kept for a minute at the place the call arrived, they are approximate, and the address they are counted by is not stored by the app. They stop a caller who hammers a door. How much a member may use over a day is a separate matter, planned with fair use in this milestone.
 
-A link back into an account has a second limit, which no change of connection gets around: one account is sent 3 in any 24 hours, whoever asks (see [Lost your passkey](#lost-your-passkey)).
+A link back into an account has a second limit, which no change of connection gets around: one account is sent one link in the hour a link works for, whoever asks (see [Lost your passkey](#lost-your-passkey)).
 
 ## E-mail address
 
@@ -119,7 +119,8 @@ The link adds a passkey and removes none: afterwards, remove the lost one under 
 What to know:
 
 - The page answers the same for every address, at once, so it cannot be used to find out who is a member. A message leaves only for an open account that confirmed that address.
-- An account is sent 3 links in any 24 hours. A newer link makes an earlier, unused one useless once it is on its way.
+- An account is sent one link in an hour, which is how long a link works. Asking again within that hour sends nothing: the link already in the mailbox is the one to open. Anybody who knows a member's address can ask in the member's place, so the rule is made to give them nothing: they can neither use up the member's links nor end the one the member is about to open, and the most they cause is one message an hour.
+- No message after a few minutes? Look in the spam folder first. A message the mail service refused leaves no link, so asking again works at once; one that was taken and went astray can be asked for again after the hour.
 - A paused or closed account is sent nothing, and a link asked for earlier opens nothing while the account is paused.
 - An account without a confirmed address cannot be reached this way. Membership says so under Ways to sign in, so confirm an address while you can sign in. Otherwise the admin can make a link by hand (below).
 - The admin's account is never sent a link: it opens the admin portal, and a mailbox alone must not. The admin keeps a second passkey, and falls back on the workflow below.

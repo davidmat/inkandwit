@@ -5,8 +5,9 @@
  * member's.
  */
 import { env } from "cloudflare:test";
-import { InviteLink, RECOVERY_LINKS_A_DAY, RECOVERY_MINUTES } from "@library/schema";
+import { InviteLink, RECOVERY_MINUTES } from "@library/schema";
 import { afterEach, describe, expect, it } from "vitest";
+import { listInvites, revokeInvite } from "../src/admin";
 import { forgetRecoveryLinks, sendRecovery } from "../src/recovery";
 import { newId, sha256Hex } from "../src/util";
 import { SoftwareAuthenticator } from "./authenticator";
@@ -65,6 +66,7 @@ async function signIn(authenticator: SoftwareAuthenticator) {
 }
 
 const SUBJECT = "A way back into your Ink & Wit account";
+const HOUR = RECOVERY_MINUTES * 60_000;
 const SAME = { status: 202, body: { ok: true } };
 
 afterEach(() => {
@@ -223,44 +225,87 @@ describe("a recovery link", () => {
     expect((await post("/auth/recover", { email: "not an address" })).status).toBe(400);
   });
 
-  it("is sent to one account a few times a day at most, whoever asks", async () => {
+  it("is sent to one account once in the hour a link works for, whoever asks, and the first keeps working", async () => {
     const to = address("ed");
     await withEmail("Ed", to);
     const before = sentMail.length;
-    for (let i = 0; i < RECOVERY_LINKS_A_DAY; i++) expect(await ask(to)).toEqual(SAME);
-    expect(sentMail.length - before).toBe(RECOVERY_LINKS_A_DAY);
-    // One more is answered as ever, and nothing leaves.
     expect(await ask(to)).toEqual(SAME);
-    expect(await sendRecovery(testEnv, to)).toBe("too many");
-    expect(sentMail.length - before).toBe(RECOVERY_LINKS_A_DAY);
-    // A day later the account can be sent one again.
-    expect(await sendRecovery(testEnv, to, Date.now() + 86_400_000 + 1000)).toBe("sent");
+    const first = tokenIn(mailTo(to));
+    expect(sentMail.length - before).toBe(1);
+    // Anybody who knows the address can ask in the member's place. Each is answered as ever,
+    // nothing more leaves, and the link in the mailbox is as good as it was.
+    for (let i = 0; i < 4; i++) expect(await ask(to)).toEqual(SAME);
+    expect(await sendRecovery(testEnv, to)).toBe("one waits");
+    expect(sentMail.length - before).toBe(1);
+    expect((await linkOf(first)).status).toBe(200);
+    // So it is until that link's hour is over, and then the account can be sent another.
+    expect(await sendRecovery(testEnv, to, Date.now() + HOUR - 60_000)).toBe("one waits");
+    expect(await sendRecovery(testEnv, to, Date.now() + HOUR + 1000)).toBe("sent");
+    expect(sentMail.length - before).toBe(2);
+    // A newer link ends none: the first is only as old as it is, and still makes its passkey.
+    expect((await addPasskeyWith(first, new SoftwareAuthenticator(WEB_ORIGIN))).status).toBe(200);
   });
 
-  it("ends the link sent before it, only once its own message has left", async () => {
-    const to = address("flo");
-    await withEmail("Flo", to);
-    await ask(to);
-    const first = tokenIn(mailTo(to));
+  it("is made once when two ask at the same moment", async () => {
+    const to = address("kit");
+    await withEmail("Kit", to);
+    const before = sentMail.length;
+    const both = await Promise.all([sendRecovery(testEnv, to), sendRecovery(testEnv, to)]);
+    expect(both.sort()).toEqual(["one waits", "sent"]);
+    expect(sentMail.length - before).toBe(1);
+  });
 
-    // The mail service takes nothing: no link is made, and the first still works.
+  it("leaves no link when the mail service does not take the message, so one can be sent at once", async () => {
+    const to = address("flo");
+    const flo = await withEmail("Flo", to);
+    const links = async () =>
+      (
+        await env.DB.prepare("SELECT COUNT(*) AS n FROM invites WHERE user_id = ? AND recovery = 1")
+          .bind(flo.id)
+          .first<{ n: number }>()
+      )?.n;
     refuseMail("E_SENDER_DOMAIN_NOT_AVAILABLE");
     expect(await sendRecovery(testEnv, to)).toBe("not sent");
-    expect((await linkOf(first)).status).toBe(200);
+    expect(await links()).toBe(0);
     refuseMail(null);
-    // Nor does a refused message use up the day's count.
-    const count = await env.DB.prepare(
-      "SELECT COUNT(*) AS n FROM invites i JOIN users u ON u.id = i.user_id WHERE u.email = ? AND i.recovery = 1",
-    )
-      .bind(to)
-      .first<{ n: number }>();
-    expect(count?.n).toBe(1);
+    // The message that was refused did not use the hour.
+    expect(await sendRecovery(testEnv, to)).toBe("sent");
+    expect(await links()).toBe(1);
+    expect((await linkOf(tokenIn(mailTo(to)))).status).toBe(200);
+  });
 
+  it("is no invite to the admin: not on the list of invites, and not withdrawn as one", async () => {
+    const to = address("lou");
+    const lou = await withEmail("Lou", to);
     await ask(to);
-    const second = tokenIn(mailTo(to));
-    expect(second).not.toBe(first);
-    expect((await linkOf(first)).status).toBe(403);
-    expect((await linkOf(second)).status).toBe(200);
+    const token = tokenIn(mailTo(to));
+    const link = await env.DB.prepare("SELECT id FROM invites WHERE token_hash = ?")
+      .bind(await sha256Hex(token))
+      .first<{ id: string }>();
+    // A passkey link the owner made by hand for the same account, after it: that one is listed.
+    const byHand = newId();
+    await env.DB.prepare(
+      "INSERT INTO invites (id, token_hash, note, created_at, expires_at, user_id) VALUES (?, ?, 'Passkey link', ?, ?, ?)",
+    )
+      .bind(byHand, await sha256Hex(newId()), Date.now() + 1, Date.now() + 86_400_000, lou.id)
+      .run();
+    const listed = (await listInvites(env.DB)).invites.map((invite) => invite.id);
+    expect(listed).toContain(byHand);
+    expect(listed).not.toContain(link?.id);
+
+    const admin = await createUser("Owner");
+    const actor = { id: admin.id, name: "Owner", via: "portal" as const };
+    expect(await revokeInvite(env.DB, actor, link?.id ?? "")).toEqual({
+      error: "no such invite",
+      status: 404,
+    });
+    const recorded = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM admin_audit WHERE admin_id = ? AND subject = ?",
+    )
+      .bind(admin.id, link?.id ?? "")
+      .first<{ n: number }>();
+    expect(recorded?.n).toBe(0);
+    expect((await linkOf(token)).status).toBe(200);
   });
 
   it("leaves a passkey link the owner made by hand as it is", async () => {
@@ -284,7 +329,7 @@ describe("a recovery link", () => {
     await ask(to);
     const used = tokenIn(mailTo(to));
     expect((await addPasskeyWith(used, new SoftwareAuthenticator(WEB_ORIGIN))).status).toBe(200);
-    await ask(to);
+    expect(await sendRecovery(testEnv, to, Date.now() + HOUR + 1000)).toBe("sent");
     const byHand = newId();
     await env.DB.prepare(
       "INSERT INTO invites (id, token_hash, note, created_at, expires_at, user_id) VALUES (?, ?, 'Passkey link', ?, ?, ?)",
@@ -298,10 +343,12 @@ describe("a recovery link", () => {
           .all<{ id: string; recovery: number }>()
       ).results;
     expect((await links()).map((row) => row.recovery)).toEqual([0, 1, 1]);
-    // Within the day they are counted, so they stay.
+    // Each stays for a day from when it was made.
     await forgetRecoveryLinks(env.DB, Date.now() + 86_400_000 - 60_000);
     expect(await links()).toHaveLength(3);
     await forgetRecoveryLinks(env.DB, Date.now() + 86_400_000 + 60_000);
+    expect((await links()).map((row) => row.recovery)).toEqual([0, 1]);
+    await forgetRecoveryLinks(env.DB, Date.now() + 86_400_000 + HOUR + 60_000);
     expect(await links()).toEqual([{ id: byHand, recovery: 0 }]);
     // The passkey the link made is the account's own, and stays.
     const passkeys = await env.DB.prepare("SELECT COUNT(*) AS n FROM credentials WHERE user_id = ?")

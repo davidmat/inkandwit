@@ -294,13 +294,13 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "admin",
   "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #25ebfeff":
     "admin",
-  "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #4c9669b4":
+  "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #bda5789c":
     "admin",
-  "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #06e24677":
+  "admin.ts: SELECT i.id, i.note, i.email, i.sent_at, i.created_at, i.expires_at, i.used_at, i.revoked_ #38d4eb7b":
     "admin",
-  "admin.ts: EXISTS (SELECT 1 FROM invites WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL) #8a1bc942":
+  "admin.ts: EXISTS (SELECT 1 FROM invites WHERE id = ? AND recovery = 0 AND used_at IS NULL AND revoke #960f3d7d":
     "admin",
-  "admin.ts: UPDATE invites SET revoked_at = ? WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL #31dc5845":
+  "admin.ts: UPDATE invites SET revoked_at = ? WHERE id = ? AND recovery = 0 AND used_at IS NULL AND re #76338d80":
     "admin",
   "agent/schedule.ts: SELECT DISTINCT user_id AS id FROM entries WHERE state = 'unread' AND deleted_at IS NULL A #a1c7f1f6":
     "everyone",

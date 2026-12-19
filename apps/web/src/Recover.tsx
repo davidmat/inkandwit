@@ -44,7 +44,8 @@ export function Recover({ api }: { api: Api }) {
         <p className="muted">
           <small>
             No message after a few minutes? Look at the address above and in the spam folder. Only
-            an address that was confirmed on the account can be used.
+            an address that was confirmed on the account can be used. An account is sent one link in{" "}
+            {LASTS}: if you asked a moment ago, the first message is the one to open.
           </small>
         </p>
         <p className="sign-in-help">

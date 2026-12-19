@@ -132,8 +132,6 @@ export type InviteLink = z.infer<typeof InviteLink>;
 
 /** Minutes a recovery link works (milestone 19, criterion 10). */
 export const RECOVERY_MINUTES = 60;
-/** The most recovery links one account is sent in any 24 hours, whoever asks for them. */
-export const RECOVERY_LINKS_A_DAY = 3;
 
 /** Body of `POST /auth/recover`: the address of the account to get back into. */
 export const RecoverRequest = z.object({ email: EmailAddress });
