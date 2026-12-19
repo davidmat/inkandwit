@@ -4,7 +4,7 @@
 
 One place to capture anything worth coming back to, read it well, mark it up, and have the system turn it into an encyclopedia of what the owner knows, without manual upkeep.
 
-Version one is built for a single owner. The system is multi-tenant from the start and invite-only: the admin invites people by e-mail, and every member has a few invitations to give (milestone 19). There is no open sign-up, billing or onboarding.
+Version one is built for a single owner. The system is multi-tenant from the start and invite-only: the admin invites people by e-mail, every member has a few invitations to give, and anyone may ask for an invitation on the landing page, which the admin answers in the admin portal (milestone 19). There is no open sign-up, billing or onboarding.
 
 Success test for version one: the owner uses nothing else for 30 days.
 

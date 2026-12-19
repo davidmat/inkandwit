@@ -558,16 +558,17 @@ The public page at the apex, `https://inkandwit.app` (issue [#198](https://githu
 
 The page is a poster, not a screen of the app, so it takes the licence the inks give a cover or a poster ([#225](https://github.com/davidmat/inkandwit/issues/225), decisions 660 to 665): it floods plates and pink fields, and it is louder than anything inside the app.
 
-- It opens with the full lockup at poster scale on `paper`, as the cover sheet of a print run: a frame with crop marks and registration targets, a pink stamp ("By invitation · Est. 2026 · Sapere aude") across the corner, and the pink Sign in button straddling the frame's foot, with "Membership is by invitation." under it.
+- It opens with the full lockup at poster scale on `paper`, as the cover sheet of a print run: a frame with crop marks and registration targets, a pink stamp ("By invitation · Est. 2026 · Sapere aude") across the corner, and the pink Sign in button straddling the frame's foot, with "Membership is by invitation. Ask for one" under it, the last words a link to the request slip.
 - A pink running band of the product's vocabulary follows, then the manifesto, "Don't outsource understanding.", at monumental size on the plate with its halftone.
 - Bands alternate between `paper`, the plate and pink fields, and the page closes on a pink "Sapere aude." field with a second Sign in, printed in blue so the pink button stays the page's one pink action.
 - The copy is headlines and short lines. Every section headline carries the misregistration, scaled to its size in the 3 to 2 ratio; text read at length never does.
 - It explains the two inks with drawn swatches: Ink on the plate, Wit on pink, the ampersand as a hollow letterform cut from the wordmark, and Overprint as two discs that really multiply.
 - It does not list "AI features". It says what a member does there, as numbered steps: save, read, highlight, and find it all compiled and cited. The rest of the building is a set of index cards.
-- Membership is by invitation, so there is no sign-up, waiting list or price.
+- Membership is by invitation, so there is no sign-up and no price. The one way to ask is the request slip (decision 810): a band on the plate before the closing field, headed "Ask for an invitation.", with the terms in plain lines on one side and the slip on the other, a paper card with a pink print shadow that takes an e-mail address and, if the person likes, a line about themselves. Its button is blue, so Sign in stays the page's one pink action. It promises only what happens: one person reads every request, an invitation is sent if the answer is yes, and nothing is sent before that. The answer to a sent slip is a page of its own, in the same lockup as the page for an address that does not exist.
+- The slip is the page's one form. It is plain HTML that posts to the API, so the page still runs no script.
 - Screenshots are flat, bordered and hard-shadowed, in both themes. They may tilt while they arrive and land flat.
 - It prints itself: on load the pink plate is laid down out of register, the blue follows and the pink slides home; on scroll, headlines register, screenshots land, highlights are swept in and cards are dealt. All of it is CSS, ends still, and is skipped with reduced motion or in a browser without scroll-driven animations, which sees the finished page.
-- No script, nothing from another origin, and the strict content security policy of decision 590.
+- No script, nothing loaded from another origin, and the strict content security policy of decision 590, which names the API as the one place the slip may post to.
 
 ### Chrome Web Store listing
 

@@ -20,9 +20,10 @@ Only an account with the admin role gets in. The first account of an environment
 
 | Page | What you see and do there |
 |---|---|
-| Overview | How many members and admins there are and how much room is left under the ceiling on members, how many accounts are paused or being removed, how many invites are open, how many background jobs failed on their last run, and the latest records of the audit log |
+| Overview | How many members and admins there are and how much room is left under the ceiling on members, how many accounts are paused or being removed, how many invites are open, how many requests for an invitation wait (when any do), how many background jobs failed on their last run, and the latest records of the audit log |
 | Members | Every account: its name, its e-mail address (with "Not confirmed" beside one that is not), its role, when it joined, how many passkeys it has, when it last signed in, and whether it is open, paused or being removed (with the day, and whether the admin or the member closed it). **Invitations left**: the number of invitations the member can still send, with **Set** to change it. **Pause** and **Resume**; **Remove**, which asks once more on its own page, and **Reopen the account** until the day of deletion. An admin's account can be neither paused nor removed ([Accounts](accounts.md)) |
 | Invites | Invite someone by e-mail address: the invitation is e-mailed, and the portal never shows its link unless the mail service did not take the message, in which case the link is shown once to pass on. **Limits**: the ceiling on members and the number of invitations a new member starts with. The list shows every invite, the admin's and each member's: who it is for, who sent it, and whether it is open, used, expired or withdrawn, with **Withdraw** for an open one |
+| Requests | The requests for an invitation made on the landing page, oldest first: the address, the line its sender wrote, when it was asked and the day it is deleted unanswered. **Approve** e-mails an invite to the address (the link is shown once if the message was not taken); **Decline** deletes the request and sends nothing. An address that already has an account or an open invite can only be declined. **Close the form** stops the landing page taking requests, and **Open the form** starts it again ([Accounts](accounts.md#requests-for-an-invitation)) |
 | Models | For each workload, the model in use, its fallback and its price; choose another from the catalogue or type one that is not listed, reset to the default, try the web search provider, and restart re-embedding |
 | Background jobs | Every step of the 15-minute schedule with its last run, and **Run now** |
 | Audit log | What admins did, newest first, with the value before and after |
@@ -63,7 +64,7 @@ The app has one sign-in system: an account and its passkeys. The portal adds no 
 - **No script.** Every page is HTML rendered by the Worker, with plain forms. A page that waits for something (a running job, re-embedding) reloads itself with a `refresh` meta tag. The policy sent with every answer says so: `default-src 'none'`, the portal's own stylesheet, font and icon, forms that post only to the portal, and `frame-ancestors 'none'`.
 - **The other headers on every answer**, errors and refusals included: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy: same-origin`, `Strict-Transport-Security`, `Cache-Control: no-store`, `X-Robots-Tag: noindex` and `Referrer-Policy: same-origin`. The last one is not `no-referrer` on purpose: under that policy a browser posts a form with `Origin: null`, and the portal would refuse its own forms.
 
-Not built yet: a limit on how often anyone may try the sign-in (planned with the milestone's rate limits).
+How often anyone may try the sign-in is limited where the sign-in happens: the portal has no sign-in of its own, and the app's passkey sign-in takes 20 calls a minute from one connection (decision 811, [Accounts](accounts.md)).
 
 ## The audit log
 
@@ -77,6 +78,8 @@ Every change an admin makes is written to `admin_audit`, whichever door it came 
 | `websearch.try` | The web search provider is tried with one query |
 | `invite.create`, `invite.revoke` | An admin makes an invite, or withdraws one (their own or a member's). The record of a new invite says whether it was made for an address, not whether its message left: a record is written with the invite and never changes. A member's own invitations are not an admin's doing and are not in this log |
 | `invite.unsent` | The mail service did not take an invite's message, so the admin was shown its link to pass on |
+| `request.approve`, `request.decline` | A request for an invitation is answered. An approval is recorded on the invite it made, with the request's id; a decline on the request's id. Neither holds the address or the line the person wrote |
+| `requests.set` | The request form on the landing page is closed or opened |
 | `member.invites` | The number of invitations a member has left is set |
 | `limits.set` | The ceiling on members or a new member's number of invitations is changed |
 | `member.pause`, `member.resume` | A member's account is paused or opened again |
