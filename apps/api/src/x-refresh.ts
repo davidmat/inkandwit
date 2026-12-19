@@ -9,8 +9,12 @@ import { Library } from "./library";
 import type { PipelineMessage } from "./pipeline";
 import { ARTICLE_LAYOUT } from "./x-api";
 
-/** Most captures looked at in one run: the read is billed, so it goes a little at a time. */
-const REFRESH_A_RUN = 10;
+/**
+ * Most captures looked at in one run. Only captures kept before the layout was marked match, a
+ * set that stops growing with this change, so a capture no item can take (all deleted, or saved
+ * from the browser) costs a look, never an X read.
+ */
+const REFRESH_A_RUN = 50;
 
 export async function refreshOldXArticles(
   env: Pick<Env, "DB" | "INGEST">,
@@ -18,6 +22,9 @@ export async function refreshOldXArticles(
   const rows = await env.DB.prepare(
     `SELECT post_id FROM x_captures WHERE removed_at IS NULL
        AND thread LIKE '%"article":{%' AND thread NOT LIKE ?
+       -- An Article X gave only the title of is read again when its link is saved again (decision
+       -- 670), not here: a layout cannot bring text X does not give.
+       AND thread NOT LIKE '%"html":""%'
      ORDER BY fetched_at LIMIT ?`,
   )
     .bind(`%"layout":${ARTICLE_LAYOUT}%`, REFRESH_A_RUN)
@@ -25,8 +32,13 @@ export async function refreshOldXArticles(
   let refreshed = 0;
   for (const { post_id: postId } of rows.results) {
     const items = await env.DB.prepare(
-      `SELECT id, user_id, url, status, error, enrichment FROM items
-       WHERE deleted_at IS NULL AND status = 'ready' AND url LIKE ?`,
+      // Only an item whose page the server read: one saved from the browser holds the Article as
+      // the owner saw it, which is fuller than the API's (decision 466).
+      `SELECT i.id, i.user_id, i.url, i.status, i.error, i.enrichment FROM items i
+       WHERE i.deleted_at IS NULL AND i.status = 'ready' AND i.url LIKE ?
+         AND (SELECT s.capture_method FROM snapshots s
+              WHERE s.user_id = i.user_id AND s.item_id = i.id AND s.deleted_at IS NULL
+              ORDER BY s.created_at DESC LIMIT 1) = 'server'`,
     )
       .bind(`%/status/${postId}%`)
       .all<{

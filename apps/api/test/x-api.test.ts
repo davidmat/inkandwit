@@ -485,6 +485,45 @@ describe("saving a link to an X post", () => {
     expect(row?.thread).toContain('"layout":2');
   });
 
+  it("leaves to a new save the Articles a refresh cannot improve (#346)", async () => {
+    const titleOnly = newPostId();
+    const fromBrowser = newPostId();
+    const article = (id: string) =>
+      apiPost(id, "https://t.co/art", {
+        entities: { urls: [{ start: 0, end: 16, expanded_url: `https://x.com/i/article/${id}` }] },
+      });
+    const x = fakeX((url) => {
+      const id = url.pathname.split("/").pop() as string;
+      if (url.pathname === `/2/tweets/${titleOnly}`)
+        return { data: { id, text: "https://t.co/art", article: { title: "Draft" } } };
+      if (url.pathname === `/2/tweets/${fromBrowser}`)
+        return {
+          data: { id, text: "https://t.co/art", article: { title: "T", plain_text: "Text." } },
+        };
+      const ids = url.searchParams.get("ids") ?? url.searchParams.get("query") ?? "";
+      const post = article(ids.includes(titleOnly) ? titleOnly : fromBrowser);
+      return { data: [post], includes: { users: [ADA] } };
+    });
+    const deps = { ...noFetch, xApi: x.api };
+    const ada = await createUser();
+    await saveLink(ada.cookie, `https://x.com/adalovelace/status/${titleOnly}`);
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${fromBrowser}`);
+    await drainQueue(deps);
+    // One as kept before the layout was marked, its item as if saved from the browser.
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE x_captures SET thread = replace(thread, ',\"layout\":2', '') WHERE post_id = ?",
+      ).bind(fromBrowser),
+      env.DB.prepare("UPDATE snapshots SET capture_method = 'client' WHERE item_id = ?").bind(
+        saved.id,
+      ),
+    ]);
+    const reads = x.calls.length;
+    await refreshOldXArticles(testEnv);
+    await drainQueue(deps);
+    expect(x.calls.length).toBe(reads);
+  });
+
   it("keeps no Article whose text is only blank, and says the reader got the title only (#346)", async () => {
     const id = newPostId();
     const post = apiPost(id, "So much is happening. https://t.co/art", {
