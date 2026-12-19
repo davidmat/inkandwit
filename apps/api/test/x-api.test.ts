@@ -387,7 +387,47 @@ describe("saving a link to an X post", () => {
     expect(blocks).toContain("https://pbs.twimg.com/media/CHART.jpg");
     expect(blocks).toContain("https://pbs.twimg.com/media/CLIP.jpg");
     expect(blocks.indexOf("CHART.jpg")).toBeLessThan(blocks.indexOf("First section"));
-    expect(blocks).toMatch(/"heading"[^}]*"level":2[^}]*First section|First section[^}]*"heading"/);
+    // The cover is listed among the pictures too, and is shown once.
+    expect(blocks.split("COVER.jpg")).toHaveLength(2);
+    const parsed = JSON.parse(blocks) as {
+      type: string;
+      level?: number;
+      content?: { text: string }[];
+    }[];
+    expect(
+      parsed.some(
+        (b) => b.type === "heading" && b.level === 2 && b.content?.[0]?.text === "First section",
+      ),
+    ).toBe(true);
+  });
+
+  it("asks for an Article's text without its pictures when X leaves the text out (#346)", async () => {
+    const id = newPostId();
+    const post = apiPost(id, "https://t.co/art", {
+      entities: { urls: [{ start: 0, end: 16, expanded_url: `https://x.com/i/article/${id}` }] },
+    });
+    const asked: (string | null)[] = [];
+    const x = fakeX((url) => {
+      if (url.pathname === `/2/tweets/${id}`) {
+        const expansions = url.searchParams.get("expansions");
+        asked.push(expansions);
+        return expansions
+          ? { data: { id, text: post.text, article: { title: "Musings" } } }
+          : {
+              data: {
+                id,
+                text: post.text,
+                article: { title: "Musings", plain_text: "The whole text." },
+              },
+            };
+      }
+      return { data: [post], includes: { users: [ADA] } };
+    });
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue({ ...noFetch, xApi: x.api });
+    expect(asked).toEqual(["article.cover_media,article.media_entities", null]);
+    expect(await blocksOf(saved.id)).toContain("The whole text.");
   });
 
   it("keeps no Article whose text is only blank, and says the reader got the title only (#346)", async () => {
