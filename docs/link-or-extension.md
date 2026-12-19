@@ -20,7 +20,7 @@ A guide to the two ways a page gets into the library, and which one to use for w
 | GitHub repositories | Whole | Whole |
 | An X post | Whole, through the X API | Whole |
 | An X thread | Whole thread by the author, with quoted posts and pictures | Whole thread, as you see it |
-| An X Article (X's long-form posts) | Title and text as plain paragraphs, without its pictures | Whole Article, with its headings and the pictures inside it |
+| An X Article (X's long-form posts) | Title and text as plain paragraphs, without its pictures. X's API sometimes gives only the title: the reader then says so and links to the Article (decision 670) | Whole Article, with its headings and the pictures inside it |
 | **Paywalled pages** you subscribe to (news, Substack, Medium) | The teaser, or nothing | **Whole**, as you can read it |
 | **Pages behind a sign-in** (your accounts, intranets, LinkedIn) | The sign-in page, or nothing | **Whole** |
 | **Sites that check for bots** (Cloudflare, DataDome) | Refused, with a note saying so | **Whole**, once you have passed the check yourself |
