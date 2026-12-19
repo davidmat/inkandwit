@@ -18,6 +18,7 @@ import { sendDuePushes } from "./push";
 import { newId, now } from "./util";
 import { xApiFor } from "./x-api";
 import { runXCompliance } from "./x-compliance";
+import { refreshOldXArticles } from "./x-refresh";
 
 /** The queue message for an admin's run. */
 export type JobMessage = { stage: "job"; job: JobName; runId: string };
@@ -59,9 +60,12 @@ export async function runJob(env: Env, job: JobName, force: boolean): Promise<Co
     case "push":
       // At most one push a day per user, for a new card, outside the quiet hours (decision 490).
       return sendDuePushes(env, at);
-    case "x-compliance":
+    case "x-compliance": {
+      // Brings Articles kept in an older layout up to date in the items that hold them (#346).
+      const refreshed = xApiFor(env) ? await refreshOldXArticles(env) : {};
       // Removes kept X posts that X reports deleted or private, every six hours (decision 668).
-      return runXCompliance(env, xApiFor(env), fetch, force, at);
+      return { ...(await runXCompliance(env, xApiFor(env), fetch, force, at)), ...refreshed };
+    }
   }
 }
 

@@ -15,6 +15,7 @@ import {
   xCapture,
 } from "../src/x-api";
 import { REMOVED_BLOCKS, removedIds, runXCompliance } from "../src/x-compliance";
+import { refreshOldXArticles } from "../src/x-refresh";
 import { call, createUser, drainQueue, noFetch, queued, resetModels, testEnv } from "./helpers";
 
 beforeEach(() => {
@@ -428,6 +429,39 @@ describe("saving a link to an X post", () => {
     await drainQueue({ ...noFetch, xApi: x.api });
     expect(asked).toEqual(["article.cover_media,article.media_entities", null]);
     expect(await blocksOf(saved.id)).toContain("The whole text.");
+  });
+
+  it("reads an Article kept in an older layout again into the item that holds it (#346)", async () => {
+    const id = newPostId();
+    const post = apiPost(id, "https://t.co/art", {
+      entities: { urls: [{ start: 0, end: 16, expanded_url: `https://x.com/i/article/${id}` }] },
+    });
+    let text = "The first reading.";
+    const x = fakeX((url) => {
+      if (url.pathname === `/2/tweets/${id}`)
+        return { data: { id, text: post.text, article: { title: "Musings", plain_text: text } } };
+      return { data: [post], includes: { users: [ADA] } };
+    });
+    const deps = { ...noFetch, xApi: x.api };
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    // As a capture kept before the layout was marked.
+    await env.DB.prepare(
+      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":2', '') WHERE post_id = ?",
+    )
+      .bind(id)
+      .run();
+    text = "The second reading.";
+    const first = await refreshOldXArticles(testEnv);
+    expect(first.refreshed).toBeGreaterThanOrEqual(1);
+    await drainQueue(deps);
+    expect(await blocksOf(saved.id)).toContain("The second reading.");
+    // Now current, it is not picked again.
+    const row = await env.DB.prepare("SELECT thread FROM x_captures WHERE post_id = ?")
+      .bind(id)
+      .first<{ thread: string }>();
+    expect(row?.thread).toContain('"layout":2');
   });
 
   it("keeps no Article whose text is only blank, and says the reader got the title only (#346)", async () => {

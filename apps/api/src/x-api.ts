@@ -688,7 +688,7 @@ interface CaptureRow {
 }
 
 /** The layout an Article read through the API is kept in: 2 keeps its pictures and headings (#346). */
-const ARTICLE_LAYOUT = 2;
+export const ARTICLE_LAYOUT = 2;
 
 /**
  * The capture document for an X address, from the shared cache or the API; null when the address
@@ -806,7 +806,10 @@ export async function xArticleLacksText(db: D1Database, url: string): Promise<bo
     .bind(target.id)
     .first<CaptureRow>();
   if (!row) return false;
-  return (JSON.parse(row.thread) as XPostData[]).some((post) => post.article && !post.article.html);
+  // An Article kept in an older layout (before its pictures and headings, #346) counts too.
+  return (JSON.parse(row.thread) as XPostData[]).some(
+    (post) => post.article && (!post.article.html || post.article.layout !== ARTICLE_LAYOUT),
+  );
 }
 
 /** A claim older than this is taken over: the save holding it has died. */
