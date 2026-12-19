@@ -94,7 +94,7 @@ The model test bench keeps its runs in its own D1 database (runs, results, reser
 
 ## Rules
 
-- **Scoping:** every read and write is scoped to the user. AI settings are an exception: they belong to the deployment and only admins change them (decision 179). X captures are the other: they hold only public posts, read with the deployment's own X key, and each member's item keeps its own snapshot and content made from one (decision 667).
+- **Scoping:** every read and write is scoped to the user. AI settings are an exception: they belong to the deployment and only admins change them (decision 179). X captures are the other: they hold only public posts, read with the deployment's own X key, and each member's item keeps its own snapshot and content made from one (decision 667). The isolation tests show it for every route, connector method, queue stage, agent tool and query (decision 760): a second member with the first one's ids reaches nothing, and a statement on a table with a `user_id` column that does not name it fails `apps/api/test/queries.test.ts` unless it is listed there with its reason.
 - **Change log:** every mutation of a synced entity writes a Change in the same transaction.
 - **Events:** record them from the first milestone that produces them. Resurfacing, triage and the interest profile depend on this history.
 - **Shelves:** only the owner moves an item to Done, to Reference or back to Reading, and only the owner archives. On its own the Librarian's one move is aging a Reading item the owner has not touched for 30 days into the Stacks, logged with undo; it makes the other moves only on the owner's instruction (decision 227).

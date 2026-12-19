@@ -9,41 +9,13 @@
  * with a parameter means Alice owns a thing of that kind (`OWNED`), and for a route with a body
  * means a body that points at Alice's things (`BODIES`).
  */
-import { env } from "cloudflare:test";
 import { CONTRACT, type Operation } from "@library/schema/contract";
 import { beforeAll, describe, expect, it } from "vitest";
-import { newId } from "../src/util";
+import { AssistantService } from "../src/assistant-service";
+import type { PipelineMessage } from "../src/pipeline";
 import { newVapidKey } from "../src/web-push";
 import { call, createUser, drainQueue, queued, settleBackground, testEnv } from "./helpers";
-
-const CANARY = "zyxquartzcanary";
-
-const PAGE = `<!doctype html><html lang="en"><head><title>${CANARY} on keeping things</title></head><body>
-<article><h1>${CANARY} on keeping things</h1>
-${Array.from({ length: 6 }, (_, i) => `<p>Paragraph ${i} of a private article about ${CANARY}, long enough to pass the quality check of the extractor.</p>`).join("\n")}
-</article></body></html>`;
-
-/** What Alice owns: the id that stands in for each parameter, by the route it is in. */
-interface Library {
-  item: string;
-  highlight: string;
-  note: string;
-  collection: string;
-  link: string;
-  topic: string;
-  page: string;
-  comment: string;
-  source: string;
-  entry: string;
-  activity: string;
-  card: string;
-  chat: string;
-  acquisition: string;
-  memory: string;
-  pitch: string;
-  draft: string;
-  device: string;
-}
+import { CANARY, everythingOf, type Library, PAGE, seed } from "./isolation-seed";
 
 /**
  * Which of Alice's things a route's parameters name, by the start of its path. A new route with a
@@ -147,264 +119,6 @@ const QUERIES: Record<string, (a: Library) => string> = {
   deleteItem: () => "?permanent=true",
   entryContent: () => "?fetch=false",
 };
-
-const db = env.DB;
-
-async function insert(table: string, row: Record<string, unknown>): Promise<void> {
-  const columns = Object.keys(row);
-  await db
-    .prepare(
-      `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
-    )
-    .bind(...Object.values(row))
-    .run();
-}
-
-/** One of everything, with the canary in every text. */
-async function seed(alice: { id: string; cookie: string }): Promise<Library> {
-  const at = Date.now();
-  const own = { user_id: alice.id, created_at: at, updated_at: at };
-  queued.length = 0;
-  const saved = await call("/items", {
-    method: "POST",
-    cookie: alice.cookie,
-    body: JSON.stringify({ url: `https://example.com/${CANARY}`, html: PAGE }),
-  });
-  const { id: item } = (await saved.json()) as { id: string };
-  await drainQueue();
-  await settleBackground();
-
-  const library: Library = {
-    item,
-    highlight: newId(),
-    note: newId(),
-    collection: newId(),
-    link: newId(),
-    topic: newId(),
-    page: newId(),
-    comment: newId(),
-    source: newId(),
-    entry: newId(),
-    activity: newId(),
-    card: newId(),
-    chat: newId(),
-    acquisition: newId(),
-    memory: newId(),
-    pitch: newId(),
-    draft: newId(),
-    device: newId(),
-  };
-  const relation = newId();
-  await insert("highlights", {
-    id: library.highlight,
-    item_id: item,
-    quote: `${CANARY} quote`,
-    prefix: "",
-    suffix: "",
-    ...own,
-  });
-  await insert("notes", {
-    id: library.note,
-    item_id: item,
-    target_type: "highlight",
-    target_id: library.highlight,
-    body: `${CANARY} note`,
-    ...own,
-  });
-  await insert("collections", {
-    id: library.collection,
-    name: `${CANARY} shelf`,
-    used_at: at,
-    ...own,
-  });
-  await insert("collection_items", {
-    id: newId(),
-    collection_id: library.collection,
-    item_id: item,
-    ...own,
-  });
-  await insert("topics", { id: library.topic, name: `${CANARY} topic`, ...own });
-  await insert("item_topics", { id: newId(), item_id: item, topic_id: library.topic, ...own });
-  await insert("relation_types", {
-    id: relation,
-    key: `${CANARY}-relation`,
-    name: `${CANARY} relation`,
-    definition: `${CANARY} definition`,
-    added_by: "librarian",
-    ...own,
-  });
-  await insert("links", {
-    id: library.link,
-    source_type: "highlight",
-    source_id: library.highlight,
-    target_type: "item",
-    target_id: item,
-    relation_type_id: relation,
-    explanation: `${CANARY} explanation`,
-    evidence: "[]",
-    confidence: 0.9,
-    decided_by: "decision",
-    ...own,
-  });
-  await insert("pages", {
-    id: library.page,
-    kind: "concept",
-    title: `${CANARY} page`,
-    summary: `${CANARY} summary`,
-    body: `${CANARY} body [item:${item}]`,
-    revision: 1,
-    ...own,
-  });
-  await insert("page_comments", {
-    id: library.comment,
-    page_id: library.page,
-    kind: "question",
-    body: `${CANARY} comment`,
-    author: "owner",
-    state: "open",
-    ...own,
-  });
-  await insert("sources", {
-    id: library.source,
-    kind: "rss",
-    address: `https://example.com/${CANARY}.xml`,
-    title: `${CANARY} feed`,
-    status: "ok",
-    next_check_at: at + 86_400_000,
-    ...own,
-  });
-  await insert("entries", {
-    id: library.entry,
-    source_id: library.source,
-    key: `${CANARY}-1`,
-    url: `https://example.com/${CANARY}/entry`,
-    title: `${CANARY} entry`,
-    sort_at: at,
-    expires_at: at + 86_400_000,
-    ...own,
-  });
-  await insert("entry_contents", {
-    entry_id: library.entry,
-    user_id: alice.id,
-    origin: "feed",
-    blocks: JSON.stringify([{ type: "paragraph", text: `${CANARY} entry text` }]),
-    words: 3,
-    created_at: at,
-  });
-  await insert("activities", {
-    id: library.activity,
-    role: "librarian",
-    action: "tag",
-    target_type: "item",
-    target_id: item,
-    summary: `${CANARY} activity`,
-    reason: `${CANARY} reason`,
-    undo: JSON.stringify([]),
-    ...own,
-  });
-  await insert("cards", {
-    id: library.card,
-    kind: "insight",
-    body: `${CANARY} card`,
-    fades_at: at + 86_400_000,
-    ...own,
-  });
-  await insert("chat_messages", {
-    id: library.chat,
-    author: "librarian",
-    body: `${CANARY} answer`,
-    status: "done",
-    ...own,
-  });
-  await insert("acquisitions", {
-    id: library.acquisition,
-    url: `https://example.com/${CANARY}/suggested`,
-    title: `${CANARY} suggestion`,
-    reason: `${CANARY} reason`,
-    origin: "web_search",
-    state: "pending",
-    ...own,
-  });
-  await insert("owner_memories", {
-    id: library.memory,
-    kind: "fact",
-    body: `${CANARY} memory`,
-    state: "current",
-    source_type: "owner",
-    ...own,
-  });
-  await insert("pitches", {
-    id: library.pitch,
-    run_id: newId(),
-    angle: `${CANARY} angle`,
-    why_now: `${CANARY} why`,
-    format: "article",
-    topic: `${CANARY} topic`,
-    claims: "[]",
-    support: "[]",
-    state: "ready",
-    checks: "{}",
-    ...own,
-  });
-  await insert("drafts", {
-    id: library.draft,
-    pitch_id: library.pitch,
-    format: "article",
-    topic: `${CANARY} topic`,
-    title: `${CANARY} draft`,
-    body: `${CANARY} draft body`,
-    ...own,
-  });
-  await insert("push_devices", {
-    id: library.device,
-    user_id: alice.id,
-    endpoint: `https://push.example.com/${CANARY}`,
-    p256dh: "key",
-    auth: "auth",
-    time_zone: "Europe/Brussels",
-    name: `${CANARY} phone`,
-    created_at: at,
-  });
-  await insert("memberships", {
-    user_id: alice.id,
-    settings: JSON.stringify({ interests: [`${CANARY} interest`] }),
-    notes: `${CANARY} notes to the Librarian`,
-    created_at: at,
-    updated_at: at,
-  });
-  return library;
-}
-
-/** Every table that holds rows of one person. */
-async function personalTables(): Promise<string[]> {
-  const { results } = await db
-    .prepare(
-      `SELECT m.name AS name FROM sqlite_master m JOIN pragma_table_info(m.name) c
-       WHERE m.type = 'table' AND c.name = 'user_id' AND m.name NOT LIKE 'search_index%' ORDER BY m.name`,
-    )
-    .all<{ name: string }>();
-  return results.map((r) => r.name);
-}
-
-/** Everything one person owns, as text. */
-async function everythingOf(userId: string): Promise<Record<string, string>> {
-  const out: Record<string, string> = {};
-  for (const table of await personalTables()) {
-    const { results } = await db
-      .prepare(`SELECT * FROM ${table} WHERE user_id = ? ORDER BY rowid`)
-      .bind(userId)
-      .all();
-    out[table] = JSON.stringify(results, (_key, value) =>
-      value instanceof ArrayBuffer || ArrayBuffer.isView(value) ? "<bytes>" : value,
-    );
-  }
-  const index = await db
-    .prepare("SELECT title, body, kind, target_id FROM search_index WHERE user_id = ?")
-    .bind(userId)
-    .all();
-  out.search_index = JSON.stringify(index.results);
-  return out;
-}
 
 function pathFor(o: Operation, library: Library): string | null {
   if (!o.path.includes("{")) return o.path;
@@ -594,5 +308,151 @@ describe("every library stays private", () => {
       });
       expect(response.status, o.id).toBe(401);
     }
+  });
+
+  /**
+   * A queue message carries the person and the thing by id. One that names Alice's thing under
+   * Bob's account does nothing. A new stage does not compile until it has a message here.
+   */
+  const MESSAGES: {
+    [Stage in PipelineMessage["stage"]]: (bobId: string, a: Library) => PipelineMessage[];
+  } = {
+    snapshot: (userId, a) => [{ stage: "snapshot", userId, itemId: a.item }],
+    extract: (userId, a) => [{ stage: "extract", userId, itemId: a.item }],
+    transcribe: (userId, a) => [{ stage: "transcribe", userId, itemId: a.item }],
+    enrich: (userId, a) => [{ stage: "enrich", userId, itemId: a.item }],
+    visual: (userId, a) => [{ stage: "visual", userId, itemId: a.item, requested: true }],
+    connect: (userId, a) => [
+      { stage: "connect", userId, itemId: a.item, highlightId: a.highlight },
+    ],
+    index: (userId, a) => [{ stage: "index", userId, noteId: a.note }],
+    ground: (userId, a) => [{ stage: "ground", userId, pitchId: a.pitch, check: 1 }],
+    check: (userId, a) => [{ stage: "check", userId, sourceId: a.source }],
+    // Names no thing: it goes through the library of the person it names.
+    reembed: () => [],
+  };
+
+  it("a queue message cannot work on Alice's things under Bob's account", async () => {
+    const before = await everythingOf(alice.id);
+    for (const [stage, messages] of Object.entries(MESSAGES)) {
+      queued.length = 0;
+      queued.push(...messages(bob.id, library));
+      // Whatever the stage answers (done, or try again later), it changes nothing of Alice's.
+      await drainQueue().catch((error) => {
+        throw new Error(`${stage}: ${error}`);
+      });
+      queued.length = 0;
+      expect(await everythingOf(alice.id), stage).toEqual(before);
+    }
+    await settleBackground();
+    await expectNothingOfAlice();
+  });
+
+  it("Bob replaying Alice's Idempotency-Key gets his own answer", async () => {
+    const send = (cookie: string, userId: string) =>
+      call("/collections", {
+        method: "POST",
+        cookie,
+        headers: { "Idempotency-Key": "isolation-shared-key", "Library-User": userId },
+        body: JSON.stringify({ name: "Same words" }),
+      });
+    const hers = (await (await send(alice.cookie, alice.id)).json()) as { id: string };
+    const his = (await (await send(bob.cookie, bob.id)).json()) as { id: string };
+    expect(his.id).not.toBe(hers.id);
+    const list = await (await call("/collections", { cookie: bob.cookie })).text();
+    expect(list).toContain(his.id);
+    expect(list).not.toContain(hers.id);
+  });
+
+  /**
+   * The MCP connector reaches the library only through `AssistantService`. Every method is called
+   * as Bob with Alice's ids. A method added to the service needs a line here.
+   */
+  describe("through the connector", () => {
+    const service = new AssistantService(
+      { waitUntil() {}, passThroughOnException() {}, props: {} } as unknown as ExecutionContext,
+      testEnv,
+    );
+    type Call = (
+      bob: { userId: string; clientId: string; clientName: string },
+      a: Library,
+    ) => Promise<unknown>;
+    /** `refused`: the call names a thing of Alice's and must come back as a refusal. */
+    const CALLS: Record<string, { call: Call; refused?: boolean }> = {
+      search: { call: (b) => service.search(b.userId, { query: CANARY }) },
+      readItem: { call: (b, a) => service.readItem(b.userId, { itemId: a.item }), refused: true },
+      readHighlights: {
+        call: (b, a) => service.readHighlights(b.userId, { itemId: a.item }),
+        refused: true,
+      },
+      listCollections: { call: (b) => service.listCollections(b.userId) },
+      save: { call: (b) => service.save(b, { url: "https://example.com/bobs-connector" }) },
+      tag: { call: (b, a) => service.tag(b, { itemId: a.item, tags: ["bob"] }), refused: true },
+      highlight: {
+        call: (b, a) => service.highlight(b, { itemId: a.item, quote: "Paragraph 1" }),
+        refused: true,
+      },
+      annotate: {
+        call: (b, a) => service.annotate(b, { target: "highlight", id: a.highlight, note: "Bob" }),
+        refused: true,
+      },
+      addToCollection: {
+        call: (b, a) => service.addToCollection(b, { itemId: a.item, collection: "Bob's" }),
+        refused: true,
+      },
+      readPage: { call: (b, a) => service.readPage(b.userId, { pageId: a.page }), refused: true },
+      listPages: { call: (b) => service.listPages(b.userId, {}) },
+      readIndex: { call: (b) => service.readIndex(b.userId) },
+      commentOnPage: {
+        call: (b, a) =>
+          service.commentOnPage(b, { pageId: a.page, kind: "question", body: "Bob asks" }),
+        refused: true,
+      },
+      listAcquisitions: { call: (b) => service.listAcquisitions(b.userId) },
+      acceptAcquisition: {
+        call: (b, a) => service.acceptAcquisition(b, { acquisitionId: a.acquisition }),
+        refused: true,
+      },
+      listCards: { call: (b) => service.listCards(b.userId, {}) },
+      listSources: { call: (b) => service.listSources(b.userId) },
+      listEntries: {
+        call: (b, a) => service.listEntries(b.userId, { sourceId: a.source }),
+      },
+      subscribe: {
+        call: (b) =>
+          service.subscribe(b, { kind: "rss", settings: { address: "https://example.com/b.xml" } }),
+      },
+      saveEntry: { call: (b, a) => service.saveEntry(b, { entryId: a.entry }), refused: true },
+    };
+    /** Not about a library: the sign-in hand-off, tested in assistant-service.test.ts. */
+    const NOT_LIBRARY = ["constructor", "signIn", "userActive", "fetch", "actions"];
+    /** Asked of the Librarian, whose tools are tried in librarian-isolation.test.ts. */
+    const LIBRARIAN = ["ask"];
+
+    it("covers every method of the service", () => {
+      const methods = Object.getOwnPropertyNames(AssistantService.prototype).filter(
+        (name) => !NOT_LIBRARY.includes(name) && !LIBRARIAN.includes(name),
+      );
+      expect(methods.sort()).toEqual(Object.keys(CALLS).sort());
+    });
+
+    it("Bob's assistant reaches nothing of Alice's", async () => {
+      const before = await everythingOf(alice.id);
+      const caller = { userId: bob.id, clientId: "https://claude.ai/client", clientName: "Claude" };
+      const secrets = [CANARY, ...Object.values(library), alice.id];
+      const problems: string[] = [];
+      for (const [name, { call: run, refused }] of Object.entries(CALLS)) {
+        const answer = JSON.stringify(await run(caller, library));
+        if (refused && !answer.startsWith('{"error"'))
+          problems.push(`${name}: no refusal for Alice's thing: ${answer.slice(0, 200)}`);
+        for (const secret of secrets)
+          if (answer.includes(secret)) problems.push(`${name}: the answer holds ${secret}`);
+      }
+      await settleBackground();
+      queued.length = 0;
+      expect(problems).toEqual([]);
+      expect(await everythingOf(alice.id), "nothing of Alice's changed").toEqual(before);
+      await expectNothingOfAlice();
+    });
   });
 });
