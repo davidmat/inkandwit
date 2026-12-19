@@ -426,6 +426,10 @@ div.cards > .card,
   padding: 0 4px;
 }
 
+.sidebar .save-button .nav-label {
+  flex: none;
+}
+
 .sidebar .save-button {
   align-items: center;
   background: var(--pink);
@@ -758,6 +762,106 @@ a.nav-group:hover {
 @media (prefers-reduced-motion: reduce) {
   .sidebar {
     transition: none;
+  }
+}
+
+/*
+ * Tablets upright (an iPad in portrait, 801 to 1100 px; #352): the sidebar folds to a rail of
+ * icons, so the page keeps its width. Names stay for screen readers; Collections' recent list, the
+ * group names and the counts step back. The account menu opens beside the rail.
+ */
+@media (min-width: 801px) and (max-width: 1100px) {
+  .app {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+
+  .sidebar {
+    align-items: center;
+    gap: 14px;
+    padding: calc(18px + var(--safe-top)) 0 calc(14px + var(--safe-bottom));
+  }
+
+  .sidebar-head .wordmark,
+  .sidebar .nav-group,
+  .sidebar .nav.sub {
+    display: none;
+  }
+
+  .sidebar-head {
+    padding: 0;
+  }
+
+  .sidebar-actions {
+    flex-direction: column;
+    padding: 0;
+  }
+
+  .sidebar .save-button {
+    border-radius: var(--radius-pill);
+    flex: none;
+    height: 40px;
+    padding: 0;
+    width: 40px;
+  }
+
+  .sidebar .nav-label,
+  .sidebar .count,
+  .account-name {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+
+  .nav-section {
+    align-items: center;
+    gap: 4px;
+  }
+
+  .sidebar .nav {
+    height: 44px;
+    justify-content: center;
+    padding: 0;
+    position: relative;
+    width: 44px;
+  }
+
+  .account {
+    align-self: stretch;
+    display: flex;
+    justify-content: center;
+  }
+
+  .account-button {
+    justify-content: center;
+    padding: 4px;
+    width: auto;
+  }
+
+  .account-button > svg {
+    display: none;
+  }
+
+  .account-panel[data-open="true"] .account-menu {
+    background-color: var(--plate);
+    border: 2px solid #10163a;
+    border-radius: 18px;
+    bottom: calc(16px + var(--safe-bottom));
+    box-shadow: 4px 4px 0 #10163a;
+    left: 80px;
+    min-width: 200px;
+    position: fixed;
+    z-index: 30;
+  }
+
+  .account-menu .nav {
+    height: auto;
+    justify-content: flex-start;
+    min-height: 38px;
+    padding: 0 12px;
+    width: auto;
   }
 }
 
@@ -2818,6 +2922,64 @@ input.title-input {
 
 .reader-media .capture-actions {
   margin: 6px 0 0;
+}
+
+/* Details are asked for (iPad round, #352): closed, the page is the text alone; open, a column
+   beside it where there is room for both, otherwise a sheet over the right edge. */
+.content > .reader-page[data-details="closed"] {
+  max-width: 680px;
+}
+
+.reader-page[data-details="closed"] .reader-layout {
+  display: block;
+}
+
+.rail-close {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: -8px;
+}
+
+.rail-close .icon-button {
+  border-width: 1.5px;
+  color: var(--ink-muted);
+  height: 32px;
+  width: 32px;
+}
+
+.rail-close .icon-button:hover {
+  background: var(--hairline);
+  color: var(--ink);
+}
+
+@media (max-width: 1279px) {
+  .reader-page[data-details] .reader-layout {
+    display: block;
+  }
+
+  .content > .reader-page[data-details="open"] {
+    max-width: 680px;
+  }
+
+  .reader-page[data-details] .reader-rail {
+    background: var(--paper);
+    border-left: 2px solid var(--ink-line);
+    border-top: 0;
+    bottom: 0;
+    box-shadow: -10px 0 28px rgba(16, 22, 58, 0.18);
+    box-sizing: border-box;
+    margin: 0;
+    max-height: none;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: calc(14px + var(--safe-top)) calc(20px + var(--safe-right))
+      calc(24px + var(--safe-bottom)) 20px;
+    position: fixed;
+    right: 0;
+    top: 0;
+    width: min(380px, 92vw);
+    z-index: 26;
+  }
 }
 
 @media (max-width: 1100px) {

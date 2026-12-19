@@ -530,7 +530,7 @@ export function Shell({
             aria-keyshortcuts="n"
             onClick={() => setSaving(true)}
           >
-            <Icon name="plus" size={16} /> Add
+            <Icon name="plus" size={16} /> <span className="nav-label">Add</span>
           </button>
           <a
             className="icon-button"

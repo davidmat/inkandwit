@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
 import { hideRepeatedTitle, ItemPage, PROCESSING_POLL_MS, PROGRESS_SAVE_MS } from "./ItemPage";
 import { Popover, place } from "./Popover";
-import { AUTO_HIGHLIGHT_KEY } from "./Reading";
+import { AUTO_HIGHLIGHT_KEY, DETAILS_KEY } from "./Reading";
 import { emptyApi } from "./testing";
 
 const CODE =
@@ -152,6 +152,7 @@ beforeEach(() => {
   };
 });
 afterEach(() => {
+  localStorage.removeItem(DETAILS_KEY);
   cleanup();
   document.getSelection()?.removeAllRanges();
 });
@@ -534,6 +535,8 @@ describe("item page", () => {
       })),
     });
     await open(api);
+    // They are in the Details, which open when asked for.
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
     const section = screen.getByRole("region", { name: "Highlights and notes" });
     const items = within(within(section).getByRole("list", { name: "Highlights" })).getAllByRole(
       "listitem",
@@ -579,7 +582,7 @@ describe("shelf moves in the reader", () => {
       within(actions)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["Done", "Archive", "", "Keep as reference", "Share", "Delete"]);
+    ).toEqual(["Done", "Archive", "Details", "", "Keep as reference", "Share", "Delete"]);
     expect(within(actions).getByRole("link", { name: "Open original" })).toBeTruthy();
     fireEvent.keyDown(document, { key: "Escape" });
     await act(async () => {
@@ -690,7 +693,7 @@ describe("reader states (milestone 15)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("heading", { level: 1, name: "On sums" })).toBeTruthy();
   });
-  it("puts the details in a rail after the text, in order, with a Details link to it", async () => {
+  it("keeps the details closed until Details opens them, in order, and remembers it", async () => {
     await open(
       fakeApi({
         getEnrichment: vi.fn(async (itemId: string) => ({
@@ -703,15 +706,26 @@ describe("reader states (milestone 15)", () => {
         })),
       }),
     );
-    const rail = screen.getByRole("complementary", { name: "Details" });
-    expect(rail.id).toBe("item-rail");
-    const link = within(screen.getByRole("navigation", { name: "Item" })).getByRole("link", {
+    // The text comes first: the summary, Topics and highlights wait behind Details (#352).
+    expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
+    const button = within(screen.getByRole("navigation", { name: "Item" })).getByRole("button", {
       name: "Details",
     });
-    expect(link.getAttribute("href")).toBe("#item-rail");
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(button.getAttribute("aria-controls")).toBe("item-rail");
+    fireEvent.click(button);
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    const rail = screen.getByRole("complementary", { name: "Details" });
+    expect(rail.id).toBe("item-rail");
     await within(rail).findByText("Sums of a list.");
     const order = [...rail.querySelectorAll(".rail-heading")].map((h) => h.textContent);
     expect(order).toEqual(["Summary", "Highlights and notes", "Collections", "Settings"]);
+    expect(localStorage.getItem(DETAILS_KEY)).toBe("open");
+    // Close puts them away again, and the next item opens without them.
+    fireEvent.click(within(rail).getByRole("button", { name: "Close details" }));
+    expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    expect(localStorage.getItem(DETAILS_KEY)).toBeNull();
   });
 
   it("offers Capture a region in the toolbar for a PDF", async () => {

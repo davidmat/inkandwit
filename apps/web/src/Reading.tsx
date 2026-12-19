@@ -49,3 +49,26 @@ export function ReadingSetting() {
     </fieldset>
   );
 }
+
+export const DETAILS_KEY = "library-reader-details";
+
+/**
+ * Whether the reader opens with its Details (summary, Topics, highlights, links) beside the text.
+ * Closed unless the owner left it open last time: the text comes first (iPad round, #352).
+ */
+export function readDetailsOpen(): boolean {
+  try {
+    return localStorage.getItem(DETAILS_KEY) === "open";
+  } catch {
+    return false;
+  }
+}
+
+export function storeDetailsOpen(open: boolean) {
+  try {
+    if (open) localStorage.setItem(DETAILS_KEY, "open");
+    else localStorage.removeItem(DETAILS_KEY);
+  } catch {
+    // Storage can be off (private windows); the choice then lasts for this page only.
+  }
+}

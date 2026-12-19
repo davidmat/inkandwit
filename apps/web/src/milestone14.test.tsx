@@ -14,10 +14,11 @@ import type {
   PdfLayout,
 } from "@library/schema";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
 import { PageBody } from "./Encyclopedia";
 import { ItemPage } from "./ItemPage";
+import { DETAILS_KEY } from "./Reading";
 import { emptyApi, makeItem } from "./testing";
 
 afterEach(() => {
@@ -75,6 +76,10 @@ const ARTICLE: Block[] = [
     caption: [{ text: "The three stages" }],
   },
 ];
+
+// These tests read the captures listed in the item's Details, which open when asked for.
+beforeEach(() => localStorage.setItem(DETAILS_KEY, "open"));
+afterEach(() => localStorage.removeItem(DETAILS_KEY));
 
 describe("capturing an image in the reading view", () => {
   it("clicking an image offers to capture it, and the capture is listed with its image", async () => {

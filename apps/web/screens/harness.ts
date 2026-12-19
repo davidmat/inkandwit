@@ -78,6 +78,16 @@ export const SCREENS: Screen[] = [
       await page.locator('[data-testid="reader"] mark').first().click();
     },
   },
+  {
+    // Details are closed until asked for (#352): a column on wide screens, a sheet otherwise.
+    name: "reader-details",
+    path: "/items/a1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Details" }).click();
+      await page.getByRole("heading", { name: "Summary" }).waitFor();
+    },
+  },
   { name: "reader-video", path: "/items/v1", states: ["ready"] },
   { name: "reader-failed", path: "/items/f1", states: ["ready"] },
   { name: "encyclopedia", path: "/encyclopedia", states: ["ready", "empty", "loading", "error"] },
@@ -229,6 +239,9 @@ export const SCREENS: Screen[] = [
 export const SIZES = {
   desktop: { width: 1440, height: 900 },
   phone: { width: 390, height: 844 },
+  // iPad Air, both ways up: the reader felt busy there (#352).
+  tablet: { width: 820, height: 1180 },
+  "tablet-landscape": { width: 1180, height: 820 },
 } as const;
 
 /** Starts the fixture server and Chromium; `open` draws one screen and gives its page. */

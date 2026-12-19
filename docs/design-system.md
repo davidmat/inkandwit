@@ -46,8 +46,9 @@ Both web fonts are under the SIL Open Font License and are bundled in the Apple 
 
 | Surface | Navigation |
 |---|---|
-| Web, desktop | `plate` sidebar with halftone dots, in the spec's groups (Read, Know, Librarian, Write) with counts, Add and Search at the top and the account menu at the bottom (decision 296); Library list with the Up next rail beside it; reader with a sticky toolbar and the item's details in a right rail (decision 301) |
-| Web, mobile | Top bar with search and Add; tab bar of Library, Periodicals, Encyclopedia, Librarian and More; reader with its toolbar at the top (back, Done, Archive, Details, More) and the details after the text (decision 301) |
+| Web, desktop | `plate` sidebar with halftone dots, in the spec's groups (Read, Know, Librarian, Write) with counts, Add and Search at the top and the account menu at the bottom (decision 296); Library list with the Up next rail beside it; reader with a sticky toolbar and the text alone; Details opens the item's details as a right rail from 1280 px, a sheet over the right edge below that (decisions 301, 753) |
+| Web, tablet upright (801 to 1100 px) | The sidebar folds to a 72 px rail of icons (Add, Search, the places, the account's avatar), its names kept for screen readers; the account menu opens beside it (decision 753) |
+| Web, mobile | Top bar with search and Add; tab bar of Library, Periodicals, Encyclopedia, Librarian and More; reader with its toolbar at the top (back, Done, Archive, Details, More); Details opens the details as a sheet over the text (decisions 301, 753) |
 | Web, signed out | No shell: a welcome card on the plate with the full lockup and one form (decisions 297, 581) |
 | iOS | Large title, system search field, tab bar on `paper-raised` (Library, Periodicals, Encyclopedia, Librarian, Desk) with the current tab on a pink pill; reader toolbar (Aa, highlight, ask the Librarian, Done); Done and Archive are swipes on Library rows |
 | macOS | Source list on `plate`, unified toolbar, list and reader |
