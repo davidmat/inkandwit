@@ -1,7 +1,7 @@
 /**
  * Background jobs for the admin (decision 370): each step of the cron trigger with its last run,
  * and "Run now". The portal reaches them through `AdminService`; the routes here are mounted under
- * `/admin` for the web app's admin page, until the page goes (decision 772).
+ * `/admin` for the web app's admin page, until the page goes (decision 778).
  */
 import { JobName, type JobRun, type JobState } from "@library/schema";
 import { Hono } from "hono";

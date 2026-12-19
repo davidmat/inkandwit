@@ -120,7 +120,7 @@ A capture is a highlight with a kind (`image`, `pdf_region`, `video_moment`) and
 
 ## Models
 
-All model calls go through AI Gateway. Application code names a **workload alias**; configuration maps it to a model. The defaults are in the API Worker's `WORKLOADS` variable, and an admin changes any alias's model, fallback and price in the admin portal (or on the app's admin page until it is removed, decision 772), which stores them in D1 over the defaults (decision 179).
+All model calls go through AI Gateway. Application code names a **workload alias**; configuration maps it to a model. The defaults are in the API Worker's `WORKLOADS` variable, and an admin changes any alias's model, fallback and price in the admin portal (or on the app's admin page until it is removed, decision 778), which stores them in D1 over the defaults (decision 179).
 
 | Alias | Purpose | Class of model |
 |---|---|---|
@@ -218,7 +218,7 @@ The admin's own site, `admin.inkandwit.app`, is the Worker `apps/admin` (decisio
 
 Its pages run no script, a form is taken only from the portal's own origin, and a request from elsewhere is taken only as a person's navigation. Every change is written to an audit log that only grows, whichever door it came through. No answer to the portal carries anything from a library (decision 763). [Admin portal](admin-portal.md) has the sign-in, the guards and the log in full.
 
-Until the owner has signed in to the portal on production, the web app's admin page and the API's `/admin` routes exist beside it and call the same functions (decision 772).
+Until the owner has signed in to the portal on production, the web app's admin page and the API's `/admin` routes exist beside it and call the same functions (decision 778).
 
 ## MCP
 

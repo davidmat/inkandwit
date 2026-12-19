@@ -4,7 +4,7 @@ A guide for the admin. Accounts are invite-only (decision 241): there is no sign
 
 ## Invite someone
 
-In the [admin portal](admin-portal.md), under Invites, **Create invite** shows a one-time link once. The web app's admin page does the same until it is removed (decision 772). Copy it and send it yourself. The list below it shows which invites were used and by whom, and lets you withdraw one that is still unused.
+In the [admin portal](admin-portal.md), under Invites, **Create invite** shows a one-time link once. The web app's admin page does the same until it is removed (decision 778). Copy it and send it yourself. The list below it shows which invites were used and by whom, and lets you withdraw one that is still unused.
 
 The person opens the link, types their name and creates a passkey ([Getting started](getting-started.md)).
 

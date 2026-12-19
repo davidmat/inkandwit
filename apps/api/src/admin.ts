@@ -332,7 +332,7 @@ export async function revokeInvite(
 }
 
 // The web app's admin page reaches the same functions through these routes, until the page goes
-// (decision 772).
+// (decision 778).
 const requireAdmin = createMiddleware<AppEnv>(async (c, next) => {
   if (!(await isAdmin(c.env.DB, c.var.userId))) return c.json({ error: "admins only" }, 403);
   await next();

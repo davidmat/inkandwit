@@ -98,7 +98,7 @@ jobs:
         env:
           CLOUDFLARE_ENV: ${{ inputs.environment }}
           VITE_API_URL: ${{ inputs.api-url }}
-          # Where the app's admin page points an admin, until that page is gone (decision 772).
+          # Where the app's admin page points an admin, until that page is gone (decision 778).
           VITE_ADMIN_URL: ${{ inputs.admin-url }}
           VITE_COMMIT: ${{ github.sha }}
           # Chrome's WebMCP origin-trial token for this environment's web host (decision 323).

@@ -1,6 +1,6 @@
 /**
  * The portal's names for workloads and background jobs, in the product's words. The web app's
- * admin page holds the same words until it goes (decision 772).
+ * admin page holds the same words until it goes (decision 778).
  */
 import type { AiWorkload, JobName } from "@library/schema";
 

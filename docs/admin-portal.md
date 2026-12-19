@@ -4,7 +4,7 @@ The admin portal is where an admin runs Ink & Wit for everyone who uses it: the 
 
 It was built in milestone 19 ([#55](https://github.com/davidmat/inkandwit/issues/55)). Two things about its state today:
 
-- The web app's admin page and the API's `/admin` routes still exist beside it. They do the same things through the same functions and write to the same audit log. They are removed in the pull request that follows, once the owner has signed in to the portal on production (decision 772).
+- The web app's admin page and the API's `/admin` routes still exist beside it. They do the same things through the same functions and write to the same audit log. They are removed in the pull request that follows, once the owner has signed in to the portal on production (decision 778).
 - Planned in later pull requests of the milestone, and not in the portal yet: pausing and removing a member, invite requests to approve, each member's fair-use allowance, statistics, and problems a member reported.
 
 ## Opening the portal
