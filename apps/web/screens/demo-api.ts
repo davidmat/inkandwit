@@ -341,6 +341,11 @@ export const demoApi: Api = {
     ),
   changeEmail: () => fail(),
   confirmEmail: () => ok({ email: F.ACCOUNT_EMAIL.email as string }),
+  // Two passkeys (`ready`), or a new member's one, which cannot be removed (`empty`).
+  signInWays: () =>
+    ok(state === "empty" ? { passkeys: F.SIGN_IN_WAYS.passkeys.slice(0, 1) } : F.SIGN_IN_WAYS),
+  addPasskey: () => fail(),
+  removePasskey: () => fail(),
   myInvites: () => ok(state === "empty" ? { invites: [], left: 3 } : F.MY_INVITES),
   sendInvite: () => fail(),
   withdrawInvite: () => fail(),
@@ -356,7 +361,10 @@ export const demoApi: Api = {
   updateDraft: () => ok(F.DRAFTS[0] as F.DraftT),
   deleteDraft: () => ok(undefined),
   publishDraft: () => fail(),
+  // An invitation makes a new account; `#invite=demo-account` is a link back into one.
+  inviteLink: () => ok({ account: window.location.hash.endsWith("-account") ? "David" : null }),
   register: () => fail(),
+  recover: () => ok(undefined),
   signIn: () =>
     state === "leaving"
       ? Promise.reject(

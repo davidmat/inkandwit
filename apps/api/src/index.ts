@@ -69,7 +69,7 @@ import {
 import { RETIRED_PATHS } from "@library/schema/contract";
 import { openApiDocument } from "@library/schema/openapi";
 import { connectorList } from "@library/sources";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie } from "hono/cookie";
 import { cors } from "hono/cors";
 import { accountEmail, askEmailChange } from "./account-email";
@@ -126,7 +126,7 @@ import { Ledger } from "./ledger";
 import { Library, uploadUrl } from "./library";
 import { fileKey, itemMedia, visualPassAutomatic, youtubeUrl } from "./media";
 import { ASSET_PATH, assetKey, CaptureError, createCapture } from "./media-captures";
-import { leave, tellClosed } from "./members";
+import { leave, tellClosed, tellWays } from "./members";
 import { Members } from "./membership";
 import { OwnerMemories } from "./memories";
 import { Periodicals } from "./periodicals";
@@ -144,6 +144,8 @@ import { savingAllowed, tooMany } from "./rate-limits";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
 import { search } from "./search";
+import { addPasskey, newPasskeyOptions, removePasskey, signInWays } from "./sign-in-ways";
+import { sha256Hex } from "./util";
 import { deleteVectors } from "./vectors";
 import { webmcp } from "./webmcp";
 import { xArticleLacksText } from "./x-api";
@@ -1392,6 +1394,10 @@ api.post("/membership/leave", async (c) => {
   return c.json(left);
 });
 
+/** The web app's own session token: the cookie, and never the extension's bearer token. */
+const webSession = (c: Context<AppEnv>) =>
+  bearer(c.req.header("Authorization")) ? undefined : getCookie(c, SESSION_COOKIE);
+
 // The account's e-mail address (milestone 19, criterion 6). It changes only when the link sent to
 // the new address is opened, which `POST /auth/email/confirm` does.
 api.get("/membership/email", async (c) => c.json(await accountEmail(c.env.DB, c.var.userId)));
@@ -1399,16 +1405,56 @@ api.get("/membership/email", async (c) => c.json(await accountEmail(c.env.DB, c.
 api.post("/membership/email", async (c) => {
   const body: unknown = await c.req.json().catch(() => null);
   // Only the web app's own session, and one whose passkey checked who was using it a moment ago.
-  const token = bearer(c.req.header("Authorization")) ? undefined : getCookie(c, SESSION_COOKIE);
   const asked = await askEmailChange(
     c.env,
     c.var.userId,
-    await passkeyCheckedAt(c.env.DB, token),
+    await passkeyCheckedAt(c.env.DB, webSession(c)),
     body,
   );
   // 403: no such check in the last ten minutes, and the web app asks for the passkey again.
   if ("error" in asked) return c.json({ error: asked.error }, asked.status);
   return c.json(asked, 202);
+});
+
+// The ways to sign in (milestone 19, criterion 9; decision 814). A change is asked of the web
+// app's own session, after its passkey checked who was using it in the last ten minutes: 403
+// otherwise, and the web app asks for the passkey again.
+api.get("/membership/ways", async (c) => c.json(await signInWays(c.env.DB, c.var.userId)));
+
+api.post("/membership/passkeys/options", async (c) => {
+  const options = await newPasskeyOptions(
+    c.env,
+    c.var.userId,
+    await passkeyCheckedAt(c.env.DB, webSession(c)),
+  );
+  if ("error" in options) return c.json({ error: options.error }, options.status);
+  return c.json(options);
+});
+
+api.post("/membership/passkeys/verify", async (c) => {
+  const added = await addPasskey(
+    c.env,
+    c.var.userId,
+    await passkeyCheckedAt(c.env.DB, webSession(c)),
+    await c.req.json().catch(() => null),
+  );
+  if ("error" in added) return c.json({ error: added.error }, added.status);
+  c.executionCtx.waitUntil(tellWays(c.env, c.var.userId, "passkey added"));
+  return c.json(added, 201);
+});
+
+api.delete("/membership/passkeys/:id", async (c) => {
+  const token = webSession(c);
+  const removed = await removePasskey(
+    c.env,
+    c.var.userId,
+    await passkeyCheckedAt(c.env.DB, token),
+    c.req.param("id"),
+    token ? await sha256Hex(token) : "",
+  );
+  if ("error" in removed) return c.json({ error: removed.error }, removed.status);
+  c.executionCtx.waitUntil(tellWays(c.env, c.var.userId, "passkey removed"));
+  return c.json(removed);
 });
 
 api.route("/invites", invites);

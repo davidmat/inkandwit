@@ -15,10 +15,13 @@ export const ApiError = z.object({
 });
 export type ApiError = z.infer<typeof ApiError>;
 
-/** Body of `POST /auth/register/options`: the invite and the name to register under. */
+/**
+ * Body of `POST /auth/register/options`: the invite and the name to register under. A link that
+ * names an account (a passkey link, a recovery link) needs no name: the account keeps its own.
+ */
 export const RegisterOptionsRequest = z.object({
-  token: z.string().min(1),
-  name: z.string().trim().min(1).max(100),
+  token: z.string().min(1).max(200),
+  name: z.string().trim().min(1).max(100).optional(),
 });
 export type RegisterOptionsRequest = z.infer<typeof RegisterOptionsRequest>;
 
@@ -51,7 +54,7 @@ export const SignInQuery = z.object({
 
 /** Body of `POST /auth/register/verify`. */
 export const RegisterVerifyRequest = PasskeyVerifyRequest.extend({
-  name: z.string().trim().min(1).max(100),
+  name: z.string().trim().min(1).max(100).optional(),
 });
 export type RegisterVerifyRequest = z.infer<typeof RegisterVerifyRequest>;
 

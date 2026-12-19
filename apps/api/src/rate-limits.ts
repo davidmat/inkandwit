@@ -1,13 +1,18 @@
 /**
  * What one caller may ask of the API in a minute (milestone 19, criterion 17; decision 811):
- * sign-in and registration by the caller's address, the landing page's request form by address,
- * saving by member. Each limit is a Workers Rate Limiting binding (`ratelimits` in
+ * sign-in, registration and recovery by the caller's address, the landing page's request form by
+ * address, saving by member. Each limit is a Workers Rate Limiting binding (`ratelimits` in
  * `wrangler.jsonc`), which counts per Cloudflare location and approximately: it stops a caller
  * who hammers a door, and promises no exact number.
  */
 import type { Context, MiddlewareHandler } from "hono";
 
-export type Limit = "SIGN_IN_LIMIT" | "REGISTER_LIMIT" | "REQUEST_LIMIT" | "SAVE_LIMIT";
+export type Limit =
+  | "SIGN_IN_LIMIT"
+  | "REGISTER_LIMIT"
+  | "REQUEST_LIMIT"
+  | "RECOVER_LIMIT"
+  | "SAVE_LIMIT";
 type Limits = Pick<Env, Limit>;
 
 /**

@@ -162,6 +162,9 @@ export function SignIn({
         Sign in with a passkey
       </button>
       {error && <p role="alert">{error}</p>}
+      <p className="sign-in-help">
+        <a href="/recover">Lost your passkey?</a>
+      </p>
     </section>
   );
 }

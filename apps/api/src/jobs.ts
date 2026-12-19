@@ -19,6 +19,7 @@ import { forgetUnusedInvites } from "./invites";
 import { runSchedule } from "./periodicals";
 import { recoverStalledJobs } from "./pipeline";
 import { sendDuePushes } from "./push";
+import { forgetRecoveryLinks } from "./recovery";
 import { newId, now } from "./util";
 import { xApiFor } from "./x-api";
 import { runXCompliance } from "./x-compliance";
@@ -80,12 +81,14 @@ export async function runJob(env: Env, job: JobName, force: boolean): Promise<Co
     }
     case "removals": {
       // Deletes what is past its day: requests for an invitation that waited 90 days (criterion
-      // 8), invites nobody used 30 days after they closed (decision 812), then the accounts
-      // whose 30 days to undo have passed (criterion 12). "Run now" deletes nothing sooner: the
-      // time is the request's, the invite's or the account's, not the schedule's.
+      // 8), invites nobody used 30 days after they closed (decision 812), links back into an
+      // account a day after they were made (decision 813), then the accounts whose 30 days to
+      // undo have passed (criterion 12). "Run now" deletes nothing sooner: the time is the
+      // request's, the invite's, the link's or the account's, not the schedule's.
       const requests = await expireRequests(env.DB, at);
+      const links = await forgetRecoveryLinks(env.DB, at);
       const invites = await forgetUnusedInvites(env.DB, at);
-      return { ...(await runRemovals(env, at)), requests, invites };
+      return { ...(await runRemovals(env, at)), requests, invites, links };
     }
   }
 }

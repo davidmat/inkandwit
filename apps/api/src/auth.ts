@@ -6,7 +6,13 @@
  * opaque random tokens in an HttpOnly cookie; only their SHA-256 is stored.
  */
 
-import { PasskeyVerifyRequest } from "@library/schema";
+import {
+  InviteLinkRequest,
+  PASSKEYS_BY_LINK,
+  PASSKEYS_MAX,
+  PasskeyVerifyRequest,
+  RecoverRequest,
+} from "@library/schema";
 import {
   type AuthenticationResponseJSON,
   type AuthenticatorTransport,
@@ -22,28 +28,39 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { confirmEmail } from "./account-email";
 import { CONFIRMED, memberLimits } from "./limits";
-import { closedAccount, stay } from "./members";
+import { closedAccount, stay, tellWays } from "./members";
 import { limitByAddress } from "./rate-limits";
+import { sendRecovery } from "./recovery";
 import { base64url, fromBase64url, newId, now, randomToken, sha256Hex } from "./util";
 
 // `__Host-`: only this host can set it, never a sibling such as staging (decision 577).
 export const SESSION_COOKIE = "__Host-session";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const CHALLENGE_TTL_MS = 5 * 60 * 1000;
+export const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
 export type AppEnv = { Bindings: Env; Variables: { userId: string } };
 
-function relyingParty(env: Env) {
+export function relyingParty(env: Pick<Env, "WEB_ORIGIN">) {
   const origin = new URL(env.WEB_ORIGIN);
   return { rpID: origin.hostname, origin: origin.origin };
 }
 
-const RegisterOptionsBody = z.object({
-  token: z.string().min(1),
-  name: z.string().trim().min(1).max(100),
-});
+// A link that names an account needs no name: the account keeps its own (decisions 578, 813).
+const Name = z.string().trim().min(1).max(100);
+const RegisterOptionsBody = z.object({ token: z.string().min(1).max(200), name: Name.optional() });
 // The contract's bounded shape: anyone may post here, so the response's map is bounded (#252).
 const VerifyBody = PasskeyVerifyRequest;
+const NO_NAME = "Type the name your account should have.";
+const NOT_VALID_INVITE = "This link no longer works. Ask for a new one.";
+const REGISTERED_ALREADY = "This passkey is registered already.";
+/** What a link is told for an account that holds every passkey a link may add. */
+export const NO_ROOM_FOR_A_PASSKEY =
+  "This account holds as many passkeys as an account can. Sign in with one of them and remove one in Membership, under Ways to sign in.";
+const CREDENTIAL =
+  "INSERT INTO credentials (id, user_id, public_key, counter, transports, device_type, backed_up, created_at)";
+/** The credential's id is its table's key: a second row with it is refused by the database. */
+const registeredAlready = (error: unknown) =>
+  /constraint failed: credentials\./i.test((error as Error).message);
 
 /**
  * An invite opens nothing while the account that sent it is paused or leaving (decision 808): it
@@ -58,6 +75,21 @@ const SENDER_OPEN =
  */
 const ADDRESS_FREE = `NOT EXISTS (SELECT 1 FROM users known WHERE known.email = invites.email AND known.${CONFIRMED})`;
 
+/**
+ * A link asked for by e-mail never opens an admin's account (decision 813): none is made for
+ * one, and one made for a member who became an admin since opens nothing either. A passkey link
+ * the owner made through the repository (decision 578) is not such a link.
+ */
+const NOT_AN_ADMINS_WAY_BACK = "(invites.recovery = 0 OR u.admin = 0)";
+/**
+ * Nor one whose account has confirmed an address since: the link was sent to the address the
+ * account had then, and a member most often moves to a new address because the old mailbox is
+ * no longer theirs. (Confirming an address also deletes these links, `confirmEmail`: this is
+ * the door's own check, whatever changed the address.)
+ */
+const SENT_TO_THE_ADDRESS_IT_HAS =
+  "(invites.recovery = 0 OR u.email_verified_at <= invites.created_at)";
+
 /** Looks up an invite that can still be used. */
 async function usableInvite(db: D1Database, token: string) {
   return db
@@ -65,13 +97,15 @@ async function usableInvite(db: D1Database, token: string) {
       `SELECT invites.id, invites.user_id, u.name FROM invites LEFT JOIN users u ON u.id = invites.user_id
        WHERE invites.token_hash = ? AND invites.used_at IS NULL AND invites.revoked_at IS NULL
          AND invites.expires_at > ? AND (invites.user_id IS NULL OR u.paused_at IS NULL)
+         AND ${NOT_AN_ADMINS_WAY_BACK} AND ${SENT_TO_THE_ADDRESS_IT_HAS}
          AND ${SENDER_OPEN} AND ${ADDRESS_FREE}`,
     )
     .bind(await sha256Hex(token), now())
     .first<{ id: string; user_id: string | null; name: string | null }>();
 }
 
-async function takeChallenge(db: D1Database, id: string, purpose: "register" | "sign-in") {
+/** Takes a challenge out of the table: it answers one attempt, whether that succeeds or not. */
+export async function takeChallenge(db: D1Database, id: string, purpose: "register" | "sign-in") {
   const row = await db
     .prepare(
       "DELETE FROM auth_challenges WHERE id = ? AND purpose = ? RETURNING challenge, invite_id, user_id, expires_at",
@@ -127,18 +161,42 @@ export const auth = new Hono<AppEnv>();
 auth.use("/register/*", limitByAddress("REGISTER_LIMIT"));
 auth.use("/sign-in/*", limitByAddress("SIGN_IN_LIMIT"));
 auth.use("/email/confirm", limitByAddress("SIGN_IN_LIMIT"));
+auth.use("/recover", limitByAddress("RECOVER_LIMIT"));
+
+// What a link to `/register` is for, so the page asks for a name only when it makes an account.
+auth.post("/register/link", async (c) => {
+  const body = InviteLinkRequest.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request" }, 400);
+  const invite = await usableInvite(c.env.DB, body.data.token);
+  if (!invite) return c.json({ error: NOT_VALID_INVITE }, 403);
+  return c.json({ account: invite.user_id ? invite.name : null });
+});
+
+/**
+ * "Lost your passkey?" (decision 813). The answer is the same for every address and is given
+ * before the address is looked up: whether a link is sent, and the sending, come after it.
+ */
+auth.post("/recover", async (c) => {
+  const body = RecoverRequest.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "That is not an e-mail address." }, 400);
+  c.executionCtx.waitUntil(
+    // Nothing of the address reaches the log, whatever went wrong.
+    sendRecovery(c.env, body.data.email).catch(() => console.error("recovery link not made")),
+  );
+  return c.json({ ok: true }, 202);
+});
 
 auth.post("/register/options", async (c) => {
   const body = RegisterOptionsBody.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request" }, 400);
   const invite = await usableInvite(c.env.DB, body.data.token);
-  if (!invite)
-    return c.json({ error: "This invite is not valid. Ask the owner for a new one." }, 403);
+  if (!invite) return c.json({ error: NOT_VALID_INVITE }, 403);
   const { rpID } = relyingParty(c.env);
   // A passkey link names its account: the passkey is added to it, and the account keeps its name
   // (decision 578). Any other invite makes a new account.
   const userId = invite.user_id ?? newId();
   const name = invite.name ?? body.data.name;
+  if (!name) return c.json({ error: NO_NAME }, 400);
   const options = await generateRegistrationOptions({
     rpName: "Ink & Wit",
     rpID,
@@ -157,7 +215,7 @@ auth.post("/register/options", async (c) => {
 });
 
 auth.post("/register/verify", async (c) => {
-  const body = VerifyBody.extend({ name: z.string().trim().min(1).max(100) }).safeParse(
+  const body = VerifyBody.extend({ name: Name.optional() }).safeParse(
     await c.req.json().catch(() => null),
   );
   if (!body.success) return c.json({ error: "invalid request" }, 400);
@@ -197,9 +255,7 @@ auth.post("/register/verify", async (c) => {
     )
       .bind(challenge.invite_id, at, challenge.user_id)
       .run();
-  const credentialRow = c.env.DB.prepare(
-    "INSERT INTO credentials (id, user_id, public_key, counter, transports, device_type, backed_up, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-  ).bind(
+  const passkey = [
     credential.id,
     challenge.user_id,
     base64url(credential.publicKey),
@@ -208,30 +264,56 @@ auth.post("/register/verify", async (c) => {
     credentialDeviceType,
     credentialBackedUp ? 1 : 0,
     at,
-  );
+  ] as const;
   const existing = await c.env.DB.prepare(
-    "SELECT u.name, u.paused_at FROM invites i JOIN users u ON u.id = i.user_id WHERE i.id = ?",
+    `SELECT u.name, u.paused_at,
+            (i.recovery = 1 AND (u.admin = 1 OR u.email_verified_at IS NULL
+                                 OR u.email_verified_at > i.created_at)) AS shut
+     FROM invites i JOIN users u ON u.id = i.user_id WHERE i.id = ?`,
   )
     .bind(challenge.invite_id)
-    .first<{ name: string; paused_at: number | null }>();
-  if (existing && existing.paused_at !== null) {
-    // The account a passkey link names was paused or removed after the link was opened.
+    .first<{ name: string; paused_at: number | null; shut: number }>();
+  if (existing && (existing.paused_at !== null || existing.shut === 1)) {
+    // The account a passkey link names was paused or removed after the link was opened, or a
+    // link asked for by e-mail names an account that is an admin's now, or one that has
+    // confirmed an address since the link was sent.
     await release();
-    return c.json({ error: "This invite is not valid. Ask the owner for a new one." }, 403);
+    return c.json({ error: NOT_VALID_INVITE }, 403);
   }
   if (existing) {
-    // A passkey link: one more passkey for the account it names.
+    // A passkey link: one more passkey for the account it names. A link may add a few past what
+    // a member adds in Membership, so that a full account still has a way back in, and no more:
+    // the count is in the statement that adds one.
+    let added: D1Result;
     try {
-      await credentialRow.run();
+      added = await c.env.DB.prepare(
+        `${CREDENTIAL} SELECT ?, ?, ?, ?, ?, ?, ?, ?
+         WHERE (SELECT COUNT(*) FROM credentials WHERE user_id = ?) < ?`,
+      )
+        .bind(...passkey, challenge.user_id, PASSKEYS_MAX + PASSKEYS_BY_LINK)
+        .run();
     } catch (error) {
       await release();
-      throw error;
+      if (!registeredAlready(error)) throw error;
+      return c.json({ error: REGISTERED_ALREADY }, 409);
+    }
+    if (added.meta.changes !== 1) {
+      // Refused, so the link is not spent: it works once the account has room.
+      await release();
+      return c.json({ error: NO_ROOM_FOR_A_PASSKEY }, 409);
     }
     await startSession(c, challenge.user_id, userVerified);
+    // The account's address hears of it, whoever held the link (decision 814).
+    c.executionCtx.waitUntil(tellWays(c.env, challenge.user_id, "passkey added by link"));
     return c.json({ id: challenge.user_id, name: existing.name });
   }
+  const name = body.data.name;
+  if (!name) {
+    await release();
+    return c.json({ error: NO_NAME }, 400);
+  }
   const { newMemberInvites } = await memberLimits(c.env.DB);
-  await c.env.DB.batch([
+  const made = await c.env.DB.batch([
     // An invite that was e-mailed shows that its address is the new member's: the link was only
     // in that message. So the address first leaves any account that only carried it, unconfirmed.
     c.env.DB.prepare(
@@ -249,18 +331,24 @@ auth.post("/register/verify", async (c) => {
          WHERE i.id = ?3 AND i.email IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM users u WHERE u.email = i.email AND u.${CONFIRMED})
        ) known ON 1`,
-    ).bind(challenge.user_id, body.data.name, challenge.invite_id, at, newMemberInvites),
-    credentialRow,
+    ).bind(challenge.user_id, name, challenge.invite_id, at, newMemberInvites),
+    c.env.DB.prepare(`${CREDENTIAL} VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(...passkey),
     // The first account of an environment is its admin, who invites everyone else (decision 241).
     c.env.DB.prepare(
       "UPDATE users SET admin = 1 WHERE id = ? AND NOT EXISTS (SELECT 1 FROM users WHERE admin = 1)",
     ).bind(challenge.user_id),
-  ]).catch(async (error) => {
-    await release();
-    throw error;
-  });
+  ]).then(
+    () => true,
+    async (error) => {
+      // Nothing of the batch was written: no account, and the invite is given back.
+      await release();
+      if (!registeredAlready(error)) throw error;
+      return false;
+    },
+  );
+  if (!made) return c.json({ error: REGISTERED_ALREADY }, 409);
   await startSession(c, challenge.user_id, userVerified);
-  return c.json({ id: challenge.user_id, name: body.data.name });
+  return c.json({ id: challenge.user_id, name });
 });
 
 /** What a passkey that proved presence alone is told when asked to check who is using it. */

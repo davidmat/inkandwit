@@ -271,15 +271,22 @@ function invite(row: InviteRow): Invite {
   };
 }
 
+/**
+ * An invite as the admin sees it. A link back into an account (`recovery`, decision 813) is not
+ * one: the admin neither sees who asked for a way back in nor can withdraw it.
+ */
 export async function inviteById(db: D1Database, id: string): Promise<Invite | null> {
-  const row = await db.prepare(`${INVITE_ROWS} WHERE i.id = ?`).bind(id).first<InviteRow>();
+  const row = await db
+    .prepare(`${INVITE_ROWS} WHERE i.id = ? AND i.recovery = 0`)
+    .bind(id)
+    .first<InviteRow>();
   return row ? invite(row) : null;
 }
 
 /** Every invite, newest first. Tokens are never stored, so no link can be listed. */
 export async function listInvites(db: D1Database): Promise<InviteList> {
   const { results } = await db
-    .prepare(`${INVITE_ROWS} ORDER BY i.created_at DESC, i.id LIMIT 200`)
+    .prepare(`${INVITE_ROWS} WHERE i.recovery = 0 ORDER BY i.created_at DESC, i.id LIMIT 200`)
     .all<InviteRow>();
   return { invites: results.map(invite) };
 }
@@ -360,13 +367,13 @@ export async function revokeInvite(
       { before: { revoked: false }, after: { revoked: true } },
       at,
       {
-        sql: "EXISTS (SELECT 1 FROM invites WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL)",
+        sql: "EXISTS (SELECT 1 FROM invites WHERE id = ? AND recovery = 0 AND used_at IS NULL AND revoked_at IS NULL)",
         binds: [id],
       },
     ),
     db
       .prepare(
-        "UPDATE invites SET revoked_at = ? WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL",
+        "UPDATE invites SET revoked_at = ? WHERE id = ? AND recovery = 0 AND used_at IS NULL AND revoked_at IS NULL",
       )
       .bind(at, id),
   ]);

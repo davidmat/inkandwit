@@ -182,14 +182,19 @@ export async function confirmEmail(env: Env, input: unknown): Promise<EmailConfi
     // First the address leaves any account that only carried it, never having confirmed it:
     // whoever opens the link has shown that the address is theirs. Then this account takes it,
     // only while the link is still good and the account open; then the link is spent. A refusal
-    // by the unique index, which is over confirmed addresses, undoes all three.
-    const [, , spent] = await env.DB.batch([
+    // by the unique index, which is over confirmed addresses, undoes all of it. With the address
+    // go the links back into the account that were sent to the one it had (decision 813): the
+    // old mailbox opens nothing from now on, and the new one can ask for a link at once.
+    const [, , , spent] = await env.DB.batch([
       releaseUnconfirmed(env.DB, link.email, link.user_id, at, good),
       env.DB.prepare(
         `UPDATE users SET email = ?, email_verified_at = ?, updated_at = ?
          WHERE id = ? AND paused_at IS NULL
            AND EXISTS (SELECT 1 FROM email_confirmations WHERE ${VALID} AND user_id = users.id)`,
       ).bind(link.email, at, at, link.user_id, hash, at),
+      env.DB.prepare(
+        `DELETE FROM invites WHERE user_id = ? AND recovery = 1 AND used_at IS NULL AND ${good.sql}`,
+      ).bind(link.user_id, ...good.binds),
       env.DB.prepare(
         `UPDATE email_confirmations SET used_at = ?
          WHERE ${VALID} AND user_id = ?

@@ -53,6 +53,7 @@ const OWNED: [prefix: string, params: Record<string, keyof Library | "literal">]
   ["/pitches/{id}", { id: "pitch" }],
   ["/drafts/{id}", { id: "draft" }],
   ["/push/devices/{id}", { id: "device" }],
+  ["/membership/passkeys/{id}", { id: "passkey" }],
 ];
 
 /** How Bob's call must end. */
@@ -102,6 +103,8 @@ const BODIES: Record<string, (a: Library) => { body: unknown; outcome?: Outcome;
     // Alice's address is not Bob's to take, and he learns nothing by asking or by inviting it.
     changeEmail: (a) => ({ body: { email: addressOf(a) } }),
     sendInvite: (a) => ({ body: { email: addressOf(a) } }),
+    // A challenge that is not Bob's own adds no passkey to anyone.
+    addPasskey: () => ({ body: { challengeId: "not-bobs", response: {} } }),
     correctInterest: () => ({ body: { kind: "topic", key: "bob", correction: 1 } }),
     addMemory: () => ({ body: { kind: "fact", body: "Bob likes maps" } }),
     updateMemory: () => ({ body: { body: "Bob's memory" } }),
