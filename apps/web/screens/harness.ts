@@ -28,6 +28,12 @@ export interface Screen {
   act?: (page: Page) => Promise<void>;
 }
 
+/** Periodicals' sources: with fewer than three panes they open from the list's title (#357). */
+async function showSources(page: Page) {
+  const title = page.getByRole("button", { name: /^Sources: / });
+  if (await title.count()) await title.click();
+}
+
 export const SCREENS: Screen[] = [
   {
     name: "library-reading",
@@ -161,10 +167,18 @@ export const SCREENS: Screen[] = [
   { name: "periodicals-podcast", path: "/periodicals/entries/en6?view=all", states: ["ready"] },
   { name: "periodicals-expired", path: "/periodicals/entries/en9?view=all", states: ["ready"] },
   {
+    // With fewer than three panes the sources open from the list's title (#357).
+    name: "periodicals-sources",
+    path: "/periodicals",
+    states: ["ready"],
+    act: showSources,
+  },
+  {
     name: "periodicals-source-menu",
     path: "/periodicals",
     states: ["ready"],
     act: async (page) => {
+      await showSources(page);
       await page.getByRole("button", { name: /^More for Simon/ }).click();
     },
   },
@@ -173,6 +187,7 @@ export const SCREENS: Screen[] = [
     path: "/periodicals",
     states: ["ready"],
     act: async (page) => {
+      await showSources(page);
       await page.getByRole("button", { name: /^More for Simon/ }).click();
       await page.getByRole("button", { name: "Content…" }).click();
     },

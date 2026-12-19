@@ -373,6 +373,130 @@ describe("the focus ring and placeholders (#373)", () => {
   });
 });
 
+describe("Periodicals has room to read (#357, #376)", () => {
+  /** The open entry's text column, toolbar and title, as laid out. */
+  const measure = (page: Page) =>
+    page.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
+      const title = document.querySelector(".feed-article-header h1");
+      return {
+        panes: document.querySelector(".periodicals")?.getAttribute("data-panes"),
+        text: Math.round(box(".feed-article [data-testid='reader'] p")?.width ?? 0),
+        toolbar: Math.round(box(".feed-bar")?.height ?? 0),
+        // The lines the title takes, from its height and its line height.
+        titleLines: title
+          ? Math.round(
+              title.getBoundingClientRect().height /
+                Number.parseFloat(getComputedStyle(title).lineHeight),
+            )
+          : 0,
+        scrolls: document.documentElement.scrollHeight > window.innerHeight,
+      };
+    });
+
+  it("keeps a reading column of 520 pixels or more, and the toolbar on one row, beside the sidebar", async () => {
+    // A 13-inch laptop, an iPad on its side, and two sizes between: the window, not the page.
+    for (const [width, height, panes] of [
+      [1440, 900, "3"],
+      [1280, 800, "2"],
+      [1180, 820, "2"],
+      [1101, 800, "2"],
+    ] as const) {
+      const page = await harness.open(named("periodicals-entry"), "desktop", "light", "ready");
+      try {
+        await page.setViewportSize({ width, height });
+        await page.waitForFunction(
+          (expected) =>
+            document.querySelector(".periodicals")?.getAttribute("data-panes") === expected,
+          panes,
+        );
+        const shown = await measure(page);
+        // Just past where the sidebar unfolds the page is at its narrowest with two panes.
+        expect(shown.text, `${width} wide: the text column`).toBeGreaterThanOrEqual(
+          width === 1101 ? 440 : 520,
+        );
+        expect(shown.toolbar, `${width} wide: the toolbar's height`).toBeLessThanOrEqual(56);
+        expect(shown.titleLines, `${width} wide: the title's lines`).toBeLessThanOrEqual(2);
+        expect(shown.scrolls, `${width} wide: the page scrolls behind the panes`).toBe(false);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  it("shows one pane at a time on a phone and an upright tablet, the entries first", async () => {
+    for (const size of ["phone", "tablet"] as const) {
+      const list = await harness.open(named("periodicals"), size, "light", "ready");
+      try {
+        const shown = await list.evaluate(() => ({
+          panes: document.querySelector(".periodicals")?.getAttribute("data-panes"),
+          sources: document.querySelectorAll(".feed-sources").length,
+          firstEntry: Math.round(
+            document.querySelector(".entry-row")?.getBoundingClientRect().top ?? -1,
+          ),
+        }));
+        expect(shown.panes, size).toBe("1");
+        // The sources wait behind the list's title, however many there are.
+        expect(shown.sources, `${size}: sources shown before they are asked for`).toBe(0);
+        expect(shown.firstEntry, `${size}: where the first entry starts`).toBeGreaterThan(0);
+        expect(shown.firstEntry, `${size}: where the first entry starts`).toBeLessThan(250);
+      } finally {
+        await list.close();
+      }
+      const entry = await harness.open(named("periodicals-entry"), size, "light", "ready");
+      try {
+        const shown = await measure(entry);
+        expect(shown.panes, size).toBe("1");
+        expect(await entry.locator(".feed-list").isVisible(), `${size}: the list`).toBe(false);
+        expect(await entry.getByRole("link", { name: "Back to the list" }).isVisible()).toBe(true);
+        if (size === "tablet") expect(shown.text, "tablet: the text column").toBe(680);
+      } finally {
+        await entry.close();
+      }
+    }
+  });
+
+  it("shows a source's name of 24 characters in full in the sources pane", async () => {
+    const page = await harness.open(named("periodicals"), "desktop", "light", "ready");
+    try {
+      const names = await page.evaluate(() => {
+        const all = [...document.querySelectorAll<HTMLElement>(".feed-sources .source-name")];
+        // One name in a folder, where the row is narrowest, becomes 24 characters long.
+        const nested = document.querySelector<HTMLElement>(".feed-sources .nested .source-name");
+        if (nested) nested.textContent = "Marginal Revolution Blog";
+        return all.map((name) => ({
+          text: name.textContent ?? "",
+          cut: name.scrollHeight > name.clientHeight + 1 || name.scrollWidth > name.clientWidth + 1,
+        }));
+      });
+      expect(names.map((name) => name.text)).toContain("Marginal Revolution Blog");
+      expect(names.filter((name) => name.cut)).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("opens the sources from the list's title where they have no pane", async () => {
+    const page = await harness.open(
+      named("periodicals-sources"),
+      "tablet-landscape",
+      "light",
+      "ready",
+    );
+    try {
+      const sources = page.getByRole("navigation", { name: "Sources" });
+      expect(await sources.isVisible()).toBe(true);
+      expect(await page.locator(".entry-row").first().isVisible()).toBe(false);
+      await sources.getByRole("link", { name: /Quanta Magazine/ }).click();
+      await page.waitForFunction(() => document.title.startsWith("Quanta Magazine"));
+      expect(await sources.count()).toBe(0);
+      expect(await page.locator(".entry-row").first().isVisible()).toBe(true);
+    } finally {
+      await page.close();
+    }
+  });
+});
+
 describe("a fieldset draws nothing itself (#381)", () => {
   it("has no frame, fill or shadow in the dialogs, the comment box and the details", async () => {
     for (const name of [

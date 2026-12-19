@@ -3178,19 +3178,52 @@ button.quiet-action {
   }
 }
 
-/* Periodicals as a feed reader (epic #152, decision 453): three panes from 1100 pixels (sources,
-   entries, the open entry), the sources as chips above two panes down to 700, and the list then
-   the article on a phone. Each pane scrolls on its own; the article is the item reader. */
+/* Periodicals as a feed reader (epic #152, decisions 453 and 786). The panes are counted from the
+   room the page has beside the sidebar, not from the window (`data-panes`, set by
+   Periodicals.tsx): three from 1130 pixels (sources, entries, the open entry), two from 780
+   (entries and the entry, with the sources behind the list's title), and below that one pane at a
+   time. Each pane scrolls on its own; the article is the item reader, in a column of 520 pixels
+   or more. */
 .content > .periodicals {
   max-width: 1680px;
+}
+
+/* The panes run to the window's edges: the page gives most of its own margins to them. */
+@media (min-width: 801px) {
+  .content:has(> .periodicals) {
+    padding: 20px 24px 0;
+  }
+}
+
+/* A smaller title than other pages have, on one row with its actions: the panes need the height
+   (decision 787). */
+.periodicals .page-header {
+  margin-bottom: 12px;
+}
+
+.periodicals .page-header h1 {
+  font-size: 32px;
 }
 
 .feed-panes {
   border-top: 2px solid var(--ink-line);
   display: grid;
-  grid-template-columns: minmax(180px, 230px) minmax(260px, 360px) minmax(0, 1fr);
-  height: calc(100dvh - 150px);
+  /* The window less what is above the panes: 20px, the title's row of 40px and 12px under it. */
+  height: calc(100dvh - 72px);
   min-height: 520px;
+}
+
+/* The article is given 608 pixels first; the sources and the list share the rest, up to their
+   widest. */
+.periodicals[data-panes="3"] .feed-panes {
+  grid-template-columns:
+    clamp(200px, calc((100% - 608px) * 0.42), 248px)
+    clamp(280px, calc((100% - 608px) * 0.58), 340px)
+    minmax(0, 1fr);
+}
+
+.periodicals[data-panes="2"] .feed-panes {
+  grid-template-columns: clamp(280px, calc(100% - 584px), 340px) minmax(0, 1fr);
 }
 
 .feed-sources,
@@ -3212,7 +3245,18 @@ button.quiet-action {
 }
 
 .feed-article {
-  padding: 0 clamp(16px, 3vw, 44px) 64px;
+  padding: 0 32px 64px;
+}
+
+.periodicals[data-panes="2"] .feed-article {
+  padding: 0 24px 64px;
+}
+
+/* The sources in the list's pane, opened from the list's title. */
+.feed-list .feed-sources {
+  border: 0;
+  overflow: visible;
+  padding: 6px 10px 24px;
 }
 
 .feed-article-empty {
@@ -3247,7 +3291,7 @@ button.quiet-action {
 }
 
 .source-list.nested {
-  margin-left: 18px;
+  margin-left: 14px;
 }
 
 .source-pick {
@@ -3257,19 +3301,23 @@ button.quiet-action {
   flex: 1;
   flex-wrap: wrap;
   font-size: 14px;
-  gap: 2px 8px;
+  gap: 2px 6px;
   min-width: 0;
-  padding: 7px 10px 7px 8px;
+  padding: 7px 6px 7px 8px;
   text-decoration: none;
 }
 
+/* A long name takes a second line rather than being cut (#376). */
 .source-pick .source-name {
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  display: -webkit-box;
   flex: 1;
   font-weight: 700;
+  line-height: 1.25;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .source-pick .source-status {
@@ -3285,10 +3333,15 @@ button.quiet-action {
 }
 
 .folder-toggle.icon-button {
+  border-color: transparent;
   height: 28px;
   margin: 0;
   min-height: 0;
   width: 28px;
+}
+
+.folder-toggle.icon-button:hover {
+  background: var(--paper-raised);
 }
 
 .folder-toggle[aria-expanded="false"] svg {
@@ -3329,6 +3382,39 @@ button.quiet-action {
   margin: 0;
 }
 
+/* With a pointer, a source's More button shows on hover or focus, in the place of its count, so
+   the name has the row (#376). Touch screens always show it. */
+@media (hover: hover) {
+  .source-list > li:not(.folder),
+  .source-list.nested > li {
+    position: relative;
+  }
+
+  .source-list li > .menu {
+    opacity: 0;
+    position: absolute;
+    right: 0;
+  }
+
+  .source-list li:hover > .menu,
+  .source-list li:focus-within > .menu,
+  .source-list li > .menu:has([aria-expanded="true"]) {
+    opacity: 1;
+  }
+
+  .source-list li:hover > .source-pick .count,
+  .source-list li:focus-within > .source-pick .count,
+  .source-list li:has(> .menu [aria-expanded="true"]) > .source-pick .count {
+    visibility: hidden;
+  }
+
+  /* The count's place is as wide as the button that takes it. */
+  .source-list li:not(.folder) > .source-pick .count {
+    min-width: 20px;
+    text-align: right;
+  }
+}
+
 .feed-list-head {
   align-items: center;
   display: flex;
@@ -3344,6 +3430,36 @@ button.quiet-action {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The list's title as a button that opens the sources, where they have no pane of their own. */
+.sources-toggle {
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  color: var(--ink);
+  font: inherit;
+  gap: 4px;
+  letter-spacing: inherit;
+  margin: 0 0 0 -8px;
+  max-width: calc(100% + 8px);
+  min-height: 36px;
+  padding: 0 6px 0 8px;
+}
+
+.sources-toggle .list-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sources-toggle svg {
+  flex: none;
+}
+
+.sources-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
 }
 
 .feed-list .view-tabs {
@@ -3637,109 +3753,46 @@ button.quiet-action {
   display: block;
 }
 
-/* Between 700 and 1100 pixels the sources are a row of chips above the list and the article. */
-@media (max-width: 1099px) {
-  .feed-panes {
-    grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    height: calc(100dvh - 130px);
-  }
-
-  .feed-sources {
-    border-bottom: 1px solid var(--hairline);
-    border-right: 0;
-    grid-column: 1 / -1;
-    max-height: 30vh;
-    padding: 10px 0;
-  }
-
-  /* Chips wrap rather than scroll: a scrolling row would clip each source's menu. */
-  .source-list,
-  .source-list.nested {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin: 0;
-  }
-
-  .source-list > li.folder {
-    display: contents;
-  }
-
-  .source-list > li:not(.folder),
-  .folder-row {
-    border: 2px solid var(--ink-line);
-    border-radius: var(--radius-pill);
-    flex: 0 0 auto;
-  }
-
-  .source-list > li.current,
-  .folder-row.current {
-    background: var(--pink);
-    box-shadow: none;
-  }
-
-  .source-list > li.current .source-pick,
-  .folder-row.current .source-pick,
-  .source-list > li.current .source-pick .count,
-  .folder-row.current .source-pick .count {
-    color: var(--on-pink);
-  }
-
-  .source-pick {
-    flex-wrap: nowrap;
-    padding: 5px 4px 5px 10px;
-  }
-
-  .source-pick .source-name {
-    max-width: 180px;
-  }
-
-  .source-pick .source-status {
-    display: none;
-  }
+/* One pane at a time: the list, or the open entry with Back, each a screen of its own. The page
+   scrolls, not the pane. */
+.periodicals[data-panes="1"] .feed-panes {
+  border-top: 0;
+  display: block;
+  height: auto;
+  min-height: 0;
 }
 
-/* A phone: the list, or the open entry with Back, each a screen of its own. */
-@media (max-width: 699px) {
-  .feed-panes {
-    border-top: 0;
-    display: block;
-    height: auto;
-    min-height: 0;
-  }
+.periodicals[data-panes="1"] .feed-sources,
+.periodicals[data-panes="1"] .feed-list,
+.periodicals[data-panes="1"] .feed-article {
+  border: 0;
+  max-height: none;
+  overflow: visible;
+}
 
-  .feed-sources,
-  .feed-list,
-  .feed-article {
-    border: 0;
-    max-height: none;
-    overflow: visible;
-  }
+.periodicals[data-panes="1"] .feed-list {
+  padding: 0 0 48px;
+}
 
-  .feed-sources {
-    margin-bottom: 12px;
-    padding: 0;
-  }
+.periodicals[data-panes="1"] .feed-list .feed-sources {
+  padding: 6px 0 24px;
+}
 
-  .feed-list {
-    padding: 0;
-  }
+/* On an upright tablet the article is the reader's column, in the middle of the page. */
+.periodicals[data-panes="1"] .feed-article {
+  margin: 0 auto;
+  max-width: 680px;
+  padding: 0 0 64px;
+}
 
-  .feed-article {
-    padding: 0;
-  }
+.periodicals[data-panes="1"].entry-open .feed-list,
+.periodicals[data-panes="1"].entry-open .page-header,
+.periodicals[data-panes="1"]:not(.entry-open) .feed-article {
+  display: none;
+}
 
-  .periodicals.entry-open .feed-sources,
-  .periodicals.entry-open .feed-list,
-  .periodicals.entry-open .page-header,
-  .periodicals:not(.entry-open) .feed-article {
-    display: none;
-  }
-
-  .feed-back {
-    display: inline-flex;
-  }
+.periodicals[data-panes="1"] .feed-back {
+  display: inline-flex;
 }
 
 .menu-note {
