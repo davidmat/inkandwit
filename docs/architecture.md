@@ -35,8 +35,8 @@ Postgres (PlanetScale, created and billed through Cloudflare, reached with Hyper
 ## Environments
 
 - **Local:** the Workers runtime on the developer machine with local D1, R2 and Queues.
-- **Staging:** `members.stage.inkandwit.app`, `api.stage.inkandwit.app`, `mcp.stage.inkandwit.app` and `bench.stage.inkandwit.app` (decisions 183, 331 and 574), and the landing page at `stage.inkandwit.app` (decision 591). Deployed automatically on merge to `main`.
-- **Production:** `members.inkandwit.app`, `api.inkandwit.app`, `mcp.inkandwit.app` and `bench.inkandwit.app`, and the landing page at `inkandwit.app`. Deployed by GitHub Actions on merge to `main`, after the staging deploy and its smoke test pass. The owner's merge is the approval.
+- **Staging:** `members.stage.inkandwit.app`, `api.stage.inkandwit.app`, `mcp.stage.inkandwit.app`, `bench.stage.inkandwit.app` and `admin.stage.inkandwit.app` (decisions 183, 331, 574 and 762), and the landing page at `stage.inkandwit.app` (decision 591). Deployed automatically on merge to `main`.
+- **Production:** `members.inkandwit.app`, `api.inkandwit.app`, `mcp.inkandwit.app`, `bench.inkandwit.app` and `admin.inkandwit.app`, and the landing page at `inkandwit.app`. Deployed by GitHub Actions on merge to `main`, after the staging deploy and its smoke test pass. The owner's merge is the approval.
 
 Coding agents never hold Cloudflare credentials. Deployment happens only in GitHub Actions. How a merge reaches production, rollbacks and every workflow are in [Deploys and workflows](operations.md).
 
@@ -51,6 +51,7 @@ apps/
   api/          Workers API, queue consumers, Durable Objects
   mcp/          MCP server and its OAuth server, for outside assistants (decision 183)
   bench/        Model test bench, its own Worker (decision 331)
+  admin/        Admin portal, its own Worker with no data of its own (decision 762)
   web/          Web app
   site/         Landing page at inkandwit.app: static pages, no API (decision 590)
   extension/    Chrome extension
@@ -119,7 +120,7 @@ A capture is a highlight with a kind (`image`, `pdf_region`, `video_moment`) and
 
 ## Models
 
-All model calls go through AI Gateway. Application code names a **workload alias**; configuration maps it to a model. The defaults are in the API Worker's `WORKLOADS` variable, and an admin changes any alias's model, fallback and price on the admin page, which stores them in D1 over the defaults (decision 179).
+All model calls go through AI Gateway. Application code names a **workload alias**; configuration maps it to a model. The defaults are in the API Worker's `WORKLOADS` variable, and an admin changes any alias's model, fallback and price in the admin portal (or on the app's admin page until it is removed, decision 772), which stores them in D1 over the defaults (decision 179).
 
 | Alias | Purpose | Class of model |
 |---|---|---|
@@ -208,7 +209,16 @@ Hybrid: keyword search in D1 full-text indexes and meaning-based search in Vecto
 - A session is checked in D1, and an API Worker instance then trusts it for 30 seconds from its own memory, keyed by the token's hash; admin rights are always read from the database (decision 412).
 - The web app's session is an HttpOnly cookie on the API's host. The Chrome extension has no host permission, not even for the API, so the browser sends it no cookie: it holds a session of its own (`sessions.client = 'extension'`, 180 days) and sends it as a bearer token, and the API answers its `chrome-extension://` origin with CORS headers. It gets that session by connecting once: its own page opens the API's `GET /extension-sign-in`, which (after the web app's sign-in when needed) shows a page that posts a one-time code to the tab that opened it, with the extension's origin as the only target; the extension exchanges the code at `POST /extension/sessions`, once, within two minutes, and only from that extension. A session works only the way its client sends it (decision 507; `apps/api/src/extension-sign-in.ts`).
 - The same identity service is the OAuth authorisation server for MCP clients.
+- The admin signs in to the admin portal with the same account and passkey, through a hand-off like the bench's, and the portal asks for more: a passkey check less than five minutes old (`sessions.passkey_at`) and a session of its own (decision 762, [Admin portal](admin-portal.md)).
 - Every table carries the owning user; every query is scoped to it.
+
+## Admin portal
+
+The admin's own site, `admin.inkandwit.app`, is the Worker `apps/admin` (decision 762). It is apart from the web app on purpose: the app shows pages from the open web and runs an agent that reads them, and nothing that goes wrong there should be able to change a model, an invite or an account. The portal has no database, bucket or secret. Like the MCP Worker and the bench it crosses into the API Worker only through a Service Binding, to the `AdminService` entrypoint (`apps/api/src/admin-service.ts`; contract `AdminApi` in `packages/schema/src/portal.ts`). The API keeps the portal's sessions, and every call names its session and is checked against the admin role again.
+
+Its pages run no script, a form is taken only from the portal's own origin, and a request from elsewhere is taken only as a person's navigation. Every change is written to an audit log that only grows, whichever door it came through. No answer to the portal carries anything from a library (decision 763). [Admin portal](admin-portal.md) has the sign-in, the guards and the log in full.
+
+Until the owner has signed in to the portal on production, the web app's admin page and the API's `/admin` routes exist beside it and call the same functions (decision 772).
 
 ## MCP
 

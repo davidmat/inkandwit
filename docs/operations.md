@@ -11,9 +11,10 @@ How code gets from a pull request to production, and every GitHub Actions workfl
 | API | `https://api.inkandwit.app` | `https://api.stage.inkandwit.app` |
 | MCP server | `https://mcp.inkandwit.app/mcp` | `https://mcp.stage.inkandwit.app/mcp` |
 | Model test bench | `https://bench.inkandwit.app` | `https://bench.stage.inkandwit.app` |
+| Admin portal | `https://admin.inkandwit.app` | `https://admin.stage.inkandwit.app` |
 | Docs site | `https://docs.inkandwit.app` | none |
 
-Locally, `pnpm dev` runs the API on port 8787 (with its D1 migrated first), the MCP Worker on 8788, the web app on 5173, and `pnpm --filter @library/docs dev` the docs on 5174.
+Locally, `pnpm dev` runs the API on port 8787 (with its D1 migrated first), the MCP Worker on 8788, the model test bench on 8791, the admin portal on 8792, the web app on 5173, and `pnpm --filter @library/docs dev` the docs on 5174.
 
 ## From pull request to production
 
@@ -21,7 +22,7 @@ Locally, `pnpm dev` runs the API on port 8787 (with its D1 migrated first), the 
 2. **Claude code review** reviews every pull request with inline comments and one summary. The thread that owns the pull request answers each comment before it merges.
 3. **The owner's merge is the approval** (decision 69). Merging to `main` starts **Deploy**:
    - it runs CI again on `main`;
-   - it deploys staging: creates any missing Cloudflare resources (`scripts/provision.ts`), applies the D1 migrations, deploys the API, the MCP Worker, the bench, the web app and the landing page, then checks in a browser that each one reports this commit (`scripts/check-deploy.ts`);
+   - it deploys staging: creates any missing Cloudflare resources (`scripts/provision.ts`), applies the D1 migrations, deploys the API, the MCP Worker, the bench, the admin portal, the web app and the landing page, then checks in a browser that each one reports this commit, and that the admin portal shows no page and takes no form without a session (`scripts/check-deploy.ts`);
    - only when staging passed, it deploys production the same way;
    - each environment's run attaches the Chrome extension built for it, as `inkandwit-extension-staging` and `inkandwit-extension-production`.
 4. **Docs** publishes this site to GitHub Pages when a merge touches `docs/` or `skills/`.
@@ -31,7 +32,7 @@ Two deploys never run at once, and a deploy in progress always finishes.
 ## When a deploy goes wrong
 
 - **A step failed on a transient Cloudflare error** (for example API code 10013): re-run the failed job once from the run's page.
-- **Production is broken after a deploy:** run **Roll back** from the Actions tab, with the environment and a reason. It puts the web app, the MCP Worker, the model test bench, the API and the landing page back on the version each ran before its latest deploy (`wrangler rollback`); run it twice to go back two deploys. D1 migrations are not undone, so a rollback is safe only while migrations only add columns and tables. Then fix forward with a pull request.
+- **Production is broken after a deploy:** run **Roll back** from the Actions tab, with the environment and a reason. It puts the admin portal, the web app, the MCP Worker, the model test bench, the API and the landing page back on the version each ran before its latest deploy (`wrangler rollback`); run it twice to go back two deploys. D1 migrations are not undone, so a rollback is safe only while migrations only add columns and tables. Then fix forward with a pull request.
 - **Never roll back past a database move** (decision 410): the API would read the old database, which stopped taking writes at the move. Fix forward instead.
 
 ## Every workflow
@@ -59,4 +60,4 @@ Configuration comes from environment bindings and variables (`apps/*/wrangler.js
 - **Repository variable:** `SERVICE_WORKER=off` builds a web app whose service worker removes itself (decision 524).
 - **Chrome Web Store:** the secret `CHROME_WEB_STORE_SERVICE_ACCOUNT` (the service account's JSON key) and the variables `CHROME_WEB_STORE_PUBLISHER_ID` and `CHROME_WEB_STORE_ITEM_ID`, read only by the Chrome Web Store workflow's upload step; the item ID also lets production's API accept the store extension (decisions 501 and 502).
 - **Worker secrets** made by provisioning: `VAPID_KEY` for pushes, made once and never replaced, because a new key ends every push subscription (decision 528). `X_API_BEARER_TOKEN` is copied from the GitHub secret on every deploy (`copySecrets` in `scripts/provision.ts`); when it is unset, the Worker's copy is left as it is, and without one X is read as a page.
-- **AI Gateway:** the provider keys (Anthropic, OpenAI, Google, Exa) are stored in the gateway under the alias `default`. Which model each workload uses is set on the web app's admin page (decision 179).
+- **AI Gateway:** the provider keys (Anthropic, OpenAI, Google, Exa) are stored in the gateway under the alias `default`. Which model each workload uses is set in the admin portal, or on the web app's admin page until that page is removed (decisions 179 and 772).

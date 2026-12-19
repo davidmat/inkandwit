@@ -464,6 +464,27 @@ describe("the audit log", () => {
     expect((await auditOf(admin.id)).length).toBe(log.length);
   });
 
+  it("leaves a record for every method that changes something, and none for one that reads", async () => {
+    // A method added to the service lands in CALLS (the test above fails otherwise), and so here:
+    // unless it is named as a read, it must leave a record.
+    const READS = ["overview", "members", "models", "invites", "jobs", "audit"];
+    const { admin, token } = await signedIn("Recorder");
+    const records = async () => (await auditOf(admin.id)).length;
+    const made = await service().createInvite(token, { note: "to withdraw", days: 7 });
+    if (isRefused(made) || "error" in made) throw new Error("no invite");
+    const calls: typeof CALLS = {
+      ...CALLS,
+      revokeInvite: (api, session) => api.revokeInvite(session, made.invite.id),
+    };
+    for (const [name, make] of Object.entries(calls)) {
+      const before = await records();
+      await make(service(), token);
+      const added = (await records()) - before;
+      if (READS.includes(name)) expect(added, name).toBe(0);
+      else expect(added, name).toBeGreaterThanOrEqual(1);
+    }
+  });
+
   it("records what is done on the web app's admin page and from the bench too", async () => {
     const admin = await createAdmin("Bea");
     const setting = {

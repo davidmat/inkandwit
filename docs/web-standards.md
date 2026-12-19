@@ -114,7 +114,7 @@ The tool is the build's choice, recorded in `docs/decisions.md` by the pull requ
 The reason to have a service worker at all. On a device where it runs:
 
 - An API read the app makes (a `GET` that answers JSON) goes to the network first and is kept; without a network the kept answer is used. So every list and every item the owner has looked at opens offline as last seen.
-- Never kept: anything under `/auth`, `/admin`, `/chat`, `/search`, `/webmcp`, `/usage`, the sign-in tickets (`/assistant-sign-in`, `/bench-sign-in`) and any answer that streams. The list is one constant in the service worker, and a new route is kept only if it is not on it.
+- Never kept: anything under `/auth`, `/admin`, `/chat`, `/search`, `/webmcp`, `/usage`, the sign-in tickets (`/assistant-sign-in`, `/bench-sign-in`, `/admin-sign-in`) and any answer that streams. The list is one constant in the service worker, and a new route is kept only if it is not on it.
 - What is kept is kept under the signed-in user's id. The app tells the service worker who is signed in; an answer is never served to another user, and a different user signing in removes the first one's copies.
 - The Reading shelf is kept ahead of reading: after the app starts, it fetches the item, its content and its highlights for the newest 100 items on the Reading shelf that are not Done. PDF and EPUB files up to 25 MB each are kept too, up to 500 MB in all.
 - Pictures the API serves (an EPUB's images, a capture's media) are read by the service worker with CORS and the session, so they are kept like files, even though the page shows them with a plain `<img>` (decision 730).

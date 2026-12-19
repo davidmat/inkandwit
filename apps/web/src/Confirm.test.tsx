@@ -23,7 +23,10 @@ describe("the way to the admin portal", () => {
   it("is one of the hand-offs a sign-in may continue to", () => {
     expect(continueTo(`?continue=${encodeURIComponent(HAND_OFF)}`, API)).toBe(HAND_OFF);
     expect(
-      continueTo(`?continue=${encodeURIComponent(HAND_OFF.replace(API, "https://evil.example"))}`, API),
+      continueTo(
+        `?continue=${encodeURIComponent(HAND_OFF.replace(API, "https://evil.example"))}`,
+        API,
+      ),
     ).toBeNull();
     // A name every object has is not a hand-off.
     expect(continueTo(`?continue=${encodeURIComponent(`${API}/constructor`)}`, API)).toBeNull();
@@ -83,7 +86,9 @@ describe("the way to the admin portal", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Confirm with your passkey" }));
     });
-    expect((await screen.findByRole("alert")).textContent).toBe("The passkey prompt was dismissed.");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "The passkey prompt was dismissed.",
+    );
     expect(navigate).not.toHaveBeenCalled();
     expect(
       (screen.getByRole("button", { name: "Confirm with your passkey" }) as HTMLButtonElement)
