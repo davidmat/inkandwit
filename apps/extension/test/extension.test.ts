@@ -284,6 +284,25 @@ describe("saving", () => {
     }
   });
 
+  it("sends one save for two quick clicks on the same page (#340)", async () => {
+    const url = "https://blog.example.test/posts/clicked-twice";
+    await serve(session.context, url, await fixture("article-v1.html"));
+    const page = await session.context.newPage();
+    await page.goto(url);
+    const saves = session.api.extensionRequests("POST", /^\/items$/).length;
+    const ids = await session.worker.evaluate(async (address) => {
+      const tab = (await chrome.tabs.query({})).find((candidate) => candidate.url === address);
+      const library = (
+        globalThis as unknown as { library: { saveTab(tab: unknown): Promise<string | null> } }
+      ).library;
+      return Promise.all([library.saveTab(tab), library.saveTab(tab)]);
+    }, url);
+    expect(ids[0]).toBeTruthy();
+    expect(ids[1]).toBe(ids[0]);
+    expect(session.api.extensionRequests("POST", /^\/items$/)).toHaveLength(saves + 1);
+    await page.close();
+  });
+
   it("saving a saved page again keeps its item and starts from its Collections (#266)", async () => {
     const url = "https://blog.example.test/posts/saved-twice";
     await serve(session.context, url, await fixture("article-v1.html"));

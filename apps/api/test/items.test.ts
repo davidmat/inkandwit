@@ -191,6 +191,55 @@ describe("saving", () => {
     await drainQueue();
   });
 
+  it("answers a second save of a page with the item it has, whatever sends it (#340)", async () => {
+    const { cookie } = await createUser();
+    const url = "https://www.example.com/twice?utm_source=feed";
+    const { id } = SaveResponse.parse(await (await save(cookie, { url, html: ARTICLE })).json());
+    // A second click while the first save is still in the pipeline, and a link to the same page.
+    const clicked = SaveResponse.parse(await (await save(cookie, { url, html: ARTICLE })).json());
+    expect(clicked).toEqual({ id, type: "article", status: "queued" });
+    const linked = SaveResponse.parse(
+      await (await save(cookie, { url: "https://example.com/twice/" })).json(),
+    );
+    expect(linked.id).toBe(id);
+    const fetchPage = vi.fn(async () => ARTICLE);
+    await drainQueue({ fetchPage });
+    // Once it is ready, a link to it is still the same item, and nothing is fetched or re-read.
+    const later = SaveResponse.parse(await (await save(cookie, { url })).json());
+    expect(later).toEqual({ id, type: "article", status: "ready" });
+    await drainQueue({ fetchPage });
+    expect(fetchPage).not.toHaveBeenCalled();
+    const snapshots = await env.DB.prepare("SELECT COUNT(*) AS n FROM snapshots WHERE item_id = ?")
+      .bind(id)
+      .first<{ n: number }>();
+    expect(snapshots?.n).toBe(1);
+    const list = ItemList.parse(await (await call("/items", { cookie })).json());
+    expect(list.items).toHaveLength(1);
+  });
+
+  it("tries a failed link again when it is saved again, as the same item (#340)", async () => {
+    const { cookie } = await createUser();
+    const url = "https://example.com/was-down";
+    const { id } = SaveResponse.parse(await (await save(cookie, { url })).json());
+    await drainQueue({
+      fetchPage: async () => {
+        throw new StageSkipped("example.com did not answer");
+      },
+    });
+    expect(await (await call(`/items/${id}`, { cookie })).json()).toMatchObject({
+      status: "failed",
+    });
+    const again = SaveResponse.parse(await (await save(cookie, { url })).json());
+    expect(again).toEqual({ id, type: "article", status: "queued" });
+    await drainQueue({ fetchPage: async () => ARTICLE });
+    expect(await (await call(`/items/${id}`, { cookie })).json()).toMatchObject({
+      status: "ready",
+      error: null,
+    });
+    const list = ItemList.parse(await (await call("/items", { cookie })).json());
+    expect(list.items).toHaveLength(1);
+  });
+
   it("leaves a ready item as it was when the browser's page cannot be queued", async () => {
     const { cookie } = await createUser();
     const url = "https://example.com/kept";
@@ -235,7 +284,7 @@ describe("saving", () => {
     await drainQueue();
   });
 
-  it("makes a new item when the server's capture of the page is still being processed", async () => {
+  it("answers with the item while the server's capture is still being processed, and takes the browser's page on a later save", async () => {
     const { id: userId, cookie } = await createUser();
     const url = "https://example.com/in-flight";
     const first = SaveResponse.parse(await (await save(cookie, { url })).json());
@@ -244,14 +293,26 @@ describe("saving", () => {
     await runStage(
       testEnv,
       { stage: "snapshot", userId, itemId: first.id },
-      { fetchPage: async () => ARTICLE },
+      { fetchPage: async () => ARTICLE.replace("On saving things", "Teaser") },
     );
     expect(await (await call(`/items/${first.id}`, { cookie })).json()).toMatchObject({
       status: "extracting",
     });
+    // No second item (decision 752): the run under way finishes with the server's page.
     const second = SaveResponse.parse(await (await save(cookie, { url, html: ARTICLE })).json());
-    expect(second.id).not.toBe(first.id);
-    await drainQueue({ fetchPage: async () => ARTICLE });
+    expect(second).toEqual({ id: first.id, type: "article", status: "extracting" });
+    await drainQueue();
+    expect(await (await call(`/items/${first.id}`, { cookie })).json()).toMatchObject({
+      status: "ready",
+      title: "Teaser",
+    });
+    // The next save from the browser replaces the server's page, as decision 466 has it.
+    const third = SaveResponse.parse(await (await save(cookie, { url, html: ARTICLE })).json());
+    expect(third).toEqual({ id: first.id, type: "article", status: "queued" });
+    await drainQueue();
+    expect(await (await call(`/items/${first.id}`, { cookie })).json()).toMatchObject({
+      title: "On saving things",
+    });
   });
 
   it("keeps a file the server stored when the browser saves a page at the same address", async () => {

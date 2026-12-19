@@ -6,12 +6,14 @@ import {
   EntrySaved,
   Item,
   ItemList,
+  SaveResponse,
   Source,
   SourceList,
 } from "@library/schema";
 import { registerConnector } from "@library/sources";
 import { counterConnector } from "@library/sources/testing";
 import { beforeEach, describe, expect, it } from "vitest";
+import { StageSkipped } from "../src/media";
 import { CHECK_INTERVAL_MS, ENTRY_LIFETIME_MS, Periodicals, runSchedule } from "../src/periodicals";
 import { ARTICLE, call, createUser, drainQueue, noFetch, queued, testEnv } from "./helpers";
 
@@ -184,6 +186,56 @@ describe("subscribing, browsing and unsubscribing", () => {
     );
     expect(await entries(cookie, `?source=${a.id}`)).toHaveLength(2);
     expect(await entries(cookie, "?state=saved")).toEqual([]);
+  });
+
+  it("saves an entry whose page is already in the library as that item (#340)", async () => {
+    const { cookie } = await createUser();
+    feeds[FEED] = { body: fixture("wordpress-rss2.xml") };
+    await subscribed(cookie);
+    const [entry] = await entries(cookie);
+    if (!entry) throw new Error("no entry");
+    const kept = SaveResponse.parse(
+      await (
+        await call("/items", { method: "POST", cookie, body: JSON.stringify({ url: entry.url }) })
+      ).json(),
+    );
+    const saved = EntrySaved.parse(
+      await (await call(`/entries/${entry.id}/save`, { method: "POST", cookie })).json(),
+    );
+    expect(saved.itemId).toBe(kept.id);
+    expect(saved.entry).toMatchObject({ state: "saved", itemId: kept.id });
+    queued.length = 0;
+  });
+
+  it("tries a failed item again when an entry for its page is saved (#340)", async () => {
+    const { cookie } = await createUser();
+    feeds[FEED] = { body: fixture("wordpress-rss2.xml") };
+    await subscribed(cookie);
+    const [entry] = await entries(cookie);
+    if (!entry) throw new Error("no entry");
+    const kept = SaveResponse.parse(
+      await (
+        await call("/items", { method: "POST", cookie, body: JSON.stringify({ url: entry.url }) })
+      ).json(),
+    );
+    await drainQueue({
+      ...deps,
+      fetchPage: async () => {
+        throw new StageSkipped("the site did not answer");
+      },
+    });
+    expect(await (await call(`/items/${kept.id}`, { cookie })).json()).toMatchObject({
+      status: "failed",
+    });
+    const saved = EntrySaved.parse(
+      await (await call(`/entries/${entry.id}/save`, { method: "POST", cookie })).json(),
+    );
+    expect(saved.itemId).toBe(kept.id);
+    await drainQueue(deps);
+    expect(await (await call(`/items/${kept.id}`, { cookie })).json()).toMatchObject({
+      status: "ready",
+      error: null,
+    });
   });
 
   it("unsubscribes: the source and its open entries go, saved items stay", async () => {

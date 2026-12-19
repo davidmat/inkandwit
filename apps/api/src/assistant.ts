@@ -78,15 +78,10 @@ export class AssistantActions {
   ): Promise<AssistantResult<{ item: Item; existing: boolean }>> {
     // An assistant saves web pages only, whatever its own schema let through (#250).
     if (!isWebAddress(url)) return { error: "Only http and https addresses can be saved." };
-    const found = await this.env.DB.prepare(
-      "SELECT id FROM items WHERE user_id = ? AND url = ? AND deleted_at IS NULL",
-    )
-      .bind(this.userId, url)
-      .first<{ id: string }>();
-    if (found) {
-      const item = await this.library.getItem(found.id);
-      if (item) return { ok: true, activityId: null, item, existing: true };
-    }
+    // The same page under another spelling of its address counts too (#340). An assistant's save
+    // never restarts an item, so a failed one is answered as it is as well.
+    const found = await this.library.savedPage(url, false);
+    if (found) return { ok: true, activityId: null, item: found.item, existing: true };
     let activityId = "";
     const item = await this.library.createItem(url, {
       origin: this.itemOrigin(),
@@ -248,29 +243,35 @@ export class AssistantActions {
       return { ok: true, activityId: null, itemId: acquisition.itemId };
     if (acquisition.state !== "pending") return { error: `it was already ${acquisition.state}` };
     let activityId = "";
-    const accepted = await acceptAcquisition(this.env, this.userId, acquisition, (item) => {
-      const { id, statements } = this.log(
-        {
-          action: "accept_acquisition",
-          targetType: "item",
-          targetId: item.id,
-          summary: `Accepted the suggestion “${clip(acquisition.title ?? acquisition.url)}”`,
-          reason: this.reasonOf(reason),
-          undo: [
-            { op: "remove", table: "items", id: item.id },
-            {
-              op: "set",
-              table: "acquisitions",
-              id: acquisition.id,
-              values: { state: "pending", item_id: null, decided_at: null },
-            },
-          ],
-        },
-        item.createdAt,
-      );
-      activityId = id;
-      return statements;
-    });
+    const accepted = await acceptAcquisition(
+      this.env,
+      this.userId,
+      acquisition,
+      (item, created) => {
+        const { id, statements } = this.log(
+          {
+            action: "accept_acquisition",
+            targetType: "item",
+            targetId: item.id,
+            summary: `Accepted the suggestion “${clip(acquisition.title ?? acquisition.url)}”`,
+            reason: this.reasonOf(reason),
+            undo: [
+              // An item the owner already kept stays when the accept is undone (decision 752).
+              ...(created ? [{ op: "remove" as const, table: "items" as const, id: item.id }] : []),
+              {
+                op: "set",
+                table: "acquisitions",
+                id: acquisition.id,
+                values: { state: "pending", item_id: null, decided_at: null },
+              },
+            ],
+          },
+          created ? item.createdAt : Date.now(),
+        );
+        activityId = id;
+        return statements;
+      },
+    );
     if (accepted === "taken") return { error: "it is already being accepted" };
     if (accepted === "gone") return { error: "the entry it suggested is gone" };
     if ("error" in accepted) return { error: accepted.error };
@@ -290,7 +291,7 @@ export class AssistantActions {
       this.userId,
       entryId,
       this.origin.via === "mcp" ? { clientId: this.origin.clientId } : { from: "webmcp" },
-      (item) => {
+      (item, created) => {
         const { id, statements } = this.log(
           {
             action: "save_entry",
@@ -299,7 +300,8 @@ export class AssistantActions {
             summary: `Saved “${clip(entry.title ?? entry.url)}” from Periodicals`,
             reason: this.reasonOf(reason),
             undo: [
-              { op: "remove", table: "items", id: item.id },
+              // An item the owner already kept stays when the save is undone (decision 752).
+              ...(created ? [{ op: "remove" as const, table: "items" as const, id: item.id }] : []),
               {
                 op: "set",
                 table: "entries",
@@ -308,7 +310,7 @@ export class AssistantActions {
               },
             ],
           },
-          item.createdAt,
+          created ? item.createdAt : Date.now(),
         );
         activityId = id;
         return statements;

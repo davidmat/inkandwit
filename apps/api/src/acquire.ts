@@ -4,13 +4,18 @@
  * call passes `extra`, which logs the item's creation in the same transaction.
  */
 import type { Acquisition, Entry, Item } from "@library/schema";
-import { startProcessing } from "./actions";
+import { retryIfFailed, startProcessing } from "./actions";
 import { Acquisitions } from "./bulletin";
 import { Library } from "./library";
 import { Periodicals } from "./periodicals";
 import { newId } from "./util";
 
-type Extra = (item: Item) => D1PreparedStatement[];
+/**
+ * More statements for the save, such as an assistant's activity record. `created` is false when
+ * the page was already kept and the save answered with that item (decision 752): the record's
+ * undo must then leave the item alone.
+ */
+type Extra = (item: Item, created: boolean) => D1PreparedStatement[];
 
 /** Saves an entry as an item, or finds the item it was saved as. */
 export async function saveEntry(
@@ -28,6 +33,15 @@ export async function saveEntry(
   if (!entry) return "missing";
   if (entry.itemId && (await library.getItem(entry.itemId)))
     return { entry, itemId: entry.itemId, created: false };
+  // An entry whose page the owner already keeps is saved as that item, not a copy (#340).
+  const kept = await library.savedPage(entry.url, false);
+  if (kept) {
+    await retryIfFailed(env, library, kept);
+    const saved = await periodicals.markSaved(entry.id, kept.item.id);
+    const logged = extra?.(kept.item, false) ?? [];
+    if (logged.length) await env.DB.batch(logged);
+    return { entry: saved ?? entry, itemId: kept.item.id, created: false };
+  }
   // The entry is taken for the new item in the item's own batch, so two saves at once make one
   // item; the save that loses returns the item the other one made (issue #260).
   const itemId = newId();
@@ -38,7 +52,7 @@ export async function saveEntry(
       origin: { from: "periodicals", entryId: entry.id, sourceId: entry.sourceId, ...origin },
       extra: (made) => [
         ...periodicals.saveClaimStatements(entry.id, itemId),
-        ...(extra ? extra(made) : []),
+        ...(extra ? extra(made, true) : []),
       ],
     });
   } catch (error) {
@@ -99,14 +113,23 @@ async function accept(
     itemId = saved.itemId;
   } else {
     const library = new Library(env.DB, userId);
-    const item = await library.createItem(acquisition.url, {
-      ...(acquisition.title ? { title: acquisition.title } : {}),
-      origin,
-      ...(extra ? { extra } : {}),
-    });
-    const failed = await startProcessing(env, library, item.id);
-    if (failed) return { error: failed, itemId: item.id };
-    itemId = item.id;
+    // A suggested address the owner saved in the meantime is that item, not a copy (#340).
+    const kept = await library.savedPage(acquisition.url, false);
+    if (kept) {
+      await retryIfFailed(env, library, kept);
+      const logged = extra?.(kept.item, false) ?? [];
+      if (logged.length) await env.DB.batch(logged);
+      itemId = kept.item.id;
+    } else {
+      const item = await library.createItem(acquisition.url, {
+        ...(acquisition.title ? { title: acquisition.title } : {}),
+        origin,
+        ...(extra ? { extra: (made: Item) => extra(made, true) } : {}),
+      });
+      const failed = await startProcessing(env, library, item.id);
+      if (failed) return { error: failed, itemId: item.id };
+      itemId = item.id;
+    }
   }
   const decided = await acquisitions.decide(acquisition.id, "accepted", itemId, claim);
   // Only after a claim went stale and another request took it over; that one records its item.

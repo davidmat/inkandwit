@@ -48,8 +48,23 @@ async function capture(tabId: number): Promise<string | undefined> {
   }
 }
 
-/** Saves a tab: one click, no questions (decision 13). */
-export async function saveTab(tab: chrome.tabs.Tab): Promise<string | null> {
+/** The save under way in each tab, by the tab and its address. */
+const saving = new Map<string, Promise<string | null>>();
+
+/**
+ * Saves a tab: one click, no questions (decision 13). A second click while the first save of the
+ * same page is still on its way joins it, so two quick clicks send one save (#340).
+ */
+export function saveTab(tab: chrome.tabs.Tab): Promise<string | null> {
+  const key = `${tab.id} ${tab.url}`;
+  const running = saving.get(key);
+  if (running) return running;
+  const save = saveOnce(tab).finally(() => saving.delete(key));
+  saving.set(key, save);
+  return save;
+}
+
+async function saveOnce(tab: chrome.tabs.Tab): Promise<string | null> {
   const tabId = tab.id;
   const url = tab.url;
   if (tabId === undefined || !url || !/^https?:/.test(url)) return null;

@@ -645,6 +645,27 @@ async function keptThread(db: D1Database, postId: string): Promise<XPostData[] |
   return thread;
 }
 
+/**
+ * Whether the last read of this X address left an Article with only its title (decision 670).
+ * A link to it saved again is then read again into the item the owner has (decision 752), since
+ * X may have the text by now.
+ */
+export async function xArticleLacksText(db: D1Database, url: string): Promise<boolean> {
+  let target: ReturnType<typeof xPost>;
+  try {
+    target = xPost(new URL(url));
+  } catch {
+    return false;
+  }
+  if (!target) return false;
+  const row = await db
+    .prepare("SELECT thread FROM x_captures WHERE post_id = ? AND removed_at IS NULL")
+    .bind(target.id)
+    .first<CaptureRow>();
+  if (!row) return false;
+  return (JSON.parse(row.thread) as XPostData[]).some((post) => post.article && !post.article.html);
+}
+
 /** A claim older than this is taken over: the save holding it has died. */
 const CLAIM_EXPIRES_MS = 60_000;
 /** How long a second save waits for the first one's capture, and how often it looks. */
