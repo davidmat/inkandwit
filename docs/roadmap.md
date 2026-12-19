@@ -9,7 +9,7 @@ This file keeps what does not change from milestone to milestone: the rules and 
 
 ## Current milestone
 
-The open `roadmap` issue with the lowest milestone number: milestone 18 ([#54](https://github.com/davidmat/inkandwit/issues/54)), which waits on the owner's second acceptance walk. The issue carries the label `in progress` once work on it has started.
+The open `roadmap` issue with the lowest milestone number: milestone 19 ([#55](https://github.com/davidmat/inkandwit/issues/55)), which starts with an analysis agreed with the owner. Milestone 18 was accepted on 19/12/2026 (decision 514); small polish and fixes go on outside a milestone, each as its own issue and pull request. The issue carries the label `in progress` once work on it has started.
 
 ## Rules
 
