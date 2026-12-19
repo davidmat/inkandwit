@@ -53,7 +53,7 @@ function quoted(value: string): string {
 
 /**
  * The statement that stores a passkey link for one existing account: the one named `account`, or
- * the admin's. It adds nothing unless exactly one live account matches.
+ * the admin's. It adds nothing unless exactly one open account matches.
  */
 export function passkeyInviteSql(
   tokenHash: string,
@@ -65,7 +65,8 @@ export function passkeyInviteSql(
   const id = randomUUID();
   const expiresAt = now + days * 86_400_000;
   const match = account?.trim() ? `u.name = ${quoted(account.trim())}` : "u.admin = 1";
-  const live = `FROM users u WHERE u.deleted_at IS NULL AND ${match}`;
+  // An open account only: a paused or leaving one would get a link that the API then refuses.
+  const live = `FROM users u WHERE u.paused_at IS NULL AND ${match}`;
   return `INSERT INTO invites (id, token_hash, note, created_at, expires_at, user_id) SELECT '${id}', '${tokenHash}', 'Passkey link', ${now}, ${expiresAt}, u.id ${live} AND (SELECT COUNT(*) ${live}) = 1;`;
 }
 
