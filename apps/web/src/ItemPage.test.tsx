@@ -388,6 +388,10 @@ describe("item page", () => {
         { timeout: TOUCH_SELECTION_SETTLE_MS + 1000 },
       ),
     ).toBeTruthy();
+    // A selection changed from a keyboard is no finger's: it is offered at once.
+    fireEvent.keyDown(document.body, { key: "ArrowRight", shiftKey: true });
+    selectText(reader, "oldest program", "there is");
+    expect(screen.getByRole("toolbar", { name: "Selection" })).toBeTruthy();
 
     // A mouse, with the Membership setting off.
     localStorage.setItem(AUTO_HIGHLIGHT_KEY, "off");

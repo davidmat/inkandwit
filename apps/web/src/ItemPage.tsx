@@ -98,6 +98,8 @@ export function ItemPage({
   const touchRef = useRef(false);
   /** A finger's selection has kept still long enough to offer Highlight. */
   const [settled, setSettled] = useState(true);
+  /** The selection shown was made with a finger: its panel sits at the bottom. */
+  const [byTouch, setByTouch] = useState(false);
   const [active, setActive] = useState<string | null>(null);
   /** The highlight just made with "Highlight and add note": its note field opens at once. */
   const [noteFirst, setNoteFirst] = useState<string | null>(null);
@@ -388,9 +390,14 @@ export function ItemPage({
     const onDown = (event: PointerEvent) => {
       touchRef.current = event.pointerType === "touch";
     };
+    // A selection made from a keyboard (Shift and the arrows, Cmd+A) is no finger's.
+    const onKey = () => {
+      touchRef.current = false;
+    };
     const update = () => {
       const current = viewRef.current?.currentSelection() ?? null;
       setSelection(current);
+      setByTouch(touchRef.current);
       clearTimeout(timer);
       if (current && touchRef.current) {
         setSettled(false);
@@ -398,10 +405,12 @@ export function ItemPage({
       } else setSettled(true);
     };
     document.addEventListener("pointerdown", onDown, { capture: true });
+    document.addEventListener("keydown", onKey, { capture: true });
     document.addEventListener("selectionchange", update);
     return () => {
       clearTimeout(timer);
       document.removeEventListener("pointerdown", onDown, { capture: true });
+      document.removeEventListener("keydown", onKey, { capture: true });
       document.removeEventListener("selectionchange", update);
     };
   }, []);
@@ -1107,7 +1116,7 @@ export function ItemPage({
 
       {selection && !selecting && settled && (
         <Popover
-          anchor={touchRef.current ? AT_THE_BOTTOM : selectionAnchor}
+          anchor={byTouch ? AT_THE_BOTTOM : selectionAnchor}
           role="toolbar"
           label="Selection"
         >
