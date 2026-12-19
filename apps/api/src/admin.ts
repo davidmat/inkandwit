@@ -271,7 +271,7 @@ function invite(row: InviteRow): Invite {
   };
 }
 
-async function inviteById(db: D1Database, id: string): Promise<Invite | null> {
+export async function inviteById(db: D1Database, id: string): Promise<Invite | null> {
   const row = await db.prepare(`${INVITE_ROWS} WHERE i.id = ?`).bind(id).first<InviteRow>();
   return row ? invite(row) : null;
 }

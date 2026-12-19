@@ -4,10 +4,15 @@ import { defineConfig } from "vite";
 // The deploy pipeline sets VITE_COMMIT to the Git SHA; every page carries it in a meta tag, which
 // the post-deploy check reads (scripts/check-deploy.ts).
 process.env.VITE_COMMIT ??= "local";
+// The request slip on the cover posts to the API (decision 810). The deploy sets VITE_API_URL to
+// the environment's API, the same address the web app is built with; a local build posts to a
+// local API.
+process.env.VITE_API_URL ??= "http://localhost:8787";
 
 const page = (name: string) => fileURLToPath(new URL(name, import.meta.url));
 
-// A plain multi-page build: no framework and no JavaScript on the pages, only HTML and CSS.
+// A plain multi-page build: no framework and no JavaScript on the pages, only HTML and CSS. The
+// one form posts to the API as a browser posts any form.
 export default defineConfig({
   build: {
     // Nothing is inlined as a data: URL, which the content security policy in public/_headers
@@ -18,6 +23,10 @@ export default defineConfig({
         index: page("index.html"),
         privacy: page("privacy.html"),
         "404": page("404.html"),
+        // Where the API sends a browser after the request slip (apps/api/src/invite-requests.ts).
+        requested: page("requested.html"),
+        "requests-closed": page("requests-closed.html"),
+        "request-again": page("request-again.html"),
       },
     },
   },

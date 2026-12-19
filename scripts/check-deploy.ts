@@ -48,11 +48,21 @@ export async function check(
   if (siteUrl) {
     const landing = await fetchImpl(siteUrl);
     if (!landing.ok) throw new Error(`Landing page returned ${landing.status}`);
-    const stamped = (await landing.text()).match(
-      /<meta name="library-commit" content="([^"]*)"/,
-    )?.[1];
+    const cover = await landing.text();
+    const stamped = cover.match(/<meta name="library-commit" content="([^"]*)"/)?.[1];
     if (stamped !== commit)
       throw new Error(`Landing page serves commit ${stamped}, expected ${commit}`);
+    // The request slip posts to this environment's API (decision 810), and the page's own policy
+    // lets a browser post there: a page built for the other environment, or a policy that names
+    // another host, would have every request for an invitation go nowhere.
+    const action = cover.match(/<form\b[^>]*\baction="([^"]*)"/)?.[1];
+    const slip = new URL("/invite-requests", apiUrl).toString();
+    if (action !== slip)
+      throw new Error(`Landing page's form posts to ${action}, expected ${slip}`);
+    const policy = landing.headers.get("content-security-policy") ?? "";
+    const allowed = policy.match(/form-action ([^;]*)/)?.[1]?.split(" ") ?? [];
+    if (!allowed.includes(new URL(apiUrl).origin))
+      throw new Error(`Landing page's policy lets no form post to ${new URL(apiUrl).origin}`);
     // Staging's copy is kept out of search engines by a host rule in apps/site/public/_headers
     // (decision 591); production's must not be.
     const staging = new URL(siteUrl).hostname.startsWith("stage.");

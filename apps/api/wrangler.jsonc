@@ -21,6 +21,9 @@
     "MCP_ORIGIN": "http://localhost:8788",
     "BENCH_ORIGIN": "http://localhost:8791",
     "ADMIN_ORIGIN": "http://localhost:8792",
+    // The landing page (apps/site): the only origin whose form may ask for an invitation, and
+    // where that form's answer sends the browser back to (decision 810).
+    "SITE_ORIGIN": "http://localhost:5175",
     // The address account e-mail comes from (decisions 766 and 809). Its domain is onboarded for
     // Email Sending in the Cloudflare account, once, by the owner (docs/operations.md); until
     // then every message is refused. The binding below may send from nothing else.
@@ -100,6 +103,15 @@
   // Account e-mail through Cloudflare Email Service (decisions 766 and 809). Simulated in local
   // runs and in tests: nothing is sent.
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["members@inkandwit.app"] }],
+  // What one caller may ask in a minute (decision 811): sign-in and registration by address,
+  // the landing page's request form by address, saving by member. Namespace ids are
+  // account-wide integers, one per limit and environment; the MCP Worker holds 7071 to 7073.
+  "ratelimits": [
+    { "name": "SIGN_IN_LIMIT", "namespace_id": "7081", "simple": { "limit": 20, "period": 60 } },
+    { "name": "REGISTER_LIMIT", "namespace_id": "7084", "simple": { "limit": 10, "period": 60 } },
+    { "name": "REQUEST_LIMIT", "namespace_id": "7087", "simple": { "limit": 3, "period": 60 } },
+    { "name": "SAVE_LIMIT", "namespace_id": "7090", "simple": { "limit": 60, "period": 60 } }
+  ],
   "queues": {
     "producers": [{ "binding": "INGEST", "queue": "library-local-ingest" }],
     "consumers": [{ "queue": "library-local-ingest", "max_retries": 5 }]
@@ -118,6 +130,7 @@
         "MCP_ORIGIN": "https://mcp.stage.inkandwit.app",
         "BENCH_ORIGIN": "https://bench.stage.inkandwit.app",
         "ADMIN_ORIGIN": "https://admin.stage.inkandwit.app",
+        "SITE_ORIGIN": "https://stage.inkandwit.app",
         "MAIL_FROM": "staging@inkandwit.app",
         "EXTENSION_ORIGINS": "chrome-extension://oggkbdkhnammeockkocgfbfnegonbold",
         // The Chrome Web Store item's ID, accepted as one more extension origin. Empty here: the
@@ -189,6 +202,20 @@
       ],
       "r2_buckets": [{ "binding": "SNAPSHOTS", "bucket_name": "library-staging-snapshots" }],
       "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["staging@inkandwit.app"] }],
+      "ratelimits": [
+        {
+          "name": "SIGN_IN_LIMIT",
+          "namespace_id": "7082",
+          "simple": { "limit": 20, "period": 60 }
+        },
+        {
+          "name": "REGISTER_LIMIT",
+          "namespace_id": "7085",
+          "simple": { "limit": 10, "period": 60 }
+        },
+        { "name": "REQUEST_LIMIT", "namespace_id": "7088", "simple": { "limit": 3, "period": 60 } },
+        { "name": "SAVE_LIMIT", "namespace_id": "7091", "simple": { "limit": 60, "period": 60 } }
+      ],
       "queues": {
         "producers": [{ "binding": "INGEST", "queue": "library-staging-ingest" }],
         "consumers": [{ "queue": "library-staging-ingest", "max_retries": 5 }]
@@ -207,6 +234,7 @@
         "MCP_ORIGIN": "https://mcp.inkandwit.app",
         "BENCH_ORIGIN": "https://bench.inkandwit.app",
         "ADMIN_ORIGIN": "https://admin.inkandwit.app",
+        "SITE_ORIGIN": "https://inkandwit.app",
         "MAIL_FROM": "members@inkandwit.app",
         // The unpacked build, and the Chrome Web Store item (decision 509).
         "EXTENSION_ORIGINS": "chrome-extension://oggkbdkhnammeockkocgfbfnegonbold,chrome-extension://lpjionhfoicobghbabhlecpkcnmhidpb",
@@ -279,6 +307,20 @@
       ],
       "r2_buckets": [{ "binding": "SNAPSHOTS", "bucket_name": "library-production-snapshots" }],
       "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["members@inkandwit.app"] }],
+      "ratelimits": [
+        {
+          "name": "SIGN_IN_LIMIT",
+          "namespace_id": "7083",
+          "simple": { "limit": 20, "period": 60 }
+        },
+        {
+          "name": "REGISTER_LIMIT",
+          "namespace_id": "7086",
+          "simple": { "limit": 10, "period": 60 }
+        },
+        { "name": "REQUEST_LIMIT", "namespace_id": "7089", "simple": { "limit": 3, "period": 60 } },
+        { "name": "SAVE_LIMIT", "namespace_id": "7092", "simple": { "limit": 60, "period": 60 } }
+      ],
       "queues": {
         "producers": [{ "binding": "INGEST", "queue": "library-production-ingest" }],
         "consumers": [{ "queue": "library-production-ingest", "max_retries": 5 }]

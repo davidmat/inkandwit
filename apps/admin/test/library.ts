@@ -10,6 +10,7 @@ import type {
   Answer,
   AuditEntry,
   Invite,
+  InviteRequest,
   JobState,
   MemberChange,
   MemberLimits,
@@ -95,6 +96,27 @@ export class Library implements AdminApi {
       usedAt: T0 + 1000,
       usedBy: "Ada",
       revoked: false,
+    },
+  ];
+  /** Whether the landing page's form takes requests. */
+  requestsOpen = true;
+  requestList: InviteRequest[] = [
+    {
+      id: "req-1",
+      email: "ada@example.test",
+      // A stranger typed this: the page shows it as text.
+      words: '<img src=x onerror="alert(1)"> A friend of Grace.',
+      createdAt: T0,
+      expiresAt: T0 + 90 * 86_400_000,
+      known: null,
+    },
+    {
+      id: "req-2",
+      email: "m2@example.test",
+      words: null,
+      createdAt: T0 + 3600_000,
+      expiresAt: T0 + 3600_000 + 90 * 86_400_000,
+      known: "member",
     },
   ];
   settings: AiSettings = {
@@ -281,6 +303,7 @@ export class Library implements AdminApi {
       memberCeiling: this.memberLimits.memberCeiling,
       failedJobs: 1,
       reembedding: false,
+      waitingRequests: this.requestList.length,
       latest: this.log,
     }));
   }
@@ -401,6 +424,58 @@ export class Library implements AdminApi {
       if (invite.usedAt !== null) return { error: "This invite has already been used." };
       invite.revoked = true;
       return invite;
+    });
+  }
+  async requests(token: string) {
+    return this.#call(token, "requests", [], () => ({
+      open: this.requestsOpen,
+      waiting: this.requestList,
+      max: 100,
+    }));
+  }
+  /** As the service does: an invite for the address, and the request is gone. */
+  async approveRequest(token: string, id: string) {
+    return this.#call(token, "approveRequest", [id], () => {
+      const request = this.requestList.find((r) => r.id === id);
+      if (!request)
+        return { error: "This request is gone: it was answered already, or it waited 90 days." };
+      if (request.known)
+        return {
+          error:
+            "This address already has an account or an open invite, so no invite was made. Decline the request.",
+        };
+      this.requestList = this.requestList.filter((r) => r.id !== id);
+      const invite: Invite = {
+        id: `inv-${this.#next++}`,
+        note: null,
+        email: request.email,
+        sent: this.mail,
+        invitedBy: "Owner",
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 14 * 86_400_000,
+        usedAt: null,
+        usedBy: null,
+        revoked: false,
+      };
+      this.inviteList = [invite, ...this.inviteList];
+      return {
+        invite,
+        link: this.mail ? null : `https://members.test/register#invite=secret-${invite.id}`,
+      };
+    });
+  }
+  async declineRequest(token: string, id: string) {
+    return this.#call(token, "declineRequest", [id], () => {
+      if (!this.requestList.some((r) => r.id === id))
+        return { error: "This request is gone: it was answered already, or it waited 90 days." };
+      this.requestList = this.requestList.filter((r) => r.id !== id);
+      return { ok: true } as const;
+    });
+  }
+  async setRequestsOpen(token: string, open: boolean) {
+    return this.#call(token, "setRequestsOpen", [open], () => {
+      this.requestsOpen = open;
+      return { open };
     });
   }
   async jobs(token: string) {

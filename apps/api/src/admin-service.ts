@@ -22,6 +22,7 @@ import type {
   Failed,
   Invite,
   InviteList,
+  InviteRequests,
   JobRun,
   JobState,
   MemberChange,
@@ -50,6 +51,13 @@ import {
 import { type Actor, auditPage, auditRecord } from "./admin-audit";
 import { portalJobs, runJobNow } from "./admin-jobs";
 import { type AppEnv, forgetSessions, SESSION_COOKIE } from "./auth";
+import {
+  approveRequest,
+  declineRequest,
+  listRequests,
+  setRequestsOpen,
+  waitingRequests,
+} from "./invite-requests";
 import { setInvitesLeft } from "./invites";
 import { memberLimits, OPEN_INVITE, setMemberLimits } from "./limits";
 import { changeMember, type MemberChanged, stateOf, tellClosed } from "./members";
@@ -215,6 +223,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
       leaving: counts?.leaving ?? 0,
       openInvites: counts?.open_invites ?? 0,
       memberCeiling: (await memberLimits(this.env.DB)).memberCeiling,
+      waitingRequests: await waitingRequests(this.env.DB),
       failedJobs: jobs.filter((job) => job.last?.status === "failed").length,
       reembedding: reembed?.running ?? false,
       latest: (await auditPage(this.env.DB, undefined, 8)).entries,
@@ -362,6 +371,31 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     if (!actor) return REFUSED;
     const found = await revokeInvite(this.env.DB, actor, String(id));
     return isProblem(found) ? failed(found) : found;
+  }
+
+  async requests(token: string): Promise<Answer<InviteRequests>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return listRequests(this.env.DB);
+  }
+
+  async approveRequest(token: string, id: string): Promise<Answer<CreatedInvite | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const created = await approveRequest(this.env, actor, String(id));
+    return isProblem(created) ? failed(created) : created;
+  }
+
+  async declineRequest(token: string, id: string): Promise<Answer<{ ok: true } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const done = await declineRequest(this.env.DB, actor, String(id));
+    return isProblem(done) ? failed(done) : done;
+  }
+
+  async setRequestsOpen(token: string, open: boolean): Promise<Answer<{ open: boolean }>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return setRequestsOpen(this.env.DB, actor, open === true);
   }
 
   async jobs(token: string): Promise<Answer<JobState[]>> {

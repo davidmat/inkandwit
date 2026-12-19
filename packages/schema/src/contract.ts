@@ -266,6 +266,16 @@ export const CONTRACT: Operation[] = [
     response: "redirect",
     status: 302,
   }),
+  op({
+    id: "requestInvite",
+    method: "post",
+    path: "/invite-requests",
+    summary:
+      "The landing page's form for asking for an invitation: takes that page's form, not JSON, and sends the browser to a page of the landing site (decision 810)",
+    auth: false,
+    response: "redirect",
+    status: 303,
+  }),
 
   // Sign-in
   op({

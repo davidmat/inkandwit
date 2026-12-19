@@ -28,6 +28,7 @@ import { Collections } from "./collections";
 import { Library } from "./library";
 import { accountOpenSql } from "./members";
 import { Periodicals } from "./periodicals";
+import { savingAllowed, TOO_MANY } from "./rate-limits";
 import { recordRecall } from "./recall";
 import { newId, now } from "./util";
 
@@ -183,7 +184,9 @@ function actionsOf(kind: CardKind, lines: CardLine[]): CardAction[] {
   }
 }
 
-export type CardActResult = CardActed | { error: string; status: 404 | 409 | 410 | 422 | 503 };
+export type CardActResult =
+  | CardActed
+  | { error: string; status: 404 | 409 | 410 | 422 | 429 | 503 };
 
 export class Cards {
   constructor(
@@ -484,6 +487,8 @@ export class Cards {
             return { error: "the suggestion is being accepted", status: 409 };
           return this.answer(id);
         }
+        // Accepting saves, and a member's saves have a limit whichever door they come through.
+        if (!(await savingAllowed(env, this.userId))) return { error: TOO_MANY, status: 429 };
         const accepted = await acceptAcquisition(env, this.userId, acquisition);
         if (accepted === "taken")
           return { error: "the suggestion is already being accepted", status: 409 };

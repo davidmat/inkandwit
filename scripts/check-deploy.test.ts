@@ -9,20 +9,30 @@ import {
   RETRY_DELAY_MS,
 } from "./check-deploy.ts";
 
+/** The landing page's policy, which lets its one form post to the API. */
+const LANDING_CSP =
+  "default-src 'none'; form-action 'self' https://api.test; frame-ancestors 'none'";
+
 function site(
   apiCommit: string,
   webCommit: string,
   mcpCommit = apiCommit,
   benchCommit = apiCommit,
   siteCommit = webCommit,
+  slip = { action: "https://api.test/invite-requests", policy: LANDING_CSP },
 ) {
+  const cover = `<meta name="library-commit" content="${siteCommit}" />
+    <form class="request-slip" method="post" action="${slip.action}"></form>`;
+  const policy = { "content-security-policy": slip.policy };
   return async (input: string | URL | Request) => {
     if (String(input) === "https://landing.test" || String(input) === "https://stage.landing.test")
-      return new Response(`<meta name="library-commit" content="${siteCommit}" />`, {
-        headers: String(input).includes("stage.") ? { "x-robots-tag": "noindex" } : {},
+      return new Response(cover, {
+        headers: String(input).includes("stage.")
+          ? { ...policy, "x-robots-tag": "noindex" }
+          : policy,
       });
     if (String(input) === "https://stage.unhidden.test")
-      return new Response(`<meta name="library-commit" content="${siteCommit}" />`);
+      return new Response(cover, { headers: policy });
     if (String(input) === "https://bench.test/health")
       return Response.json({ ok: true, commit: benchCommit });
     if (String(input) === "https://mcp.test/health")
@@ -101,6 +111,26 @@ describe("check with the landing page", () => {
       /Landing page serves commit old/,
     );
   });
+
+  it("fails when the request slip posts to another environment's API", async () => {
+    const elsewhere = { action: "https://api.other.test/invite-requests", policy: LANDING_CSP };
+    await expect(
+      check(...urls, site("abc", "abc", "abc", "abc", "abc", elsewhere), ...rest),
+    ).rejects.toThrow(
+      "Landing page's form posts to https://api.other.test/invite-requests, expected https://api.test/invite-requests",
+    );
+  });
+
+  it("fails when the page's policy would stop the request slip", async () => {
+    const closed = {
+      action: "https://api.test/invite-requests",
+      policy: "default-src 'none'; form-action 'self' https://api.other.test",
+    };
+    await expect(
+      check(...urls, site("abc", "abc", "abc", "abc", "abc", closed), ...rest),
+    ).rejects.toThrow("Landing page's policy lets no form post to https://api.test");
+  });
+
   it("passes when staging's copy says noindex", async () => {
     await expect(
       check(...urls, site("abc", "abc"), rest[0], rest[1], "https://stage.landing.test"),

@@ -1,0 +1,257 @@
+/**
+ * Rate limits (milestone 19, criterion 17; decision 811): sign-in, registration, the landing
+ * page's request form and saving refuse a caller who is past the limit. The limits are Workers
+ * Rate Limiting bindings, which the test runtime counts for real, a minute at a time.
+ *
+ * A minute can turn in the middle of a test, and the count starts again when it does. So a test
+ * that counts calls makes twice the limit and two more: the first `limit` calls are always let
+ * through, and one of the two minutes those calls can fall in must hold more than the limit.
+ */
+import { env } from "cloudflare:test";
+import type { AssistantCaller } from "@library/schema";
+import { describe, expect, it } from "vitest";
+import { AssistantService } from "../src/assistant-service";
+import { listRequests } from "../src/invite-requests";
+import { type Limit, TOO_MANY } from "../src/rate-limits";
+import { newId } from "../src/util";
+import { call, createUser, testEnv } from "./helpers";
+
+const LIMITS = { SIGN_IN_LIMIT: 20, REGISTER_LIMIT: 10, REQUEST_LIMIT: 3, SAVE_LIMIT: 60 };
+
+/** An address no other test calls from (documentation range, RFC 5737 and 3849). */
+let callers = 0;
+const caller = () => `2001:db8::${(++callers).toString(16)}:${newId().slice(0, 4).toLowerCase()}`;
+const from = (address: string | null): Record<string, string> =>
+  address ? { "CF-Connecting-IP": address } : {};
+
+/** The answers to twice the limit and two more of the same call. */
+async function answers(limit: Limit, make: () => Promise<Response>): Promise<Response[]> {
+  const all: Response[] = [];
+  for (let i = 0; i < LIMITS[limit] * 2 + 2; i++) all.push(await make());
+  return all;
+}
+
+/** Uses up what is left of a key's minute, without making the calls. */
+async function useUp(limit: Limit, key: string) {
+  for (let i = 0; i <= LIMITS[limit]; i++) if (!(await env[limit].limit({ key })).success) return;
+}
+
+/**
+ * What a door answers to a caller who is past the limit. Asked again when the minute turned
+ * between using the limit up and the call, which then was let through.
+ */
+async function pastLimit<T>(
+  limit: Limit,
+  key: string,
+  door: () => Promise<T>,
+  refused: (answer: T) => boolean,
+) {
+  let answer = await useUp(limit, key).then(door);
+  if (!refused(answer)) answer = await useUp(limit, key).then(door);
+  return answer;
+}
+
+const tooMany = async (response: Response) => {
+  expect(response.status).toBe(429);
+  expect(response.headers.get("Retry-After")).toBe("60");
+  expect(await response.json()).toEqual({ error: TOO_MANY });
+};
+
+describe("the limit on sign-in and registration", () => {
+  const post = (path: string, address: string | null, body: unknown = {}) =>
+    call(path, { method: "POST", body: JSON.stringify(body), headers: from(address) });
+
+  it("refuses a caller's address past 20 sign-in calls in a minute, and no other caller", async () => {
+    const address = caller();
+    const all = await answers("SIGN_IN_LIMIT", () => post("/auth/sign-in/options", address));
+    const statuses = all.map((response) => response.status);
+    expect(statuses.slice(0, LIMITS.SIGN_IN_LIMIT)).toEqual(Array(LIMITS.SIGN_IN_LIMIT).fill(200));
+    const refused = all.find((response) => response.status === 429);
+    expect(refused).toBeDefined();
+    if (refused) await tooMany(refused);
+    // The second step of a sign-in and an address's confirmation count with the first.
+    const verify = await pastLimit(
+      "SIGN_IN_LIMIT",
+      address,
+      () => post("/auth/sign-in/verify", address, { challengeId: "none", response: {} }),
+      (response) => response.status === 429,
+    );
+    expect(verify.status).toBe(429);
+    const confirm = await pastLimit(
+      "SIGN_IN_LIMIT",
+      address,
+      () => post("/auth/email/confirm", address, { token: "none" }),
+      (response) => response.status === 429,
+    );
+    expect(confirm.status).toBe(429);
+    // Another caller is served, and so is a call that did not come from the internet.
+    expect((await post("/auth/sign-in/options", caller())).status).toBe(200);
+    expect((await post("/auth/sign-in/options", null)).status).toBe(200);
+  });
+
+  it("refuses a caller's address past 10 registration calls in a minute, before the invite is read", async () => {
+    const address = caller();
+    const body = { token: "no-such-invite", name: "Nobody" };
+    const all = await answers("REGISTER_LIMIT", () =>
+      post("/auth/register/options", address, body),
+    );
+    const statuses = all.map((response) => response.status);
+    // An invite that does not exist is answered as such while the caller is within the limit.
+    expect(new Set(statuses.slice(0, LIMITS.REGISTER_LIMIT))).toEqual(new Set([403]));
+    const refused = all.find((response) => response.status === 429);
+    expect(refused).toBeDefined();
+    if (refused) await tooMany(refused);
+    const verify = await pastLimit(
+      "REGISTER_LIMIT",
+      address,
+      () => post("/auth/register/verify", address, { challengeId: "none", response: {} }),
+      (response) => response.status === 429,
+    );
+    expect(verify.status).toBe(429);
+    expect((await post("/auth/register/options", caller(), body)).status).toBe(403);
+    // Registration and sign-in are counted apart.
+    expect((await post("/auth/sign-in/options", address)).status).toBe(200);
+  });
+});
+
+describe("the limit on the landing page's request form", () => {
+  it("sends a caller past 3 requests in a minute back to try again, and stores nothing", async () => {
+    await env.DB.prepare("DELETE FROM invite_requests").run();
+    const address = caller();
+    const send = (email: string, origin: string | null = address) => {
+      const body = new URLSearchParams({ email }).toString();
+      return call("/invite-requests", {
+        method: "POST",
+        body,
+        headers: {
+          Origin: env.SITE_ORIGIN,
+          "Content-Type": "application/x-www-form-urlencoded",
+          "Content-Length": String(body.length),
+          ...from(origin),
+        },
+      });
+    };
+    const mails = Array.from(
+      { length: LIMITS.REQUEST_LIMIT * 2 + 2 },
+      (_, i) => `limit-${i}-${newId().toLowerCase()}@example.test`,
+    );
+    const pages: string[] = [];
+    for (const email of mails) {
+      const response = await send(email);
+      expect(response.status).toBe(303);
+      pages.push(new URL(response.headers.get("Location") ?? "").pathname);
+    }
+    expect(pages.slice(0, LIMITS.REQUEST_LIMIT)).toEqual(
+      Array(LIMITS.REQUEST_LIMIT).fill("/requested"),
+    );
+    expect(pages).toContain("/request-again");
+    // What was refused was not stored: as many wait as were told so.
+    const stored = (await listRequests(env.DB)).waiting.map((request) => request.email);
+    expect(stored.sort()).toEqual(mails.filter((_, i) => pages[i] === "/requested").sort());
+    expect(stored.length).toBeLessThan(mails.length);
+    // Another caller's request is taken.
+    const other = await send(`other-${newId().toLowerCase()}@example.test`, caller());
+    expect(new URL(other.headers.get("Location") ?? "").pathname).toBe("/requested");
+    await env.DB.prepare("DELETE FROM invite_requests").run();
+  });
+});
+
+describe("the limit on saving", () => {
+  const save = (cookie: string, url = "https://example.com/saved-in-a-hurry") =>
+    call("/items", { method: "POST", body: JSON.stringify({ url }), cookie });
+
+  it("refuses a member past 60 saves in a minute, and no other member", async () => {
+    const member = await createUser("Saves a lot");
+    const all = await answers("SAVE_LIMIT", () => save(member.cookie));
+    const statuses = all.map((response) => response.status);
+    expect(statuses.slice(0, LIMITS.SAVE_LIMIT).every((status) => status < 300)).toBe(true);
+    const refused = all.find((response) => response.status === 429);
+    expect(refused).toBeDefined();
+    if (refused) await tooMany(refused);
+    // A request that is no save is not counted and not refused.
+    expect((await call("/items", { cookie: member.cookie })).status).toBe(200);
+    // The limit is the member's own.
+    const other = await createUser("Saves one");
+    expect((await save(other.cookie)).status).toBeLessThan(300);
+  });
+
+  it("holds at every door a save comes through", async () => {
+    const member = await createUser("Every door");
+    const at = Date.now();
+    const acquisition = newId();
+    const carded = newId();
+    const card = newId();
+    const suggestion = (id: string, n: number) =>
+      env.DB.prepare(
+        `INSERT INTO acquisitions (id, user_id, url, reason, origin, state, created_at, updated_at)
+         VALUES (?, ?, ?, 'Worth reading', 'web_search', 'pending', ?, ?)`,
+      ).bind(id, member.id, `https://example.com/suggested-${n}-${id}`, at, at);
+    await env.DB.batch([
+      suggestion(acquisition, 1),
+      suggestion(carded, 2),
+      env.DB.prepare(
+        `INSERT INTO cards (id, user_id, kind, body, data, state, subject_type, subject_id, fades_at, created_at, updated_at)
+         VALUES (?, ?, 'acquisition', 'Read this', '{}', 'new', 'acquisition', ?, ?, ?, ?)`,
+      ).bind(card, member.id, carded, at + 86_400_000, at, at),
+    ]);
+    const pdf = "%PDF-1.4";
+    const json =
+      (path: string, body: unknown = {}) =>
+      () =>
+        call(path, { method: "POST", body: JSON.stringify(body), cookie: member.cookie });
+    const doors: Record<string, () => Promise<Response>> = {
+      "a save": json("/items", { url: "https://example.com/one-more" }),
+      "an upload": () =>
+        call("/uploads?name=paper.pdf", {
+          method: "POST",
+          body: pdf,
+          cookie: member.cookie,
+          headers: { "Content-Type": "application/pdf", "Content-Length": String(pdf.length) },
+        }),
+      "an entry saved": json("/entries/no-such-entry/save"),
+      "a suggestion accepted": json(`/acquisitions/${acquisition}/accept`),
+      "a suggestion's card accepted": json(`/cards/${card}/act`, { action: "accept" }),
+      "a save by a tool in the page": json("/webmcp/items", { url: "https://example.com/tool" }),
+    };
+    for (const [name, door] of Object.entries(doors)) {
+      const response = await pastLimit(
+        "SAVE_LIMIT",
+        member.id,
+        door,
+        (answer) => answer.status === 429,
+      );
+      expect(response.status, name).toBe(429);
+      expect(response.headers.get("Retry-After"), name).toBe("60");
+    }
+
+    // A connected assistant's saves are the member's too.
+    const ctx = { waitUntil() {}, passThroughOnException() {}, props: {} };
+    const service = new AssistantService(ctx as unknown as ExecutionContext, testEnv);
+    const who: AssistantCaller = { userId: member.id, clientId: "c", clientName: "Claude" };
+    const tools: Record<string, () => Promise<object>> = {
+      save: () => service.save(who, { url: "https://example.com/assistant" }),
+      acceptAcquisition: () => service.acceptAcquisition(who, { acquisitionId: acquisition }),
+      saveEntry: () => service.saveEntry(who, { entryId: "no-such-entry" }),
+    };
+    for (const [name, tool] of Object.entries(tools)) {
+      const answer = await pastLimit(
+        "SAVE_LIMIT",
+        member.id,
+        tool,
+        (given) => "error" in given && given.error === TOO_MANY,
+      );
+      expect(answer, name).toEqual({ error: TOO_MANY });
+    }
+
+    // Nothing of it was saved or accepted.
+    const count = async (sql: string) =>
+      (
+        await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${sql}`)
+          .bind(member.id)
+          .first<{ n: number }>()
+      )?.n;
+    expect(await count("items WHERE user_id = ?")).toBe(0);
+    expect(await count("acquisitions WHERE user_id = ? AND state = 'pending'")).toBe(2);
+    expect(await count("cards WHERE user_id = ? AND state = 'new'")).toBe(1);
+  });
+});

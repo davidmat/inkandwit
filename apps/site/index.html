@@ -116,7 +116,9 @@
 
         <a class="button button-primary" href="https://members.inkandwit.app">Sign in</a>
       </div>
-      <p class="entrance">Membership is by invitation.</p>
+      <p class="entrance">
+        Membership is by invitation. <a href="#ask">Ask for one</a>
+      </p>
     </header>
 
     <p class="ticker" aria-hidden="true">
@@ -484,6 +486,65 @@
         </div>
       </section>
 
+      <section class="band plate ask" aria-labelledby="ask">
+        <div class="wide">
+          <h2 class="headline" id="ask">Ask for an invitation.</h2>
+          <div class="ask-grid">
+            <div class="ask-terms">
+              <p class="standfirst">The list is short, and one person reads every request.</p>
+              <p class="reading">
+                Leave your address, and a line about yourself if you like. If the answer is yes, an
+                invitation is sent to that address. Nothing is sent before that.
+              </p>
+              <p class="reading">
+                Know a member? Each has a few invitations to give, and that is the quicker way in.
+              </p>
+            </div>
+            <form class="request-slip" method="post" action="%VITE_API_URL%/invite-requests">
+              <p class="request-slip-head">Request slip</p>
+              <div class="request-line">
+                <label for="request-email">Your e-mail address</label>
+                <input
+                  id="request-email"
+                  type="email"
+                  name="email"
+                  autocomplete="email"
+                  maxlength="254"
+                  required
+                />
+              </div>
+              <div class="request-line">
+                <label for="request-words">A line about you <span>(if you like)</span></label>
+                <input
+                  id="request-words"
+                  type="text"
+                  name="words"
+                  autocomplete="off"
+                  maxlength="200"
+                />
+              </div>
+              <!-- Not for people: a program that fills every field fills this one too, and its
+                   request is dropped. -->
+              <div class="request-extra">
+                <label for="request-website">Leave this one empty</label>
+                <input
+                  id="request-website"
+                  type="text"
+                  name="website"
+                  autocomplete="off"
+                  tabindex="-1"
+                />
+              </div>
+              <button class="button button-slip" type="submit">Send the request</button>
+              <p class="request-note">
+                Your address and your line are kept until the request is answered, 90 days at
+                most, and used for nothing else. <a href="/privacy#requests">Privacy</a>
+              </p>
+            </form>
+          </div>
+        </div>
+      </section>
+
       <section class="band field closing" aria-labelledby="motto">
         <div class="wide">
           <h2 class="motto-line" id="motto"><i lang="la">Sapere aude.</i></h2>
@@ -492,7 +553,9 @@
           </p>
           <div class="closing-action">
             <a class="button button-plate" href="https://members.inkandwit.app">Sign in</a>
-            <p class="closing-note">Membership is by invitation.</p>
+            <p class="closing-note">
+              Membership is by invitation. <a href="#ask">Ask for one</a>
+            </p>
           </div>
         </div>
       </section>

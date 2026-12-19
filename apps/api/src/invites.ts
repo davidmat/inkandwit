@@ -18,6 +18,7 @@ import {
   type MyInviteState,
   type MyInvites,
   SendInvite,
+  UNUSED_INVITE_DAYS,
 } from "@library/schema";
 import { Hono } from "hono";
 import { type Actor, auditRecord, type Condition } from "./admin-audit";
@@ -158,6 +159,20 @@ function stateOf(row: Row, at: number): MyInviteState {
   if (row.used_at !== null) return "used";
   if (row.revoked_at !== null) return "withdrawn";
   return row.expires_at > at ? "open" : "expired";
+}
+
+/**
+ * Deletes the invites nobody used, 30 days after they expired or were withdrawn, with the
+ * addresses they were for (decision 812). Part of the cron step `removals`. An invite that was
+ * used stays: it is how its member joined. A supply counts only open and used invitations, so
+ * nothing a member has left changes.
+ */
+export async function forgetUnusedInvites(db: D1Database, at = now()): Promise<number> {
+  const gone = await db
+    .prepare("DELETE FROM invites WHERE used_at IS NULL AND (expires_at <= ?1 OR revoked_at <= ?1)")
+    .bind(at - UNUSED_INVITE_DAYS * 86_400_000)
+    .run();
+  return gone.meta.changes ?? 0;
 }
 
 /** The member's invitations, newest first, and how many more they can send. */
