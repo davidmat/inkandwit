@@ -10,8 +10,13 @@ import {
   ChangeEmail,
   ConfirmEmail,
   EmailConfirmed,
+  InviteLink,
+  InviteLinkRequest,
   MyInvites,
+  RecoverAnswer,
+  RecoverRequest,
   SendInvite,
+  SignInWays,
 } from "./account";
 import {
   AiSetting,
@@ -295,6 +300,27 @@ export const CONTRACT: Operation[] = [
     auth: false,
     body: RegisterVerifyRequest,
     response: Me,
+  }),
+  op({
+    id: "inviteLink",
+    method: "post",
+    path: "/auth/register/link",
+    summary:
+      "What an invite link is for: a new account, or one more passkey for the account it names",
+    auth: false,
+    body: InviteLinkRequest,
+    response: InviteLink,
+  }),
+  op({
+    id: "recover",
+    method: "post",
+    path: "/auth/recover",
+    summary:
+      "Asks for a link that gets a member back into the account with this address; the answer is the same for every address",
+    auth: false,
+    body: RecoverRequest,
+    response: RecoverAnswer,
+    status: 202,
   }),
   op({
     id: "confirmEmail",
@@ -1002,6 +1028,38 @@ export const CONTRACT: Operation[] = [
     body: ChangeEmail,
     response: AccountEmail,
     status: 202,
+  }),
+  op({
+    id: "signInWays",
+    method: "get",
+    path: "/membership/ways",
+    summary: "The account's ways to sign in: its passkeys",
+    response: SignInWays,
+  }),
+  op({
+    id: "newPasskeyOptions",
+    method: "post",
+    path: "/membership/passkeys/options",
+    summary:
+      "Starts adding a passkey to the account, after a passkey check in the last ten minutes",
+    response: PasskeyChallenge,
+  }),
+  op({
+    id: "addPasskey",
+    method: "post",
+    path: "/membership/passkeys/verify",
+    summary: "Adds the passkey the browser made",
+    body: PasskeyVerifyRequest,
+    response: SignInWays,
+    status: 201,
+  }),
+  op({
+    id: "removePasskey",
+    method: "delete",
+    path: "/membership/passkeys/{id}",
+    summary:
+      "Removes a passkey while another way to sign in remains, and ends the account's other sessions",
+    response: SignInWays,
   }),
   op({
     id: "myInvites",

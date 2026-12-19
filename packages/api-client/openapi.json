@@ -3348,6 +3348,35 @@
         ],
         "additionalProperties": false
       },
+      "InviteLink": {
+        "type": "object",
+        "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "account"
+        ],
+        "additionalProperties": false
+      },
+      "InviteLinkRequest": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "additionalProperties": false
+      },
       "InviteList": {
         "type": "object",
         "properties": {
@@ -5720,6 +5749,33 @@
         ],
         "additionalProperties": false
       },
+      "Passkey": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "number"
+          },
+          "lastUsedAt": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "synced": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "lastUsedAt",
+          "synced"
+        ],
+        "additionalProperties": false
+      },
       "PasskeyChallenge": {
         "type": "object",
         "properties": {
@@ -6157,6 +6213,31 @@
         ],
         "additionalProperties": false
       },
+      "RecoverAnswer": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "RecoverRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "$ref": "#/components/schemas/EmailAddress"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "additionalProperties": false
+      },
       "ReembedProgress": {
         "type": "object",
         "properties": {
@@ -6201,7 +6282,8 @@
         "properties": {
           "token": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 200
           },
           "name": {
             "type": "string",
@@ -6210,8 +6292,7 @@
           }
         },
         "required": [
-          "token",
-          "name"
+          "token"
         ],
         "additionalProperties": false
       },
@@ -6238,8 +6319,7 @@
         },
         "required": [
           "challengeId",
-          "response",
-          "name"
+          "response"
         ],
         "additionalProperties": false
       },
@@ -6600,6 +6680,21 @@
             "const": "account"
           }
         },
+        "additionalProperties": false
+      },
+      "SignInWays": {
+        "type": "object",
+        "properties": {
+          "passkeys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Passkey"
+            }
+          }
+        },
+        "required": [
+          "passkeys"
+        ],
         "additionalProperties": false
       },
       "Source": {
@@ -7639,7 +7734,8 @@
                 "properties": {
                   "token": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "maxLength": 200
                   },
                   "name": {
                     "type": "string",
@@ -7648,8 +7744,7 @@
                   }
                 },
                 "required": [
-                  "token",
-                  "name"
+                  "token"
                 ]
               }
             }
@@ -7711,8 +7806,7 @@
                 },
                 "required": [
                   "challengeId",
-                  "response",
-                  "name"
+                  "response"
                 ]
               }
             }
@@ -7725,6 +7819,104 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/register/link": {
+      "post": {
+        "operationId": "inviteLink",
+        "summary": "What an invite link is for: a new account, or one more passkey for the account it names",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteLink"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/recover": {
+      "post": {
+        "operationId": "recover",
+        "summary": "Asks for a link that gets a member back into the account with this address; the answer is the same for every address",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "pattern": "^[^\\s@<>(),;:\"\\\\]+@[^\\s@<>(),;:\"\\\\]+\\.[^\\s@.<>(),;:\"\\\\]{2,}$"
+                  }
+                },
+                "required": [
+                  "email"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoverAnswer"
                 }
               }
             }
@@ -12611,6 +12803,176 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AccountEmail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/ways": {
+      "get": {
+        "operationId": "signInWays",
+        "summary": "The account's ways to sign in: its passkeys",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInWays"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/passkeys/options": {
+      "post": {
+        "operationId": "newPasskeyOptions",
+        "summary": "Starts adding a passkey to the account, after a passkey check in the last ten minutes",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyChallenge"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/passkeys/verify": {
+      "post": {
+        "operationId": "addPasskey",
+        "summary": "Adds the passkey the browser made",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "challengeId": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "response": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "additionalProperties": {}
+                  }
+                },
+                "required": [
+                  "challengeId",
+                  "response"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInWays"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/passkeys/{id}": {
+      "delete": {
+        "operationId": "removePasskey",
+        "summary": "Removes a passkey while another way to sign in remains, and ends the account's other sessions",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInWays"
                 }
               }
             }

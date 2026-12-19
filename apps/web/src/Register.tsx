@@ -1,5 +1,14 @@
-import { type FormEvent, useState } from "react";
-import type { Api } from "./api";
+/**
+ * Where an invite link leads: `/register` with the token in the fragment, which never reaches a
+ * server until this page sends it. The link makes a new account, for which a name is typed, or
+ * (decision 578, and a recovery link of milestone 19, criterion 10) adds a passkey to the account
+ * it names, which asks for nothing but the passkey. The page asks the API which, so that nobody
+ * types a name that is thrown away.
+ */
+import type { InviteLink } from "@library/schema";
+import { type FormEvent, useEffect, useState } from "react";
+import { type Api, ApiError } from "./api";
+import { Failure, Loading } from "./Layout";
 
 /** Reads the invite token from the link's fragment (#invite=…), which never reaches a server. */
 export function inviteToken(hash: string): string | null {
@@ -8,19 +17,61 @@ export function inviteToken(hash: string): string | null {
 
 export function Register({ api, hash, onDone }: { api: Api; hash: string; onDone: () => void }) {
   const token = inviteToken(hash);
+  // What the link is for; "over" for one that was used, withdrawn or is too old.
+  const [link, setLink] = useState<InviteLink | "over" | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (!token) return <p role="alert">This page needs an invite link. Ask the owner for one.</p>;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` asks again after a failure.
+  useEffect(() => {
+    if (!token) return;
+    let current = true;
+    setError(null);
+    api.inviteLink(token).then(
+      (answer) => current && setLink(answer),
+      (e: Error) => {
+        if (!current) return;
+        if (e instanceof ApiError && e.status === 403) setLink("over");
+        else setError(e.message);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, token, attempt]);
 
+  if (!token)
+    return <p role="alert">This page needs the link from an invitation, opened as it was sent.</p>;
+  if (link === "over")
+    return (
+      <>
+        <p role="alert">
+          This link no longer works. An invitation works once, and a link back into an account works
+          once, for an hour.
+        </p>
+        <p>
+          <a href="/recover">Ask for a new link into your account</a>, or ask the person who invited
+          you for a new invitation.
+        </p>
+      </>
+    );
+  if (!link)
+    return error ? (
+      <Failure message={error} onRetry={() => setAttempt((n) => n + 1)} />
+    ) : (
+      <Loading rows={3} />
+    );
+
+  const account = link.account;
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!token) return;
     setBusy(true);
     setError(null);
     try {
-      await api.register(token, name.trim());
+      await (account === null ? api.register(token, name.trim()) : api.register(token));
       // The shell loads the account again on this event, as after a sign-in.
       window.dispatchEvent(new Event("library:signed-in"));
       onDone();
@@ -33,19 +84,38 @@ export function Register({ api, hash, onDone }: { api: Api; hash: string; onDone
 
   return (
     <form onSubmit={submit}>
-      <p className="welcome-line">You have been invited. Create a passkey to make your account.</p>
-      <label>
-        Your name
-        <input
-          required
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          autoComplete="name"
-        />
-      </label>
+      {account === null ? (
+        <>
+          <p className="welcome-line">
+            You have been invited. Create a passkey to make your account.
+          </p>
+          <label>
+            Your name
+            <input
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              autoComplete="name"
+            />
+          </label>
+        </>
+      ) : (
+        <p className="welcome-line">
+          This link adds a new passkey to the account of <strong>{account}</strong>. Create it on
+          the device you want to sign in on.
+        </p>
+      )}
       <button type="submit" className="large" disabled={busy}>
         Create passkey
       </button>
+      {account === null ? null : (
+        <p className="muted">
+          <small>
+            The library and its settings stay as they are. Passkeys the account already has keep
+            working until they are removed in Membership, under Ways to sign in.
+          </small>
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
     </form>
   );

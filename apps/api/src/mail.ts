@@ -1,6 +1,7 @@
 /**
- * Account e-mail (decisions 766 and 809): an invite, the link that confirms an address, the
- * notices that an address changed or an account was closed, and the two notices to an address
+ * Account e-mail (decisions 766 and 809): an invite, the link that confirms an address, the link
+ * that gets a member back into an account, the notices that an address changed, that a way to
+ * sign in was added or removed, or that an account was closed, and the two notices to an address
  * that already has an account when someone invites it or asks to use it. Nothing else is ever
  * sent, and no message carries anything from a library.
  *
@@ -9,7 +10,7 @@
  * whether the message was taken and decides what that means (an admin's invite is then shown as a
  * link to pass on). An address is never written to the log.
  */
-import { REMOVAL_GRACE_DAYS } from "@library/schema";
+import { RECOVERY_MINUTES, REMOVAL_GRACE_DAYS } from "@library/schema";
 
 export interface Mail {
   to: string;
@@ -199,6 +200,41 @@ export function alreadyMemberMail(to: string, from: string | null): Mail {
       "This address was invited to Ink & Wit. You already have an account with it, so there is nothing to do.",
       sender(from),
       "The person who invited you is not told that you are a member. Tell them yourself if you like.",
+    ],
+  };
+}
+
+/** The link that gets a member back into an account whose passkeys are lost (decision 813). */
+export function recoveryMail(to: string, link: string): Mail {
+  return {
+    to,
+    subject: "A way back into your Ink & Wit account",
+    lines: [
+      "Someone, probably you, said they lost the passkey of the Ink & Wit account with this address. " +
+        `Open this link within ${RECOVERY_MINUTES} minutes to create a new passkey for it. It works once.`,
+      link,
+      "If you did not ask for this, do nothing: the account stays as it is, and the link stops working by itself. Do not pass it on: whoever opens it can sign in to your account.",
+    ],
+  };
+}
+
+/** What changed about the ways to sign in to an account, in a notice's words. */
+const WAYS = {
+  "passkey added": "A passkey was added to your Ink & Wit account.",
+  "passkey added by link":
+    "A passkey was added to your Ink & Wit account, with a link that was sent to this address or made by the person who looks after it.",
+  "passkey removed": "A passkey was removed from your Ink & Wit account.",
+} as const;
+export type WayChange = keyof typeof WAYS;
+
+/** To an account's address, whenever one of its ways to sign in is added or removed. */
+export function waysChangedMail(to: string, change: WayChange): Mail {
+  return {
+    to,
+    subject: "The ways to sign in to your Ink & Wit account changed",
+    lines: [
+      WAYS[change],
+      "If this was you, there is nothing to do. If it was not, sign in, remove the passkeys you do not know under Ways to sign in in Membership, and tell the person who invited you.",
     ],
   };
 }

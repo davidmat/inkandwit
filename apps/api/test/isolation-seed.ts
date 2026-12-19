@@ -35,6 +35,7 @@ export interface Library {
   draft: string;
   device: string;
   invite: string;
+  passkey: string;
 }
 
 /**
@@ -93,6 +94,7 @@ export async function seed(alice: { id: string; cookie: string }): Promise<Libra
     draft: newId(),
     device: newId(),
     invite: newId(),
+    passkey: `passkey-${newId()}`,
   };
   const relation = newId();
   await insert("highlights", {
@@ -266,6 +268,18 @@ export async function seed(alice: { id: string; cookie: string }): Promise<Libra
     name: `${CANARY} phone`,
     created_at: at,
   });
+  // Two, so that taking one away would leave her a way in: only its being hers stops Bob.
+  for (const id of [library.passkey, `second-${library.passkey}`])
+    await insert("credentials", {
+      id,
+      user_id: alice.id,
+      public_key: "key",
+      counter: 0,
+      transports: "[]",
+      device_type: "singleDevice",
+      backed_up: 0,
+      created_at: at,
+    });
   await insert("memberships", {
     user_id: alice.id,
     settings: JSON.stringify({ interests: [`${CANARY} interest`] }),

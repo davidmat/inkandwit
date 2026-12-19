@@ -4345,6 +4345,32 @@ button.small {
   margin: 14px 0 0;
 }
 
+/* Ways to sign in: a passkey's name over where it is kept, and the button to add one under the
+   list. Removing a passkey is asked about in its row, on a line of its own. */
+.passkey-name {
+  display: grid;
+  gap: 2px;
+}
+
+.passkey-add {
+  margin: 14px 0 0;
+}
+
+.passkey-ask {
+  align-items: center;
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+/* The way back in for a member without a passkey, under the sign-in button, and the way back
+   to that button from its page. */
+.sign-in-help {
+  margin: 16px 0 0;
+  text-align: center;
+}
+
 /* An address keeps its line: on a narrow screen the state and the action go under it. */
 .invitation-row .grow {
   flex: 1 1 12rem;
@@ -4940,6 +4966,7 @@ kbd {
 
   /* Links that stand alone on a line. */
   .back a,
+  .sign-in-help a,
   .rail-topics a {
     align-items: center;
     display: inline-flex;
