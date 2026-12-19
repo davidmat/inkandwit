@@ -100,7 +100,7 @@ Where the pointer is a finger (`pointer: coarse`: a phone, an iPad), every contr
 - A field or a select is drawn 44 tall, with its text at 16 px, because Safari on the iPhone zooms the page in on a field with smaller text. A title edited in place (a Collection's name, a draft's title) is a field too, and keeps its own larger size.
 - A button keeps a shape smaller than its hit area: 40 px tall, a small one 36, an icon button 40 across, a chip that is pressed 32. The hit area grows around the shape to 44 (an `::after` on the control), into room that the control's margin or its row's gap keeps free.
 - Tabs, the drawer's places, menu items, the sources of Periodicals, and the label of a checkbox or a radio button are 44 tall. A box is drawn at 20 px.
-- In a list, the title's hit area is all of the row's text. The site's name under a Library row's title is text there, not a second link 14 px tall (the row asks the same media query, `TOUCH` in `Library.tsx`): the reader and the row's More menu open the original.
+- In a list, the title's hit area is all of the row's text. The site's name under a Library row's title is text on every screen (decision 820), not a second link 14 px tall: the reader and the row's More menu open the original.
 - Words that act (Dismiss, Discuss, Correct, Forget) have no shape to keep, so their row is 44 tall.
 - A link in a sentence stays text, as WCAG's target size rule allows: its line sets its height. A citation's number takes its line's height and a finger's width around the figure.
 

@@ -102,17 +102,23 @@ export const demoApi: Api = {
     data(
       {
         entries: [
-          { rank: 1, reason: "You started it and highlighted twice", item: found("a1") },
+          // The reasons are the API's own (`score()` in apps/api/src/review.ts), and the order is
+          // its ranking, which is not the list's: the list is newest first.
+          {
+            rank: 1,
+            reason: "42% in, and it matches your Topic AI agents.",
+            item: found("a1"),
+          },
           {
             rank: 2,
-            reason: "Close to “Agent design”, your busiest Collection",
-            item: found("v1"),
+            reason: "60% in, and rated highly relevant when you saved it.",
+            item: found("p1"),
           },
-          { rank: 3, reason: "Kleppmann is one of your most-read authors", item: found("a2") },
-          { rank: 4, reason: "Short, and on a Topic you finish", item: found("t1") },
+          { rank: 3, reason: "Matches Martin Kleppmann's writing.", item: found("a2") },
+          { rank: 4, reason: "Matches what you read on x.com.", item: found("t1") },
           {
             rank: 5,
-            reason: "Back from the Stacks: related to what you finished",
+            reason: "Back from the Stacks: related to what you just read.",
             item: { ...found("s2"), resurfaced: true },
           },
         ],

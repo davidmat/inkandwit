@@ -13,6 +13,13 @@ export type ItemStatus = z.infer<typeof ItemStatus>;
 export const Progress = z.enum(["unread", "in_progress", "finished"]);
 export type Progress = z.infer<typeof Progress>;
 
+/**
+ * Under this share an item counts as not started: one glance at it leaves a few per cent. A
+ * Library row draws no bar below it (decision 820) and Up next does not rank the item as started
+ * (decision 821).
+ */
+export const STARTED_FRACTION = 0.1;
+
 /** Where an item sits: every item is on exactly one shelf (decision 205). */
 export const Shelf = z.enum(["reading", "reference", "done", "stacks"]);
 export type Shelf = z.infer<typeof Shelf>;

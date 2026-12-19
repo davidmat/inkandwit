@@ -241,24 +241,22 @@ describe("touch sizes are for touch (decision 788)", () => {
     expect(small).toEqual([]);
   });
 
-  it("turns the site's name in a Library row into text, and leaves the original in the row's menu", async () => {
-    const desktop = await harness.open(named("library-reading"), "desktop", "light", "ready");
-    try {
-      expect(await desktop.locator(".lib-row .meta a").count()).toBeGreaterThan(0);
-    } finally {
-      await desktop.close();
-    }
-    const page = await harness.open(named("library-reading"), "phone", "light", "ready");
-    try {
-      const row = page.locator(".lib-row").first();
-      expect(await page.locator(".lib-row .meta a").count()).toBe(0);
-      expect(((await row.locator(".meta").textContent()) ?? "").trim()).not.toBe("");
-      await row.getByRole("button", { name: /^More for / }).click();
-      await expect
-        .poll(() => row.getByRole("link", { name: "Open original" }).isVisible())
-        .toBe(true);
-    } finally {
-      await page.close();
+  it("keeps the site's name in a Library row as text on every screen, and the original in the row's menu (#364)", async () => {
+    for (const size of ["desktop", "phone"] as const) {
+      const page = await harness.open(named("library-reading"), size, "light", "ready");
+      try {
+        const row = page.locator(".lib-row").first();
+        expect(await page.locator(".lib-row .meta a").count(), size).toBe(0);
+        expect(((await row.locator(".meta").textContent()) ?? "").trim(), size).not.toBe("");
+        await row.getByRole("button", { name: /^More for / }).click();
+        await expect
+          .poll(() => row.getByRole("link", { name: "Open original" }).isVisible(), {
+            message: size,
+          })
+          .toBe(true);
+      } finally {
+        await page.close();
+      }
     }
   });
 });
