@@ -1,0 +1,37 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`every library stays private > Alice's library holds the canary everywhere, so the checks below can fail 1`] = `
+[
+  "assistant_sign_ins",
+  "auth_challenges",
+  "bench_sign_ins",
+  "bulletin_entries",
+  "collection_items",
+  "concept_page_highlights",
+  "concept_page_versions",
+  "concept_pages",
+  "credentials",
+  "encyclopedia_pending",
+  "events",
+  "extension_sign_ins",
+  "idempotency_keys",
+  "interests",
+  "invites",
+  "item_tags",
+  "item_topics",
+  "jobs",
+  "page_citations",
+  "page_comment_messages",
+  "page_kinds",
+  "page_links",
+  "push_sends",
+  "recall",
+  "reembeds",
+  "renditions",
+  "run_scores",
+  "sessions",
+  "snapshots",
+  "tags",
+  "usage",
+]
+`;
