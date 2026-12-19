@@ -350,6 +350,19 @@ function hostOf(url: string): string {
   }
 }
 
+/**
+ * A page's address as a title, for a save that failed before the page gave its own: the host and
+ * the path, without the scheme, `www.`, the query or a closing slash.
+ */
+export function addressTitle(url: string): string {
+  try {
+    const { hostname, pathname } = new URL(url);
+    return decodeURI(`${hostname.replace(/^www\./, "")}${pathname.replace(/\/$/, "")}`);
+  } catch {
+    return url;
+  }
+}
+
 /** The one move a row shows: Done on Reading, Move to Reading elsewhere. The rest are in More. */
 export function primaryMove(shelf: Shelf) {
   return movesFor(shelf)[0];
@@ -491,6 +504,12 @@ export function Library({
       });
     });
 
+  // Saving a failed item's address again starts its capture again (decision 466).
+  const retry = (item: Item) =>
+    act(async () => {
+      await api.save(item.url);
+    });
+
   const remove = (item: Item) =>
     act(async () => {
       await api.deleteItem(item.id);
@@ -626,6 +645,7 @@ export function Library({
                     item={item}
                     showShelf={view === "all"}
                     onMove={(to) => void move(item, to)}
+                    onRetry={() => void retry(item)}
                     onDelete={() => void remove(item)}
                     onCollections={() => setCollecting(item)}
                   />
@@ -661,21 +681,28 @@ export function Library({
   );
 }
 
-/** One quiet row: title, source, age, state and progress; the primary move, then More. */
+/**
+ * One quiet row: title, source, age, state and progress; the primary move, then More. A save that
+ * failed says why on its meta line and offers Retry, which is the row's one button (#378).
+ */
 function LibraryRow({
   item,
   showShelf,
   onMove,
+  onRetry,
   onDelete,
   onCollections,
 }: {
   item: Item;
   showShelf: boolean;
   onMove: (to: Shelf) => void;
+  onRetry: () => void;
   onDelete: () => void;
   onCollections: () => void;
 }) {
-  const title = item.title ?? item.url;
+  const failed = item.status === "failed";
+  const upload = item.url.startsWith("upload:");
+  const title = item.title ?? (failed && !upload ? addressTitle(item.url) : item.url);
   const [primary, ...rest] = movesFor(item.shelf);
   // On a phone the row's main move lives in its menu.
   const narrow = useMedia(NARROW);
@@ -689,7 +716,15 @@ function LibraryRow({
           {title}
         </a>
         <small className="meta">
-          {item.url.startsWith("upload:") ? (
+          {failed ? (
+            // The title already names the address; the line says what went wrong.
+            <>
+              <span data-testid="status" className="failed">
+                {upload ? "Couldn't read this file." : "Couldn't read this page."}
+              </span>
+              {item.error ? ` ${item.error.replace(/\.$/, "")}` : ""}
+            </>
+          ) : upload ? (
             "Uploaded file"
           ) : touch ? (
             (item.site ?? hostOf(item.url))
@@ -710,26 +745,24 @@ function LibraryRow({
               · <span data-testid="shelf">{SHELF_LABEL[item.shelf]}</span>
             </>
           )}
-          {item.status !== "ready" ? (
+          {item.status === "queued" || item.status === "extracting" ? (
             <>
               {" "}
-              ·{" "}
-              <span
-                data-testid="status"
-                className={item.status === "failed" ? "failed" : undefined}
-              >
-                {STATUS_LABEL[item.status]}
-              </span>
+              · <span data-testid="status">{STATUS_LABEL[item.status]}</span>
             </>
           ) : (
             <> · {ago(item.createdAt)}</>
           )}
-          {item.status === "failed" && item.error ? ` (${item.error})` : ""}
         </small>
         <ProgressBar item={item} />
       </div>
       <div className="row-actions">
-        {primary ? (
+        {failed && !upload ? (
+          // Retry saves the address again, and an uploaded file has none.
+          <button type="button" className="small" aria-label={`Retry: ${title}`} onClick={onRetry}>
+            Retry
+          </button>
+        ) : primary && !failed ? (
           <button
             type="button"
             className="small row-primary"
@@ -740,8 +773,9 @@ function LibraryRow({
           </button>
         ) : null}
         <Menu label={`More for ${title}`}>
-          {/* Phones hide the row's button (riso.css), so the main move leads the menu there. */}
-          {narrow && primary ? (
+          {/* Phones hide the row's button (riso.css), and a failed row's button is Retry, so
+              the main move leads the menu there. */}
+          {(narrow || failed) && primary ? (
             <button type="button" onClick={() => onMove(primary.to)}>
               {primary.label}
             </button>
