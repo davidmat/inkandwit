@@ -21,14 +21,29 @@ afterEach(() => {
  * the page shows its three panes.
  */
 function pageWidth(width: number) {
-  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+  let now = width;
+  const watching = new Set<() => void>();
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => now);
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() {}
-      disconnect() {}
+      changed: () => void;
+      constructor(changed: () => void) {
+        this.changed = changed;
+      }
+      observe() {
+        watching.add(this.changed);
+      }
+      disconnect() {
+        watching.delete(this.changed);
+      }
     },
   );
+  /** The page gets another width, as when the window is resized. */
+  return (to: number) => {
+    now = to;
+    for (const changed of watching) changed();
+  };
 }
 
 const FEED: ConnectorInfo = {
@@ -965,6 +980,63 @@ describe("Periodicals: panes from the room beside the sidebar (#357, #376)", () 
       }),
     );
     expect(screen.queryByRole("navigation", { name: "Sources" })).toBeNull();
+  });
+
+  it("leaves the list's keys alone while the sources are open, and closes them when an entry opens", async () => {
+    pageWidth(358);
+    const view = render(<Periodicals api={api({})} />);
+    await screen.findByRole("link", { name: /Why queues beat cron jobs/ });
+    fireEvent.click(screen.getByRole("button", { name: "Sources: All entries" }));
+    expect(screen.getByRole("navigation", { name: "Sources" })).toBeTruthy();
+
+    // The entries are out of sight: `j` opens none, and Shift+A asks nothing.
+    fireEvent.keyDown(document, { key: "j" });
+    fireEvent.keyDown(document, { key: "A", shiftKey: true });
+    expect(screen.getByTestId("address").textContent).toBe("/periodicals");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("navigation", { name: "Sources" })).toBeTruthy();
+
+    // One Escape closes them, and the keys work again.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("navigation", { name: "Sources" })).toBeNull();
+    fireEvent.keyDown(document, { key: "j" });
+    await waitFor(() =>
+      expect(screen.getByTestId("address").textContent).toMatch(/^\/periodicals\/entries\/e1/),
+    );
+    view.unmount();
+
+    // An entry that opens while they are open closes them: Escape then leads back to the list.
+    pageWidth(358);
+    render(<Periodicals api={api({})} />);
+    await screen.findByRole("link", { name: /Why queues beat cron jobs/ });
+    fireEvent.click(screen.getByRole("button", { name: "Sources: All entries" }));
+    // A link from elsewhere, such as the browser's Forward.
+    const link = document.createElement("a");
+    link.href = "/periodicals/entries/e1";
+    document.body.append(link);
+    fireEvent.click(link);
+    link.remove();
+    await screen.findByRole("article", { name: "Entry" });
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.getByTestId("address").textContent).toBe("/periodicals?view=unread"),
+    );
+    expect(screen.queryByRole("navigation", { name: "Sources" })).toBeNull();
+  });
+
+  it("closes the sources when they get a pane of their own", async () => {
+    const resize = pageWidth(900);
+    render(<Periodicals api={api({})} />);
+    await screen.findByRole("link", { name: /Why queues beat cron jobs/ });
+    fireEvent.click(screen.getByRole("button", { name: "Sources: All entries" }));
+    // Wider, then narrower again: the sources do not come back open by themselves.
+    act(() => resize(1200));
+    expect(screen.queryByRole("button", { name: /^Sources: / })).toBeNull();
+    act(() => resize(900));
+    expect(
+      screen.getByRole("button", { name: "Sources: All entries" }).getAttribute("aria-expanded"),
+    ).toBe("false");
+    expect(screen.getByRole("link", { name: /Why queues beat cron jobs/ })).toBeTruthy();
   });
 
   it("goes back to the list on Escape only where the entry is the one pane shown", async () => {

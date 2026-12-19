@@ -169,6 +169,14 @@ export function PeriodicalsPage({
   // Another list was picked: its entries take the sources' place again.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the list changes.
   useEffect(() => setSourcesOpen(false), [list]);
+  // So they do when an entry opens, and when the sources get a pane of their own: sources left
+  // open where nobody sees them would come back open by themselves, and take the next Escape.
+  const entryOpen = place.entry !== null;
+  useEffect(() => {
+    if (entryOpen || panes === 3) setSourcesOpen(false);
+  }, [entryOpen, panes]);
+  /** With fewer than three panes the list's title opens the sources in the list's place. */
+  const pickingSource = panes < 3 && sourcesOpen;
 
   const run = useCallback(async (action: () => Promise<unknown>) => {
     try {
@@ -452,6 +460,17 @@ export function PeriodicalsPage({
     onKeyRef.current = (event: KeyboardEvent) => {
       if (typing(event) || subscribing || editing || confirmAll || imported) return;
       const key = event.key;
+      if (pickingSource) {
+        if (key === "Escape") {
+          event.preventDefault();
+          setSourcesOpen(false);
+          sourcesToggle.current?.focus();
+          return;
+        }
+        // The entries are out of sight while a source is picked: the list's keys wait.
+        if (["j", "k", "ArrowDown", "ArrowUp", "r"].includes(key)) return;
+        if (key === "A" && event.shiftKey) return;
+      }
       if (key === "j" || key === "ArrowDown" || key === "k" || key === "ArrowUp") {
         const forward = key === "j" || key === "ArrowDown";
         const target = forward ? nextRow : prev;
@@ -479,12 +498,6 @@ export function PeriodicalsPage({
       if (key === "r") {
         event.preventDefault();
         checkList();
-        return;
-      }
-      if (key === "Escape" && sourcesOpen && panes < 3) {
-        event.preventDefault();
-        setSourcesOpen(false);
-        sourcesToggle.current?.focus();
         return;
       }
       if (key === "Escape" && openId) {
@@ -660,7 +673,6 @@ export function PeriodicalsPage({
     // A click on a source closes the sources where they share the list's pane, also on the list
     // already shown, which changes no address.
     // biome-ignore lint/a11y/useKeyWithClickEvents: keys reach the links themselves.
-    // biome-ignore lint/a11y/noStaticElementInteractions: the links are what is pressed.
     <nav
       id={sourcesId}
       className="feed-sources"
@@ -761,8 +773,6 @@ export function PeriodicalsPage({
       <Empty>No entries yet. New ones appear here after the next check.</Empty>
     );
 
-  // With fewer than three panes the list's title opens the sources in the list's place.
-  const pickingSource = panes < 3 && sourcesOpen;
   const listPane = (
     <div className="feed-list">
       <div className="feed-list-head">
