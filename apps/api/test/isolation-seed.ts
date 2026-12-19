@@ -246,7 +246,8 @@ export async function seed(alice: { id: string; cookie: string }): Promise<Libra
   await insert("push_devices", {
     id: library.device,
     user_id: alice.id,
-    endpoint: `https://push.example.com/${CANARY}`,
+    // Unique across accounts in the table, and each test file seeds an Alice of its own.
+    endpoint: `https://push.example.com/${CANARY}/${alice.id}`,
     p256dh: "key",
     auth: "auth",
     time_zone: "Europe/Brussels",
