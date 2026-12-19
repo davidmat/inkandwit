@@ -29,6 +29,9 @@
   --on-plate: #ffffff;
   --on-plate-muted: #dbe3ff;
   --link: #1f3fb0;
+  --action: #1f3fb0;
+  --on-action: #ffffff;
+  --action-hover: #1a2f80;
   --focus: #d6337a;
   --danger: #c4271f;
   --success: #1d7a55;
@@ -67,7 +70,10 @@
     --mark-ink: #ffffff;
     --plate: #1a2466;
     --on-plate-muted: #c9d2ff;
-    --link: #ff9cc8;
+    --link: #a9b8ff;
+    --action: #8fa2ff;
+    --on-action: #10163a;
+    --action-hover: #b4c0ff;
     --focus: #ff9cc8;
     --danger: #ff8a7a;
     --success: #6fdcab;
@@ -93,7 +99,10 @@
   --mark-ink: #ffffff;
   --plate: #1a2466;
   --on-plate-muted: #c9d2ff;
-  --link: #ff9cc8;
+  --link: #a9b8ff;
+  --action: #8fa2ff;
+  --on-action: #10163a;
+  --action-hover: #b4c0ff;
   --focus: #ff9cc8;
   --danger: #ff8a7a;
   --success: #6fdcab;
@@ -214,25 +223,53 @@ a.button {
   text-decoration: none;
 }
 
+/*
+ * The button a page is about is filled with ink. Pink is kept for Add and for what is the
+ * member's own (#363, decision 794).
+ */
 button[type="submit"],
 button.primary {
-  background: var(--pink);
-  color: var(--on-pink);
+  background: var(--action);
+  border-color: var(--action);
+  color: var(--on-action);
 }
 
 button[type="submit"]:hover,
 button.primary:hover {
+  background: var(--action-hover);
+  border-color: var(--action-hover);
+}
+
+/*
+ * Signed out there is no Add, so the card's one button is the screen's pink: the one thing the
+ * visitor is invited to do (docs/brand.md).
+ */
+.welcome button[type="submit"],
+.welcome button.primary {
+  background: var(--pink);
+  border-color: var(--ink-line);
+  color: var(--on-pink);
+}
+
+.welcome button[type="submit"]:hover,
+.welcome button.primary:hover {
+  background: var(--pink);
+  border-color: var(--ink-line);
   box-shadow: var(--offset);
 }
 
+/*
+ * A button that cannot be pressed yet keeps its solid outline, quieter: a dashed one read as a
+ * place to drop a file (#371, decision 793).
+ */
 button:disabled,
 button[type="submit"]:disabled,
 button.primary:disabled {
-  background: transparent;
-  border-style: dashed;
+  background: var(--skeleton);
+  border-color: var(--hairline);
   box-shadow: none;
   color: var(--ink-muted);
-  cursor: default;
+  cursor: not-allowed;
 }
 
 input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
@@ -1006,11 +1043,11 @@ html:active-view-transition-type(screen) .content {
   padding: 0.5rem 0.9rem;
 }
 
-/* A note, pressed onto the page like a sticker. */
+/* A note, pressed onto the page like a sticker. Its edge is pink: the member's own mark. */
 
 .note-body {
   background: var(--paper-raised);
-  border: 2px dashed var(--ink-line);
+  border: 2px solid var(--pink);
   border-radius: var(--radius-note);
   color: var(--link);
   display: inline-block;
@@ -1114,9 +1151,9 @@ footer {
 }
 
 .chip.filled {
-  background: var(--pink);
-  border-color: var(--pink);
-  color: #10163a;
+  background: var(--action);
+  border-color: var(--action);
+  color: var(--on-action);
 }
 
 .chips {
@@ -1244,30 +1281,6 @@ footer {
   margin-bottom: 8px;
 }
 
-.timeline {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.timeline > li {
-  border-bottom: 2px dashed var(--ink-line);
-  display: grid;
-  gap: 4px 16px;
-  grid-template-columns: 9rem minmax(0, 1fr) auto;
-  padding: 12px 0;
-}
-
-.timeline time {
-  color: var(--ink-muted);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.timeline .undone {
-  color: var(--ink-muted);
-}
-
 @media (max-width: 800px) {
   .cards > li.card-row,
   .card-row {
@@ -1287,14 +1300,6 @@ footer {
 
   .cards > li.card-row:not(:has(> .rank)):has(> .row-actions .small) {
     grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .timeline > li {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .timeline time {
-    grid-column: 1 / -1;
   }
 }
 
@@ -1581,7 +1586,7 @@ textarea.draft-body {
 
 .upload {
   align-items: center;
-  border: 2px dashed var(--ink-line);
+  border: 2px solid var(--ink-line);
   border-radius: var(--radius-pill);
   cursor: pointer;
   display: inline-flex;
@@ -1864,8 +1869,9 @@ textarea.draft-body {
 }
 
 .notice {
-  border: 2px dashed var(--ink-line);
-  border-radius: var(--radius-note);
+  background: var(--skeleton);
+  border-left: 4px solid var(--ink-line);
+  border-radius: 0 var(--radius-note) var(--radius-note) 0;
   padding: 8px 12px;
 }
 
@@ -2095,7 +2101,7 @@ button.link {
 
 .card-lines > li {
   align-items: center;
-  border-top: 2px dashed var(--ink-line);
+  border-top: 1px solid var(--hairline);
   display: flex;
   gap: 12px;
   justify-content: space-between;
@@ -2959,12 +2965,6 @@ input.title-input {
   padding: 6px 10px;
 }
 
-.reader-rail .chip[aria-pressed="true"] {
-  background: var(--pink);
-  border-color: var(--pink);
-  color: #10163a;
-}
-
 .chip-form {
   display: inline-block;
 }
@@ -3270,10 +3270,6 @@ button.quiet-action {
 
 .bulletin-card .row-actions .grow {
   flex: 1;
-}
-
-.card-lines > li {
-  border-top: 1px solid var(--hairline);
 }
 
 @media (max-width: 800px) {
@@ -3728,8 +3724,8 @@ button.quiet-action {
 }
 
 .segmented button[aria-pressed="true"] {
-  background: var(--pink);
-  color: var(--on-pink);
+  background: var(--action);
+  color: var(--on-action);
 }
 
 .feed-article-header {
@@ -3944,9 +3940,9 @@ button.chip {
 }
 
 button.chip[aria-pressed="true"] {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--paper);
+  background: var(--action);
+  border-color: var(--action);
+  color: var(--on-action);
 }
 
 .result-rows {
@@ -4453,7 +4449,7 @@ kbd {
   }
 }
 
-/* Text inside a selected (pink) chip takes the chip's own colour, never the muted ink. */
+/* Text inside a chosen chip takes the chip's own colour, never the muted ink. */
 .chip.filled small,
 .chip.filled .muted {
   color: inherit;
