@@ -9,14 +9,20 @@ export function PageHeader({
   title,
   lede,
   children,
+  tab = false,
 }: {
   title: ReactNode;
   /** One short line under the title; what a page is for belongs in its empty state. */
   lede?: ReactNode;
   children?: ReactNode;
+  /**
+   * The page is a place of the phone's tab bar, which names it: on a phone its title is said to a
+   * screen reader and not drawn (decision 791).
+   */
+  tab?: boolean;
 }) {
   return (
-    <header className="page-header">
+    <header className={tab ? "page-header tab-place" : "page-header"}>
       <div className="page-title">
         <h1>{title}</h1>
         {children ? <div className="page-actions">{children}</div> : null}
