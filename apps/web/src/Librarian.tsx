@@ -15,7 +15,9 @@ import {
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Api } from "./api";
 import { ChatText } from "./ChatText";
+import { cardsChanged } from "./events";
 import { Empty, Failure, Loading, PageHeader } from "./Layout";
+import { useCardsSeen } from "./seen";
 
 const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -127,19 +129,24 @@ function Refs({ refs }: { refs: CardRef[] }) {
 }
 
 /**
- * One card, on the board or in a Chat answer: its kind, what it says, its actions, Discuss (Chat
- * with the card as its subject) and Dismiss. `onChange` gets the card after an action.
+ * One card, on the board or in a Chat answer: its kind, what it says, its actions and Discuss
+ * (Chat with the card as its subject). A card that only tells something has one way off the
+ * board, Noted; a card that asks for a decision also has Dismiss, which takes it off the board
+ * without one (decision 823). `onChange` gets the card after an action. `newest` is the board's
+ * first card: it is framed while it is new, the one frame of the board.
  */
 export function CardView({
   card,
   api,
   onChange,
   compact = false,
+  newest = false,
 }: {
   card: Card;
   api: Api;
   onChange?: (card: Card) => void;
   compact?: boolean;
+  newest?: boolean;
 }) {
   const [shown, setShown] = useState(card);
   // A new card from the parent replaces what is shown. This is done while rendering, not in an
@@ -157,6 +164,8 @@ export function CardView({
   const update = (next: Card) => {
     setShown(next);
     onChange?.(next);
+    // A card that left the board is new no longer: the sidebar's count follows.
+    cardsChanged();
   };
   const act = (key: string) =>
     run(async () => {
@@ -172,10 +181,14 @@ export function CardView({
   const acquisition = shown.acquisition;
   const hidden = shown.kind === "recall" && onBoard && !revealed;
   const outcome = outcomeOf(shown);
+  const informs = shown.actions.some((a) => a.key === "noted");
   return (
     <article
       aria-label={KIND_LABEL[shown.kind]}
-      className="card bulletin-card"
+      className={
+        newest && shown.state === "new" ? "card bulletin-card focal" : "card bulletin-card"
+      }
+      data-card={shown.id}
       data-state={shown.state}
       data-outcome={outcome?.tone}
     >
@@ -254,21 +267,27 @@ export function CardView({
               <button
                 key={a.key}
                 type="button"
-                className={i === 0 ? "primary small" : "small"}
+                // A filled button decides something; Noted only says the card was read.
+                className={i === 0 && a.key !== "noted" ? "primary small" : "small"}
                 onClick={() => void act(a.key)}
               >
                 {a.label}
               </button>
             ))}
-          <span className="grow" />
-          {compact ? null : (
-            <a className="quiet-action" href={`/chat?card=${encodeURIComponent(shown.id)}`}>
-              Discuss
-            </a>
+          {compact && informs ? null : (
+            <span className="card-exits">
+              {compact ? null : (
+                <a className="quiet-action" href={`/chat?card=${encodeURIComponent(shown.id)}`}>
+                  Discuss
+                </a>
+              )}
+              {informs ? null : (
+                <button type="button" className="quiet-action" onClick={() => void dismiss()}>
+                  Dismiss
+                </button>
+              )}
+            </span>
           )}
-          <button type="button" className="quiet-action" onClick={() => void dismiss()}>
-            Dismiss
-          </button>
         </div>
       ) : note ? (
         <p>
@@ -417,6 +436,14 @@ export function BulletinPage({
  */
 function BulletinCards({ api, history }: { api: Api; history: boolean }) {
   const [cards, setCards] = useState<Card[] | null>(null);
+  // A card is new until the board has shown it for a moment (decision 823).
+  const board = useRef<HTMLDivElement>(null);
+  const fresh = useMemo(
+    () =>
+      history || !cards ? null : cards.filter((card) => card.state === "new").map((c) => c.id),
+    [cards, history],
+  );
+  useCardsSeen(api, board, fresh);
   const [next, setNext] = useState<string | null>(null);
   const [error, run] = useAction();
   const pages = usePages();
@@ -464,9 +491,9 @@ function BulletinCards({ api, history }: { api: Api; history: boolean }) {
             : "Nothing on the board. The Librarian posts a card for what it found and did, one each: act on it, discuss it in Chat, or dismiss it. Untouched cards fade after 7 days."}
         </Empty>
       ) : null}
-      <div className="cards bulletin-board">
-        {cards?.map((card) => (
-          <CardView key={card.id} card={card} api={api} />
+      <div className="cards bulletin-board" ref={board}>
+        {cards?.map((card, i) => (
+          <CardView key={card.id} card={card} api={api} newest={!history && i === 0} />
         ))}
       </div>
       {next ? (

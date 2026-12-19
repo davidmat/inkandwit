@@ -95,6 +95,7 @@ const BODIES: Record<string, (a: Library) => { body: unknown; outcome?: Outcome;
     updateSource: () => ({ body: { name: "Bob's name" } }),
     markAllRead: (a) => ({ body: { source: a.source, before: Date.now() + 86_400_000 } }),
     markEntryRead: () => ({ body: { read: true } }),
+    markCardsSeen: (a) => ({ body: { ids: [a.card] } }),
     actOnCard: () => ({ body: { action: "done" } }),
     sendChat: () => ({ body: { body: `What do I hold about ${CANARY}?` } }),
     updateMembership: () => ({ body: { notes: "Bob's notes" } }),

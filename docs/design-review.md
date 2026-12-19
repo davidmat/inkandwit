@@ -98,7 +98,7 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 
 - Interaction: every card has Discuss and Dismiss as large pills; changes lines have no visible Undo until hovered.
 - Hierarchy: the kind is a pink label, the date large; all cards equal.
-- Design: cards stay (the Bulletin is a board), quieter: kind and age in a small line, the body, the references as links, the card's own actions as buttons on the right, and Discuss and Dismiss as quiet text buttons. New cards come first with a dot; changes cards list their lines each with Undo (since decision 315 these lines are under the Bulletin's Recent changes tab, not on a card). History is a tab.
+- Design: cards stay (the Bulletin is a board), quieter: kind and age in a small line, the body, the references as links, the card's own actions as buttons on the right, and Discuss and Dismiss as quiet text buttons. New cards come first with a dot; changes cards list their lines each with Undo (since decision 315 these lines are under the Bulletin's Recent changes tab, not on a card). History is a tab. Since decision 823 the board is one list on hairlines with only the newest card framed while it is new, a card is new until the board has shown it, and a card that only tells something has one way off the board, Noted.
 
 ### The Writing desk and a draft
 

@@ -142,6 +142,7 @@ export function emptyApi(): Api {
     activity: vi.fn(async () => ({ activities: [], next: null })),
     undo: fail("undo"),
     bulletin: vi.fn(async () => ({ cards: [], next: null })),
+    markCardsSeen: vi.fn(async (ids: string[]) => ({ seen: ids.length })),
     actOnCard: fail("actOnCard"),
     dismissCard: fail("dismissCard"),
     chat: vi.fn(async () => ({ messages: [], keepDays: 7 })),

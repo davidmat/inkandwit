@@ -420,11 +420,33 @@ export class Cards {
     ];
   }
 
-  /** The owner looked at a card (opened it in Chat with Discuss). It stays on the board. */
-  async markSeen(id: string): Promise<void> {
-    const row = await this.row(id);
-    if (row?.state !== "new") return;
-    await this.db.batch(this.stateStatements(id, "seen", null));
+  /**
+   * The owner looked at these cards: the board had each on screen for a moment, or Discuss opened
+   * it in Chat (decision 823). A new card becomes seen and stays on the board. The write holds
+   * only while the card is still new, so a card acted on or dismissed while this was on its way
+   * is not put back. Answers how many became seen.
+   */
+  async markSeen(ids: string[]): Promise<number> {
+    const at = now();
+    const statements = [...new Set(ids)].flatMap((id) => [
+      this.db
+        .prepare(
+          "UPDATE cards SET state = 'seen', updated_at = ? WHERE user_id = ? AND id = ? AND state = 'new' AND deleted_at IS NULL",
+        )
+        .bind(at, this.userId, id),
+      changeRow(
+        this.db,
+        this.userId,
+        "card",
+        id,
+        { state: "seen", updatedAt: at },
+        "upsert",
+        CHANGED_ROW,
+      ),
+    ]);
+    if (!statements.length) return 0;
+    const results = await this.db.batch(statements);
+    return results.filter((result, i) => i % 2 === 0 && result.meta.changes > 0).length;
   }
 
   /** The owner dismisses a card: it leaves the board for the card history. */
