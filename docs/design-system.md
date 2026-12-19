@@ -13,10 +13,10 @@ Tokens are in `docs/design/riso-tokens.json`, the source of truth for both the w
 - One pink button a screen (decision 794): inside the app it is Add, in the sidebar and the phone's top bar, so no page has a pink button of its own. The button a page is about is filled with `action`, the ink (`ink-line`'s blue by day, its light blue by night), with `on-action` words, and `action-hover` under the pointer. What is chosen is drawn the same way everywhere: a chip, a kind of page, a segment of a switch. Pink stays for what is the member's own: highlights, a note's edge, the dot on what is unread or new, the current tab on the phone, the avatar. Signed out there is no Add, so the card's one button is pink. In the dark theme links are the light ink (`link`), never pink. `apps/web/test/design.test.ts` looks for a pink button on every screen of the harness.
 - Pink is a fill, never text (2.1:1 on paper). Text on pink uses `on-pink`, the dark navy in both themes, so a pink button's label passes 4.5:1 at any size (decision 306).
 - Contrast is tested: `apps/web/test/a11y.test.ts` runs axe over every screen of the screen harness, at phone, desktop and two iPad sizes (decision 753), light and dark, every state, and fails on any WCAG 2.1 AA finding (decision 306). What axe does not measure is measured in `apps/web/test/design.test.ts` (decisions 780 to 782): a progress bar's fill against its track and the focus ring against the surface behind it at 3:1, a placeholder against its field at 4.5:1.
-- Depth comes from hard offset shadows (`offset`, `offset-selected`) and 2px `ink-line` borders. No blur, gradients or translucency.
+- Depth comes from hard offset shadows (`offset`, `offset-selected`) and 2px `ink-line` borders. No blur, no soft shadow, and nothing that what lies behind it shows through (decision 798): a bar, a menu, a card and a sheet are paper with a line, so what scrolls under a bar is cut off at its edge. Two things are lighter prints, not glass. A tint is a lighter print of the plate: the sidebar's row under the pointer and its open account menu. A scrim dims the page behind a dialog, the phone's drawer or a file being dropped. The halftone's dots are the one gradient, and nothing fades. `apps/web/test/design.test.ts` fails on a blur or a soft shadow in the stylesheet.
 - A solid line holds what the library has. A dashed line means that something is not here (decision 793): nothing yet (an empty state, the place a dropped file lands, a highlight not yet sent), no longer (a card that left the Bulletin's board), or not the library's (words from outside it in Chat). A control is never dashed, whether it can be pressed or not. `apps/web/test/design.test.ts` lists every rule that draws a dashed line.
 - Loud chrome, quiet reading: the reader body is Spectral at 60 to 70 characters a line in `ink-reading`.
-- One misregistration per screen: the pink overprint ghost sits behind the page title only.
+- One misregistration per screen: the pink overprint ghost sits behind the page's title only, and only where the title is the app's or the member's own, at display size, 32 px or more (decision 798): a place, a Collection, a draft, an Encyclopedia page. An article's and an entry's title is the published text's and is printed in blue alone, so a page for reading stays quiet. Smaller type never carries it: a draft's title on a phone is 20 px and has none, because a ghost of 3 px behind small type reads as a blur.
 - Quiet lists, one focal element (decision 294): a list is rows on 1px `hairline` dividers, not a card per row. A standalone card keeps its 2px border without a shadow; the offset shadow marks the one element a screen is about, such as the first Up next entry.
 - A row shows its one primary move on hover or focus, and the rest behind a More menu; on a phone the More button is always shown.
 
@@ -41,6 +41,28 @@ The one printed object in the app (decision 390), in `apps/web/src/MembershipCar
 - Bricolage Grotesque (`display`): titles, item titles, buttons, chips, navigation.
 - Spectral (`reading`): article bodies, transcripts, excerpts.
 - System font: iOS and macOS controls, search fields, toolbars and tab labels, so Dynamic Type works. Large titles and item titles stay in Bricolage.
+
+The web app has twelve sizes (decision 796), custom properties at the top of `apps/web/src/riso.css`. Every font size in that file is one of them, or an `em` of the text it sits in, and `apps/web/test/design.test.ts` fails on any other, so a size that fits none is a decision, not a number. The membership card is the exception: it is drawn in units of its own width.
+
+| Token | Size | Used for |
+| --- | --- | --- |
+| `--text-overline` | 11 px | A label in capitals: a rail's heading, a card's kind, a group in the sidebar, a tab's name on the phone |
+| `--text-meta` | 12 px, 13 px on a phone and under a finger | Source, time and counts |
+| `--text-small` | 13 px | A second line: a row's summary, a hint, a caption |
+| `--text-label` | 14 px | Buttons, chips, navigation |
+| `--text-body` | 15 px | The interface's sentences and fields |
+| `--text-title` | 16 px | An item's title in a list or a card; a field's text under a finger |
+| `--text-prose` | 17 px | The Librarian's words and quotes, in Spectral |
+| `--text-reading` | 19 px | An article, an Encyclopedia page, a draft |
+| `--text-heading` | 20 px | A section of a page; a rank, a large figure |
+| `--text-display-s` | 24 to 32 px | An entry's title in a pane |
+| `--text-display-m` | 32 px | A page's title where room is short, and a draft's |
+| `--text-display-l` | 32 to 44 px | A page's title, and an article's |
+
+- **Metadata steps back by its ink** (decision 797). `ink-muted` is lighter than `ink` by 1.6 to 1 or more and still 4.5 to 1 on `paper` and `paper-raised`; metadata is set at weight 500, not bold. It never sits on a tinted surface. On a phone, and under a finger, metadata is 13 px, so little of a page is smaller than that: only labels in capitals.
+- **Headings inside text that is read** follow the text's size: `h2` at 1.15em, `h3` at 1em, deeper ones at 0.9em, so none is smaller than a deeper one. A quotation there keeps the text's ink, beside a pink rule.
+- **A section of a page has one heading** (decision 799): an `h2` at `--text-heading`, weight 800, in sentence case ("Up next", "Topics", "Pitches"). The name of a thing inside a section is at `--text-title`. A rail, a strip or a group has a **label** instead: `--text-overline` in capitals, in `ink-muted`. Nothing is set in large capitals.
+- **Back is one control** (decision 799): the round arrow that opens a page's bar, named "Back to" and the place for a screen reader. An item, an Encyclopedia page, a draft and an entry keep their bar in reach while the page scrolls; a Collection, which is a list, leaves it at the top of the page, with the Collection's menu at its other end.
 
 Both web fonts are under the SIL Open Font License and are bundled in the Apple apps.
 

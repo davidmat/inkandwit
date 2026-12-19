@@ -12,7 +12,10 @@ import type { Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { SCREENS, SIZES, startHarness } from "../screens/harness.ts";
 
-vi.setConfig({ testTimeout: 180_000 });
+// A screen is drawn in each of its states, phone and desktop, light and dark, and axe reads each:
+// sixteen pages for the Library. On the busy runner that took 128 seconds of the 180 it had, then
+// all of them, so it has the room `touch.test.ts` has.
+vi.setConfig({ testTimeout: 300_000 });
 
 const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];

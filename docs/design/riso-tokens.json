@@ -48,10 +48,10 @@
       {
         "name": "ink-muted",
         "value": {
-          "light": "#3a55b8",
-          "dark": "#c9c6e8"
+          "light": "#4d66c2",
+          "dark": "#aab0e0"
         },
-        "usage": "Metadata: source, time, counts, captions, and placeholders at full strength (6.0:1 light, 10.6:1 dark). Never for body text."
+        "usage": "Metadata: source, time, counts, captions, and placeholders at full strength (4.8:1 on paper and 5.3:1 on paper-raised in light, 8.3:1 and 7.2:1 in dark). A title in ink stands 1.7:1 above it in light and 1.9:1 in dark (decision 797), so metadata steps back by its ink and is set at weight 500, not bold. Never for body text, and never on a tinted surface, where it falls under 4.5:1. The web app has these values; the landing page, the admin portal, the bench and the connector's sign-in pages still print the earlier #3a55b8 and #c9c6e8."
       },
       {
         "name": "ink-line",
@@ -204,22 +204,13 @@
         "family": "display",
         "styles": [
           {
-            "name": "display-xl",
-            "fontSize": "58px",
-            "lineHeight": 0.95,
-            "fontWeight": 800,
-            "letterSpacing": "-0.035em",
-            "sample": "Local-first software",
-            "usage": "Reader title on desktop. Always with the pink overprint ghost."
-          },
-          {
             "name": "display-l",
-            "fontSize": "44px",
+            "fontSize": "clamp(32px, 4.5vw, 44px)",
             "lineHeight": 1,
             "fontWeight": 800,
             "letterSpacing": "-0.03em",
-            "sample": "Queue",
-            "usage": "Screen titles on web desktop, with overprint."
+            "sample": "Library",
+            "usage": "A page's title, and an article's in the reader: 44px on a desktop, 32px on a phone. The app's and the member's own titles carry the pink overprint ghost; an article's and an entry's do not."
           },
           {
             "name": "display-m",
@@ -227,8 +218,17 @@
             "lineHeight": 1.05,
             "fontWeight": 800,
             "letterSpacing": "-0.03em",
-            "sample": "Queue",
-            "usage": "Large titles on phone (web and iOS) and the reader title on phone."
+            "sample": "Periodicals",
+            "usage": "A page's title where room is short (Periodicals), and a draft's title. Large titles on iOS."
+          },
+          {
+            "name": "display-s",
+            "fontSize": "clamp(24px, 2.4vw, 32px)",
+            "lineHeight": 1.1,
+            "fontWeight": 800,
+            "letterSpacing": "-0.02em",
+            "sample": "Prompt injection is still unsolved",
+            "usage": "An entry's title in a pane of Periodicals. No overprint."
           }
         ]
       },
@@ -237,20 +237,28 @@
         "family": "display",
         "styles": [
           {
-            "name": "item-title",
-            "fontSize": "17px",
-            "lineHeight": 1.2,
-            "fontWeight": 600,
-            "sample": "Ten years of running a feed reader",
-            "usage": "Titles in Queue cards and lists."
+            "name": "heading",
+            "fontSize": "20px",
+            "lineHeight": 1.15,
+            "fontWeight": 800,
+            "sample": "Up next",
+            "usage": "A section of a page, in sentence case. Also a rank and a large figure."
           },
           {
-            "name": "body-ui",
+            "name": "title",
+            "fontSize": "16px",
+            "lineHeight": 1.25,
+            "fontWeight": 600,
+            "sample": "Ten years of running a feed reader",
+            "usage": "An item's title in a list or a card, and the name of a thing inside a section. The size of a field's text under a finger, which Safari on the iPhone needs."
+          },
+          {
+            "name": "body",
             "fontSize": "15px",
             "lineHeight": 1.4,
             "fontWeight": 400,
             "sample": "24 items, about 6 hours",
-            "usage": "Interface sentences, settings, Bulletin text."
+            "usage": "Interface sentences, settings, fields."
           },
           {
             "name": "label",
@@ -261,12 +269,29 @@
             "usage": "Buttons, chips, navigation."
           },
           {
+            "name": "small",
+            "fontSize": "13px",
+            "lineHeight": 1.4,
+            "fontWeight": 400,
+            "sample": "A year-end look at where defences stand",
+            "usage": "A second line: a row's summary, a hint, a caption."
+          },
+          {
             "name": "meta",
             "fontSize": "12px",
             "lineHeight": 1.3,
-            "fontWeight": 600,
+            "fontWeight": 500,
             "sample": "Ink & Lattice, 18 min",
-            "usage": "Source and time on cards. Use ink-muted."
+            "usage": "Source, time and counts, in ink-muted. 13px on a phone and under a finger."
+          },
+          {
+            "name": "overline",
+            "fontSize": "11px",
+            "lineHeight": 1.2,
+            "fontWeight": 700,
+            "letterSpacing": "0.08em",
+            "sample": "UP NEXT",
+            "usage": "A label in capitals, tracked 0.08em, in ink-muted: a rail's heading, a card's kind, a group in the sidebar, a tab's name on the phone."
           }
         ]
       },
@@ -280,7 +305,7 @@
             "lineHeight": 1.65,
             "fontWeight": 400,
             "sample": "The promise was simple: your data lives on your device first.",
-            "usage": "Article body on desktop. 18px on phone. Measure 60 to 70 characters."
+            "usage": "An article, an Encyclopedia page, a draft. Measure 60 to 70 characters. Headings inside follow the text: 1.15em, 1em, then 0.9em."
           },
           {
             "name": "reading-quote",
@@ -289,7 +314,15 @@
             "fontWeight": 400,
             "fontStyle": "italic",
             "sample": "What has not changed is the hard part.",
-            "usage": "Block quotes and standfirsts."
+            "usage": "Block quotes in what is read, in the text's own ink beside a pink rule."
+          },
+          {
+            "name": "prose",
+            "fontSize": "17px",
+            "lineHeight": 1.55,
+            "fontWeight": 400,
+            "sample": "Why does the revisit expect hand-built scaffolding to fade?",
+            "usage": "The Librarian's words: a Bulletin card, a Chat answer, a quote in a card."
           }
         ]
       },

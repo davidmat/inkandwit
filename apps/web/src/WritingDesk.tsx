@@ -227,7 +227,7 @@ export function WritingDeskPage({ api }: { api: Api }) {
       ) : (
         <div className="split">
           <section aria-label="Pitches" className="split-main">
-            <h2 className="rail-heading">Pitches</h2>
+            <h2>Pitches</h2>
             {error ? <p role="alert">{error}</p> : null}
             {open.length === 0 ? (
               <Empty>
@@ -242,7 +242,7 @@ export function WritingDeskPage({ api }: { api: Api }) {
             </div>
           </section>
           <section aria-label="Drafts" className="split-side">
-            <h2 className="rail-heading">Drafts</h2>
+            <h2>Drafts</h2>
             {drafts?.length === 0 ? <p className="muted">No drafts yet.</p> : null}
             <ul className="cards compact">
               {drafts?.map((d) => (
