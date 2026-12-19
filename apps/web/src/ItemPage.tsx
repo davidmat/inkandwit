@@ -113,6 +113,18 @@ export function ItemPage({
     // Opened, the keyboard follows into the details; closed, it comes back to the button.
     requestAnimationFrame(() => (open ? railRef.current : detailsButton.current)?.focus());
   }, []);
+  // A window narrowed (an iPad turned upright) with the column open does not turn it into a sheet
+  // over the text: the details close, and the owner's choice for wide screens is kept.
+  useEffect(() => {
+    if (!detailsOpen || typeof matchMedia !== "function") return;
+    const narrow = matchMedia("(max-width: 1279px)");
+    if (narrow.matches || !narrow.addEventListener) return;
+    const onChange = () => {
+      if (narrow.matches) setDetailsOpen(false);
+    };
+    narrow.addEventListener("change", onChange);
+    return () => narrow.removeEventListener("change", onChange);
+  }, [detailsOpen]);
   // As a sheet over the text, a press anywhere outside it (but in a popover) puts it away.
   useEffect(() => {
     if (!detailsOpen) return;
