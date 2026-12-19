@@ -7342,6 +7342,28 @@
         }
       }
     },
+    "/admin-sign-in": {
+      "get": {
+        "operationId": "adminSignIn",
+        "summary": "The sign-in hand-off for the admin portal (decision 762)",
+        "security": [],
+        "responses": {
+          "302": {
+            "description": "Redirects onward."
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/register/options": {
       "post": {
         "operationId": "registerOptions",

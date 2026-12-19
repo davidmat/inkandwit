@@ -1,0 +1,68 @@
+// The admin portal (docs/admin-portal.md, decision 762): its own Worker on its own address, for
+// admins only. It has no database, bucket or key of its own: it reaches the API Worker's
+// AdminService entrypoint through the LIBRARY Service Binding, which also keeps its sessions.
+// Bindings are repeated per environment because Wrangler does not inherit them.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "library-admin",
+  "main": "src/index.tsx",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "observability": { "enabled": true },
+  // The stylesheet and its font are copied into dist/assets before every deploy and dev run.
+  "build": { "command": "pnpm run assets" },
+  "assets": { "directory": "./dist/assets", "binding": "ASSETS" },
+  "vars": {
+    "ENVIRONMENT": "local",
+    "COMMIT": "local",
+    // This Worker's own origin: where the API's /admin-sign-in sends the ticket, and the only
+    // origin a form here may be posted from.
+    "ADMIN_ORIGIN": "http://localhost:8792",
+    "API_ORIGIN": "http://localhost:8787",
+    "WEB_ORIGIN": "http://localhost:5173",
+    "BENCH_ORIGIN": "http://localhost:8791"
+  },
+  "services": [{ "binding": "LIBRARY", "service": "library-api", "entrypoint": "AdminService" }],
+  "env": {
+    "staging": {
+      "name": "library-admin-staging",
+      // Its custom domain is the portal's only address: no workers.dev name and no preview URL.
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "admin.stage.inkandwit.app", "custom_domain": true }],
+      "vars": {
+        "ENVIRONMENT": "staging",
+        "COMMIT": "unknown",
+        "ADMIN_ORIGIN": "https://admin.stage.inkandwit.app",
+        "API_ORIGIN": "https://api.stage.inkandwit.app",
+        "WEB_ORIGIN": "https://members.stage.inkandwit.app",
+        "BENCH_ORIGIN": "https://bench.stage.inkandwit.app"
+      },
+      "services": [
+        { "binding": "LIBRARY", "service": "library-api-staging", "entrypoint": "AdminService" }
+      ]
+    },
+    "production": {
+      "name": "library-admin-production",
+      // Its custom domain is the portal's only address: no workers.dev name and no preview URL.
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "admin.inkandwit.app", "custom_domain": true }],
+      "vars": {
+        "ENVIRONMENT": "production",
+        "COMMIT": "unknown",
+        "ADMIN_ORIGIN": "https://admin.inkandwit.app",
+        "API_ORIGIN": "https://api.inkandwit.app",
+        "WEB_ORIGIN": "https://members.inkandwit.app",
+        "BENCH_ORIGIN": "https://bench.inkandwit.app"
+      },
+      "services": [
+        {
+          "binding": "LIBRARY",
+          "service": "library-api-production",
+          "entrypoint": "AdminService"
+        }
+      ]
+    }
+  }
+}

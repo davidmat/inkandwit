@@ -1,0 +1,311 @@
+/**
+ * The API Worker's side of the admin portal (`AdminApi` in `@library/schema`;
+ * docs/admin-portal.md; decision 762). `AdminService` is a named `WorkerEntrypoint`, reachable
+ * only through the portal Worker's Service Binding, never from the internet.
+ *
+ * The sign-in hand-off lives here too. `GET /admin-sign-in?state=` on the API host is the one way
+ * in: it wants the web app's session of an account with the admin role, with a passkey checked
+ * less than five minutes ago, and sends the browser to the portal's `/auth` with a one-time ticket
+ * bound to that state. The portal's address is the `ADMIN_ORIGIN` variable, never the request.
+ *
+ * The portal holds nothing, so its sessions are rows here. Every method but `signIn` takes the
+ * session's token and answers `{ refused: true }` unless it is live and its account is still an
+ * admin: the role is read on every call, and a bug in the portal's own checks opens nothing.
+ */
+import { WorkerEntrypoint } from "cloudflare:workers";
+import type {
+  AdminApi,
+  AiSettings,
+  Answer,
+  AuditPage,
+  CreatedInvite,
+  Failed,
+  Invite,
+  InviteList,
+  JobRun,
+  JobState,
+  PortalAdmin,
+  PortalMember,
+  PortalOverview,
+  PortalSession,
+  Refused,
+  WebSearchTrial,
+} from "@library/schema";
+import type { Context } from "hono";
+import { getCookie } from "hono/cookie";
+import {
+  aiSettings,
+  createInvite,
+  isProblem,
+  listInvites,
+  resetModel,
+  restartReembed,
+  revokeInvite,
+  setModel,
+  tryWebSearch,
+} from "./admin";
+import { type Actor, auditPage, auditRecord } from "./admin-audit";
+import { portalJobs, runJobNow } from "./admin-jobs";
+import { type AppEnv, SESSION_COOKIE } from "./auth";
+import { reembedProgress } from "./reembed";
+import { now, randomToken, sha256Hex } from "./util";
+
+/** How old the session's passkey check may be when the portal is opened. */
+export const PASSKEY_FRESH_MS = 5 * 60_000;
+/** How long a portal sign-in ticket lasts: one redirect. */
+export const ADMIN_TICKET_TTL_MS = 2 * 60_000;
+/** How long a portal session lasts, whatever is done in it. */
+export const ADMIN_SESSION_TTL_MS = 12 * 3600_000;
+
+const STATE = /^[A-Za-z0-9_-]{16,128}$/;
+const REFUSED: Refused = { refused: true };
+
+/**
+ * `GET /admin-sign-in?state=<the portal's state>`. Signed out: to the web app's sign-in, which
+ * comes back here. Not an admin: 403. An admin whose passkey check is older than five minutes, or
+ * who never made one in this session: to the web app's `/confirm`, which asks for the passkey and
+ * comes back here. Otherwise: to the portal's `/auth` with a ticket.
+ *
+ * Only for a person going to a page: a browser says what a request is for, and a picture, a frame
+ * or a script's fetch is never given a ticket.
+ */
+export async function adminSignIn(c: Context<AppEnv>): Promise<Response> {
+  const state = c.req.query("state") ?? "";
+  const [mode, dest] = [c.req.header("Sec-Fetch-Mode"), c.req.header("Sec-Fetch-Dest")];
+  const page = (mode ?? "navigate") === "navigate" && (dest ?? "document") === "document";
+  if (!STATE.test(state) || !page) return c.text("This is not a sign-in to the admin portal.", 400);
+  c.header("Cache-Control", "no-store");
+  c.header("Referrer-Policy", "no-referrer");
+  const token = getCookie(c, SESSION_COOKIE);
+  const at = now();
+  // Read from the database each time: a session cached by this instance says nothing of its
+  // passkey check, and this door should not open on a session that ended a moment ago.
+  const session = token
+    ? await c.env.DB.prepare(
+        `SELECT u.id, u.admin, s.passkey_at FROM sessions s
+         JOIN users u ON u.id = s.user_id AND u.deleted_at IS NULL
+         WHERE s.token_hash = ? AND s.client = 'web' AND s.expires_at > ?`,
+      )
+        .bind(await sha256Hex(token), at)
+        .first<{ id: string; admin: number; passkey_at: number | null }>()
+    : null;
+  const back = (path: string) => {
+    const to = new URL(path, c.env.WEB_ORIGIN);
+    to.searchParams.set("continue", c.req.url);
+    return c.redirect(to.href, 302);
+  };
+  if (!session) return back("/");
+  if (session.admin !== 1) return c.text("Only an admin can open the admin portal.", 403);
+  if (session.passkey_at === null || at - session.passkey_at > PASSKEY_FRESH_MS)
+    return back("/confirm");
+  const ticket = randomToken();
+  await c.env.DB.batch([
+    c.env.DB.prepare("DELETE FROM admin_sign_ins WHERE expires_at < ?").bind(at),
+    c.env.DB.prepare(
+      "INSERT INTO admin_sign_ins (ticket_hash, admin_id, state_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)",
+    ).bind(
+      await sha256Hex(ticket),
+      session.id,
+      await sha256Hex(state),
+      at + ADMIN_TICKET_TTL_MS,
+      at,
+    ),
+  ]);
+  const target = new URL("/auth", c.env.ADMIN_ORIGIN);
+  target.searchParams.set("ticket", ticket);
+  target.searchParams.set("state", state);
+  return c.redirect(target.href, 302);
+}
+
+/** A refusal's words without the status a route would answer it with. */
+const failed = (problem: { error: string }): Failed => ({ error: problem.error });
+
+export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
+  /** The admin a live session belongs to, as the actor of what it does; null otherwise. */
+  async #actor(token: string): Promise<Actor | null> {
+    if (typeof token !== "string" || token.length < 20) return null;
+    const row = await this.env.DB.prepare(
+      `SELECT u.id, u.name FROM admin_sessions s
+       JOIN users u ON u.id = s.admin_id AND u.admin = 1 AND u.deleted_at IS NULL
+       WHERE s.token_hash = ? AND s.expires_at > ?`,
+    )
+      .bind(await sha256Hex(token), now())
+      .first<{ id: string; name: string }>();
+    return row ? { id: row.id, name: row.name, via: "portal" } : null;
+  }
+
+  async signIn(ticket: string, state: string): Promise<PortalSession | null> {
+    if (typeof ticket !== "string" || !ticket || typeof state !== "string" || !STATE.test(state))
+      return null;
+    const [ticketHash, stateHash, at] = [await sha256Hex(ticket), await sha256Hex(state), now()];
+    // Spent in the same statement that reads it, so a ticket works once.
+    const spent = await this.env.DB.prepare(
+      `UPDATE admin_sign_ins SET used_at = ?
+       WHERE ticket_hash = ? AND state_hash = ? AND expires_at > ? AND used_at IS NULL
+       RETURNING admin_id`,
+    )
+      .bind(at, ticketHash, stateHash, at)
+      .first<{ admin_id: string }>();
+    if (!spent) return null;
+    const admin = await this.env.DB.prepare(
+      "SELECT id, name FROM users WHERE id = ? AND admin = 1 AND deleted_at IS NULL",
+    )
+      .bind(spent.admin_id)
+      .first<{ id: string; name: string }>();
+    if (!admin) return null;
+    const token = randomToken();
+    const expiresAt = at + ADMIN_SESSION_TTL_MS;
+    await this.env.DB.batch([
+      this.env.DB.prepare("DELETE FROM admin_sessions WHERE expires_at < ?").bind(at),
+      this.env.DB.prepare(
+        "INSERT INTO admin_sessions (token_hash, admin_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+      ).bind(await sha256Hex(token), admin.id, at, expiresAt),
+      auditRecord(this.env.DB, { ...admin, via: "portal" }, "portal.sign-in", null, {}, at),
+    ]);
+    return { token, admin, expiresAt };
+  }
+
+  async session(token: string): Promise<PortalAdmin | null> {
+    const actor = await this.#actor(token);
+    return actor ? { id: actor.id, name: actor.name } : null;
+  }
+
+  async signOut(token: string): Promise<void> {
+    const actor = await this.#actor(token);
+    if (!actor) return;
+    await this.env.DB.batch([
+      this.env.DB.prepare("DELETE FROM admin_sessions WHERE token_hash = ?").bind(
+        await sha256Hex(token),
+      ),
+      auditRecord(this.env.DB, actor, "portal.sign-out", null),
+    ]);
+  }
+
+  async overview(token: string): Promise<Answer<PortalOverview>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    const at = now();
+    const counts = await this.env.DB.prepare(
+      `SELECT
+         (SELECT COUNT(*) FROM users WHERE deleted_at IS NULL) AS members,
+         (SELECT COUNT(*) FROM users WHERE deleted_at IS NULL AND admin = 1) AS admins,
+         (SELECT COUNT(*) FROM invites WHERE used_at IS NULL AND revoked_at IS NULL AND expires_at > ?) AS open_invites`,
+    )
+      .bind(at)
+      .first<{ members: number; admins: number; open_invites: number }>();
+    const jobs = await portalJobs(this.env.DB);
+    const reembed = await reembedProgress(this.env.DB);
+    return {
+      members: counts?.members ?? 0,
+      admins: counts?.admins ?? 0,
+      openInvites: counts?.open_invites ?? 0,
+      failedJobs: jobs.filter((job) => job.last?.status === "failed").length,
+      reembedding: reembed?.running ?? false,
+      latest: (await auditPage(this.env.DB, undefined, 8)).entries,
+    };
+  }
+
+  async members(token: string): Promise<Answer<PortalMember[]>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    const at = now();
+    // The account only: nothing here reads a library.
+    const { results } = await this.env.DB.prepare(
+      `SELECT u.id, u.name, u.admin, u.created_at,
+         (SELECT COUNT(*) FROM credentials c WHERE c.user_id = u.id) AS passkeys,
+         (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS last_sign_in
+       FROM users u WHERE u.deleted_at IS NULL ORDER BY u.created_at, u.id LIMIT 500`,
+    )
+      .bind(at)
+      .all<{
+        id: string;
+        name: string;
+        admin: number;
+        created_at: number;
+        passkeys: number;
+        last_sign_in: number | null;
+      }>();
+    return results.map((row) => ({
+      id: row.id,
+      name: row.name,
+      admin: row.admin === 1,
+      joinedAt: row.created_at,
+      passkeys: row.passkeys,
+      lastSignInAt: row.last_sign_in,
+    }));
+  }
+
+  async models(token: string): Promise<Answer<AiSettings>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return aiSettings(this.env);
+  }
+
+  async setModel(
+    token: string,
+    workload: string,
+    setting: unknown,
+  ): Promise<Answer<{ ok: true } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const done = await setModel(this.env, actor, String(workload), setting);
+    return isProblem(done) ? failed(done) : done;
+  }
+
+  async resetModel(token: string, workload: string): Promise<Answer<{ ok: true } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const done = await resetModel(this.env, actor, String(workload));
+    return isProblem(done) ? failed(done) : done;
+  }
+
+  async tryWebSearch(token: string, query: string): Promise<Answer<WebSearchTrial | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const trial = await tryWebSearch(this.env, actor, query);
+    return isProblem(trial) ? failed(trial) : trial;
+  }
+
+  async restartReembed(token: string): Promise<Answer<{ ok: true }>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    await restartReembed(this.env, actor);
+    return { ok: true };
+  }
+
+  async invites(token: string): Promise<Answer<InviteList>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return listInvites(this.env.DB);
+  }
+
+  async createInvite(token: string, input: unknown): Promise<Answer<CreatedInvite | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const created = await createInvite(this.env, actor, input);
+    return isProblem(created) ? failed(created) : created;
+  }
+
+  async revokeInvite(token: string, id: string): Promise<Answer<Invite | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const found = await revokeInvite(this.env.DB, actor, String(id));
+    return isProblem(found) ? failed(found) : found;
+  }
+
+  async jobs(token: string): Promise<Answer<JobState[]>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return portalJobs(this.env.DB);
+  }
+
+  async runJob(
+    token: string,
+    job: string,
+  ): Promise<Answer<{ run: JobRun } | { busy: JobRun } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const started = await runJobNow(this.env, actor, String(job));
+    return "error" in started ? failed(started) : started;
+  }
+
+  async audit(token: string, before?: string): Promise<Answer<AuditPage>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return auditPage(this.env.DB, typeof before === "string" ? before : undefined);
+  }
+}

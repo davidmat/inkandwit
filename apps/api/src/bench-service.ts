@@ -13,6 +13,7 @@ import type { BenchApi, BenchConfiguration, BenchSource, BenchUser } from "@libr
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { catalogue, isAdmin, saveSetting, settingProblem } from "./admin";
+import { actorOf } from "./admin-audit";
 import { effectiveConfig } from "./ai";
 import { type AppEnv, SESSION_COOKIE, sessionUser } from "./auth";
 import { now, randomToken, sha256Hex } from "./util";
@@ -91,7 +92,8 @@ export class BenchService extends WorkerEntrypoint<Env> implements BenchApi {
     if (!parsed.success) return { error: "invalid setting" };
     const problem = settingProblem(this.env, workload, parsed.data);
     if (problem) return { error: problem };
-    await saveSetting(this.env, userId, workload, parsed.data, {
+    const actor = await actorOf(this.env.DB, userId, "bench");
+    await saveSetting(this.env, actor, workload, parsed.data, {
       via: "bench",
       runId: source.runId,
       score: source.score,

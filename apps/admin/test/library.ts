@@ -1,0 +1,345 @@
+/**
+ * A stand-in for the API Worker's `AdminService` (`AdminApi`): accounts, settings and sessions in
+ * memory, and a list of every call made, so a test can say what the portal asked for and what it
+ * never did. The real service is tested in apps/api/test/admin-service.test.ts.
+ */
+import type {
+  AdminApi,
+  AiSetting,
+  AiSettings,
+  Answer,
+  AuditEntry,
+  Invite,
+  JobState,
+  PortalAdmin,
+  PortalMember,
+} from "@library/schema";
+
+const REFUSED = { refused: true } as const;
+export const T0 = Date.UTC(2026, 11, 19, 9, 30);
+
+const chat = (model: string, input: number, output: number): AiSetting => ({
+  kind: "chat",
+  model,
+  price: { input, output },
+});
+
+export class Library implements AdminApi {
+  /** Accounts that are admins now. */
+  admins = new Map<string, string>([["owner", "Owner"]]);
+  tickets = new Map<string, { state: string; adminId: string }>();
+  sessions = new Map<string, string>();
+  /** Every call but `session`, as `[method, ...arguments after the token]`. */
+  calls: unknown[][] = [];
+  failing: string | null = null;
+  #next = 1;
+
+  membersList: PortalMember[] = [
+    { id: "owner", name: "Owner", admin: true, joinedAt: T0, passkeys: 2, lastSignInAt: T0 },
+    {
+      id: "m2",
+      name: '<script>alert("x")</script>',
+      admin: false,
+      joinedAt: T0 + 3600_000,
+      passkeys: 1,
+      lastSignInAt: null,
+    },
+  ];
+  inviteList: Invite[] = [
+    {
+      id: "inv-open",
+      note: "for Grace",
+      createdAt: T0,
+      expiresAt: Date.now() + 5 * 86_400_000,
+      usedAt: null,
+      usedBy: null,
+      revoked: false,
+    },
+    {
+      id: "inv-used",
+      note: null,
+      createdAt: T0,
+      expiresAt: T0 + 86_400_000,
+      usedAt: T0 + 1000,
+      usedBy: "Ada",
+      revoked: false,
+    },
+  ];
+  settings: AiSettings = {
+    workloads: [
+      {
+        workload: "summarise",
+        kind: "chat",
+        current: chat("anthropic/sonnet", 3, 15),
+        default: chat("anthropic/sonnet", 3, 15),
+        changed: null,
+      },
+      {
+        workload: "agent",
+        kind: "chat",
+        current: chat("custom/unlisted", 1, 1),
+        default: chat("anthropic/sonnet", 3, 15),
+        changed: { at: T0, by: "owner" },
+      },
+      {
+        workload: "embed",
+        kind: "embedding",
+        current: {
+          kind: "embedding",
+          model: "@cf/embed",
+          protocol: "workers-ai",
+          dimensions: 1024,
+          minSimilarity: 0.4,
+          price: { input: 0.01, output: 0 },
+        },
+        default: {
+          kind: "embedding",
+          model: "@cf/embed",
+          protocol: "workers-ai",
+          dimensions: 1024,
+          minSimilarity: 0.4,
+          price: { input: 0.01, output: 0 },
+        },
+        changed: null,
+      },
+      {
+        workload: "websearch",
+        kind: "search",
+        current: { kind: "search", model: "exa", limit: 5, price: { input: 5000, output: 0 } },
+        default: { kind: "search", model: "exa", limit: 5, price: { input: 5000, output: 0 } },
+        changed: null,
+      },
+    ],
+    catalogue: [
+      {
+        model: "anthropic/sonnet",
+        label: "Sonnet",
+        provider: "Anthropic",
+        kind: "chat",
+        price: { input: 3, output: 15 },
+        scores: { summarise: 0.91 },
+      },
+      {
+        model: "anthropic/haiku",
+        label: "Haiku",
+        provider: "Anthropic",
+        kind: "chat",
+        price: { input: 1, output: 5 },
+        scores: { summarise: 0.95 },
+      },
+      {
+        model: "mistral/small",
+        label: "Mistral Small",
+        provider: "Mistral",
+        kind: "chat",
+        price: { input: 0.1, output: 0.3 },
+      },
+      {
+        model: "@cf/embed",
+        label: "Embedder",
+        provider: "Workers AI",
+        kind: "embedding",
+        price: { input: 0.01, output: 0 },
+        dimensions: 1024,
+      },
+      {
+        model: "exa",
+        label: "Exa",
+        provider: "Exa",
+        kind: "search",
+        price: { input: 5000, output: 0 },
+        limit: 5,
+      },
+    ],
+    embedDimensions: 1024,
+    reembed: null,
+  };
+  jobList: JobState[] = [
+    {
+      job: "periodicals",
+      last: {
+        id: "run-1",
+        job: "periodicals",
+        trigger: "cron",
+        by: null,
+        status: "failed",
+        result: null,
+        error: "could not read [address]",
+        queuedAt: T0,
+        startedAt: T0,
+        finishedAt: T0 + 2000,
+      },
+      active: null,
+    },
+    {
+      job: "bulletin",
+      last: {
+        id: "run-2",
+        job: "bulletin",
+        trigger: "admin",
+        by: "Owner",
+        status: "ok",
+        result: { faded: 2, reported: 1, pruned: 0 },
+        error: null,
+        queuedAt: T0,
+        startedAt: T0,
+        finishedAt: T0 + 500,
+      },
+      active: null,
+    },
+  ];
+  log: AuditEntry[] = [
+    {
+      id: "a1",
+      at: T0,
+      adminId: "owner",
+      adminName: "Owner",
+      via: "portal",
+      action: "model.set",
+      subject: "summarise",
+      before: { model: "anthropic/sonnet" },
+      after: { model: "anthropic/haiku" },
+    },
+  ];
+
+  /** A ticket the API would have made for this state. */
+  ticket(state: string, adminId = "owner"): string {
+    const ticket = `ticket-${this.#next++}`;
+    this.tickets.set(ticket, { state, adminId });
+    return ticket;
+  }
+
+  #admin(token: string): PortalAdmin | null {
+    const id = this.sessions.get(token);
+    const name = id === undefined ? undefined : this.admins.get(id);
+    return id !== undefined && name !== undefined ? { id, name } : null;
+  }
+
+  #call<T>(token: string, name: string, args: unknown[], answer: () => T): Answer<T> {
+    if (!this.#admin(token)) return REFUSED;
+    this.calls.push([name, ...args]);
+    if (this.failing === name) throw new Error("the service broke");
+    return answer();
+  }
+
+  async signIn(ticket: string, state: string) {
+    const made = this.tickets.get(ticket);
+    this.tickets.delete(ticket);
+    const name = made ? this.admins.get(made.adminId) : undefined;
+    if (!made || made.state !== state || name === undefined) return null;
+    const token = `portal-session-${this.#next++}-${"x".repeat(24)}`;
+    this.sessions.set(token, made.adminId);
+    return { token, admin: { id: made.adminId, name }, expiresAt: Date.now() + 12 * 3600_000 };
+  }
+  async session(token: string) {
+    return this.#admin(token);
+  }
+  async signOut(token: string) {
+    if (this.#admin(token)) this.calls.push(["signOut"]);
+    this.sessions.delete(token);
+  }
+
+  async overview(token: string) {
+    return this.#call(token, "overview", [], () => ({
+      members: this.membersList.length,
+      admins: 1,
+      openInvites: 1,
+      failedJobs: 1,
+      reembedding: false,
+      latest: this.log,
+    }));
+  }
+  async members(token: string) {
+    return this.#call(token, "members", [], () => this.membersList);
+  }
+  async models(token: string) {
+    return this.#call(token, "models", [], () => this.settings);
+  }
+  async setModel(token: string, workload: string, setting: unknown) {
+    return this.#call(token, "setModel", [workload, setting], () =>
+      workload === "embed" && (setting as { dimensions?: number }).dimensions !== 1024
+        ? { error: "the search index holds vectors of 1024 dimensions" }
+        : ({ ok: true } as const),
+    );
+  }
+  async resetModel(token: string, workload: string) {
+    return this.#call(token, "resetModel", [workload], () => ({ ok: true }) as const);
+  }
+  async tryWebSearch(token: string, query: string) {
+    return this.#call(token, "tryWebSearch", [query], () =>
+      query.length < 2
+        ? { error: "give a query of 2 to 300 characters" }
+        : query === "fail"
+          ? { provider: "exa", query, ok: false, results: [], error: "401 from the provider" }
+          : {
+              provider: "exa",
+              query,
+              ok: true,
+              results: [{ url: "https://example.com/queues", title: "On queues" }],
+              error: null,
+            },
+    );
+  }
+  async restartReembed(token: string) {
+    return this.#call(token, "restartReembed", [], () => ({ ok: true }) as const);
+  }
+  async invites(token: string) {
+    return this.#call(token, "invites", [], () => ({ invites: this.inviteList }));
+  }
+  async createInvite(token: string, input: unknown) {
+    return this.#call(token, "createInvite", [input], () => {
+      const { note, days } = input as { note?: string; days: number };
+      if (!Number.isInteger(days) || days < 1 || days > 30) return { error: "invalid invite" };
+      const invite: Invite = {
+        id: `inv-${this.#next++}`,
+        note: note ?? null,
+        createdAt: Date.now(),
+        expiresAt: Date.now() + days * 86_400_000,
+        usedAt: null,
+        usedBy: null,
+        revoked: false,
+      };
+      this.inviteList = [invite, ...this.inviteList];
+      return { invite, link: `https://members.test/register#invite=secret-${invite.id}` };
+    });
+  }
+  async revokeInvite(token: string, id: string) {
+    return this.#call(token, "revokeInvite", [id], () => {
+      const invite = this.inviteList.find((i) => i.id === id);
+      if (!invite) return { error: "no such invite" };
+      if (invite.usedAt !== null) return { error: "This invite has already been used." };
+      invite.revoked = true;
+      return invite;
+    });
+  }
+  async jobs(token: string) {
+    return this.#call(token, "jobs", [], () => this.jobList);
+  }
+  async runJob(token: string, job: string) {
+    return this.#call(token, "runJob", [job], () => {
+      const state = this.jobList.find((j) => j.job === job);
+      if (!state) return { error: "no such job" };
+      if (state.active) return { busy: state.active };
+      const run = {
+        id: `run-${this.#next++}`,
+        job: state.job,
+        trigger: "admin" as const,
+        by: "Owner",
+        status: "queued" as const,
+        result: null,
+        error: null,
+        queuedAt: Date.now(),
+        startedAt: null,
+        finishedAt: null,
+      };
+      state.active = run;
+      return { run };
+    });
+  }
+  async audit(token: string, before?: string) {
+    return this.#call(token, "audit", [before], () => ({
+      entries: this.log,
+      next: before ? null : "41",
+    }));
+  }
+}

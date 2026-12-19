@@ -1,0 +1,117 @@
+/**
+ * The audit log of what admins do (decision 762; docs/admin-portal.md): one record per change,
+ * with who made it, from which door, and the value before and after. Records are only ever added:
+ * triggers on `admin_audit` refuse an update or a delete (migration 0046).
+ *
+ * A change and its record go to the database in one batch, so neither exists without the other:
+ * `auditRecord` returns the statement for the caller's batch.
+ */
+import type { AuditEntry, AuditPage, AuditVia } from "@library/schema";
+import { newId, now } from "./util";
+
+/** The admin an action is recorded for, and the door it came through. */
+export interface Actor {
+  id: string;
+  name: string;
+  via: AuditVia;
+}
+
+/** The admin with this id, acting through this door. The name is the one stored now. */
+export async function actorOf(db: D1Database, adminId: string, via: AuditVia): Promise<Actor> {
+  const row = await db
+    .prepare("SELECT name FROM users WHERE id = ?")
+    .bind(adminId)
+    .first<{ name: string }>();
+  return { id: adminId, name: row?.name ?? "", via };
+}
+
+const json = (value: unknown) =>
+  value === null || value === undefined ? null : JSON.stringify(value);
+
+/** The statement that writes one record. Put it in the batch that makes the change. */
+export function auditRecord(
+  db: D1Database,
+  actor: Actor,
+  action: string,
+  subject: string | null,
+  change: { before?: unknown; after?: unknown } = {},
+  at = now(),
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO admin_audit (id, admin_id, admin_name, via, action, subject, before, after, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(
+      newId(),
+      actor.id,
+      actor.name,
+      actor.via,
+      action,
+      subject,
+      json(change.before),
+      json(change.after),
+      at,
+    );
+}
+
+type Row = {
+  seq: number;
+  id: string;
+  admin_id: string;
+  admin_name: string;
+  via: AuditVia;
+  action: string;
+  subject: string | null;
+  before: string | null;
+  after: string | null;
+  created_at: number;
+};
+
+function parsed(text: string | null): unknown {
+  if (text === null) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
+const entry = (row: Row): AuditEntry => ({
+  id: row.id,
+  at: row.created_at,
+  adminId: row.admin_id,
+  adminName: row.admin_name,
+  via: row.via,
+  action: row.action,
+  subject: row.subject,
+  before: parsed(row.before),
+  after: parsed(row.after),
+});
+
+export const AUDIT_PAGE = 50;
+
+/**
+ * The log, newest first, in the order records were written. `before` is a page's `next`: the
+ * place of its last record.
+ */
+export async function auditPage(
+  db: D1Database,
+  before?: string,
+  limit = AUDIT_PAGE,
+): Promise<AuditPage> {
+  const cursor = /^\d{1,15}$/.test(before ?? "") ? Number(before) : Number.MAX_SAFE_INTEGER;
+  const { results } = await db
+    .prepare(
+      `SELECT seq, id, admin_id, admin_name, via, action, subject, before, after, created_at
+       FROM admin_audit WHERE seq < ? ORDER BY seq DESC LIMIT ?`,
+    )
+    .bind(cursor, limit + 1)
+    .all<Row>();
+  const page = results.slice(0, limit);
+  const last = page[page.length - 1];
+  return {
+    entries: page.map(entry),
+    next: results.length > limit && last ? String(last.seq) : null,
+  };
+}

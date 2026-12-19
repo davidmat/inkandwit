@@ -6,10 +6,13 @@
  *    JavaScript loads and the browser can call the API (CORS included);
  * 4. the MCP Worker's and the model test bench's /health report the expected commit too;
  * 5. the landing page carries the commit in its library-commit meta tag, like the web app, and
- *    sends noindex on staging only.
+ *    sends noindex on staging only;
+ * 6. the admin portal's /health reports the commit, and its door is shut: a visitor with no
+ *    session is sent to sign in and shown nothing, a form posted from elsewhere is refused, and
+ *    the answers forbid scripts and framing (decision 762).
  * Retries for up to six minutes while new custom domains and certificates come up: the first
  * production deploy saw TLS fail for about two minutes while its certificate was issued.
- * Usage: node scripts/check-deploy.ts <api-url> <web-url> <commit> [mcp-url] [bench-url] [site-url]
+ * Usage: node scripts/check-deploy.ts <api-url> <web-url> <commit> [mcp-url] [bench-url] [site-url] [admin-url]
  */
 import { chromium } from "playwright";
 
@@ -21,11 +24,13 @@ export async function check(
   mcpUrl?: string,
   benchUrl?: string,
   siteUrl?: string,
+  adminUrl?: string,
 ) {
   for (const [name, url] of [
     ["API", apiUrl],
     ["MCP Worker", mcpUrl],
     ["Model test bench", benchUrl],
+    ["Admin portal", adminUrl],
   ] as const) {
     if (!url) continue;
     const health = (await (await fetchImpl(new URL("/health", url))).json()) as {
@@ -54,6 +59,41 @@ export async function check(
     const robots = landing.headers.get("x-robots-tag") ?? "";
     if (staging !== robots.includes("noindex"))
       throw new Error(`Landing page sends X-Robots-Tag "${robots}" on ${siteUrl}`);
+  }
+  if (adminUrl) await checkPortalDoor(adminUrl, fetchImpl);
+}
+
+/**
+ * The admin portal with no session (decision 762): a request for a page is shown nothing, a form
+ * posted without the portal's own origin is refused, and both answers carry the policy that allows
+ * no script and no framing.
+ *
+ * Node's fetch says of itself that it is a script's request (`Sec-Fetch-Mode: cors`), which the
+ * portal refuses outright; a client that says nothing is sent to sign in. Either shows no page.
+ */
+export async function checkPortalDoor(adminUrl: string, fetchImpl = fetch) {
+  const page = await fetchImpl(new URL("/members", adminUrl), { redirect: "manual" });
+  const to = page.headers.get("location");
+  const toSignIn = page.status === 302 && new URL(to ?? "", adminUrl).pathname === "/sign-in";
+  if (page.status !== 401 && !toSignIn)
+    throw new Error(
+      `Admin portal answered ${page.status} to a request with no session, neither a refusal nor a redirect to /sign-in`,
+    );
+  const post = await fetchImpl(new URL("/sign-out", adminUrl), {
+    method: "POST",
+    redirect: "manual",
+  });
+  if (post.status !== 403)
+    throw new Error(
+      `Admin portal answered ${post.status} to a form posted from elsewhere, not 403`,
+    );
+  for (const [name, answer] of [
+    ["page", page],
+    ["refusal", post],
+  ] as const) {
+    const policy = answer.headers.get("content-security-policy") ?? "";
+    if (!policy.includes("default-src 'none'") || !policy.includes("frame-ancestors 'none'"))
+      throw new Error(`Admin portal's ${name} carries the content security policy "${policy}"`);
   }
 }
 
@@ -84,17 +124,17 @@ export const ATTEMPTS = 36;
 export const RETRY_DELAY_MS = 10_000;
 
 async function main() {
-  const [apiUrl, webUrl, commit, mcpUrl, benchUrl, siteUrl] = process.argv.slice(2);
+  const [apiUrl, webUrl, commit, mcpUrl, benchUrl, siteUrl, adminUrl] = process.argv.slice(2);
   if (!apiUrl || !webUrl || !commit)
     throw new Error(
-      "Usage: check-deploy.ts <api-url> <web-url> <commit> [mcp-url] [bench-url] [site-url]",
+      "Usage: check-deploy.ts <api-url> <web-url> <commit> [mcp-url] [bench-url] [site-url] [admin-url]",
     );
   for (let attempt = 1; ; attempt++) {
     try {
-      await check(apiUrl, webUrl, commit, fetch, mcpUrl, benchUrl, siteUrl);
+      await check(apiUrl, webUrl, commit, fetch, mcpUrl, benchUrl, siteUrl, adminUrl);
       await checkInBrowser(webUrl, commit);
       console.log(
-        `API, web app, MCP Worker, bench and landing page at ${commit}; the web app reaches the API at that commit`,
+        `API, web app, MCP Worker, bench, admin portal and landing page at ${commit}; the web app reaches the API at that commit; the admin portal's door is shut`,
       );
       return;
     } catch (error) {

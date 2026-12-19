@@ -68,16 +68,27 @@ async function takeChallenge(db: D1Database, id: string, purpose: "register" | "
   return row && row.expires_at > now() ? row : null;
 }
 
+/**
+ * Starts a web session after a passkey was checked, and records when (`passkey_at`): the admin
+ * portal's sign-in asks for a check less than five minutes old (decision 762). The session this
+ * browser held before, if any, ends, so confirming with a passkey leaves one session, not two.
+ */
 async function startSession(c: Context<AppEnv>, userId: string) {
   const token = randomToken();
   const at = now();
+  const held = getCookie(c, SESSION_COOKIE);
+  const heldHash = held ? await sha256Hex(held) : null;
+  if (heldHash) forgetSession(heldHash, "web");
   await c.env.DB.batch([
     // Expired sessions and challenges go when a new session starts, so neither table grows (#264).
     c.env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(at),
     c.env.DB.prepare("DELETE FROM auth_challenges WHERE expires_at < ?").bind(at),
+    c.env.DB.prepare("DELETE FROM sessions WHERE token_hash = ? AND client = 'web'").bind(
+      heldHash ?? "",
+    ),
     c.env.DB.prepare(
-      "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
-    ).bind(await sha256Hex(token), userId, at, at + SESSION_TTL_MS),
+      "INSERT INTO sessions (token_hash, user_id, created_at, expires_at, passkey_at) VALUES (?, ?, ?, ?, ?)",
+    ).bind(await sha256Hex(token), userId, at, at + SESSION_TTL_MS, at),
   ]);
   setCookie(c, SESSION_COOKIE, token, {
     httpOnly: true,

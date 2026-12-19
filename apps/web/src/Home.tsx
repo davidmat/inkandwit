@@ -8,22 +8,39 @@ import { type AllFilter, Library, type LibraryView } from "./Library";
 /**
  * Where to go after signing in, from `?continue=`: only the API's sign-in hand-offs, which take the
  * owner back to the consent page of the MCP client that asked to connect (decision 183), to the
- * model test bench (decision 332) or to the Chrome extension's connect page (decision 507).
- * Anything else is ignored.
+ * model test bench (decision 332), to the Chrome extension's connect page (decision 507) or to the
+ * admin portal (decision 762). Anything else is ignored. Each has the lines the owner reads on the
+ * way.
  */
-const HAND_OFFS = new Set(["/assistant-sign-in", "/bench-sign-in", "/extension-sign-in"]);
+const HAND_OFFS: Record<string, { signIn: string; signedIn: string }> = {
+  "/assistant-sign-in": {
+    signIn: "Sign in to connect an assistant to your library.",
+    signedIn: "Signed in. Taking you back to connect your assistant…",
+  },
+  "/bench-sign-in": {
+    signIn: "Sign in to open the model test bench.",
+    signedIn: "Signed in. Taking you to the model test bench…",
+  },
+  "/extension-sign-in": {
+    signIn: "Sign in to connect the extension to your library.",
+    signedIn: "Signed in. Taking you back to connect the extension…",
+  },
+  "/admin-sign-in": {
+    signIn: "Sign in to open the admin portal.",
+    signedIn: "Signed in. Taking you to the admin portal…",
+  },
+};
 
-/** What is being connected, for the lines the owner reads on the way. */
-function connecting(next: string): string {
-  return new URL(next).pathname === "/extension-sign-in" ? "the extension" : "your assistant";
-}
+const handOff = (next: string) => HAND_OFFS[new URL(next).pathname];
 
 export function continueTo(search: string, apiUrl = config.apiUrl): string | null {
   const target = new URLSearchParams(search).get("continue");
   if (!target) return null;
   try {
     const url = new URL(target);
-    return url.origin === new URL(apiUrl).origin && HAND_OFFS.has(url.pathname) ? url.href : null;
+    return url.origin === new URL(apiUrl).origin && Object.hasOwn(HAND_OFFS, url.pathname)
+      ? url.href
+      : null;
   } catch {
     return null;
   }
@@ -60,7 +77,7 @@ export function Home({
   }, [me, next, navigate]);
 
   if (me === undefined) return <Loading rows={6} />;
-  if (me && next) return <p>Signed in. Taking you back to connect {connecting(next)}…</p>;
+  if (me && next) return <p>{handOff(next)?.signedIn}</p>;
   if (me)
     return (
       <Library
@@ -91,11 +108,8 @@ export function SignIn({
   return (
     <section className="sign-in" aria-label="Sign in">
       <p className="welcome-line">
-        {next
-          ? new URL(next).pathname === "/extension-sign-in"
-            ? "Sign in to connect the extension to your library."
-            : "Sign in to connect an assistant to your library."
-          : "Everything you want to come back to. Sign in with the passkey you created from your invite."}
+        {(next && handOff(next)?.signIn) ||
+          "Everything you want to come back to. Sign in with the passkey you created from your invite."}
       </p>
       <button
         type="button"

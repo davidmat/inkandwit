@@ -1,0 +1,130 @@
+/**
+ * The portal's names for workloads and background jobs, in the product's words. The web app's
+ * admin page holds the same words until it goes (decision 772).
+ */
+import type { AiWorkload, JobName } from "@library/schema";
+
+/** What each workload is called on the page and what it does, in the product's words. */
+export const FEATURES: Record<AiWorkload, { name: string; does: string }> = {
+  summarise: {
+    name: "Summaries and Topics",
+    does: "Writes the summary, key points and “why this matters to you” of every save, and suggests its tags and Topics.",
+  },
+  decide: {
+    name: "Quick decisions",
+    does: "Answers the small questions about every save: its type, whether it goes in the queue, its triage score, which tags and Topics fit, and whether two highlights are related. Unsure answers go on to the Links model.",
+  },
+  relate: {
+    name: "Links and concept pages",
+    does: "Explains how two highlights are linked, with quotes as evidence, and writes concept pages.",
+  },
+  embed: {
+    name: "Search by meaning",
+    does: "Turns items, highlights, notes and concept pages into vectors, for search by meaning and for finding related highlights.",
+  },
+  agent: {
+    name: "Librarian and Publicist",
+    does: "Runs the daily review, reads Periodicals, proposes Acquisitions, answers in the Bulletin, and writes pitches and drafts.",
+  },
+  repair: {
+    name: "Extraction repair",
+    does: "Turns a page's raw HTML into clean text when both extractors fail.",
+  },
+  transcribe: {
+    name: "Transcripts",
+    does: "Turns the speech in audio and video files into timed transcripts.",
+  },
+  watch: {
+    name: "Watching videos",
+    does: "Watches YouTube videos: a transcript when there are no captions, and the visual pass of slides, code and diagrams.",
+  },
+  websearch: {
+    name: "Web search",
+    does: "Searches the web on your Topics for the Librarian, which suggests what it finds as Acquisitions.",
+  },
+  describe: {
+    name: "Describing captures",
+    does: "Describes the images, PDF regions and video frames you capture, so they can be found by search. Needs a model that reads images.",
+  },
+};
+
+/** What each job is called on the page, what it does, and how its counts read. */
+export const JOBS: Record<
+  JobName,
+  { name: string; does: string; counts: Record<string, [one: string, many: string]> }
+> = {
+  stalled: {
+    name: "Stalled saves",
+    does: "Queues again the steps of a save (snapshot, transcript, summary…) that have stopped moving for 20 minutes, gives up on one that has failed six times, and starts again a re-embedding of the library that has stopped moving.",
+    counts: {
+      requeued: ["step queued again", "steps queued again"],
+      failed: ["step given up", "steps given up"],
+      reembeds: ["re-embedding started again", "re-embeddings started again"],
+    },
+  },
+  periodicals: {
+    name: "Periodicals",
+    does: "Checks the sources that are due and lets unsaved entries expire after 30 days. Run now checks every source not checked in the last 5 minutes.",
+    counts: {
+      queued: ["source checked", "sources checked"],
+      expired: ["entry expired", "entries expired"],
+    },
+  },
+  librarian: {
+    name: "The Librarian",
+    does: "The daily review, the weekly look on the web for Acquisitions, and an hourly read of new Periodicals entries. Run now runs them for every account; each still happens once a day, week or hour.",
+    counts: { reviews: ["review", "reviews"], readings: ["reading", "readings"] },
+  },
+  publicist: {
+    name: "The Publicist",
+    does: "Looks for pitches once a day, and checks again pitches whose grounding check did not finish. Run now looks for every account; still once a day.",
+    counts: { pitchRuns: ["pitch run", "pitch runs"], rechecks: ["check redone", "checks redone"] },
+  },
+  encyclopedia: {
+    name: "The Encyclopedia",
+    does: "Writes source pages, compiles new material once it has settled for 10 minutes, and tends the pages once a day. Run now compiles without waiting.",
+    counts: {
+      sources: ["source page", "source pages"],
+      compiles: ["compile", "compiles"],
+      upkeeps: ["upkeep", "upkeeps"],
+    },
+  },
+  bulletin: {
+    name: "Bulletin and Chat",
+    does: "Fades Bulletin cards left untouched for 7 days, puts the day's housekeeping on its changes card, and removes Chat messages older than 7 days.",
+    counts: {
+      faded: ["card faded", "cards faded"],
+      reported: ["changes card", "changes cards"],
+      pruned: ["message removed", "messages removed"],
+    },
+  },
+  summaries: {
+    name: "Summaries",
+    does: "Rewrites the summaries an older prompt wrote, a dozen items at a time, as a short English gist and key points. Tags, Topics and triage stay as they are. Stops at the monthly AI budget.",
+    counts: {
+      rewritten: ["summary rewritten", "summaries rewritten"],
+      left: ["still to rewrite", "still to rewrite"],
+      failed: ["rewrite failed", "rewrites failed"],
+      refused: ["account at its AI budget", "accounts at their AI budget"],
+    },
+  },
+  push: {
+    name: "Push notifications",
+    does: "Sends each member with pushes on at most one a day, for a Bulletin card newer than the last one, never between 22:00 and 08:00 on the device's clock. Removes devices the push service no longer knows.",
+    counts: {
+      sent: ["push sent", "pushes sent"],
+      gone: ["device removed", "devices removed"],
+    },
+  },
+  "x-compliance": {
+    name: "X compliance",
+    does: "Every six hours, asks X which of the posts read through the X API were deleted, made private, or its account deactivated or suspended, and removes those copies, as X's terms ask. Off when no X API token is set.",
+    counts: {
+      started: ["check started", "checks started"],
+      posts: ["post sent to X", "posts sent to X"],
+      captures: ["capture removed", "captures removed"],
+      items: ["item emptied", "items emptied"],
+      failed: ["check failed at X", "checks failed at X"],
+    },
+  },
+};

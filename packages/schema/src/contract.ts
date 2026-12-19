@@ -246,6 +246,15 @@ export const CONTRACT: Operation[] = [
     response: "redirect",
     status: 302,
   }),
+  op({
+    id: "adminSignIn",
+    method: "get",
+    path: "/admin-sign-in",
+    summary: "The sign-in hand-off for the admin portal (decision 762)",
+    auth: false,
+    response: "redirect",
+    status: 302,
+  }),
 
   // Sign-in
   op({

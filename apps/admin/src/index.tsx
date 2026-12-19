@@ -1,0 +1,287 @@
+/**
+ * The admin portal's Worker (docs/admin-portal.md; decision 762): a site for admins only, on its
+ * own address, where members, invites, models, background jobs and the audit log are managed. It
+ * holds no data and no session: everything is asked of the API Worker's `AdminService`, which
+ * checks the session and the admin role on every call.
+ */
+import {
+  AI_WORKLOADS,
+  type AiWorkload,
+  type Answer,
+  isFailed,
+  isRefused,
+  type WebSearchTrial,
+} from "@library/schema";
+import type { Context } from "hono";
+import { Hono } from "hono";
+import type { JSX } from "hono/jsx/jsx-runtime";
+import {
+  finishSignIn,
+  library,
+  type PortalEnv,
+  requireAdmin,
+  SignedOut,
+  signOut,
+  startSignIn,
+  toSignIn,
+} from "./auth";
+import { settingFromForm } from "./models";
+import {
+  AuditPage,
+  type Chrome,
+  Door,
+  InvitesPage,
+  JobsPage,
+  Layout,
+  MembersPage,
+  ModelsPage,
+  OverviewPage,
+  type Section,
+} from "./pages";
+import { secure } from "./security";
+
+export const app = new Hono<PortalEnv>();
+
+app.use("*", secure);
+
+app.onError((error, c) => {
+  if (error instanceof SignedOut) return toSignIn(c);
+  console.error("portal", error instanceof Error ? error.message : String(error));
+  return c.text("Something went wrong. Nothing was changed.", 500);
+});
+app.notFound((c) => c.text("Not found.", 404));
+
+app.get("/health", (c) =>
+  c.json({ ok: true, service: "admin", environment: c.env.ENVIRONMENT, commit: c.env.COMMIT }),
+);
+app.get("/sign-in", startSignIn);
+app.get("/auth", async (c) => {
+  const done = await finishSignIn(c);
+  if ("refused" in done)
+    return c.html(
+      <Door title="Not signed in">
+        <p>{done.refused}</p>
+        <p>
+          <a class="button primary" href="/sign-in">
+            Sign in again
+          </a>
+        </p>
+      </Door>,
+      403,
+    );
+  // A page, not a redirect: the session cookie is sent only on requests that start from the
+  // portal's own pages, and this one is the first.
+  return c.html(
+    <Door title="Signed in" refresh="0;url=/">
+      <p>Signed in as {done.admin.name}.</p>
+      <p>
+        <a class="button primary" href="/">
+          Open the portal
+        </a>
+      </p>
+    </Door>,
+  );
+});
+app.get("/signed-out", (c) =>
+  c.html(
+    <Door title="Signed out">
+      <p>The portal's session has ended. Your library's session is not affected.</p>
+      <p>
+        <a class="button primary" href="/sign-in">
+          Sign in again
+        </a>
+      </p>
+    </Door>,
+  ),
+);
+
+app.use("*", requireAdmin);
+app.post("/sign-out", signOut);
+
+/** What the service answered, unless it refused the session. */
+function need<T>(answer: Answer<T>): T {
+  if (isRefused(answer)) throw new SignedOut();
+  return answer;
+}
+
+function page(
+  c: Context<PortalEnv>,
+  title: string,
+  current: Section,
+  body: JSX.Element,
+  options: { status?: 200 | 400 | 404 | 409 | 503; refresh?: number } = {},
+) {
+  const chrome: Chrome = {
+    environment: c.env.ENVIRONMENT,
+    admin: c.var.admin,
+    webOrigin: c.env.WEB_ORIGIN,
+    benchOrigin: c.env.BENCH_ORIGIN,
+    current,
+  };
+  return c.html(
+    <Layout
+      title={title}
+      chrome={chrome}
+      {...(options.refresh ? { refresh: options.refresh } : {})}
+    >
+      {body}
+    </Layout>,
+    options.status ?? 200,
+  );
+}
+
+app.get("/", async (c) => {
+  const overview = need(await library(c.env).overview(c.var.token));
+  return page(c, "Overview", "overview", <OverviewPage overview={overview} />);
+});
+
+app.get("/members", async (c) => {
+  const members = need(await library(c.env).members(c.var.token));
+  return page(c, "Members", "members", <MembersPage members={members} />);
+});
+
+app.get("/invites", async (c) => {
+  const { invites } = need(await library(c.env).invites(c.var.token));
+  return page(c, "Invites", "invites", <InvitesPage invites={invites} at={Date.now()} />);
+});
+
+app.post("/invites", async (c) => {
+  const form = await c.req.parseBody();
+  const note = typeof form.note === "string" ? form.note.trim() : "";
+  const created = need(
+    await library(c.env).createInvite(c.var.token, {
+      ...(note ? { note } : {}),
+      days: Number(form.days ?? 7),
+    }),
+  );
+  const { invites } = need(await library(c.env).invites(c.var.token));
+  // The link exists in this answer only, so it is shown here and not after a redirect.
+  return isFailed(created)
+    ? page(
+        c,
+        "Invites",
+        "invites",
+        <InvitesPage
+          invites={invites}
+          at={Date.now()}
+          error="An invite stays open for 1 to 30 days, and its note has at most 200 characters."
+        />,
+        { status: 400 },
+      )
+    : page(
+        c,
+        "Invites",
+        "invites",
+        <InvitesPage invites={invites} at={Date.now()} created={created} />,
+      );
+});
+
+app.post("/invites/:id/revoke", async (c) => {
+  const found = need(await library(c.env).revokeInvite(c.var.token, c.req.param("id")));
+  if (!isFailed(found)) return c.redirect("/invites", 303);
+  const { invites } = need(await library(c.env).invites(c.var.token));
+  return page(
+    c,
+    "Invites",
+    "invites",
+    <InvitesPage invites={invites} at={Date.now()} error={found.error} />,
+    { status: 409 },
+  );
+});
+
+const isWorkload = (name: string): name is AiWorkload =>
+  (AI_WORKLOADS as readonly string[]).includes(name);
+
+async function models(
+  c: Context<PortalEnv>,
+  extra: { error?: { workload: string; message: string }; trial?: WebSearchTrial } = {},
+) {
+  const settings = need(await library(c.env).models(c.var.token));
+  return page(c, "Models", "models", <ModelsPage settings={settings} {...extra} />, {
+    status: extra.error ? 400 : 200,
+    // While every library is re-embedded, the count on the page keeps up.
+    ...(settings.reembed?.running && !extra.error && !extra.trial ? { refresh: 10 } : {}),
+  });
+}
+
+app.get("/models", (c) => models(c));
+
+app.post("/models/websearch/try", async (c) => {
+  const form = await c.req.parseBody();
+  const trial = need(
+    await library(c.env).tryWebSearch(
+      c.var.token,
+      typeof form.query === "string" ? form.query : "",
+    ),
+  );
+  // A search that failed is a trial too, with the provider's own words; only a query that could
+  // not be sent has no provider.
+  return "provider" in trial
+    ? models(c, { trial })
+    : models(c, { error: { workload: "websearch", message: trial.error } });
+});
+
+app.post("/models/embed/reembed", async (c) => {
+  need(await library(c.env).restartReembed(c.var.token));
+  return c.redirect("/models#embed", 303);
+});
+
+app.post("/models/:workload/reset", async (c) => {
+  const workload = c.req.param("workload");
+  if (!isWorkload(workload)) return c.notFound();
+  const done = need(await library(c.env).resetModel(c.var.token, workload));
+  if (isFailed(done)) return models(c, { error: { workload, message: done.error } });
+  return c.redirect(`/models#${workload}`, 303);
+});
+
+app.post("/models/:workload", async (c) => {
+  const workload = c.req.param("workload");
+  if (!isWorkload(workload)) return c.notFound();
+  const settings = need(await library(c.env).models(c.var.token));
+  const state = settings.workloads.find((w) => w.workload === workload);
+  if (!state) return c.notFound();
+  const setting = settingFromForm(
+    await c.req.parseBody(),
+    state.current,
+    settings.catalogue,
+    settings.embedDimensions,
+  );
+  if ("error" in setting) return models(c, { error: { workload, message: setting.error } });
+  const done = need(await library(c.env).setModel(c.var.token, workload, setting));
+  if (isFailed(done))
+    return models(c, {
+      error: { workload, message: `That could not be used: ${done.error}.` },
+    });
+  return c.redirect(`/models#${workload}`, 303);
+});
+
+app.get("/jobs", async (c) => {
+  const jobs = need(await library(c.env).jobs(c.var.token));
+  return page(c, "Background jobs", "jobs", <JobsPage jobs={jobs} />, {
+    // A run asked for here is done by the queue: the page looks again until it has finished.
+    ...(jobs.some((job) => job.active) ? { refresh: 5 } : {}),
+  });
+});
+
+app.post("/jobs/:job/run", async (c) => {
+  const job = c.req.param("job");
+  const started = need(await library(c.env).runJob(c.var.token, job));
+  if (!isFailed(started)) return c.redirect(`/jobs#${encodeURIComponent(job)}`, 303);
+  const jobs = need(await library(c.env).jobs(c.var.token));
+  const known = jobs.some((state) => state.job === job);
+  return page(
+    c,
+    "Background jobs",
+    "jobs",
+    <JobsPage jobs={jobs} error={{ job, message: started.error }} />,
+    { status: known ? 503 : 404 },
+  );
+});
+
+app.get("/audit", async (c) => {
+  const before = c.req.query("before");
+  const log = need(await library(c.env).audit(c.var.token, before));
+  return page(c, "Audit log", "audit", <AuditPage page={log} first={!before} />);
+});
+
+export default app;
