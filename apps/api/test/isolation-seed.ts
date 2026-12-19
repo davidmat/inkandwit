@@ -260,6 +260,100 @@ export async function seed(alice: { id: string; cookie: string }): Promise<Libra
     created_at: at,
     updated_at: at,
   });
+  // The rest of what a library holds, which no route names by id but lists and runs read.
+  const tag = newId();
+  const oldPage = newId();
+  await insert("tags", { id: tag, name: `${CANARY} tag`, ...own });
+  await insert("item_tags", { id: newId(), item_id: item, tag_id: tag, ...own });
+  await insert("interests", {
+    id: newId(),
+    kind: "topic",
+    key: `${CANARY} interest`,
+    learned: 0.5,
+    correction: 0,
+    ...own,
+  });
+  await insert("bulletin_entries", {
+    id: newId(),
+    kind: "insight",
+    body: `${CANARY} bulletin`,
+    refs: "[]",
+    reply: null,
+    ...own,
+  });
+  await insert("concept_pages", {
+    id: oldPage,
+    title: `${CANARY} concept`,
+    description: `${CANARY} description`,
+    body: `${CANARY} concept body`,
+    version: 1,
+    generated_at: at,
+    ...own,
+  });
+  await insert("concept_page_versions", {
+    id: newId(),
+    user_id: alice.id,
+    concept_page_id: oldPage,
+    version: 1,
+    body: `${CANARY} concept version`,
+    created_at: at,
+  });
+  await insert("page_revisions", {
+    id: newId(),
+    user_id: alice.id,
+    page_id: library.page,
+    revision: 1,
+    title: `${CANARY} page`,
+    summary: `${CANARY} summary`,
+    body: `${CANARY} revision`,
+    cause: "compile",
+    activity_id: null,
+    created_at: at,
+  });
+  await insert("page_comment_messages", {
+    id: newId(),
+    user_id: alice.id,
+    comment_id: library.comment,
+    author: "owner",
+    body: `${CANARY} message`,
+    revision: 1,
+    created_at: at,
+  });
+  await insert("page_kinds", {
+    id: newId(),
+    key: `${CANARY}-kind`,
+    name: `${CANARY} kind`,
+    definition: `${CANARY} kind definition`,
+    added_by: "librarian",
+    status: "active",
+    ...own,
+  });
+  // Enrichment left a mark for the next compile run: put the canary in its reason.
+  await db
+    .prepare("UPDATE encyclopedia_pending SET reason = ? WHERE user_id = ?")
+    .bind(`${CANARY} pending`, alice.id)
+    .run();
+  await insert("events", {
+    id: newId(),
+    user_id: alice.id,
+    kind: "open",
+    target_type: "item",
+    target_id: item,
+    data: JSON.stringify({ note: CANARY }),
+    created_at: at,
+  });
+  // The summary the model stand-in wrote says nothing of Alice's: put the canary in it.
+  await db
+    .prepare("UPDATE renditions SET data = ? WHERE user_id = ? AND kind = 'summary'")
+    .bind(
+      JSON.stringify({
+        summary: `${CANARY} summary`,
+        keyPoints: [`${CANARY} point`],
+        whyItMatters: `${CANARY} matters`,
+      }),
+      alice.id,
+    )
+    .run();
   return library;
 }
 

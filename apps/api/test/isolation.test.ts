@@ -131,6 +131,35 @@ function pathFor(o: Operation, library: Library): string | null {
   });
 }
 
+/**
+ * Personal tables whose rows hold no words of their owner: sign-in and session records, ties
+ * between two things, counters and the pipeline's own bookkeeping. Every other personal table
+ * must hold the canary for Alice, so a new table with text fails here until `seed` fills it.
+ */
+const NO_TEXT = [
+  "assistant_sign_ins",
+  "auth_challenges",
+  "bench_sign_ins",
+  "collection_items",
+  "concept_page_highlights",
+  "credentials",
+  "extension_sign_ins",
+  "idempotency_keys",
+  "invites",
+  "item_tags",
+  "item_topics",
+  "jobs",
+  "page_citations",
+  "page_links",
+  "push_sends",
+  "recall",
+  "reembeds",
+  "run_scores",
+  "sessions",
+  "snapshots",
+  "usage",
+];
+
 describe("every library stays private", () => {
   let alice: { id: string; cookie: string };
   let bob: { id: string; cookie: string };
@@ -172,8 +201,7 @@ describe("every library stays private", () => {
     const without = Object.entries(hers)
       .filter(([, rows]) => !rows.includes(CANARY))
       .map(([table]) => table);
-    // Tables Alice has no row in are named here so that a new personal table is a choice.
-    expect(without).toMatchSnapshot();
+    expect(without).toEqual(NO_TEXT);
   });
 
   it("Bob reaches nothing of Alice's through any route", async () => {
