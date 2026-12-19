@@ -244,17 +244,15 @@ button.primary:hover {
  * Signed out there is no Add, so the card's one button is the screen's pink: the one thing the
  * visitor is invited to do (docs/brand.md).
  */
-.welcome button[type="submit"],
-.welcome button.primary {
+.welcome button[type="submit"]:enabled,
+.welcome button.primary:enabled {
   background: var(--pink);
   border-color: var(--ink-line);
   color: var(--on-pink);
 }
 
-.welcome button[type="submit"]:hover,
-.welcome button.primary:hover {
-  background: var(--pink);
-  border-color: var(--ink-line);
+.welcome button[type="submit"]:enabled:hover,
+.welcome button.primary:enabled:hover {
   box-shadow: var(--offset);
 }
 

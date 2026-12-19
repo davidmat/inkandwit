@@ -912,6 +912,30 @@ describe("pink is Add and what is the member's own (#363)", () => {
     expect(wrong).toEqual([]);
   });
 
+  it("keeps the signed-out card's button quiet while it cannot be pressed, under the pointer too", async () => {
+    const page = await harness.open(named("sign-in"), "desktop", "light", "signed-out");
+    try {
+      const button = page.locator(".welcome button").first();
+      const pink = await token(page, "--pink");
+      expect(parse(await button.evaluate((b) => getComputedStyle(b).backgroundColor))).toEqual(
+        pink,
+      );
+      await button.evaluate((b) => {
+        (b as HTMLButtonElement).disabled = true;
+      });
+      await button.hover({ force: true });
+      const drawn = await button.evaluate((b) => {
+        const style = getComputedStyle(b);
+        return { fill: style.backgroundColor, shadow: style.boxShadow, cursor: style.cursor };
+      });
+      expect(parse(drawn.fill)).not.toEqual(pink);
+      expect(drawn.shadow).toBe("none");
+      expect(drawn.cursor).toBe("not-allowed");
+    } finally {
+      await page.close();
+    }
+  });
+
   it("draws what is chosen one way: filled with the ink", async () => {
     const chosen: [screen: string, selector: string][] = [
       ["encyclopedia", ".chips.kinds .chip.filled"],
