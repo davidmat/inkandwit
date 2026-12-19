@@ -11,7 +11,8 @@ import type { Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { hasSignedOutState, SCREENS, type Screen, startHarness } from "../screens/harness.ts";
 
-vi.setConfig({ testTimeout: 180_000 });
+// A test that walks every screen at two sizes shares the runner with the other harness tests.
+vi.setConfig({ testTimeout: 300_000 });
 
 let harness: Awaited<ReturnType<typeof startHarness>>;
 
@@ -1327,96 +1328,59 @@ describe("the stylesheet keeps the design system's word (#383)", () => {
     expect(soft).toEqual([]);
   });
 
-  /** One call on every screen of the harness, a few at a time, at one size. */
-  async function everyScreen(
-    size: "desktop" | "phone",
-    look: (page: Page, name: string) => Promise<string[]>,
-  ): Promise<string[]> {
-    const found: string[] = [];
-    const queue = [...SCREENS];
-    await Promise.all(
-      Array.from({ length: 4 }, async () => {
-        for (let screen = queue.shift(); screen; screen = queue.shift()) {
-          const state = screen.states.includes("ready") ? "ready" : screen.states[0];
-          if (!state) continue;
-          const page = await harness.open(screen, size, "light", state);
-          try {
-            found.push(...(await look(page, screen.name)));
-          } finally {
-            await page.close();
-          }
-        }
-      }),
-    );
-    return found.sort();
+  interface Seen {
+    /** What carries an overprint and may not: too small, or not a page's title. */
+    overprint: string[];
+    /** A heading that is neither a section's, a thing's name nor a label. */
+    headings: string[];
+    /** Every way back the screen draws. */
+    backs: { name: string; text: string; round: boolean; first: boolean }[];
   }
 
-  it("keeps the overprint for a page's title at display size, on every screen", async () => {
-    for (const size of ["desktop", "phone"] as const) {
-      const wrong = await everyScreen(size, (page, name) =>
-        page.evaluate(
-          ([screen]) =>
-            [...document.querySelectorAll("body *")]
-              .filter((el) => {
-                const style = getComputedStyle(el);
-                const box = el.getBoundingClientRect();
-                return (
-                  style.textShadow !== "none" &&
-                  box.width > 1 &&
-                  // Inherited by what is inside the title: count the one that sets it.
-                  getComputedStyle(el.parentElement as Element).textShadow === "none" &&
-                  // The membership card is a printed object with rules of its own (decision 390).
-                  !el.closest(".mc-section")
-                );
-              })
-              .filter(
-                (el) =>
-                  Number.parseFloat(getComputedStyle(el).fontSize) < 32 ||
-                  !el.matches(".page-header h1, input.title-input"),
-              )
-              .map(
-                (el) =>
-                  `${screen}: ${el.tagName.toLowerCase()}.${el.className} at ${getComputedStyle(el).fontSize}`,
-              ),
-          [name],
-        ),
-      );
-      expect(wrong, size).toEqual([]);
-    }
-  });
-
-  it("has one section heading and one label, and no heading in capitals between them", async () => {
-    const wrong = await everyScreen("desktop", (page, name) =>
-      page.evaluate(
-        ([screen]) =>
-          [...document.querySelectorAll(".content h2")]
-            .filter((h2) => {
-              const box = h2.getBoundingClientRect();
-              return box.width > 1 && box.height > 1 && !h2.closest(".reader, .generated");
-            })
-            .map((h2) => {
-              const style = getComputedStyle(h2);
-              const size = Number.parseFloat(style.fontSize);
-              const capitals = style.textTransform === "uppercase";
-              // A section of a page (20), the name of a thing in a list or a card (16), or a
-              // label in small capitals (11).
-              const fits = capitals ? size === 11 : size === 20 || size === 16;
-              return fits
-                ? ""
-                : `${screen}: "${(h2.textContent ?? "").trim().slice(0, 30)}" at ${size}${capitals ? " in capitals" : ""}`;
-            })
-            .filter(Boolean),
-        [name],
-      ),
-    );
-    expect(wrong).toEqual([]);
-  });
-
-  it("goes back one way: the round arrow that opens a page's bar", async () => {
-    const backs: string[] = [];
-    const wrong = await everyScreen("desktop", async (page, name) => {
-      const seen = await page.evaluate(() =>
-        [...document.querySelectorAll(".content a")]
+  /** What one screen shows of the three things this group holds the stylesheet to. */
+  const look = (page: Page, name: string): Promise<Seen> =>
+    page.evaluate(
+      ([screen]) => ({
+        overprint: [...document.querySelectorAll("body *")]
+          .filter((el) => {
+            const style = getComputedStyle(el);
+            const box = el.getBoundingClientRect();
+            return (
+              style.textShadow !== "none" &&
+              box.width > 1 &&
+              // Inherited by what is inside the title: count the one that sets it.
+              getComputedStyle(el.parentElement as Element).textShadow === "none" &&
+              // The membership card is a printed object with rules of its own (decision 390).
+              !el.closest(".mc-section")
+            );
+          })
+          .filter(
+            (el) =>
+              Number.parseFloat(getComputedStyle(el).fontSize) < 32 ||
+              !el.matches(".page-header h1, input.title-input"),
+          )
+          .map(
+            (el) =>
+              `${screen}: ${el.tagName.toLowerCase()}.${el.className} at ${getComputedStyle(el).fontSize}`,
+          ),
+        headings: [...document.querySelectorAll(".content h2")]
+          .filter((h2) => {
+            const box = h2.getBoundingClientRect();
+            return box.width > 1 && box.height > 1 && !h2.closest(".reader, .generated");
+          })
+          .map((h2) => {
+            const style = getComputedStyle(h2);
+            const size = Number.parseFloat(style.fontSize);
+            const capitals = style.textTransform === "uppercase";
+            // A section of a page (20), the name of a thing in a list or a card (16), or a
+            // label in small capitals (11).
+            const fits = capitals ? size === 11 : size === 20 || size === 16;
+            return fits
+              ? ""
+              : `${screen}: "${(h2.textContent ?? "").trim().slice(0, 30)}" at ${size}${capitals ? " in capitals" : ""}`;
+          })
+          .filter(Boolean),
+        backs: [...document.querySelectorAll(".content a")]
           .filter((a) => a.getBoundingClientRect().width > 1)
           .map((a) => ({
             name: a.getAttribute("aria-label") ?? "",
@@ -1425,12 +1389,64 @@ describe("the stylesheet keeps the design system's word (#383)", () => {
             first: a.parentElement?.matches("nav.reader-bar") === true && !a.previousElementSibling,
           }))
           .filter((a) => a.name.startsWith("Back to") || /^[←‹<]/.test(a.text)),
-      );
-      backs.push(...seen.map((a) => `${name}: ${a.name}`));
-      return seen
+      }),
+      [name],
+    );
+
+  /** Every screen of the harness at one size, a few at a time, each looked at once. */
+  async function everyScreen(size: "desktop" | "phone"): Promise<[name: string, seen: Seen][]> {
+    const found: [string, Seen][] = [];
+    const queue = [...SCREENS];
+    await Promise.all(
+      Array.from({ length: 4 }, async () => {
+        for (let screen = queue.shift(); screen; screen = queue.shift()) {
+          const state = screen.states.includes("ready") ? "ready" : screen.states[0];
+          if (!state) continue;
+          const page = await harness.open(screen, size, "light", state);
+          try {
+            found.push([screen.name, await look(page, screen.name)]);
+          } finally {
+            await page.close();
+          }
+        }
+      }),
+    );
+    return found.sort(([a], [b]) => a.localeCompare(b));
+  }
+
+  // The three tests below read one walk over the screens: drawing each screen once for each of
+  // them kept the runner busy enough to time out the accessibility walk beside it.
+  let walked: Promise<Record<"desktop" | "phone", [string, Seen][]>> | undefined;
+  const walk = () => {
+    walked ??= (async () => ({
+      desktop: await everyScreen("desktop"),
+      phone: await everyScreen("phone"),
+    }))();
+    return walked;
+  };
+
+  it("keeps the overprint for a page's title at display size, on every screen", async () => {
+    const screens = await walk();
+    for (const size of ["desktop", "phone"] as const)
+      expect(
+        screens[size].flatMap(([, seen]) => seen.overprint),
+        size,
+      ).toEqual([]);
+  });
+
+  it("has one section heading and one label, and no heading in capitals between them", async () => {
+    const { desktop } = await walk();
+    expect(desktop.flatMap(([, seen]) => seen.headings)).toEqual([]);
+  });
+
+  it("goes back one way: the round arrow that opens a page's bar", async () => {
+    const { desktop } = await walk();
+    const backs = desktop.flatMap(([name, seen]) => seen.backs.map((a) => `${name}: ${a.name}`));
+    const wrong = desktop.flatMap(([name, seen]) =>
+      seen.backs
         .filter((a) => !a.name.startsWith("Back to") || !a.round || !a.first)
-        .map((a) => `${name}: ${a.name || a.text}`);
-    });
+        .map((a) => `${name}: ${a.name || a.text}`),
+    );
     expect(wrong).toEqual([]);
     // An item, an Encyclopedia page, a Collection, a draft and an entry all have one.
     for (const place of ["the Library", "the Encyclopedia", "Collections", "the Writing desk"])
