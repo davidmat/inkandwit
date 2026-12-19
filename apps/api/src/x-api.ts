@@ -285,6 +285,11 @@ function escapeHtml(text: string): string {
     .replace(/"/g, "&quot;");
 }
 
+/** Whether X gave an Article's text: some of it must be left once it is made into paragraphs. */
+export function hasArticleText(article: ApiPost["article"]): boolean {
+  return Boolean(article?.plain_text && articleHtml(article.plain_text, article.entities));
+}
+
 /** An Article's plain text as the cleaned HTML the extractor turns into blocks. */
 export function articleHtml(text: string, entities: Entities | undefined): string {
   return textRuns(text, entities, () => false)
@@ -364,11 +369,11 @@ export class Mapper {
     const card = link
       ? { url: (link.unwound_url ?? link.expanded_url) as string, title: link.title ?? null }
       : null;
-    const article = post.article?.plain_text
+    const article = hasArticleText(post.article)
       ? {
-          title: post.article.title ?? null,
-          cover: this.coverOf(post.article.cover_media),
-          html: articleHtml(post.article.plain_text, post.article.entities),
+          title: post.article?.title ?? null,
+          cover: this.coverOf(post.article?.cover_media),
+          html: articleHtml(post.article?.plain_text ?? "", post.article?.entities),
         }
       : post.article?.title
         ? { title: post.article.title, cover: null, html: "" }
@@ -508,15 +513,24 @@ export async function readThread(
   }
   // Articles: their text comes from a request of its own.
   for (const post of thread) {
-    if (!Mapper.isArticle(post) || post.article?.plain_text) continue;
+    if (!Mapper.isArticle(post) || hasArticleText(post.article)) continue;
     try {
       mapper.add(await api.article(post.id));
     } catch (error) {
       console.error("X API Article read failed; keeping the post without its text", error);
     }
-    // X sometimes has no text for an Article yet (it writes it after publishing): the save keeps
-    // what there is, and nothing is kept for others, so a later save reads it again.
-    if (!mapper.post(post.id)?.article?.plain_text) complete = false;
+    // X sometimes gives an Article's title without its text (#346): the save keeps what there is,
+    // and nothing is kept for others, so a later save reads it again. What X sent is logged,
+    // without its content, so the next case shows why.
+    const article = mapper.post(post.id)?.article;
+    if (!hasArticleText(article)) {
+      complete = false;
+      console.warn("X API gave an Article without its text", {
+        post: post.id,
+        fields: Object.keys(article ?? {}),
+        textLength: article?.plain_text?.length ?? null,
+      });
+    }
   }
   return { thread: thread.map((post) => mapper.map(mapper.post(post.id) ?? post)), complete };
 }
@@ -624,7 +638,11 @@ async function keptThread(db: D1Database, postId: string): Promise<XPostData[] |
     )
     .bind(postId)
     .first<CaptureRow>();
-  return row ? (JSON.parse(row.thread) as XPostData[]) : null;
+  if (!row) return null;
+  const thread = JSON.parse(row.thread) as XPostData[];
+  // A capture kept before #346 with an Article X gave no text for is read again, not reused.
+  if (thread.some((post) => post.article && !post.article.html)) return null;
+  return thread;
 }
 
 /** A claim older than this is taken over: the save holding it has died. */
