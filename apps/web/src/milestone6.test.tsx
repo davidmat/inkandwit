@@ -1,8 +1,9 @@
 import type { Block, Highlight, Item, ItemMedia, PdfLayout } from "@library/schema";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
 import { ItemPage } from "./ItemPage";
+import { DETAILS_KEY } from "./Reading";
 import { emptyApi } from "./testing";
 
 afterEach(() => {
@@ -99,6 +100,10 @@ const LAYOUT: PdfLayout = {
     { width: 600, height: 800, spans: [{ o: 11, l: 5, x: 0.5, y: 0.5, w: 0.2, h: 0.03 }] },
   ],
 };
+
+// These tests read the captures listed in the item's Details, which open when asked for.
+beforeEach(() => localStorage.setItem(DETAILS_KEY, "open"));
+afterEach(() => localStorage.removeItem(DETAILS_KEY));
 
 describe("PDF item page", () => {
   function pdfApi(highlights: Highlight[]) {
