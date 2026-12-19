@@ -499,6 +499,50 @@ describe("saving a link to an X post", () => {
     await drainQueue({ ...noFetch, xApi: x.api });
     expect(await blocksOf(saved.id)).toContain("The whole text.");
   });
+  it("reads again an Article kept in the layout before its pictures and headings (#346)", async () => {
+    const id = newPostId();
+    const kept = [
+      {
+        id,
+        url: `https://x.com/adalovelace/status/${id}`,
+        handle: "adalovelace",
+        name: "Ada Lovelace",
+        time: null,
+        text: [[{ text: "So much is happening." }]],
+        media: [],
+        card: null,
+        article: { title: "Musings", cover: null, html: "<p>Old one-paragraph layout</p>" },
+        quoted: null,
+      },
+    ];
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO x_captures (post_id, thread, post_ids, all_ids, fetched_at) VALUES (?, ?, ?, ?, ?)`,
+      ).bind(id, JSON.stringify(kept), JSON.stringify([id]), JSON.stringify([id]), Date.now()),
+      env.DB.prepare("INSERT INTO x_capture_posts (post_id, capture_id) VALUES (?, ?)").bind(
+        id,
+        id,
+      ),
+    ]);
+    const post = apiPost(id, "https://t.co/art", {
+      entities: { urls: [{ start: 0, end: 16, expanded_url: `https://x.com/i/article/${id}` }] },
+    });
+    const x = fakeX((url) => {
+      if (url.pathname === `/2/tweets/${id}`)
+        return {
+          data: {
+            id,
+            text: post.text,
+            article: { title: "Musings", plain_text: "The whole text." },
+          },
+        };
+      return { data: [post], includes: { users: [ADA] } };
+    });
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue({ ...noFetch, xApi: x.api });
+    expect(await blocksOf(saved.id)).toContain("The whole text.");
+  });
 
   it("does not keep a thread cut at the search cap for anyone else", async () => {
     const head = newPostId();

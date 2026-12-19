@@ -480,6 +480,7 @@ export class Mapper {
             post.article?.entities,
             this.articleMedia(post.article?.media_entities, post.article?.cover_media),
           ),
+          layout: ARTICLE_LAYOUT,
         }
       : post.article?.title
         ? { title: post.article.title, cover: null, html: "" }
@@ -684,11 +685,10 @@ export function captureIds(thread: XPostData[]): string[] {
 
 interface CaptureRow {
   thread: string;
-  fetched_at: number;
 }
 
-/** When Articles read through the API began to keep their pictures and headings (#346). */
-const ARTICLE_LAYOUT_SINCE = Date.parse("2026-12-19T16:00:00Z");
+/** The layout an Article read through the API is kept in: 2 keeps its pictures and headings (#346). */
+const ARTICLE_LAYOUT = 2;
 
 /**
  * The capture document for an X address, from the shared cache or the API; null when the address
@@ -774,7 +774,7 @@ async function spend(db: D1Database, now: number, posts: number): Promise<void> 
 async function keptThread(db: D1Database, postId: string): Promise<XPostData[] | null> {
   const row = await db
     .prepare(
-      `SELECT c.thread, c.fetched_at FROM x_capture_posts p JOIN x_captures c ON c.post_id = p.capture_id
+      `SELECT c.thread FROM x_capture_posts p JOIN x_captures c ON c.post_id = p.capture_id
        WHERE p.post_id = ? AND c.removed_at IS NULL`,
     )
     .bind(postId)
@@ -784,7 +784,7 @@ async function keptThread(db: D1Database, postId: string): Promise<XPostData[] |
   // A capture kept before #346 with an Article X gave no text for, or with an Article read before
   // its pictures and headings were kept, is read again, not reused.
   if (thread.some((post) => post.article && !post.article.html)) return null;
-  if (row.fetched_at < ARTICLE_LAYOUT_SINCE && thread.some((post) => post.article)) return null;
+  if (thread.some((post) => post.article && post.article.layout !== ARTICLE_LAYOUT)) return null;
   return thread;
 }
 

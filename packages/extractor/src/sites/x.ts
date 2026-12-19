@@ -55,6 +55,8 @@ export interface XArticle {
   title: string | null;
   cover: string | null;
   html: string;
+  /** How the X API reader laid the Article out; 2 since its pictures and headings (#346). */
+  layout?: number;
 }
 
 const ORIGIN = "https://x.com";
