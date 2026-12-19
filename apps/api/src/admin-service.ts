@@ -24,6 +24,7 @@ import type {
   InviteList,
   JobRun,
   JobState,
+  MemberChange,
   PortalAdmin,
   PortalMember,
   PortalOverview,
@@ -31,6 +32,7 @@ import type {
   Refused,
   WebSearchTrial,
 } from "@library/schema";
+import { MEMBER_CHANGES } from "@library/schema";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import {
@@ -46,7 +48,8 @@ import {
 } from "./admin";
 import { type Actor, auditPage, auditRecord } from "./admin-audit";
 import { portalJobs, runJobNow } from "./admin-jobs";
-import { type AppEnv, SESSION_COOKIE } from "./auth";
+import { type AppEnv, forgetSessions, SESSION_COOKIE } from "./auth";
+import { changeMember, type MemberChanged, stateOf } from "./members";
 import { reembedProgress } from "./reembed";
 import { now, randomToken, sha256Hex } from "./util";
 
@@ -83,7 +86,7 @@ export async function adminSignIn(c: Context<AppEnv>): Promise<Response> {
   const session = token
     ? await c.env.DB.prepare(
         `SELECT u.id, u.admin, s.passkey_at FROM sessions s
-         JOIN users u ON u.id = s.user_id AND u.deleted_at IS NULL
+         JOIN users u ON u.id = s.user_id AND u.paused_at IS NULL
          WHERE s.token_hash = ? AND s.client = 'web' AND s.expires_at > ?`,
       )
         .bind(await sha256Hex(token), at)
@@ -126,7 +129,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     if (typeof token !== "string" || token.length < 20) return null;
     const row = await this.env.DB.prepare(
       `SELECT u.id, u.name FROM admin_sessions s
-       JOIN users u ON u.id = s.admin_id AND u.admin = 1 AND u.deleted_at IS NULL
+       JOIN users u ON u.id = s.admin_id AND u.admin = 1 AND u.paused_at IS NULL
        WHERE s.token_hash = ? AND s.expires_at > ?`,
     )
       .bind(await sha256Hex(token), now())
@@ -148,7 +151,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
       .first<{ admin_id: string }>();
     if (!spent) return null;
     const admin = await this.env.DB.prepare(
-      "SELECT id, name FROM users WHERE id = ? AND admin = 1 AND deleted_at IS NULL",
+      "SELECT id, name FROM users WHERE id = ? AND admin = 1 AND paused_at IS NULL",
     )
       .bind(spent.admin_id)
       .first<{ id: string; name: string }>();
@@ -186,17 +189,27 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     const at = now();
     const counts = await this.env.DB.prepare(
       `SELECT
-         (SELECT COUNT(*) FROM users WHERE deleted_at IS NULL) AS members,
-         (SELECT COUNT(*) FROM users WHERE deleted_at IS NULL AND admin = 1) AS admins,
+         (SELECT COUNT(*) FROM users WHERE removal_at IS NULL) AS members,
+         (SELECT COUNT(*) FROM users WHERE admin = 1) AS admins,
+         (SELECT COUNT(*) FROM users WHERE paused_at IS NOT NULL AND removal_at IS NULL) AS paused,
+         (SELECT COUNT(*) FROM users WHERE removal_at IS NOT NULL) AS leaving,
          (SELECT COUNT(*) FROM invites WHERE used_at IS NULL AND revoked_at IS NULL AND expires_at > ?) AS open_invites`,
     )
       .bind(at)
-      .first<{ members: number; admins: number; open_invites: number }>();
+      .first<{
+        members: number;
+        admins: number;
+        paused: number;
+        leaving: number;
+        open_invites: number;
+      }>();
     const jobs = await portalJobs(this.env.DB);
     const reembed = await reembedProgress(this.env.DB);
     return {
       members: counts?.members ?? 0,
       admins: counts?.admins ?? 0,
+      paused: counts?.paused ?? 0,
+      leaving: counts?.leaving ?? 0,
       openInvites: counts?.open_invites ?? 0,
       failedJobs: jobs.filter((job) => job.last?.status === "failed").length,
       reembedding: reembed?.running ?? false,
@@ -209,10 +222,10 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     const at = now();
     // The account only: nothing here reads a library.
     const { results } = await this.env.DB.prepare(
-      `SELECT u.id, u.name, u.admin, u.created_at,
+      `SELECT u.id, u.name, u.admin, u.created_at, u.paused_at, u.paused_by, u.removal_at,
          (SELECT COUNT(*) FROM credentials c WHERE c.user_id = u.id) AS passkeys,
          (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS last_sign_in
-       FROM users u WHERE u.deleted_at IS NULL ORDER BY u.created_at, u.id LIMIT 500`,
+       FROM users u ORDER BY u.created_at, u.id LIMIT 500`,
     )
       .bind(at)
       .all<{
@@ -220,6 +233,9 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
         name: string;
         admin: number;
         created_at: number;
+        paused_at: number | null;
+        paused_by: "admin" | "member" | null;
+        removal_at: number | null;
         passkeys: number;
         last_sign_in: number | null;
       }>();
@@ -227,10 +243,28 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
       id: row.id,
       name: row.name,
       admin: row.admin === 1,
+      state: stateOf(row),
+      closedBy: row.paused_by,
+      removalAt: row.removal_at,
       joinedAt: row.created_at,
       passkeys: row.passkeys,
       lastSignInAt: row.last_sign_in,
     }));
+  }
+
+  async changeMember(
+    token: string,
+    change: MemberChange,
+    id: string,
+  ): Promise<Answer<MemberChanged | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    if (!MEMBER_CHANGES.includes(change) || typeof id !== "string")
+      return { error: "no such change" };
+    const changed = await changeMember(this.env.DB, actor, change, id);
+    // A session this instance checked is forgotten, so the change holds here at once.
+    forgetSessions();
+    return "error" in changed ? { error: changed.error } : changed;
   }
 
   async models(token: string): Promise<Answer<AiSettings>> {

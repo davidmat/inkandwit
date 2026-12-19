@@ -122,7 +122,7 @@ describe("the sign-in hand-off", () => {
 
     const removed = await createUser();
     const ticket = await ticketFor(removed.cookie);
-    await env.DB.prepare("UPDATE users SET deleted_at = ? WHERE id = ?")
+    await env.DB.prepare("UPDATE users SET paused_at = ? WHERE id = ?")
       .bind(Date.now(), removed.id)
       .run();
     expect(await service().signIn(ticket, authorizeUrl(), false)).toBe(null);
@@ -448,6 +448,7 @@ describe("the assistant's library", () => {
         "signIn",
         "tag",
         "userActive",
+        "userGone",
         // Milestone 12: the Encyclopedia, Acquisitions and Periodicals.
         "readPage",
         "listPages",

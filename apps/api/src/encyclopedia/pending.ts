@@ -5,6 +5,7 @@
  * statements so any module that changes the library can add a mark in its own transaction.
  */
 import { changeRow } from "../changes";
+import { accountOpenSql } from "../members";
 import { newId } from "../util";
 import { aboutLibraryIn } from "./text";
 
@@ -207,6 +208,7 @@ export async function backfillPending(db: D1Database, at: number, limit = 200): 
     .prepare(
       `SELECT i.user_id, i.id FROM items i
        WHERE i.deleted_at IS NULL AND i.status = 'ready' AND i.do_not_process = 0
+         AND ${accountOpenSql("i.user_id")}
          AND NOT EXISTS (SELECT 1 FROM encyclopedia_pending p
                          WHERE p.user_id = i.user_id AND p.target_type = 'item' AND p.target_id = i.id)
        LIMIT ?`,

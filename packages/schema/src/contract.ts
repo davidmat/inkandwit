@@ -69,6 +69,8 @@ import {
   Interest,
   InterestCorrection,
   InterestProfile,
+  LeaveRequest,
+  Leaving,
   LibrarianAnswer,
   LibrarianRunList,
   Membership,
@@ -947,6 +949,15 @@ export const CONTRACT: Operation[] = [
     summary: "Changes Membership",
     body: MembershipUpdate,
     response: Membership,
+  }),
+  op({
+    id: "leaveMembership",
+    method: "post",
+    path: "/membership/leave",
+    summary:
+      "Deletes the member's own account: closed at once, gone for good after 30 days, kept by signing in before then",
+    body: LeaveRequest,
+    response: Leaving,
   }),
   op({
     id: "membershipCard",

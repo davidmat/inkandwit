@@ -179,6 +179,7 @@ button.primary {
   color: var(--on-pink);
   box-shadow: var(--offset);
 }
+.button.danger,
 button.danger {
   color: var(--danger);
   border-color: var(--danger);
@@ -434,4 +435,13 @@ td.change {
     padding: 4px 14px;
     font-size: 13px;
   }
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.actions form {
+  margin: 0;
 }

@@ -1,6 +1,6 @@
 import type { Me } from "@library/schema";
 import { useEffect, useState } from "react";
-import type { Api } from "./api";
+import { type Api, ApiError } from "./api";
 import { config } from "./config";
 import { Loading } from "./Layout";
 import { type AllFilter, Library, type LibraryView } from "./Library";
@@ -105,33 +105,73 @@ export function SignIn({
 }) {
   const [error, setError] = useState<string | null>(initialError);
   const [busy, setBusy] = useState(false);
+  // The API's words for a member who deleted their own account and can still keep it.
+  const [deleted, setDeleted] = useState<string | null>(null);
+  const closedOn = closedDay(window.location.search);
+
+  async function signIn(keepAccount: boolean) {
+    setError(null);
+    setBusy(true);
+    try {
+      const me = await api.signIn(keepAccount ? { keepAccount } : undefined);
+      onSignedIn(me);
+      window.dispatchEvent(new Event("library:signed-in"));
+    } catch (e) {
+      // 409: the passkey was accepted, and the account is one its member deleted.
+      if (e instanceof ApiError && e.status === 409 && !keepAccount) setDeleted(e.message);
+      else setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (deleted)
+    return (
+      <section className="sign-in" aria-label="Keep your account">
+        <p className="welcome-line" role="status">
+          {deleted}
+        </p>
+        <button
+          type="button"
+          className="primary large"
+          disabled={busy}
+          onClick={() => void signIn(true)}
+        >
+          Keep my account
+        </button>
+        <p className="muted">
+          <small>Your passkey is asked for once more. To leave it deleted, close this page.</small>
+        </p>
+        {error && <p role="alert">{error}</p>}
+      </section>
+    );
   return (
     <section className="sign-in" aria-label="Sign in">
       <p className="welcome-line">
-        {(next && handOff(next)?.signIn) ||
-          "Everything you want to come back to. Sign in with the passkey you created from your invite."}
+        {closedOn
+          ? `Your account is closed and will be deleted for good on ${closedOn}. To keep it, sign in before then.`
+          : (next && handOff(next)?.signIn) ||
+            "Everything you want to come back to. Sign in with the passkey you created from your invite."}
       </p>
       <button
         type="button"
         className="primary large"
         disabled={busy}
-        onClick={async () => {
-          setError(null);
-          setBusy(true);
-          try {
-            const me = await api.signIn();
-            onSignedIn(me);
-            window.dispatchEvent(new Event("library:signed-in"));
-          } catch (e) {
-            setError((e as Error).message);
-          } finally {
-            setBusy(false);
-          }
-        }}
+        onClick={() => void signIn(false)}
       >
         Sign in with a passkey
       </button>
       {error && <p role="alert">{error}</p>}
     </section>
   );
+}
+
+const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "long", timeZone: "UTC" });
+
+/** The day in `?closed=`, where the app lands after a member deleted their account, in words. */
+export function closedDay(search: string): string | null {
+  const day = new URLSearchParams(search).get("closed");
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const at = Date.parse(`${day}T00:00:00Z`);
+  return Number.isNaN(at) ? null : DAY.format(at);
 }

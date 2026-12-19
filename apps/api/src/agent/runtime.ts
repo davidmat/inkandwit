@@ -4,6 +4,7 @@
  * (./pi.ts) can be replaced without touching them.
  */
 import type { Draft, LibrarianAnswer } from "@library/schema";
+import { accountOpen } from "../members";
 
 /** Work handed to a user's Librarian. Events and schedules start it (decision 36). */
 export type AgentTask =
@@ -60,10 +61,15 @@ export interface AgentRuntime {
 }
 
 /** The runtime this Worker uses. */
-export function agentRuntime(env: Pick<Env, "LIBRARIAN">): AgentRuntime {
+export function agentRuntime(env: Pick<Env, "LIBRARIAN" | "DB">): AgentRuntime {
   return {
-    run: (userId, task, operationId) =>
-      env.LIBRARIAN.get(env.LIBRARIAN.idFromName(userId)).run(userId, task, operationId),
+    run: async (userId, task, operationId) => {
+      // No run starts for a paused account, or for one that is gone, whatever asked for it: a
+      // schedule, a queue stage or an event. A run under way finishes.
+      if (!(await accountOpen(env.DB, userId)))
+        return { runId: "", status: "skipped", reason: "the account is paused" };
+      return env.LIBRARIAN.get(env.LIBRARIAN.idFromName(userId)).run(userId, task, operationId);
+    },
     ask: async (userId, question, asker) => {
       const answer = await env.LIBRARIAN.get(env.LIBRARIAN.idFromName(userId)).ask(
         userId,

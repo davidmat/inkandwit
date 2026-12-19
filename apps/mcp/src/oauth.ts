@@ -81,12 +81,23 @@ export function oauthServers(env: Env): Servers {
           // Reading needs library:read; each tool that adds asks for library:write itself.
           if (!ctx.auth.scope.includes(SCOPES.read))
             return insufficientScope(ctx.auth, [SCOPES.read]);
-          // A removed user's tokens stop working at once.
-          if (!(await libraryOf(env).userActive(ctx.props.userId)))
+          // A paused or removed member's tokens stop working at once.
+          const library = libraryOf(env);
+          if (!(await library.userActive(ctx.props.userId))) {
+            // An account deleted for good leaves nothing here either: its grants are revoked,
+            // so no client keeps one alive by refreshing it. A paused account's grants wait
+            // for it to be resumed. A grant that is never used again ends by itself, 30 days
+            // after its last use.
+            const gone = await library.userGone(ctx.props.userId);
+            if (gone) await forgetGrants(authorization, env, ctx.props.userId);
             return Response.json(
-              { error: "invalid_token", error_description: "the account no longer exists" },
+              {
+                error: "invalid_token",
+                error_description: gone ? "the account no longer exists" : "the account is paused",
+              },
               { status: 401 },
             );
+          }
           return mcpHandler(env)(request, env, ctx);
         },
       },
@@ -94,6 +105,21 @@ export function oauthServers(env: Env): Servers {
   };
   servers.set(env.MCP_ORIGIN, found);
   return found;
+}
+
+/** Revokes every grant, and with it every token, this Worker holds for a user. */
+async function forgetGrants(
+  authorization: OAuthAuthorizationServer<Env>,
+  env: Env,
+  userId: string,
+): Promise<void> {
+  const oauth = authorization.getOAuthApi(env);
+  let cursor: string | undefined;
+  do {
+    const page = await oauth.listUserGrants(userId, cursor ? { cursor } : undefined);
+    for (const grant of page.items) await oauth.revokeGrant(grant.id, userId);
+    cursor = page.cursor;
+  } while (cursor);
 }
 
 /** Answers OAuth and MCP requests. Returns null for every other path. */

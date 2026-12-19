@@ -20,8 +20,8 @@ Only an account with the admin role gets in. The first account of an environment
 
 | Page | What you see and do there |
 |---|---|
-| Overview | How many members and admins there are, how many invites are open, how many background jobs failed on their last run, and the latest records of the audit log |
-| Members | Every account: its name, its role, when it joined, how many passkeys it has and when it last signed in |
+| Overview | How many members and admins there are, how many accounts are paused or being removed, how many invites are open, how many background jobs failed on their last run, and the latest records of the audit log |
+| Members | Every account: its name, its role, when it joined, how many passkeys it has, when it last signed in, and whether it is open, paused or being removed (with the day, and whether the admin or the member closed it). **Pause** and **Resume**; **Remove**, which asks once more on its own page, and **Reopen the account** until the day of deletion. An admin's account has no actions ([Accounts](accounts.md)) |
 | Invites | Make an invite (its link is shown once, on the page that follows), see which are open, used or withdrawn, and withdraw an open one |
 | Models | For each workload, the model in use, its fallback and its price; choose another from the catalogue or type one that is not listed, reset to the default, try the web search provider, and restart re-embedding |
 | Background jobs | Every step of the 15-minute schedule with its last run, and **Run now** |
@@ -76,9 +76,13 @@ Every change an admin makes is written to `admin_audit`, whichever door it came 
 | `reembed.restart` | Re-embedding is started again |
 | `websearch.try` | The web search provider is tried with one query |
 | `invite.create`, `invite.revoke` | An invite is made or withdrawn |
+| `member.pause`, `member.resume` | A member's account is paused or opened again |
+| `member.remove`, `member.restore` | A member's account is closed with its day of deletion, or that is taken back |
 | `job.run` | A background job is started with Run now |
 
 A change and its record go to the database in one batch, so neither exists without the other. A change that is made only when a condition holds (an invite not yet used, no run of the job under way) writes its record under the same condition in that batch, so a second press that changes nothing leaves no record. Two actions are more than one write to the database: a web search trial is a paid call to the provider, and a restart of re-embedding writes a row and queues a message for every library. Their record is written first, as what was asked for, so neither happens without one; such a record can stand for a search or a restart that then failed. A `job.run` record names the run, and how the run went is on the run itself. A test gives each change a record the table refuses and checks that nothing was changed.
+
+A record holds ids, settings and times. It holds no name but the admin's own and no text a person typed: the note on an invite is kept with the invite and not copied into its record (decision 800). The log outlives every account, so what it says about a deleted member is the account's id and what the admin did.
 
 The log only grows. Three triggers on the table refuse an `UPDATE`, a `DELETE` and an `INSERT` that would replace a record (SQLite's `INSERT OR REPLACE` removes the old row without firing a delete trigger). Records are read newest first by `seq`, the order they were written in, 50 to a page.
 

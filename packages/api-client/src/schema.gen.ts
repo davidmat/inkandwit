@@ -1429,6 +1429,23 @@ export interface paths {
         patch: operations["updateMembership"];
         trace?: never;
     };
+    "/membership/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Deletes the member's own account: closed at once, gone for good after 30 days, kept by signing in before then */
+        post: operations["leaveMembership"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/membership/card": {
         parameters: {
             query?: never;
@@ -2696,7 +2713,7 @@ export interface components {
             jobs: components["schemas"]["JobState"][];
         };
         /** @enum {string} */
-        JobName: "stalled" | "periodicals" | "librarian" | "publicist" | "encyclopedia" | "bulletin" | "summaries" | "push" | "x-compliance";
+        JobName: "stalled" | "periodicals" | "librarian" | "publicist" | "encyclopedia" | "bulletin" | "summaries" | "push" | "x-compliance" | "removals";
         JobRun: {
             id: string;
             job: components["schemas"]["JobName"];
@@ -2717,6 +2734,12 @@ export interface components {
             job: components["schemas"]["JobName"];
             last: components["schemas"]["JobRun"] | null;
             active: components["schemas"]["JobRun"] | null;
+        };
+        LeaveRequest: {
+            name: string;
+        };
+        Leaving: {
+            removalAt: number;
         };
         LibrarianAnswer: {
             answer: string;
@@ -3276,6 +3299,8 @@ export interface components {
         SignInQuery: {
             /** @constant */
             verify?: "user";
+            /** @constant */
+            keep?: "account";
         };
         Source: {
             id: string;
@@ -3760,6 +3785,7 @@ export interface operations {
         parameters: {
             query?: {
                 verify?: "user";
+                keep?: "account";
             };
             header?: never;
             path?: never;
@@ -3791,6 +3817,7 @@ export interface operations {
         parameters: {
             query?: {
                 verify?: "user";
+                keep?: "account";
             };
             header?: never;
             path?: never;
@@ -6703,6 +6730,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Membership"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    leaveMembership: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Leaving"];
                 };
             };
             /** @description The request failed; `error` says why. */

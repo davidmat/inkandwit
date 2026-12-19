@@ -13,7 +13,7 @@
 import type { Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { SHORTCUTS } from "../manifest.ts";
-import { SCREENS, type Screen, startHarness } from "../screens/harness.ts";
+import { hasSignedOutState, SCREENS, type Screen, startHarness } from "../screens/harness.ts";
 
 vi.setConfig({ testTimeout: 180_000 });
 
@@ -166,7 +166,7 @@ async function leave(page: Page): Promise<boolean> {
 }
 
 describe("in an installed app's window", () => {
-  const signedIn = SCREENS.filter((s) => !s.states.includes("signed-out"));
+  const signedIn = SCREENS.filter((s) => !hasSignedOutState(s));
 
   for (const shown of signedIn) {
     it(`${shown.name} can be left with the app's own controls, clear of the safe areas`, async () => {

@@ -5,6 +5,7 @@
  * It is in its summary's language: English since decision 550, the item's own for summaries an
  * older prompt wrote that the `summaries` job has not rewritten yet (decisions 256 and 551).
  */
+import { accountOpenSql } from "../members";
 import { EncyclopediaActions, retryOnPageChange } from "./actions";
 import { sourcePageInsert } from "./pending";
 import { problemCount } from "./text";
@@ -107,7 +108,7 @@ export async function backfillSourcePages(db: D1Database, limit = 100): Promise<
     .prepare(
       `SELECT p.user_id, p.item_id FROM pages p JOIN items i ON i.id = p.item_id
        WHERE p.kind = 'source' AND p.revision = 0 AND p.deleted_at IS NULL AND p.status = 'active'
-         AND i.deleted_at IS NULL
+         AND i.deleted_at IS NULL AND ${accountOpenSql("p.user_id")}
          AND EXISTS (SELECT 1 FROM renditions r WHERE r.item_id = i.id AND r.kind = 'summary' AND r.deleted_at IS NULL)
        LIMIT ?`,
     )

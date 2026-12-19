@@ -231,6 +231,21 @@ describe("the push step", () => {
     expect(cardTitle("\nWhy A > B, _mostly_ and *often*")).toBe("Why A > B, mostly and often");
   });
 
+  it("sends nothing to a paused member, and the card's push once the account is resumed", async () => {
+    const { id, device } = await member();
+    await card(id, "A card that waits", NOON - 3600_000);
+    await env.DB.prepare("UPDATE users SET paused_at = ?, paused_by = 'admin' WHERE id = ?")
+      .bind(NOON - 60_000, id)
+      .run();
+    await sendDuePushes(pushEnv, NOON);
+    expect(mine(device.endpoint)).toEqual([]);
+    await env.DB.prepare("UPDATE users SET paused_at = NULL, paused_by = NULL WHERE id = ?")
+      .bind(id)
+      .run();
+    await sendDuePushes(pushEnv, NOON);
+    expect(mine(device.endpoint)).toHaveLength(1);
+  });
+
   it("sends one push a day for a newer card, with the newest card and how many more", async () => {
     const { id, device } = await member();
     await card(id, "## Three of your saves disagree about **backpressure**", NOON - 3600_000);

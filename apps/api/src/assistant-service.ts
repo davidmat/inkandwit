@@ -125,7 +125,7 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       now(),
     ];
     const user = await this.env.DB.prepare(
-      `SELECT u.id, u.name FROM assistant_sign_ins t JOIN users u ON u.id = t.user_id AND u.deleted_at IS NULL
+      `SELECT u.id, u.name FROM assistant_sign_ins t JOIN users u ON u.id = t.user_id AND u.paused_at IS NULL
        WHERE t.ticket_hash = ? AND t.request_hash = ? AND t.expires_at > ? AND t.used_at IS NULL`,
     )
       .bind(ticketHash, requestHash, at)
@@ -144,11 +144,18 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
 
   async userActive(userId: string): Promise<boolean> {
     const user = await this.env.DB.prepare(
-      "SELECT id FROM users WHERE id = ? AND deleted_at IS NULL",
+      "SELECT id FROM users WHERE id = ? AND paused_at IS NULL",
     )
       .bind(userId)
       .first();
     return user !== null;
+  }
+
+  async userGone(userId: string): Promise<boolean> {
+    const user = await this.env.DB.prepare("SELECT id FROM users WHERE id = ?")
+      .bind(userId)
+      .first();
+    return user === null;
   }
 
   async search(

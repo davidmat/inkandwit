@@ -143,11 +143,11 @@ describe("an invite is spent only with the account it makes (#264)", () => {
     expect((await register(tokenOf(link), "Grace")).status).toBe(200);
   });
 
-  it("refuses a passkey link whose account was deleted after the link was opened", async () => {
+  it("refuses a passkey link whose account was closed after the link was opened", async () => {
     const member = await createUser("Lin");
     const token = await createInvite(86_400_000, member.id);
     const { finish } = await begin(token);
-    await env.DB.prepare("UPDATE users SET deleted_at = ? WHERE id = ?")
+    await env.DB.prepare("UPDATE users SET paused_at = ? WHERE id = ?")
       .bind(Date.now(), member.id)
       .run();
     expect((await finish()).status).toBe(403);

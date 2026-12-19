@@ -47,7 +47,7 @@ describe("passkey link", () => {
     const sql = passkeyInviteSql(tokenHash, 1_000);
     expect(sql).toContain(tokenHash);
     expect(sql).not.toContain(token);
-    expect(sql).toContain("u.deleted_at IS NULL AND u.admin = 1");
+    expect(sql).toContain("u.paused_at IS NULL AND u.admin = 1");
     expect(sql).toContain(") = 1;");
   });
 

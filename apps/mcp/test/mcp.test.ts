@@ -11,7 +11,7 @@ import {
 } from "@modelcontextprotocol/client";
 import { describe, expect, it, vi } from "vitest";
 import { handle } from "../src/index";
-import { formActionSource, SIGN_IN_PARAM } from "../src/oauth";
+import { formActionSource, oauthServers, SIGN_IN_PARAM } from "../src/oauth";
 import { READ_TOOLS, WRITE_TOOLS } from "../src/server";
 import { FakeLibrary } from "./library";
 
@@ -441,11 +441,34 @@ describe("OAuth", () => {
     ).toEqual([]);
   });
 
-  it("keeps a removed user's tokens from working", async () => {
+  it("keeps a paused member's tokens from working, and their grants for when they are resumed", async () => {
     const owner = library.addUser(crypto.randomUUID());
     const { client } = await connect(owner);
+    const grants = async () =>
+      (await oauthServers(env).authorization.getOAuthApi(env).listUserGrants(owner)).items.length;
+    expect(await grants()).toBe(1);
     library.users.set(owner, { name: "Owner", active: false });
     await expect(client.listTools()).rejects.toThrow();
+    expect(await grants()).toBe(1);
+    library.users.set(owner, { name: "Owner", active: true });
+    expect((await client.listTools()).tools.length).toBeGreaterThan(0);
+  });
+
+  it("revokes the grants of an account that was deleted for good, when one is next used", async () => {
+    const owner = library.addUser(crypto.randomUUID());
+    const other = library.addUser(crypto.randomUUID());
+    const { client } = await connect(owner);
+    await connect(owner, { name: "A second client" });
+    const { client: others } = await connect(other);
+    const grants = async (userId: string) =>
+      (await oauthServers(env).authorization.getOAuthApi(env).listUserGrants(userId)).items.length;
+    expect(await grants(owner)).toBe(2);
+    library.users.delete(owner);
+    await expect(client.listTools()).rejects.toThrow();
+    // Both clients' grants are gone, so neither can refresh its way back.
+    expect(await grants(owner)).toBe(0);
+    expect(await grants(other)).toBe(1);
+    expect((await others.listTools()).tools.length).toBeGreaterThan(0);
   });
 });
 
