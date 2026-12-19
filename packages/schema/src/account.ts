@@ -19,8 +19,10 @@ export const INVITE_DAYS = 14;
 /** Hours a confirmation link for an address works. */
 export const EMAIL_CONFIRM_HOURS = 24;
 /**
- * Minutes after signing in during which a member can ask to change their address. Later, the web
- * app asks for the passkey again first: the address is where a lost account is recovered.
+ * Minutes after a passkey checked who is using it (a fingerprint, a face or a PIN) during which a
+ * member can ask to change their address. Later, or after a passkey that only showed someone was
+ * there, the web app asks for the passkey again first: the address is where a lost account is
+ * recovered.
  */
 export const EMAIL_CHANGE_FRESH_MINUTES = 10;
 /**

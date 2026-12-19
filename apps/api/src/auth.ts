@@ -88,8 +88,9 @@ async function takeChallenge(db: D1Database, id: string, purpose: "register" | "
 /**
  * Starts a web session after a passkey answered. When the passkey checked who was using it (a
  * fingerprint, a face or a PIN: `verified`), the session records when (`passkey_at`): the admin
- * portal's sign-in asks for such a check less than five minutes old (decisions 762 and 776). A
- * passkey that proved presence alone signs in, and leaves it empty. The session this browser held
+ * portal's sign-in asks for such a check less than five minutes old (decisions 762 and 776), and
+ * a change of the account's e-mail address for one less than ten (decision 807). A passkey that
+ * proved presence alone signs in, and leaves it empty. The session this browser held
  * before, if any, ends, so confirming with a passkey leaves one session, not two.
  */
 async function startSession(c: Context<AppEnv>, userId: string, verified: boolean) {
@@ -405,21 +406,22 @@ export async function sessionUser(
 }
 
 /**
- * When the web app's session with this token was begun, which is when its passkey was last used;
- * null without a live one. Read from the database, not from what this instance remembers.
+ * When the passkey that began the web app's session with this token checked who was using it (a
+ * fingerprint, a face or a PIN); null without a live session, and for a session whose passkey
+ * proved presence alone. Read from the database, not from what this instance remembers.
  */
-export async function sessionBegan(
+export async function passkeyCheckedAt(
   db: D1Database,
   token: string | undefined,
 ): Promise<number | null> {
   if (!token) return null;
   const row = await db
     .prepare(
-      "SELECT created_at FROM sessions WHERE token_hash = ? AND client = 'web' AND expires_at > ?",
+      "SELECT passkey_at FROM sessions WHERE token_hash = ? AND client = 'web' AND expires_at > ?",
     )
     .bind(await sha256Hex(token), now())
-    .first<{ created_at: number }>();
-  return row?.created_at ?? null;
+    .first<{ passkey_at: number | null }>();
+  return row?.passkey_at ?? null;
 }
 
 /** The token of an `Authorization: Bearer` header. */

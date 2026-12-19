@@ -87,10 +87,10 @@ import {
   auth,
   bearer,
   forgetSessions,
+  passkeyCheckedAt,
   requireUser,
   SESSION_COOKIE,
   sameOrigin,
-  sessionBegan,
 } from "./auth";
 import { benchSignIn } from "./bench-service";
 import { Acquisitions } from "./bulletin";
@@ -1386,15 +1386,15 @@ api.get("/membership/email", async (c) => c.json(await accountEmail(c.env.DB, c.
 
 api.post("/membership/email", async (c) => {
   const body: unknown = await c.req.json().catch(() => null);
-  // Only the web app's own session, and one begun with the passkey a moment ago.
+  // Only the web app's own session, and one whose passkey checked who was using it a moment ago.
   const token = bearer(c.req.header("Authorization")) ? undefined : getCookie(c, SESSION_COOKIE);
   const asked = await askEmailChange(
     c.env,
     c.var.userId,
-    await sessionBegan(c.env.DB, token),
+    await passkeyCheckedAt(c.env.DB, token),
     body,
   );
-  // 403: the session is older than ten minutes, and the web app asks for the passkey again.
+  // 403: no such check in the last ten minutes, and the web app asks for the passkey again.
   if ("error" in asked) return c.json({ error: asked.error }, asked.status);
   return c.json(asked, 202);
 });

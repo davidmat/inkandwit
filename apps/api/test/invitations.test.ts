@@ -21,7 +21,7 @@ import { memberLimits, setMemberLimits } from "../src/limits";
 import { changeMember } from "../src/members";
 import { newId, randomToken, sha256Hex } from "../src/util";
 import { SoftwareAuthenticator } from "./authenticator";
-import { call, cookieFrom, createUser, WEB_ORIGIN } from "./helpers";
+import { call, cookieFrom, createUser, passkeyChecked, WEB_ORIGIN } from "./helpers";
 import { mailTo, refuseMail, sentMail, tokenIn } from "./mail";
 
 const EXTENSION = env.EXTENSION_ORIGINS.split(",")[0] as string;
@@ -190,6 +190,7 @@ describe("an admin's invite", () => {
     // So it is nobody's yet. A third member, whose address it really is, asks for it and is
     // sent the link itself, not the notice that goes to an address that has an account.
     const real = await createUser("Real");
+    await passkeyChecked(real.id);
     expect((await post("/membership/email", { email: to }, real.cookie)).status).toBe(202);
     expect(mailTo(to)?.subject).toBe("Confirm your e-mail address for Ink & Wit");
     expect((await post("/auth/email/confirm", { token: tokenIn(mailTo(to)) })).status).toBe(200);

@@ -309,8 +309,9 @@ export interface Api {
   /** The account's e-mail address, whether it is confirmed, and one waiting to be. */
   accountEmail(): Promise<AccountEmail>;
   /**
-   * Sends a confirmation link to an address. Fails with an `ApiError` of status 403 when the
-   * session was not begun with the passkey in the last ten minutes: sign in again, then retry.
+   * Sends a confirmation link to an address. Fails with an `ApiError` of status 403 when no
+   * passkey checked who is using the session in the last ten minutes: sign in again with
+   * `verifyUser`, then retry.
    */
   changeEmail(email: string): Promise<AccountEmail>;
   /** Confirms an address with the token of its link. Needs no session. */

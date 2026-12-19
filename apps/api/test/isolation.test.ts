@@ -14,7 +14,15 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { AssistantService } from "../src/assistant-service";
 import type { PipelineMessage } from "../src/pipeline";
 import { newVapidKey } from "../src/web-push";
-import { call, createUser, drainQueue, queued, settleBackground, testEnv } from "./helpers";
+import {
+  call,
+  createUser,
+  drainQueue,
+  passkeyChecked,
+  queued,
+  settleBackground,
+  testEnv,
+} from "./helpers";
 import { addressOf, CANARY, everythingOf, type Library, PAGE, seed } from "./isolation-seed";
 
 /**
@@ -200,6 +208,8 @@ describe("every library stays private", () => {
   beforeAll(async () => {
     alice = await createUser("Alice");
     bob = await createUser("Bob");
+    // Bob's passkey checked who he is a moment ago, so that no route refuses him for that.
+    await passkeyChecked(bob.id);
     library = await seed(alice);
   });
 

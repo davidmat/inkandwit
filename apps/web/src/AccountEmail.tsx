@@ -1,8 +1,8 @@
 /**
  * The account's e-mail address (milestone 19, criterion 6; docs/accounts.md), in Membership. The
  * address changes only when the link sent to the new one is opened; until then the account keeps
- * the one it has. Asking needs the passkey used in the last ten minutes, so when the session is
- * older the passkey is asked for first.
+ * the one it has. Asking needs a passkey that checked who is using it (a fingerprint, a face or a
+ * PIN) in the last ten minutes, so without one the passkey is asked for first.
  */
 import { type AccountEmail, EMAIL_CONFIRM_HOURS, type Me } from "@library/schema";
 import { type FormEvent, useEffect, useState } from "react";
@@ -25,14 +25,15 @@ export function EmailSection({
     api.accountEmail().then(setAccount, (e: Error) => setError(e.message));
   }, [api]);
 
-  /** Asks for the link; with a session older than ten minutes, after the passkey. */
+  /** Asks for the link; without a passkey check in the last ten minutes, after the passkey. */
   async function ask(email: string): Promise<AccountEmail | null> {
     try {
       return await api.changeEmail(email);
     } catch (e) {
       if (!(e instanceof ApiError) || e.status !== 403) throw e;
     }
-    const again = await api.signIn();
+    // The passkey must check who is using it: one that only shows someone is there is refused.
+    const again = await api.signIn({ verifyUser: true });
     // Another account's passkey was used: this page is no longer that account's.
     if (me && again?.id !== me.id) {
       reload();

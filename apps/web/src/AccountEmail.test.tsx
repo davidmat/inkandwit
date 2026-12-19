@@ -73,8 +73,28 @@ describe("the e-mail address in Membership", () => {
     type("Your e-mail address", "ada@example.test");
     await press("Send confirmation link");
     await waitFor(() => expect(changeEmail).toHaveBeenCalledTimes(2));
+    // The passkey is asked to check who is using it, not only that someone is there.
     expect(signIn).toHaveBeenCalledTimes(1);
+    expect(signIn).toHaveBeenCalledWith({ verifyUser: true });
     expect((await screen.findByRole("status")).textContent).toContain("ada@example.test");
+  });
+
+  it("says so when the passkey could not check who is using it, and sends nothing", async () => {
+    const changeEmail = vi.fn(async () => {
+      throw new ApiError(403, "Use your passkey again to change your e-mail address.");
+    });
+    const refused =
+      "This passkey did not check who you are. Use one that asks for your fingerprint, your face or a PIN.";
+    const signIn = vi.fn(async () => {
+      throw new ApiError(401, refused);
+    });
+    const api = { ...emptyApi(), me: vi.fn(async () => me), changeEmail, signIn };
+    render(<EmailSection api={api} />);
+    await screen.findByText("Your account has no e-mail address yet.");
+    type("Your e-mail address", "ada@example.test");
+    await press("Send confirmation link");
+    expect((await screen.findByRole("alert")).textContent).toBe(refused);
+    expect(changeEmail).toHaveBeenCalledTimes(1);
   });
 
   it("sends nothing when the passkey used was another account's", async () => {

@@ -43,7 +43,7 @@ An address counts as confirmed only when its mailbox has shown that it receives 
 
 In the web app, under Membership, **E-mail address** shows the address and whether it is confirmed. To change it, or to confirm one that is not confirmed yet:
 
-1. Type the address and choose **Send confirmation link**. If the sign-in on that device is more than 10 minutes old, the passkey is asked for first, so a session left open cannot move the account to someone else's address.
+1. Type the address and choose **Send confirmation link**. Unless a passkey checked who you are on that device in the last 10 minutes (with a fingerprint, a face or a PIN), the passkey is asked for first, so a session left open cannot move the account to someone else's address. A passkey that only shows that someone is there, such as a security key without a PIN, signs in but does not open this change: put a PIN on the key, or use a passkey that asks for one.
 2. Open the link in the message, within 24 hours, on any device, and choose **Confirm this address**. Opening the link alone confirms nothing, so a mail program that follows links for a preview does no harm.
 3. The account's address changes at that moment, and the old address receives a notice that it changed.
 

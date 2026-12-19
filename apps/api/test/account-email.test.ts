@@ -14,7 +14,17 @@ import { SIGN_IN_AGAIN } from "../src/account-email";
 import { ADMIN_SESSION_TTL_MS, AdminService } from "../src/admin-service";
 import { forgetSessions } from "../src/auth";
 import { newId, randomToken, sha256Hex } from "../src/util";
-import { call, createUser, settleBackground, testEnv, WEB_ORIGIN } from "./helpers";
+import { SoftwareAuthenticator } from "./authenticator";
+import {
+  call,
+  cookieFrom,
+  createInvite,
+  createUser,
+  passkeyChecked,
+  settleBackground,
+  testEnv,
+  WEB_ORIGIN,
+} from "./helpers";
 import { mailTo, refuseMail, sentMail, tokenIn } from "./mail";
 
 const EXTENSION = env.EXTENSION_ORIGINS.split(",")[0] as string;
@@ -26,9 +36,16 @@ const emailOf = async (cookie: string) =>
   AccountEmail.parse(await (await call("/membership/email", { cookie })).json());
 const confirm = (token: string) => post("/auth/email/confirm", { token });
 
+/** A member who signed in a moment ago, with a passkey that checked who was using it. */
+async function member(name: string) {
+  const user = await createUser(name);
+  await passkeyChecked(user.id);
+  return user;
+}
+
 /** A member whose address is this one, confirmed. */
 async function withEmail(name: string, email: string) {
-  const user = await createUser(name);
+  const user = await member(name);
   await env.DB.prepare("UPDATE users SET email = ?, email_verified_at = ? WHERE id = ?")
     .bind(email, Date.now(), user.id)
     .run();
@@ -41,7 +58,7 @@ afterEach(() => {
 
 describe("an account's e-mail address", () => {
   it("is put on the account only when the link sent to it is opened", async () => {
-    const ada = await createUser("Ada");
+    const ada = await member("Ada");
     expect(await emailOf(ada.cookie)).toEqual({ email: null, verified: false, pending: null });
 
     const to = address("ada");
@@ -91,16 +108,26 @@ describe("an account's e-mail address", () => {
     expect(mailTo(old)?.text).not.toContain(next);
   });
 
-  it("is asked for only from the web app's own session, begun with the passkey a moment ago", async () => {
-    const cy = await createUser("Cy");
+  it("is asked for only from the web app's own session, after a passkey checked who uses it a moment ago", async () => {
     const before = sentMail.length;
-    // A session begun longer ago: the web app asks for the passkey again.
+    const refused = async (cookie: string) => {
+      const response = await post("/membership/email", { email: address("cy") }, cookie);
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({ error: SIGN_IN_AGAIN });
+    };
+    // A session that is new, begun by a passkey that only showed someone was there: the
+    // address is a way back into the account, so that is not enough.
+    const present = await createUser("Only present");
+    await refused(present.cookie);
+    // A check longer ago than ten minutes: the web app asks for the passkey again.
+    const cy = await member("Cy");
+    await passkeyChecked(cy.id, Date.now() - (EMAIL_CHANGE_FRESH_MINUTES * 60_000 + 1000));
+    await refused(cy.cookie);
+    // How new the session itself is does not count.
     await env.DB.prepare("UPDATE sessions SET created_at = ? WHERE user_id = ?")
-      .bind(Date.now() - (EMAIL_CHANGE_FRESH_MINUTES * 60_000 + 1000), cy.id)
+      .bind(Date.now(), cy.id)
       .run();
-    const stale = await post("/membership/email", { email: address("cy") }, cy.cookie);
-    expect(stale.status).toBe(403);
-    expect(await stale.json()).toEqual({ error: SIGN_IN_AGAIN });
+    await refused(cy.cookie);
 
     // The extension's token, however new, asks for nothing.
     const token = randomToken();
@@ -119,10 +146,62 @@ describe("an account's e-mail address", () => {
     expect((await emailOf(cy.cookie)).pending).toBeNull();
   });
 
+  it("takes the passkey's own word for it: one that checked its user opens the change, one that did not does not", async () => {
+    // A real registration and sign-in, not a session written into the table.
+    const authenticator = new SoftwareAuthenticator(WEB_ORIGIN);
+    const start = await post("/auth/register/options", {
+      token: await createInvite(),
+      name: "Key",
+    });
+    const registration = (await start.json()) as {
+      challengeId: string;
+      options: { challenge: string; user: { id: string }; rp: { id: string } };
+    };
+    const registered = await post("/auth/register/verify", {
+      challengeId: registration.challengeId,
+      response: await authenticator.register(registration.options),
+      name: "Key",
+    });
+    // The passkey checked its user when the account was made: the address can be asked for.
+    const first = cookieFrom(registered);
+    expect((await post("/membership/email", { email: address("key") }, first)).status).toBe(202);
+
+    const signIn = async (query: string, cookie: string) => {
+      const asked = (await (await post(`/auth/sign-in/options${query}`, {})).json()) as {
+        challengeId: string;
+        options: { challenge: string };
+      };
+      return post(
+        `/auth/sign-in/verify${query}`,
+        { challengeId: asked.challengeId, response: await authenticator.signIn(asked.options) },
+        cookie,
+      );
+    };
+    // A security key with no PIN shows that someone touched it, not who. It signs in...
+    authenticator.verifiesUser = false;
+    const present = await signIn("", first);
+    expect(present.status).toBe(200);
+    const second = cookieFrom(present);
+    // ...and that new session does not change the address.
+    const refused = await post("/membership/email", { email: address("key") }, second);
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: SIGN_IN_AGAIN });
+    // The web app then asks the passkey to check its user, which this one cannot.
+    expect((await signIn("?verify=user", second)).status).toBe(401);
+    expect((await post("/membership/email", { email: address("key") }, second)).status).toBe(403);
+    // With a PIN or a fingerprint on it, the same passkey opens the change.
+    authenticator.verifiesUser = true;
+    const checked = await signIn("?verify=user", second);
+    expect(checked.status).toBe(200);
+    expect(
+      (await post("/membership/email", { email: address("key") }, cookieFrom(checked))).status,
+    ).toBe(202);
+  });
+
   it("is one account's only, and asking for an address tells nobody whose it is", async () => {
     const taken = address("taken");
     await withEmail("Di", taken);
-    const ed = await createUser("Ed");
+    const ed = await member("Ed");
     // Asking for an address another account has is answered as for a free one.
     const asked = await post("/membership/email", { email: taken }, ed.cookie);
     const free = address("free");
@@ -147,7 +226,7 @@ describe("an account's e-mail address", () => {
     refuseMail(null);
 
     // Two accounts ask for the same free address; the first to confirm has it.
-    const flo = await createUser("Flo");
+    const flo = await member("Flo");
     const wanted = address("wanted");
     await post("/membership/email", { email: wanted }, ed.cookie);
     const edToken = tokenIn(mailTo(wanted));
@@ -163,7 +242,7 @@ describe("an account's e-mail address", () => {
   });
 
   it("is confirmed by the latest link only, and within 24 hours", async () => {
-    const gus = await createUser("Gus");
+    const gus = await member("Gus");
     const [first, second] = [address("first"), address("second")];
     await post("/membership/email", { email: first }, gus.cookie);
     await post("/membership/email", { email: second }, gus.cookie);
@@ -178,7 +257,7 @@ describe("an account's e-mail address", () => {
   });
 
   it("is not used up by a refusal: a link opened while the account is paused works once it is open", async () => {
-    const ida = await createUser("Ida");
+    const ida = await member("Ida");
     const wanted = address("ida");
     await post("/membership/email", { email: wanted }, ida.cookie);
     const token = tokenIn(mailTo(wanted));
@@ -215,7 +294,7 @@ describe("an account's e-mail address", () => {
   });
 
   it("sends a member's confirmation links to no more than five addresses a day", async () => {
-    const eve = await createUser("Eve");
+    const eve = await member("Eve");
     for (let n = 0; n < EMAIL_LINKS_A_DAY; n++)
       expect((await post("/membership/email", { email: address("eve") }, eve.cookie)).status).toBe(
         202,
@@ -243,7 +322,7 @@ describe("an account's e-mail address", () => {
 
   it("can be confirmed by a member whose invite was passed on as a link", async () => {
     const mine = address("unverified");
-    const ida = await createUser("Ida");
+    const ida = await member("Ida");
     await env.DB.prepare("UPDATE users SET email = ? WHERE id = ?").bind(mine, ida.id).run();
     expect(await emailOf(ida.cookie)).toEqual({ email: mine, verified: false, pending: null });
     expect((await post("/membership/email", { email: mine }, ida.cookie)).status).toBe(202);

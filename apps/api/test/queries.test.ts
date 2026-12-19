@@ -249,7 +249,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "secret",
   "auth.ts: UPDATE users SET email = NULL, updated_at = ?2 WHERE email_verified_at IS NULL AND email = #0e937d0d":
     "secret",
-  "auth.ts: SELECT created_at FROM sessions WHERE token_hash = ? AND client = 'web' AND expires_at > ? #d6f566f0":
+  "auth.ts: SELECT passkey_at FROM sessions WHERE token_hash = ? AND client = 'web' AND expires_at > ? #c1307480":
     "secret",
   "invites.ts: (SELECT COUNT(*) FROM invites WHERE created_by = ? AND from_supply = 1 AND user_id IS NULL #fa77acdd":
     "sender",
