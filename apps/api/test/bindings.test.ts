@@ -47,6 +47,7 @@ describe("bindings", () => {
       "0047_members.sql",
       "0048_email_and_invites.sql",
       "0049_invite_requests.sql",
+      "0050_recovery_links.sql",
     ]);
   });
 

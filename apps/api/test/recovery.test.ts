@@ -1,0 +1,339 @@
+/**
+ * Getting back into an account whose passkeys are lost (milestone 19, criterion 10;
+ * docs/accounts.md, decision 813): a link at the account's confirmed address that makes one new
+ * passkey, once and for one hour, and an answer that tells nobody whether an address is a
+ * member's.
+ */
+import { env } from "cloudflare:test";
+import { InviteLink, RECOVERY_LINKS_A_DAY, RECOVERY_MINUTES } from "@library/schema";
+import { afterEach, describe, expect, it } from "vitest";
+import { forgetRecoveryLinks, sendRecovery } from "../src/recovery";
+import { newId, sha256Hex } from "../src/util";
+import { SoftwareAuthenticator } from "./authenticator";
+import { call, cookieFrom, createUser, settleBackground, testEnv, WEB_ORIGIN } from "./helpers";
+import { mailTo, refuseMail, sentMail, tokenIn } from "./mail";
+
+const address = (name: string) => `${name}-${newId().toLowerCase()}@example.test`;
+const post = (path: string, body: unknown, cookie?: string) =>
+  call(path, { method: "POST", body: JSON.stringify(body), ...(cookie ? { cookie } : {}) });
+
+/** A member whose confirmed address is this one. */
+async function withEmail(name: string, email: string, verified = true) {
+  const user = await createUser(name);
+  await env.DB.prepare("UPDATE users SET email = ?, email_verified_at = ? WHERE id = ?")
+    .bind(email, verified ? Date.now() : null, user.id)
+    .run();
+  return user;
+}
+
+/** Asks as the web app's page does, and waits for what happens after the answer. */
+async function ask(email: string) {
+  const response = await post("/auth/recover", { email });
+  const answer = { status: response.status, body: await response.json() };
+  await settleBackground();
+  return answer;
+}
+
+const linkOf = (token: string) => post("/auth/register/link", { token });
+
+/** Makes a passkey with a link that names an account: no name is typed. */
+async function addPasskeyWith(token: string, authenticator: SoftwareAuthenticator) {
+  const start = await post("/auth/register/options", { token });
+  if (start.status !== 200) return start;
+  const { challengeId, options } = (await start.json()) as {
+    challengeId: string;
+    options: { challenge: string; user: { id: string } };
+  };
+  const made = await post("/auth/register/verify", {
+    challengeId,
+    response: await authenticator.register(options),
+  });
+  // The account is told of its new passkey after the answer: the notice belongs to this test.
+  await settleBackground();
+  return made;
+}
+
+async function signIn(authenticator: SoftwareAuthenticator) {
+  const asked = (await (await post("/auth/sign-in/options", {})).json()) as {
+    challengeId: string;
+    options: { challenge: string };
+  };
+  return post("/auth/sign-in/verify", {
+    challengeId: asked.challengeId,
+    response: await authenticator.signIn(asked.options),
+  });
+}
+
+const SUBJECT = "A way back into your Ink & Wit account";
+const SAME = { status: 202, body: { ok: true } };
+
+afterEach(() => {
+  refuseMail(null);
+});
+
+describe("a recovery link", () => {
+  it("is sent to the account's confirmed address and makes one new passkey, once", async () => {
+    const to = address("ada");
+    const ada = await withEmail("Ada", to);
+    // Typed as people type: the address is one whatever its case or the space around it.
+    expect(await ask(`  ${to.toUpperCase()} `)).toEqual(SAME);
+
+    const mail = mailTo(to);
+    expect(mail?.subject).toBe(SUBJECT);
+    expect(mail?.text).toContain(`within ${RECOVERY_MINUTES} minutes`);
+    expect(mail?.text).toContain(`${WEB_ORIGIN}/register#invite=`);
+    const token = tokenIn(mail);
+    // Only the token's hash is kept, with the hour it works for.
+    const row = await env.DB.prepare(
+      "SELECT user_id, recovery, email, created_at, expires_at FROM invites WHERE token_hash = ?",
+    )
+      .bind(await sha256Hex(token))
+      .first<{
+        user_id: string;
+        recovery: number;
+        email: string | null;
+        created_at: number;
+        expires_at: number;
+      }>();
+    expect(row).toMatchObject({ user_id: ada.id, recovery: 1, email: null });
+    expect((row?.expires_at ?? 0) - (row?.created_at ?? 0)).toBe(RECOVERY_MINUTES * 60_000);
+
+    // The page the link opens learns that it adds a passkey to an account, and asks for no name.
+    const link = await linkOf(token);
+    expect(link.status).toBe(200);
+    expect(InviteLink.parse(await link.json())).toEqual({ account: "Ada" });
+
+    const authenticator = new SoftwareAuthenticator(WEB_ORIGIN);
+    const added = await addPasskeyWith(token, authenticator);
+    expect(added.status).toBe(200);
+    expect(await added.json()).toEqual({ id: ada.id, name: "Ada" });
+    // Signed in at once, as the same account, and the new passkey signs in from now on.
+    expect(await (await call("/me", { cookie: cookieFrom(added) })).json()).toMatchObject({
+      id: ada.id,
+    });
+    expect((await signIn(authenticator)).status).toBe(200);
+    // The account's address hears that a passkey was added.
+    await settleBackground();
+    expect(mailTo(to)?.subject).toBe("The ways to sign in to your Ink & Wit account changed");
+    expect(mailTo(to)?.text).toContain("A passkey was added");
+
+    // Once: the link opens nothing a second time.
+    expect((await linkOf(token)).status).toBe(403);
+    expect((await addPasskeyWith(token, new SoftwareAuthenticator(WEB_ORIGIN))).status).toBe(403);
+  });
+
+  it("stops working after one hour", async () => {
+    const to = address("bo");
+    await withEmail("Bo", to);
+    await ask(to);
+    const token = tokenIn(mailTo(to));
+    expect((await linkOf(token)).status).toBe(200);
+    await env.DB.prepare("UPDATE invites SET expires_at = ? WHERE token_hash = ?")
+      .bind(Date.now() - 1, await sha256Hex(token))
+      .run();
+    expect((await linkOf(token)).status).toBe(403);
+    expect((await addPasskeyWith(token, new SoftwareAuthenticator(WEB_ORIGIN))).status).toBe(403);
+  });
+
+  it("opens nothing while its account is paused, and works again when the account is open", async () => {
+    const to = address("ivy");
+    const ivy = await withEmail("Ivy", to);
+    await ask(to);
+    const token = tokenIn(mailTo(to));
+    await env.DB.prepare("UPDATE users SET paused_at = ?, paused_by = 'admin' WHERE id = ?")
+      .bind(Date.now(), ivy.id)
+      .run();
+    expect((await linkOf(token)).status).toBe(403);
+    expect((await addPasskeyWith(token, new SoftwareAuthenticator(WEB_ORIGIN))).status).toBe(403);
+    await env.DB.prepare("UPDATE users SET paused_at = NULL, paused_by = NULL WHERE id = ?")
+      .bind(ivy.id)
+      .run();
+    expect((await addPasskeyWith(token, new SoftwareAuthenticator(WEB_ORIGIN))).status).toBe(200);
+  });
+
+  it("opens nothing once its account is an admin's, at the page or with a passkey made for it", async () => {
+    const to = address("jo");
+    const jo = await withEmail("Jo", to);
+    await ask(to);
+    const token = tokenIn(mailTo(to));
+    // The page was opened while the account was a member's: the passkey step is asked for.
+    const start = await post("/auth/register/options", { token });
+    expect(start.status).toBe(200);
+    const { challengeId, options } = (await start.json()) as {
+      challengeId: string;
+      options: { challenge: string; user: { id: string } };
+    };
+    await env.DB.prepare("UPDATE users SET admin = 1 WHERE id = ?").bind(jo.id).run();
+    try {
+      expect((await linkOf(token)).status).toBe(403);
+      expect((await post("/auth/register/options", { token })).status).toBe(403);
+      const made = await post("/auth/register/verify", {
+        challengeId,
+        response: await new SoftwareAuthenticator(WEB_ORIGIN).register(options),
+      });
+      expect(made.status).toBe(403);
+      expect(made.headers.get("set-cookie")).toBeNull();
+      const passkeys = await env.DB.prepare(
+        "SELECT COUNT(*) AS n FROM credentials WHERE user_id = ?",
+      )
+        .bind(jo.id)
+        .first<{ n: number }>();
+      expect(passkeys?.n).toBe(0);
+    } finally {
+      await env.DB.prepare("UPDATE users SET admin = 0 WHERE id = ?").bind(jo.id).run();
+    }
+    // The link was not spent by the refusal: it works for the member the account is again.
+    expect((await addPasskeyWith(token, new SoftwareAuthenticator(WEB_ORIGIN))).status).toBe(200);
+  });
+
+  it("is answered alike for every address, and sent only for an open member's confirmed one", async () => {
+    const before = sentMail.length;
+    // No account has it.
+    expect(await ask(address("nobody"))).toEqual(SAME);
+    expect(await sendRecovery(testEnv, address("nobody"))).toBe("no account");
+    // An account only carries it: nobody showed that the address is theirs.
+    const carried = address("carried");
+    await withEmail("Cy", carried, false);
+    expect(await ask(carried)).toEqual(SAME);
+    // A paused account opens no door, this one neither.
+    const paused = address("paused");
+    const di = await withEmail("Di", paused);
+    await env.DB.prepare("UPDATE users SET paused_at = ?, paused_by = 'admin' WHERE id = ?")
+      .bind(Date.now(), di.id)
+      .run();
+    expect(await ask(paused)).toEqual(SAME);
+    // The admin's account opens the portal: its way back is not a mailbox.
+    const owner = address("owner");
+    const admin = await withEmail("Owner", owner);
+    await env.DB.prepare("UPDATE users SET admin = 1 WHERE id = ?").bind(admin.id).run();
+    try {
+      expect(await ask(owner)).toEqual(SAME);
+      expect(await sendRecovery(testEnv, owner)).toBe("no account");
+    } finally {
+      await env.DB.prepare("UPDATE users SET admin = 0 WHERE id = ?").bind(admin.id).run();
+    }
+    expect(sentMail.length).toBe(before);
+    const links = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM invites WHERE recovery = 1 AND user_id IN (?, ?)",
+    )
+      .bind(di.id, admin.id)
+      .first<{ n: number }>();
+    expect(links?.n).toBe(0);
+    // What is not an address is said to be none, which tells nothing about anyone.
+    expect((await post("/auth/recover", { email: "not an address" })).status).toBe(400);
+  });
+
+  it("is sent to one account a few times a day at most, whoever asks", async () => {
+    const to = address("ed");
+    await withEmail("Ed", to);
+    const before = sentMail.length;
+    for (let i = 0; i < RECOVERY_LINKS_A_DAY; i++) expect(await ask(to)).toEqual(SAME);
+    expect(sentMail.length - before).toBe(RECOVERY_LINKS_A_DAY);
+    // One more is answered as ever, and nothing leaves.
+    expect(await ask(to)).toEqual(SAME);
+    expect(await sendRecovery(testEnv, to)).toBe("too many");
+    expect(sentMail.length - before).toBe(RECOVERY_LINKS_A_DAY);
+    // A day later the account can be sent one again.
+    expect(await sendRecovery(testEnv, to, Date.now() + 86_400_000 + 1000)).toBe("sent");
+  });
+
+  it("ends the link sent before it, only once its own message has left", async () => {
+    const to = address("flo");
+    await withEmail("Flo", to);
+    await ask(to);
+    const first = tokenIn(mailTo(to));
+
+    // The mail service takes nothing: no link is made, and the first still works.
+    refuseMail("E_SENDER_DOMAIN_NOT_AVAILABLE");
+    expect(await sendRecovery(testEnv, to)).toBe("not sent");
+    expect((await linkOf(first)).status).toBe(200);
+    refuseMail(null);
+    // Nor does a refused message use up the day's count.
+    const count = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM invites i JOIN users u ON u.id = i.user_id WHERE u.email = ? AND i.recovery = 1",
+    )
+      .bind(to)
+      .first<{ n: number }>();
+    expect(count?.n).toBe(1);
+
+    await ask(to);
+    const second = tokenIn(mailTo(to));
+    expect(second).not.toBe(first);
+    expect((await linkOf(first)).status).toBe(403);
+    expect((await linkOf(second)).status).toBe(200);
+  });
+
+  it("leaves a passkey link the owner made by hand as it is", async () => {
+    const to = address("gus");
+    const gus = await withEmail("Gus", to);
+    const byHand = `hand-${newId()}${newId()}`;
+    await env.DB.prepare(
+      "INSERT INTO invites (id, token_hash, note, created_at, expires_at, user_id) VALUES (?, ?, 'Passkey link', ?, ?, ?)",
+    )
+      .bind(newId(), await sha256Hex(byHand), Date.now(), Date.now() + 86_400_000, gus.id)
+      .run();
+    await ask(to);
+    expect((await linkOf(tokenIn(mailTo(to)))).status).toBe(200);
+    expect((await linkOf(byHand)).status).toBe(200);
+  });
+
+  it("is deleted a day after it was made, used or not, and a link made by hand is not", async () => {
+    const to = address("gus");
+    const gus = await withEmail("Gus", to);
+    // One that is used, one that nobody opens, and the owner's own passkey link for the account.
+    await ask(to);
+    const used = tokenIn(mailTo(to));
+    expect((await addPasskeyWith(used, new SoftwareAuthenticator(WEB_ORIGIN))).status).toBe(200);
+    await ask(to);
+    const byHand = newId();
+    await env.DB.prepare(
+      "INSERT INTO invites (id, token_hash, note, created_at, expires_at, user_id) VALUES (?, ?, 'Passkey link', ?, ?, ?)",
+    )
+      .bind(byHand, await sha256Hex(newId()), Date.now(), Date.now() + 86_400_000, gus.id)
+      .run();
+    const links = async () =>
+      (
+        await env.DB.prepare("SELECT id, recovery FROM invites WHERE user_id = ? ORDER BY recovery")
+          .bind(gus.id)
+          .all<{ id: string; recovery: number }>()
+      ).results;
+    expect((await links()).map((row) => row.recovery)).toEqual([0, 1, 1]);
+    // Within the day they are counted, so they stay.
+    await forgetRecoveryLinks(env.DB, Date.now() + 86_400_000 - 60_000);
+    expect(await links()).toHaveLength(3);
+    await forgetRecoveryLinks(env.DB, Date.now() + 86_400_000 + 60_000);
+    expect(await links()).toEqual([{ id: byHand, recovery: 0 }]);
+    // The passkey the link made is the account's own, and stays.
+    const passkeys = await env.DB.prepare("SELECT COUNT(*) AS n FROM credentials WHERE user_id = ?")
+      .bind(gus.id)
+      .first<{ n: number }>();
+    expect(passkeys?.n).toBe(1);
+  });
+});
+
+describe("an invite link", () => {
+  it("says that it makes a new account, which then needs a name", async () => {
+    const token = `new-${newId()}${newId()}`;
+    await env.DB.prepare(
+      "INSERT INTO invites (id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)",
+    )
+      .bind(newId(), await sha256Hex(token), Date.now(), Date.now() + 3600_000)
+      .run();
+    const link = await linkOf(token);
+    expect(InviteLink.parse(await link.json())).toEqual({ account: null });
+    const unnamed = await post("/auth/register/options", { token });
+    expect(unnamed.status).toBe(400);
+    expect(await unnamed.json()).toEqual({ error: "Type the name your account should have." });
+    // The invite is not spent by that.
+    expect((await linkOf(token)).status).toBe(200);
+    expect((await post("/auth/register/options", { token, name: "Hal" })).status).toBe(200);
+  });
+
+  it("that does not exist is refused, and says nothing else", async () => {
+    const none = await linkOf("no-such-link");
+    expect(none.status).toBe(403);
+    expect(await none.json()).toEqual({
+      error: "This link no longer works. Ask for a new one.",
+    });
+  });
+});

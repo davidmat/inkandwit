@@ -1,6 +1,6 @@
 /**
- * Rate limits (milestone 19, criterion 17; decision 811): sign-in, registration, the landing
- * page's request form and saving refuse a caller who is past the limit. The limits are Workers
+ * Rate limits (milestone 19, criterion 17; decision 811): sign-in, registration, recovery, the
+ * landing page's request form and saving refuse a caller who is past the limit. The limits are Workers
  * Rate Limiting bindings, which the test runtime counts for real, a minute at a time.
  *
  * A minute can turn in the middle of a test, and the count starts again when it does. So a test
@@ -14,9 +14,15 @@ import { AssistantService } from "../src/assistant-service";
 import { listRequests } from "../src/invite-requests";
 import { type Limit, TOO_MANY } from "../src/rate-limits";
 import { newId } from "../src/util";
-import { call, createUser, testEnv } from "./helpers";
+import { call, createUser, settleBackground, testEnv } from "./helpers";
 
-const LIMITS = { SIGN_IN_LIMIT: 20, REGISTER_LIMIT: 10, REQUEST_LIMIT: 3, SAVE_LIMIT: 60 };
+const LIMITS = {
+  SIGN_IN_LIMIT: 20,
+  REGISTER_LIMIT: 10,
+  REQUEST_LIMIT: 3,
+  RECOVER_LIMIT: 5,
+  SAVE_LIMIT: 60,
+};
 
 /** An address no other test calls from (documentation range, RFC 5737 and 3849). */
 let callers = 0;
@@ -111,6 +117,21 @@ describe("the limit on sign-in and registration", () => {
     expect((await post("/auth/register/options", caller(), body)).status).toBe(403);
     // Registration and sign-in are counted apart.
     expect((await post("/auth/sign-in/options", address)).status).toBe(200);
+  });
+
+  it("refuses a caller's address past 5 requests for a recovery link in a minute", async () => {
+    const address = caller();
+    // No account has this address: the answer is the same, and each request still counts.
+    const body = { email: `nobody-${newId().slice(0, 8).toLowerCase()}@example.test` };
+    const all = await answers("RECOVER_LIMIT", () => post("/auth/recover", address, body));
+    await settleBackground();
+    const statuses = all.map((response) => response.status);
+    expect(statuses.slice(0, LIMITS.RECOVER_LIMIT)).toEqual(Array(LIMITS.RECOVER_LIMIT).fill(202));
+    const refused = all.find((response) => response.status === 429);
+    expect(refused).toBeDefined();
+    if (refused) await tooMany(refused);
+    expect((await post("/auth/recover", caller(), body)).status).toBe(202);
+    await settleBackground();
   });
 });
 

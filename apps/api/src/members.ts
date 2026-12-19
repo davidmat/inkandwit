@@ -12,7 +12,7 @@
 import { type MemberChange, type MemberState, REMOVAL_GRACE_DAYS } from "@library/schema";
 import { contactOf } from "./account-email";
 import { type Actor, auditRecord, type Condition } from "./admin-audit";
-import { accountClosedMail, sendMail } from "./mail";
+import { accountClosedMail, sendMail, type WayChange, waysChangedMail } from "./mail";
 import { now } from "./util";
 
 /** How long a removal can be undone before the account is deleted. */
@@ -244,4 +244,10 @@ export async function tellClosed(
 ): Promise<void> {
   const to = await contactOf(env.DB, userId);
   if (to) await sendMail(env, accountClosedMail(to, by, removalAt));
+}
+
+/** Tells the account's address that a way to sign in was added or removed (decision 814). */
+export async function tellWays(env: Env, userId: string, change: WayChange): Promise<void> {
+  const to = await contactOf(env.DB, userId);
+  if (to) await sendMail(env, waysChangedMail(to, change));
 }

@@ -6,7 +6,7 @@
  * opaque random tokens in an HttpOnly cookie; only their SHA-256 is stored.
  */
 
-import { PasskeyVerifyRequest } from "@library/schema";
+import { InviteLinkRequest, PasskeyVerifyRequest, RecoverRequest } from "@library/schema";
 import {
   type AuthenticationResponseJSON,
   type AuthenticatorTransport,
@@ -22,28 +22,30 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { confirmEmail } from "./account-email";
 import { CONFIRMED, memberLimits } from "./limits";
-import { closedAccount, stay } from "./members";
+import { closedAccount, stay, tellWays } from "./members";
 import { limitByAddress } from "./rate-limits";
+import { sendRecovery } from "./recovery";
 import { base64url, fromBase64url, newId, now, randomToken, sha256Hex } from "./util";
 
 // `__Host-`: only this host can set it, never a sibling such as staging (decision 577).
 export const SESSION_COOKIE = "__Host-session";
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const CHALLENGE_TTL_MS = 5 * 60 * 1000;
+export const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 
 export type AppEnv = { Bindings: Env; Variables: { userId: string } };
 
-function relyingParty(env: Env) {
+export function relyingParty(env: Pick<Env, "WEB_ORIGIN">) {
   const origin = new URL(env.WEB_ORIGIN);
   return { rpID: origin.hostname, origin: origin.origin };
 }
 
-const RegisterOptionsBody = z.object({
-  token: z.string().min(1),
-  name: z.string().trim().min(1).max(100),
-});
+// A link that names an account needs no name: the account keeps its own (decisions 578, 813).
+const Name = z.string().trim().min(1).max(100);
+const RegisterOptionsBody = z.object({ token: z.string().min(1).max(200), name: Name.optional() });
 // The contract's bounded shape: anyone may post here, so the response's map is bounded (#252).
 const VerifyBody = PasskeyVerifyRequest;
+const NO_NAME = "Type the name your account should have.";
+const NOT_VALID_INVITE = "This link no longer works. Ask for a new one.";
 
 /**
  * An invite opens nothing while the account that sent it is paused or leaving (decision 808): it
@@ -58,6 +60,13 @@ const SENDER_OPEN =
  */
 const ADDRESS_FREE = `NOT EXISTS (SELECT 1 FROM users known WHERE known.email = invites.email AND known.${CONFIRMED})`;
 
+/**
+ * A link asked for by e-mail never opens an admin's account (decision 813): none is made for
+ * one, and one made for a member who became an admin since opens nothing either. A passkey link
+ * the owner made through the repository (decision 578) is not such a link.
+ */
+const NOT_AN_ADMINS_WAY_BACK = "(invites.recovery = 0 OR u.admin = 0)";
+
 /** Looks up an invite that can still be used. */
 async function usableInvite(db: D1Database, token: string) {
   return db
@@ -65,13 +74,14 @@ async function usableInvite(db: D1Database, token: string) {
       `SELECT invites.id, invites.user_id, u.name FROM invites LEFT JOIN users u ON u.id = invites.user_id
        WHERE invites.token_hash = ? AND invites.used_at IS NULL AND invites.revoked_at IS NULL
          AND invites.expires_at > ? AND (invites.user_id IS NULL OR u.paused_at IS NULL)
-         AND ${SENDER_OPEN} AND ${ADDRESS_FREE}`,
+         AND ${NOT_AN_ADMINS_WAY_BACK} AND ${SENDER_OPEN} AND ${ADDRESS_FREE}`,
     )
     .bind(await sha256Hex(token), now())
     .first<{ id: string; user_id: string | null; name: string | null }>();
 }
 
-async function takeChallenge(db: D1Database, id: string, purpose: "register" | "sign-in") {
+/** Takes a challenge out of the table: it answers one attempt, whether that succeeds or not. */
+export async function takeChallenge(db: D1Database, id: string, purpose: "register" | "sign-in") {
   const row = await db
     .prepare(
       "DELETE FROM auth_challenges WHERE id = ? AND purpose = ? RETURNING challenge, invite_id, user_id, expires_at",
@@ -127,18 +137,42 @@ export const auth = new Hono<AppEnv>();
 auth.use("/register/*", limitByAddress("REGISTER_LIMIT"));
 auth.use("/sign-in/*", limitByAddress("SIGN_IN_LIMIT"));
 auth.use("/email/confirm", limitByAddress("SIGN_IN_LIMIT"));
+auth.use("/recover", limitByAddress("RECOVER_LIMIT"));
+
+// What a link to `/register` is for, so the page asks for a name only when it makes an account.
+auth.post("/register/link", async (c) => {
+  const body = InviteLinkRequest.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request" }, 400);
+  const invite = await usableInvite(c.env.DB, body.data.token);
+  if (!invite) return c.json({ error: NOT_VALID_INVITE }, 403);
+  return c.json({ account: invite.user_id ? invite.name : null });
+});
+
+/**
+ * "Lost your passkey?" (decision 813). The answer is the same for every address and is given
+ * before the address is looked up: whether a link is sent, and the sending, come after it.
+ */
+auth.post("/recover", async (c) => {
+  const body = RecoverRequest.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "That is not an e-mail address." }, 400);
+  c.executionCtx.waitUntil(
+    // Nothing of the address reaches the log, whatever went wrong.
+    sendRecovery(c.env, body.data.email).catch(() => console.error("recovery link not made")),
+  );
+  return c.json({ ok: true }, 202);
+});
 
 auth.post("/register/options", async (c) => {
   const body = RegisterOptionsBody.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request" }, 400);
   const invite = await usableInvite(c.env.DB, body.data.token);
-  if (!invite)
-    return c.json({ error: "This invite is not valid. Ask the owner for a new one." }, 403);
+  if (!invite) return c.json({ error: NOT_VALID_INVITE }, 403);
   const { rpID } = relyingParty(c.env);
   // A passkey link names its account: the passkey is added to it, and the account keeps its name
   // (decision 578). Any other invite makes a new account.
   const userId = invite.user_id ?? newId();
   const name = invite.name ?? body.data.name;
+  if (!name) return c.json({ error: NO_NAME }, 400);
   const options = await generateRegistrationOptions({
     rpName: "Ink & Wit",
     rpID,
@@ -157,7 +191,7 @@ auth.post("/register/options", async (c) => {
 });
 
 auth.post("/register/verify", async (c) => {
-  const body = VerifyBody.extend({ name: z.string().trim().min(1).max(100) }).safeParse(
+  const body = VerifyBody.extend({ name: Name.optional() }).safeParse(
     await c.req.json().catch(() => null),
   );
   if (!body.success) return c.json({ error: "invalid request" }, 400);
@@ -210,14 +244,16 @@ auth.post("/register/verify", async (c) => {
     at,
   );
   const existing = await c.env.DB.prepare(
-    "SELECT u.name, u.paused_at FROM invites i JOIN users u ON u.id = i.user_id WHERE i.id = ?",
+    `SELECT u.name, u.paused_at, (i.recovery = 1 AND u.admin = 1) AS admins
+     FROM invites i JOIN users u ON u.id = i.user_id WHERE i.id = ?`,
   )
     .bind(challenge.invite_id)
-    .first<{ name: string; paused_at: number | null }>();
-  if (existing && existing.paused_at !== null) {
-    // The account a passkey link names was paused or removed after the link was opened.
+    .first<{ name: string; paused_at: number | null; admins: number }>();
+  if (existing && (existing.paused_at !== null || existing.admins === 1)) {
+    // The account a passkey link names was paused or removed after the link was opened, or a
+    // link asked for by e-mail names an account that is an admin's now.
     await release();
-    return c.json({ error: "This invite is not valid. Ask the owner for a new one." }, 403);
+    return c.json({ error: NOT_VALID_INVITE }, 403);
   }
   if (existing) {
     // A passkey link: one more passkey for the account it names.
@@ -228,7 +264,14 @@ auth.post("/register/verify", async (c) => {
       throw error;
     }
     await startSession(c, challenge.user_id, userVerified);
+    // The account's address hears of it, whoever held the link (decision 814).
+    c.executionCtx.waitUntil(tellWays(c.env, challenge.user_id, "passkey added by link"));
     return c.json({ id: challenge.user_id, name: existing.name });
+  }
+  const name = body.data.name;
+  if (!name) {
+    await release();
+    return c.json({ error: NO_NAME }, 400);
   }
   const { newMemberInvites } = await memberLimits(c.env.DB);
   await c.env.DB.batch([
@@ -249,7 +292,7 @@ auth.post("/register/verify", async (c) => {
          WHERE i.id = ?3 AND i.email IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM users u WHERE u.email = i.email AND u.${CONFIRMED})
        ) known ON 1`,
-    ).bind(challenge.user_id, body.data.name, challenge.invite_id, at, newMemberInvites),
+    ).bind(challenge.user_id, name, challenge.invite_id, at, newMemberInvites),
     credentialRow,
     // The first account of an environment is its admin, who invites everyone else (decision 241).
     c.env.DB.prepare(
@@ -260,7 +303,7 @@ auth.post("/register/verify", async (c) => {
     throw error;
   });
   await startSession(c, challenge.user_id, userVerified);
-  return c.json({ id: challenge.user_id, name: body.data.name });
+  return c.json({ id: challenge.user_id, name });
 });
 
 /** What a passkey that proved presence alone is told when asked to check who is using it. */

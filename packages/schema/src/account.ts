@@ -117,3 +117,50 @@ export const InviteRequestForm = z.object({
   words: z.string().trim().max(REQUEST_WORDS_MAX).optional(),
 });
 export type InviteRequestForm = z.infer<typeof InviteRequestForm>;
+
+/**
+ * What a link to `/register` is for (`POST /auth/register/link`): a new account, or one more
+ * passkey for the account it names (a passkey link or a recovery link, decisions 578 and 813).
+ */
+export const InviteLinkRequest = z.object({ token: z.string().min(1).max(200) });
+export type InviteLinkRequest = z.infer<typeof InviteLinkRequest>;
+export const InviteLink = z.object({
+  /** The name of the account the link adds a passkey to; null when it makes a new account. */
+  account: z.string().nullable(),
+});
+export type InviteLink = z.infer<typeof InviteLink>;
+
+/** Minutes a recovery link works (milestone 19, criterion 10). */
+export const RECOVERY_MINUTES = 60;
+/** The most recovery links one account is sent in any 24 hours, whoever asks for them. */
+export const RECOVERY_LINKS_A_DAY = 3;
+
+/** Body of `POST /auth/recover`: the address of the account to get back into. */
+export const RecoverRequest = z.object({ email: EmailAddress });
+export type RecoverRequest = z.infer<typeof RecoverRequest>;
+/** Its answer, the same for every address: whether a message leaves is not said. */
+export const RecoverAnswer = z.object({ ok: z.literal(true) });
+export type RecoverAnswer = z.infer<typeof RecoverAnswer>;
+
+/**
+ * Minutes after a passkey checked who is using it during which a member can add or remove a way
+ * to sign in. Later the web app asks for the passkey again first, as for the e-mail address.
+ */
+export const WAYS_FRESH_MINUTES = 10;
+/** The most passkeys one account holds. */
+export const PASSKEYS_MAX = 20;
+
+/** A passkey of the account, as Membership lists it. */
+export const Passkey = z.object({
+  /** The credential's id, as the browser knows it. */
+  id: z.string(),
+  createdAt: z.number(),
+  lastUsedAt: z.number().nullable(),
+  /** Whether its maker says it is kept in a passkey manager and so reaches other devices. */
+  synced: z.boolean(),
+});
+export type Passkey = z.infer<typeof Passkey>;
+
+/** Answer of `GET /membership/ways` and of every change to it: the account's ways to sign in. */
+export const SignInWays = z.object({ passkeys: z.array(Passkey) });
+export type SignInWays = z.infer<typeof SignInWays>;

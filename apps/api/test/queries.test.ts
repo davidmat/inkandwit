@@ -253,6 +253,8 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "secret",
   "invites.ts: DELETE FROM invites WHERE used_at IS NULL AND (expires_at <= ?1 OR revoked_at <= ?1) #9c8d7f7c":
     "secret",
+  // A link back into an account, a day after it was made: swept by its age, whoever it was for.
+  "recovery.ts: DELETE FROM invites WHERE recovery = 1 AND created_at <= ? #86baf02d": "secret",
   "invites.ts: (SELECT COUNT(*) FROM invites WHERE created_by = ? AND from_supply = 1 AND user_id IS NULL #fa77acdd":
     "sender",
   "invites.ts: (SELECT COUNT(*) FROM invites WHERE created_by = ? AND from_supply = 1 AND user_id IS NULL #4ae4bf24":
