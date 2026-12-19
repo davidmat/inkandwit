@@ -1161,3 +1161,282 @@ describe("a title edited in place stays a title on a touch screen (#359)", () =>
     }
   });
 });
+
+describe("type sizes are tokens, and metadata steps back by its ink (#372)", () => {
+  const stylesheet = () =>
+    readFileSync(new URL("../src/riso.css", import.meta.url), "utf8").replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+
+  it("sets every font size from a type token, or as an em of the text around it", () => {
+    const css = stylesheet();
+    const tokens = new Set(
+      [...css.matchAll(/(--text-[a-z-]+)\s*:/g)].map(([, name]) => name ?? ""),
+    );
+    // The scale (decision 796). A size that fits none of these is a new decision, not a new number.
+    expect([...tokens].sort()).toEqual(
+      [
+        "--text-overline",
+        "--text-meta",
+        "--text-small",
+        "--text-label",
+        "--text-body",
+        "--text-title",
+        "--text-prose",
+        "--text-reading",
+        "--text-heading",
+        "--text-display-s",
+        "--text-display-m",
+        "--text-display-l",
+      ].sort(),
+    );
+    const wrong: string[] = [];
+    const used = new Set<string>();
+    for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      for (const [, property, value] of (body ?? "").matchAll(
+        /(?:^|[;\s])(font-size|font)\s*:\s*([^;]+);/g,
+      )) {
+        const size = (value ?? "").trim();
+        const token = size.match(/var\((--text-[a-z-]+)\)/)?.[1];
+        if (token) used.add(token);
+        const fits =
+          property === "font"
+            ? size === "inherit" || (token !== undefined && tokens.has(token))
+            : (token !== undefined && tokens.has(token) && size === `var(${token})`) ||
+              /^\d*\.?\d+em$/.test(size);
+        if (!fits) wrong.push(`${(selector ?? "").trim().replace(/\s+/g, " ")}: ${size}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+    // And none is kept that nothing uses.
+    expect([...tokens].filter((name) => !used.has(name))).toEqual([]);
+  });
+
+  it("prints metadata in an ink a title stands 1.6 to 1 above, still readable on paper", async () => {
+    for (const theme of THEMES) {
+      const page = await harness.open(named("library-reading"), "desktop", theme, "ready");
+      try {
+        const ink = await token(page, "--ink");
+        const muted = await token(page, "--ink-muted");
+        expect(contrast(ink, muted), `${theme}: a title against metadata`).toBeGreaterThanOrEqual(
+          1.6,
+        );
+        for (const surface of ["--paper", "--paper-raised"]) {
+          expect(
+            contrast(muted, await token(page, surface)),
+            `${theme}: metadata on ${surface}`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+        // What the owner sees: a row's title and the line under it.
+        const row = await page
+          .locator(".lib-row")
+          .first()
+          .evaluate((li) => {
+            const title = li.querySelector(".item-title") as Element;
+            const meta = li.querySelector(".meta") as Element;
+            return {
+              title: getComputedStyle(title).color,
+              meta: getComputedStyle(meta).color,
+              weight: Number(getComputedStyle(meta).fontWeight),
+            };
+          });
+        expect(contrast(parse(row.title), parse(row.meta)), theme).toBeGreaterThanOrEqual(1.6);
+        expect(row.weight, `${theme}: metadata is not bold`).toBeLessThanOrEqual(500);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  it("keeps small type off the phone: little of a page is under 13 pixels", async () => {
+    // The review counted 45 to 68% of these pages' characters under 13px on a phone.
+    for (const name of ["library-reading", "encyclopedia", "activity", "periodicals", "bulletin"]) {
+      const page = await harness.open(named(name), "phone", "light", "ready");
+      try {
+        const share = await page.evaluate(() => {
+          let small = 0;
+          let all = 0;
+          const walker = document.createTreeWalker(
+            document.querySelector(".content") as Element,
+            NodeFilter.SHOW_TEXT,
+          );
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const parent = node.parentElement;
+            const length = (node.textContent ?? "").trim().length;
+            if (!parent || !length) continue;
+            const box = parent.getBoundingClientRect();
+            if (box.width < 2 || box.height < 2) continue;
+            all += length;
+            if (Number.parseFloat(getComputedStyle(parent).fontSize) < 13) small += length;
+          }
+          return all ? small / all : 0;
+        });
+        expect(share, name).toBeLessThan(0.1);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  it("sizes a heading inside text that is read by the text, none smaller than a deeper one", async () => {
+    const page = await harness.open(named("reader-article"), "desktop", "light", "ready");
+    try {
+      const sizes = await page.evaluate(() => {
+        const reader = document.querySelector(".content .reader") as HTMLElement;
+        const size = (tag: string) => {
+          const probe = document.createElement(tag);
+          probe.textContent = "A heading";
+          reader.append(probe);
+          const px = Number.parseFloat(getComputedStyle(probe).fontSize);
+          probe.remove();
+          return px;
+        };
+        return {
+          text: Number.parseFloat(getComputedStyle(reader).fontSize),
+          headings: ["h2", "h3", "h4", "h5", "h6"].map(size),
+        };
+      });
+      expect(sizes.text).toBe(19);
+      const [h2, h3, h4, h5, h6] = sizes.headings as [number, number, number, number, number];
+      expect(h2).toBeGreaterThan(h3);
+      expect(h3).toBeGreaterThanOrEqual(sizes.text);
+      expect(h4).toBeLessThanOrEqual(h3);
+      expect(Math.min(h4, h5, h6)).toBeGreaterThanOrEqual(16);
+    } finally {
+      await page.close();
+    }
+  });
+});
+
+describe("the stylesheet keeps the design system's word (#383)", () => {
+  it("draws no blur and no soft shadow", () => {
+    const css = readFileSync(new URL("../src/riso.css", import.meta.url), "utf8").replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+    expect(css).not.toMatch(/backdrop-filter|blur\(/);
+    const soft = [...css.matchAll(/box-shadow\s*:\s*([^;]+);/g)]
+      .map(([, value]) => (value ?? "").trim())
+      .filter((value) => {
+        if (value === "none" || /^var\(--offset(-selected)?\)$/.test(value)) return false;
+        // x, y, then blur: a hard shadow has none, or 0.
+        const lengths = value.match(/-?\d*\.?\d+(px)?(?=\s|$)/g) ?? [];
+        return lengths.length < 2 || Number.parseFloat(lengths[2] ?? "0") !== 0;
+      });
+    expect(soft).toEqual([]);
+  });
+
+  /** One call on every screen of the harness, a few at a time, at one size. */
+  async function everyScreen(
+    size: "desktop" | "phone",
+    look: (page: Page, name: string) => Promise<string[]>,
+  ): Promise<string[]> {
+    const found: string[] = [];
+    const queue = [...SCREENS];
+    await Promise.all(
+      Array.from({ length: 4 }, async () => {
+        for (let screen = queue.shift(); screen; screen = queue.shift()) {
+          const state = screen.states.includes("ready") ? "ready" : screen.states[0];
+          if (!state) continue;
+          const page = await harness.open(screen, size, "light", state);
+          try {
+            found.push(...(await look(page, screen.name)));
+          } finally {
+            await page.close();
+          }
+        }
+      }),
+    );
+    return found.sort();
+  }
+
+  it("keeps the overprint for a page's title at display size, on every screen", async () => {
+    for (const size of ["desktop", "phone"] as const) {
+      const wrong = await everyScreen(size, (page, name) =>
+        page.evaluate(
+          ([screen]) =>
+            [...document.querySelectorAll("body *")]
+              .filter((el) => {
+                const style = getComputedStyle(el);
+                const box = el.getBoundingClientRect();
+                return (
+                  style.textShadow !== "none" &&
+                  box.width > 1 &&
+                  // Inherited by what is inside the title: count the one that sets it.
+                  getComputedStyle(el.parentElement as Element).textShadow === "none" &&
+                  // The membership card is a printed object with rules of its own (decision 390).
+                  !el.closest(".mc-section")
+                );
+              })
+              .filter(
+                (el) =>
+                  Number.parseFloat(getComputedStyle(el).fontSize) < 32 ||
+                  !el.matches(".page-header h1, input.title-input"),
+              )
+              .map(
+                (el) =>
+                  `${screen}: ${el.tagName.toLowerCase()}.${el.className} at ${getComputedStyle(el).fontSize}`,
+              ),
+          [name],
+        ),
+      );
+      expect(wrong, size).toEqual([]);
+    }
+  });
+
+  it("has one section heading and one label, and no heading in capitals between them", async () => {
+    const wrong = await everyScreen("desktop", (page, name) =>
+      page.evaluate(
+        ([screen]) =>
+          [...document.querySelectorAll(".content h2")]
+            .filter((h2) => {
+              const box = h2.getBoundingClientRect();
+              return box.width > 1 && box.height > 1 && !h2.closest(".reader, .generated");
+            })
+            .map((h2) => {
+              const style = getComputedStyle(h2);
+              const size = Number.parseFloat(style.fontSize);
+              const capitals = style.textTransform === "uppercase";
+              // A section of a page (20), the name of a thing in a list or a card (16), or a
+              // label in small capitals (11).
+              const fits = capitals ? size === 11 : size === 20 || size === 16;
+              return fits
+                ? ""
+                : `${screen}: "${(h2.textContent ?? "").trim().slice(0, 30)}" at ${size}${capitals ? " in capitals" : ""}`;
+            })
+            .filter(Boolean),
+        [name],
+      ),
+    );
+    expect(wrong).toEqual([]);
+  });
+
+  it("goes back one way: the round arrow that opens a page's bar", async () => {
+    const backs: string[] = [];
+    const wrong = await everyScreen("desktop", async (page, name) => {
+      const seen = await page.evaluate(() =>
+        [...document.querySelectorAll(".content a")]
+          .filter((a) => a.getBoundingClientRect().width > 1)
+          .map((a) => ({
+            name: a.getAttribute("aria-label") ?? "",
+            text: (a.textContent ?? "").trim(),
+            round: a.matches(".icon-button"),
+            first: a.parentElement?.matches("nav.reader-bar") === true && !a.previousElementSibling,
+          }))
+          .filter((a) => a.name.startsWith("Back to") || /^[←‹<]/.test(a.text)),
+      );
+      backs.push(...seen.map((a) => `${name}: ${a.name}`));
+      return seen
+        .filter((a) => !a.name.startsWith("Back to") || !a.round || !a.first)
+        .map((a) => `${name}: ${a.name || a.text}`);
+    });
+    expect(wrong).toEqual([]);
+    // An item, an Encyclopedia page, a Collection, a draft and an entry all have one.
+    for (const place of ["the Library", "the Encyclopedia", "Collections", "the Writing desk"])
+      expect(
+        backs.some((back) => back.endsWith(`Back to ${place}`)),
+        place,
+      ).toBe(true);
+  });
+});
