@@ -87,6 +87,17 @@ export const JOBS: Record<
       failed: ["check failed at X", "checks failed at X"],
     },
   },
+  removals: {
+    name: "Account removals",
+    does: "Deletes the accounts whose 30 days to undo have passed: every row, stored file, vector and the Librarian's own state. A large library takes more than one run. Run now deletes nothing sooner.",
+    counts: {
+      removed: ["account deleted", "accounts deleted"],
+      unfinished: ["account still being deleted", "accounts still being deleted"],
+      rows: ["row deleted", "rows deleted"],
+      files: ["file deleted", "files deleted"],
+      vectors: ["vector deleted", "vectors deleted"],
+    },
+  },
 };
 
 const time = (at: number) =>

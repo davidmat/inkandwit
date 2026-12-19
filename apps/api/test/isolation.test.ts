@@ -88,6 +88,8 @@ const BODIES: Record<string, (a: Library) => { body: unknown; outcome?: Outcome;
     actOnCard: () => ({ body: { action: "done" } }),
     sendChat: () => ({ body: { body: `What do I hold about ${CANARY}?` } }),
     updateMembership: () => ({ body: { notes: "Bob's notes" } }),
+    // Alice's name closes no account from Bob's session: not hers, and not his.
+    leaveMembership: () => ({ body: { name: "Alice" } }),
     correctInterest: () => ({ body: { kind: "topic", key: "bob", correction: 1 } }),
     addMemory: () => ({ body: { kind: "fact", body: "Bob likes maps" } }),
     updateMemory: () => ({ body: { body: "Bob's memory" } }),
@@ -476,7 +478,7 @@ describe("every library stays private", () => {
       saveEntry: { call: (b, a) => service.saveEntry(b, { entryId: a.entry }), refused: true },
     };
     /** Not about a library: the sign-in hand-off, tested in assistant-service.test.ts. */
-    const NOT_LIBRARY = ["constructor", "signIn", "userActive", "fetch", "actions"];
+    const NOT_LIBRARY = ["constructor", "signIn", "userActive", "userGone", "fetch", "actions"];
     /** Asked of the Librarian, whose tools are tried in librarian-isolation.test.ts. */
     const LIBRARIAN = ["ask"];
 

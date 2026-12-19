@@ -44,7 +44,7 @@ async function countFor(db: D1Database, userId: string): Promise<number> {
 
 /** Starts a run for every account, replacing any unfinished one. */
 export async function startReembed(env: Env, model: string, at = Date.now()): Promise<number> {
-  const { results } = await env.DB.prepare("SELECT id FROM users WHERE deleted_at IS NULL").all<{
+  const { results } = await env.DB.prepare("SELECT id FROM users WHERE removal_at IS NULL").all<{
     id: string;
   }>();
   for (const { id } of results) {
@@ -72,6 +72,14 @@ export async function reembedding(db: D1Database, userId: string): Promise<boole
     .bind(userId)
     .first<{ running: number }>();
   return Boolean(row);
+}
+
+/** Ends the run of an account that is being deleted: nothing of it is embedded again. */
+export async function dropReembed(db: D1Database, userId: string): Promise<void> {
+  await db
+    .prepare("DELETE FROM reembeds WHERE user_id = ? AND finished_at IS NULL")
+    .bind(userId)
+    .run();
 }
 
 /** Progress of the latest run over every account, or null if the model never changed. */

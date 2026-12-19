@@ -7,6 +7,7 @@
  * that make a second call in the same day (week, hour) the same run.
  */
 import { JOB_NAMES, type JobName, type JobRun, type JobState } from "@library/schema";
+import { runRemovals } from "./account-removal";
 import type { Condition } from "./admin-audit";
 import { encyclopediaSchedule, librarianSchedule, publicistSchedule } from "./agent/schedule";
 import { modelsFor } from "./ai";
@@ -75,6 +76,10 @@ export async function runJob(env: Env, job: JobName, force: boolean): Promise<Co
       }
       return { ...counts, ...refreshed };
     }
+    case "removals":
+      // Deletes the accounts whose 30 days to undo have passed (milestone 19, criterion 12).
+      // "Run now" deletes nothing sooner: the time is the account's, not the schedule's.
+      return runRemovals(env, at);
   }
 }
 

@@ -26,6 +26,7 @@ import { Acquisitions } from "./bulletin";
 import { CHANGED_ROW, changeRow } from "./changes";
 import { Collections } from "./collections";
 import { Library } from "./library";
+import { accountOpenSql } from "./members";
 import { Periodicals } from "./periodicals";
 import { recordRecall } from "./recall";
 import { newId, now } from "./util";
@@ -791,7 +792,8 @@ export async function usersWithUnreported(db: D1Database): Promise<string[]> {
   const { results } = await db
     .prepare(
       `SELECT DISTINCT user_id FROM activities WHERE card_id IS NULL AND role = 'librarian'
-       AND origin IS NULL AND undone_at IS NULL AND action IN (SELECT value FROM json_each(?)) LIMIT 500`,
+       AND origin IS NULL AND undone_at IS NULL AND action IN (SELECT value FROM json_each(?))
+       AND ${accountOpenSql("activities.user_id")} LIMIT 500`,
     )
     .bind(JSON.stringify([...HOUSEKEEPING]))
     .all<{ user_id: string }>();

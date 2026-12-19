@@ -77,9 +77,9 @@ describe("passkeys", () => {
     expect(await me.json()).toMatchObject({ id: owner.id, name: "Owner" });
   });
 
-  it("refuses a passkey link for a deleted account", async () => {
+  it("refuses a passkey link for a paused or removed account", async () => {
     const gone = await createUser("Gone");
-    await env.DB.prepare("UPDATE users SET deleted_at = ? WHERE id = ?")
+    await env.DB.prepare("UPDATE users SET paused_at = ? WHERE id = ?")
       .bind(Date.now(), gone.id)
       .run();
     const link = await createInvite(undefined, gone.id);

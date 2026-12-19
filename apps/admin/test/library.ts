@@ -11,9 +11,12 @@ import type {
   AuditEntry,
   Invite,
   JobState,
+  MemberChange,
+  MemberState,
   PortalAdmin,
   PortalMember,
 } from "@library/schema";
+import { REMOVAL_GRACE_DAYS } from "@library/schema";
 
 const REFUSED = { refused: true } as const;
 export const T0 = Date.UTC(2026, 11, 19, 9, 30);
@@ -35,11 +38,24 @@ export class Library implements AdminApi {
   #next = 1;
 
   membersList: PortalMember[] = [
-    { id: "owner", name: "Owner", admin: true, joinedAt: T0, passkeys: 2, lastSignInAt: T0 },
+    {
+      id: "owner",
+      name: "Owner",
+      admin: true,
+      state: "open",
+      closedBy: null,
+      removalAt: null,
+      joinedAt: T0,
+      passkeys: 2,
+      lastSignInAt: T0,
+    },
     {
       id: "m2",
       name: '<script>alert("x")</script>',
       admin: false,
+      state: "open",
+      closedBy: null,
+      removalAt: null,
       joinedAt: T0 + 3600_000,
       passkeys: 1,
       lastSignInAt: null,
@@ -241,8 +257,10 @@ export class Library implements AdminApi {
 
   async overview(token: string) {
     return this.#call(token, "overview", [], () => ({
-      members: this.membersList.length,
+      members: this.membersList.filter((m) => m.state !== "leaving").length,
       admins: 1,
+      paused: this.membersList.filter((m) => m.state === "paused").length,
+      leaving: this.membersList.filter((m) => m.state === "leaving").length,
       openInvites: 1,
       failedJobs: 1,
       reembedding: false,
@@ -251,6 +269,28 @@ export class Library implements AdminApi {
   }
   async members(token: string) {
     return this.#call(token, "members", [], () => this.membersList);
+  }
+  /** As the service does: each change only from the state it applies to, never to an admin. */
+  async changeMember(token: string, change: MemberChange, id: string) {
+    return this.#call(token, "changeMember", [change, id], () => {
+      const member = this.membersList.find((m) => m.id === id);
+      if (!member) return { error: "no such member" };
+      if (member.admin && (change === "pause" || change === "remove"))
+        return { error: "An admin's account cannot be paused or removed." };
+      const from: Record<MemberChange, MemberState[]> = {
+        pause: ["open"],
+        resume: ["paused"],
+        remove: ["open", "paused"],
+        restore: ["leaving"],
+      };
+      if (!from[change].includes(member.state))
+        return { error: `This account cannot be changed that way now (${change}).` };
+      const removalAt = change === "remove" ? Date.now() + REMOVAL_GRACE_DAYS * 86_400_000 : null;
+      member.state = change === "pause" ? "paused" : change === "remove" ? "leaving" : "open";
+      member.closedBy = member.state === "open" ? null : "admin";
+      member.removalAt = removalAt;
+      return { state: member.state, removalAt };
+    });
   }
   async models(token: string) {
     return this.#call(token, "models", [], () => this.settings);

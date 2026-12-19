@@ -190,8 +190,16 @@ export interface AssistantApi {
    * issued for this authorisation request and has not expired or been used. `consume` spends it.
    */
   signIn(ticket: string, authorizeUrl: string, consume: boolean): Promise<AssistantSignIn | null>;
-  /** Whether the user still exists: a removed user's tokens stop working at once. */
+  /**
+   * Whether the account is open: a paused or removed member's tokens stop working at once. Asked
+   * before every call.
+   */
   userActive(userId: string): Promise<boolean>;
+  /**
+   * Whether the account was deleted for good. The connector then revokes the grants it holds for
+   * it. False for a paused account, whose grants wait for it to be resumed.
+   */
+  userGone(userId: string): Promise<boolean>;
 
   search(
     userId: string,

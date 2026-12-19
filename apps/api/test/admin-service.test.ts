@@ -19,6 +19,7 @@ import {
 import { forgetSettings, workloadConfig } from "../src/ai";
 import { NOT_VERIFIED } from "../src/auth";
 import { BenchService } from "../src/bench-service";
+import { changeMember } from "../src/members";
 import { newId, sha256Hex } from "../src/util";
 import { SoftwareAuthenticator } from "./authenticator";
 import {
@@ -352,6 +353,7 @@ const CALLS: Record<
 > = {
   overview: (api, token) => api.overview(token),
   members: (api, token) => api.members(token),
+  changeMember: (api, token) => api.changeMember(token, "pause", "no-such-member"),
   models: (api, token) => api.models(token),
   setModel: (api, token) =>
     api.setModel(token, "summarise", {
@@ -443,7 +445,7 @@ describe("a portal session", () => {
     expect(await service().session(token)).toBeNull();
     for (const [name, make] of Object.entries(CALLS))
       expect(await make(service(), token), name).toEqual({ refused: true });
-    await env.DB.prepare("UPDATE users SET admin = 1, deleted_at = ? WHERE id = ?")
+    await env.DB.prepare("UPDATE users SET admin = 1, paused_at = ? WHERE id = ?")
       .bind(Date.now(), admin.id)
       .run();
     expect(await service().session(token)).toBeNull();
@@ -505,7 +507,8 @@ describe("the audit log", () => {
     ]);
     expect(log[1]).toMatchObject({ before: { model: base?.model }, after: setting });
     expect(log[2]).toMatchObject({ before: setting, after: null });
-    expect(log[3]?.after).toMatchObject({ note: "for Grace" });
+    // The time it lasts, and not its note, which may name a person: a record is never deleted.
+    expect(Object.keys(log[3]?.after ?? {})).toEqual(["expiresAt"]);
     expect(log[4]).toMatchObject({ before: { revoked: false }, after: { revoked: true } });
     expect(log[5]?.after).toMatchObject({ run: started.run.id });
     // An invite's link is never recorded.
@@ -531,9 +534,11 @@ describe("the audit log", () => {
     const records = async () => (await auditOf(admin.id)).length;
     const made = await service().createInvite(token, { note: "to withdraw", days: 7 });
     if (isRefused(made) || "error" in made) throw new Error("no invite");
+    const member = await createUser("Member");
     const calls: typeof CALLS = {
       ...CALLS,
       revokeInvite: (api, session) => api.revokeInvite(session, made.invite.id),
+      changeMember: (api, session) => api.changeMember(session, "pause", member.id),
     };
     for (const [name, make] of Object.entries(calls)) {
       const before = await records();
@@ -586,6 +591,17 @@ describe("the audit log", () => {
 
     await expect(changes.createInvite(testEnv, lost, { note: "never made" })).rejects.toThrow();
     expect(await count("invites WHERE note = 'never made'")).toBe(0);
+
+    const member = await createUser("Member");
+    for (const change of ["pause", "remove"] as const) {
+      await expect(changeMember(env.DB, lost, change, member.id)).rejects.toThrow();
+      expect(await count("users WHERE id = ? AND paused_at IS NULL", member.id)).toBe(1);
+    }
+    await env.DB.prepare("UPDATE users SET paused_at = 1, paused_by = 'admin' WHERE id = ?")
+      .bind(member.id)
+      .run();
+    await expect(changeMember(env.DB, lost, "resume", member.id)).rejects.toThrow();
+    expect(await count("users WHERE id = ? AND paused_at = 1", member.id)).toBe(1);
 
     expect(queued.length).toBe(messages);
     expect(await count("admin_audit WHERE admin_id = ?", admin.id)).toBe(records);

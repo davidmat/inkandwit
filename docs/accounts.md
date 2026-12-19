@@ -1,6 +1,6 @@
 # Accounts, invites and passkeys
 
-A guide for the admin. Accounts are invite-only (decision 241): there is no sign-up page, and the landing page says "Membership is by invitation." Each environment, staging and production, has its own accounts.
+A guide for the admin, with what a member can do about their own account. Accounts are invite-only (decision 241): there is no sign-up page, and the landing page says "Membership is by invitation." Each environment, staging and production, has its own accounts.
 
 ## Invite someone
 
@@ -25,6 +25,42 @@ When a passkey is lost, or after the move to a new address (a passkey belongs to
 3. Open the link. The page asks for a name, which is ignored: the passkey is added to that account, and its library, Encyclopedia and settings are kept.
 
 Delete the old passkey in Passwords (macOS) or your password manager afterwards, so it is not offered again.
+
+## Pause or remove a member
+
+In the [admin portal](admin-portal.md), under Members, every account that is not an admin's has two actions.
+
+**Pause** closes the account at once and keeps everything in it. The member cannot sign in and is told that the account is paused. The web app, the extension and a connected assistant are refused within 30 seconds at most, the time an API instance trusts a session (decision 412). Nothing works for the account while it is paused: no Librarian or Publicist run, no feed check, no step of the pipeline and no notification. **Resume** opens it as it was. Sessions and tokens were refused, not deleted, so the member's browser, extension and assistant work again without signing in, and what waited in the pipeline is picked up by the next sweep for stalled work.
+
+Three things go on for a paused account, because they are promises that do not pause (decision 802): what is kept for a limited time still expires (Periodicals entries, faded cards, old Chat), a post that X reports deleted is still removed, and a change of the embedding model still re-embeds the library, so its search works when it is resumed.
+
+**Remove** asks once more on a page of its own. It then closes the account the same way and sets the day, 30 days later, on which everything in it is deleted. Until that day **Reopen the account** takes the removal back and opens the account. After that day nothing brings it back.
+
+An admin's account can be neither paused nor removed, in the portal or by its own member, so an environment is never left without one (decision 803).
+
+## Delete your own account
+
+A member deletes their own account in the web app, at the end of Membership, by typing the account's name. Only the web app's own session can do it: the extension's session and a connected assistant cannot. The account closes at once, and that device is signed out with its offline copies and waiting changes removed. Everything is deleted 30 days later.
+
+Within the 30 days, signing in with the passkey says on which day the account will be gone and offers **Keep my account**. The passkey is asked for once more, and the account is open again with everything in it. An account that the admin removed cannot be kept this way: its member is told to ask the admin.
+
+## What deletion removes
+
+The background job **Account removals** (`removals`, every 15 minutes) looks for accounts whose day has passed and deletes, in this order (decision 804):
+
+1. what the Librarian keeps for the account in its Durable Object: its conversations and its schedule;
+2. the account's files: snapshots, renditions and EPUB pictures, media, captures, and uploads still waiting;
+3. its vectors in the search index and its rows in every table that belongs to a member, 56 of them;
+4. the account itself, its admin portal sessions if it ever had any, and the invite that created it.
+
+A large library takes more than one run. The job keeps no place: each run deletes from the start until nothing is left, so a run that failed is simply followed by the next, and **Run now** does no harm. An account that cannot be deleted does not hold back the ones behind it: the run goes on with the next account, then is recorded as failed with what it deleted, and the account is tried again on the next run.
+
+What is left afterwards (decision 805):
+
+- The audit log keeps its records of what an admin did to the account (paused, removed). They hold the account's id and no name. A member who deleted their own account leaves no record there.
+- An invite the member made for someone else stays, without its maker.
+- A connected assistant's grant is kept by the connector's own Worker. It is revoked the next time the assistant uses it, and it expires by itself after 30 days without use. It opens nothing in the meantime, because every call checks the account.
+- Cloudflare keeps 30 days of history of the database so that a mistake can be undone (D1 Time Travel). Deleted rows are in that history until it ages out. Nothing reads them unless the whole database is restored to an earlier moment.
 
 ## Signing out
 

@@ -8,6 +8,7 @@
 import { NewPushDevice, type PushDevice, type PushKey, type PushTest } from "@library/schema";
 import { Hono } from "hono";
 import type { AppEnv } from "./auth";
+import { accountOpenSql } from "./members";
 import { newId, now } from "./util";
 import { type Notice, sendPush, type VapidKey, vapidKey } from "./web-push";
 
@@ -134,7 +135,7 @@ export async function sendDuePushes(env: Env, at = now()): Promise<Record<string
   const { results: users } = await env.DB.prepare(
     `SELECT DISTINCT d.user_id AS id FROM push_devices d
      JOIN memberships m ON m.user_id = d.user_id
-     WHERE json_extract(m.settings, '$.pushNotifications') = 1`,
+     WHERE json_extract(m.settings, '$.pushNotifications') = 1 AND ${accountOpenSql("d.user_id")}`,
   ).all<{ id: string }>();
   let sent = 0;
   let gone = 0;

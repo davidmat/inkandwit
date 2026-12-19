@@ -229,6 +229,7 @@ A second agent role on the same runtime, with its own instructions and Membershi
 - The Librarian's runs: what each cost, the cost per article over the last 30 days, and how much of what it wrote is found in the sources it cites.
 - "How the Encyclopedia is organised": the conventions the Librarian keeps for its pages, which the owner can read and comment on.
 - This device: whether the Library is installed on the device in use, with Install where the browser lets a page offer it (Chrome and Edge) and one line on how elsewhere (Safari: Share, then Add to Home Screen; on the Mac, File, then Add to Dock). The app never offers to install by itself (decision 521).
+- Delete your account, at the end: a member types the account's name, the account closes at once and everything in it is deleted 30 days later. Signing in within those days offers to keep it. An admin's account cannot be deleted there (decision 803, [Accounts](accounts.md)).
 
 ## The installed app
 

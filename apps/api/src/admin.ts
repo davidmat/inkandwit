@@ -39,7 +39,7 @@ export const catalogue = z
 /** Whether an account may change settings that apply to every account. */
 export async function isAdmin(db: D1Database, userId: string): Promise<boolean> {
   const row = await db
-    .prepare("SELECT admin FROM users WHERE id = ? AND deleted_at IS NULL")
+    .prepare("SELECT admin FROM users WHERE id = ? AND paused_at IS NULL")
     .bind(userId)
     .first<{ admin: number }>();
   return row?.admin === 1;
@@ -306,7 +306,8 @@ export async function createInvite(
       actor,
       "invite.create",
       id,
-      { after: { note: body.data.note || null, expiresAt } },
+      // Not the note: it may name a person, and a record is never deleted (decision 800).
+      { after: { expiresAt } },
       at,
     ),
   ]);

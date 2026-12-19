@@ -70,3 +70,7 @@ For staging, use `https://members.stage.inkandwit.app/share?url=` in step 4. A S
 ## 5. Connect an assistant
 
 Claude, ChatGPT and other assistants can search and add to your library through the Ink & Wit connector: see [Connect an assistant](assistants.md).
+
+## Leaving
+
+You can delete your account yourself, at the end of Membership. It closes at once, and everything in it is deleted 30 days later; signing in within those days offers to keep it. [Accounts, invites and passkeys](accounts.md) says what is deleted.

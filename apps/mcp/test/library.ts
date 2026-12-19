@@ -49,6 +49,10 @@ export class FakeLibrary implements AssistantApi {
     return this.users.get(userId)?.active ?? false;
   }
 
+  async userGone(userId: string) {
+    return !this.users.has(userId);
+  }
+
   private mine(userId: string, itemId: string) {
     const item = this.items.get(itemId);
     return item && item.userId === userId ? item : null;

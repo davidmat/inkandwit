@@ -20,6 +20,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
+import { closedAccount, stay } from "./members";
 import { base64url, fromBase64url, newId, now, randomToken, sha256Hex } from "./util";
 
 // `__Host-`: only this host can set it, never a sibling such as staging (decision 577).
@@ -47,7 +48,7 @@ async function usableInvite(db: D1Database, token: string) {
     .prepare(
       `SELECT i.id, i.user_id, u.name FROM invites i LEFT JOIN users u ON u.id = i.user_id
        WHERE i.token_hash = ? AND i.used_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > ?
-         AND (i.user_id IS NULL OR u.deleted_at IS NULL)`,
+         AND (i.user_id IS NULL OR u.paused_at IS NULL)`,
     )
     .bind(await sha256Hex(token), now())
     .first<{ id: string; user_id: string | null; name: string | null }>();
@@ -185,12 +186,12 @@ auth.post("/register/verify", async (c) => {
     at,
   );
   const existing = await c.env.DB.prepare(
-    "SELECT u.name, u.deleted_at FROM invites i JOIN users u ON u.id = i.user_id WHERE i.id = ?",
+    "SELECT u.name, u.paused_at FROM invites i JOIN users u ON u.id = i.user_id WHERE i.id = ?",
   )
     .bind(challenge.invite_id)
-    .first<{ name: string; deleted_at: number | null }>();
-  if (existing && existing.deleted_at !== null) {
-    // The account a passkey link names was deleted after the link was opened.
+    .first<{ name: string; paused_at: number | null }>();
+  if (existing && existing.paused_at !== null) {
+    // The account a passkey link names was paused or removed after the link was opened.
     await release();
     return c.json({ error: "This invite is not valid. Ask the owner for a new one." }, 403);
   }
@@ -212,7 +213,7 @@ auth.post("/register/verify", async (c) => {
     credentialRow,
     // The first account of an environment is its admin, who invites everyone else (decision 241).
     c.env.DB.prepare(
-      "UPDATE users SET admin = 1 WHERE id = ? AND NOT EXISTS (SELECT 1 FROM users WHERE admin = 1 AND deleted_at IS NULL)",
+      "UPDATE users SET admin = 1 WHERE id = ? AND NOT EXISTS (SELECT 1 FROM users WHERE admin = 1)",
     ).bind(challenge.user_id),
   ]).catch(async (error) => {
     await release();
@@ -253,8 +254,8 @@ auth.post("/sign-in/verify", async (c) => {
   if (!challenge) return c.json({ error: "challenge expired" }, 400);
   const response = body.data.response as unknown as AuthenticationResponseJSON;
   const stored = await c.env.DB.prepare(
-    `SELECT c.id, c.user_id, c.public_key, c.counter, c.transports, u.name FROM credentials c
-     JOIN users u ON u.id = c.user_id AND u.deleted_at IS NULL WHERE c.id = ?`,
+    `SELECT c.id, c.user_id, c.public_key, c.counter, c.transports, u.name, u.paused_at
+     FROM credentials c JOIN users u ON u.id = c.user_id WHERE c.id = ?`,
   )
     .bind(String(response.id))
     .first<{
@@ -264,6 +265,7 @@ auth.post("/sign-in/verify", async (c) => {
       counter: number;
       transports: string | null;
       name: string;
+      paused_at: number | null;
     }>();
   if (!stored) return c.json({ error: "This passkey is not registered." }, 401);
   const { rpID, origin } = relyingParty(c.env);
@@ -294,6 +296,15 @@ auth.post("/sign-in/verify", async (c) => {
   await c.env.DB.prepare("UPDATE credentials SET counter = ?, last_used_at = ? WHERE id = ?")
     .bind(verification.authenticationInfo.newCounter, now(), stored.id)
     .run();
+  // A paused account stays shut, and only its passkey's holder is told why. One exception: a
+  // member who deleted their own account takes that back by signing in with `keep=account`.
+  if (stored.paused_at !== null) {
+    const kept = c.req.query("keep") === "account" && (await stay(c.env.DB, stored.user_id));
+    if (!kept) {
+      const closed = await closedAccount(c.env.DB, stored.user_id);
+      return c.json({ error: closed.message }, closed.status);
+    }
+  }
   await startSession(c, stored.user_id, userVerified);
   return c.json({ id: stored.user_id, name: stored.name });
 });
@@ -341,7 +352,7 @@ export async function sessionUser(
   const row = await db
     .prepare(
       `SELECT u.id, u.name, s.expires_at FROM sessions s
-       JOIN users u ON u.id = s.user_id AND u.deleted_at IS NULL
+       JOIN users u ON u.id = s.user_id AND u.paused_at IS NULL
        WHERE s.token_hash = ? AND s.client = ? AND s.expires_at > ?`,
     )
     .bind(hash, client, at)
@@ -356,6 +367,14 @@ export async function sessionUser(
 /** The token of an `Authorization: Bearer` header. */
 export function bearer(header: string | undefined): string | undefined {
   return header?.match(/^Bearer ([A-Za-z0-9_-]{20,})$/)?.[1];
+}
+
+/**
+ * Forgets every session this instance checked: after an account is paused or reopened, so the
+ * change holds here at once. Another instance trusts a session for at most `SESSION_CHECK_MS`.
+ */
+export function forgetSessions(): void {
+  knownSessions.clear();
 }
 
 /** Forgets a session this instance checked, when it ends. */

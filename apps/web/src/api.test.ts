@@ -36,6 +36,27 @@ describe("api client", () => {
       "https://api.test/auth/sign-in/options?verify=user",
       "https://api.test/auth/sign-in/verify?verify=user",
     ]);
+
+    // A member who deleted their account keeps it by saying so with the sign-in.
+    calls.length = 0;
+    await api.signIn({ keepAccount: true });
+    expect(calls.map((request) => request.url)).toEqual([
+      "https://api.test/auth/sign-in/options?keep=account",
+      "https://api.test/auth/sign-in/verify?keep=account",
+    ]);
+  });
+
+  it("deletes the member's own account by its typed name", async () => {
+    const calls: Request[] = [];
+    const api = createApi("https://api.test", undefined, async (request) => {
+      calls.push(request.clone());
+      return Response.json({ removalAt: 1_800_000_000_000 });
+    });
+    expect(await api.leave("Ada")).toEqual({ removalAt: 1_800_000_000_000 });
+    expect(calls.map((request) => `${request.method} ${request.url}`)).toEqual([
+      "POST https://api.test/membership/leave",
+    ]);
+    expect(await calls[0]?.json()).toEqual({ name: "Ada" });
   });
 
   it("treats 401 from /me as signed out and surfaces other errors", async () => {

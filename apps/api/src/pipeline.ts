@@ -28,8 +28,9 @@ import {
   visualPassItem,
 } from "./media";
 import { describeCapture } from "./media-captures";
+import { accountKept, accountOpen, accountOpenSql } from "./members";
 import { type CheckMessage, Periodicals, sourceIo } from "./periodicals";
-import { type ReembedMessage, recoverStalledReembeds, reembedBatch } from "./reembed";
+import { dropReembed, type ReembedMessage, recoverStalledReembeds, reembedBatch } from "./reembed";
 import { freshReferences } from "./references";
 import { now, sha256Hex } from "./util";
 import { type XApi, xApiFor, xCapture } from "./x-api";
@@ -139,6 +140,19 @@ export const BUSY_RETRY_SECONDS = STAGE_LEASE_MS / 1000 + 60;
 export class StageBusy extends Error {}
 
 export async function runStage(env: Env, message: PipelineMessage, deps: StageDeps): Promise<void> {
+  if (message.stage === "reembed") {
+    // The admin's change of embedding model reaches a paused library too, or its search would
+    // find nothing once it is resumed. An account that is being deleted is left out, and its
+    // run is dropped so the change is not held up by it.
+    if (!(await accountKept(env.DB, message.userId))) {
+      await dropReembed(env.DB, message.userId);
+      return;
+    }
+  } else if (!(await accountOpen(env.DB, message.userId))) {
+    // Nothing else runs for a paused account, or for one that is gone. What waited stays as it
+    // is: after a resume the sweep for stalled jobs queues it again.
+    return;
+  }
   if (message.stage === "check") {
     await new Periodicals(env.DB, message.userId).check(
       message.sourceId,
@@ -459,7 +473,7 @@ export async function recoverStalledJobs(
   // not stalled while the transcript is still queued or running (issue #260).
   const { results } = await env.DB.prepare(
     `SELECT user_id, item_id, stage, target_id, attempts FROM jobs j
-     WHERE status IN ('queued', 'running') AND updated_at < ?
+     WHERE status IN ('queued', 'running') AND updated_at < ? AND ${accountOpenSql("j.user_id")}
        AND NOT (stage = 'enrich' AND EXISTS (SELECT 1 FROM jobs t WHERE t.user_id = j.user_id
          AND t.item_id = j.item_id AND t.stage = 'transcribe' AND t.status IN ('queued', 'running')))
      ORDER BY updated_at LIMIT ?`,

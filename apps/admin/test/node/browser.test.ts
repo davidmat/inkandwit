@@ -176,6 +176,20 @@ describe("the portal in a browser", () => {
     await page.getByRole("button", { name: "Run now: Bulletin and Chat" }).click();
     await page.getByRole("heading", { level: 1, name: "Background jobs" }).waitFor();
     expect(called("runJob")).toEqual([["runJob", "bulletin"]]);
+
+    // A member is paused by a form, and removed only from the page that says what that does.
+    await page.getByRole("link", { name: "Members", exact: true }).first().click();
+    await page.getByRole("button", { name: /^Pause: / }).click();
+    await page.getByRole("button", { name: /^Resume: / }).waitFor();
+    await page.getByRole("link", { name: /^Remove: / }).click();
+    await page.getByRole("heading", { level: 1, name: /^Remove / }).waitFor();
+    expect(called("changeMember")).toEqual([["changeMember", "pause", "m2"]]);
+    await page.getByRole("button", { name: /^Remove / }).click();
+    await page.getByRole("button", { name: /^Reopen the account: / }).waitFor();
+    expect(called("changeMember")).toEqual([
+      ["changeMember", "pause", "m2"],
+      ["changeMember", "remove", "m2"],
+    ]);
   });
 
   it("signs out with its own form, and the session is gone", async () => {

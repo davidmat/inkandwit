@@ -126,7 +126,7 @@ export async function extensionSession(c: Context<AppEnv>): Promise<Response> {
     .first<{ user_id: string; origin: string; expires_at: number }>();
   if (!row || row.expires_at <= at || row.origin !== origin)
     return c.json({ error: "This code is not valid. Connect the extension again." }, 403);
-  const user = await c.env.DB.prepare("SELECT id FROM users WHERE id = ? AND deleted_at IS NULL")
+  const user = await c.env.DB.prepare("SELECT id FROM users WHERE id = ? AND paused_at IS NULL")
     .bind(row.user_id)
     .first<{ id: string }>();
   if (!user) return c.json({ error: "This code is not valid. Connect the extension again." }, 403);

@@ -3943,6 +3943,22 @@ button.small {
   gap: 14px;
 }
 
+/* Deleting the account: spaced as a fieldset is, and the button keeps its own width. */
+.settings-page .delete-account {
+  clear: both;
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+}
+
+.settings-page .delete-account p {
+  margin: 0;
+}
+
+.settings-page .delete-account label {
+  width: 100%;
+}
+
 .settings-page legend,
 .settings-page .settings-section h2,
 .admin-page .settings-section h2 {

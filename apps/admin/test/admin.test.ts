@@ -200,7 +200,11 @@ describe("the door", () => {
 
 /** A path for each route, with something in place of each parameter. */
 const pathOf = (pattern: string) =>
-  pattern.replace(":workload", "summarise").replace(":job", "bulletin").replace(":id", "inv-open");
+  pattern
+    .replace(":workload", "summarise")
+    .replace(":job", "bulletin")
+    .replace(":change", "pause")
+    .replace(":id", pattern.startsWith("/members/") ? "m2" : "inv-open");
 const OPEN = new Set(["/health", "/sign-in", "/auth", "/signed-out"]);
 const routes = () =>
   app.routes
@@ -497,6 +501,85 @@ describe("the pages", () => {
     expect(html).toContain('<span class="chip">Admin</span>');
     expect(html).toContain("No session now");
     expect(called("members").length).toBe(1);
+  });
+
+  it("pauses and resumes a member, and never offers that for an admin", async () => {
+    const cookie = await signIn();
+    const html = await (await get("/members", cookie)).text();
+    expect(html).toContain('action="/members/m2/pause"');
+    expect(html).toContain('href="/members/m2/remove"');
+    expect(html).not.toContain('action="/members/owner/');
+    expect(html).not.toContain('href="/members/owner/');
+    expect(html).toContain("An admin&#39;s account stays open");
+
+    const paused = await post("/members/m2/pause", cookie);
+    expect(paused.status).toBe(303);
+    expect(paused.headers.get("Location")).toBe("/members");
+    expect(called("changeMember")).toEqual([["changeMember", "pause", "m2"]]);
+    const after = await (await get("/members", cookie)).text();
+    expect(after).toContain('<span class="chip">Paused</span>');
+    expect(after).toContain('action="/members/m2/resume"');
+    expect(after).not.toContain('action="/members/m2/pause"');
+    expect(await (await get("/", cookie)).text()).toContain("1 of them an admin, 1 paused");
+
+    // A second press, from a page that is out of date, changes nothing and says so.
+    const again = await post("/members/m2/pause", cookie);
+    expect(again.status).toBe(409);
+    expect(await again.text()).toContain("cannot be changed that way now");
+    expect((await post("/members/m2/resume", cookie)).status).toBe(303);
+    expect(await (await get("/members", cookie)).text()).toContain('action="/members/m2/pause"');
+
+    // The service refuses an admin's account whatever the page offered.
+    const owner = await post("/members/owner/pause", cookie);
+    expect(owner.status).toBe(409);
+    expect(await owner.text()).toContain("An admin&#39;s account cannot be paused or removed.");
+    expect((await post("/members/nobody/pause", cookie)).status).toBe(404);
+    expect((await post("/members/m2/delete", cookie)).status).toBe(404);
+  });
+
+  it("removes a member only after a page that says what it does, and reopens the account", async () => {
+    const cookie = await signIn();
+    // The link on the members page changes nothing: it opens the step before.
+    const ask = await get("/members/m2/remove", cookie);
+    expect(ask.status).toBe(200);
+    const asked = await ask.text();
+    const day = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    expect(asked).toContain("closes now and is deleted for good in 30 days");
+    expect(asked).toContain(`>${day}</time>`);
+    expect(asked).toContain('<form method="post" action="/members/m2/remove">');
+    expect(asked).toContain('href="/members">Keep the account</a>');
+    expect(called("changeMember")).toEqual([]);
+    expect((await get("/members/owner/remove", cookie)).status).toBe(404);
+    expect((await get("/members/nobody/remove", cookie)).status).toBe(404);
+
+    const removed = await post("/members/m2/remove", cookie);
+    expect(removed.status).toBe(303);
+    expect(called("changeMember")).toEqual([["changeMember", "remove", "m2"]]);
+    const after = await (await get("/members", cookie)).text();
+    expect(after).toContain('<span class="chip failed">Closed</span> by an admin, deleted on');
+    expect(after).toContain(`>${day}</time>`);
+    expect(after).toContain('action="/members/m2/restore"');
+    expect(after).not.toContain('href="/members/m2/remove"');
+    expect(after).not.toContain('action="/members/m2/pause"');
+    // It is closed already, so the step before has nothing to ask.
+    expect((await get("/members/m2/remove", cookie)).status).toBe(404);
+    const overview = await (await get("/", cookie)).text();
+    expect(overview).toContain("<b>1</b>member, 1 of them an admin");
+    expect(overview).toContain("<b>1</b>account closed and waiting to be deleted");
+
+    expect((await post("/members/m2/restore", cookie)).status).toBe(303);
+    expect(await (await get("/members", cookie)).text()).toContain('action="/members/m2/pause"');
+  });
+
+  it("says who closed an account, and offers nothing once its time has passed", async () => {
+    const cookie = await signIn();
+    const member = library.membersList[1];
+    if (!member) throw new Error("no member");
+    Object.assign(member, { state: "leaving", closedBy: "member", removalAt: Date.now() - 1000 });
+    const html = await (await get("/members", cookie)).text();
+    expect(html).toContain("by the member, deleted on");
+    expect(html).toContain("Being deleted");
+    expect(html).not.toContain('action="/members/m2/');
   });
 
   it("makes an invite and shows its link once", async () => {

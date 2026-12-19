@@ -58,6 +58,7 @@ import {
   JobList,
   type JobName,
   JobRun,
+  Leaving,
   LibrarianAnswer,
   LibrarianRunList,
   LinkList,
@@ -297,6 +298,11 @@ export interface Api {
   membership(): Promise<Membership>;
   membershipCard(): Promise<MembershipCard>;
   updateMembership(update: MembershipUpdate): Promise<Membership>;
+  /**
+   * Deletes the signed-in member's own account: it closes now and is gone for good after 30
+   * days. `name` is the account's name, typed by the member.
+   */
+  leave(name: string): Promise<Leaving>;
   /** The learned interest profile. */
   interests(): Promise<InterestProfile>;
   /** Corrects (or with null, clears the correction of) one line of the profile. */
@@ -317,8 +323,10 @@ export interface Api {
   /**
    * Signs in with a passkey. `verifyUser` asks the passkey to check who is using it (fingerprint,
    * face or PIN) and fails when it did not: the step before the admin portal (decision 776).
+   * `keepAccount` takes back the member's own deletion of the account, which signing in alone
+   * answers with an `ApiError` of status 409 and the day it is deleted.
    */
-  signIn(options?: { verifyUser?: boolean }): Promise<Me>;
+  signIn(options?: { verifyUser?: boolean; keepAccount?: boolean }): Promise<Me>;
   signOut(): Promise<void>;
 }
 
@@ -879,6 +887,9 @@ export function createApi(
     async updateMembership(update) {
       return Membership.parse(await unwrap(client.PATCH("/membership", { body: json(update) })));
     },
+    async leave(name) {
+      return Leaving.parse(await unwrap(client.POST("/membership/leave", { body: { name } })));
+    },
     async interests() {
       return InterestProfile.parse(await unwrap(client.GET("/interests")));
     },
@@ -902,8 +913,13 @@ export function createApi(
         ),
       );
     },
-    async signIn({ verifyUser = false } = {}) {
-      const params = { query: verifyUser ? { verify: "user" as const } : {} };
+    async signIn({ verifyUser = false, keepAccount = false } = {}) {
+      const params = {
+        query: {
+          ...(verifyUser ? { verify: "user" as const } : {}),
+          ...(keepAccount ? { keep: "account" as const } : {}),
+        },
+      };
       const { challengeId, options } = await unwrap(
         client.POST("/auth/sign-in/options", { params }),
       );
