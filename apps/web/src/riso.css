@@ -653,10 +653,22 @@ a.nav-group:hover {
   padding: 36px clamp(16px, 5vw, 56px) 96px;
 }
 
+/*
+ * One left edge (#362, decision 795): every page starts where a page of 1180 pixels in the middle
+ * of the room would, and pages differ only in how far they reach to the right. Two widths: one
+ * to read at, and the wide one for a page with a second column. Three pages keep the middle:
+ * the reader while its details are closed, Periodicals, whose panes run from edge to edge, and
+ * the signed-out card, which has no shell.
+ */
+.content {
+  --page-wide: 1180px;
+  --page-reading: 760px;
+}
+
 .content > * {
-  margin-left: auto;
+  margin-left: max(0px, calc((100% - var(--page-wide)) / 2));
   margin-right: auto;
-  max-width: 760px;
+  max-width: var(--page-reading);
 }
 
 @media (max-width: 800px) {
@@ -1317,7 +1329,7 @@ footer {
 /* Two columns on wide screens: the main list, and a narrower side column for managing it. */
 
 .content > :has(> .split) {
-  max-width: 1080px;
+  max-width: var(--page-wide);
 }
 
 .split {
@@ -1441,6 +1453,8 @@ footer {
   margin-bottom: 12px;
 }
 
+/* A title edited in place: its words start at the page's edge, not its border's (#362), and it
+   gives way to what shares its row on a narrow screen. */
 input.title-input {
   background: transparent;
   border-color: transparent;
@@ -1449,7 +1463,9 @@ input.title-input {
   font-size: clamp(32px, 5vw, 48px);
   font-weight: 800;
   letter-spacing: -0.03em;
+  margin-left: -10px;
   min-height: 0;
+  min-width: 0;
   padding: 2px 8px;
 }
 
@@ -2772,7 +2788,7 @@ input.title-input {
    details in a right rail; on narrow screens the rail follows the text and Details jumps to it. */
 
 .content > .reader-page {
-  max-width: 1180px;
+  max-width: var(--page-wide);
 }
 
 .reader-bar {
@@ -3003,6 +3019,7 @@ input.title-input {
 /* Details are asked for (iPad round, #352): closed, the page is the text alone; open, a column
    beside it where there is room for both, otherwise a sheet over the right edge. */
 .content > .reader-page[data-details="closed"] {
+  margin-left: auto;
   max-width: 680px;
 }
 
@@ -3034,6 +3051,7 @@ input.title-input {
   }
 
   .content > .reader-page[data-details="open"] {
+    margin-left: auto;
     max-width: 680px;
   }
 
@@ -3291,6 +3309,7 @@ button.quiet-action {
    time. Each pane scrolls on its own; the article is the item reader, in a column of 520 pixels
    or more. */
 .content > .periodicals {
+  margin-left: auto;
   max-width: 1680px;
 }
 
@@ -3909,9 +3928,6 @@ button.quiet-action {
 }
 
 /* Search (M15 part 6): kind chips, compact filters, quiet result rows with matches marked. */
-.content > .search-page {
-  max-width: 820px;
-}
 
 .search-filters {
   display: grid;
@@ -4387,10 +4403,6 @@ kbd {
   padding: 1px 6px;
 }
 
-.content > .activity-page {
-  max-width: 860px;
-}
-
 .activity-page .chip-row {
   margin: 0 0 12px;
 }
@@ -4402,10 +4414,6 @@ kbd {
 .activity-row.undone .activity-summary {
   color: var(--ink-muted);
   text-decoration: line-through;
-}
-
-.content > .admin-page {
-  max-width: 900px;
 }
 
 .workload-rows {
@@ -4714,13 +4722,18 @@ kbd {
    (`::after`) into room its own margin or its row's gap keeps free. A link in a sentence stays
    text. `apps/web/test/touch.test.ts` presses every control on every screen of the harness. */
 @media (pointer: coarse) {
-  /* 16px or more in a field: Safari on the iPhone zooms the page in for anything smaller. */
-  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
+  /* 16px or more in a field: Safari on the iPhone zooms the page in for anything smaller. A title
+     edited in place is a page's title, far larger already, and keeps its size. */
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], .title-input),
   select,
   textarea,
   .add-dialog textarea,
   .chat-compose textarea {
     font-size: 16px;
+    min-height: 44px;
+  }
+
+  input.title-input {
     min-height: 44px;
   }
 

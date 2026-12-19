@@ -55,6 +55,8 @@ Both web fonts are under the SIL Open Font License and are bundled in the Apple 
 | iOS | Large title, system search field, tab bar on `paper-raised` (Library, Periodicals, Encyclopedia, Librarian, Desk) with the current tab on a pink pill; reader toolbar (Aa, highlight, ask the Librarian, Done); Done and Archive are swipes on Library rows |
 | macOS | Source list on `plate`, unified toolbar, list and reader |
 
+Every page starts at one left edge (decision 795). Beside the sidebar the content has a margin of 56 px (5% of a narrow window, never under 16), and a page starts where a page of 1180 px in the middle of that room would: at the margin in a window of up to 1548 px, further in on a wider one. Pages differ only in how far they reach to the right, and there are two widths: 760 px to read at (`--page-reading`), and 1180 px (`--page-wide`) for a page with a second column, such as the Library with Up next, an Encyclopedia page, a draft, and the reader with its details open. So the title is in the same place on every page: 312 px from the left of a 1440 px window. Three pages keep the middle instead: the reader while its details are closed, a column of 680 px with nothing beside it; Periodicals, whose panes run from edge to edge; and the signed-out card, which has no shell. `apps/web/test/design.test.ts` measures where every screen of the harness starts at 1280, 1440 and 1920 px.
+
 A page that splits into panes counts them from the width it has beside the sidebar, not from the window's: the sidebar takes 256 px of a wide window and 72 px of an upright tablet's, so the window's width says little about the room a page has. Periodicals does (decision 786): three panes from 1130 px of page, two from 780, one below, and text that is read beside another pane keeps a column of 520 px or more. `apps/web/test/design.test.ts` measures the column at the harness's sizes and at the widths between them.
 
 ## States
@@ -73,7 +75,7 @@ Every page shows exactly one of these while it is not ready (decision 295), from
 
 Where the pointer is a finger (`pointer: coarse`: a phone, an iPad), every control answers a press over 44 by 44 pixels or more, and no control's area is cut short by its neighbour's (decision 788). The rules are one block at the end of `apps/web/src/riso.css`; with a mouse nothing changes.
 
-- A field or a select is drawn 44 tall, with its text at 16 px, because Safari on the iPhone zooms the page in on a field with smaller text.
+- A field or a select is drawn 44 tall, with its text at 16 px, because Safari on the iPhone zooms the page in on a field with smaller text. A title edited in place (a Collection's name, a draft's title) is a field too, and keeps its own larger size.
 - A button keeps a shape smaller than its hit area: 40 px tall, a small one 36, an icon button 40 across, a chip that is pressed 32. The hit area grows around the shape to 44 (an `::after` on the control), into room that the control's margin or its row's gap keeps free.
 - Tabs, the drawer's places, menu items, the sources of Periodicals, and the label of a checkbox or a radio button are 44 tall. A box is drawn at 20 px.
 - In a list, the title's hit area is all of the row's text. The site's name under a Library row's title is text there, not a second link 14 px tall (the row asks the same media query, `TOUCH` in `Library.tsx`): the reader and the row's More menu open the original.
