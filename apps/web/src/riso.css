@@ -2982,6 +2982,17 @@ input.title-input {
   }
 }
 
+/* On a phone the sheet sits between the top bar and the tab bar, clear of the notch and the home
+   indicator, and scrolls its last controls up past the tab bar. */
+@media (max-width: 800px) {
+  .reader-page[data-details] .reader-rail {
+    padding-bottom: calc(96px + var(--safe-bottom));
+    padding-top: 14px;
+    top: calc(56px + var(--safe-top));
+    z-index: 18;
+  }
+}
+
 @media (max-width: 1100px) {
   .reader-layout {
     display: block;

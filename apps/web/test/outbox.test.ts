@@ -41,6 +41,8 @@ const changes = () => app.calls.filter((c) => c.method !== "GET" && c.path !== "
 /** Opens item a1 with the service worker in charge, read once so it opens offline. */
 async function openItem() {
   const opened = await openControlled(app, "/items/a1");
+  // These tests work in the list of highlights, which is in the item's Details (#352).
+  await opened.page.evaluate(() => localStorage.setItem("library-reader-details", "open"));
   await opened.page.reload();
   await opened.page.locator(".reader p").last().waitFor();
   return opened;
