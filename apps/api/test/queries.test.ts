@@ -1,13 +1,15 @@
 /**
- * Every query on a table that holds one person's rows names the person (milestone 19, issue #55;
- * docs/data-model.md, "Scoping"). This reads the API's source: a statement that reads, changes or
- * deletes rows of such a table without `user_id` in it fails here, unless it is listed in
- * `EXCEPTIONS` with the reason it is safe. It finds the missing filter before anyone writes a
+ * A check of the API's source for statements that forget the person (milestone 19, issue #55;
+ * docs/data-model.md, "Scoping"). A statement that reads, changes or deletes rows of a table with
+ * a `user_id` column, and compares `user_id` to nothing, fails here unless it is listed in
+ * `EXCEPTIONS` with the reason it is safe. It finds the forgotten filter before anyone writes a
  * test for the route.
  *
- * It reads text, not meaning: a statement built from parts is judged with the parts that are
- * constants of the same file filled in, and a statement that names `user_id` is taken to filter
- * on it. The routes themselves are tried in `isolation.test.ts`.
+ * What it does not show: it reads text and runs nothing. A statement built from parts is judged
+ * with the parts that are constants of the same file filled in. A statement that compares
+ * `user_id` once passes, so a join that filters one table and reaches a second by a wrong key is
+ * not caught here. That every route, tool and run keeps to its own library is shown by running
+ * them, in `isolation.test.ts` and `librarian-isolation.test.ts`.
  */
 import { describe, expect, it } from "vitest";
 
@@ -155,7 +157,25 @@ function filled(text: string, named: Map<string, string>, depth = 0): string {
   );
 }
 
-/** What a statement is known by in `EXCEPTIONS`: its file and its first words. */
+/** A short fingerprint of a whole statement, so two that start alike are told apart. */
+function fingerprint(text: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+/**
+ * Whether a statement compares `user_id` to something (`user_id = ?`, `x.user_id IN (...)`,
+ * `= x.user_id`). `user_id` in a select list or in an insert's columns compares nothing.
+ */
+function comparesPerson(sql: string): boolean {
+  return /\buser_id\s*(=|IN\b)|=\s*(\w+\.)?user_id\b/i.test(sql);
+}
+
+/**
+ * What a statement is known by in `EXCEPTIONS`: its file, its first words and the fingerprint of
+ * all of it.
+ */
 function unfiltered(): string[] {
   const tables = personalTables();
   const out: string[] = [];
@@ -165,14 +185,14 @@ function unfiltered(): string[] {
     for (const literal of literals(source)) {
       const sql = filled(literal.text, named).replace(/\s+/g, " ").trim();
       if (!/\b(SELECT|UPDATE|DELETE FROM)\b/.test(sql)) continue;
-      const reached = [...sql.matchAll(/\b(?:FROM|JOIN|UPDATE)\s+(\w+)/g)]
-        .map((m) => m[1] as string)
-        .filter((table) => tables.has(table));
-      if (reached.length === 0 || /\buser_id\b/.test(sql)) continue;
-      out.push(`${path.replace("../src/", "")}: ${sql.slice(0, 90)}`);
+      const reached = [...sql.matchAll(/\b(?:FROM|JOIN|UPDATE)\s+(\w+)/g)].some((m) =>
+        tables.has(m[1] as string),
+      );
+      if (!reached || comparesPerson(sql)) continue;
+      out.push(`${path.replace("../src/", "")}: ${sql.slice(0, 90)} #${fingerprint(sql)}`);
     }
   }
-  return out;
+  return [...new Set(out)];
 }
 
 /** Why a statement without `user_id` is safe. */
@@ -187,75 +207,104 @@ const REASONS = {
 } as const;
 
 const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
-  "admin.ts: SELECT i.id, i.note, i.created_at, i.expires_at, i.used_at, i.revoked_at, u.name AS used_b":
+  "admin.ts: SELECT i.id, i.note, i.created_at, i.expires_at, i.used_at, i.revoked_at, u.name AS used_b #fdd74a20":
     "parent",
-  "admin.ts: UPDATE invites SET revoked_at = ? WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL":
+  "admin.ts: SELECT i.id, i.note, i.created_at, i.expires_at, i.used_at, i.revoked_at, u.name AS used_b #b27c2b1b":
+    "parent",
+  "admin.ts: UPDATE invites SET revoked_at = ? WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL #31dc5845":
     "admin",
-  "assistant-service.ts: DELETE FROM assistant_sign_ins WHERE expires_at < ?": "secret",
-  "assistant-service.ts: UPDATE assistant_sign_ins SET used_at = ? WHERE ticket_hash = ? AND used_at IS NULL":
+  "agent/schedule.ts: SELECT DISTINCT user_id AS id FROM entries WHERE state = 'unread' AND deleted_at IS NULL A #809bd226":
+    "everyone",
+  "assistant-service.ts: DELETE FROM assistant_sign_ins WHERE expires_at < ? #081fdcbf": "secret",
+  "assistant-service.ts: UPDATE assistant_sign_ins SET used_at = ? WHERE ticket_hash = ? AND used_at IS NULL #a7f3e499":
     "secret",
-  "auth.ts: DELETE FROM sessions WHERE expires_at < ?": "secret",
-  "auth.ts: DELETE FROM auth_challenges WHERE expires_at < ?": "secret",
-  "auth.ts: UPDATE invites SET used_at = ?, used_by = ? WHERE id = ? AND used_at IS NULL AND revoked_a":
+  "auth.ts: DELETE FROM auth_challenges WHERE id = ? AND purpose = ? RETURNING challenge, invite_id, u #e1a1bb15":
     "secret",
-  "auth.ts: UPDATE invites SET used_at = NULL, used_by = NULL WHERE id = ? AND used_at = ? AND used_by":
+  "auth.ts: DELETE FROM sessions WHERE expires_at < ? #fc70a649": "secret",
+  "auth.ts: DELETE FROM auth_challenges WHERE expires_at < ? #3ab560f9": "secret",
+  "auth.ts: UPDATE invites SET used_at = ?, used_by = ? WHERE id = ? AND used_at IS NULL AND revoked_a #a5df2379":
     "secret",
-  "auth.ts: UPDATE credentials SET counter = ?, last_used_at = ? WHERE id = ?": "secret",
-  "auth.ts: DELETE FROM sessions WHERE token_hash = ?": "secret",
-  "bench-service.ts: DELETE FROM bench_sign_ins WHERE expires_at < ?": "secret",
-  "cards.ts: EXISTS (SELECT 1 FROM acquisitions WHERE id = ? AND state = 'withdrawn' AND updated_at = ?":
+  "auth.ts: UPDATE invites SET used_at = NULL, used_by = NULL WHERE id = ? AND used_at = ? AND used_by #2b581ed0":
+    "secret",
+  "auth.ts: UPDATE credentials SET counter = ?, last_used_at = ? WHERE id = ? #cddfe2d0": "secret",
+  "auth.ts: DELETE FROM sessions WHERE token_hash = ? #86e3fd40": "secret",
+  "bench-service.ts: DELETE FROM bench_sign_ins WHERE expires_at < ? #70eff7dd": "secret",
+  "bench-service.ts: UPDATE bench_sign_ins SET used_at = ? WHERE ticket_hash = ? AND state_hash = ? AND expires #1aa003cd":
+    "secret",
+  "cards.ts: EXISTS (SELECT 1 FROM acquisitions WHERE id = ? AND state = 'withdrawn' AND updated_at = ? #024db7d0":
     "part",
-  "cards.ts: EXISTS (SELECT 1 FROM cards WHERE id = ? AND data = ?)": "part",
-  "collections.ts: EXISTS (SELECT 1 FROM collection_items WHERE id = ?)": "part",
-  "encyclopedia/actions.ts: SELECT MAX(revision) AS n FROM page_revisions WHERE page_id = ?":
+  "cards.ts: EXISTS (SELECT 1 FROM cards WHERE id = ? AND data = ?) #12500275": "part",
+  "cards.ts: SELECT DISTINCT user_id FROM activities WHERE card_id IS NULL AND role = 'librarian' AND o #42281624":
+    "everyone",
+  "collections.ts: INSERT INTO collection_items (id, user_id, collection_id, item_id, created_at, updated_at) #ff2723d2":
     "parent",
-  "encyclopedia/actions.ts: EXISTS (SELECT 1 FROM page_links WHERE id = ? AND deleted_at IS NULL AND (source_page_id =":
-    "part",
-  "encyclopedia/actions.ts: EXISTS (SELECT 1 FROM page_links WHERE id = ? AND source_page_id = ? AND target_page_id = ":
-    "part",
-  "encyclopedia/compile.ts: EXISTS (SELECT 1 FROM pages WHERE id = ?)": "part",
-  "encyclopedia/compile.ts: SELECT (SELECT data FROM renditions r WHERE r.item_id = ? AND r.kind = 'key_points' AND r.":
+  "collections.ts: EXISTS (SELECT 1 FROM collection_items WHERE id = ?) #9ca0b634": "part",
+  "encyclopedia/actions.ts: SELECT MAX(revision) AS n FROM page_revisions WHERE page_id = ? #35f4d11d":
     "parent",
-  "encyclopedia/pages.ts: (EXISTS (SELECT 1 FROM page_citations c0 WHERE c0.page_id = ${alias}.id AND c0.revision = ":
+  "encyclopedia/actions.ts: EXISTS (SELECT 1 FROM page_links WHERE id = ? AND deleted_at IS NULL AND (source_page_id = #4654a368":
     "part",
-  "encyclopedia/pending.ts: EXISTS (SELECT 1 FROM pages WHERE id = ?)": "part",
-  "enrichment.ts: UPDATE renditions SET updated_at = ?, generator = ? WHERE item_id = ? AND kind = 'summary'":
+  "encyclopedia/actions.ts: EXISTS (SELECT 1 FROM page_links WHERE id = ? AND source_page_id = ? AND target_page_id =  #ab4d62be":
+    "part",
+  "encyclopedia/compile.ts: EXISTS (SELECT 1 FROM pages WHERE id = ?) #b29ba3bf": "part",
+  "encyclopedia/compile.ts: SELECT (SELECT data FROM renditions r WHERE r.item_id = ? AND r.kind = 'key_points' AND r. #d6003c9b":
+    "parent",
+  "encyclopedia/pages.ts: (EXISTS (SELECT 1 FROM page_citations c0 WHERE c0.page_id = ${alias}.id AND c0.revision =  #f9f83346":
+    "part",
+  "encyclopedia/pending.ts: EXISTS (SELECT 1 FROM pages WHERE id = ?) #b29ba3bf": "part",
+  "encyclopedia/sources.ts: SELECT p.user_id, p.item_id FROM pages p JOIN items i ON i.id = p.item_id WHERE p.kind = ' #a3095cac":
     "everyone",
-  "enrichment.ts: SELECT generator FROM renditions WHERE item_id = ? AND kind = 'summary'":
+  "enrichment.ts: SELECT r.user_id, r.item_id, r.generator FROM renditions r JOIN items i ON i.id = r.item_i #ec996a1a":
     "everyone",
-  "enrichment.ts: SELECT COUNT(*) AS n FROM renditions r JOIN items i ON i.id = r.item_id WHERE r.kind = 'su":
+  "enrichment.ts: UPDATE renditions SET updated_at = ?, generator = ? WHERE item_id = ? AND kind = 'summary' #44725dcf":
     "everyone",
-  "extension-sign-in.ts: DELETE FROM extension_sign_ins WHERE expires_at < ?": "secret",
-  "extension-sign-in.ts: DELETE FROM sessions WHERE token_hash = ? AND client = 'extension'":
+  "enrichment.ts: SELECT generator FROM renditions WHERE item_id = ? AND kind = 'summary' #c671e119":
+    "everyone",
+  "enrichment.ts: SELECT COUNT(*) AS n FROM renditions r JOIN items i ON i.id = r.item_id WHERE r.kind = 'su #10330ae5":
+    "everyone",
+  "extension-sign-in.ts: DELETE FROM extension_sign_ins WHERE expires_at < ? #2dccc152": "secret",
+  "extension-sign-in.ts: DELETE FROM extension_sign_ins WHERE code_hash = ? RETURNING user_id, origin, expires_at #b0385820":
     "secret",
-  "periodicals.ts: (SELECT COUNT(*) FROM entries e WHERE e.source_id = sources.id AND e.deleted_at IS NULL AN":
+  "extension-sign-in.ts: DELETE FROM sessions WHERE token_hash = ? AND client = 'extension' #5852307c":
+    "secret",
+  "periodicals.ts: (SELECT COUNT(*) FROM entries e WHERE e.source_id = sources.id AND e.deleted_at IS NULL AN #155f9ed0":
     "part",
-  "periodicals.ts: SELECT e.id, e.source_id, e.url, e.title, e.author, e.published_at, e.summary, e.state, e.":
+  "periodicals.ts: SELECT e.id, e.source_id, e.url, e.title, e.author, e.published_at, e.summary, e.state, e. #88e61996":
     "built",
-  'periodicals.ts: SELECT e.id FROM entries e WHERE ${conditions.join(" AND ")}': "built",
-  "periodicals.ts: UPDATE entries SET read_at = ?, updated_at = ? WHERE id IN (SELECT id FROM entries WHERE s":
+  'periodicals.ts: SELECT e.id FROM entries e WHERE ${conditions.join(" AND ")} #72d8897f': "built",
+  "periodicals.ts: INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at) SELECT user_id, ' #6b5968ec":
+    "built",
+  "periodicals.ts: UPDATE entries SET read_at = ?, updated_at = ? WHERE id IN (SELECT id FROM entries WHERE s #e618d18e":
     "parent",
-  "periodicals.ts: SELECT id, key, content_hash, state, deleted_at FROM entries WHERE source_id = ? AND key I":
+  "periodicals.ts: SELECT id, key, content_hash, state, deleted_at FROM entries WHERE source_id = ? AND key I #49da953e":
     "parent",
-  "periodicals.ts: UPDATE sources SET next_check_at = ? WHERE id IN (SELECT value FROM json_each(?))":
+  "periodicals.ts: SELECT id, user_id FROM sources WHERE deleted_at IS NULL AND (next_check_at <= ?1 OR (?2 = #7aeae513":
     "everyone",
-  "periodicals.ts: SELECT id FROM entries WHERE state IN ('unread', 'read') AND expires_at <= ? AND deleted_a":
+  "periodicals.ts: UPDATE sources SET next_check_at = ? WHERE id IN (SELECT value FROM json_each(?)) #cf444031":
     "everyone",
-  "periodicals.ts: DELETE FROM entry_contents WHERE entry_id IN (SELECT id FROM entries WHERE state IN ('unre":
+  "periodicals.ts: SELECT id FROM entries WHERE state IN ('unread', 'read') AND expires_at <= ? AND deleted_a #91598972":
     "everyone",
-  "periodicals.ts: UPDATE entries SET state = 'expired', content = NULL, updated_at = ? WHERE id IN (SELECT i":
+  "periodicals.ts: INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at) SELECT user_id, ' #b8f076de":
     "everyone",
-  "publicist.ts: (${alias}.deleted_at IS NULL AND ${alias}.not_for_publication = 0 AND ${alias}.do_not_proc":
+  "periodicals.ts: DELETE FROM entry_contents WHERE entry_id IN (SELECT id FROM entries WHERE state IN ('unre #1d4f4c8b":
+    "everyone",
+  "periodicals.ts: UPDATE entries SET state = 'expired', content = NULL, updated_at = ? WHERE id IN (SELECT i #3fa25a02":
+    "everyone",
+  "publicist.ts: (${alias}.deleted_at IS NULL AND ${alias}.not_for_publication = 0 AND ${alias}.do_not_proc #097a5237":
     "part",
-  "publicist.ts: p.id, p.angle, p.why_now, p.format, p.topic, p.claims, p.support, p.state, p.verdicts, p.c":
+  "publicist.ts: p.id, p.angle, p.why_now, p.format, p.topic, p.claims, p.support, p.state, p.verdicts, p.c #dccf7c66":
     "part",
-  "push.ts: DELETE FROM push_devices WHERE id = ?": "parent",
-  "push.ts: UPDATE push_devices SET last_push_at = ? WHERE id = ?": "parent",
+  "publicist.ts: SELECT user_id, id, checks FROM pitches WHERE state = 'checking' AND deleted_at IS NULL AN #c35ae030":
+    "everyone",
+  "push.ts: DELETE FROM push_devices WHERE id = ? #78ab3378": "parent",
+  "push.ts: UPDATE push_devices SET last_push_at = ? WHERE id = ? #d2fa8729": "parent",
   // A browser's push address is known only to that browser and its push service.
-  "push.ts: SELECT * FROM push_devices WHERE endpoint = ?": "secret",
-  "reembed.ts: SELECT model, SUM(done) AS done, SUM(total) AS total, MIN(started_at) AS started, SUM(fini":
+  "push.ts: SELECT * FROM push_devices WHERE endpoint = ? #341f0dc3": "secret",
+  "reembed.ts: SELECT model, SUM(done) AS done, SUM(total) AS total, MIN(started_at) AS started, SUM(fini #1c4a27db":
     "everyone",
-  'search.ts: SELECT i.title, i.url FROM items i WHERE ${conditions.join(" AND ")}': "built",
+  "reembed.ts: SELECT user_id, model, updated_at FROM reembeds WHERE finished_at IS NULL AND COALESCE(upd #93addfdd":
+    "everyone",
+  'search.ts: SELECT i.title, i.url FROM items i WHERE ${conditions.join(" AND ")} #cd348152':
+    "built",
 };
 
 describe("queries name the person", () => {
@@ -271,16 +320,28 @@ describe("queries name the person", () => {
     const sample = [
       'const due = "SELECT id FROM entries WHERE x = 1";',
       '// db.prepare("SELECT * FROM items")',
-      "db.prepare(`UPDATE entries SET a = 1 WHERE id IN (${due}) AND ${other(`x`)}`)",
+      "db.prepare(`UPDATE entries SET a = 1 WHERE id IN (\u0024{due}) AND \u0024{other(`x`)}`)",
     ].join("\n");
     const texts = literals(sample).map((l) => filled(l.text, constants(sample)));
     expect(texts).toContain(
-      "UPDATE entries SET a = 1 WHERE id IN (SELECT id FROM entries WHERE x = 1) AND ${other(`x`)}",
+      "UPDATE entries SET a = 1 WHERE id IN (SELECT id FROM entries WHERE x = 1) AND \u0024{other(`x`)}",
     );
     expect(texts.some((t) => t.includes("SELECT * FROM items"))).toBe(false);
   });
 
-  it("every statement on a personal table names the person, or is listed with its reason", () => {
+  it("tells a comparison from a mention", () => {
+    expect(comparesPerson("SELECT id FROM items WHERE user_id = ?")).toBe(true);
+    expect(comparesPerson("SELECT 1 FROM items i JOIN notes n ON n.user_id = i.user_id")).toBe(
+      true,
+    );
+    expect(comparesPerson("DELETE FROM items WHERE i.user_id IN (SELECT value FROM x)")).toBe(true);
+    expect(comparesPerson("SELECT user_id FROM items WHERE id = ?")).toBe(false);
+    expect(comparesPerson("SELECT DISTINCT user_id AS id FROM entries WHERE state = 'x'")).toBe(
+      false,
+    );
+  });
+
+  it("every statement on a personal table compares the person, or is listed with its reason", () => {
     const found = unfiltered();
     expect(found.filter((statement) => !(statement in EXCEPTIONS))).toEqual([]);
     // An exception whose statement is gone or changed is removed, so the list stays true.
