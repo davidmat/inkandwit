@@ -15,6 +15,7 @@ import {
   xCapture,
 } from "../src/x-api";
 import { REMOVED_BLOCKS, removedIds, runXCompliance } from "../src/x-compliance";
+import { refreshOldXArticles } from "../src/x-refresh";
 import { call, createUser, drainQueue, noFetch, queued, resetModels, testEnv } from "./helpers";
 
 beforeEach(() => {
@@ -274,12 +275,72 @@ describe("saving a link to an X post", () => {
     const again = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
     expect(again.id).toBe(saved.id);
     await drainQueue(deps);
-    expect(x.calls.filter((c) => c === `/2/tweets/${id}`)).toHaveLength(2);
+    // Each save asks for the text with the pictures, then once more without them.
+    expect(x.calls.filter((c) => c === `/2/tweets/${id}`)).toHaveLength(4);
     // Another member's save reads it again too, for an item of their own.
     const grace = await createUser();
     await saveLink(grace.cookie, `https://x.com/adalovelace/status/${id}`);
     await drainQueue(deps);
-    expect(x.calls.filter((c) => c === `/2/tweets/${id}`)).toHaveLength(3);
+    expect(x.calls.filter((c) => c === `/2/tweets/${id}`)).toHaveLength(6);
+  });
+
+  it("lays an Article out from its lines: headings, paragraphs and pictures in their places (#346)", () => {
+    const long =
+      "A paragraph long enough to read as body text, well past the length of any heading line.";
+    const text = [
+      "Opening words.",
+      " ",
+      "Ramp into the singularity",
+      long,
+      "Two gaps:",
+      "Understanding gap",
+      "Deployment gap",
+      " ",
+      "Graph from here.",
+      "Why is this so hard?",
+      long,
+    ].join("\n");
+    const pic = (n: number) => ({
+      src: `https://pbs.twimg.com/media/P${n}.jpg`,
+      alt: "",
+      video: false,
+    });
+    const html = articleHtml(text, undefined, [pic(1), pic(2), pic(3)]);
+    expect(html.split("\n")).toEqual([
+      "<p>Opening words.</p>",
+      '<figure><img src="https://pbs.twimg.com/media/P1.jpg" alt=""></figure>',
+      "<h2>Ramp into the singularity</h2>",
+      `<p>${long}</p>`,
+      "<p>Two gaps:</p>",
+      "<p>Understanding gap</p>",
+      "<p>Deployment gap</p>",
+      '<figure><img src="https://pbs.twimg.com/media/P2.jpg" alt=""></figure>',
+      "<p>Graph from here.</p>",
+      "<h2>Why is this so hard?</h2>",
+      `<p>${long}</p>`,
+      '<figure><img src="https://pbs.twimg.com/media/P3.jpg" alt=""></figure>',
+    ]);
+  });
+
+  it("keeps every later picture in its own gap when one cannot be shown (#346)", () => {
+    const pic = (n: number) => ({
+      src: `https://pbs.twimg.com/media/P${n}.jpg`,
+      alt: "",
+      video: false,
+    });
+    const html = articleHtml("One.\n \nTwo.\n \nThree.\n \nFour.", undefined, [
+      pic(1),
+      null,
+      pic(3),
+    ]);
+    expect(html.split("\n")).toEqual([
+      "<p>One.</p>",
+      '<figure><img src="https://pbs.twimg.com/media/P1.jpg" alt=""></figure>',
+      "<p>Two.</p>",
+      "<p>Three.</p>",
+      '<figure><img src="https://pbs.twimg.com/media/P3.jpg" alt=""></figure>',
+      "<p>Four.</p>",
+    ]);
   });
 
   it("keeps an Article's text when its links come without usable offsets (#346)", () => {
@@ -295,6 +356,220 @@ describe("saving a link to an X post", () => {
     // A link over the whole text with no address keeps its words.
     const bare = { urls: [{ start: 0, end: Array.from(text).length }] };
     expect(articleHtml(text, bare)).toContain("Second paragraph with a link.");
+  });
+
+  it("keeps an Article's cover and pictures from the API (#346)", async () => {
+    const id = newPostId();
+    const post = apiPost(id, "https://t.co/art", {
+      entities: { urls: [{ start: 0, end: 16, expanded_url: `https://x.com/i/article/${id}` }] },
+    });
+    const body =
+      "A paragraph long enough to read as body text, well past the length of any heading line.";
+    const x = fakeX((url) => {
+      if (url.pathname === `/2/tweets/${id}`) {
+        expect(url.searchParams.get("expansions")).toBe(
+          "article.cover_media,article.media_entities",
+        );
+        return {
+          data: {
+            id,
+            text: post.text,
+            article: {
+              title: "Musings",
+              plain_text: `Intro.\n \nFirst section\n${body}`,
+              cover_media: "3_100",
+              media_entities: [{ media_id: "100" }, { media_key: "3_200" }, "300"],
+            },
+          },
+          includes: {
+            media: [
+              { media_key: "3_100", type: "photo", url: "https://pbs.twimg.com/media/COVER.jpg" },
+              {
+                media_key: "3_200",
+                type: "photo",
+                url: "https://pbs.twimg.com/media/CHART.jpg",
+                alt_text: "A chart",
+              },
+              {
+                media_key: "7_300",
+                type: "video",
+                preview_image_url: "https://pbs.twimg.com/media/CLIP.jpg",
+              },
+            ],
+          },
+        };
+      }
+      return { data: [post], includes: { users: [ADA] } };
+    });
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue({ ...noFetch, xApi: x.api });
+    const blocks = await blocksOf(saved.id);
+    expect(blocks).toContain("https://pbs.twimg.com/media/COVER.jpg");
+    expect(blocks).toContain("https://pbs.twimg.com/media/CHART.jpg");
+    expect(blocks).toContain("https://pbs.twimg.com/media/CLIP.jpg");
+    expect(blocks.indexOf("CHART.jpg")).toBeLessThan(blocks.indexOf("First section"));
+    // The cover is listed among the pictures too, and is shown once.
+    expect(blocks.split("COVER.jpg")).toHaveLength(2);
+    const parsed = JSON.parse(blocks) as {
+      type: string;
+      level?: number;
+      content?: { text: string }[];
+    }[];
+    expect(
+      parsed.some(
+        (b) => b.type === "heading" && b.level === 2 && b.content?.[0]?.text === "First section",
+      ),
+    ).toBe(true);
+  });
+
+  it("reads an Article's text alone when X refuses the pictures' fields (#346)", async () => {
+    const id = newPostId();
+    const post = apiPost(id, "https://t.co/art", {
+      entities: { urls: [{ start: 0, end: 16, expanded_url: `https://x.com/i/article/${id}` }] },
+    });
+    const x = fakeX((url) => {
+      if (url.pathname === `/2/tweets/${id}`)
+        return url.searchParams.get("expansions")
+          ? new Response(JSON.stringify({ title: "Invalid Request" }), { status: 400 })
+          : { data: { id, text: post.text, article: { title: "T", plain_text: "Text alone." } } };
+      return { data: [post], includes: { users: [ADA] } };
+    });
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue({ ...noFetch, xApi: x.api });
+    expect(await blocksOf(saved.id)).toContain("Text alone.");
+  });
+
+  it("asks for an Article's text without its pictures when X leaves the text out (#346)", async () => {
+    const id = newPostId();
+    const post = apiPost(id, "https://t.co/art", {
+      entities: { urls: [{ start: 0, end: 16, expanded_url: `https://x.com/i/article/${id}` }] },
+    });
+    const asked: (string | null)[] = [];
+    const x = fakeX((url) => {
+      if (url.pathname === `/2/tweets/${id}`) {
+        const expansions = url.searchParams.get("expansions");
+        asked.push(expansions);
+        return expansions
+          ? { data: { id, text: post.text, article: { title: "Musings" } } }
+          : {
+              data: {
+                id,
+                text: post.text,
+                article: { title: "Musings", plain_text: "The whole text." },
+              },
+            };
+      }
+      return { data: [post], includes: { users: [ADA] } };
+    });
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue({ ...noFetch, xApi: x.api });
+    expect(asked).toEqual(["article.cover_media,article.media_entities", null]);
+    expect(await blocksOf(saved.id)).toContain("The whole text.");
+  });
+
+  it("reads an Article kept in an older layout again into the item that holds it (#346)", async () => {
+    const id = newPostId();
+    const post = apiPost(id, "https://t.co/art", {
+      entities: { urls: [{ start: 0, end: 16, expanded_url: `https://x.com/i/article/${id}` }] },
+    });
+    let text = "The first reading.";
+    const x = fakeX((url) => {
+      if (url.pathname === `/2/tweets/${id}`)
+        return { data: { id, text: post.text, article: { title: "Musings", plain_text: text } } };
+      return { data: [post], includes: { users: [ADA] } };
+    });
+    const deps = { ...noFetch, xApi: x.api };
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    // As a capture kept before the layout was marked.
+    await env.DB.prepare(
+      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":2', '') WHERE post_id = ?",
+    )
+      .bind(id)
+      .run();
+    text = "The second reading.";
+    const first = await refreshOldXArticles(testEnv, x.api);
+    expect(first.refreshed).toBeGreaterThanOrEqual(1);
+    await drainQueue(deps);
+    expect(await blocksOf(saved.id)).toContain("The second reading.");
+    // Now current, it is not picked again.
+    const row = await env.DB.prepare("SELECT thread FROM x_captures WHERE post_id = ?")
+      .bind(id)
+      .first<{ thread: string }>();
+    expect(row?.thread).toContain('"layout":2');
+  });
+
+  it("leaves an item its text when the refresh read comes back with only the title (#346)", async () => {
+    const id = newPostId();
+    const post = apiPost(id, "https://t.co/art", {
+      entities: { urls: [{ start: 0, end: 16, expanded_url: `https://x.com/i/article/${id}` }] },
+    });
+    let article: { title: string; plain_text?: string } = { title: "T", plain_text: "Kept text." };
+    const x = fakeX((url) => {
+      if (url.pathname === `/2/tweets/${id}`) return { data: { id, text: post.text, article } };
+      return { data: [post], includes: { users: [ADA] } };
+    });
+    const deps = { ...noFetch, xApi: x.api };
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    await env.DB.prepare(
+      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":2', '') WHERE post_id = ?",
+    )
+      .bind(id)
+      .run();
+    article = { title: "T" };
+    const result = await refreshOldXArticles(testEnv, x.api);
+    expect(result).toMatchObject({ refreshed: 0, unchanged: 1 });
+    await drainQueue(deps);
+    const item = await env.DB.prepare("SELECT status FROM items WHERE id = ?")
+      .bind(saved.id)
+      .first<{ status: string }>();
+    expect(item?.status).toBe("ready");
+    expect(await blocksOf(saved.id)).toContain("Kept text.");
+  });
+
+  it("leaves to a new save the Articles a refresh cannot improve (#346)", async () => {
+    const titleOnly = newPostId();
+    const fromBrowser = newPostId();
+    const article = (id: string) =>
+      apiPost(id, "https://t.co/art", {
+        entities: { urls: [{ start: 0, end: 16, expanded_url: `https://x.com/i/article/${id}` }] },
+      });
+    const x = fakeX((url) => {
+      const id = url.pathname.split("/").pop() as string;
+      if (url.pathname === `/2/tweets/${titleOnly}`)
+        return { data: { id, text: "https://t.co/art", article: { title: "Draft" } } };
+      if (url.pathname === `/2/tweets/${fromBrowser}`)
+        return {
+          data: { id, text: "https://t.co/art", article: { title: "T", plain_text: "Text." } },
+        };
+      const ids = url.searchParams.get("ids") ?? url.searchParams.get("query") ?? "";
+      const post = article(ids.includes(titleOnly) ? titleOnly : fromBrowser);
+      return { data: [post], includes: { users: [ADA] } };
+    });
+    const deps = { ...noFetch, xApi: x.api };
+    const ada = await createUser();
+    await saveLink(ada.cookie, `https://x.com/adalovelace/status/${titleOnly}`);
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${fromBrowser}`);
+    await drainQueue(deps);
+    // One as kept before the layout was marked, its item as if saved from the browser.
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE x_captures SET thread = replace(thread, ',\"layout\":2', '') WHERE post_id = ?",
+      ).bind(fromBrowser),
+      env.DB.prepare("UPDATE snapshots SET capture_method = 'client' WHERE item_id = ?").bind(
+        saved.id,
+      ),
+    ]);
+    const reads = x.calls.length;
+    await refreshOldXArticles(testEnv, x.api);
+    await drainQueue(deps);
+    expect(x.calls.length).toBe(reads);
   });
 
   it("keeps no Article whose text is only blank, and says the reader got the title only (#346)", async () => {
@@ -318,7 +593,8 @@ describe("saving a link to an X post", () => {
     expect(blocks).toContain(`https://x.com/adalovelace/status/${id}`);
     await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
     await drainQueue(deps);
-    expect(x.calls.filter((c) => c === `/2/tweets/${id}`)).toHaveLength(2);
+    // Each save asks for the text with the pictures, then once more without them.
+    expect(x.calls.filter((c) => c === `/2/tweets/${id}`)).toHaveLength(4);
   });
 
   it("reads again an Article kept without its text before #346", async () => {
@@ -334,6 +610,50 @@ describe("saving a link to an X post", () => {
         media: [],
         card: null,
         article: { title: "Musings", cover: null, html: "" },
+        quoted: null,
+      },
+    ];
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO x_captures (post_id, thread, post_ids, all_ids, fetched_at) VALUES (?, ?, ?, ?, ?)`,
+      ).bind(id, JSON.stringify(kept), JSON.stringify([id]), JSON.stringify([id]), Date.now()),
+      env.DB.prepare("INSERT INTO x_capture_posts (post_id, capture_id) VALUES (?, ?)").bind(
+        id,
+        id,
+      ),
+    ]);
+    const post = apiPost(id, "https://t.co/art", {
+      entities: { urls: [{ start: 0, end: 16, expanded_url: `https://x.com/i/article/${id}` }] },
+    });
+    const x = fakeX((url) => {
+      if (url.pathname === `/2/tweets/${id}`)
+        return {
+          data: {
+            id,
+            text: post.text,
+            article: { title: "Musings", plain_text: "The whole text." },
+          },
+        };
+      return { data: [post], includes: { users: [ADA] } };
+    });
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue({ ...noFetch, xApi: x.api });
+    expect(await blocksOf(saved.id)).toContain("The whole text.");
+  });
+  it("reads again an Article kept in the layout before its pictures and headings (#346)", async () => {
+    const id = newPostId();
+    const kept = [
+      {
+        id,
+        url: `https://x.com/adalovelace/status/${id}`,
+        handle: "adalovelace",
+        name: "Ada Lovelace",
+        time: null,
+        text: [[{ text: "So much is happening." }]],
+        media: [],
+        card: null,
+        article: { title: "Musings", cover: null, html: "<p>Old one-paragraph layout</p>" },
         quoted: null,
       },
     ];

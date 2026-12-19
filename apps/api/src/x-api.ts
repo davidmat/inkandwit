@@ -52,10 +52,14 @@ export interface ApiPost {
     title?: string;
     plain_text?: string;
     preview_text?: string;
-    cover_media?: string;
+    cover_media?: MediaRef;
+    media_entities?: MediaRef[];
     entities?: Entities;
   };
 }
+
+/** How an Article names a picture: a media key, or an object holding one or the media's ID. */
+type MediaRef = string | { media_key?: string; media_id?: string | number; id?: string | number };
 
 interface ApiMedia {
   media_key: string;
@@ -181,11 +185,17 @@ export class XApi {
   }
 
   /**
-   * An Article's text. Asked for on its own, because X drops `article.plain_text` when other
-   * fields come with it; the post is not billed twice on the same day.
+   * An Article's text, with its cover and pictures unless `withMedia` is false. Asked for on its
+   * own, because X drops `article.plain_text` when other fields come with it; the post is not
+   * billed twice on the same day.
    */
-  article(id: string): Promise<ApiAnswer> {
-    return this.get(`/tweets/${id}`, { "tweet.fields": "article" });
+  article(id: string, withMedia = true): Promise<ApiAnswer> {
+    if (!withMedia) return this.get(`/tweets/${id}`, { "tweet.fields": "article" });
+    return this.get(`/tweets/${id}`, {
+      "tweet.fields": "article",
+      expansions: "article.cover_media,article.media_entities",
+      "media.fields": MEDIA_FIELDS,
+    });
   }
 
   /**
@@ -229,6 +239,15 @@ export function textRuns(
   entities: Entities | undefined,
   dropped: (entity: UrlEntity) => boolean,
 ): XRun[][] {
+  return paragraphs(linkRuns(text, entities, dropped));
+}
+
+/** A text as runs, its links placed where their offsets say. */
+function linkRuns(
+  text: string,
+  entities: Entities | undefined,
+  dropped: (entity: UrlEntity) => boolean,
+): XRun[] {
   const chars = Array.from(text);
   // Only links whose place in the text is known: an Article's entities may come in another shape,
   // and a link without numeric offsets used to swallow the rest of the text (#346).
@@ -258,7 +277,20 @@ export function textRuns(
     at = entity.end;
   }
   if (at < chars.length) runs.push({ text: decodeEntities(chars.slice(at).join("")) });
-  return paragraphs(runs);
+  return runs;
+}
+
+/** Runs split into lines, one per line of the text, blank lines kept (empty). */
+function lines(runs: XRun[]): XRun[][] {
+  const out: XRun[][] = [[]];
+  for (const run of runs) {
+    run.text.split("\n").forEach((part, i) => {
+      if (i > 0) out.push([]);
+      if (part)
+        (out.at(-1) as XRun[]).push(run.href ? { text: part, href: run.href } : { text: part });
+    });
+  }
+  return out.map((line) => trimRuns(line));
 }
 
 /** Splits runs into paragraphs at blank lines; single line breaks stay inside a run. */
@@ -303,25 +335,76 @@ export function hasArticleText(article: ApiPost["article"]): boolean {
   return Boolean(article?.plain_text && articleHtml(article.plain_text, article.entities));
 }
 
-/** An Article's plain text as the cleaned HTML the extractor turns into blocks. */
-export function articleHtml(text: string, entities: Entities | undefined): string {
-  const html = paragraphsHtml(textRuns(text, entities, () => false));
-  // Links that do not fit the text never cost the text itself (#346).
-  return html || (entities ? paragraphsHtml(textRuns(text, undefined, () => false)) : "");
+/** A picture in an Article's body. */
+export interface ArticleMedia {
+  src: string;
+  alt: string;
+  video: boolean;
 }
 
-function paragraphsHtml(paragraphs: XRun[][]): string {
-  return paragraphs
-    .map((paragraph) => {
-      const inner = paragraph
-        .map((run) => {
-          const body = escapeHtml(run.text).replace(/\n/g, "<br>");
-          return run.href ? `<a href="${escapeHtml(run.href)}">${body}</a>` : body;
-        })
-        .join("");
-      return `<p>${inner}</p>`;
+/** Ends of a line that make it a sentence, not a heading. */
+const SENTENCE_END = /[.!,;:…"”'’)\]]$/;
+
+/**
+ * An Article's plain text as the cleaned HTML the extractor turns into blocks (#346). X's API gives
+ * the text one block to a line, with a blank line where the body holds something that is not text
+ * (a picture, a video, an embedded post, a divider). The Article's pictures fill those places in
+ * order, and any left over follow the text. A short line that reads like a title and comes before
+ * a long paragraph is a heading. The API gives no other structure, so lists stay paragraphs.
+ */
+export function articleHtml(
+  text: string,
+  entities: Entities | undefined,
+  media: (ArticleMedia | null)[] = [],
+): string {
+  const html = articleBlocksHtml(lines(linkRuns(text, entities, () => false)), media);
+  // Links that do not fit the text never cost the text itself.
+  return (
+    html ||
+    (entities ? articleBlocksHtml(lines(linkRuns(text, undefined, () => false)), media) : "")
+  );
+}
+
+function articleBlocksHtml(all: XRun[][], media: (ArticleMedia | null)[]): string {
+  const plain = (line: XRun[]) => line.map((run) => run.text).join("");
+  if (!all.some((line) => plain(line).trim())) return "";
+  const pictures = [...media];
+  const out: string[] = [];
+  all.forEach((line, i) => {
+    const words = plain(line);
+    if (!words.trim()) {
+      const picture = pictures.shift();
+      if (picture) out.push(figureHtml(picture));
+      return;
+    }
+    const next = all.slice(i + 1).find((l) => plain(l).trim());
+    const heading =
+      words.length <= 80 &&
+      !SENTENCE_END.test(words) &&
+      !/^[a-z(]/.test(words) &&
+      !line.some((run) => run.href) &&
+      next !== undefined &&
+      plain(next).length > 80;
+    const tag = heading ? "h2" : "p";
+    out.push(`<${tag}>${runsHtml(line)}</${tag}>`);
+  });
+  out.push(...pictures.filter((p): p is ArticleMedia => p !== null).map(figureHtml));
+  return out.join("\n");
+}
+
+function runsHtml(runs: XRun[]): string {
+  return runs
+    .map((run) => {
+      const body = escapeHtml(run.text);
+      return run.href ? `<a href="${escapeHtml(run.href)}">${body}</a>` : body;
     })
-    .join("\n");
+    .join("");
+}
+
+function figureHtml(picture: ArticleMedia): string {
+  const caption = picture.video ? "<figcaption>Video</figcaption>" : "";
+  const alt = picture.video ? "Video" : picture.alt;
+  return `<figure><img src="${escapeHtml(picture.src)}" alt="${escapeHtml(alt)}">${caption}</figure>`;
 }
 
 /** Turns API posts into what the extension sends, with the answer's users, media and quoted posts. */
@@ -392,7 +475,12 @@ export class Mapper {
       ? {
           title: post.article?.title ?? null,
           cover: this.coverOf(post.article?.cover_media),
-          html: articleHtml(post.article?.plain_text ?? "", post.article?.entities),
+          html: articleHtml(
+            post.article?.plain_text ?? "",
+            post.article?.entities,
+            this.articleMedia(post.article?.media_entities, post.article?.cover_media),
+          ),
+          layout: ARTICLE_LAYOUT,
         }
       : post.article?.title
         ? { title: post.article.title, cover: null, html: "" }
@@ -416,10 +504,44 @@ export class Mapper {
     return { ...base, quoted };
   }
 
-  private coverOf(key: string | undefined): string | null {
-    if (!key) return null;
-    const item = this.media.get(key);
+  private coverOf(ref: MediaRef | undefined): string | null {
+    const item = this.mediaFor(ref);
     return item?.url ?? item?.preview_image_url ?? null;
+  }
+
+  /** The media an Article names, found among the answer's media by key or by ID. */
+  private mediaFor(ref: MediaRef | undefined): ApiMedia | undefined {
+    if (!ref) return undefined;
+    if (typeof ref === "string")
+      return (
+        this.media.get(ref) ?? [...this.media.values()].find((m) => m.media_key.endsWith(`_${ref}`))
+      );
+    if (ref.media_key) return this.media.get(ref.media_key);
+    const id = ref.media_id ?? ref.id;
+    if (id === undefined) return undefined;
+    return [...this.media.values()].find((m) => m.media_key.endsWith(`_${id}`));
+  }
+
+  /**
+   * An Article's pictures in the order X lists them, its cover left out (it is shown apart). One
+   * that cannot be shown (missing from the answer, or a video without a poster) keeps its place as
+   * null, so the pictures after it still fill their own gaps in the text.
+   */
+  private articleMedia(
+    refs: MediaRef[] | undefined,
+    cover: MediaRef | undefined,
+  ): (ArticleMedia | null)[] {
+    const coverKey = this.mediaFor(cover)?.media_key;
+    const out: (ArticleMedia | null)[] = [];
+    for (const ref of refs ?? []) {
+      const item = this.mediaFor(ref);
+      if (item && item.media_key === coverKey) continue;
+      const src = item ? (item.type === "photo" ? item.url : item.preview_image_url) : undefined;
+      out.push(
+        item && src ? { src, alt: item.alt_text ?? "", video: item.type !== "photo" } : null,
+      );
+    }
+    return out;
   }
 }
 
@@ -534,7 +656,16 @@ export async function readThread(
   for (const post of thread) {
     if (!Mapper.isArticle(post) || hasArticleText(post.article)) continue;
     try {
-      mapper.add(await api.article(post.id));
+      try {
+        mapper.add(await api.article(post.id));
+      } catch (error) {
+        // X refusing the pictures' fields must not cost the text: asked again without them.
+        if (transientXError(error)) throw error;
+        console.warn("X API refused an Article's pictures; reading its text alone", error);
+      }
+      // Should X leave the text out when the pictures are asked for too, the text comes first.
+      if (!hasArticleText(mapper.post(post.id)?.article))
+        mapper.add(await api.article(post.id, false));
     } catch (error) {
       console.error("X API Article read failed; keeping the post without its text", error);
     }
@@ -570,6 +701,9 @@ export function captureIds(thread: XPostData[]): string[] {
 interface CaptureRow {
   thread: string;
 }
+
+/** The layout an Article read through the API is kept in: 2 keeps its pictures and headings (#346). */
+export const ARTICLE_LAYOUT = 2;
 
 /**
  * The capture document for an X address, from the shared cache or the API; null when the address
@@ -662,8 +796,10 @@ async function keptThread(db: D1Database, postId: string): Promise<XPostData[] |
     .first<CaptureRow>();
   if (!row) return null;
   const thread = JSON.parse(row.thread) as XPostData[];
-  // A capture kept before #346 with an Article X gave no text for is read again, not reused.
+  // A capture kept before #346 with an Article X gave no text for, or with an Article read before
+  // its pictures and headings were kept, is read again, not reused.
   if (thread.some((post) => post.article && !post.article.html)) return null;
+  if (thread.some((post) => post.article && post.article.layout !== ARTICLE_LAYOUT)) return null;
   return thread;
 }
 
@@ -685,7 +821,10 @@ export async function xArticleLacksText(db: D1Database, url: string): Promise<bo
     .bind(target.id)
     .first<CaptureRow>();
   if (!row) return false;
-  return (JSON.parse(row.thread) as XPostData[]).some((post) => post.article && !post.article.html);
+  // An Article kept in an older layout (before its pictures and headings, #346) counts too.
+  return (JSON.parse(row.thread) as XPostData[]).some(
+    (post) => post.article && (!post.article.html || post.article.layout !== ARTICLE_LAYOUT),
+  );
 }
 
 /** A claim older than this is taken over: the save holding it has died. */

@@ -20,18 +20,18 @@ A guide to the two ways a page gets into the library, and which one to use for w
 | GitHub repositories | Whole | Whole |
 | An X post | Whole, through the X API | Whole |
 | An X thread | Whole thread by the author, with quoted posts and pictures | Whole thread, as you see it |
-| An X Article (X's long-form posts) | Title and text as plain paragraphs, without its pictures. X's API sometimes gives only the title: the reader then says so and links to the Article (decision 670) | Whole Article, with its headings and the pictures inside it |
+| An X Article (X's long-form posts) | Title, cover, text and pictures. X's API gives the text without its layout, so headings are guessed and lists, quotes and embedded posts stay plain paragraphs (decision 672). When X gives only the title, the reader says so and links to the Article (decision 670) | Whole Article, with its headings and the pictures inside it |
 | **Paywalled pages** you subscribe to (news, Substack, Medium) | The teaser, or nothing | **Whole**, as you can read it |
 | **Pages behind a sign-in** (your accounts, intranets, LinkedIn) | The sign-in page, or nothing | **Whole** |
 | **Sites that check for bots** (Cloudflare, DataDome) | Refused, with a note saying so | **Whole**, once you have passed the check yourself |
 
-The rows in bold are where the extension matters. In short: use the extension for anything you pay for and anything you have to sign in to see. On X, a link is enough; the extension still keeps an Article's headings and inner pictures, which X's API gives only as plain text. For everything else, a link is as good.
+The rows in bold are where the extension matters. In short: use the extension for anything you pay for and anything you have to sign in to see. On X, a link is enough; the extension still keeps an Article's exact layout (lists, quotes, embedded posts), which X's API does not give. For everything else, a link is as good.
 
 ## What the extension adds
 
 Beyond sending the page as you see it:
 
-- **X as you see it.** A link already gets the whole thread and an Article's text through X's API. The extension reads the page instead: it keeps an Article's headings and the pictures inside it, and it works without the X API. X keeps only the posts near the screen in the page, so the extension scrolls the conversation from the top and stops where someone else replies, so the item holds the author's whole thread. Web links in the author's posts (at most three) are saved as items of their own and linked to the thread (decision 198).
+- **X as you see it.** A link already gets the whole thread and an Article's text, cover and pictures through X's API, with headings guessed from the text (decision 672). The extension reads the page instead: it keeps an Article's exact layout, with its lists, quotes and pictures where the author put them, and it works without the X API. X keeps only the posts near the screen in the page, so the extension scrolls the conversation from the top and stops where someone else replies, so the item holds the author's whole thread. Web links in the author's posts (at most three) are saved as items of their own and linked to the thread (decision 198).
 - **Highlights on the live page.** Select text on the page to highlight it, and see the highlights you already have when you come back to it. The extension reads a page only when you act on it (save, capture, shortcut), so a saved page shows its highlights after a click on the toolbar button or the shortcut (decisions 505 and 506).
 - **Image captures.** Save an image on the page as a highlight. An image is sent as your browser sees it, signed-in images included, when it comes from the page's own site; otherwise Ink & Wit fetches it by its address. (PDF regions and video moments are captured in the app's reader, whichever way the item was saved.)
 
@@ -47,7 +47,7 @@ The page is still kept as a permanent snapshot either way (decision 12), so you 
 
 **An X Article, from the extension:** one item under the Article's own title, with the post's words once, then the cover, the text with its headings and quotes, and its pictures and video posters.
 
-**The same Article, from a link:** one item under the Article's title, with its whole text as plain paragraphs and its links, but no headings, cover or pictures, because X's API gives an Article only as plain text.
+**The same Article, from a link:** one item under the Article's title, with its cover, its whole text and links one paragraph to a line, short title-like lines as headings, and its pictures in the gaps X leaves in the text, in X's order (decision 672). X's API gives an Article as plain text, so lists, quotes and embedded posts stay plain paragraphs, and a picture is in the right place only when X's gaps and its list of pictures match.
 
 **A paywalled page, from a link:** the teaser paragraph and the subscribe box, or, when the site answered with a bot check, an item that says which site blocked the server and asks you to save it with the extension.
 

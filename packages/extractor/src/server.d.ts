@@ -36,6 +36,8 @@ export interface XArticle {
   title: string | null;
   cover: string | null;
   html: string;
+  /** How the X API reader laid the Article out; 2 since its pictures and headings (#346). */
+  layout?: number;
 }
 /** One X post as the extension reads it and the X API reader makes it (decision 666). */
 export interface XPostData {
