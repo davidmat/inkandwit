@@ -51,7 +51,7 @@
           "light": "#3a55b8",
           "dark": "#c9c6e8"
         },
-        "usage": "Metadata: source, time, counts, captions (6.0:1 light, 10.6:1 dark). Never for body text."
+        "usage": "Metadata: source, time, counts, captions, and placeholders at full strength (6.0:1 light, 10.6:1 dark). Never for body text."
       },
       {
         "name": "ink-line",
@@ -59,7 +59,7 @@
           "light": "#1f3fb0",
           "dark": "#8fa2ff"
         },
-        "usage": "Card borders (2px), offset shadows, dividers and outlined buttons."
+        "usage": "Card borders (2px), offset shadows, dividers and outlined buttons. Also the outline and the fill of a progress bar (7:1 on paper in both themes)."
       },
       {
         "name": "hairline",
@@ -131,7 +131,7 @@
           "light": "#dbe3ff",
           "dark": "#c9d2ff"
         },
-        "usage": "Counts and secondary text on plate (4.5:1 light)."
+        "usage": "Secondary text on plate of 14px and up (4.5:1 light). Counts and small labels use on-plate: muted, they drop under 3:1 over a halftone dot."
       },
       {
         "name": "link",
@@ -147,7 +147,7 @@
           "light": "#d6337a",
           "dark": "#ff9cc8"
         },
-        "usage": "Focus ring, 3px, 2px offset (4.1:1 on paper)."
+        "usage": "Focus ring, 3px, 2px offset (4.1:1 on paper). On plate the ring is on-plate: this pink is 1.3:1 there."
       },
       {
         "name": "danger",

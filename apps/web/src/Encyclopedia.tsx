@@ -28,6 +28,7 @@ import { ItemRow } from "./ItemRow";
 import { Empty, Failure, Loading, PageHeader } from "./Layout";
 import { movesFor, SHELF_LABEL } from "./Library";
 import { NoteEditor } from "./NoteEditor";
+import { usePageTitle } from "./title";
 
 export const pageHref = (id: string) => `/encyclopedia/${encodeURIComponent(id)}`;
 
@@ -733,6 +734,7 @@ export const ANSWER_POLL_LIMIT_MS = 5 * 60_000;
 /** One page of the Encyclopedia. */
 export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) {
   const [page, setPage] = useState<Page | null>(null);
+  usePageTitle(page?.title);
   const [error, setError] = useState<string | null>(null);
   const [passage, setPassage] = useState<{ quote: string; prefix: string; suffix: string } | null>(
     null,

@@ -13,6 +13,7 @@ import { DropZone } from "./DropZone";
 import { libraryChanged } from "./events";
 import { ItemCollections } from "./ItemCollections";
 import { Dialog, Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
+import { usePageTitle } from "./title";
 
 const STATUS_LABEL: Record<Item["status"], string> = {
   queued: "Saving…",
@@ -381,6 +382,8 @@ export function Library({
   initialFilter?: AllFilter;
 }) {
   const [filter, setFilter] = useState<AllFilter>(view === "all" ? initialFilter : {});
+  // Reading is the Library's front; the tab names the other views.
+  usePageTitle(view === "reading" ? null : VIEWS.find((v) => v.view === view)?.label);
   const [shown, setShown] = useState(PAGE_SIZE);
   // The Library stays on screen from one view to another (the same route), so a new view or new
   // filters in the address replace the ones shown, and the list starts again from its first page
@@ -645,7 +648,7 @@ export function Library({
             <ItemCollections
               api={api}
               itemId={collecting.id}
-              className="plain"
+              className=""
               legendClass="visually-hidden"
             />
           </Dialog>

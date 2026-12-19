@@ -19,6 +19,7 @@ import type { Api } from "./api";
 import { Icon } from "./Icon";
 import { Dialog, Empty, Failure, Loading, PageHeader } from "./Layout";
 import { shareOut } from "./share";
+import { usePageTitle } from "./title";
 
 const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
@@ -291,6 +292,7 @@ function CitationLine({ citation }: { citation: DraftCitation }) {
 /** One draft: edit, copy out, mark published. */
 export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
   const [draft, setDraft] = useState<Draft | null>(null);
+  usePageTitle(draft?.title);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [format, setFormat] = useState<PitchFormat>("linkedin");

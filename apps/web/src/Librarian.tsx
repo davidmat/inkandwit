@@ -908,7 +908,7 @@ function ActivityLog({ api }: { api: Api }) {
   return (
     <div className="activity-log">
       {activities && activities.length > 0 ? (
-        <fieldset className="plain chip-row">
+        <fieldset className="chip-row">
           <legend className="visually-hidden">Who</legend>
           {ROLE_CHIPS.map(([value, label]) => (
             <button

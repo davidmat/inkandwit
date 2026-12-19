@@ -21,6 +21,7 @@ import { Dialog, Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
 import { ago } from "./Library";
 import { type ArticleActions, PeriodicalsArticle, SourceIcon } from "./PeriodicalsArticle";
 import { type Place, placeHref, rememberView, sameList } from "./periodicals-place";
+import { usePageTitle } from "./title";
 
 function sourceName(source: Source): string {
   return source.title ?? source.address;
@@ -344,6 +345,10 @@ export function PeriodicalsPage({
         return source ? sourceName(source) : "Source";
       })()
     : (list.folder ?? "All entries");
+  // The tab names the open entry, or else the source or folder whose list is shown.
+  usePageTitle(
+    place.entry ? (opened?.title ?? null) : list.source || list.folder ? listTitle : null,
+  );
 
   const toggleFolder = (folder: string) => {
     setCollapsed((current) => {

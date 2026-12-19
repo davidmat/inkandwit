@@ -16,6 +16,7 @@ import { NoteEditor } from "./NoteEditor";
 import { type PageRenderer, PdfView, pdfRenderer } from "./PdfView";
 import { Popover } from "./Popover";
 import { detailsAsSheet, readAutoHighlight, readDetailsOpen, storeDetailsOpen } from "./Reading";
+import { usePageTitle } from "./title";
 
 /** Quiet time after scrolling before the reading position is saved. */
 export const PROGRESS_SAVE_MS = 1000;
@@ -85,6 +86,7 @@ export function ItemPage({
   startAt?: number | null;
 }) {
   const [item, setItem] = useState<Item | null>(null);
+  usePageTitle(item ? (item.title ?? item.site ?? hostOf(item.url)) : null);
   const [deleted, setDeleted] = useState(false);
   const [moved, setMoved] = useState<{ from: Item["shelf"]; to: Item["shelf"] } | null>(null);
   const [content, setContent] = useState<ItemContent | null>(null);
