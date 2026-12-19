@@ -340,11 +340,15 @@ export class Library {
   }
 
   /**
-   * What a save that carries the page (the extension) does with an address the owner already
-   * keeps (decisions 466 and 706): `recapture` an item to take the new page into, `same` a
-   * finished item answered as it is, or null to make a new item.
+   * What a save does with an address the owner already keeps, so one page is one item (decisions
+   * 466, 706 and 752): `recapture` an item to capture again, `same` an item answered as it is, or
+   * null when the page is not kept and the save makes a new item. `carriesPage` says the save
+   * brought the page itself (the extension).
    */
-  async savedPage(url: string): Promise<{ action: "recapture" | "same"; item: Item } | null> {
+  async savedPage(
+    url: string,
+    carriesPage: boolean,
+  ): Promise<{ action: "recapture" | "same"; item: Item } | null> {
     let site: string;
     try {
       site = siteOf(url);
@@ -366,23 +370,19 @@ export class Library {
     const row = rows.results.find((r) => pageKey(r.url) === key);
     if (!row) return null;
     const [method, type] = (row.capture ?? "").split(" ");
-    let action: "recapture" | "same" | null = null;
-    // A failed item, however it was captured (a page saved while a bot check showed), and a ready
-    // one whose page the server fetched take the browser's page (decision 466).
-    if (
+    // A failed item is tried again, with the browser's page or by the server (a page saved while
+    // a bot check showed, a site that was down). A ready one whose page the server fetched takes
+    // the browser's page (decision 466).
+    const recapture =
       row.status === "failed" ||
-      (row.status === "ready" && method === "server" && type === "text/html")
-    )
-      action = "recapture";
-    // A ready item from the browser, or a file the server stored (a PDF, an episode's audio), is
-    // answered as it is: the toolbar button is also how the owner brings back highlights, and
-    // every load of a page differs a little, so a click must neither copy nor re-read it (#266).
-    else if (row.status === "ready") action = "same";
-    // An item still in the pipeline is left alone, and the save makes a new item, so the page
-    // the browser sent is never dropped (decision 466).
-    if (!action) return null;
+      (carriesPage && row.status === "ready" && method === "server" && type === "text/html");
+    // Anything else is answered as it is. A ready item from the browser, or a file the server
+    // stored: the toolbar button is also how the owner brings back highlights, and every load of
+    // a page differs a little, so a click must neither copy nor re-read it (#266). A link saved
+    // twice, and an item still in the pipeline (a second click a moment after the first): a
+    // second item would be a copy (#340).
     const item = await this.getItem(row.id);
-    return item ? { action, item } : null;
+    return item ? { action: recapture ? "recapture" : "same", item } : null;
   }
 
   /**

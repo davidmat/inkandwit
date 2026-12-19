@@ -28,6 +28,12 @@ export async function saveEntry(
   if (!entry) return "missing";
   if (entry.itemId && (await library.getItem(entry.itemId)))
     return { entry, itemId: entry.itemId, created: false };
+  // An entry whose page the owner already keeps is saved as that item, not a copy (#340).
+  const kept = await library.savedPage(entry.url, false);
+  if (kept) {
+    const saved = await periodicals.markSaved(entry.id, kept.item.id);
+    return { entry: saved ?? entry, itemId: kept.item.id, created: false };
+  }
   // The entry is taken for the new item in the item's own batch, so two saves at once make one
   // item; the save that loses returns the item the other one made (issue #260).
   const itemId = newId();
@@ -99,14 +105,19 @@ async function accept(
     itemId = saved.itemId;
   } else {
     const library = new Library(env.DB, userId);
-    const item = await library.createItem(acquisition.url, {
-      ...(acquisition.title ? { title: acquisition.title } : {}),
-      origin,
-      ...(extra ? { extra } : {}),
-    });
-    const failed = await startProcessing(env, library, item.id);
-    if (failed) return { error: failed, itemId: item.id };
-    itemId = item.id;
+    // A suggested address the owner saved in the meantime is that item, not a copy (#340).
+    const kept = await library.savedPage(acquisition.url, false);
+    if (kept) itemId = kept.item.id;
+    else {
+      const item = await library.createItem(acquisition.url, {
+        ...(acquisition.title ? { title: acquisition.title } : {}),
+        origin,
+        ...(extra ? { extra } : {}),
+      });
+      const failed = await startProcessing(env, library, item.id);
+      if (failed) return { error: failed, itemId: item.id };
+      itemId = item.id;
+    }
   }
   const decided = await acquisitions.decide(acquisition.id, "accepted", itemId, claim);
   // Only after a claim went stale and another request took it over; that one records its item.

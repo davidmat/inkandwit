@@ -62,13 +62,8 @@ export async function saveThreadArticles(
   const db = env.DB;
   const linked: string[] = [];
   for (const { url, text } of threadArticleLinks(blocks)) {
-    const existing = await db
-      .prepare(
-        "SELECT id FROM items WHERE user_id = ? AND url = ? AND deleted_at IS NULL AND id <> ? LIMIT 1",
-      )
-      .bind(library.userId, url, threadId)
-      .first<{ id: string }>();
-    let articleId = existing?.id;
+    const kept = (await library.savedPage(url, false))?.item.id;
+    let articleId = kept === threadId ? undefined : kept;
     if (!articleId) {
       const item = await library.createItem(url, { origin: { via: "thread", itemId: threadId } });
       await startProcessing(env, library, item.id);

@@ -217,11 +217,11 @@ api.post("/items", async (c) => {
       422,
     );
   const library = new Library(c.env.DB, c.var.userId);
-  // The page as the owner's browser shows it replaces the server's capture of the same page
-  // (a paywall, a bot wall) instead of making a second item (decision 466).
+  // One page is one item (decisions 466, 706 and 752). The page as the owner's browser shows it
+  // replaces the server's capture of the same page (a paywall, a bot wall), a failed item is
+  // tried again, and any other item the owner already keeps is answered as it is.
   const html = body.data.html;
-  const known = html !== undefined ? await library.savedPage(body.data.url) : null;
-  // A finished item from the browser, or a file it keeps: answered as it is (#266, decision 706).
+  const known = await library.savedPage(body.data.url, html !== undefined);
   if (known?.action === "same")
     return c.json(
       {
@@ -232,11 +232,13 @@ api.post("/items", async (c) => {
       202,
     );
   const found = known?.action === "recapture" ? known.item : null;
-  if (found && html !== undefined && (await library.restartCapture(found.id))) {
+  if (found && (await library.restartCapture(found.id))) {
     try {
-      await c.env.SNAPSHOTS.put(incomingKey(library.userId, found.id), html, {
-        httpMetadata: { contentType: "text/html; charset=utf-8" },
-      });
+      // Without a page from the browser, the snapshot stage fetches it.
+      if (html !== undefined)
+        await c.env.SNAPSHOTS.put(incomingKey(library.userId, found.id), html, {
+          httpMetadata: { contentType: "text/html; charset=utf-8" },
+        });
       await c.env.INGEST.send({
         stage: "snapshot",
         userId: library.userId,
@@ -252,6 +254,9 @@ api.post("/items", async (c) => {
     }
     return c.json({ id: found.id, type: found.type, status: "queued" } satisfies SaveResponse, 202);
   }
+  // Another save took the failed item a moment ago: it is that item, not a new one.
+  if (found)
+    return c.json({ id: found.id, type: found.type, status: "queued" } satisfies SaveResponse, 202);
   const item = await library.createItem(body.data.url);
   const failed = await startProcessing(c.env, library, item.id, html);
   if (failed) return c.json({ error: failed, id: item.id }, 503);

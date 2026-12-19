@@ -269,7 +269,9 @@ describe("saving a link to an X post", () => {
     const ada = await createUser();
     await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
     await drainQueue(deps);
-    await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    // Another member's save: the same member's would be answered with the item it has (#340).
+    const grace = await createUser();
+    await saveLink(grace.cookie, `https://x.com/adalovelace/status/${id}`);
     await drainQueue(deps);
     expect(x.calls.filter((c) => c === `/2/tweets/${id}`)).toHaveLength(2);
   });

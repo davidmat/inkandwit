@@ -78,15 +78,10 @@ export class AssistantActions {
   ): Promise<AssistantResult<{ item: Item; existing: boolean }>> {
     // An assistant saves web pages only, whatever its own schema let through (#250).
     if (!isWebAddress(url)) return { error: "Only http and https addresses can be saved." };
-    const found = await this.env.DB.prepare(
-      "SELECT id FROM items WHERE user_id = ? AND url = ? AND deleted_at IS NULL",
-    )
-      .bind(this.userId, url)
-      .first<{ id: string }>();
-    if (found) {
-      const item = await this.library.getItem(found.id);
-      if (item) return { ok: true, activityId: null, item, existing: true };
-    }
+    // The same page under another spelling of its address counts too (#340). An assistant's save
+    // never restarts an item, so a failed one is answered as it is as well.
+    const found = await this.library.savedPage(url, false);
+    if (found) return { ok: true, activityId: null, item: found.item, existing: true };
     let activityId = "";
     const item = await this.library.createItem(url, {
       origin: this.itemOrigin(),

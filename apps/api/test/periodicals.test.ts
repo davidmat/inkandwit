@@ -6,6 +6,7 @@ import {
   EntrySaved,
   Item,
   ItemList,
+  SaveResponse,
   Source,
   SourceList,
 } from "@library/schema";
@@ -184,6 +185,25 @@ describe("subscribing, browsing and unsubscribing", () => {
     );
     expect(await entries(cookie, `?source=${a.id}`)).toHaveLength(2);
     expect(await entries(cookie, "?state=saved")).toEqual([]);
+  });
+
+  it("saves an entry whose page is already in the library as that item (#340)", async () => {
+    const { cookie } = await createUser();
+    feeds[FEED] = { body: fixture("wordpress-rss2.xml") };
+    await subscribed(cookie);
+    const [entry] = await entries(cookie);
+    if (!entry) throw new Error("no entry");
+    const kept = SaveResponse.parse(
+      await (
+        await call("/items", { method: "POST", cookie, body: JSON.stringify({ url: entry.url }) })
+      ).json(),
+    );
+    const saved = EntrySaved.parse(
+      await (await call(`/entries/${entry.id}/save`, { method: "POST", cookie })).json(),
+    );
+    expect(saved.itemId).toBe(kept.id);
+    expect(saved.entry).toMatchObject({ state: "saved", itemId: kept.id });
+    queued.length = 0;
   });
 
   it("unsubscribes: the source and its open entries go, saved items stay", async () => {
