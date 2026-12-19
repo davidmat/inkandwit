@@ -89,13 +89,15 @@ export const JOBS: Record<
   },
   removals: {
     name: "Account removals",
-    does: "Deletes the accounts whose 30 days to undo have passed: every row, stored file, vector and the Librarian's own state. A large library takes more than one run. Run now deletes nothing sooner.",
+    does: "Deletes what is past its day: the accounts whose 30 days to undo have passed (every row, stored file, vector and the Librarian's own state), requests for an invitation that waited 90 days, and invites nobody used, 30 days after they expired or were withdrawn. A large library takes more than one run. Run now deletes nothing sooner.",
     counts: {
       removed: ["account deleted", "accounts deleted"],
       unfinished: ["account still being deleted", "accounts still being deleted"],
       rows: ["row deleted", "rows deleted"],
       files: ["file deleted", "files deleted"],
       vectors: ["vector deleted", "vectors deleted"],
+      requests: ["request for an invitation deleted", "requests for an invitation deleted"],
+      invites: ["unused invite deleted", "unused invites deleted"],
     },
   },
 };
