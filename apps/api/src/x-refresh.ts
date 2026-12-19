@@ -19,6 +19,13 @@ import { ARTICLE_LAYOUT, type XApi, xArticleLacksText, xCapture } from "./x-api"
  */
 const REFRESH_A_RUN = 50;
 
+/**
+ * Most X reads in one run. A capture whose read fails, or comes back while the day's limit is
+ * reached, stays to be tried again; X bills a post once a day however often it is read, and this
+ * keeps the retries of a bad day small.
+ */
+const READS_A_RUN = 3;
+
 export async function refreshOldXArticles(
   env: Pick<Env, "DB" | "INGEST">,
   api: XApi,
@@ -35,6 +42,7 @@ export async function refreshOldXArticles(
     .all<{ post_id: string }>();
   let refreshed = 0;
   let unchanged = 0;
+  let reads = 0;
   for (const { post_id: postId } of rows.results) {
     const items = await env.DB.prepare(
       // Only an item whose page the server read: one saved from the browser holds the Article as
@@ -63,6 +71,8 @@ export async function refreshOldXArticles(
     });
     // No item to bring up to date: no read.
     if (held.length === 0) continue;
+    if (reads >= READS_A_RUN) break;
+    reads++;
     const address = `https://x.com/i/status/${postId}`;
     try {
       await xCapture(env.DB, api, address);
