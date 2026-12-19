@@ -94,13 +94,17 @@ describe("a saved thread's linked articles", () => {
 
   it("are saved as items of their own and linked to the thread", async () => {
     const { id: userId, cookie } = await createUser();
-    // The essay is in the library already; the card's article is not.
+    // The essay is in the library already, under another spelling of its address (#340); the
+    // card's article is not.
     const existing = SaveResponse.parse(
       await (
         await call("/items", {
           method: "POST",
           cookie,
-          body: JSON.stringify({ url: "https://example.com/essay", html: "<p>Essay</p>" }),
+          body: JSON.stringify({
+            url: "https://www.example.com/essay/?utm_source=feed",
+            html: "<p>Essay</p>",
+          }),
         })
       ).json(),
     );
@@ -122,7 +126,7 @@ describe("a saved thread's linked articles", () => {
       .bind(userId)
       .all<{ id: string; url: string }>();
     expect(results.map((r) => r.url)).toEqual([
-      "https://example.com/essay",
+      "https://www.example.com/essay/?utm_source=feed",
       THREAD[0]?.url,
       "https://t.co/abc",
     ]);

@@ -62,9 +62,10 @@ export async function saveThreadArticles(
   const db = env.DB;
   const linked: string[] = [];
   for (const { url, text } of threadArticleLinks(blocks)) {
-    const kept = await library.savedPage(url, false);
-    let articleId = kept && kept.item.id !== threadId ? kept.item.id : undefined;
-    if (kept && articleId) await retryIfFailed(env, library, kept);
+    // The thread itself does not count as the article, should a link lead back to it.
+    const kept = await library.savedPage(url, false, threadId);
+    if (kept) await retryIfFailed(env, library, kept);
+    let articleId = kept?.item.id;
     if (!articleId) {
       const item = await library.createItem(url, { origin: { via: "thread", itemId: threadId } });
       await startProcessing(env, library, item.id);

@@ -343,11 +343,13 @@ export class Library {
    * What a save does with an address the owner already keeps, so one page is one item (decisions
    * 466, 706 and 752): `recapture` an item to capture again, `same` an item answered as it is, or
    * null when the page is not kept and the save makes a new item. `carriesPage` says the save
-   * brought the page itself (the extension).
+   * brought the page itself (the extension). `exceptId` is an item that does not count: the one
+   * the save is made for, when it may be at the same address.
    */
   async savedPage(
     url: string,
     carriesPage: boolean,
+    exceptId?: string,
   ): Promise<{ action: "recapture" | "same"; item: Item } | null> {
     let site: string;
     try {
@@ -367,7 +369,7 @@ export class Library {
       )
       .bind(this.userId, site)
       .all<{ id: string; url: string; status: ItemStatus; capture: string | null }>();
-    const row = rows.results.find((r) => pageKey(r.url) === key);
+    const row = rows.results.find((r) => r.id !== exceptId && pageKey(r.url) === key);
     if (!row) return null;
     const [method, type] = (row.capture ?? "").split(" ");
     // A failed item is tried again, with the browser's page or by the server (a page saved while
