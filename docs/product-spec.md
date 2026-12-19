@@ -177,6 +177,7 @@ The main output of the system: pages the Librarian compiles and keeps current fr
 - **Upkeep:** the Librarian checks pages in rotation for contradictions, stale claims, orphans and gaps, and turns gaps into web searches.
 - **Dated claims:** each source on a page shows when what it says was true: the day it was published, or the day it was saved when it gives none. A claim that can change says when it held ("As of March 2025"), and when sources from different times disagree, the page keeps both with their dates.
 - **Scale:** built to grow from one item to 10,000. The Librarian retrieves the pages a change touches instead of reading an index of everything, and rewrites only those.
+- **A page:** the text, with the comment box straight under it. Beside the text (under it on a narrow screen) are, in this order, related pages, the owner's notes, the comment threads, the Sources and the revisions. A source is listed once for each item, with the numbers it is cited under, and its highlights and notes folded behind their count. A Topic page lists five of the Topic's items under the comment box, and all of them on request (decision 822).
 - **Home:** the Encyclopedia's first screen is its index: pages by kind and Topic, recent changes, and search.
 
 ## The Librarian

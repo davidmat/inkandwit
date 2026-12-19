@@ -120,6 +120,7 @@ describe("the tab's title (#361)", () => {
     ["/encyclopedia", "Encyclopedia · Ink & Wit"],
     ["/encyclopedia?kind=concept", "Encyclopedia · Ink & Wit"],
     ["/encyclopedia/pg1", "Agent scaffolding · Encyclopedia · Ink & Wit"],
+    ["/encyclopedia/pg2", "AI agents · Encyclopedia · Ink & Wit"],
     ["/collections", "Collections · Ink & Wit"],
     ["/collections/c1", "Agent design · Collections · Ink & Wit"],
     ["/chat", "Chat · Ink & Wit"],
@@ -734,6 +735,80 @@ describe("Up next says why (#365)", () => {
       } finally {
         await page.close();
       }
+    }
+  });
+});
+
+describe("an Encyclopedia page keeps the member's own in reach (#366)", () => {
+  // The harness's Topic page: forty items filed under it, and thirty sources in eight items.
+  it("puts the comment box straight under the text, whatever the Topic holds", async () => {
+    for (const size of ["desktop", "phone"] as const) {
+      const page = await harness.open(named("encyclopedia-topic"), size, "light", "ready");
+      try {
+        const at = await page.evaluate(() => {
+          const box = (selector: string) =>
+            (document.querySelector(selector) as Element).getBoundingClientRect();
+          return {
+            cited: new Set(
+              [...document.querySelectorAll(".page-body sup.cite")].map((mark) => mark.textContent),
+            ).size,
+            all: document.querySelector(".topic-items > button")?.textContent,
+            text: box(".page-body").bottom,
+            form: box('form[aria-label="New comment"]').top,
+            items: box(".topic-items").top,
+            screen: window.innerHeight,
+          };
+        });
+        expect(at.cited, size).toBe(30);
+        expect(at.all, size).toBe("Show all 40");
+        // "Within one screen of the end of the text": it is the next thing after it.
+        expect(at.form - at.text, size).toBeGreaterThanOrEqual(0);
+        expect(at.form - at.text, size).toBeLessThan(80);
+        expect(at.items, size).toBeGreaterThan(at.form);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  it("shows Your notes in the rail without scrolling it, and each source once", async () => {
+    const page = await harness.open(named("encyclopedia-topic"), "desktop", "light", "ready");
+    try {
+      const rail = await page.evaluate(() => {
+        const aside = document.querySelector(".reader-rail") as HTMLElement;
+        const notes = aside.querySelector('[aria-label="Your notes"]') as HTMLElement;
+        const titles = [...aside.querySelectorAll(".source-title")].map((t) => t.textContent);
+        return {
+          scrolled: aside.scrollTop,
+          top: aside.getBoundingClientRect().top,
+          // What of the rail is on the screen before anything is scrolled.
+          bottom: Math.min(aside.getBoundingClientRect().bottom, window.innerHeight),
+          notes: notes.getBoundingClientRect().top,
+          notesEnd: notes.getBoundingClientRect().bottom,
+          written: notes.querySelectorAll(".note-body").length,
+          sections: [...aside.children].map((child) => child.getAttribute("aria-label")),
+          titles,
+          passages: aside.querySelectorAll(".source-groups details li").length,
+          open: aside.querySelectorAll(".source-groups details[open]").length,
+        };
+      });
+      expect(rail.scrolled).toBe(0);
+      expect(rail.written).toBe(2);
+      expect(rail.notes).toBeGreaterThanOrEqual(rail.top);
+      expect(rail.notesEnd).toBeLessThanOrEqual(rail.bottom);
+      expect(rail.sections.slice(0, 4)).toEqual([
+        "Related pages",
+        "Your notes",
+        "Comments",
+        "Sources",
+      ]);
+      // Thirty sources in eight items: eight entries, the passages folded under their count.
+      expect(rail.titles).toHaveLength(8);
+      expect(new Set(rail.titles).size).toBe(8);
+      expect(rail.passages).toBe(22);
+      expect(rail.open).toBe(0);
+    } finally {
+      await page.close();
     }
   });
 });

@@ -1113,6 +1113,11 @@ html:active-view-transition-type(screen) .content {
   white-space: pre-wrap;
 }
 
+/* A note's buttons belong to the note above them: the next note keeps its distance. */
+.note-actions + .note-actions {
+  margin-top: 14px;
+}
+
 footer {
   color: var(--ink-muted);
   font-size: var(--text-meta);
@@ -3216,14 +3221,81 @@ input.title-input {
   margin-bottom: 4px;
 }
 
-/* An Encyclopedia page's rail: Sources as a compact numbered list. */
-.reader-rail .sources ol {
+/* An Encyclopedia page's Sources (decision 822): one entry an item. The numbers it is cited
+   under stand in a column of their own, then its title, where it sits and when it was true, and
+   its passages behind their count. */
+.reader-rail .sources {
+  font-size: var(--text-label);
+}
+
+.source-groups,
+.rail-section ul.source-groups {
+  column-gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(1.5em, max-content) minmax(0, 1fr);
+  list-style: none;
   margin: 0;
+  padding: 0;
+  row-gap: 10px;
+}
+
+/* Every source shares the one column of numbers, so the titles start on one line. */
+.source-groups > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.source-numbers {
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.75;
+  max-width: 5.5em;
+  text-align: right;
+}
+
+.source-title {
+  margin: 0;
+}
+
+.source-groups .meta {
+  display: block;
+}
+
+.source-groups summary {
+  color: var(--ink-muted);
+  cursor: pointer;
+  font-size: var(--text-small);
+  width: fit-content;
+}
+
+.source-groups summary:hover,
+.source-groups details[open] > summary {
+  color: var(--ink);
+}
+
+.source-groups ol {
+  margin: 6px 0 2px;
   padding-left: 20px;
 }
 
-.reader-rail .sources li {
+.source-groups ol > li {
   margin-bottom: 6px;
+}
+
+.source-groups ol > li .meta {
+  display: inline;
+}
+
+/* A Topic's items under its page: five, and a quiet button for the rest. */
+.topic-items {
+  margin-top: 40px;
+}
+
+.topic-items > button {
+  margin-top: 12px;
 }
 
 .reader-rail .page-links p {
@@ -4949,6 +5021,31 @@ kbd {
     content: "";
     inset: 0;
     position: absolute;
+  }
+
+  /* A source of an Encyclopedia page: its title answers over its title and the line under it,
+     and the count that opens its passages is a row of its own. */
+  .source-head {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 44px;
+    position: relative;
+  }
+
+  .source-head a::after {
+    content: "";
+    inset: 0;
+    position: absolute;
+  }
+
+  .source-groups summary {
+    padding-block: 13px;
+  }
+
+  .source-groups,
+  .rail-section ul.source-groups {
+    row-gap: 4px;
   }
 
   /* One line of text in a row 44 tall sits in its middle. */

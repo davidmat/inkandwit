@@ -379,35 +379,126 @@ export function pageParts({ body, citations, mediaUrl }: PageBodyProps): {
   const cited = [...order.entries()].map(([key, n]) => ({ n, source: byKey.get(key), key }));
   return {
     text: <div className="page-body prose">{nodes}</div>,
-    sources: cited.length ? (
-      <section aria-label="Sources" className="sources rail-section">
-        <h2 className="rail-heading">Sources</h2>
-        <ol>
-          {cited.map(({ n, source, key }) => {
-            const href = source ? citationHref(source) : null;
-            return (
-              <li key={key} value={n}>
-                {source?.quote ? <q>{source.quote}</q> : null}{" "}
-                {href ? (
-                  <a href={href}>{source?.title ?? "Item"}</a>
-                ) : (
-                  <span>{source?.title ?? "No longer in the library"}</span>
-                )}
-                {source ? (
-                  <small className="meta">
-                    {" "}
-                    · {source.type === "item" ? "the item" : `your ${source.type}`}
-                    {source.shelf ? ` · ${SHELF_LABEL[source.shelf]}` : ""}
-                    {source.asOf ? ` · ${asOfText(source.asOf)}` : ""}
-                  </small>
-                ) : null}
-              </li>
-            );
-          })}
-        </ol>
-      </section>
-    ) : null,
+    sources: cited.length ? <Sources cited={cited} /> : null,
   };
+}
+
+interface Cited {
+  /** The number the citation carries in the text. */
+  n: number;
+  key: string;
+  /** Missing when what was cited is no longer in the library. */
+  source: PageCitation | undefined;
+}
+
+/** "1 to 4", "2, 5 and 6" as figures: the numbers of one source's citations, runs joined. */
+export function numberRuns(numbers: number[]): string {
+  const runs: string[] = [];
+  for (let i = 0; i < numbers.length; ) {
+    let j = i;
+    while (numbers[j + 1] === (numbers[j] as number) + 1) j++;
+    // Two neighbours are named one by one; three or more are a run.
+    if (j - i >= 2) runs.push(`${numbers[i]}–${numbers[j]}`);
+    else for (let k = i; k <= j; k++) runs.push(`${numbers[k]}`);
+    i = j + 1;
+  }
+  return runs.join(", ");
+}
+
+const counted = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+/**
+ * A page's Sources, one entry an item (decision 822): its title, where it sits and when it was
+ * true, the numbers it is cited under, and its highlights and notes folded away behind their
+ * count. A page that cites thirty passages of eight items lists eight sources, not the same title
+ * thirty times.
+ */
+function Sources({ cited }: { cited: Cited[] }) {
+  const groups = new Map<string, Cited[]>();
+  for (const entry of cited) {
+    const key = entry.source?.itemId ? `item:${entry.source.itemId}` : entry.key;
+    groups.set(key, [...(groups.get(key) ?? []), entry]);
+  }
+  return (
+    <section aria-label="Sources" className="sources rail-section">
+      <h2 className="rail-heading">Sources</h2>
+      <ul className="source-groups">
+        {[...groups.entries()].map(([key, entries]) => (
+          <SourceGroup key={key} entries={entries} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function SourceGroup({ entries }: { entries: Cited[] }) {
+  // The item itself where the page cites it, or else the first passage, names the group.
+  const head = (entries.find((e) => e.source?.type === "item") ?? entries[0])?.source;
+  const passages = entries.filter(
+    (e): e is Cited & { source: PageCitation } =>
+      e.source !== undefined && e.source.type !== "item",
+  );
+  const highlights = passages.filter((e) => e.source.type === "highlight").length;
+  const notes = passages.length - highlights;
+  const headAsOf = head?.asOf ? asOfText(head.asOf) : null;
+  return (
+    <li>
+      <span className="source-numbers">
+        <span className="visually-hidden">Cited as </span>
+        {numberRuns(entries.map((e) => e.n))}
+      </span>
+      <div>
+        <div className="source-head">
+          <p className="source-title">
+            {head?.itemId ? (
+              <a href={`/items/${encodeURIComponent(head.itemId)}`}>{head.title ?? "Item"}</a>
+            ) : (
+              <span>{head?.title ?? "No longer in the library"}</span>
+            )}
+          </p>
+          {head?.shelf || headAsOf ? (
+            <small className="meta">
+              {[head?.shelf ? SHELF_LABEL[head.shelf] : null, headAsOf].filter(Boolean).join(" · ")}
+            </small>
+          ) : null}
+        </div>
+        {passages.length ? (
+          <details>
+            <summary>
+              {[
+                highlights ? counted(highlights, "highlight") : null,
+                notes ? counted(notes, "note") : null,
+              ]
+                .filter(Boolean)
+                .join(" and ")}
+            </summary>
+            <ol>
+              {passages.map(({ n, source, key }) => {
+                const href = citationHref(source);
+                const asOf = source.asOf ? asOfText(source.asOf) : null;
+                const said =
+                  source.quote ??
+                  source.capture?.description ??
+                  (source.capture ? CAPTURE_NAME[source.capture.kind] : null);
+                return (
+                  <li key={key} value={n}>
+                    {said ? <q>{said}</q> : null}{" "}
+                    <small className="meta">
+                      your {source.type}
+                      {/* A note has its own day; a highlight's is its item's, said above. */}
+                      {asOf && asOf !== headAsOf ? `, ${asOf}` : ""}
+                      {href ? " · " : ""}
+                    </small>
+                    {href ? <a href={href}>Open</a> : null}
+                  </li>
+                );
+              })}
+            </ol>
+          </details>
+        ) : null}
+      </div>
+    </li>
+  );
 }
 
 /** When what a source says was true (decision 327), as the Sources list shows it. */
@@ -727,6 +818,37 @@ function SourceItem({ api, item, onChange }: { api: Api; item: Item; onChange: (
   );
 }
 
+/** How many of a Topic's items its page lists before it is asked for all of them. */
+export const TOPIC_ITEMS_SHOWN = 5;
+
+/**
+ * A Topic's items under its page: the first five, and the rest on request (decision 822). A
+ * list of forty rows under the text kept the page's end two screens further down.
+ */
+function TopicItems({ items }: { items: Item[] }) {
+  const [all, setAll] = useState(false);
+  // One or two more than five are simply shown: a button to reveal two rows is not worth a press.
+  const few = items.length <= TOPIC_ITEMS_SHOWN + 2;
+  const shown = all || few ? items : items.slice(0, TOPIC_ITEMS_SHOWN);
+  return (
+    <section aria-label="Items in this Topic" className="topic-items">
+      <h2>Items in this Topic</h2>
+      <ul className="cards">
+        {shown.map((item) => (
+          <li key={item.id}>
+            <ItemRow item={item} />
+          </li>
+        ))}
+      </ul>
+      {few ? null : (
+        <button type="button" aria-expanded={all} onClick={() => setAll((open) => !open)}>
+          {all ? "Show the first five" : `Show all ${items.length}`}
+        </button>
+      )}
+    </section>
+  );
+}
+
 /** How often a page with a comment waiting for the Librarian looks for the answer. */
 export const ANSWER_POLL_MS = 3000;
 /** How long the page keeps looking for an answer. */
@@ -866,8 +988,9 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
     ? pageParts({ body: page.body, citations: page.citations, mediaUrl: api.captureMediaUrl })
     : null;
 
-  // The text column with a rail (milestone 15): related pages, Sources, comment threads, the
-  // owner's notes and revisions sit beside the text; the comment box closes the column.
+  // The text column with a rail (milestone 15). The comment box comes straight under the text,
+  // and the rail puts what is the member's own first: related pages, their notes and the comment
+  // threads, then the Sources and the revisions (decision 822).
   return (
     <article className="reader-page encyclopedia-page">
       <nav className="reader-bar" aria-label="Page">
@@ -876,7 +999,7 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
         </a>
         <span className="grow" />
         <a className="button small rail-link" href="#page-rail">
-          Sources and comments
+          Notes and comments
         </a>
       </nav>
       {error && <p role="alert">{error}</p>}
@@ -914,19 +1037,8 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
           <div ref={bodyRef} onMouseUp={pickPassage} onKeyUp={pickPassage} className="generated">
             {parts ? parts.text : <Empty>The Librarian has not written this page yet.</Empty>}
           </div>
-          {page.topicItems.length ? (
-            <section aria-label="Items in this Topic">
-              <h2>Items in this Topic</h2>
-              <ul className="cards">
-                {page.topicItems.map((item) => (
-                  <li key={item.id}>
-                    <ItemRow item={item} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
           <CommentForm passage={passage} onClear={() => setPassage(null)} onSend={sendComment} />
+          {page.topicItems.length ? <TopicItems items={page.topicItems} /> : null}
         </div>
         <aside className="reader-rail" id="page-rail" aria-label="About this page">
           {groups.size ? (
@@ -947,7 +1059,32 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
               ))}
             </nav>
           ) : null}
-          {parts?.sources}
+          <section aria-label="Your notes" className="rail-section">
+            <h2 className="rail-heading">Your notes</h2>
+            <p className="muted">Yours alone: the Librarian never reads or changes them.</p>
+            {page.notes.map((note) => (
+              <NoteEditor
+                key={note.id}
+                note={note}
+                label="Add note"
+                onSave={(body) => saveNote(note, body)}
+                onRemove={async () => {
+                  try {
+                    await api.deleteNote(note.id);
+                    await refresh();
+                  } catch (e) {
+                    setError((e as Error).message);
+                  }
+                }}
+              />
+            ))}
+            <NoteEditor
+              key={`new-${page.notes.length}`}
+              note={null}
+              label="Add a note to this page"
+              onSave={(body) => saveNote(null, body)}
+            />
+          </section>
           <section aria-label="Comments" className="comments rail-section">
             <h2 className="rail-heading">Comments</h2>
             {page.comments.length ? (
@@ -977,32 +1114,7 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
               </p>
             )}
           </section>
-          <section aria-label="Your notes" className="rail-section">
-            <h2 className="rail-heading">Your notes</h2>
-            <p className="muted">Yours alone: the Librarian never reads or changes them.</p>
-            {page.notes.map((note) => (
-              <NoteEditor
-                key={note.id}
-                note={note}
-                label="Add note"
-                onSave={(body) => saveNote(note, body)}
-                onRemove={async () => {
-                  try {
-                    await api.deleteNote(note.id);
-                    await refresh();
-                  } catch (e) {
-                    setError((e as Error).message);
-                  }
-                }}
-              />
-            ))}
-            <NoteEditor
-              key={`new-${page.notes.length}`}
-              note={null}
-              label="Add a note to this page"
-              onSave={(body) => saveNote(null, body)}
-            />
-          </section>
+          {parts?.sources}
           {page.revisions.length ? (
             <details className="revisions rail-section">
               <summary>Revisions</summary>
