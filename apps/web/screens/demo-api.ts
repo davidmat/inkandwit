@@ -331,6 +331,19 @@ export const demoApi: Api = {
   membership: () => data(F.MEMBERSHIP, F.MEMBERSHIP),
   updateMembership: () => ok(F.MEMBERSHIP),
   leave: () => fail(),
+  accountEmail: () =>
+    ok(
+      state === "empty"
+        ? { email: null, verified: false, pending: null }
+        : state === "member"
+          ? { ...F.ACCOUNT_EMAIL, pending: "david@new.example.com" }
+          : F.ACCOUNT_EMAIL,
+    ),
+  changeEmail: () => fail(),
+  confirmEmail: () => ok({ email: F.ACCOUNT_EMAIL.email as string }),
+  myInvites: () => ok(state === "empty" ? { invites: [], left: 3 } : F.MY_INVITES),
+  sendInvite: () => fail(),
+  withdrawInvite: () => fail(),
   membershipCard: () => ok(F.MEMBERSHIP_CARD),
   interests: () => ok({ interests: state === "empty" ? [] : F.INTERESTS }),
   correctInterest: () => fail(),

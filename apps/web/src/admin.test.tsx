@@ -273,6 +273,9 @@ describe("invites on the admin page", () => {
   const open = {
     id: "i1",
     note: "for Ada",
+    email: null,
+    sent: false,
+    invitedBy: "Owner",
     createdAt: 1,
     expiresAt: Date.now() + 86_400_000,
     usedAt: null,

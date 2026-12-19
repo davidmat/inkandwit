@@ -4134,6 +4134,7 @@ button.small {
 
 .interest-rows,
 .activity-rows,
+.invitation-rows,
 .invite-rows {
   list-style: none;
   margin: 8px 0 0;
@@ -4142,6 +4143,7 @@ button.small {
 
 .interest-row,
 .activity-row,
+.invitation-row,
 .invite-row {
   align-items: center;
   border-bottom: 1px solid var(--hairline);
@@ -4153,6 +4155,7 @@ button.small {
 
 .interest-row .grow,
 .activity-row .grow,
+.invitation-row .grow,
 .invite-row .grow {
   flex: 1;
   min-width: 0;
@@ -4252,6 +4255,45 @@ button.small {
 .settings-add input:not([type="checkbox"], [type="radio"], [type="date"]) {
   flex: 1 1 8rem;
   min-width: 0;
+}
+
+/* A form whose one field has its label in words above it (Invitations, E-mail address): the button
+   sits on the field's line, not the label's. */
+.settings-add.labelled {
+  align-items: flex-end;
+}
+
+.settings-add.labelled label {
+  display: grid;
+  flex: 1 1 14rem;
+  gap: 6px;
+  max-width: 26rem;
+  min-width: 0;
+}
+
+.settings-add.labelled label input {
+  width: 100%;
+}
+
+/* The address an account has, with its state beside it. */
+.account-email {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 14px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.invitations-left {
+  font-weight: 600;
+  margin: 14px 0 0;
+}
+
+/* An address keeps its line: on a narrow screen the state and the action go under it. */
+.invitation-row .grow {
+  flex: 1 1 12rem;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 800px) {

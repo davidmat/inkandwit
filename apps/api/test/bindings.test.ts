@@ -45,6 +45,7 @@ describe("bindings", () => {
       "0045_forgotten_memory_undo.sql",
       "0046_admin_portal.sql",
       "0047_members.sql",
+      "0048_email_and_invites.sql",
     ]);
   });
 

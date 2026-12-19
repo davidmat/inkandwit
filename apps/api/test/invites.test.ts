@@ -30,7 +30,7 @@ async function register(token: string, name: string) {
   });
 }
 
-const tokenOf = (link: string) => new URL(link).hash.replace("#invite=", "");
+const tokenOf = (link: string | null) => new URL(link ?? "").hash.replace("#invite=", "");
 
 describe("invites on the admin page", () => {
   it("are for admins only", async () => {
@@ -44,7 +44,7 @@ describe("invites on the admin page", () => {
     const response = await post("/admin/invites", { note: "for Ada", days: 3 }, owner.cookie);
     expect(response.status).toBe(201);
     const { invite, link } = CreatedInvite.parse(await response.json());
-    expect(link.startsWith(`${WEB_ORIGIN}/register#invite=`)).toBe(true);
+    expect(link?.startsWith(`${WEB_ORIGIN}/register#invite=`)).toBe(true);
     expect(invite).toMatchObject({ note: "for Ada", usedAt: null, revoked: false });
     expect(invite.expiresAt - invite.createdAt).toBe(3 * 86_400_000);
 
@@ -80,7 +80,7 @@ describe("invites on the admin page", () => {
     const { invite, link } = CreatedInvite.parse(
       await (await post("/admin/invites", {}, owner.cookie)).json(),
     );
-    expect(invite.expiresAt - invite.createdAt).toBe(7 * 86_400_000);
+    expect(invite.expiresAt - invite.createdAt).toBe(14 * 86_400_000);
     const withdrawn = await call(`/admin/invites/${invite.id}`, {
       method: "DELETE",
       cookie: owner.cookie,

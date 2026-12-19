@@ -263,6 +263,7 @@ label {
   margin: 4px 0;
 }
 input[type="text"],
+input[type="email"],
 input[type="number"],
 input[type="search"],
 select,
@@ -342,6 +343,16 @@ details[open] summary {
 }
 td form {
   margin: 0;
+}
+/* A figure and its button in one cell (a member's invitations). */
+form.inline {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+form.inline input[type="number"] {
+  width: 4.5rem;
+  padding: 3px 8px;
 }
 td button {
   padding: 4px 12px;

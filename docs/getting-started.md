@@ -4,7 +4,7 @@ A guide for a member with an invitation. It takes you from the invitation link t
 
 ## 1. Sign in
 
-Membership is by invitation. Open the link you were sent, type your name and create a passkey. That is the whole account: there is no password and no e-mail.
+Membership is by invitation. Open the link in the message you were sent, type your name and create a passkey. There is no password. Your account has the e-mail address the invitation went to; it is used only for messages about the account itself, and you can change it under **E-mail address** in Membership.
 
 After that, open `https://members.inkandwit.app` and choose **Sign in with a passkey**. A passkey belongs to that address, so one made on staging (`members.stage.inkandwit.app`) is never offered on production.
 
@@ -70,6 +70,10 @@ For staging, use `https://members.stage.inkandwit.app/share?url=` in step 4. A S
 ## 5. Connect an assistant
 
 Claude, ChatGPT and other assistants can search and add to your library through the Ink & Wit connector: see [Connect an assistant](assistants.md).
+
+## Invite someone
+
+You have a few invitations to give. Under **Invitations** in Membership, type a person's e-mail address: they get a message with a link that works once, for 14 days. An invitation you withdraw, or that expires, comes back to you. [Accounts, invites and passkeys](accounts.md) has the details.
 
 ## Leaving
 

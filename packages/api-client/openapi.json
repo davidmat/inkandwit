@@ -14,6 +14,32 @@
       }
     },
     "schemas": {
+      "AccountEmail": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "pending": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "email",
+          "verified",
+          "pending"
+        ],
+        "additionalProperties": false
+      },
       "Acquisition": {
         "type": "object",
         "properties": {
@@ -1386,6 +1412,18 @@
         ],
         "additionalProperties": false
       },
+      "ChangeEmail": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "$ref": "#/components/schemas/EmailAddress"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "additionalProperties": false
+      },
       "ChangePage": {
         "type": "object",
         "properties": {
@@ -1915,6 +1953,20 @@
           "reopened"
         ]
       },
+      "ConfirmEmail": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "additionalProperties": false
+      },
       "ConnectorInfo": {
         "type": "object",
         "properties": {
@@ -2151,7 +2203,10 @@
             "$ref": "#/components/schemas/Invite"
           },
           "link": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -2225,12 +2280,15 @@
       "CreateInvite": {
         "type": "object",
         "properties": {
+          "email": {
+            "$ref": "#/components/schemas/EmailAddress"
+          },
           "note": {
             "type": "string",
             "maxLength": 200
           },
           "days": {
-            "default": 7,
+            "default": 14,
             "type": "integer",
             "minimum": 1,
             "maximum": 30
@@ -2436,6 +2494,23 @@
             "maxLength": 200
           }
         },
+        "additionalProperties": false
+      },
+      "EmailAddress": {
+        "type": "string",
+        "maxLength": 254,
+        "pattern": "^[^\\s@<>(),;:\"\\\\]+@[^\\s@<>(),;:\"\\\\]+\\.[^\\s@.<>(),;:\"\\\\]{2,}$"
+      },
+      "EmailConfirmed": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
         "additionalProperties": false
       },
       "Enclosure": {
@@ -3222,6 +3297,21 @@
               "null"
             ]
           },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sent": {
+            "type": "boolean"
+          },
+          "invitedBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "createdAt": {
             "type": "number"
           },
@@ -3247,6 +3337,9 @@
         "required": [
           "id",
           "note",
+          "email",
+          "sent",
+          "invitedBy",
           "createdAt",
           "expiresAt",
           "usedAt",
@@ -4379,6 +4472,26 @@
           "failed"
         ]
       },
+      "MemberLimits": {
+        "type": "object",
+        "properties": {
+          "memberCeiling": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "newMemberInvites": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "memberCeiling",
+          "newMemberInvites"
+        ],
+        "additionalProperties": false
+      },
       "Membership": {
         "type": "object",
         "properties": {
@@ -4634,6 +4747,64 @@
           }
         },
         "additionalProperties": false
+      },
+      "MyInvite": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "number"
+          },
+          "expiresAt": {
+            "type": "number"
+          },
+          "state": {
+            "$ref": "#/components/schemas/MyInviteState"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "createdAt",
+          "expiresAt",
+          "state"
+        ],
+        "additionalProperties": false
+      },
+      "MyInvites": {
+        "type": "object",
+        "properties": {
+          "invites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyInvite"
+            }
+          },
+          "left": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "invites",
+          "left"
+        ],
+        "additionalProperties": false
+      },
+      "MyInviteState": {
+        "type": "string",
+        "enum": [
+          "open",
+          "used",
+          "expired",
+          "withdrawn"
+        ]
       },
       "NewOwnerMemory": {
         "type": "object",
@@ -6322,6 +6493,18 @@
         ],
         "additionalProperties": false
       },
+      "SendInvite": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "$ref": "#/components/schemas/EmailAddress"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "additionalProperties": false
+      },
       "Shelf": {
         "type": "string",
         "enum": [
@@ -7504,6 +7687,55 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/email/confirm": {
+      "post": {
+        "operationId": "confirmEmail",
+        "summary": "Confirms an e-mail address with the token of its confirmation link",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "minLength": 20,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "token"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailConfirmed"
                 }
               }
             }
@@ -12274,6 +12506,217 @@
         }
       }
     },
+    "/membership/email": {
+      "get": {
+        "operationId": "accountEmail",
+        "summary": "The account's e-mail address, whether it is confirmed, and one waiting to be",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountEmail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "changeEmail",
+        "summary": "Sends a confirmation link to a new address; the account's address changes when it is opened",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "pattern": "^[^\\s@<>(),;:\"\\\\]+@[^\\s@<>(),;:\"\\\\]+\\.[^\\s@.<>(),;:\"\\\\]{2,}$"
+                  }
+                },
+                "required": [
+                  "email"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountEmail"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/invites": {
+      "get": {
+        "operationId": "myInvites",
+        "summary": "The invitations the member sent, and how many more they can send",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyInvites"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "sendInvite",
+        "summary": "E-mails an invitation to an address, from the member's supply",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "pattern": "^[^\\s@<>(),;:\"\\\\]+@[^\\s@<>(),;:\"\\\\]+\\.[^\\s@.<>(),;:\"\\\\]{2,}$"
+                  }
+                },
+                "required": [
+                  "email"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyInvites"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/invites/{id}": {
+      "delete": {
+        "operationId": "withdrawInvite",
+        "summary": "Withdraws an invitation the member sent that has not been used",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyInvites"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/membership/card": {
       "get": {
         "operationId": "membershipCard",
@@ -14013,7 +14456,7 @@
       },
       "post": {
         "operationId": "createInvite",
-        "summary": "Makes an invite; the link is only in this answer",
+        "summary": "Makes an invite; e-mailed to its address, or a link only in this answer",
         "tags": [
           "admin"
         ],
@@ -14029,12 +14472,17 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "email": {
+                    "type": "string",
+                    "maxLength": 254,
+                    "pattern": "^[^\\s@<>(),;:\"\\\\]+@[^\\s@<>(),;:\"\\\\]+\\.[^\\s@.<>(),;:\"\\\\]{2,}$"
+                  },
                   "note": {
                     "type": "string",
                     "maxLength": 200
                   },
                   "days": {
-                    "default": 7,
+                    "default": 14,
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 30

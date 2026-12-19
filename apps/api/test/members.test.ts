@@ -543,6 +543,16 @@ async function everyTable(userId: string, library: { page: string; highlight: st
       { ticket_hash: newId(), state_hash: "hash", expires_at: at, created_at: at },
     ],
     [
+      "email_confirmations",
+      {
+        id: newId(),
+        email: "alice-new@example.test",
+        token_hash: newId(),
+        created_at: at,
+        expires_at: at,
+      },
+    ],
+    [
       "concept_page_highlights",
       {
         id: newId(),
@@ -633,6 +643,7 @@ describe("the removals step", () => {
       "ai_settings",
       "ai_settings_changes",
       "job_runs",
+      "portal_settings",
       "users",
       "x_capture_claims",
       "x_capture_posts",
@@ -656,6 +667,35 @@ describe("the removals step", () => {
     await env.DB.prepare("UPDATE invites SET created_by = ? WHERE used_by = ?")
       .bind(alice.id, bob.id)
       .run();
+    // Invitations she sent that nobody used, each with the address of a person who never joined:
+    // one still open, one that expired, one she withdrew.
+    const unused = [newId(), newId(), newId()];
+    const day = 86_400_000;
+    for (const [i, id] of unused.entries())
+      await env.DB.prepare(
+        `INSERT INTO invites (id, token_hash, email, sent_at, from_supply, created_at, expires_at, revoked_at, created_by)
+         VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+      )
+        .bind(
+          id,
+          `hash-${id}`,
+          `never-joined-${id.toLowerCase()}@example.test`,
+          Date.now(),
+          Date.now() - 20 * day,
+          Date.now() + (i === 1 ? -6 * day : 14 * day),
+          i === 2 ? Date.now() : null,
+          alice.id,
+        )
+        .run();
+    const invitesNaming = async (ids: string[]) =>
+      (
+        await env.DB.prepare(
+          `SELECT id FROM invites WHERE id IN (${ids.map(() => "?").join(", ")}) ORDER BY id`,
+        )
+          .bind(...ids)
+          .all<{ id: string }>()
+      ).results.map((row) => row.id);
+    expect(await invitesNaming(unused)).toEqual([...unused].sort());
     await env.DB.prepare(
       "INSERT INTO job_runs (id, job, trigger, requested_by, status, queued_at) VALUES (?, 'push', 'admin', ?, 'ok', 1)",
     )
@@ -691,6 +731,14 @@ describe("the removals step", () => {
     expect(await librarianState(alice.id)).toEqual({ rows: 0, keys: 0 });
     expect(await connector().userActive(alice.id)).toBe(false);
     expect(await connector().userGone(alice.id)).toBe(true);
+
+    // The people she invited who never joined are not kept: their addresses went with her.
+    expect(await invitesNaming(unused)).toEqual([]);
+    expect(
+      await env.DB.prepare("SELECT created_by FROM invites WHERE used_by = ?")
+        .bind(bob.id)
+        .first<{ created_by: string | null }>(),
+    ).toEqual({ created_by: null });
 
     // Bob has everything he had.
     expect({

@@ -4,7 +4,7 @@
 
 One place to capture anything worth coming back to, read it well, mark it up, and have the system turn it into an encyclopedia of what the owner knows, without manual upkeep.
 
-Version one is built for a single owner. The system is multi-tenant from the start and invite-only; there is no open sign-up, billing or onboarding.
+Version one is built for a single owner. The system is multi-tenant from the start and invite-only: the admin invites people by e-mail, and every member has a few invitations to give (milestone 19). There is no open sign-up, billing or onboarding.
 
 Success test for version one: the owner uses nothing else for 30 days.
 
@@ -229,6 +229,8 @@ A second agent role on the same runtime, with its own instructions and Membershi
 - A view of the interest profile the system has learned, which the owner can correct.
 - The Librarian's runs: what each cost, the cost per article over the last 30 days, and how much of what it wrote is found in the sources it cites.
 - "How the Encyclopedia is organised": the conventions the Librarian keeps for its pages, which the owner can read and comment on.
+- Invitations: how many the member has left, a field for the e-mail address of the person they invite, and what became of each invitation they sent. An invitation is e-mailed, says which member it is from, works once and stays open for 14 days; one that expires or is withdrawn comes back. The admin sets each member's supply (decision 808, [Accounts](accounts.md)).
+- E-mail address: the account's address and whether it is confirmed. It is changed by a link sent to the new address, and is used only for messages about the account itself (decision 807).
 - This device: whether the Library is installed on the device in use, with Install where the browser lets a page offer it (Chrome and Edge) and one line on how elsewhere (Safari: Share, then Add to Home Screen; on the Mac, File, then Add to Dock). The app never offers to install by itself (decision 521).
 - Delete your account, at the end: a member types the account's name, the account closes at once and everything in it is deleted 30 days later. Signing in within those days offers to keep it. An admin's account cannot be deleted there (decision 803, [Accounts](accounts.md)).
 

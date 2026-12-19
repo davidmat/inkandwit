@@ -16,6 +16,7 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as BulletinRouteImport } from './routes/bulletin'
 import { Route as ChatRouteImport } from './routes/chat'
 import { Route as ConfirmRouteImport } from './routes/confirm'
+import { Route as ConfirmEmailRouteImport } from './routes/confirm-email'
 import { Route as DeletedRouteImport } from './routes/deleted'
 import { Route as MembershipRouteImport } from './routes/membership'
 import { Route as PeriodicalsRouteImport } from './routes/periodicals'
@@ -73,6 +74,11 @@ const ChatRoute = ChatRouteImport.update({
 const ConfirmRoute = ConfirmRouteImport.update({
   id: '/confirm',
   path: '/confirm',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConfirmEmailRoute = ConfirmEmailRouteImport.update({
+  id: '/confirm-email',
+  path: '/confirm-email',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DeletedRoute = DeletedRouteImport.update({
@@ -202,6 +208,7 @@ export interface FileRoutesByFullPath {
   '/bulletin': typeof BulletinRoute
   '/chat': typeof ChatRoute
   '/confirm': typeof ConfirmRoute
+  '/confirm-email': typeof ConfirmEmailRoute
   '/deleted': typeof DeletedRoute
   '/membership': typeof MembershipRoute
   '/periodicals': typeof PeriodicalsRouteWithChildren
@@ -234,6 +241,7 @@ export interface FileRoutesByTo {
   '/bulletin': typeof BulletinRoute
   '/chat': typeof ChatRoute
   '/confirm': typeof ConfirmRoute
+  '/confirm-email': typeof ConfirmEmailRoute
   '/deleted': typeof DeletedRoute
   '/membership': typeof MembershipRoute
   '/queue': typeof QueueRoute
@@ -266,6 +274,7 @@ export interface FileRoutesById {
   '/bulletin': typeof BulletinRoute
   '/chat': typeof ChatRoute
   '/confirm': typeof ConfirmRoute
+  '/confirm-email': typeof ConfirmEmailRoute
   '/deleted': typeof DeletedRoute
   '/membership': typeof MembershipRoute
   '/periodicals': typeof PeriodicalsRouteWithChildren
@@ -300,6 +309,7 @@ export interface FileRouteTypes {
     | '/bulletin'
     | '/chat'
     | '/confirm'
+    | '/confirm-email'
     | '/deleted'
     | '/membership'
     | '/periodicals'
@@ -332,6 +342,7 @@ export interface FileRouteTypes {
     | '/bulletin'
     | '/chat'
     | '/confirm'
+    | '/confirm-email'
     | '/deleted'
     | '/membership'
     | '/queue'
@@ -363,6 +374,7 @@ export interface FileRouteTypes {
     | '/bulletin'
     | '/chat'
     | '/confirm'
+    | '/confirm-email'
     | '/deleted'
     | '/membership'
     | '/periodicals'
@@ -396,6 +408,7 @@ export interface RootRouteChildren {
   BulletinRoute: typeof BulletinRoute
   ChatRoute: typeof ChatRoute
   ConfirmRoute: typeof ConfirmRoute
+  ConfirmEmailRoute: typeof ConfirmEmailRoute
   DeletedRoute: typeof DeletedRoute
   MembershipRoute: typeof MembershipRoute
   PeriodicalsRoute: typeof PeriodicalsRouteWithChildren
@@ -466,6 +479,13 @@ declare module '@tanstack/react-router' {
       path: '/confirm'
       fullPath: '/confirm'
       preLoaderRoute: typeof ConfirmRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/confirm-email': {
+      id: '/confirm-email'
+      path: '/confirm-email'
+      fullPath: '/confirm-email'
+      preLoaderRoute: typeof ConfirmEmailRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/deleted': {
@@ -658,6 +678,7 @@ const rootRouteChildren: RootRouteChildren = {
   BulletinRoute: BulletinRoute,
   ChatRoute: ChatRoute,
   ConfirmRoute: ConfirmRoute,
+  ConfirmEmailRoute: ConfirmEmailRoute,
   DeletedRoute: DeletedRoute,
   MembershipRoute: MembershipRoute,
   PeriodicalsRoute: PeriodicalsRouteWithChildren,
