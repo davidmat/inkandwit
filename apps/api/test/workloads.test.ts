@@ -7,8 +7,10 @@ import { workloadConfig } from "../src/ai";
  * Model identifiers live in configuration only (CLAUDE.md; decision 29): the Worker's WORKLOADS
  * variable, the admin page's catalogue and its settings. Application code names workload aliases.
  */
+// A route's address that begins with a slash, as signing in with Google has (`/auth/google/…`,
+// decision 816), is no model: a model's name never follows one.
 const MODEL_ID =
-  /@cf\/|(?<!@)\b(openai|anthropic|google|typesafe|cloudflare|meta|mistral|qwen|baai)\/[\w.-]+|\bclaude-(opus|sonnet|haiku|fable)|\bgpt-\d|\bgemini-(\d|decision)|\bjev\b|\bclef\b|text-embedding-|\bbge-m3\b/i;
+  /@cf\/|(?<!@|\/auth\/|"\/)\b(openai|anthropic|google|typesafe|cloudflare|meta|mistral|qwen|baai)\/[\w.-]+|\bclaude-(opus|sonnet|haiku|fable)|\bgpt-\d|\bgemini-(\d|decision)|\bjev\b|\bclef\b|text-embedding-|\bbge-m3\b/i;
 
 describe("workload aliases", () => {
   it("no model identifier appears in application code", () => {

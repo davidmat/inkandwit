@@ -10,12 +10,15 @@ import {
   ChangeEmail,
   ConfirmEmail,
   EmailConfirmed,
+  GoogleStart,
+  GoogleStarted,
   InviteLink,
   InviteLinkRequest,
   MyInvites,
   RecoverAnswer,
   RecoverRequest,
   SendInvite,
+  SignInOffer,
   SignInWays,
 } from "./account";
 import {
@@ -321,6 +324,34 @@ export const CONTRACT: Operation[] = [
     body: RecoverRequest,
     response: RecoverAnswer,
     status: 202,
+  }),
+  op({
+    id: "signInOffer",
+    method: "get",
+    path: "/auth/ways",
+    summary: "What the sign-in card offers beside a passkey: whether signing in with Google is on",
+    auth: false,
+    response: SignInOffer,
+  }),
+  op({
+    id: "googleStart",
+    method: "post",
+    path: "/auth/google/start",
+    summary:
+      "Begins a round trip to Google (to sign in, make an account from an invite, add Google to an account, or confirm with it) and answers the address to send the browser to (decision 816)",
+    auth: false,
+    body: GoogleStart,
+    response: GoogleStarted,
+  }),
+  op({
+    id: "googleCallback",
+    method: "get",
+    path: "/auth/google/callback",
+    summary:
+      "Where Google sends the browser back to: finishes the round trip and sends the browser on to the web app, with what came of it in `google`",
+    auth: false,
+    response: "redirect",
+    status: 302,
   }),
   op({
     id: "confirmEmail",
@@ -1033,7 +1064,7 @@ export const CONTRACT: Operation[] = [
     id: "signInWays",
     method: "get",
     path: "/membership/ways",
-    summary: "The account's ways to sign in: its passkeys",
+    summary: "The account's ways to sign in: its passkeys, and the Google account that opens it",
     response: SignInWays,
   }),
   op({
@@ -1059,6 +1090,14 @@ export const CONTRACT: Operation[] = [
     path: "/membership/passkeys/{id}",
     summary:
       "Removes a passkey while another way to sign in remains, and ends the account's other sessions",
+    response: SignInWays,
+  }),
+  op({
+    id: "removeGoogle",
+    method: "delete",
+    path: "/membership/google",
+    summary:
+      "Removes the Google account that signs in to the account while a passkey remains, and ends the account's other sessions",
     response: SignInWays,
   }),
   op({

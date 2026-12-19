@@ -17,6 +17,7 @@ import type {
   MemberState,
   PortalAdmin,
   PortalMember,
+  PortalWays,
 } from "@library/schema";
 import { REMOVAL_GRACE_DAYS } from "@library/schema";
 
@@ -49,6 +50,7 @@ export class Library implements AdminApi {
       removalAt: null,
       joinedAt: T0,
       passkeys: 2,
+      google: false,
       lastSignInAt: T0,
       email: "owner@example.test",
       emailVerified: true,
@@ -63,6 +65,7 @@ export class Library implements AdminApi {
       removalAt: null,
       joinedAt: T0 + 3600_000,
       passkeys: 1,
+      google: true,
       lastSignInAt: null,
       email: "m2@example.test",
       emailVerified: false,
@@ -100,6 +103,8 @@ export class Library implements AdminApi {
   ];
   /** Whether the landing page's form takes requests. */
   requestsOpen = true;
+  /** Signing in with Google, as the admin set it. */
+  google: PortalWays["google"] = "off";
   requestList: InviteRequest[] = [
     {
       id: "req-1",
@@ -476,6 +481,18 @@ export class Library implements AdminApi {
     return this.#call(token, "setRequestsOpen", [open], () => {
       this.requestsOpen = open;
       return { open };
+    });
+  }
+  async ways(token: string) {
+    return this.#call(token, "ways", [], () => ({ google: this.google }));
+  }
+  /** As the service does: never on where there is no client. */
+  async setGoogle(token: string, on: boolean) {
+    return this.#call(token, "setGoogle", [on], () => {
+      if (on && this.google === "unset")
+        return { error: "This environment has no Google client yet." };
+      this.google = on ? "on" : "off";
+      return { google: this.google };
     });
   }
   async jobs(token: string) {

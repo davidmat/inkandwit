@@ -3,11 +3,14 @@
  * server until this page sends it. The link makes a new account, for which a name is typed, or
  * (decision 578, and a recovery link of milestone 19, criterion 10) adds a passkey to the account
  * it names, which asks for nothing but the passkey. The page asks the API which, so that nobody
- * types a name that is thrown away.
+ * types a name that is thrown away. Where the admin turned it on, a new account can be made with
+ * a Google account instead of a passkey (decision 816): the name is typed here all the same, and
+ * the page then leaves for Google.
  */
 import type { InviteLink } from "@library/schema";
 import { type FormEvent, useEffect, useState } from "react";
 import { type Api, ApiError } from "./api";
+import { GoogleMark } from "./google";
 import { Failure, Loading } from "./Layout";
 
 /** Reads the invite token from the link's fragment (#invite=…), which never reaches a server. */
@@ -15,8 +18,20 @@ export function inviteToken(hash: string): string | null {
   return new URLSearchParams(hash.replace(/^#/, "")).get("invite");
 }
 
-export function Register({ api, hash, onDone }: { api: Api; hash: string; onDone: () => void }) {
+export function Register({
+  api,
+  hash,
+  onDone,
+  navigate = (url) => window.location.assign(url),
+}: {
+  api: Api;
+  hash: string;
+  onDone: () => void;
+  /** Leaves the app for another address: Google's, for a round trip. */
+  navigate?: (url: string) => void;
+}) {
   const token = inviteToken(hash);
+  const [google, setGoogle] = useState(false);
   // What the link is for; "over" for one that was used, withdrawn or is too old.
   const [link, setLink] = useState<InviteLink | "over" | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -41,6 +56,14 @@ export function Register({ api, hash, onDone }: { api: Api; hash: string; onDone
       current = false;
     };
   }, [api, token, attempt]);
+
+  useEffect(() => {
+    // Without an answer the page offers the passkey alone.
+    api.signInOffer().then(
+      (offer) => setGoogle(offer.google),
+      () => {},
+    );
+  }, [api]);
 
   if (!token)
     return <p role="alert">This page needs the link from an invitation, opened as it was sent.</p>;
@@ -82,12 +105,29 @@ export function Register({ api, hash, onDone }: { api: Api; hash: string; onDone
     }
   }
 
+  /** Makes the account with Google: the page it comes back to is the library, or says why not. */
+  async function withGoogle(form: HTMLFormElement | null) {
+    // The name is asked for here as for a passkey: the browser says so when it is missing.
+    if (!token || !form?.reportValidity()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      navigate(await api.googleStart({ purpose: "register", token, name: name.trim() }));
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  }
+
+  const offered = account === null && google;
   return (
     <form onSubmit={submit}>
       {account === null ? (
         <>
           <p className="welcome-line">
-            You have been invited. Create a passkey to make your account.
+            {offered
+              ? "You have been invited. Type your name, then make your account with a passkey or with Google."
+              : "You have been invited. Create a passkey to make your account."}
           </p>
           <label>
             Your name
@@ -108,6 +148,26 @@ export function Register({ api, hash, onDone }: { api: Api; hash: string; onDone
       <button type="submit" className="large" disabled={busy}>
         Create passkey
       </button>
+      {offered ? (
+        <button
+          type="button"
+          className="large with-google"
+          disabled={busy}
+          onClick={(event) => void withGoogle(event.currentTarget.form)}
+        >
+          <GoogleMark />
+          Continue with Google
+        </button>
+      ) : null}
+      {offered ? (
+        <p className="muted">
+          <small>
+            A passkey stays on your devices or in your passkey manager. With Google, whoever signs
+            in to that Google account opens your library; Ink &amp; Wit is told which account it is
+            and its address, and nothing else. You can add the other way later, in Membership.
+          </small>
+        </p>
+      ) : null}
       {account === null ? null : (
         <p className="muted">
           <small>

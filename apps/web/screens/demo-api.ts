@@ -20,7 +20,8 @@ type State =
   | "signed-out"
   | "offline"
   | "member"
-  | "leaving";
+  | "leaving"
+  | "google";
 const state = (localStorage.getItem("screens.state") ?? "ready") as State;
 
 const never = <T>() => new Promise<T>(() => {});
@@ -61,7 +62,7 @@ export const demoApi: Api = {
     ok(
       state === "signed-out" || state === "leaving"
         ? null
-        : { id: "u1", name: "David", admin: state !== "member" },
+        : { id: "u1", name: "David", admin: state !== "member" && state !== "google" },
     ),
   health: () => ok({ status: "ok", commit: "demo", environment: "local" }),
   upload: () => ok({ id: "new", type: "pdf", status: "queued" }),
@@ -341,11 +342,32 @@ export const demoApi: Api = {
     ),
   changeEmail: () => fail(),
   confirmEmail: () => ok({ email: F.ACCOUNT_EMAIL.email as string }),
-  // Two passkeys (`ready`), or a new member's one, which cannot be removed (`empty`).
+  // The admin's two passkeys (`ready`); a member's two passkeys and Google account (`member`); a
+  // new member's one passkey, which cannot be removed (`empty`); a member who signs in with
+  // Google alone (`google`).
   signInWays: () =>
-    ok(state === "empty" ? { passkeys: F.SIGN_IN_WAYS.passkeys.slice(0, 1) } : F.SIGN_IN_WAYS),
-  addPasskey: () => fail(),
+    ok(
+      state === "empty"
+        ? {
+            ...F.SIGN_IN_WAYS,
+            passkeys: F.SIGN_IN_WAYS.passkeys.slice(0, 1),
+            googleOffered: true,
+          }
+        : state === "member"
+          ? { ...F.SIGN_IN_WAYS, google: F.GOOGLE_WAY, googleOffered: true }
+          : state === "google"
+            ? { passkeys: [], google: F.GOOGLE_WAY, googleOffered: true, check: "google" as const }
+            : F.SIGN_IN_WAYS,
+    ),
+  // An account that signs in with Google alone confirms with Google before a change.
+  addPasskey: () =>
+    state === "google"
+      ? Promise.reject(
+          new ApiError(403, "Continue with Google again to change the ways you sign in."),
+        )
+      : fail(),
   removePasskey: () => fail(),
+  removeGoogle: () => fail(),
   myInvites: () => ok(state === "empty" ? { invites: [], left: 3 } : F.MY_INVITES),
   sendInvite: () => fail(),
   withdrawInvite: () => fail(),
@@ -365,6 +387,9 @@ export const demoApi: Api = {
   inviteLink: () => ok({ account: window.location.hash.endsWith("-account") ? "David" : null }),
   register: () => fail(),
   recover: () => ok(undefined),
+  // The admin turned signing in with Google on, so the card and the invite page offer it.
+  signInOffer: () => ok({ google: true }),
+  googleStart: () => fail(),
   signIn: () =>
     state === "leaving"
       ? Promise.reject(

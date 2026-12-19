@@ -2957,6 +2957,79 @@
         ],
         "additionalProperties": false
       },
+      "GoogleStart": {
+        "type": "object",
+        "properties": {
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "sign-in",
+              "register",
+              "add",
+              "check"
+            ]
+          },
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "continue": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "keepAccount": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "purpose"
+        ],
+        "additionalProperties": false
+      },
+      "GoogleStarted": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "GoogleWay": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "type": "number"
+          },
+          "lastUsedAt": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "label",
+          "createdAt",
+          "lastUsedAt"
+        ],
+        "additionalProperties": false
+      },
       "Health": {
         "type": "object",
         "properties": {
@@ -6668,6 +6741,18 @@
           "librarian"
         ]
       },
+      "SignInOffer": {
+        "type": "object",
+        "properties": {
+          "google": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "google"
+        ],
+        "additionalProperties": false
+      },
       "SignInQuery": {
         "type": "object",
         "properties": {
@@ -6690,10 +6775,33 @@
             "items": {
               "$ref": "#/components/schemas/Passkey"
             }
+          },
+          "google": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GoogleWay"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "googleOffered": {
+            "type": "boolean"
+          },
+          "check": {
+            "type": "string",
+            "enum": [
+              "passkey",
+              "google"
+            ]
           }
         },
         "required": [
-          "passkeys"
+          "passkeys",
+          "google",
+          "googleOffered",
+          "check"
         ],
         "additionalProperties": false
       },
@@ -7920,6 +8028,127 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/ways": {
+      "get": {
+        "operationId": "signInOffer",
+        "summary": "What the sign-in card offers beside a passkey: whether signing in with Google is on",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInOffer"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/google/start": {
+      "post": {
+        "operationId": "googleStart",
+        "summary": "Begins a round trip to Google (to sign in, make an account from an invite, add Google to an account, or confirm with it) and answers the address to send the browser to (decision 816)",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "purpose": {
+                    "type": "string",
+                    "enum": [
+                      "sign-in",
+                      "register",
+                      "add",
+                      "check"
+                    ]
+                  },
+                  "token": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "continue": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "keepAccount": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "purpose"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleStarted"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/google/callback": {
+      "get": {
+        "operationId": "googleCallback",
+        "summary": "Where Google sends the browser back to: finishes the round trip and sends the browser on to the web app, with what came of it in `google`",
+        "security": [],
+        "responses": {
+          "302": {
+            "description": "Redirects onward."
           },
           "default": {
             "description": "The request failed; `error` says why.",
@@ -12823,7 +13052,7 @@
     "/membership/ways": {
       "get": {
         "operationId": "signInWays",
-        "summary": "The account's ways to sign in: its passkeys",
+        "summary": "The account's ways to sign in: its passkeys, and the Google account that opens it",
         "security": [
           {
             "session": []
@@ -12964,6 +13193,39 @@
             "schema": {
               "type": "string"
             }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInWays"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/google": {
+      "delete": {
+        "operationId": "removeGoogle",
+        "summary": "Removes the Google account that signs in to the account while a passkey remains, and ends the account's other sessions",
+        "security": [
+          {
+            "session": []
           }
         ],
         "responses": {

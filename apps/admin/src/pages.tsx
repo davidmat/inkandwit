@@ -21,6 +21,7 @@ import type {
   PortalAdmin,
   PortalMember,
   PortalOverview,
+  PortalWays,
   WebSearchTrial,
 } from "@library/schema";
 import { INVITE_DAYS, INVITES_LEFT_MAX, REQUEST_DAYS } from "@library/schema";
@@ -133,6 +134,7 @@ const ACTIONS: Record<string, string> = {
   "request.approve": "Approved a request with an invite",
   "request.decline": "Declined a request",
   "requests.set": "Opened or closed the request form",
+  "ways.google": "Turned signing in with Google on or off",
   "job.run": "Ran a background job",
   "member.pause": "Paused a member",
   "member.resume": "Resumed a member",
@@ -323,11 +325,12 @@ function memberActions(member: PortalMember, at: number): Child {
   );
 }
 
-export const MembersPage: FC<{ members: PortalMember[]; at: number; error?: string }> = ({
-  members,
-  at,
-  error,
-}) => (
+export const MembersPage: FC<{
+  members: PortalMember[];
+  ways: PortalWays;
+  at: number;
+  error?: string;
+}> = ({ members, ways, at, error }) => (
   <>
     <header class="head">
       <div>
@@ -363,6 +366,7 @@ export const MembersPage: FC<{ members: PortalMember[]; at: number; error?: stri
             <th scope="col" class="num">
               Passkeys
             </th>
+            <th scope="col">Google</th>
             <th scope="col">Last signed in</th>
             <th scope="col">Invitations left</th>
             <th scope="col">
@@ -381,6 +385,7 @@ export const MembersPage: FC<{ members: PortalMember[]; at: number; error?: stri
                 <When at={member.joinedAt} />
               </td>
               <td class="num">{member.passkeys}</td>
+              <td>{member.google ? "Yes" : <span class="muted">No</span>}</td>
               <td>
                 {member.lastSignInAt === null ? (
                   <span class="muted">No session now</span>
@@ -418,6 +423,45 @@ export const MembersPage: FC<{ members: PortalMember[]; at: number; error?: stri
         </tbody>
       </table>
     </section>
+    <form method="post" action="/ways/google" id="ways">
+      <fieldset>
+        <legend>Ways to sign in</legend>
+        <p>
+          <strong>Passkeys: always.</strong> Every account can have them, and the admin portal opens
+          with nothing else.
+        </p>
+        {ways.google === "unset" ? (
+          <p>
+            <strong>Google: not set up.</strong> This environment has no Google client. Once its id
+            and secret are GitHub secrets and a deploy has run, it can be turned on here.
+          </p>
+        ) : ways.google === "on" ? (
+          <>
+            <p>
+              <strong>Google: on.</strong> An invited person can make the account with a Google
+              account, and a member can add one in Membership. Which Google account opens an account
+              is matched by Google's own id for it, never by an e-mail address.
+            </p>
+            <p class="muted">
+              Turning it off stops signing in with Google at once. Sessions that are open stay open:
+              pause an account that should be shut. A member who signs in with Google alone then
+              needs a link by e-mail, or one you make, to get back in.
+            </p>
+            <input type="hidden" name="on" value="0" />
+            <button type="submit">Turn Google off</button>
+          </>
+        ) : (
+          <>
+            <p>
+              <strong>Google: off.</strong> Nobody is offered it. Turned on, an invited person can
+              make the account with a Google account, and a member can add one in Membership.
+            </p>
+            <input type="hidden" name="on" value="1" />
+            <button type="submit">Turn Google on</button>
+          </>
+        )}
+      </fieldset>
+    </form>
   </>
 );
 

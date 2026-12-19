@@ -150,8 +150,8 @@ function pathFor(o: Operation, library: Library): string | null {
 
 /**
  * Personal tables whose rows hold no words of their owner: sign-in and session records, an
- * address waiting to be confirmed, ties between two things, counters and the pipeline's own
- * bookkeeping. Every other personal table
+ * address waiting to be confirmed or shown by Google, ties between two things, counters and the
+ * pipeline's own bookkeeping. Every other personal table
  * must hold the canary for Alice, so a new table with text fails here until `seed` fills it.
  */
 const NO_TEXT = [
@@ -164,6 +164,7 @@ const NO_TEXT = [
   "email_confirmations",
   "extension_sign_ins",
   "idempotency_keys",
+  "identities",
   "invites",
   "item_tags",
   "item_topics",
@@ -175,6 +176,7 @@ const NO_TEXT = [
   "reembeds",
   "run_scores",
   "sessions",
+  "sign_in_flows",
   "snapshots",
   "usage",
 ];

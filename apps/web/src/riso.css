@@ -4325,6 +4325,27 @@ button.small {
   gap: 6px 10px;
 }
 
+/* "Continue with Google" (decision 816): this app's own button, with Google's mark as Google
+   draws it. The mark sits on white in both themes, which is Google's white and no token. */
+button.with-google {
+  gap: 10px;
+}
+
+button.large.with-google {
+  margin-top: 10px;
+}
+
+.google-mark {
+  align-items: center;
+  background: #ffffff;
+  border-radius: 50%;
+  display: inline-flex;
+  flex: none;
+  height: 26px;
+  justify-content: center;
+  width: 26px;
+}
+
 /* The way back in for a member without a passkey, under the sign-in button, and the way back
    to that button from its page. */
 .sign-in-help {

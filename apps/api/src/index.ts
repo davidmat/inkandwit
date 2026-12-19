@@ -87,7 +87,6 @@ import {
   auth,
   bearer,
   forgetSessions,
-  passkeyCheckedAt,
   requireUser,
   SESSION_COOKIE,
   sameOrigin,
@@ -144,7 +143,14 @@ import { savingAllowed, tooMany } from "./rate-limits";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
 import { search } from "./search";
-import { addPasskey, newPasskeyOptions, removePasskey, signInWays } from "./sign-in-ways";
+import {
+  addPasskey,
+  newPasskeyOptions,
+  removeGoogle,
+  removePasskey,
+  signInWays,
+  wayCheck,
+} from "./sign-in-ways";
 import { sha256Hex } from "./util";
 import { deleteVectors } from "./vectors";
 import { webmcp } from "./webmcp";
@@ -1408,7 +1414,7 @@ api.post("/membership/email", async (c) => {
   const asked = await askEmailChange(
     c.env,
     c.var.userId,
-    await passkeyCheckedAt(c.env.DB, webSession(c)),
+    await wayCheck(c.env.DB, c.var.userId, webSession(c)),
     body,
   );
   // 403: no such check in the last ten minutes, and the web app asks for the passkey again.
@@ -1416,16 +1422,17 @@ api.post("/membership/email", async (c) => {
   return c.json(asked, 202);
 });
 
-// The ways to sign in (milestone 19, criterion 9; decision 814). A change is asked of the web
-// app's own session, after its passkey checked who was using it in the last ten minutes: 403
-// otherwise, and the web app asks for the passkey again.
-api.get("/membership/ways", async (c) => c.json(await signInWays(c.env.DB, c.var.userId)));
+// The ways to sign in (milestone 19, criterion 9; decisions 814, 816 and 817). A change is asked
+// of the web app's own session, after a check of who is using it in the last ten minutes (the
+// passkey's, or Google's for an account that signs in with nothing else): 403 otherwise, and the
+// web app asks for that check again.
+api.get("/membership/ways", async (c) => c.json(await signInWays(c.env, c.var.userId)));
 
 api.post("/membership/passkeys/options", async (c) => {
   const options = await newPasskeyOptions(
     c.env,
     c.var.userId,
-    await passkeyCheckedAt(c.env.DB, webSession(c)),
+    await wayCheck(c.env.DB, c.var.userId, webSession(c)),
   );
   if ("error" in options) return c.json({ error: options.error }, options.status);
   return c.json(options);
@@ -1435,7 +1442,7 @@ api.post("/membership/passkeys/verify", async (c) => {
   const added = await addPasskey(
     c.env,
     c.var.userId,
-    await passkeyCheckedAt(c.env.DB, webSession(c)),
+    await wayCheck(c.env.DB, c.var.userId, webSession(c)),
     await c.req.json().catch(() => null),
   );
   if ("error" in added) return c.json({ error: added.error }, added.status);
@@ -1448,12 +1455,25 @@ api.delete("/membership/passkeys/:id", async (c) => {
   const removed = await removePasskey(
     c.env,
     c.var.userId,
-    await passkeyCheckedAt(c.env.DB, token),
+    await wayCheck(c.env.DB, c.var.userId, token),
     c.req.param("id"),
     token ? await sha256Hex(token) : "",
   );
   if ("error" in removed) return c.json({ error: removed.error }, removed.status);
   c.executionCtx.waitUntil(tellWays(c.env, c.var.userId, "passkey removed"));
+  return c.json(removed);
+});
+
+api.delete("/membership/google", async (c) => {
+  const token = webSession(c);
+  const removed = await removeGoogle(
+    c.env,
+    c.var.userId,
+    await wayCheck(c.env.DB, c.var.userId, token),
+    token ? await sha256Hex(token) : "",
+  );
+  if ("error" in removed) return c.json({ error: removed.error }, removed.status);
+  c.executionCtx.waitUntil(tellWays(c.env, c.var.userId, "google removed"));
   return c.json(removed);
 });
 

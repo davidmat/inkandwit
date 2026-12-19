@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * Ways to sign in, in Membership (milestone 19, criterion 9): the account's passkeys, one more,
- * and one fewer while another remains. The API's side is tested in
- * apps/api/test/sign-in-ways.test.ts.
+ * and one fewer while another remains, and the Google account that opens it where that is on.
+ * The API's side is tested in apps/api/test/sign-in-ways.test.ts and google.test.ts.
  */
 import type { SignInWays } from "@library/schema";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -20,16 +20,25 @@ const me = { id: "u2", name: "Ada", admin: false };
 const AT = Date.UTC(2026, 11, 1, 12);
 const first = { id: "pk1", createdAt: AT, lastUsedAt: AT + 86_400_000, synced: true };
 const second = { id: "pk2", createdAt: AT + 2 * 86_400_000, lastUsedAt: null, synced: false };
-const both: SignInWays = { passkeys: [first, second] };
+/** An account's ways to sign in: these passkeys and, unless said otherwise, no Google account. */
+const ways = (passkeys: SignInWays["passkeys"], more: Partial<SignInWays> = {}): SignInWays => ({
+  passkeys,
+  google: null,
+  googleOffered: false,
+  check: "passkey",
+  ...more,
+});
+const both = ways([first, second]);
+const GOOGLE = { label: "ada@gmail.test", createdAt: AT + 3 * 86_400_000, lastUsedAt: null };
 const AGAIN = "Use your passkey again to change the ways you sign in.";
 const press = (name: string | RegExp) =>
   act(async () => {
     fireEvent.click(screen.getByRole("button", { name }));
   });
-const withWays = (ways: SignInWays, over: object = {}) => ({
+const withWays = (held: SignInWays, over: object = {}) => ({
   ...emptyApi(),
   me: vi.fn(async () => me),
-  signInWays: vi.fn(async () => ways),
+  signInWays: vi.fn(async () => held),
   ...over,
 });
 
@@ -45,7 +54,7 @@ describe("Ways to sign in", () => {
   });
 
   it("offers no way to remove the only passkey, and says why", async () => {
-    render(<SignInWaysSection api={withWays({ passkeys: [first] })} />);
+    render(<SignInWaysSection api={withWays(ways([first]))} />);
     expect(await screen.findByText(/your only way to sign in/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Remove/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Add a passkey" })).toBeTruthy();
@@ -53,7 +62,7 @@ describe("Ways to sign in", () => {
 
   it("adds a passkey and lists it", async () => {
     const addPasskey = vi.fn(async () => both);
-    const api = withWays({ passkeys: [first] }, { addPasskey });
+    const api = withWays(ways([first]), { addPasskey });
     render(<SignInWaysSection api={api} />);
     await screen.findByText(/your only way to sign in/);
     await press("Add a passkey");
@@ -68,7 +77,7 @@ describe("Ways to sign in", () => {
       .mockRejectedValueOnce(new ApiError(403, AGAIN))
       .mockResolvedValue(both);
     const signIn = vi.fn(async () => me);
-    render(<SignInWaysSection api={withWays({ passkeys: [first] }, { addPasskey, signIn })} />);
+    render(<SignInWaysSection api={withWays(ways([first]), { addPasskey, signIn })} />);
     await screen.findByText(/your only way to sign in/);
     await press("Add a passkey");
     await waitFor(() => expect(addPasskey).toHaveBeenCalledTimes(2));
@@ -94,7 +103,7 @@ describe("Ways to sign in", () => {
   });
 
   it("asks before it removes a passkey, and removes nothing when the answer is to keep it", async () => {
-    const removePasskey = vi.fn(async () => ({ passkeys: [first] }));
+    const removePasskey = vi.fn(async () => ways([first]));
     render(<SignInWaysSection api={withWays(both, { removePasskey })} />);
     await screen.findAllByRole("listitem");
     await press(/^Remove passkey 2/);
@@ -155,5 +164,131 @@ describe("Ways to sign in", () => {
       />,
     );
     expect(await screen.findByText(/no link by e-mail gets you back into it/)).toBeTruthy();
+  });
+});
+
+describe("Google among the ways to sign in", () => {
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("is not mentioned where it is off and the account has none", async () => {
+    render(<SignInWaysSection api={withWays(both)} />);
+    await screen.findAllByRole("listitem");
+    expect(screen.queryByText(/Google/)).toBeNull();
+  });
+
+  it("offers to add a Google account, and leaves for Google", async () => {
+    const googleStart = vi.fn(async () => "https://accounts.google.com/o/oauth2/v2/auth?state=s");
+    const navigate = vi.fn();
+    render(
+      <SignInWaysSection
+        api={withWays(ways([first], { googleOffered: true }), { googleStart })}
+        navigate={navigate}
+      />,
+    );
+    await screen.findAllByRole("listitem");
+    await press("Add a Google account");
+    expect(googleStart).toHaveBeenCalledWith({ purpose: "add" });
+    expect(navigate).toHaveBeenCalledWith("https://accounts.google.com/o/oauth2/v2/auth?state=s");
+  });
+
+  it("asks for the passkey first when its check is older, then leaves for Google", async () => {
+    const googleStart = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new ApiError(403, AGAIN))
+      .mockResolvedValue("https://accounts.google.com/again");
+    const signIn = vi.fn(async () => me);
+    const navigate = vi.fn();
+    render(
+      <SignInWaysSection
+        api={withWays(ways([first], { googleOffered: true }), { googleStart, signIn })}
+        navigate={navigate}
+      />,
+    );
+    await screen.findAllByRole("listitem");
+    await press("Add a Google account");
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("https://accounts.google.com/again"));
+    expect(signIn).toHaveBeenCalledWith({ verifyUser: true });
+  });
+
+  it("lists the Google account by the address Google shows, and removes it when asked twice", async () => {
+    const removeGoogle = vi.fn(async () => ways([first], { googleOffered: true }));
+    render(
+      <SignInWaysSection
+        api={withWays(ways([first], { google: GOOGLE, googleOffered: true }), { removeGoogle })}
+      />,
+    );
+    const rows = (await screen.findAllByRole("listitem")).map((row) => row.textContent ?? "");
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toContain("Google account ada@gmail.test, added on");
+    expect(rows[1]).toContain("Whoever signs in to it opens your library, not used yet");
+    // With a Google account beside it, the one passkey can be removed too.
+    expect(screen.getByRole("button", { name: /^Remove passkey 1/ })).toBeTruthy();
+    expect(screen.queryByText(/your only way to sign in/)).toBeNull();
+    // One Google account an account: no second is offered.
+    expect(screen.queryByRole("button", { name: "Add a Google account" })).toBeNull();
+    await press("Remove the Google account");
+    expect(removeGoogle).not.toHaveBeenCalled();
+    expect(document.activeElement?.textContent).toBe("Keep it");
+    await press("Remove the Google account");
+    expect(removeGoogle).toHaveBeenCalledTimes(1);
+    expect((await screen.findByRole("status")).textContent).toContain(
+      "The Google account is removed",
+    );
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Add a Google account" })).toBeTruthy();
+  });
+
+  it("asks an account that signs in with Google alone to continue with Google before a change", async () => {
+    const addPasskey = vi.fn(async () => {
+      throw new ApiError(403, "Continue with Google again to change the ways you sign in.");
+    });
+    const googleStart = vi.fn(async () => "https://accounts.google.com/check");
+    const signIn = vi.fn(async () => me);
+    const navigate = vi.fn();
+    const alone = ways([], { google: GOOGLE, googleOffered: true, check: "google" });
+    render(
+      <SignInWaysSection
+        api={withWays(alone, { addPasskey, googleStart, signIn })}
+        navigate={navigate}
+      />,
+    );
+    expect(await screen.findByText(/^You sign in with Google\./)).toBeTruthy();
+    // Its only way in cannot be removed.
+    expect(screen.getByText(/your only way to sign in.*Add a passkey first/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Remove/ })).toBeNull();
+    expect(screen.getByText(/You may be asked to continue with Google first/)).toBeTruthy();
+    await press("Add a passkey");
+    // No passkey is asked for: the account has none. Nothing is changed, and Google is offered.
+    expect(signIn).not.toHaveBeenCalled();
+    expect(addPasskey).toHaveBeenCalledTimes(1);
+    expect(navigate).not.toHaveBeenCalled();
+    await press("Continue with Google");
+    expect(googleStart).toHaveBeenCalledWith({ purpose: "check" });
+    expect(navigate).toHaveBeenCalledWith("https://accounts.google.com/check");
+  });
+
+  it("says what a round trip came to, once, in its own words", async () => {
+    for (const [outcome, role, words] of [
+      ["added", "status", "Your Google account is added."],
+      ["checked", "status", "Confirmed with Google."],
+      ["taken", "alert", "already opens another account"],
+      ["other", "alert", "not the Google account that opens this account"],
+      ["off", "alert", "not available"],
+      ["failed", "alert", "did not finish"],
+    ] as const) {
+      window.history.replaceState(null, "", `/membership?google=${outcome}#ways-section`);
+      const view = render(<SignInWaysSection api={withWays(both)} />);
+      expect((await screen.findByRole(role)).textContent, outcome).toContain(words);
+      // The address no longer says it, so a reload does not either.
+      expect(window.location.search).toBe("");
+      expect(window.location.hash).toBe("#ways-section");
+      view.unmount();
+    }
+    // A word the app does not know is not shown, whatever it is.
+    window.history.replaceState(null, "", "/membership?google=%3Cb%3Ehello");
+    render(<SignInWaysSection api={withWays(both)} />);
+    await screen.findAllByRole("listitem");
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

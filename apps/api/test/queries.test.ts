@@ -249,8 +249,6 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "secret",
   "auth.ts: UPDATE users SET email = NULL, updated_at = ?2 WHERE email_verified_at IS NULL AND email = #0e937d0d":
     "secret",
-  "auth.ts: SELECT passkey_at FROM sessions WHERE token_hash = ? AND client = 'web' AND expires_at > ? #c1307480":
-    "secret",
   "invites.ts: DELETE FROM invites WHERE used_at IS NULL AND (expires_at <= ?1 OR revoked_at <= ?1) #9c8d7f7c":
     "secret",
   // A link back into an account, a day after it was made: swept by its age, whoever it was for.
@@ -311,6 +309,10 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "secret",
   "auth.ts: DELETE FROM sessions WHERE expires_at < ? #fc70a649": "secret",
   "auth.ts: DELETE FROM auth_challenges WHERE expires_at < ? #3ab560f9": "secret",
+  "auth.ts: DELETE FROM sign_in_flows WHERE expires_at < ? #1e0e7257": "secret",
+  "google-sign-in.ts: DELETE FROM sign_in_flows WHERE expires_at < ? #1e0e7257": "secret",
+  "google-sign-in.ts: DELETE FROM sign_in_flows WHERE state_hash = ? RETURNING * #fd8207a2":
+    "secret",
   "auth.ts: UPDATE invites SET used_at = ?, used_by = ? WHERE id = ? AND used_at IS NULL AND revoked_a #84bddd9f":
     "secret",
   "auth.ts: UPDATE invites SET used_at = NULL, used_by = NULL WHERE id = ? AND used_at = ? AND used_by #2b581ed0":

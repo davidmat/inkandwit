@@ -21,6 +21,7 @@ import {
 import type { Condition } from "./admin-audit";
 import { CONFIRMED, releaseUnconfirmed } from "./limits";
 import { addressChangedMail, addressInUseMail, confirmAddressMail, sendMail } from "./mail";
+import { fresh, type WayCheck } from "./sign-in-ways";
 import { newId, now, randomToken, sha256Hex } from "./util";
 
 export const EMAIL_CONFIRM_MS = EMAIL_CONFIRM_HOURS * 3600_000;
@@ -28,6 +29,7 @@ export const EMAIL_CHANGE_FRESH_MS = EMAIL_CHANGE_FRESH_MINUTES * 60_000;
 
 /** What `POST /membership/email` answers when the session is older than that: 403 with this. */
 export const SIGN_IN_AGAIN = "Use your passkey again to change your e-mail address.";
+export const GOOGLE_AGAIN = "Continue with Google again to change your e-mail address.";
 
 const DAY_MS = 86_400_000;
 const TOO_MANY =
@@ -62,23 +64,25 @@ export const confirmLink = (env: Pick<Env, "WEB_ORIGIN">, token: string) =>
   new URL(`/confirm-email#token=${token}`, env.WEB_ORIGIN).toString();
 
 /**
- * Sends a confirmation link to the address the member wants. `passkeyChecked` is when the passkey
- * of the session that asks last checked who was using it (`sessions.passkey_at`): the address is
- * a way back into the account, so a session that is merely open, or one begun by a passkey that
- * proved presence alone, does not change it. A link asked for earlier stops working.
+ * Sends a confirmation link to the address the member wants. `checked` is what a change to this
+ * account asks for, and when the session that asks last gave it (`wayCheck`, decision 817): the
+ * passkey that checked who was using it, or Google for an account that signs in with nothing
+ * else. The address is a way back into the account, so a session that is merely open, or one
+ * begun by a passkey that proved presence alone, does not change it. A link asked for earlier
+ * stops working.
  */
 export async function askEmailChange(
   env: Env,
   userId: string,
-  passkeyChecked: number | null,
+  checked: WayCheck,
   input: unknown,
 ): Promise<AccountEmail | Refused> {
   const body = ChangeEmail.safeParse(input);
   if (!body.success) return { error: "That is not an e-mail address.", status: 400 };
   const { email } = body.data;
   const at = now();
-  if (passkeyChecked === null || at - passkeyChecked > EMAIL_CHANGE_FRESH_MS)
-    return { error: SIGN_IN_AGAIN, status: 403 };
+  if (!fresh(checked, at, EMAIL_CHANGE_FRESH_MS))
+    return { error: checked.check === "passkey" ? SIGN_IN_AGAIN : GOOGLE_AGAIN, status: 403 };
   const current = await accountEmail(env.DB, userId);
   if (current.email === email && current.verified)
     return { error: "This is already your address.", status: 409 };

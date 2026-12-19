@@ -395,6 +395,9 @@ const CALLS: Record<
   approveRequest: (api, token) => api.approveRequest(token, "no-such-request"),
   declineRequest: (api, token) => api.declineRequest(token, "no-such-request"),
   setRequestsOpen: (api, token) => api.setRequestsOpen(token, true),
+  ways: (api, token) => api.ways(token),
+  // Off, which every environment can be set to: on needs a Google client.
+  setGoogle: (api, token) => api.setGoogle(token, false),
   jobs: (api, token) => api.jobs(token),
   runJob: (api, token) => api.runJob(token, "bulletin"),
   audit: (api, token) => api.audit(token),
@@ -564,6 +567,7 @@ describe("the audit log", () => {
       "models",
       "invites",
       "requests",
+      "ways",
       "jobs",
       "audit",
     ];

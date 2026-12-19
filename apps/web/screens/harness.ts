@@ -18,7 +18,9 @@ export type State =
   /** Signed in to an account that is not an admin's. */
   | "member"
   /** Signed out, and signing in finds an account its member deleted and can still keep. */
-  | "leaving";
+  | "leaving"
+  /** Signed in to a member's account that signs in with Google alone. */
+  | "google";
 
 export interface Screen {
   name: string;
@@ -269,11 +271,12 @@ export const SCREENS: Screen[] = [
     },
   },
   {
-    // Two passkeys and the admin's note (`ready`), a member's way back by e-mail (`member`), a
-    // new member's only passkey (`empty`).
+    // Two passkeys and the admin's note (`ready`), a member's passkeys and Google account
+    // (`member`), a new member's only passkey (`empty`), a member who signs in with Google
+    // alone (`google`).
     name: "membership-ways",
     path: "/membership",
-    states: ["ready", "member", "empty"],
+    states: ["ready", "member", "empty", "google"],
     act: async (page) => {
       await page.evaluate(() =>
         document.querySelector("#ways-section")?.scrollIntoView({ block: "start" }),
@@ -291,6 +294,19 @@ export const SCREENS: Screen[] = [
       );
       await page.getByRole("button", { name: /^Remove passkey 2/ }).click();
       await page.getByRole("button", { name: "Keep it" }).waitFor();
+    },
+  },
+  {
+    // A member who signs in with Google alone is asked to continue with Google before a change.
+    name: "membership-ways-confirm",
+    path: "/membership",
+    states: ["google"],
+    act: async (page) => {
+      await page.evaluate(() =>
+        document.querySelector("#ways-section")?.scrollIntoView({ block: "start" }),
+      );
+      await page.getByRole("button", { name: "Add a passkey" }).click();
+      await page.getByRole("button", { name: "Continue with Google" }).waitFor();
     },
   },
   {
@@ -323,6 +339,8 @@ export const SCREENS: Screen[] = [
   // Where the link in a confirmation mail leads, on any device.
   { name: "confirm-email", path: "/confirm-email#token=demo", states: ["ready", "signed-out"] },
   { name: "sign-in", path: "/", states: ["signed-out"] },
+  // Back from Google with an account that opens nothing here.
+  { name: "sign-in-google", path: "/?google=unknown", states: ["signed-out"] },
   // Where the app lands once a member has deleted their account.
   { name: "sign-in-closed", path: "/?closed=2027-01-08", states: ["signed-out"] },
   {

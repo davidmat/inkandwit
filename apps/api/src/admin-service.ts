@@ -31,6 +31,7 @@ import type {
   PortalMember,
   PortalOverview,
   PortalSession,
+  PortalWays,
   Refused,
   WebSearchTrial,
 } from "@library/schema";
@@ -42,9 +43,11 @@ import {
   createInvite,
   isProblem,
   listInvites,
+  portalWays,
   resetModel,
   restartReembed,
   revokeInvite,
+  setGoogle,
   setModel,
   tryWebSearch,
 } from "./admin";
@@ -241,6 +244,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
             AND i.user_id IS NULL AND i.revoked_at IS NULL
             AND (i.used_at IS NOT NULL OR i.expires_at > ?1)) AS invites_held,
          (SELECT COUNT(*) FROM credentials c WHERE c.user_id = u.id) AS passkeys,
+         (SELECT COUNT(*) FROM identities g WHERE g.user_id = u.id AND g.provider = 'google') AS google,
          (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?1) AS last_sign_in
        FROM users u ORDER BY u.created_at, u.id LIMIT 500`,
     )
@@ -258,6 +262,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
         invites_granted: number;
         invites_held: number;
         passkeys: number;
+        google: number;
         last_sign_in: number | null;
       }>();
     return results.map((row) => ({
@@ -269,6 +274,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
       removalAt: row.removal_at,
       joinedAt: row.created_at,
       passkeys: row.passkeys,
+      google: row.google > 0,
       lastSignInAt: row.last_sign_in,
       email: row.email,
       emailVerified: row.email_verified_at !== null,
@@ -396,6 +402,18 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     const actor = await this.#actor(token);
     if (!actor) return REFUSED;
     return setRequestsOpen(this.env.DB, actor, open === true);
+  }
+
+  async ways(token: string): Promise<Answer<PortalWays>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return portalWays(this.env);
+  }
+
+  async setGoogle(token: string, on: boolean): Promise<Answer<PortalWays | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const set = await setGoogle(this.env, actor, on === true);
+    return isProblem(set) ? failed(set) : set;
   }
 
   async jobs(token: string): Promise<Answer<JobState[]>> {

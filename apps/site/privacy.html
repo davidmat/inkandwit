@@ -152,16 +152,19 @@
           <ul>
             <li>
               <strong>Your account.</strong> Your name, your e-mail address, your passkeys, and a
-              session cookie set by the API at api.inkandwit.app. The address is used only for
-              messages about the account itself: your invitation, a link to confirm an address, a
-              notice to the old address when it changes, a notice when the account is closed, a
-              link back into the account when you ask for one because your passkeys are lost, a
-              notice when a passkey is added or removed, and a notice when someone invites your
-              address or asks to use it for another account. Nobody who does that, or who types
-              your address to ask for a link, is told that you are a member. A link back into an
-              account is deleted a day after it was made.
-              Nothing from your library is e-mailed, and there are no newsletters. The owner sees
-              members&rsquo; names and addresses, and nothing of what a member saves or reads.
+              session cookie set by the API at api.inkandwit.app. If you sign in with Google, also
+              Google&rsquo;s own id for your Google account and the address Google shows for it,
+              so that you can tell which one it is. Your e-mail address is used only for messages
+              about the account itself: your invitation, a link to confirm an address, a notice to
+              the old address when it changes, a notice when the account is closed, a link back
+              into the account when you ask for one because your passkeys are lost, a notice when
+              a passkey or a Google account is added or removed, and a notice when someone invites
+              your address or asks to use it for another account. Nobody who does that, or who
+              types your address to ask for a link, is told that you are a member. A link back
+              into an account is deleted a day after it was made. Nothing from your library is
+              e-mailed, and there are no newsletters. The owner sees members&rsquo; names and
+              addresses and whether a member signs in with Google, and nothing of what a member
+              saves or reads.
             </li>
             <li>
               <strong>Invitations you send.</strong> The address of each person you invite, and
@@ -210,6 +213,16 @@
           </p>
           <p>
             Messages about your account are sent through Cloudflare&rsquo;s e-mail service.
+          </p>
+          <p id="google">
+            Signing in with Google is a choice, and a passkey works without it. If you choose it,
+            you pick your Google account on Google&rsquo;s own page, so Google knows that you
+            signed in to Ink &amp; Wit and when. Ink &amp; Wit asks Google for its id for your
+            account and for its address, and for nothing else: no name, picture, contacts, mail
+            or files. It keeps no key to your Google account, and nothing from your library goes
+            to Google for signing in. While you are at Google, a cookie on this browser ties the
+            way there to the way back, for ten minutes. What the API keeps for that round trip is
+            deleted when you come back, or within half an hour if you never do.
           </p>
           <p>
             If you turn on notifications, each notification goes through the push service of your

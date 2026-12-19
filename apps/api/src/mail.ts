@@ -224,6 +224,10 @@ const WAYS = {
   "passkey added by link":
     "A passkey was added to your Ink & Wit account, with a link that was sent to this address or made by the person who looks after it.",
   "passkey removed": "A passkey was removed from your Ink & Wit account.",
+  "google added":
+    "A Google account was added as a way to sign in to your Ink & Wit account. Whoever signs in to that Google account can now open your library.",
+  "google removed":
+    "The Google account that signed in to your Ink & Wit account was removed. It opens nothing any more.",
 } as const;
 export type WayChange = keyof typeof WAYS;
 
@@ -234,7 +238,7 @@ export function waysChangedMail(to: string, change: WayChange): Mail {
     subject: "The ways to sign in to your Ink & Wit account changed",
     lines: [
       WAYS[change],
-      "If this was you, there is nothing to do. If it was not, sign in, remove the passkeys you do not know under Ways to sign in in Membership, and tell the person who invited you.",
+      "If this was you, there is nothing to do. If it was not, sign in, remove what you do not know under Ways to sign in in Membership, and tell the person who invited you.",
     ],
   };
 }
