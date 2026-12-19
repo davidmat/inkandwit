@@ -358,20 +358,26 @@ export class Library {
       return null;
     }
     const key = pageKey(url);
+    // Every item of the site is looked at, not only the newest: a page kept long ago on a site
+    // with many items (X, YouTube) is still the one item for its address.
     const rows = await this.db
       .prepare(
-        `SELECT i.id, i.url, i.status,
-           (SELECT capture_method || ' ' || content_type FROM snapshots s
-              WHERE s.user_id = i.user_id AND s.item_id = i.id AND s.deleted_at IS NULL
-              ORDER BY s.created_at DESC LIMIT 1) AS capture
-         FROM items i WHERE i.user_id = ? AND i.site = ? AND i.deleted_at IS NULL
-         ORDER BY i.created_at DESC LIMIT 200`,
+        `SELECT id, url, status FROM items
+         WHERE user_id = ? AND site = ? AND deleted_at IS NULL ORDER BY created_at DESC`,
       )
       .bind(this.userId, site)
-      .all<{ id: string; url: string; status: ItemStatus; capture: string | null }>();
+      .all<{ id: string; url: string; status: ItemStatus }>();
     const row = rows.results.find((r) => r.id !== exceptId && pageKey(r.url) === key);
     if (!row) return null;
-    const [method, type] = (row.capture ?? "").split(" ");
+    const capture = await this.db
+      .prepare(
+        `SELECT capture_method || ' ' || content_type AS capture FROM snapshots
+         WHERE user_id = ? AND item_id = ? AND deleted_at IS NULL
+         ORDER BY created_at DESC LIMIT 1`,
+      )
+      .bind(this.userId, row.id)
+      .first<{ capture: string }>();
+    const [method, type] = (capture?.capture ?? "").split(" ");
     // A failed item is tried again, with the browser's page or by the server (a page saved while
     // a bot check showed, a site that was down). A ready one whose page the server fetched takes
     // the browser's page (decision 466).
