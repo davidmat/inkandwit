@@ -98,7 +98,7 @@ Accounts made before e-mail existed have no address until their member adds one 
 
 An account is signed in to with a passkey, and it can have several (decisions 764 and 814). In the web app, under Membership, **Ways to sign in** lists the account's passkeys: the day each was made, when it last signed in, and whether its maker says it is kept in a passkey manager, which carries it to your other devices, or on one device only.
 
-- **Add a passkey** makes one more, on the device in front of you or in its passkey manager. Do this on a second device before you need it: it is what saves you when the first one is lost. An account holds 20 at most.
+- **Add a passkey** makes one more, on the device in front of you or in its passkey manager. Do this on a second device before you need it: it is what saves you when the first one is lost. An account holds 20 at most. A link (one back into the account, or one the admin made by hand) can add 5 more, so that an account whose passkeys are all lost still has a way back in.
 - **Remove** takes one away, after asking once. It opens nothing from then on, and every other session of the account ends, in a browser or in the extension, because a passkey is most often removed when a device is gone. The session you are in stays. A connected assistant stays connected: disconnect it under Connectors if it should not. Delete the passkey in your passkey manager too, so it is not offered again.
 - The last passkey cannot be removed. Add another first.
 
@@ -114,7 +114,7 @@ A member who has no passkey left gets back in through the account's confirmed e-
 2. The message that arrives has a link that works once, for an hour. Open it on the device you want to use.
 3. The page names the account and asks for nothing else: choose **Create passkey**. You are signed in, with the library as it was.
 
-The link adds a passkey and removes none: afterwards, remove the lost one under [Ways to sign in](#ways-to-sign-in), which also signs out the device that held it.
+The link adds a passkey and removes none: afterwards, remove the lost one under [Ways to sign in](#ways-to-sign-in), which also signs out the device that held it. A link adds a passkey to an account that already holds 20, up to 25; past that it is refused and stays good, and a passkey has to be removed first.
 
 What to know:
 

@@ -145,8 +145,15 @@ export type RecoverAnswer = z.infer<typeof RecoverAnswer>;
  * to sign in. Later the web app asks for the passkey again first, as for the e-mail address.
  */
 export const WAYS_FRESH_MINUTES = 10;
-/** The most passkeys one account holds. */
+/** The most passkeys a member adds to an account in Membership. */
 export const PASSKEYS_MAX = 20;
+/**
+ * How many more a link can add: a link back into the account, or a passkey link the owner makes
+ * by hand. The room is kept for a way back in, so that an account whose twenty are all lost, or
+ * were all added by somebody else, is not shut for good; and it is bounded, so that links cannot
+ * add without end.
+ */
+export const PASSKEYS_BY_LINK = 5;
 
 /** A passkey of the account, as Membership lists it. */
 export const Passkey = z.object({

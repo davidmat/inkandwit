@@ -5,9 +5,10 @@
  * member's.
  */
 import { env } from "cloudflare:test";
-import { InviteLink, RECOVERY_MINUTES } from "@library/schema";
+import { InviteLink, PASSKEYS_BY_LINK, PASSKEYS_MAX, RECOVERY_MINUTES } from "@library/schema";
 import { afterEach, describe, expect, it } from "vitest";
 import { listInvites, revokeInvite } from "../src/admin";
+import { NO_ROOM_FOR_A_PASSKEY } from "../src/auth";
 import { forgetRecoveryLinks, sendRecovery } from "../src/recovery";
 import { newId, sha256Hex } from "../src/util";
 import { SoftwareAuthenticator } from "./authenticator";
@@ -308,6 +309,82 @@ describe("a recovery link", () => {
     expect((await linkOf(token)).status).toBe(200);
   });
 
+  it("adds a passkey to an account that holds twenty, and stops a few later without being spent", async () => {
+    const to = address("max");
+    const max = await withEmail("Max", to);
+    const fill = (count: number) =>
+      env.DB.batch(
+        Array.from({ length: count }, (_, i) =>
+          env.DB.prepare(
+            "INSERT INTO credentials (id, user_id, public_key, counter, transports, device_type, backed_up, created_at) VALUES (?, ?, 'key', 0, '[]', 'singleDevice', 0, ?)",
+          ).bind(`max-${newId()}-${i}`, max.id, Date.now()),
+        ),
+      );
+    const passkeys = async () =>
+      (
+        await env.DB.prepare("SELECT COUNT(*) AS n FROM credentials WHERE user_id = ?")
+          .bind(max.id)
+          .first<{ n: number }>()
+      )?.n;
+    // As many as a member adds in Membership: a link back in still adds one, or an account whose
+    // passkeys are all lost would be shut for good.
+    await fill(PASSKEYS_MAX);
+    await ask(to);
+    const token = tokenIn(mailTo(to));
+    expect((await addPasskeyWith(token, new SoftwareAuthenticator(WEB_ORIGIN))).status).toBe(200);
+    expect(await passkeys()).toBe(PASSKEYS_MAX + 1);
+
+    // A few more and a link adds none: links do not add without end.
+    await fill(PASSKEYS_BY_LINK - 1);
+    const byHand = `hand-${newId()}${newId()}`;
+    await env.DB.prepare(
+      "INSERT INTO invites (id, token_hash, note, created_at, expires_at, user_id) VALUES (?, ?, 'Passkey link', ?, ?, ?)",
+    )
+      .bind(newId(), await sha256Hex(byHand), Date.now(), Date.now() + 86_400_000, max.id)
+      .run();
+    const full = await addPasskeyWith(byHand, new SoftwareAuthenticator(WEB_ORIGIN));
+    expect(full.status).toBe(409);
+    expect(await full.json()).toEqual({ error: NO_ROOM_FOR_A_PASSKEY });
+    expect(full.headers.get("set-cookie")).toBeNull();
+    expect(await passkeys()).toBe(PASSKEYS_MAX + PASSKEYS_BY_LINK);
+    // The refusal did not spend the link: with room again, it adds its passkey.
+    await env.DB.prepare(
+      "DELETE FROM credentials WHERE id = (SELECT id FROM credentials WHERE user_id = ? AND public_key = 'key' LIMIT 1)",
+    )
+      .bind(max.id)
+      .run();
+    expect((await addPasskeyWith(byHand, new SoftwareAuthenticator(WEB_ORIGIN))).status).toBe(200);
+  });
+
+  it("answers a passkey that is registered already with 409, and is not spent by it", async () => {
+    const to = address("ned");
+    const ned = await withEmail("Ned", to);
+    const other = await createUser("Olga");
+    await ask(to);
+    const token = tokenIn(mailTo(to));
+    const start = await post("/auth/register/options", { token });
+    const { challengeId, options } = (await start.json()) as {
+      challengeId: string;
+      options: { challenge: string; user: { id: string } };
+    };
+    const response = await new SoftwareAuthenticator(WEB_ORIGIN).register(options);
+    // Another account holds a passkey with this id already.
+    await env.DB.prepare(
+      "INSERT INTO credentials (id, user_id, public_key, counter, transports, device_type, backed_up, created_at) VALUES (?, ?, 'key', 0, '[]', 'singleDevice', 0, ?)",
+    )
+      .bind((response as { id: string }).id, other.id, Date.now())
+      .run();
+    const twice = await post("/auth/register/verify", { challengeId, response });
+    expect(twice.status).toBe(409);
+    expect(await twice.json()).toEqual({ error: "This passkey is registered already." });
+    expect(twice.headers.get("set-cookie")).toBeNull();
+    const mine = await env.DB.prepare("SELECT COUNT(*) AS n FROM credentials WHERE user_id = ?")
+      .bind(ned.id)
+      .first<{ n: number }>();
+    expect(mine?.n).toBe(0);
+    expect((await addPasskeyWith(token, new SoftwareAuthenticator(WEB_ORIGIN))).status).toBe(200);
+  });
+
   it("leaves a passkey link the owner made by hand as it is", async () => {
     const to = address("gus");
     const gus = await withEmail("Gus", to);
@@ -374,6 +451,36 @@ describe("an invite link", () => {
     // The invite is not spent by that.
     expect((await linkOf(token)).status).toBe(200);
     expect((await post("/auth/register/options", { token, name: "Hal" })).status).toBe(200);
+  });
+
+  it("makes no account with a passkey that is registered already, and is not spent by it", async () => {
+    const token = `new-${newId()}${newId()}`;
+    await env.DB.prepare(
+      "INSERT INTO invites (id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)",
+    )
+      .bind(newId(), await sha256Hex(token), Date.now(), Date.now() + 3600_000)
+      .run();
+    const other = await createUser("Pia");
+    const start = await post("/auth/register/options", { token, name: "Quin" });
+    const { challengeId, options } = (await start.json()) as {
+      challengeId: string;
+      options: { challenge: string; user: { id: string } };
+    };
+    const response = await new SoftwareAuthenticator(WEB_ORIGIN).register(options);
+    await env.DB.prepare(
+      "INSERT INTO credentials (id, user_id, public_key, counter, transports, device_type, backed_up, created_at) VALUES (?, ?, 'key', 0, '[]', 'singleDevice', 0, ?)",
+    )
+      .bind((response as { id: string }).id, other.id, Date.now())
+      .run();
+    const twice = await post("/auth/register/verify", { challengeId, response, name: "Quin" });
+    expect(twice.status).toBe(409);
+    expect(await twice.json()).toEqual({ error: "This passkey is registered already." });
+    expect(twice.headers.get("set-cookie")).toBeNull();
+    const made = await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE id = ?")
+      .bind(options.user.id)
+      .first<{ n: number }>();
+    expect(made?.n).toBe(0);
+    expect((await linkOf(token)).status).toBe(200);
   });
 
   it("that does not exist is refused, and says nothing else", async () => {

@@ -6,7 +6,13 @@
  * opaque random tokens in an HttpOnly cookie; only their SHA-256 is stored.
  */
 
-import { InviteLinkRequest, PasskeyVerifyRequest, RecoverRequest } from "@library/schema";
+import {
+  InviteLinkRequest,
+  PASSKEYS_BY_LINK,
+  PASSKEYS_MAX,
+  PasskeyVerifyRequest,
+  RecoverRequest,
+} from "@library/schema";
 import {
   type AuthenticationResponseJSON,
   type AuthenticatorTransport,
@@ -46,6 +52,15 @@ const RegisterOptionsBody = z.object({ token: z.string().min(1).max(200), name: 
 const VerifyBody = PasskeyVerifyRequest;
 const NO_NAME = "Type the name your account should have.";
 const NOT_VALID_INVITE = "This link no longer works. Ask for a new one.";
+const REGISTERED_ALREADY = "This passkey is registered already.";
+/** What a link is told for an account that holds every passkey a link may add. */
+export const NO_ROOM_FOR_A_PASSKEY =
+  "This account holds as many passkeys as an account can. Sign in with one of them and remove one in Membership, under Ways to sign in.";
+const CREDENTIAL =
+  "INSERT INTO credentials (id, user_id, public_key, counter, transports, device_type, backed_up, created_at)";
+/** The credential's id is its table's key: a second row with it is refused by the database. */
+const registeredAlready = (error: unknown) =>
+  /constraint failed: credentials\./i.test((error as Error).message);
 
 /**
  * An invite opens nothing while the account that sent it is paused or leaving (decision 808): it
@@ -231,9 +246,7 @@ auth.post("/register/verify", async (c) => {
     )
       .bind(challenge.invite_id, at, challenge.user_id)
       .run();
-  const credentialRow = c.env.DB.prepare(
-    "INSERT INTO credentials (id, user_id, public_key, counter, transports, device_type, backed_up, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-  ).bind(
+  const passkey = [
     credential.id,
     challenge.user_id,
     base64url(credential.publicKey),
@@ -242,7 +255,7 @@ auth.post("/register/verify", async (c) => {
     credentialDeviceType,
     credentialBackedUp ? 1 : 0,
     at,
-  );
+  ] as const;
   const existing = await c.env.DB.prepare(
     `SELECT u.name, u.paused_at, (i.recovery = 1 AND u.admin = 1) AS admins
      FROM invites i JOIN users u ON u.id = i.user_id WHERE i.id = ?`,
@@ -256,12 +269,26 @@ auth.post("/register/verify", async (c) => {
     return c.json({ error: NOT_VALID_INVITE }, 403);
   }
   if (existing) {
-    // A passkey link: one more passkey for the account it names.
+    // A passkey link: one more passkey for the account it names. A link may add a few past what
+    // a member adds in Membership, so that a full account still has a way back in, and no more:
+    // the count is in the statement that adds one.
+    let added: D1Result;
     try {
-      await credentialRow.run();
+      added = await c.env.DB.prepare(
+        `${CREDENTIAL} SELECT ?, ?, ?, ?, ?, ?, ?, ?
+         WHERE (SELECT COUNT(*) FROM credentials WHERE user_id = ?) < ?`,
+      )
+        .bind(...passkey, challenge.user_id, PASSKEYS_MAX + PASSKEYS_BY_LINK)
+        .run();
     } catch (error) {
       await release();
-      throw error;
+      if (!registeredAlready(error)) throw error;
+      return c.json({ error: REGISTERED_ALREADY }, 409);
+    }
+    if (added.meta.changes !== 1) {
+      // Refused, so the link is not spent: it works once the account has room.
+      await release();
+      return c.json({ error: NO_ROOM_FOR_A_PASSKEY }, 409);
     }
     await startSession(c, challenge.user_id, userVerified);
     // The account's address hears of it, whoever held the link (decision 814).
@@ -274,7 +301,7 @@ auth.post("/register/verify", async (c) => {
     return c.json({ error: NO_NAME }, 400);
   }
   const { newMemberInvites } = await memberLimits(c.env.DB);
-  await c.env.DB.batch([
+  const made = await c.env.DB.batch([
     // An invite that was e-mailed shows that its address is the new member's: the link was only
     // in that message. So the address first leaves any account that only carried it, unconfirmed.
     c.env.DB.prepare(
@@ -293,15 +320,21 @@ auth.post("/register/verify", async (c) => {
            AND NOT EXISTS (SELECT 1 FROM users u WHERE u.email = i.email AND u.${CONFIRMED})
        ) known ON 1`,
     ).bind(challenge.user_id, name, challenge.invite_id, at, newMemberInvites),
-    credentialRow,
+    c.env.DB.prepare(`${CREDENTIAL} VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(...passkey),
     // The first account of an environment is its admin, who invites everyone else (decision 241).
     c.env.DB.prepare(
       "UPDATE users SET admin = 1 WHERE id = ? AND NOT EXISTS (SELECT 1 FROM users WHERE admin = 1)",
     ).bind(challenge.user_id),
-  ]).catch(async (error) => {
-    await release();
-    throw error;
-  });
+  ]).then(
+    () => true,
+    async (error) => {
+      // Nothing of the batch was written: no account, and the invite is given back.
+      await release();
+      if (!registeredAlready(error)) throw error;
+      return false;
+    },
+  );
+  if (!made) return c.json({ error: REGISTERED_ALREADY }, 409);
   await startSession(c, challenge.user_id, userVerified);
   return c.json({ id: challenge.user_id, name });
 });
