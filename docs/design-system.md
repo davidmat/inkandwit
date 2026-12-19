@@ -48,7 +48,7 @@ Both web fonts are under the SIL Open Font License and are bundled in the Apple 
 |---|---|
 | Web, desktop | `plate` sidebar with halftone dots, in the spec's groups (Read, Know, Librarian, Write) with counts, Add and Search at the top and the account menu at the bottom (decision 296); Library list with the Up next rail beside it; reader with a sticky toolbar and the text alone; Details opens the item's details as a right rail from 1280 px, a sheet over the right edge below that (decisions 301, 753) |
 | Web, tablet upright (801 to 1100 px) | The sidebar folds to a 72 px rail of icons (Add, Search, the places, the account's avatar), its names kept for screen readers; the account menu opens beside it (decision 753) |
-| Web, mobile | Top bar with search and Add; tab bar of Library, Periodicals, Encyclopedia, Librarian and More; reader with its toolbar at the top (back, Done, Archive, Details, More); Details opens the details as a sheet over the text (decisions 301, 753) |
+| Web, mobile | Top bar with search and Add; tab bar of Library, Periodicals, Encyclopedia, Librarian and More, whose places draw no page title of their own; Up next as a strip of cards above the Library's list; reader with its toolbar at the top (back, Done, Archive, Details, More); the bars step away while a page for reading scrolls down; Details opens the details as a sheet over the text (decisions 301, 753, 789, 791) |
 | Web, signed out | No shell: a welcome card on the plate with the full lockup and one form (decisions 297, 581) |
 | iOS | Large title, system search field, tab bar on `paper-raised` (Library, Periodicals, Encyclopedia, Librarian, Desk) with the current tab on a pink pill; reader toolbar (Aa, highlight, ask the Librarian, Done); Done and Archive are swipes on Library rows |
 | macOS | Source list on `plate`, unified toolbar, list and reader |
@@ -79,6 +79,17 @@ Where the pointer is a finger (`pointer: coarse`: a phone, an iPad), every contr
 - A link in a sentence stays text, as WCAG's target size rule allows: its line sets its height. A citation's number takes its line's height and a finger's width around the figure.
 
 `apps/web/test/touch.test.ts` opens every screen of the harness as a phone (every state) and as an iPad both ways up, and presses around each control by asking the browser what is under each point, so an area grown by `::after` counts and one covered by a neighbour does not. A control under a layer the app opens on purpose (a dialog, a menu, the phone's drawer, the reader's details as a sheet: `OVERLAYS` in the test) is left out; anything else that covers a control, a sticky bar or a positioned card, fails the test. It also fails when a phone page scrolls sideways. The harness draws its phone and tablet sizes with touch on, so the pictures show these sizes.
+
+## The phone's bars
+
+On a phone the top bar, a page's own toolbar and the tab bar are 173 px of a screen 844 tall. They are there to move about, and they step aside for what is read (#360).
+
+- **Pages for reading** (an item, an entry of Periodicals, an Encyclopedia page) put all three away while the reader scrolls down, and the first scroll up of more than a nudge (32 px) brings them back (decision 789). They are also back within 96 px of the page's top, at its end, where Done is the next move, when focus enters one of them, and they stay while a menu is open in one. A page that opens where the reader left off keeps its bars: only a scroll that follows a touch, the wheel or a key counts. The bars slide in 0.2 s, or jump where motion is reduced. A list keeps its bars. A page for reading calls `useBarsAway` (`apps/web/src/bars.ts`), which marks the document; `riso.css` moves the bars, and only at phone width.
+- **The places of the tab bar** (the Library, the Encyclopedia, the Librarian's Chat and Bulletin) draw no page title on a phone: the tab bar names the place, and the title is still said to a screen reader (decision 791). Periodicals keeps its title, which shares its row with Subscribe and the page's menu. Pages reached from More keep theirs.
+- **Up next** above the Library's list is a strip with a small label, and cards of at most two lines of title and two of reason, so the list starts in the first 300 px.
+- **An entry's toolbar** is one row: Back, Save, previous and next, and More, which holds Mark as read or unread, the other version and Open original (decision 790). It folds this way wherever the article is under 600 px wide.
+
+`apps/web/test/design.test.ts` scrolls the three pages for reading as a phone and measures how much of the window the bars cover, and where the Library's list and the Bulletin's cards start.
 
 ## The tab's title
 

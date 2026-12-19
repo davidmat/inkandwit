@@ -21,6 +21,7 @@ import type {
 import { WEBMCP_AGENT_NAME } from "@library/schema";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { Api } from "./api";
+import { useBarsAway } from "./bars";
 import { DropZone } from "./DropZone";
 import { libraryChanged } from "./events";
 import { Icon } from "./Icon";
@@ -77,7 +78,7 @@ export function EncyclopediaHome({ api, kind }: { api: Api; kind?: string | unde
   return (
     <DropZone api={api} onSaved={refresh}>
       <section>
-        <PageHeader title="Encyclopedia" />
+        <PageHeader title="Encyclopedia" tab />
         <search>
           <form
             className="search-form"
@@ -735,6 +736,7 @@ export const ANSWER_POLL_LIMIT_MS = 5 * 60_000;
 export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) {
   const [page, setPage] = useState<Page | null>(null);
   usePageTitle(page?.title);
+  useBarsAway();
   const [error, setError] = useState<string | null>(null);
   const [passage, setPassage] = useState<{ quote: string; prefix: string; suffix: string } | null>(
     null,

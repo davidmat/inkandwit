@@ -545,3 +545,153 @@ describe("a fieldset draws nothing itself (#381)", () => {
     }
   });
 });
+
+describe("the phone gives its screen to the page (#360)", () => {
+  const BARS = ".topbar, .tabbar, .reader-bar";
+
+  /** How much of the window's height the phone's bars cover now. */
+  function covered(page: Page): Promise<number> {
+    return page.evaluate((bars) => {
+      let sum = 0;
+      for (const bar of document.querySelectorAll(bars)) {
+        if (!bar.checkVisibility()) continue;
+        const box = bar.getBoundingClientRect();
+        sum += Math.max(0, Math.min(box.bottom, innerHeight) - Math.max(box.top, 0));
+      }
+      return Math.round(sum);
+    }, BARS);
+  }
+
+  /** Scrolls as a reader does, with the wheel over the text. */
+  async function scroll(page: Page, by: number) {
+    await page.mouse.move(195, 420);
+    await page.mouse.wheel(0, by);
+  }
+
+  const READING = ["reader-article", "periodicals-entry", "encyclopedia-page"];
+
+  it("puts the bars away while a page for reading scrolls down, and back on the way up", async () => {
+    for (const name of READING) {
+      const page = await harness.open(named(name), "phone", "light", "ready");
+      try {
+        // At the top: the top bar, the page's toolbar on one row, and the tab bar.
+        const atTop = await covered(page);
+        expect(atTop, name).toBeGreaterThan(150);
+        expect(atTop, name).toBeLessThan(180);
+        await scroll(page, 700);
+        await expect.poll(() => covered(page), { message: name }).toBeLessThan(60);
+        expect(await page.evaluate(() => document.documentElement.dataset.bars), name).toBe("away");
+        // A nudge up to read a line again leaves them away; a scroll up brings them back.
+        await scroll(page, -20);
+        await page.waitForTimeout(300);
+        expect(await covered(page), name).toBeLessThan(60);
+        await scroll(page, -80);
+        await expect.poll(() => covered(page), { message: name }).toBe(atTop);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  it("brings them back at the page's end, and when focus enters one", async () => {
+    const page = await harness.open(named("reader-article"), "phone", "light", "ready");
+    try {
+      const atTop = await covered(page);
+      await scroll(page, 700);
+      await expect.poll(() => covered(page)).toBeLessThan(60);
+      await page.locator(".reader-bar a").first().focus();
+      await expect.poll(() => covered(page)).toBe(atTop);
+      await scroll(page, 300);
+      await expect.poll(() => covered(page)).toBeLessThan(60);
+      await scroll(page, 100_000);
+      await expect.poll(() => covered(page)).toBe(atTop);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("keeps them where the page moved by itself, on a list, and with a mouse", async () => {
+    // A page that opens where the reader left off has scrolled, but not by the reader's hand.
+    const opened = await harness.open(named("reader-article"), "phone", "light", "ready");
+    try {
+      const atTop = await covered(opened);
+      await opened.evaluate(() => window.scrollTo(0, 900));
+      await opened.waitForTimeout(300);
+      expect(await covered(opened)).toBe(atTop);
+    } finally {
+      await opened.close();
+    }
+    const list = await harness.open(named("library-reading"), "phone", "light", "ready");
+    try {
+      const atTop = await covered(list);
+      await scroll(list, 500);
+      await list.waitForTimeout(300);
+      expect(await covered(list)).toBe(atTop);
+    } finally {
+      await list.close();
+    }
+    const desktop = await harness.open(named("reader-article"), "desktop", "light", "ready");
+    try {
+      await desktop.mouse.move(800, 420);
+      await desktop.mouse.wheel(0, 700);
+      await desktop.waitForTimeout(300);
+      const bar = await desktop.locator(".reader-bar").boundingBox();
+      expect(bar?.y).toBe(0);
+    } finally {
+      await desktop.close();
+    }
+  });
+
+  it("keeps an entry's toolbar on one row, with the rest behind More", async () => {
+    const page = await harness.open(named("periodicals-entry"), "phone", "light", "ready");
+    try {
+      const bar = page.locator(".feed-bar");
+      expect((await bar.boundingBox())?.height).toBeLessThan(60);
+      await expect.poll(() => bar.getByRole("button", { name: "Save" }).isVisible()).toBe(true);
+      await bar.getByRole("button", { name: "More for this entry" }).click();
+      const menu = bar.locator(".menu-items");
+      for (const item of ["Mark as unread", "Open original"]) {
+        expect(await menu.getByText(item, { exact: true }).isVisible(), item).toBe(true);
+      }
+    } finally {
+      await page.close();
+    }
+    // Where there is room (an upright tablet) the toolbar shows everything, still on one row.
+    const tablet = await harness.open(named("periodicals-entry"), "tablet", "light", "ready");
+    try {
+      const bar = tablet.locator(".feed-bar");
+      expect((await bar.boundingBox())?.height).toBeLessThan(60);
+      expect(await bar.getByRole("button", { name: "Mark as unread" }).isVisible()).toBe(true);
+      expect(await bar.getByRole("button", { name: "More for this entry" }).count()).toBe(0);
+    } finally {
+      await tablet.close();
+    }
+  });
+
+  it("starts the Library's list and the Bulletin's cards in the first 300 pixels", async () => {
+    for (const [name, first, title] of [
+      ["library-reading", ".lib-rows > li", "Library"],
+      ["bulletin", ".card", "Bulletin"],
+    ] as const) {
+      const page = await harness.open(named(name), "phone", "light", "ready");
+      try {
+        const box = await page.locator(first).first().boundingBox();
+        expect(box?.y, name).toBeLessThan(300);
+        // The tab bar names the place; the title is still said to a screen reader.
+        const heading = page.getByRole("heading", { level: 1, name: title });
+        expect(await heading.count(), name).toBe(1);
+        expect((await heading.boundingBox())?.height, name).toBeLessThanOrEqual(1);
+      } finally {
+        await page.close();
+      }
+      // With a sidebar that names nothing but icons, or names in full, the title is drawn.
+      const wide = await harness.open(named(name), "tablet", "light", "ready");
+      try {
+        const heading = wide.getByRole("heading", { level: 1, name: title });
+        expect((await heading.boundingBox())?.height, name).toBeGreaterThan(24);
+      } finally {
+        await wide.close();
+      }
+    }
+  });
+});

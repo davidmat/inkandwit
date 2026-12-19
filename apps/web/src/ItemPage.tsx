@@ -6,6 +6,7 @@ import type { CreateCapture, Highlight, Item, ItemContent, Note } from "@library
 import { youtubeVideoId } from "@library/schema/urls";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Api } from "./api";
+import { useBarsAway } from "./bars";
 import { libraryChanged } from "./events";
 import { Icon } from "./Icon";
 import { ItemDetails } from "./ItemDetails";
@@ -87,6 +88,7 @@ export function ItemPage({
 }) {
   const [item, setItem] = useState<Item | null>(null);
   usePageTitle(item ? (item.title ?? item.site ?? hostOf(item.url)) : null);
+  useBarsAway();
   const [deleted, setDeleted] = useState(false);
   const [moved, setMoved] = useState<{ from: Item["shelf"]; to: Item["shelf"] } | null>(null);
   const [content, setContent] = useState<ItemContent | null>(null);

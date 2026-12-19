@@ -555,7 +555,7 @@ export function Library({
   return (
     <DropZone api={api} onSaved={() => void refresh()}>
       <section>
-        <PageHeader title="Library" />
+        <PageHeader title="Library" tab />
         <nav className="view-tabs" aria-label="Library views">
           {VIEWS.map((v) => (
             <a
