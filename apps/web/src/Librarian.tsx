@@ -6,6 +6,7 @@
 
 import {
   type Activity,
+  type ActivityAbout,
   type Card,
   type CardRef,
   type ChatMessage,
@@ -13,6 +14,7 @@ import {
   WEBMCP_AGENT_NAME,
 } from "@library/schema";
 import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ActivityGroup, activityDays } from "./activity-days";
 import type { Api } from "./api";
 import { ChatText } from "./ChatText";
 import { cardsChanged } from "./events";
@@ -848,12 +850,23 @@ export function actorOf(activity: Activity): string {
   return activity.role === "publicist" ? "Publicist" : "Librarian";
 }
 
-const ROLE_CHIPS: [Activity["role"] | "", string][] = [
-  ["", "Everyone"],
-  ["librarian", "Librarian"],
-  ["publicist", "Publicist"],
-  ["assistant", "Assistants"],
+/** What was changed, as the app's places name it; the Library is everything no other place holds. */
+const ABOUT_CHIPS: [ActivityAbout | "", string][] = [
+  ["", "Everything"],
+  ["library", "Library"],
+  ["encyclopedia", "Encyclopedia"],
+  ["periodicals", "Periodicals"],
+  ["writing", "Writing desk"],
 ];
+
+const ROLES: [Activity["role"] | "", string][] = [
+  ["", "By everyone"],
+  ["librarian", "By the Librarian"],
+  ["publicist", "By the Publicist"],
+  ["assistant", "By assistants"],
+];
+
+const TIME = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
 
 /** Every action the Librarian, the Publicist or a connected assistant took, with its reason and one-tap undo. */
 export function ActivityPage({ api }: { api: Api }) {
@@ -899,10 +912,92 @@ function appendNew<T extends { id: string }>(shown: T[], page: T[]): T[] {
   return [...shown, ...page.filter((x) => !ids.has(x.id))];
 }
 
-/** The activity log: every change made for the owner, newest first, each with Undo. */
+/**
+ * One change: what was done, when and by whom with the reason, and Undo. `folded` is a change
+ * shown under its row of several: its Undo is named with its time, since its line may be the
+ * same as its neighbours'.
+ */
+function ActivityRow({
+  activity,
+  onUndo,
+  folded = false,
+}: {
+  activity: Activity;
+  onUndo: (id: string) => void;
+  folded?: boolean;
+}) {
+  return (
+    <li className={activity.undoneAt ? "activity-row undone" : "activity-row"}>
+      <div className="grow">
+        <div className="activity-summary">{activity.summary}</div>
+        <small className="meta">
+          <time dateTime={new Date(activity.createdAt).toISOString()}>
+            {TIME.format(activity.createdAt)}
+          </time>
+          {" · "}
+          {actorOf(activity)}: {activity.reason}
+        </small>
+      </div>
+      {activity.undoneAt ? (
+        <small className="muted">Undone</small>
+      ) : (
+        <button
+          type="button"
+          className="small"
+          aria-label={`Undo: ${activity.summary}${folded ? `, ${TIME.format(activity.createdAt)}` : ""}`}
+          onClick={() => onUndo(activity.id)}
+        >
+          Undo
+        </button>
+      )}
+    </li>
+  );
+}
+
+/**
+ * Several changes of one kind to one thing on one day, as one row (decision 824): what they have
+ * in common, how many and between when, and each of them with its own reason and Undo when asked.
+ */
+function ActivityFold({ group, onUndo }: { group: ActivityGroup; onUndo: (id: string) => void }) {
+  const { changes } = group;
+  const [newest, oldest] = [changes[0], changes.at(-1)];
+  if (!newest || !oldest) return null;
+  const actors = [...new Set(changes.map(actorOf))];
+  const undone = changes.every((change) => change.undoneAt);
+  return (
+    <li className={undone ? "activity-row activity-fold undone" : "activity-row activity-fold"}>
+      <div className="grow">
+        <div className="activity-summary">{group.summary}</div>
+        <small className="meta">
+          {changes.length} times, {TIME.format(oldest.createdAt)} to {TIME.format(newest.createdAt)}
+          {" · "}
+          {actors.length === 1 ? actors[0] : `${actors.length} roles`}
+        </small>
+        <details>
+          <summary>Show each of the {changes.length}</summary>
+          <ul className="activity-rows" aria-label={`Each: ${group.summary}`}>
+            {changes.map((change) => (
+              <ActivityRow key={change.id} activity={change} onUndo={onUndo} folded />
+            ))}
+          </ul>
+        </details>
+      </div>
+    </li>
+  );
+}
+
+/**
+ * The activity log: every change made for the owner, newest first, by day, each with Undo. It can
+ * be read for one place or one role, which the API filters, so a change to an item is found
+ * without paging past the Encyclopedia's upkeep (decision 824).
+ */
 function ActivityLog({ api }: { api: Api }) {
   const [activities, setActivities] = useState<Activity[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
+  const [about, setAbout] = useState<ActivityAbout | "">("");
+  const [role, setRole] = useState<Activity["role"] | "">("");
+  // The filters are offered once the log is known to hold something.
+  const [any, setAny] = useState(false);
   const [error, run] = useAction();
   const pages = usePages();
   const load = useCallback(
@@ -910,92 +1005,95 @@ function ActivityLog({ api }: { api: Api }) {
       const loading = pages.start(before);
       if (!loading) return;
       try {
-        const page = await api.activity(before);
+        const only = { ...(about ? { about } : {}), ...(role ? { role } : {}) };
+        const page = await api.activity(before, only);
         if (!loading.current()) return;
         setActivities((shown) =>
           before && shown ? appendNew(shown, page.activities) : page.activities,
         );
         setNext(page.next);
+        if (page.activities.length) setAny(true);
       } finally {
         loading.done();
       }
     },
-    [api, pages],
+    [api, pages, about, role],
   );
   useEffect(() => {
+    setActivities(null);
     void run(() => load());
   }, [run, load]);
-  const [role, setRole] = useState<Activity["role"] | "">("");
   const undo = (id: string) =>
     run(async () => {
       const undone = await api.undo(id);
       setActivities((shown) => shown?.map((a) => (a.id === id ? undone : a)) ?? null);
     });
-  const shown = activities?.filter((a) => !role || a.role === role) ?? null;
+  const days = useMemo(() => (activities ? activityDays(activities) : []), [activities]);
+  const filtered = about !== "" || role !== "";
   return (
     <div className="activity-log">
-      {activities && activities.length > 0 ? (
-        <fieldset className="chip-row">
-          <legend className="visually-hidden">Who</legend>
-          {ROLE_CHIPS.map(([value, label]) => (
-            <button
-              key={label}
-              type="button"
-              className="chip"
-              aria-pressed={role === value}
-              onClick={() => setRole(value)}
-            >
-              {label}
-            </button>
-          ))}
-        </fieldset>
+      {any || filtered ? (
+        <div className="activity-filters">
+          <fieldset className="chip-row">
+            <legend className="visually-hidden">Changes to</legend>
+            {ABOUT_CHIPS.map(([value, label]) => (
+              <button
+                key={label}
+                type="button"
+                className="chip"
+                aria-pressed={about === value}
+                onClick={() => setAbout(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </fieldset>
+          <select
+            aria-label="By"
+            value={role}
+            onChange={(e) => setRole(e.target.value as Activity["role"] | "")}
+          >
+            {ROLES.map(([value, label]) => (
+              <option key={label} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
       ) : null}
       {error ? (
         <Failure message={error} onRetry={() => void run(() => load())} />
       ) : activities === null ? (
         <Loading />
       ) : null}
-      {activities?.length === 0 ? (
+      {activities?.length === 0 && !filtered ? (
         <Empty>
           Everything the Librarian, the Publicist and connected assistants change appears here, with
           the reason, and any of it can be undone. Nothing has been changed for you yet.
         </Empty>
       ) : null}
-      {shown && shown.length === 0 && activities && activities.length > 0 ? (
-        <p className="muted">Nothing by this role among the changes shown.</p>
+      {activities?.length === 0 && filtered ? (
+        <p className="muted">
+          No changes like that. Choose Everything, by everyone, to see them all.
+        </p>
       ) : null}
-      {shown && shown.length > 0 ? (
-        <ul className="activity-rows" aria-label="Changes">
-          {shown.map((a) => (
-            <li key={a.id} className={a.undoneAt ? "activity-row undone" : "activity-row"}>
-              <div className="grow">
-                <div className="activity-summary">{a.summary}</div>
-                <small className="muted">
-                  {actorOf(a)}: {a.reason}
-                </small>
-              </div>
-              <time className="card-time" dateTime={new Date(a.createdAt).toISOString()}>
-                {DATE.format(a.createdAt)}
-              </time>
-              {a.undoneAt ? (
-                <small className="muted">Undone</small>
+      {days.map((day) => (
+        <section key={day.key} className="activity-day" aria-label={day.label}>
+          <h2 className="day-label">{day.label}</h2>
+          <ul className="activity-rows" aria-label={`Changes, ${day.label}`}>
+            {day.groups.map((group) =>
+              group.changes.length === 1 && group.changes[0] ? (
+                <ActivityRow key={group.key} activity={group.changes[0]} onUndo={undo} />
               ) : (
-                <button
-                  type="button"
-                  className="small"
-                  aria-label={`Undo: ${a.summary}`}
-                  onClick={() => void undo(a.id)}
-                >
-                  Undo
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      ) : null}
+                <ActivityFold key={group.key} group={group} onUndo={undo} />
+              ),
+            )}
+          </ul>
+        </section>
+      ))}
       {next ? (
         <button type="button" className="quiet-action" onClick={() => void run(() => load(next))}>
-          More
+          Show earlier changes
         </button>
       ) : null}
     </div>

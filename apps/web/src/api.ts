@@ -8,6 +8,7 @@ import {
   AccountEmail,
   Activity,
   ActivityList,
+  type ActivityQuery,
   type AiSetting,
   AiSettings,
   type AiWorkload,
@@ -267,7 +268,7 @@ export interface Api {
   /** The subscriptions of one connector as its list file, to download. */
   exportSources(kind: string): Promise<{ blob: Blob; filename: string }>;
   /** What the Librarian did, newest first, each with its reason. */
-  activity(before?: string): Promise<ActivityList>;
+  activity(before?: string, only?: Pick<ActivityQuery, "about" | "role">): Promise<ActivityList>;
   /** Undoes one action of the Librarian. */
   undo(id: string): Promise<Activity>;
   /** The Bulletin's board, or (`history`) the cards that left it. */
@@ -796,10 +797,16 @@ export function createApi(
       const named = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") ?? "");
       return { blob, filename: named?.[1] ?? `${kind}-subscriptions` };
     },
-    async activity(before) {
-      return ActivityList.parse(
-        await unwrap(client.GET("/activity", { params: { query: before ? { before } : {} } })),
-      );
+    async activity(before, only = {}) {
+      const query: {
+        before?: string;
+        about?: NonNullable<ActivityQuery["about"]>;
+        role?: NonNullable<ActivityQuery["role"]>;
+      } = {};
+      if (before) query.before = before;
+      if (only.about) query.about = only.about;
+      if (only.role) query.role = only.role;
+      return ActivityList.parse(await unwrap(client.GET("/activity", { params: { query } })));
     },
     async undo(activityId) {
       return Activity.parse(await unwrap(client.POST("/activity/{id}/undo", id(activityId))));

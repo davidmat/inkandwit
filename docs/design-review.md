@@ -118,7 +118,7 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 
 ### Activity
 
-- Design: a timeline of quiet rows: what, who (Librarian, Publicist or an assistant by name), why, when, and Undo; undone rows struck through. Filters by role as chips, over the changes loaded so far (decision 305).
+- Design: a timeline of quiet rows: what, who (Librarian, Publicist or an assistant by name), why, when, and Undo; undone rows struck through. Filters by role as chips, over the changes loaded so far (decision 305). Since decision 824 the rows stand under a label for their day, each with its time; the chips choose a place (Everything, Library, Encyclopedia, Periodicals, Writing desk) and a field chooses the role, both asked of the API so they reach past the loaded page; and three or more changes of one kind to one thing on one day fold into one row that opens into each.
 
 ### Deleted
 

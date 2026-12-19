@@ -64,6 +64,29 @@ export const Activity = z.object({
 });
 export type Activity = z.infer<typeof Activity>;
 
+/**
+ * What a change was made to, as the app's places name it (decision 824): the Encyclopedia (a page,
+ * its kinds and comments), Periodicals (a source or an entry), the Writing desk (a pitch or a
+ * draft), or the Library, which is everything else.
+ */
+export const ActivityAbout = z.enum(["library", "encyclopedia", "periodicals", "writing"]);
+export type ActivityAbout = z.infer<typeof ActivityAbout>;
+
+/** The kinds of thing (`targetType`) each place but the Library holds. */
+export const ACTIVITY_TARGETS: Record<Exclude<ActivityAbout, "library">, readonly string[]> = {
+  encyclopedia: ["page", "page_kind", "page_comment"],
+  periodicals: ["source", "entry"],
+  writing: ["pitch", "draft"],
+};
+
+/** Query of `GET /activity`: a page of the log, and optionally only one place's or one role's. */
+export const ActivityQuery = z.object({
+  before: z.string().optional(),
+  about: ActivityAbout.optional(),
+  role: ActivityRole.optional(),
+});
+export type ActivityQuery = z.infer<typeof ActivityQuery>;
+
 export const ActivityList = z.object({
   activities: z.array(Activity),
   next: z.string().nullable(),

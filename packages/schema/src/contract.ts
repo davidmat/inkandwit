@@ -35,7 +35,6 @@ import {
   ChangesQuery,
   CollectionQuery,
   DeleteItemQuery,
-  PageQuery,
   PasskeyChallenge,
   PasskeyVerifyRequest,
   RegisterOptionsRequest,
@@ -73,6 +72,7 @@ import {
   AcquisitionList,
   Activity,
   ActivityList,
+  ActivityQuery,
   Card,
   CardAct,
   CardActed,
@@ -925,8 +925,9 @@ export const CONTRACT: Operation[] = [
     id: "activity",
     method: "get",
     path: "/activity",
-    summary: "What agent roles and assistants did, newest first",
-    query: PageQuery,
+    summary:
+      "What agent roles and assistants did, newest first, all of it or one place's or role's",
+    query: ActivityQuery,
     response: ActivityList,
   }),
   op({
