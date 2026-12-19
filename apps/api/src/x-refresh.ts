@@ -14,7 +14,8 @@ import { ARTICLE_LAYOUT, type XApi, xArticleLacksText, xCapture } from "./x-api"
 /**
  * Most captures looked at in one run. Only captures kept before the layout was marked match, a
  * set that stops growing with this change, so a capture no item can take (all deleted, or saved
- * from the browser) costs a look, never an X read.
+ * from the browser) costs a look, never an X read. They are taken in no set order, so such
+ * captures never keep the others out of the run.
  */
 const REFRESH_A_RUN = 50;
 
@@ -28,7 +29,7 @@ export async function refreshOldXArticles(
        -- An Article X gave only the title of is read again when its link is saved again (decision
        -- 670), not here: a layout cannot bring text X does not give.
        AND thread NOT LIKE '%"html":""%'
-     ORDER BY fetched_at LIMIT ?`,
+     ORDER BY RANDOM() LIMIT ?`,
   )
     .bind(`%"layout":${ARTICLE_LAYOUT}%`, REFRESH_A_RUN)
     .all<{ post_id: string }>();

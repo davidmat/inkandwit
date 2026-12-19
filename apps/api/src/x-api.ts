@@ -656,7 +656,13 @@ export async function readThread(
   for (const post of thread) {
     if (!Mapper.isArticle(post) || hasArticleText(post.article)) continue;
     try {
-      mapper.add(await api.article(post.id));
+      try {
+        mapper.add(await api.article(post.id));
+      } catch (error) {
+        // X refusing the pictures' fields must not cost the text: asked again without them.
+        if (transientXError(error)) throw error;
+        console.warn("X API refused an Article's pictures; reading its text alone", error);
+      }
       // Should X leave the text out when the pictures are asked for too, the text comes first.
       if (!hasArticleText(mapper.post(post.id)?.article))
         mapper.add(await api.article(post.id, false));

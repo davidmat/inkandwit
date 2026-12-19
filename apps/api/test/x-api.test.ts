@@ -423,6 +423,24 @@ describe("saving a link to an X post", () => {
     ).toBe(true);
   });
 
+  it("reads an Article's text alone when X refuses the pictures' fields (#346)", async () => {
+    const id = newPostId();
+    const post = apiPost(id, "https://t.co/art", {
+      entities: { urls: [{ start: 0, end: 16, expanded_url: `https://x.com/i/article/${id}` }] },
+    });
+    const x = fakeX((url) => {
+      if (url.pathname === `/2/tweets/${id}`)
+        return url.searchParams.get("expansions")
+          ? new Response(JSON.stringify({ title: "Invalid Request" }), { status: 400 })
+          : { data: { id, text: post.text, article: { title: "T", plain_text: "Text alone." } } };
+      return { data: [post], includes: { users: [ADA] } };
+    });
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue({ ...noFetch, xApi: x.api });
+    expect(await blocksOf(saved.id)).toContain("Text alone.");
+  });
+
   it("asks for an Article's text without its pictures when X leaves the text out (#346)", async () => {
     const id = newPostId();
     const post = apiPost(id, "https://t.co/art", {
