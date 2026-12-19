@@ -308,6 +308,10 @@ describe("the assistant's library", () => {
       itemId: saved.itemId,
       alreadySaved: true,
     });
+    // Another spelling of the same address is the same page (#340).
+    expect(
+      await library.save(caller, { url: "https://www.example.com/new-essay/?utm_source=x" }),
+    ).toMatchObject({ itemId: saved.itemId, alreadySaved: true });
 
     expect(await library.tag(caller, { itemId: item.id, tags: ["winter", "nature"] })).toEqual({
       summary: expect.stringContaining("winter"),
