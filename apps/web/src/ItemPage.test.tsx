@@ -728,6 +728,24 @@ describe("reader states (milestone 15)", () => {
     expect(localStorage.getItem(DETAILS_KEY)).toBeNull();
   });
 
+  it("as a sheet on a narrow screen, never reopens by itself and closes on a press outside", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("1279px") }));
+    try {
+      localStorage.setItem(DETAILS_KEY, "open");
+      await open(fakeApi());
+      expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Details" }));
+      const rail = screen.getByRole("complementary", { name: "Details" });
+      // A press inside the sheet keeps it.
+      fireEvent.pointerDown(within(rail).getByRole("heading", { name: "Highlights and notes" }));
+      expect(screen.getByRole("complementary", { name: "Details" })).toBeTruthy();
+      fireEvent.pointerDown(screen.getByRole("heading", { level: 1 }));
+      expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("offers Capture a region in the toolbar for a PDF", async () => {
     render(
       <ItemPage

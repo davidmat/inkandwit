@@ -58,10 +58,18 @@ export const DETAILS_KEY = "library-reader-details";
  */
 export function readDetailsOpen(): boolean {
   try {
-    return localStorage.getItem(DETAILS_KEY) === "open";
+    return localStorage.getItem(DETAILS_KEY) === "open" && !detailsAsSheet();
   } catch {
     return false;
   }
+}
+
+/**
+ * Below 1280 px the details are a sheet over the text, not a column beside it: there they are
+ * never reopened by themselves, and a tap outside the sheet puts them away.
+ */
+export function detailsAsSheet(): boolean {
+  return typeof matchMedia === "function" && matchMedia("(max-width: 1279px)").matches;
 }
 
 export function storeDetailsOpen(open: boolean) {

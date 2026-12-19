@@ -15,7 +15,7 @@ import { type MediaHandle, MediaPanel } from "./Media";
 import { NoteEditor } from "./NoteEditor";
 import { type PageRenderer, PdfView, pdfRenderer } from "./PdfView";
 import { Popover } from "./Popover";
-import { readAutoHighlight, readDetailsOpen, storeDetailsOpen } from "./Reading";
+import { detailsAsSheet, readAutoHighlight, readDetailsOpen, storeDetailsOpen } from "./Reading";
 
 /** Quiet time after scrolling before the reading position is saved. */
 export const PROGRESS_SAVE_MS = 1000;
@@ -113,6 +113,19 @@ export function ItemPage({
     // Opened, the keyboard follows into the details; closed, it comes back to the button.
     requestAnimationFrame(() => (open ? railRef.current : detailsButton.current)?.focus());
   }, []);
+  // As a sheet over the text, a press anywhere outside it (but in a popover) puts it away.
+  useEffect(() => {
+    if (!detailsOpen) return;
+    const onPress = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (!detailsAsSheet() || !target?.closest) return;
+      if (target.closest("#item-rail, .popover") || detailsButton.current?.contains(target)) return;
+      setDetailsOpen(false);
+      storeDetailsOpen(false);
+    };
+    document.addEventListener("pointerdown", onPress);
+    return () => document.removeEventListener("pointerdown", onPress);
+  }, [detailsOpen]);
   const articleRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<ReaderView | PdfView | null>(null);
   const mediaRef = useRef<MediaHandle | null>(null);
