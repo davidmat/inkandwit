@@ -61,10 +61,17 @@ export async function runJob(env: Env, job: JobName, force: boolean): Promise<Co
       // At most one push a day per user, for a new card, outside the quiet hours (decision 490).
       return sendDuePushes(env, at);
     case "x-compliance": {
-      // Brings Articles kept in an older layout up to date in the items that hold them (#346).
-      const refreshed = xApiFor(env) ? await refreshOldXArticles(env) : {};
       // Removes kept X posts that X reports deleted or private, every six hours (decision 668).
-      return { ...(await runXCompliance(env, xApiFor(env), fetch, force, at)), ...refreshed };
+      const counts = await runXCompliance(env, xApiFor(env), fetch, force, at);
+      // Then, best effort, brings Articles kept in an older layout up to date in the items that
+      // hold them (#346): a failure here never holds up the compliance check.
+      let refreshed: Counts = {};
+      try {
+        if (xApiFor(env)) refreshed = await refreshOldXArticles(env);
+      } catch (error) {
+        console.error("Refreshing old X Articles failed", error);
+      }
+      return { ...counts, ...refreshed };
     }
   }
 }
