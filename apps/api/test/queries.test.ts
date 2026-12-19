@@ -235,7 +235,7 @@ const REASONS = {
   part: "a part of a larger statement that names the person",
   built: "built from a list of conditions, and the first one names the person",
   removal:
-    "the removals step, on invites that name an account being deleted: the ones it made lose its id, the one it joined on goes",
+    "the removals step, on invites that name an account being deleted: the unused ones it made go, a used one loses its id, the one it joined on goes",
   sender:
     "an invitation is its sender's: `invites.user_id` names the account a passkey link is for, so a member's invitations are found by `created_by`",
   ceiling: "a count over every account and open invitation, for the ceiling on members",
@@ -243,7 +243,7 @@ const REASONS = {
 
 const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   "account-email.ts: DELETE FROM email_confirmations WHERE created_at <= ? #942a12ce": "secret",
-  "account-removal.ts: UPDATE invites SET revoked_at = ? WHERE created_by = ? AND used_at IS NULL AND revoked_at  #99c13e46":
+  "account-removal.ts: DELETE FROM invites WHERE created_by = ?1 AND used_at IS NULL AND EXISTS (SELECT 1 FROM us #35d58080":
     "removal",
   "auth.ts: INSERT INTO users (id, name, invite_id, email, email_verified_at, invites_granted, created #a6b0247e":
     "secret",

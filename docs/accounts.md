@@ -26,7 +26,7 @@ An invitation is refused, and uses nothing up, when the member already has an op
 
 Inviting tells a member nothing about who else is a member. An address that already has an account is answered exactly like any other: the invitation is listed as open and counts against the supply until it is withdrawn or expires. What that address receives is not a link but a notice that the member invited it and that its account already exists. Two members can invite the same person; each gets a link, and once one of them has made the account the other opens nothing. (The admin, who sees every member's address in the portal anyway, is told when an address is already known.)
 
-An invitation opens nothing while the account that sent it is paused or being removed. It works again when that account is open again, and it is withdrawn when the account is deleted.
+An invitation opens nothing while the account that sent it is paused or being removed. It works again when that account is open again. When the account is deleted, every invitation it sent that was never used is deleted with it, with the address it was for; an invitation that was used stays with the account it made, without its sender.
 
 ## Limits
 
@@ -94,7 +94,7 @@ The background job **Account removals** (`removals`, every 15 minutes) looks for
 1. what the Librarian keeps for the account in its Durable Object: its conversations and its schedule;
 2. the account's files: snapshots, renditions and EPUB pictures, media, captures, and uploads still waiting;
 3. its vectors in the search index and its rows in every table that belongs to a member, 57 of them;
-4. the account itself with its e-mail address, its admin portal sessions if it ever had any, and the invite that created it. Invitations it sent that are still open are withdrawn.
+4. the account itself with its e-mail address, its admin portal sessions if it ever had any, and the invite that created it. Invitations it sent that were never used are deleted too, open or not, with the addresses they were for.
 
 A large library takes more than one run. The job keeps no place: each run deletes from the start until nothing is left, so a run that failed is simply followed by the next, and **Run now** does no harm. An account that cannot be deleted does not hold back the ones behind it: the run goes on with the next account, then is recorded as failed with what it deleted, and the account is tried again on the next run.
 

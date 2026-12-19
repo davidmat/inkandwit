@@ -46,7 +46,7 @@ const VerifyBody = PasskeyVerifyRequest;
 
 /**
  * An invite opens nothing while the account that sent it is paused or leaving (decision 808): it
- * works again when that account is open again, and is withdrawn when the account is deleted.
+ * works again when that account is open again, and is deleted with the account.
  */
 const SENDER_OPEN =
   "NOT EXISTS (SELECT 1 FROM users sender WHERE sender.id = invites.created_by AND sender.paused_at IS NOT NULL)";
