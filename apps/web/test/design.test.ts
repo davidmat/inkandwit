@@ -374,9 +374,14 @@ describe("the focus ring and placeholders (#373)", () => {
 });
 
 describe("Periodicals has room to read (#357, #376)", () => {
-  /** The open entry's text column, toolbar and title, as laid out. */
-  const measure = (page: Page) =>
-    page.evaluate(() => {
+  /**
+   * The open entry's text column, toolbar and title, as laid out. The entry's text is drawn after
+   * the page has settled, later still on a busy machine, so the measure waits for its first
+   * paragraph: twice a deploy stopped here on a column of 0 pixels.
+   */
+  const measure = async (page: Page) => {
+    await page.locator(".feed-article [data-testid='reader'] p").first().waitFor();
+    return page.evaluate(() => {
       const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
       const title = document.querySelector(".feed-article-header h1");
       return {
@@ -393,6 +398,7 @@ describe("Periodicals has room to read (#357, #376)", () => {
         scrolls: document.documentElement.scrollHeight > window.innerHeight,
       };
     });
+  };
 
   it("keeps a reading column of 520 pixels or more, and the toolbar on one row, beside the sidebar", async () => {
     // A 13-inch laptop, an iPad on its side, and two sizes between: the window, not the page.
