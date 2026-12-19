@@ -1010,9 +1010,15 @@ describe("every page starts at one left edge (#362)", () => {
   const edge = (page: Page) =>
     page.evaluate(() => {
       const root = document.querySelector(".content > :not(.visually-hidden)");
-      const title = [...document.querySelectorAll(".content .page-header h1")].find(
-        (h1) => h1.getBoundingClientRect().width > 1,
-      );
+      const title = [
+        ...document.querySelectorAll(".content .page-header h1, .content input.title-input"),
+      ].find((h1) => h1.getBoundingClientRect().width > 1);
+      // A title edited in place is a field: its words start inside its border and padding.
+      const inset = (el: Element) => {
+        if (!el.matches("input")) return 0;
+        const field = getComputedStyle(el);
+        return Number.parseFloat(field.borderLeftWidth) + Number.parseFloat(field.paddingLeft);
+      };
       const content = document.querySelector(".content") as Element;
       const style = getComputedStyle(content);
       const box = content.getBoundingClientRect();
@@ -1030,7 +1036,7 @@ describe("every page starts at one left edge (#362)", () => {
             ? "text"
             : "page",
         left: at ? Math.round(at.left) : -1,
-        title: title ? Math.round(title.getBoundingClientRect().left) : null,
+        title: title ? Math.round(title.getBoundingClientRect().left + inset(title)) : null,
         // How far the page sits from the middle of the room it has.
         offCentre: at ? Math.round(at.left - inner.left - (inner.right - at.right)) : 0,
       };
@@ -1081,6 +1087,21 @@ describe("every page starts at one left edge (#362)", () => {
     expect([...(starts.get(1920)?.keys() ?? [])]).toEqual([498]);
   });
 
+  it("starts the words of a title edited in place at that edge too", async () => {
+    // A Collection's name and a draft's title are fields, 10 px of border and padding wide.
+    for (const name of ["collection", "draft"]) {
+      const page = await harness.open(named(name), "desktop", "light", "ready");
+      try {
+        const at = await edge(page);
+        expect(await page.locator("input.title-input").count(), name).toBe(1);
+        expect(at.title, name).toBe(at.left);
+        expect(at.left, name).toBe(312);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
   it("keeps two widths: one to read at, and a wide one for a page with a second column", async () => {
     const widths = new Map<number, string[]>();
     for (const name of [
@@ -1113,19 +1134,26 @@ describe("every page starts at one left edge (#362)", () => {
 });
 
 describe("a title edited in place stays a title on a touch screen (#359)", () => {
-  it("draws a Collection's name at a page title's size on a phone and an iPad", async () => {
-    for (const size of ["phone", "tablet", "desktop"] as const) {
-      const page = await harness.open(named("collection"), size, "light", "ready");
-      try {
-        const title = await page.locator("input.title-input").evaluate((input) => ({
-          size: Number.parseFloat(getComputedStyle(input).fontSize),
-          height: input.getBoundingClientRect().height,
-        }));
-        // The rule that keeps the iPhone from zooming into a field (16px) once caught this one.
-        expect(title.size, size).toBeGreaterThanOrEqual(32);
-        expect(title.height, size).toBeGreaterThanOrEqual(44);
-      } finally {
-        await page.close();
+  it("draws a Collection's name and a draft's title at a title's size on a phone and an iPad", async () => {
+    // The rule that keeps the iPhone from zooming into a field (16px) once caught the first. A
+    // draft's title is one line, so it is smaller on a phone, and still a title.
+    for (const [name, least] of [
+      ["collection", { phone: 32, tablet: 32, desktop: 32 }],
+      ["draft", { phone: 20, tablet: 28, desktop: 28 }],
+    ] as const) {
+      for (const size of ["phone", "tablet", "desktop"] as const) {
+        const page = await harness.open(named(name), size, "light", "ready");
+        try {
+          const title = await page.locator("input.title-input").evaluate((input) => ({
+            size: Number.parseFloat(getComputedStyle(input).fontSize),
+            height: input.getBoundingClientRect().height,
+          }));
+          expect(title.size, `${name} on a ${size}`).toBeGreaterThanOrEqual(least[size]);
+          if (size !== "desktop")
+            expect(title.height, `${name} on a ${size}`).toBeGreaterThanOrEqual(44);
+        } finally {
+          await page.close();
+        }
       }
     }
   });
