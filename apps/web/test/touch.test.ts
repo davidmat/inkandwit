@@ -36,9 +36,24 @@ function named(name: string): Screen {
 type Size = keyof typeof SIZES;
 const TOUCHED: Size[] = ["phone", "tablet", "tablet-landscape"];
 
+/**
+ * The layers the app puts over a page on purpose. A new kind of overlay needs a line here, or the
+ * controls it covers are reported as unreachable.
+ */
+const OVERLAYS = [
+  '[role="dialog"]',
+  ".dialog-backdrop",
+  ".menu-items",
+  // The phone's drawer and the scrim behind it.
+  ".scrim",
+  '.app[data-drawer="open"] .sidebar',
+  // The reader's details, a sheet over the text below 1280 pixels (decision 753).
+  '[data-details="open"] .reader-rail',
+].join(", ");
+
 /** The controls on the page a 44 pixel finger cannot hit, each with what stopped it. */
 function unreachable(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
+  return page.evaluate((overlays) => {
     const TARGET = 44;
     const name = (el: Element) => {
       const classes =
@@ -63,19 +78,14 @@ function unreachable(page: Page): Promise<string[]> {
       count(block);
       return words >= 3;
     };
-    /** Whether `hit` lies in a layer over the page (a dialog, a sheet, a menu, a bar) that `el` is not in. */
+    /**
+     * What lies over the page on purpose (a dialog, a sheet, a menu, the phone's drawer): a
+     * control under one of these is not there to be pressed now. Anything else that covers a
+     * control, such as a sticky bar or a positioned card, is reported.
+     */
     const inLayerOver = (hit: Element, el: Element) => {
-      for (
-        let node: Element | null = hit;
-        node && node !== document.body;
-        node = node.parentElement
-      ) {
-        if (node.contains(el)) return false;
-        const style = getComputedStyle(node);
-        if (style.position === "fixed" || style.position === "sticky") return true;
-        if (style.position === "absolute" && style.zIndex !== "auto") return true;
-      }
-      return false;
+      const layer = hit.closest(overlays);
+      return layer !== null && !layer.contains(el);
     };
 
     const misses: string[] = [];
@@ -117,7 +127,7 @@ function unreachable(page: Page): Promise<string[]> {
         return hit;
       };
       const middle = other(x, y);
-      // Under a dialog, a sheet, a menu or a bar: not there to be pressed now.
+      // Under a dialog, a sheet, a menu or the drawer: not there to be pressed now.
       if (middle && middle !== "edge" && inLayerOver(middle, el)) continue;
       const about = `<${name(el)} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 30)}"> ${Math.round(box.width)}x${Math.round(box.height)}`;
       if (middle) {
@@ -129,7 +139,7 @@ function unreachable(page: Page): Promise<string[]> {
         for (let n = 1; n <= TARGET; n++) {
           const hit = other(x + dx * n, y + dy * n);
           if (!hit) continue;
-          // A layer over the page hides what is beyond: nothing to say about it.
+          // Such a layer hides what is beyond it: nothing to say about that.
           if (hit !== "edge" && inLayerOver(hit, el)) return { far: TARGET, by: "" };
           return { far: n - 1, by: hit === "edge" ? "the edge" : name(hit) };
         }
@@ -147,7 +157,7 @@ function unreachable(page: Page): Promise<string[]> {
         misses.push(`${about} answers ${tall} tall, between ${up.by} and ${down.by}`);
     }
     return misses;
-  });
+  }, OVERLAYS);
 }
 
 describe.concurrent("every control takes a finger (#359)", () => {

@@ -78,7 +78,7 @@ Where the pointer is a finger (`pointer: coarse`: a phone, an iPad), every contr
 - Words that act (Dismiss, Discuss, Correct, Forget) have no shape to keep, so their row is 44 tall.
 - A link in a sentence stays text, as WCAG's target size rule allows: its line sets its height. A citation's number takes its line's height and a finger's width around the figure.
 
-`apps/web/test/touch.test.ts` opens every screen of the harness as a phone (every state) and as an iPad both ways up, and presses around each control by asking the browser what is under each point, so an area grown by `::after` counts and one covered by a neighbour does not. It also fails when a phone page scrolls sideways. The harness draws its phone and tablet sizes with touch on, so the pictures show these sizes.
+`apps/web/test/touch.test.ts` opens every screen of the harness as a phone (every state) and as an iPad both ways up, and presses around each control by asking the browser what is under each point, so an area grown by `::after` counts and one covered by a neighbour does not. A control under a layer the app opens on purpose (a dialog, a menu, the phone's drawer, the reader's details as a sheet: `OVERLAYS` in the test) is left out; anything else that covers a control, a sticky bar or a positioned card, fails the test. It also fails when a phone page scrolls sideways. The harness draws its phone and tablet sizes with touch on, so the pictures show these sizes.
 
 ## The tab's title
 
