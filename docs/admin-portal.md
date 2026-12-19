@@ -35,6 +35,7 @@ The admin sees accounts, settings and counts. No answer the portal gets from the
 
 - **Members** are listed by what an account is, not by what it holds: there is no count of items and no "last saved".
 - **A background job's error** can quote a page's address or a feed's title. The portal gets the text with every address replaced by `[address]`, every quoted passage by `[text]` and every host name by `[site]` (`withoutLibraryWords` in `apps/api/src/admin-jobs.ts`). The whole text stays in the Worker's log.
+- **A failed web search trial** shows the provider's own words, which say why a key was refused, with every address replaced by `[address]` and anything as long as a key by `[key]` (`withoutSecrets` in `apps/api/src/admin.ts`). No library's words can be in it: the query is the admin's own. The whole text is in the Worker's log.
 
 A test seeds a library whose every field carries one made-up word, calls every method of the service, and fails if the word comes back (`apps/api/test/admin-service.test.ts`).
 
@@ -66,7 +67,7 @@ Not built yet: a limit on how often anyone may try the sign-in (planned with the
 
 ## The audit log
 
-Every change an admin makes is written to `admin_audit`, in the same database batch as the change itself, whichever door it came through: the portal (`portal`), the web app's admin page while it exists (`app`), or "make default" on the test bench (`bench`). A record holds the admin's id and name as it was then, the door, the action, what it was done to, the value before and after, and the time.
+Every change an admin makes is written to `admin_audit`, whichever door it came through: the portal (`portal`), the web app's admin page while it exists (`app`), or "make default" on the test bench (`bench`). A record holds the admin's id and name as it was then, the door, the action, what it was done to, the value before and after, and the time.
 
 | Action | Written when |
 |---|---|
@@ -77,6 +78,8 @@ Every change an admin makes is written to `admin_audit`, in the same database ba
 | `invite.create`, `invite.revoke` | An invite is made or withdrawn |
 | `job.run` | A background job is started with Run now |
 
+A change and its record go to the database in one batch, so neither exists without the other. A change that is made only when a condition holds (an invite not yet used, no run of the job under way) writes its record under the same condition in that batch, so a second press that changes nothing leaves no record. Two actions are more than one write to the database: a web search trial is a paid call to the provider, and a restart of re-embedding writes a row and queues a message for every library. Their record is written first, as what was asked for, so neither happens without one; such a record can stand for a search or a restart that then failed. A `job.run` record names the run, and how the run went is on the run itself. A test gives each change a record the table refuses and checks that nothing was changed.
+
 The log only grows. Three triggers on the table refuse an `UPDATE`, a `DELETE` and an `INSERT` that would replace a record (SQLite's `INSERT OR REPLACE` removes the old row without firing a delete trigger). Records are read newest first by `seq`, the order they were written in, 50 to a page.
 
 `ai_settings_changes`, the older record of model changes, is still written beside it: for a change made from the bench it holds the run, its score and its dataset (decision 338).
@@ -86,7 +89,7 @@ The log only grows. Three triggers on the table refuse an `UPDATE`, a `DELETE` a
 The contract between the two Workers is `AdminApi` in `packages/schema/src/portal.ts`. A new function needs:
 
 - a method there and its name in `ADMIN_API_METHODS`;
-- the method on `AdminService`, starting with the session check, and writing an audit record in the batch of any change;
+- the method on `AdminService`, starting with the session check, and writing an audit record in the batch of any change (or before it, when the change is not one batch);
 - a line in `CALLS` in `apps/api/test/admin-service.test.ts`, which fails for a method that is not listed and tries each one with no session, an expired one and a member's;
 - the same method on the stand-in the portal's tests use (`apps/admin/test/library.ts`);
 - a route and a page in `apps/admin/src/`, with no script and no inline style.

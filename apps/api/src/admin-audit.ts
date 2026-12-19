@@ -4,7 +4,11 @@
  * triggers on `admin_audit` refuse an update or a delete (migration 0046).
  *
  * A change and its record go to the database in one batch, so neither exists without the other:
- * `auditRecord` returns the statement for the caller's batch.
+ * `auditRecord` returns the statement for the caller's batch. Where the change is made only when
+ * a condition holds (an invite not yet used, no run under way), the record is written `when` the
+ * same condition holds, and goes first in the batch, before the change makes the condition false.
+ * What is not one write to this database (a paid search, re-embedding every library) is recorded
+ * first, as asked for, so it never happens without a record.
  */
 import type { AuditEntry, AuditPage, AuditVia } from "@library/schema";
 import { newId, now } from "./util";
@@ -28,7 +32,16 @@ export async function actorOf(db: D1Database, adminId: string, via: AuditVia): P
 const json = (value: unknown) =>
   value === null || value === undefined ? null : JSON.stringify(value);
 
-/** The statement that writes one record. Put it in the batch that makes the change. */
+/** A condition in SQL with its values, written with `?` for each. */
+export interface Condition {
+  sql: string;
+  binds: (string | number | null)[];
+}
+
+/**
+ * The statement that writes one record. Put it in the batch that makes the change. With `when`,
+ * the record is written only if the condition holds as the statement runs.
+ */
 export function auditRecord(
   db: D1Database,
   actor: Actor,
@@ -36,11 +49,12 @@ export function auditRecord(
   subject: string | null,
   change: { before?: unknown; after?: unknown } = {},
   at = now(),
+  when?: Condition,
 ): D1PreparedStatement {
   return db
     .prepare(
       `INSERT INTO admin_audit (id, admin_id, admin_name, via, action, subject, before, after, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?${when ? ` WHERE ${when.sql}` : ""}`,
     )
     .bind(
       newId(),
@@ -52,6 +66,7 @@ export function auditRecord(
       json(change.before),
       json(change.after),
       at,
+      ...(when?.binds ?? []),
     );
 }
 

@@ -6,9 +6,10 @@
  */
 
 import { env } from "cloudflare:test";
-import { ADMIN_API_METHODS, type AdminApi, isRefused } from "@library/schema";
+import { ADMIN_API_METHODS, type AdminApi, type AuditVia, isRefused } from "@library/schema";
 import { afterEach, describe, expect, it } from "vitest";
-import { withoutLibraryWords } from "../src/admin-jobs";
+import * as changes from "../src/admin";
+import { runJobNow, withoutLibraryWords } from "../src/admin-jobs";
 import {
   ADMIN_SESSION_TTL_MS,
   ADMIN_TICKET_TTL_MS,
@@ -19,7 +20,16 @@ import { forgetSettings, workloadConfig } from "../src/ai";
 import { BenchService } from "../src/bench-service";
 import { newId, sha256Hex } from "../src/util";
 import { SoftwareAuthenticator } from "./authenticator";
-import { call, cookieFrom, createInvite, createUser, queued, testEnv, WEB_ORIGIN } from "./helpers";
+import {
+  call,
+  cookieFrom,
+  createInvite,
+  createUser,
+  gateway,
+  queued,
+  testEnv,
+  WEB_ORIGIN,
+} from "./helpers";
 import { CANARY, seed } from "./isolation-seed";
 
 const ctx = {
@@ -483,6 +493,86 @@ describe("the audit log", () => {
       if (READS.includes(name)) expect(added, name).toBe(0);
       else expect(added, name).toBeGreaterThanOrEqual(1);
     }
+  });
+
+  it("makes no change that it cannot record", async () => {
+    // A door the table refuses stands for any failure to write a record. Each change must then
+    // fail whole: one made first and recorded afterwards would be left standing here.
+    const { admin, token } = await signedIn("Whole");
+    const lost = { id: admin.id, name: "Whole", via: "nowhere" as AuditVia };
+    const made = await service().createInvite(token, { note: "stays open", days: 7 });
+    if (isRefused(made) || "error" in made) throw new Error("no invite");
+    const count = async (sql: string, ...binds: string[]) =>
+      (
+        await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${sql}`)
+          .bind(...binds)
+          .first<{ n: number }>()
+      )?.n;
+    const records = await count("admin_audit WHERE admin_id = ?", admin.id);
+    const messages = queued.length;
+    const searches = gateway.callsFor("websearch").length;
+    const reembeds = await count("reembeds");
+    const setting = {
+      kind: "chat" as const,
+      model: "anthropic/claude-haiku-5.5",
+      price: { input: 1, output: 5 },
+    };
+
+    await expect(changes.revokeInvite(env.DB, lost, made.invite.id)).rejects.toThrow();
+    expect(await count("invites WHERE id = ? AND revoked_at IS NULL", made.invite.id)).toBe(1);
+
+    await expect(runJobNow(testEnv, lost, "bulletin")).rejects.toThrow();
+    expect(await count("job_runs WHERE requested_by = ?", admin.id)).toBe(0);
+
+    await expect(changes.restartReembed(testEnv, lost)).rejects.toThrow();
+    expect(await count("reembeds")).toBe(reembeds);
+
+    await expect(
+      changes.tryWebSearch(testEnv, lost, "message queue backpressure"),
+    ).rejects.toThrow();
+    expect(gateway.callsFor("websearch").length).toBe(searches);
+
+    await expect(changes.setModel(testEnv, lost, "summarise", setting)).rejects.toThrow();
+    expect(await count("ai_settings")).toBe(0);
+
+    await expect(changes.createInvite(testEnv, lost, { note: "never made" })).rejects.toThrow();
+    expect(await count("invites WHERE note = 'never made'")).toBe(0);
+
+    expect(queued.length).toBe(messages);
+    expect(await count("admin_audit WHERE admin_id = ?", admin.id)).toBe(records);
+  });
+
+  it("records a run only when it starts one, and a search before it is made", async () => {
+    const { admin, token } = await signedIn("Twice");
+    const api = service();
+    const first = await api.runJob(token, "bulletin");
+    if (isRefused(first) || !("run" in first)) throw new Error("no run");
+    // A second press while the first run waits starts nothing, so it is not recorded.
+    expect(await api.runJob(token, "bulletin")).toMatchObject({ busy: { id: first.run.id } });
+    const runs = (await auditOf(admin.id)).filter((e) => e.action === "job.run");
+    expect(runs.map((e) => e.after)).toEqual([{ run: first.run.id }]);
+
+    // A search that fails was still asked for, and paid for or not, it is in the log.
+    gateway.webSearchStatus = 400;
+    try {
+      expect(await api.tryWebSearch(token, "message queue backpressure")).toMatchObject({
+        ok: false,
+      });
+    } finally {
+      gateway.webSearchStatus = 200;
+    }
+    const search = (await auditOf(admin.id)).filter((e) => e.action === "websearch.try");
+    expect(search.map((e) => e.after)).toEqual([{ query: "message queue backpressure" }]);
+  });
+
+  it("shows why a search failed without an address or a key from the error", () => {
+    // As long as a key, and put together here so that no scanner takes it for a real one.
+    const long = "ab12".repeat(7);
+    const shown = changes.withoutSecrets(
+      `fetch https://api.search.example/v1?k=${long} failed (401): {"error":"not valid: ${long}"}`,
+    );
+    expect(shown).toBe('fetch [address] failed (401): {"error":"not valid: [key]"}');
+    expect(changes.withoutSecrets("word ".repeat(100)).length).toBe(300);
   });
 
   it("records what is done on the web app's admin page and from the bench too", async () => {

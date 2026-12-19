@@ -26,7 +26,7 @@ import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import catalogueFile from "../config/models.json";
 import { type Actor, actorOf, auditRecord } from "./admin-audit";
-import { adminJobs } from "./admin-jobs";
+import { ADDRESS, adminJobs } from "./admin-jobs";
 import { effectiveConfig, forgetSettings, modelsFor, storedSettings, workloadConfig } from "./ai";
 import type { AppEnv } from "./auth";
 import { reembedProgress, startReembed } from "./reembed";
@@ -128,6 +128,18 @@ export async function resetModel(
   return { ok: true };
 }
 
+const KEY_LIKE = /[\w-]{20,}/g;
+
+/**
+ * A provider's error as the admin sees it. It says why a key was refused, which is what the trial
+ * is for, so its words stay; an address (which can carry a key) and anything as long as a key do
+ * not. No library's words can be in it: the query is the admin's own. The whole text is in the
+ * Worker's log.
+ */
+export function withoutSecrets(text: string): string {
+  return text.replace(ADDRESS, "[address]").replace(KEY_LIKE, "[key]").slice(0, 300);
+}
+
 /**
  * Makes one real web search with the provider in use, metered to the admin like any search, so
  * the admin can see that the provider's key in the gateway works.
@@ -141,32 +153,34 @@ export async function tryWebSearch(
   if (!query.success) return { error: "give a query of 2 to 300 characters", status: 400 };
   const config = await effectiveConfig(env, { fresh: true });
   const trial = { provider: config.websearch.model, query: query.data };
-  let answer: WebSearchTrial;
+  // The search costs money, so it is recorded, and before it is made: a search never goes out
+  // without its record. Its words are the admin's own.
+  await auditRecord(env.DB, actor, "websearch.try", trial.provider, {
+    after: { query: trial.query },
+  }).run();
   try {
     const results = await (await modelsFor(env, actor.id)).webSearch(query.data, "standard", {
       limit: 3,
     });
-    answer = {
+    return {
       ...trial,
       ok: true,
       results: results.map((r) => ({ url: r.url, title: r.title })),
       error: null,
     };
   } catch (error) {
-    answer = { ...trial, ok: false, results: [], error: (error as Error).message };
+    const text = error instanceof Error ? error.message : String(error);
+    console.warn("The web search trial failed", { provider: trial.provider, error: text });
+    return { ...trial, ok: false, results: [], error: withoutSecrets(text) };
   }
-  // The search costs money, so it is recorded; its words are the admin's own.
-  await auditRecord(env.DB, actor, "websearch.try", trial.provider, {
-    after: { query: trial.query, ok: answer.ok },
-  }).run();
-  return answer;
 }
 
 /** Starts re-embedding again with the model in use, for a run that stopped. */
 export async function restartReembed(env: Env, actor: Actor): Promise<void> {
   const config = await effectiveConfig(env, { fresh: true });
-  await startReembed(env, config.embed.model);
+  // One write per library and a message each, so not one batch: recorded first, as asked for.
   await auditRecord(env.DB, actor, "reembed.restart", config.embed.model).run();
+  await startReembed(env, config.embed.model);
 }
 
 /** Where a change of model came from: the admin page, or a bench run (decision 338). */
@@ -308,25 +322,30 @@ export async function revokeInvite(
   id: string,
 ): Promise<Invite | Problem> {
   const at = now();
-  const withdrawn = await db
-    .prepare(
-      "UPDATE invites SET revoked_at = ? WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL",
-    )
-    .bind(at, id)
-    .run();
-  // Recorded only when this call is the one that withdrew it.
-  if (withdrawn.meta.changes === 1)
-    await auditRecord(
+  // One batch: the record is written only when this call is the one that withdraws the invite,
+  // and first, while the invite is still unused.
+  const [, withdrawn] = await db.batch([
+    auditRecord(
       db,
       actor,
       "invite.revoke",
       id,
       { before: { revoked: false }, after: { revoked: true } },
       at,
-    ).run();
+      {
+        sql: "EXISTS (SELECT 1 FROM invites WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL)",
+        binds: [id],
+      },
+    ),
+    db
+      .prepare(
+        "UPDATE invites SET revoked_at = ? WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL",
+      )
+      .bind(at, id),
+  ]);
   const found = await inviteById(db, id);
   if (!found) return { error: "no such invite", status: 404 };
-  if (withdrawn.meta.changes !== 1 && found.usedAt !== null)
+  if (withdrawn?.meta.changes !== 1 && found.usedAt !== null)
     return { error: "This invite has already been used.", status: 409 };
   return found;
 }

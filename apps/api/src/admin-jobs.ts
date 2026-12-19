@@ -20,18 +20,20 @@ export async function runJobNow(
 ): Promise<{ run: JobRun } | { busy: JobRun } | { error: string; status: 404 | 503 }> {
   const job = JobName.safeParse(name);
   if (!job.success) return { error: "no such job", status: 404 };
-  const started = await startJob(env, job.data, actor.id);
+  // The record is written with the run, in one batch: who asked for which run. How the run went
+  // is on the run itself.
+  const started = await startJob(env, job.data, actor.id, (runId, at, when) =>
+    auditRecord(env.DB, actor, "job.run", job.data, { after: { run: runId } }, at, when),
+  );
   if ("busy" in started) return started;
-  await auditRecord(env.DB, actor, "job.run", job.data, {
-    after: { run: started.run.id, status: started.run.status },
-  }).run();
   // The queue refused it: the run is recorded as failed, and the admin is told now.
   if (started.run.status === "failed")
     return { error: `The run ${started.run.error ?? "could not be queued"}.`, status: 503 };
   return started;
 }
 
-const ADDRESS = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>)\]]+/gi;
+/** An address with its scheme, as an error text can carry one. */
+export const ADDRESS = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>)\]]+/gi;
 const SITE = /(?<![\w.@-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}(?![\w-])/gi;
 const QUOTED = /"[^"]{3,}"|“[^”]{3,}”|'[^']{3,}'|`[^`]{3,}`/g;
 

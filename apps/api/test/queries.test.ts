@@ -242,6 +242,8 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "parent",
   "admin-service.ts: SELECT (SELECT COUNT(*) FROM users WHERE deleted_at IS NULL) AS members, (SELECT COUNT(*)  #c89165bd":
     "admin",
+  "admin.ts: EXISTS (SELECT 1 FROM invites WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL) #8a1bc942":
+    "admin",
   "admin.ts: UPDATE invites SET revoked_at = ? WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL #31dc5845":
     "admin",
   "agent/schedule.ts: SELECT DISTINCT user_id AS id FROM entries WHERE state = 'unread' AND deleted_at IS NULL A #809bd226":
