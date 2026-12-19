@@ -27,6 +27,7 @@ import { InvitationsSection } from "./Invitations";
 import { Failure, Loading, PageHeader } from "./Layout";
 import { MembershipCardSection } from "./MembershipCard";
 import { ReadingSetting } from "./Reading";
+import { SignInWaysSection } from "./SignInWays";
 import { ThisDeviceSection } from "./ThisDevice";
 
 const lines = (text: string) =>
@@ -534,6 +535,7 @@ const SECTIONS: [string, string][] = [
   ["librarian-runs-section", "The Librarian's runs"],
   ["invitations-section", "Invitations"],
   ["email-section", "E-mail address"],
+  ["ways-section", "Ways to sign in"],
   ["this-device-section", "This device"],
   ["shortcuts-section", "Keyboard shortcuts"],
   ["delete-account-section", "Delete your account"],
@@ -847,6 +849,7 @@ export function MembershipPage({ api }: { api: Api }) {
           <LibrarianRunsSection api={api} />
           <InvitationsSection api={api} />
           <EmailSection api={api} />
+          <SignInWaysSection api={api} />
           <ThisDeviceSection api={api} pushOn={push} />
           <section aria-labelledby="shortcuts" id="shortcuts-section" className="settings-section">
             <h2 id="shortcuts">Keyboard shortcuts</h2>

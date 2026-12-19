@@ -47,6 +47,7 @@ import {
   type InterestKind,
   InterestProfile,
   Invite,
+  InviteLink,
   InviteList,
   Item,
   ItemCollections,
@@ -95,6 +96,7 @@ import {
   SearchResponse,
   type Shelf,
   ShelfCounts,
+  SignInWays,
   Source,
   SourceImport,
   SourceList,
@@ -316,6 +318,16 @@ export interface Api {
   changeEmail(email: string): Promise<AccountEmail>;
   /** Confirms an address with the token of its link. Needs no session. */
   confirmEmail(token: string): Promise<EmailConfirmed>;
+  /** The account's ways to sign in: its passkeys. */
+  signInWays(): Promise<SignInWays>;
+  /**
+   * Makes one more passkey for the account, on this device or in its passkey manager. Fails
+   * with an `ApiError` of status 403 when no passkey checked who is using the session in the
+   * last ten minutes: sign in again with `verifyUser`, then retry.
+   */
+  addPasskey(): Promise<SignInWays>;
+  /** Removes a passkey while another remains; refused alike without a recent passkey check. */
+  removePasskey(id: string): Promise<SignInWays>;
   /** The invitations the member sent, and how many more they can send. */
   myInvites(): Promise<MyInvites>;
   sendInvite(email: string): Promise<MyInvites>;
@@ -336,7 +348,19 @@ export interface Api {
   deleteDraft(id: string): Promise<void>;
   /** Marks a draft published with its link, or (null) takes that back. */
   publishDraft(id: string, url: string | null): Promise<Draft>;
-  register(inviteToken: string, name: string): Promise<Me>;
+  /**
+   * What an invite link is for: a new account (`account` is null), or one more passkey for the
+   * account it names, as a recovery link is. Fails with status 403 for a link that works no more.
+   */
+  inviteLink(inviteToken: string): Promise<InviteLink>;
+  /** Makes a passkey with an invite link. `name` is the new account's; a link that names an
+   * account takes none. */
+  register(inviteToken: string, name?: string): Promise<Me>;
+  /**
+   * Asks for a link back into the account with this address. The answer is the same for every
+   * address, so it says nothing about whether a message left.
+   */
+  recover(email: string): Promise<void>;
   /**
    * Signs in with a passkey. `verifyUser` asks the passkey to check who is using it (fingerprint,
    * face or PIN) and fails when it did not: the step before the admin portal (decision 776).
@@ -920,6 +944,27 @@ export function createApi(
         await unwrap(client.POST("/auth/email/confirm", { body: { token } })),
       );
     },
+    async signInWays() {
+      return SignInWays.parse(await unwrap(client.GET("/membership/ways")));
+    },
+    async addPasskey() {
+      const { challengeId, options } = await unwrap(client.POST("/membership/passkeys/options"));
+      const response = await webauthn.startRegistration({
+        optionsJSON: options as unknown as PublicKeyCredentialCreationOptionsJSON,
+      });
+      return SignInWays.parse(
+        await unwrap(
+          client.POST("/membership/passkeys/verify", {
+            body: { challengeId, response: response as unknown as Record<string, unknown> },
+          }),
+        ),
+      );
+    },
+    async removePasskey(passkeyId) {
+      return SignInWays.parse(
+        await unwrap(client.DELETE("/membership/passkeys/{id}", id(passkeyId))),
+      );
+    },
     async myInvites() {
       return MyInvites.parse(await unwrap(client.GET("/invites")));
     },
@@ -937,9 +982,17 @@ export function createApi(
         await unwrap(client.PUT("/interests", { body: { kind, key, correction } })),
       );
     },
+    async inviteLink(token) {
+      return InviteLink.parse(
+        await unwrap(client.POST("/auth/register/link", { body: { token } })),
+      );
+    },
+    async recover(email) {
+      await unwrap(client.POST("/auth/recover", { body: { email } }));
+    },
     async register(token, name) {
       const { challengeId, options } = await unwrap(
-        client.POST("/auth/register/options", { body: { token, name } }),
+        client.POST("/auth/register/options", { body: { token, ...(name ? { name } : {}) } }),
       );
       const response = await webauthn.startRegistration({
         optionsJSON: options as unknown as PublicKeyCredentialCreationOptionsJSON,
@@ -947,7 +1000,11 @@ export function createApi(
       return Me.parse(
         await unwrap(
           client.POST("/auth/register/verify", {
-            body: { challengeId, response: response as unknown as Record<string, unknown>, name },
+            body: {
+              challengeId,
+              response: response as unknown as Record<string, unknown>,
+              ...(name ? { name } : {}),
+            },
           }),
         ),
       );

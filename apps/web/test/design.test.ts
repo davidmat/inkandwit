@@ -148,6 +148,7 @@ describe("the tab's title (#361)", () => {
       "Confirm it is you · Ink & Wit",
     ],
     ["/confirm-email#token=demo", "Confirm your e-mail address · Ink & Wit"],
+    ["/recover", "Lost your passkey? · Ink & Wit"],
   ];
 
   it("is given for every address the harness draws", () => {
@@ -186,6 +187,8 @@ describe("the tab's title (#361)", () => {
     for (const [name, title] of [
       ["sign-in", "Sign in · Ink & Wit"],
       ["register", "Join · Ink & Wit"],
+      ["register-account", "Join · Ink & Wit"],
+      ["recover", "Lost your passkey? · Ink & Wit"],
       ["confirm-email", "Confirm your e-mail address · Ink & Wit"],
     ] as const) {
       const page = await harness.open(named(name), "desktop", "light", "signed-out");

@@ -34,6 +34,7 @@ import type {
   Pitch,
   PushDevice,
   SearchResult,
+  SignInWays,
   Source,
   UsageSummary,
 } from "@library/schema";
@@ -1523,6 +1524,13 @@ export const ACCOUNT_EMAIL: AccountEmail = {
   email: "david@example.com",
   verified: true,
   pending: null,
+};
+/** The member's passkeys, in Membership: one in a passkey manager, one on a security key. */
+export const SIGN_IN_WAYS: SignInWays = {
+  passkeys: [
+    { id: "pk1", createdAt: NOW - 12 * DAY, lastUsedAt: NOW - 2 * 3_600_000, synced: true },
+    { id: "pk2", createdAt: NOW - 3 * DAY, lastUsedAt: null, synced: false },
+  ],
 };
 export const MY_INVITES: MyInvites = {
   left: 1,

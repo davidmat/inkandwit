@@ -269,6 +269,31 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    // Two passkeys and the admin's note (`ready`), a member's way back by e-mail (`member`), a
+    // new member's only passkey (`empty`).
+    name: "membership-ways",
+    path: "/membership",
+    states: ["ready", "member", "empty"],
+    act: async (page) => {
+      await page.evaluate(() =>
+        document.querySelector("#ways-section")?.scrollIntoView({ block: "start" }),
+      );
+    },
+  },
+  {
+    // Removing a passkey asks first, in its row.
+    name: "membership-ways-remove",
+    path: "/membership",
+    states: ["ready"],
+    act: async (page) => {
+      await page.evaluate(() =>
+        document.querySelector("#ways-section")?.scrollIntoView({ block: "start" }),
+      );
+      await page.getByRole("button", { name: /^Remove passkey 2/ }).click();
+      await page.getByRole("button", { name: "Keep it" }).waitFor();
+    },
+  },
+  {
     // An admin's account cannot be deleted (`ready`); a member's asks for its name (`member`).
     name: "membership-delete",
     path: "/membership",
@@ -310,6 +335,20 @@ export const SCREENS: Screen[] = [
     },
   },
   { name: "register", path: "/register#invite=demo", states: ["signed-out"] },
+  // A link that names an account, as a recovery link does: a new passkey for it, and no name.
+  { name: "register-account", path: "/register#invite=demo-account", states: ["signed-out"] },
+  // "Lost your passkey?", from the sign-in card, and its answer, the same for every address.
+  { name: "recover", path: "/recover", states: ["signed-out"] },
+  {
+    name: "recover-sent",
+    path: "/recover",
+    states: ["signed-out"],
+    act: async (page) => {
+      await page.getByLabel("Your e-mail address").fill("david@example.com");
+      await page.getByRole("button", { name: "Send me a link" }).click();
+      await page.getByRole("status").waitFor();
+    },
+  },
 ];
 
 /** A screen with a state that has nobody signed in, so it is drawn without the app's shell. */
