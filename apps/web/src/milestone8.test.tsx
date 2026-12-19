@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
 import { ActivityPage } from "./Librarian";
-import { MembershipPage } from "./Membership";
+import { INTERESTS_SHOWN, interestLevel, MembershipPage } from "./Membership";
 import { emptyApi } from "./testing";
 
 afterEach(cleanup);
@@ -198,24 +198,33 @@ describe("the activity log by day", () => {
 });
 
 describe("Membership", () => {
-  it("saves only when something changed, and lists the shortcuts", async () => {
+  it("has no Save button: a field saves itself, and says so beside its words (#368)", async () => {
+    const updateMembership = vi.fn(async () => membership({ notes: "Short answers." }));
     const api: Api = {
       ...emptyApi(),
       membership: vi.fn(async () => membership()),
-      updateMembership: vi.fn(async () => membership({ notes: "Short answers." })),
+      updateMembership,
     };
     render(<MembershipPage api={api} />);
-    const save = (await screen.findByRole("button", { name: "Save" })) as HTMLButtonElement;
-    await waitFor(() => expect(screen.getByText("All changes saved")).toBeTruthy());
-    expect(save.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Notes to the Librarian"), {
-      target: { value: "Short answers." },
-    });
-    expect(screen.getByText("Unsaved changes")).toBeTruthy();
-    expect(save.disabled).toBe(false);
-    fireEvent.click(save);
-    expect(await screen.findByRole("status")).toBeTruthy();
-    await waitFor(() => expect(save.disabled).toBe(true));
+    const notes = await screen.findByLabelText("Notes to the Librarian");
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("");
+    // Words are sent when their field is left, and only they are sent.
+    fireEvent.change(notes, { target: { value: "Short answers." } });
+    expect(updateMembership).not.toHaveBeenCalled();
+    fireEvent.blur(notes);
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Saved"));
+    expect(updateMembership).toHaveBeenCalledWith({ notes: "Short answers." });
+    const field = notes.closest(".field") as HTMLElement;
+    expect(within(field).getByText("Saved")).toBeTruthy();
+    // The mark is beside the field's words, and is no part of the field's name.
+    expect(screen.getByRole("textbox", { name: "Notes to the Librarian" })).toBe(notes);
+    // A choice is sent as it is made; the mark moves to it.
+    fireEvent.click(screen.getByLabelText(/Recall cards/));
+    await waitFor(() =>
+      expect(updateMembership).toHaveBeenLastCalledWith({ settings: { recall: false } }),
+    );
+    await waitFor(() => expect(within(field).queryByText("Saved")).toBeNull());
     const contents = screen.getByRole("navigation", { name: "Membership sections" });
     expect(within(contents).getByRole("link", { name: "Keyboard shortcuts" })).toBeTruthy();
     expect(screen.getByText("Open the focused row")).toBeTruthy();
@@ -234,31 +243,61 @@ describe("Membership", () => {
     render(<MembershipPage api={api} />);
     const interests = await screen.findByLabelText(/Interests/);
     expect((interests as HTMLTextAreaElement).value).toBe("distributed systems");
-    fireEvent.change(interests, { target: { value: "distributed systems\nlinguistics" } });
+    // Words typed in several fields before any is left go together, each as it stands.
+    fireEvent.change(interests, { target: { value: "distributed systems\nlinguistics\n" } });
     fireEvent.change(screen.getByLabelText(/Exclusions/), { target: { value: "sponsored" } });
-    fireEvent.change(screen.getByLabelText(/How bold/), { target: { value: "cautious" } });
     fireEvent.change(screen.getByLabelText("Notes to the Librarian"), {
       target: { value: "Prefer primary sources." },
     });
-    fireEvent.change(screen.getByLabelText(/Forwarding address/), {
-      target: { value: "me@in.example" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByRole("status")).toBeTruthy();
+    const address = screen.getByLabelText(/Forwarding address/);
+    fireEvent.change(address, { target: { value: "me@in.example" } });
+    fireEvent.blur(address);
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Saved"));
     expect(updateMembership).toHaveBeenCalledWith({
       settings: {
         interests: ["distributed systems", "linguistics"],
         exclusions: ["sponsored"],
-        boldness: "cautious",
-        bulletinFrequency: "daily",
-        pushNotifications: false,
-        recall: true,
         connectors: { newsletter: { address: "me@in.example" } },
-        publicist: { formats: ["x", "linkedin", "article"], pitchesPerWeek: 3, notes: "" },
       },
-      budgetEur: 10,
       notes: "Prefer primary sources.",
     });
+    // The field keeps what was typed: the answer does not rewrite it.
+    expect((interests as HTMLTextAreaElement).value).toBe("distributed systems\nlinguistics\n");
+    fireEvent.change(screen.getByLabelText(/How bold/), { target: { value: "cautious" } });
+    await waitFor(() =>
+      expect(updateMembership).toHaveBeenLastCalledWith({ settings: { boldness: "cautious" } }),
+    );
+  });
+
+  it("keeps what was typed when a save fails, says why, and tries again when asked (#274)", async () => {
+    let online = false;
+    const updateMembership = vi.fn(async () => {
+      if (!online) throw new Error("You are offline.");
+      return membership();
+    });
+    const api: Api = {
+      ...emptyApi(),
+      membership: vi.fn(async () => membership()),
+      updateMembership,
+    };
+    render(<MembershipPage api={api} />);
+    const budget = await screen.findByLabelText(/Monthly budget/);
+    // An empty budget is not an amount: nothing is sent, and the field says so.
+    fireEvent.change(budget, { target: { value: "" } });
+    fireEvent.blur(budget);
+    const refused = await screen.findByText(/Not saved: Give the budget as an amount in euros/);
+    expect(refused.getAttribute("role")).toBe("alert");
+    expect(updateMembership).not.toHaveBeenCalled();
+    fireEvent.change(budget, { target: { value: "25" } });
+    fireEvent.blur(budget);
+    const offline = await screen.findByText(/Not saved: You are offline/);
+    expect(offline.getAttribute("role")).toBe("alert");
+    expect((budget as HTMLInputElement).value).toBe("25");
+    online = true;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Saved"));
+    expect(updateMembership).toHaveBeenLastCalledWith({ budgetEur: 25 });
+    expect(screen.queryByText(/Not saved/)).toBeNull();
   });
 
   it("shows the learned interest profile and takes the owner's corrections", async () => {
@@ -296,9 +335,54 @@ describe("Membership", () => {
     render(<MembershipPage api={api} />);
     const line = await screen.findByRole("listitem", { name: "Topic crypto" });
     expect(within(line).getByText(/learned from 4 signals/)).toBeTruthy();
-    fireEvent.click(within(line).getByRole("button", { name: "Less" }));
+    // A bar of five steps in place of the score: 0.6 is "More of this".
+    expect(within(line).getByRole("img", { name: "More of this" })).toBeTruthy();
+    expect(within(line).queryByText("+0.60")).toBeNull();
+    const less = within(line).getByRole("button", { name: "Less of this: crypto" });
+    expect(less.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(less);
     await waitFor(() => expect(correctInterest).toHaveBeenCalledWith("topic", "crypto", -1));
     const corrected = await screen.findByRole("listitem", { name: "Topic crypto" });
     await waitFor(() => expect(within(corrected).getByText("set by you")).toBeTruthy());
+    expect(within(corrected).getByRole("img", { name: "Much less of this" })).toBeTruthy();
+    // The choice shows as chosen, and choosing it once more goes back to what was learned.
+    const chosen = within(corrected).getByRole("button", { name: "Less of this: crypto" });
+    expect(chosen.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(chosen);
+    await waitFor(() => expect(correctInterest).toHaveBeenLastCalledWith("topic", "crypto", null));
+    await waitFor(() => expect(screen.getByText(/learned from 4 signals/)).toBeTruthy());
+  });
+
+  it("shows the ten strongest interests of a long profile, and all of them when asked (#368)", async () => {
+    const profile: Interest[] = Array.from({ length: 63 }, (_, n) => ({
+      id: `t${n}`,
+      kind: "topic",
+      key: `subject ${n + 1}`,
+      learned: 1 - n / 63,
+      evidence: 5,
+      adjustment: 0,
+      correction: null,
+      weight: 1 - n / 63,
+      updatedAt: AT,
+    }));
+    const api: Api = {
+      ...emptyApi(),
+      membership: vi.fn(async () => membership()),
+      interests: vi.fn(async () => ({ interests: profile })),
+    };
+    render(<MembershipPage api={api} />);
+    await screen.findByRole("listitem", { name: "Topic subject 1" });
+    const rows = () => screen.getAllByRole("listitem", { name: /^Topic subject/ });
+    expect(rows()).toHaveLength(INTERESTS_SHOWN);
+    const all = screen.getByRole("button", { name: "Show all 63" });
+    expect(all.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(all);
+    expect(rows()).toHaveLength(63);
+    fireEvent.click(screen.getByRole("button", { name: "Show the 10 strongest" }));
+    expect(rows()).toHaveLength(INTERESTS_SHOWN);
+    // The five steps, from a weight of -1 to 1.
+    expect([-1, -0.8, -0.5, -0.1, 0, 0.2, 0.5, 0.74, 0.75, 1].map(interestLevel)).toEqual([
+      1, 1, 2, 3, 3, 3, 4, 4, 5, 5,
+    ]);
   });
 });

@@ -12,16 +12,18 @@ import {
   type LibrarianRunList,
   type Membership,
   type MembershipSettings,
+  type MembershipUpdate,
   type OwnerMemory,
   type OwnerMemoryKind,
   type OwnerMemoryUpdate,
   type PitchFormat,
   type PublicistSettings,
 } from "@library/schema";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
 import { EmailSection } from "./AccountEmail";
 import { AppearanceSetting } from "./Appearance";
 import type { Api } from "./api";
+import { type Autosave, useAutosave } from "./autosave";
 import { DeleteAccountSection } from "./DeleteAccount";
 import { InvitationsSection } from "./Invitations";
 import { Failure, Loading, PageHeader } from "./Layout";
@@ -369,8 +371,32 @@ function OwnerMemorySection({ api }: { api: Api }) {
 
 const KIND_LABEL: Record<InterestKind, string> = { topic: "Topic", author: "Author", site: "Site" };
 
+/** How many interests the profile shows before "Show all": the strongest, either way. */
+export const INTERESTS_SHOWN = 10;
+
+/** What the five steps of an interest's bar say, from the least wanted to the most. */
+const LEVELS = ["Much less", "Less", "Neither more nor less", "More", "Much more"];
+
+/** An interest's weight (-1 to 1) as one of five steps, 1 for much less and 5 for much more. */
+export function interestLevel(weight: number): number {
+  return Math.max(1, Math.min(5, Math.round(weight * 2) + 3));
+}
+
+/** How much of something the Librarian brings, as a bar of five steps in place of a score. */
+function InterestBar({ weight }: { weight: number }) {
+  const level = interestLevel(weight);
+  return (
+    <span className="interest-bar" role="img" aria-label={`${LEVELS[level - 1]} of this`}>
+      {LEVELS.map((name, i) => (
+        <span key={name} className={i < level ? "on" : undefined} />
+      ))}
+    </span>
+  );
+}
+
 function InterestProfileSection({ api }: { api: Api }) {
   const [interests, setInterests] = useState<Interest[] | null>(null);
+  const [all, setAll] = useState(false);
   const [kind, setKind] = useState<InterestKind>("topic");
   const [key, setKey] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -395,6 +421,8 @@ function InterestProfileSection({ api }: { api: Api }) {
     if (!key.trim()) return;
     if (await correct(kind, key.trim(), correction)) setKey("");
   }
+  // The API lists the strongest first, wanted or not.
+  const shown = all ? interests : interests?.slice(0, INTERESTS_SHOWN);
   return (
     <section
       aria-labelledby="interest-profile"
@@ -405,52 +433,72 @@ function InterestProfileSection({ api }: { api: Api }) {
       <p className="muted">
         <small>
           Learned from what you save, read, highlight, accept, decline and dismiss. Your corrections
-          win over what was learned.
+          win over what was learned: choose one to set it, and once more to go back to what was
+          learned.
         </small>
       </p>
       {error ? <p role="alert">{error}</p> : null}
       {interests?.length === 0 ? <p className="muted">Nothing learned yet.</p> : null}
-      {interests && interests.length > 0 ? (
-        <ul className="interest-rows">
-          {interests.map((i) => (
-            <li key={i.id} aria-label={`${KIND_LABEL[i.kind]} ${i.key}`} className="interest-row">
-              <span className="card-kind">{KIND_LABEL[i.kind]}</span>
-              <strong className="grow">{i.key}</strong>
-              <span className="interest-weight">
-                {i.weight >= 0 ? "+" : ""}
-                {i.weight.toFixed(2)}
-              </span>
-              <small className="muted">
-                {i.correction !== null ? "set by you" : `learned from ${i.evidence} signals`}
-              </small>
-              <span className="interest-actions">
-                <button
-                  type="button"
-                  className="small"
-                  onClick={() => void correct(i.kind, i.key, 1)}
-                >
-                  More
-                </button>
-                <button
-                  type="button"
-                  className="small"
-                  onClick={() => void correct(i.kind, i.key, -1)}
-                >
-                  Less
-                </button>
-                {i.correction !== null ? (
+      {interests && shown && shown.length > 0 ? (
+        <>
+          <ul className="interest-rows">
+            {shown.map((i) => (
+              <li key={i.id} aria-label={`${KIND_LABEL[i.kind]} ${i.key}`} className="interest-row">
+                <span className="card-kind">{KIND_LABEL[i.kind]}</span>
+                <span className="grow">
+                  <strong>{i.key}</strong>
+                  <small className="meta">
+                    {i.correction !== null ? "set by you" : `learned from ${i.evidence} signals`}
+                  </small>
+                </span>
+                <InterestBar weight={i.weight} />
+                {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would need a legend */}
+                <span className="segmented" role="group" aria-label={`${i.key}: more or less`}>
                   <button
                     type="button"
-                    className="quiet-action"
-                    onClick={() => void correct(i.kind, i.key, null)}
+                    className="small"
+                    aria-pressed={i.correction !== null && i.correction > 0}
+                    aria-label={`More of this: ${i.key}`}
+                    onClick={() =>
+                      void correct(
+                        i.kind,
+                        i.key,
+                        i.correction !== null && i.correction > 0 ? null : 1,
+                      )
+                    }
                   >
-                    Use learned
+                    More of this
                   </button>
-                ) : null}
-              </span>
-            </li>
-          ))}
-        </ul>
+                  <button
+                    type="button"
+                    className="small"
+                    aria-pressed={i.correction !== null && i.correction < 0}
+                    aria-label={`Less of this: ${i.key}`}
+                    onClick={() =>
+                      void correct(
+                        i.kind,
+                        i.key,
+                        i.correction !== null && i.correction < 0 ? null : -1,
+                      )
+                    }
+                  >
+                    Less of this
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {interests.length > INTERESTS_SHOWN ? (
+            <button
+              type="button"
+              className="quiet-action"
+              aria-expanded={all}
+              onClick={() => setAll((open) => !open)}
+            >
+              {all ? `Show the ${INTERESTS_SHOWN} strongest` : `Show all ${interests.length}`}
+            </button>
+          ) : null}
+        </>
       ) : null}
       <form
         onSubmit={(e) => void add(e, 1)}
@@ -522,6 +570,87 @@ function ShortcutList({ shortcuts }: { shortcuts: [string, string][] }) {
   );
 }
 
+/**
+ * What became of a field's last save, after the field's own words (decision 825). "Saving…" and
+ * "Saved" are for the eye, where the change was made; the form's one status line says "Saved" to
+ * a screen reader, so they are kept out of the field's name.
+ */
+function SaveMark({ save, field }: { save: Autosave<string>; field: string }) {
+  const { mark } = save;
+  if (!mark?.fields.includes(field)) return null;
+  return (
+    <small className="save-mark" aria-hidden="true">
+      {mark.state === "saving" ? "Saving…" : mark.state === "saved" ? "Saved" : "Not saved"}
+    </small>
+  );
+}
+
+/**
+ * A save that failed: the reason, and a way to try again. Fields sent together failed together,
+ * so the reason is given once, under the first of them.
+ */
+function SaveFailure({ save, field }: { save: Autosave<string>; field: string }) {
+  const { mark } = save;
+  if (mark?.state !== "failed" || mark.fields[0] !== field) return null;
+  return (
+    <p className="save-failure" role="alert">
+      Not saved: {mark.message}{" "}
+      <button type="button" className="quiet-action" onClick={save.retry}>
+        Try again
+      </button>
+    </p>
+  );
+}
+
+/** A field of the form that saves itself: its words, what became of its save, and the control. */
+function Field({
+  save,
+  name,
+  label,
+  help,
+  check = false,
+  narrow = false,
+  children,
+}: {
+  save: Autosave<string>;
+  name: string;
+  /** Short, so that "Saved" fits on its line at every width; what it means goes in `help`. */
+  label: string;
+  help?: string;
+  /** A box to tick: the box comes before its words. */
+  check?: boolean;
+  narrow?: boolean;
+  children: ReactNode;
+}) {
+  const mark = <SaveMark save={save} field={name} />;
+  const hint = help ? <small className="muted">{help}</small> : null;
+  return (
+    <div className="field">
+      {/* biome-ignore lint/a11y/noLabelWithoutControl: the control is the field's child. */}
+      <label className={check ? "check" : narrow ? "narrow-field" : undefined}>
+        {check ? (
+          <>
+            {children}
+            <span>
+              {label} {mark}
+              {hint}
+            </span>
+          </>
+        ) : (
+          <>
+            <span>
+              {label} {mark}
+            </span>
+            {children}
+            {hint}
+          </>
+        )}
+      </label>
+      <SaveFailure save={save} field={name} />
+    </div>
+  );
+}
+
 const SECTIONS: [string, string][] = [
   ["card-section", "Your card"],
   ["appearance-section", "Appearance"],
@@ -558,11 +687,8 @@ export function MembershipPage({ api }: { api: Api }) {
     pitchesPerWeek: 3,
     notes: "",
   });
-  const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  // The form as last loaded or saved, to tell whether there are changes to save.
-  const [saved, setSaved] = useState<string | null>(null);
 
   const show = useCallback((m: Membership) => {
     setMembership(m);
@@ -576,7 +702,6 @@ export function MembershipPage({ api }: { api: Api }) {
     setNotes(m.notes);
     setConnectors(m.settings.connectors);
     setPublicist(m.settings.publicist);
-    setSaved(null);
   }, []);
   useEffect(() => {
     void attempt;
@@ -587,50 +712,33 @@ export function MembershipPage({ api }: { api: Api }) {
       .catch((e: Error) => setError(e.message));
   }, [api, show, attempt]);
 
-  async function save(event: FormEvent) {
-    event.preventDefault();
-    try {
-      setError(null);
-      setStatus(null);
-      const budgetEur = Number(budget);
-      show(
-        await api.updateMembership({
-          settings: {
-            interests: lines(interests),
-            exclusions: lines(exclusions),
-            boldness,
-            bulletinFrequency: frequency,
-            pushNotifications: push,
-            recall,
-            connectors,
-            publicist,
-          },
-          ...(Number.isFinite(budgetEur) && budget !== "" ? { budgetEur } : {}),
-          notes,
-        }),
-      );
-      setStatus("Saved. The Librarian and the Publicist follow these from their next run.");
-    } catch (e) {
-      setError((e as Error).message);
+  /**
+   * Saves the named fields as they stand (decision 825). Only they are sent, so a change made on
+   * another device to a field this page did not touch is kept. The form keeps what was typed:
+   * the answer is not shown again, or it would rewrite a field that is still being written in.
+   */
+  const save = useAutosave<string>(async (fields) => {
+    const settings: Partial<MembershipSettings> = {};
+    const update: MembershipUpdate = {};
+    for (const field of fields) {
+      if (field === "interests") settings.interests = lines(interests);
+      else if (field === "exclusions") settings.exclusions = lines(exclusions);
+      else if (field === "boldness") settings.boldness = boldness;
+      else if (field === "frequency") settings.bulletinFrequency = frequency;
+      else if (field === "push") settings.pushNotifications = push;
+      else if (field === "recall") settings.recall = recall;
+      else if (field === "notes") update.notes = notes;
+      else if (field === "budget") {
+        const budgetEur = Number(budget);
+        if (budget.trim() === "" || !Number.isFinite(budgetEur) || budgetEur < 0)
+          throw new Error("Give the budget as an amount in euros.");
+        update.budgetEur = budgetEur;
+      } else if (field.startsWith("publicist.")) settings.publicist = publicist;
+      else if (field.startsWith("connector.")) settings.connectors = connectors;
     }
-  }
-
-  const snapshot = JSON.stringify([
-    interests,
-    exclusions,
-    boldness,
-    frequency,
-    push,
-    recall,
-    budget,
-    notes,
-    connectors,
-    publicist,
-  ]);
-  const dirty = saved !== null && snapshot !== saved;
-  useEffect(() => {
-    if (membership && saved === null) setSaved(snapshot);
-  }, [membership, saved, snapshot]);
+    if (Object.keys(settings).length > 0) update.settings = settings;
+    if (Object.keys(update).length > 0) await api.updateMembership(update);
+  });
 
   if (!membership)
     return (
@@ -658,7 +766,8 @@ export function MembershipPage({ api }: { api: Api }) {
           <MembershipCardSection api={api} />
           <p className="muted settings-intro">
             Your preferences and notes to the Librarian and the Publicist. They read your notes on
-            every run; what the Librarian knows about you, only when it answers you.
+            every run; what the Librarian knows about you, only when it answers you. A change is
+            saved as you make it, and they follow it from their next run.
           </p>
           <div id="appearance-section">
             <AppearanceSetting />
@@ -666,66 +775,107 @@ export function MembershipPage({ api }: { api: Api }) {
           <div id="reading-section">
             <ReadingSetting />
           </div>
-          <form onSubmit={save} className="settings">
+          <form
+            className="settings"
+            onSubmit={(event) => {
+              event.preventDefault();
+              save.leave();
+            }}
+            onBlur={save.leave}
+          >
+            <p className="visually-hidden" role="status">
+              {save.mark?.state === "saved" ? "Saved" : ""}
+            </p>
             <fieldset aria-label="Librarian" id="librarian-section">
               <legend>The Librarian</legend>
-              <label>
-                Interests (one per line)
+              <Field save={save} name="interests" label="Interests (one per line)">
                 <textarea
                   rows={3}
                   value={interests}
-                  onChange={(e) => setInterestsText(e.target.value)}
+                  onChange={(e) => {
+                    setInterestsText(e.target.value);
+                    save.changed("interests", "typing");
+                  }}
                 />
-              </label>
-              <label>
-                Exclusions: subjects, sites or authors never to suggest (one per line)
+              </Field>
+              <Field
+                save={save}
+                name="exclusions"
+                label="Exclusions (one per line)"
+                help="Subjects, sites or authors never to suggest."
+              >
                 <textarea
                   rows={3}
                   value={exclusions}
-                  onChange={(e) => setExclusions(e.target.value)}
+                  onChange={(e) => {
+                    setExclusions(e.target.value);
+                    save.changed("exclusions", "typing");
+                  }}
                 />
-              </label>
+              </Field>
               <div className="field-row">
-                <label>
-                  How bold the Librarian may be
+                <Field save={save} name="boldness" label="How bold it may be">
                   <select
                     value={boldness}
-                    onChange={(e) => setBoldness(e.target.value as MembershipSettings["boldness"])}
+                    onChange={(e) => {
+                      setBoldness(e.target.value as MembershipSettings["boldness"]);
+                      save.changed("boldness", "now");
+                    }}
                   >
                     <option value="cautious">Cautious</option>
                     <option value="balanced">Balanced</option>
                     <option value="bold">Bold</option>
                   </select>
-                </label>
-                <label>
-                  Bulletin frequency
+                </Field>
+                <Field save={save} name="frequency" label="Bulletin frequency">
                   <select
                     value={frequency}
-                    onChange={(e) =>
-                      setFrequency(e.target.value as MembershipSettings["bulletinFrequency"])
-                    }
+                    onChange={(e) => {
+                      setFrequency(e.target.value as MembershipSettings["bulletinFrequency"]);
+                      save.changed("frequency", "now");
+                    }}
                   >
                     <option value="daily">Daily</option>
                     <option value="weekly">Weekly</option>
                   </select>
-                </label>
+                </Field>
               </div>
-              <label className="check">
-                <input type="checkbox" checked={push} onChange={(e) => setPush(e.target.checked)} />
-                At most one push notification a day
-              </label>
-              <label className="check">
+              <Field save={save} name="push" label="At most one push notification a day" check>
+                <input
+                  type="checkbox"
+                  checked={push}
+                  onChange={(e) => {
+                    setPush(e.target.checked);
+                    save.changed("push", "now");
+                  }}
+                />
+              </Field>
+              <Field
+                save={save}
+                name="recall"
+                label="Recall cards"
+                help="Up to two questions a day on what you highlighted."
+                check
+              >
                 <input
                   type="checkbox"
                   checked={recall}
-                  onChange={(e) => setRecall(e.target.checked)}
+                  onChange={(e) => {
+                    setRecall(e.target.checked);
+                    save.changed("recall", "now");
+                  }}
                 />
-                Recall cards: up to two questions a day on what you highlighted
-              </label>
-              <label>
-                Notes to the Librarian
-                <textarea rows={6} value={notes} onChange={(e) => setNotes(e.target.value)} />
-              </label>
+              </Field>
+              <Field save={save} name="notes" label="Notes to the Librarian">
+                <textarea
+                  rows={6}
+                  value={notes}
+                  onChange={(e) => {
+                    setNotes(e.target.value);
+                    save.changed("notes", "typing");
+                  }}
+                />
+              </Field>
             </fieldset>
             <fieldset aria-label="Publicist" id="publicist-section">
               <legend>The Publicist</legend>
@@ -735,67 +885,79 @@ export function MembershipPage({ api }: { api: Api }) {
                   number below in a busy one.
                 </small>
               </p>
-              <div className="check-row">
-                {(Object.keys(FORMAT_LABEL) as PitchFormat[]).map((format) => (
-                  <label key={format} className="check">
-                    <input
-                      type="checkbox"
-                      checked={publicist.formats.includes(format)}
-                      disabled={
-                        publicist.formats.length === 1 && publicist.formats.includes(format)
-                      }
-                      onChange={(e) =>
-                        setPublicist((p) => ({
-                          ...p,
-                          formats: e.target.checked
-                            ? [...p.formats, format]
-                            : p.formats.filter((f) => f !== format),
-                        }))
-                      }
-                    />
-                    {FORMAT_LABEL[format]}
-                  </label>
-                ))}
+              {/* biome-ignore lint/a11y/useSemanticElements: a fieldset inside a fieldset would need a legend's layout. */}
+              <div className="field" role="group" aria-labelledby="pitch-formats">
+                <span id="pitch-formats" className="field-words">
+                  What it may pitch <SaveMark save={save} field="publicist.formats" />
+                </span>
+                <div className="check-row">
+                  {(Object.keys(FORMAT_LABEL) as PitchFormat[]).map((format) => (
+                    <label key={format} className="check">
+                      <input
+                        type="checkbox"
+                        checked={publicist.formats.includes(format)}
+                        disabled={
+                          publicist.formats.length === 1 && publicist.formats.includes(format)
+                        }
+                        onChange={(e) => {
+                          setPublicist((p) => ({
+                            ...p,
+                            formats: e.target.checked
+                              ? [...p.formats, format]
+                              : p.formats.filter((f) => f !== format),
+                          }));
+                          save.changed("publicist.formats", "now");
+                        }}
+                      />
+                      {FORMAT_LABEL[format]}
+                    </label>
+                  ))}
+                </div>
+                <SaveFailure save={save} field="publicist.formats" />
               </div>
-              <label className="narrow-field">
-                Most pitches a week
+              <Field save={save} name="publicist.pitches" label="Most pitches a week" narrow>
                 <input
                   type="number"
                   min={0}
                   max={10}
                   value={publicist.pitchesPerWeek}
-                  onChange={(e) =>
+                  onChange={(e) => {
                     setPublicist((p) => ({
                       ...p,
                       pitchesPerWeek: Math.max(
                         0,
                         Math.min(10, Math.round(Number(e.target.value) || 0)),
                       ),
-                    }))
-                  }
+                    }));
+                    save.changed("publicist.pitches", "typing");
+                  }}
                 />
-              </label>
-              <label>
-                Notes to the Publicist
+              </Field>
+              <Field save={save} name="publicist.notes" label="Notes to the Publicist">
                 <textarea
                   rows={3}
                   value={publicist.notes}
-                  onChange={(e) => setPublicist((p) => ({ ...p, notes: e.target.value }))}
+                  onChange={(e) => {
+                    setPublicist((p) => ({ ...p, notes: e.target.value }));
+                    save.changed("publicist.notes", "typing");
+                  }}
                 />
-              </label>
+              </Field>
             </fieldset>
             <fieldset aria-label="Budget" id="budget-section">
               <legend>Budget</legend>
-              <label className="narrow-field">
-                Monthly budget (EUR)
+              <Field save={save} name="budget" label="Monthly budget (EUR)" narrow>
                 <input
                   type="number"
                   min={0}
                   step="0.5"
                   value={budget}
-                  onChange={(e) => setBudget(e.target.value)}
+                  onChange={(e) => {
+                    setBudget(e.target.value);
+                    save.changed("budget", "typing");
+                  }}
                 />
-              </label>
+              </Field>
               <p className="muted">
                 <small>
                   At the limit, saves are still summarised and Encyclopedia pages wait for the next
@@ -809,40 +971,33 @@ export function MembershipPage({ api }: { api: Api }) {
                   <fieldset key={section.kind}>
                     <legend>{section.label}</legend>
                     {section.fields.map((field) => (
-                      <label key={field.name}>
-                        {field.label}
+                      <Field
+                        key={field.name}
+                        save={save}
+                        name={`connector.${section.kind}.${field.name}`}
+                        label={field.label}
+                        {...(field.help ? { help: field.help } : {})}
+                      >
                         <input
                           type={field.type === "url" ? "url" : "text"}
                           value={connectors[section.kind]?.[field.name] ?? ""}
-                          onChange={(e) =>
+                          onChange={(e) => {
                             setConnectors((all) => ({
                               ...all,
                               [section.kind]: {
                                 ...all[section.kind],
                                 [field.name]: e.target.value,
                               },
-                            }))
-                          }
+                            }));
+                            save.changed(`connector.${section.kind}.${field.name}`, "typing");
+                          }}
                         />
-                        {field.help ? <small className="muted">{field.help}</small> : null}
-                      </label>
+                      </Field>
                     ))}
                   </fieldset>
                 ))}
               </div>
             ) : null}
-            <div className={dirty ? "save-bar dirty" : "save-bar"}>
-              {error ? (
-                <p role="alert">{error}</p>
-              ) : status && !dirty ? (
-                <p role="status">{status}</p>
-              ) : (
-                <p className="muted">{dirty ? "Unsaved changes" : "All changes saved"}</p>
-              )}
-              <button type="submit" className="primary" disabled={!dirty}>
-                Save
-              </button>
-            </div>
           </form>
           <OwnerMemorySection api={api} />
           <InterestProfileSection api={api} />
