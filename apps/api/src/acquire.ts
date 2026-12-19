@@ -4,7 +4,7 @@
  * call passes `extra`, which logs the item's creation in the same transaction.
  */
 import type { Acquisition, Entry, Item } from "@library/schema";
-import { startProcessing } from "./actions";
+import { retryIfFailed, startProcessing } from "./actions";
 import { Acquisitions } from "./bulletin";
 import { Library } from "./library";
 import { Periodicals } from "./periodicals";
@@ -31,6 +31,7 @@ export async function saveEntry(
   // An entry whose page the owner already keeps is saved as that item, not a copy (#340).
   const kept = await library.savedPage(entry.url, false);
   if (kept) {
+    await retryIfFailed(env, library, kept);
     const saved = await periodicals.markSaved(entry.id, kept.item.id);
     return { entry: saved ?? entry, itemId: kept.item.id, created: false };
   }
@@ -107,8 +108,10 @@ async function accept(
     const library = new Library(env.DB, userId);
     // A suggested address the owner saved in the meantime is that item, not a copy (#340).
     const kept = await library.savedPage(acquisition.url, false);
-    if (kept) itemId = kept.item.id;
-    else {
+    if (kept) {
+      await retryIfFailed(env, library, kept);
+      itemId = kept.item.id;
+    } else {
       const item = await library.createItem(acquisition.url, {
         ...(acquisition.title ? { title: acquisition.title } : {}),
         origin,

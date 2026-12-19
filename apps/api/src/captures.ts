@@ -4,7 +4,7 @@
  * by the capture itself, not by a model.
  */
 import type { Block, Inline } from "@library/schema";
-import { startProcessing } from "./actions";
+import { retryIfFailed, startProcessing } from "./actions";
 import { changeRow } from "./changes";
 import type { Library } from "./library";
 import { newId, now } from "./util";
@@ -62,8 +62,9 @@ export async function saveThreadArticles(
   const db = env.DB;
   const linked: string[] = [];
   for (const { url, text } of threadArticleLinks(blocks)) {
-    const kept = (await library.savedPage(url, false))?.item.id;
-    let articleId = kept === threadId ? undefined : kept;
+    const kept = await library.savedPage(url, false);
+    let articleId = kept && kept.item.id !== threadId ? kept.item.id : undefined;
+    if (kept && articleId) await retryIfFailed(env, library, kept);
     if (!articleId) {
       const item = await library.createItem(url, { origin: { via: "thread", itemId: threadId } });
       await startProcessing(env, library, item.id);
