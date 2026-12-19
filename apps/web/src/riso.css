@@ -4622,8 +4622,11 @@ kbd {
     align-items: center;
     display: inline-flex;
     gap: 4px;
+    justify-content: center;
     /* Two more than 44: the row under the tabs overlaps their last pixels. */
     min-height: 46px;
+    /* A tab of one short word ("All", before its count arrives) is still a finger wide. */
+    min-width: 44px;
   }
 
   .sidebar .nav,
