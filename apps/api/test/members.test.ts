@@ -8,12 +8,7 @@
 import { env, runInDurableObject } from "cloudflare:test";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import { beforeEach, describe, expect, it } from "vitest";
-import {
-  FILE_PREFIXES,
-  MEMBER_TABLES,
-  RemovalsFailed,
-  runRemovals,
-} from "../src/account-removal";
+import { FILE_PREFIXES, MEMBER_TABLES, RemovalsFailed, runRemovals } from "../src/account-removal";
 import type { Actor } from "../src/admin-audit";
 import { type AgentRuntime, type AgentTask, agentRuntime } from "../src/agent/runtime";
 import { librarianSchedule, publicistSchedule } from "../src/agent/schedule";
