@@ -3,6 +3,7 @@ import {
   type AcquisitionAccepted,
   type AcquisitionList,
   AcquisitionState,
+  ActivityQuery,
   AddToCollection,
   CardAct,
   CardQuery,
@@ -1126,8 +1127,11 @@ api.post("/entries/:id/save", async (c) => {
 
 /** The Librarian's activity log, newest first. */
 api.get("/activity", async (c) => {
+  const query = ActivityQuery.safeParse(c.req.query());
+  if (!query.success) return c.json({ error: "invalid query", issues: query.error.issues }, 400);
+  const { before, about, role } = query.data;
   try {
-    return c.json(await new Activities(c.env.DB, c.var.userId).list(50, c.req.query("before")));
+    return c.json(await new Activities(c.env.DB, c.var.userId).list(50, before, { about, role }));
   } catch (error) {
     if (error instanceof RangeError) return c.json({ error: error.message }, 400);
     throw error;

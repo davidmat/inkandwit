@@ -1553,23 +1553,58 @@ const activity = (
   ...over,
 });
 
+/** Ten revisions of one page on one day, as a morning of the Encyclopedia's upkeep leaves them. */
+const UPKEEP: Activity[] = [
+  "What lasts",
+  "Tools",
+  "Planning",
+  "Memory",
+  "Tools",
+  "What they are",
+  "How they are built",
+  "What to watch",
+  "Memory",
+  "What lasts",
+].map((heading, i) =>
+  activity({
+    id: `ac3${i}`,
+    action: "revise_page",
+    targetType: "page",
+    targetId: "pg1",
+    summary: `Revised “Agent scaffolding” (${heading})`,
+    reason:
+      i % 3 === 0
+        ? "A new highlight in “The bitter lesson, revisited” bears on this section"
+        : "Two saves of this week are sources for this section",
+    createdAt: NOW - 2 * HOUR - i * 35 * 60_000,
+  }),
+);
+
+/**
+ * The log of three days: an item's change among a morning of upkeep, changes by the Publicist
+ * and an assistant, a source in Periodicals, and one change that was undone.
+ */
 export const ACTIVITY: Activity[] = [
   activity({
     id: "ac20",
     action: "archive_item",
     summary: "Archived “Ten predictions for the browser in 2027”",
-    reason: "You asked in Chat: “Archive the browser predictions piece”",
+    reason: "“Archive the browser predictions piece”",
     origin: { via: "chat", messageId: "m3" },
     createdAt: NOW - HOUR,
   }),
+  ...UPKEEP.slice(0, 2),
   activity({
     id: "ac21",
     action: "revise_page",
     targetType: "page",
-    targetId: "pg1",
-    summary: "Revised “Agent scaffolding”",
+    targetId: "pg2",
+    summary: "Revised “AI agents”",
     reason: "Answering your question on the page",
+    origin: { via: "comment", commentId: "cm1", pageId: "pg2" },
+    createdAt: NOW - 3 * HOUR,
   }),
+  ...UPKEEP.slice(2, 6),
   activity({
     id: "ac22",
     action: "save",
@@ -1577,15 +1612,52 @@ export const ACTIVITY: Activity[] = [
     reason: "Asked by Claude",
     role: "assistant",
     origin: { via: "mcp", clientId: "claude", clientName: "Claude" },
-    createdAt: NOW - 6 * HOUR,
+    createdAt: NOW - 5 * HOUR,
   }),
+  ...UPKEEP.slice(6),
   activity({
     id: "ac23",
     action: "tag",
     summary: "Tagged 3 items “local-first”",
     reason: "They share the Topic",
-    undoneAt: NOW - 4 * HOUR,
-    createdAt: NOW - 8 * HOUR,
+    undoneAt: NOW - 12 * HOUR,
+    createdAt: NOW - 14 * HOUR,
+  }),
+  activity({
+    id: "ac24",
+    action: "subscribe",
+    targetType: "source",
+    targetId: "src1",
+    summary: "Subscribed to “Simon Willison’s Weblog”",
+    reason: "You accepted the suggestion on the Bulletin",
+    createdAt: NOW - 16 * HOUR,
+  }),
+  activity({
+    id: "ac25",
+    action: "propose_pitch",
+    role: "publicist",
+    targetType: "pitch",
+    targetId: "pt1",
+    summary: "Pitched “What an undo log buys an agent”",
+    reason: "Four highlights of this month make one argument",
+    createdAt: NOW - 18 * HOUR,
+  }),
+  activity({
+    id: "ac26",
+    action: "move_to_stacks",
+    targetId: "s2",
+    summary: "Moved “A field guide to sync engines” to the Stacks",
+    reason: "Untouched for 31 days",
+    createdAt: NOW - 2 * DAY - 2 * HOUR,
+  }),
+  activity({
+    id: "ac27",
+    action: "merge_topics",
+    targetType: "topic",
+    targetId: "tp1",
+    summary: "Merged Topic “LLM agents” into “AI agents”",
+    reason: "They hold the same items",
+    createdAt: NOW - 2 * DAY - 3 * HOUR,
   }),
 ];
 

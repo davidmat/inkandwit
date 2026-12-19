@@ -4560,8 +4560,57 @@ kbd {
   padding: 1px 6px;
 }
 
-.activity-page .chip-row {
-  margin: 0 0 12px;
+/* The activity log (decision 824): what was changed, and by whom, to choose from; then the log by
+   day. A day has a label, and several of one change to one thing on a day are one row that opens. */
+.activity-filters {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  justify-content: space-between;
+  margin: 0 0 4px;
+}
+
+.day-label {
+  color: var(--ink-muted);
+  font-size: var(--text-overline);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  margin: 20px 0 0;
+  text-transform: uppercase;
+}
+
+.activity-day > .activity-rows {
+  margin-top: 4px;
+}
+
+.activity-row .meta {
+  display: block;
+}
+
+.activity-fold summary {
+  color: var(--ink-muted);
+  cursor: pointer;
+  font-size: var(--text-small);
+  font-weight: 700;
+  margin-top: 4px;
+  width: fit-content;
+}
+
+.activity-fold summary:hover,
+.activity-fold details[open] > summary {
+  color: var(--ink);
+}
+
+.activity-fold .activity-rows {
+  border-left: 2px solid var(--hairline);
+  margin: 6px 0 0;
+  padding-left: 12px;
+}
+
+.activity-fold .activity-rows > li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
 }
 
 .activity-summary {
@@ -4668,16 +4717,6 @@ kbd {
   display: inline-flex;
   gap: 6px;
   margin: 8px 20px 8px 0;
-}
-
-@media (max-width: 600px) {
-  .activity-row .grow {
-    flex-basis: 100%;
-  }
-
-  .activity-row time {
-    margin-right: auto;
-  }
 }
 
 /* Text inside a chosen chip takes the chip's own colour, never the muted ink. */

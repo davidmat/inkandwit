@@ -1206,4 +1206,65 @@ describe("activity records", () => {
     ).toBe(404);
     expect((await new Activities(env.DB, bob.id).list()).activities).toEqual([]);
   });
+
+  it("are listed by place and by role, so an item's change is found past the Encyclopedia's upkeep (#369)", async () => {
+    const { id: userId, cookie } = await createUser();
+    const activities = new Activities(env.DB, userId);
+    const at = Date.now();
+    const statements: D1PreparedStatement[] = [];
+    const add = (n: number, targetType: string, role?: "publicist" | "assistant") =>
+      statements.push(
+        ...activities.record(
+          {
+            id: `${userId}-${String(n).padStart(3, "0")}`,
+            action: `act_on_${targetType}`,
+            targetType,
+            targetId: `${targetType}-1`,
+            summary: `Changed ${targetType} ${n}`,
+            reason: "A test.",
+            undo: [],
+            ...(role ? { role } : {}),
+          },
+          at - n * 1000,
+        ).statements,
+      );
+    // Sixty revisions of a page since the one change to an item: more than a page of the log.
+    for (let n = 0; n < 60; n++) add(n, "page");
+    add(60, "item");
+    add(61, "source");
+    add(62, "draft", "publicist");
+    add(63, "highlight", "assistant");
+    add(64, "page_comment");
+    add(65, "memory");
+    await env.DB.batch(statements);
+    const list = async (query: string) =>
+      (await json(`/activity${query}`, cookie, ActivityList)).activities.map((a) => a.targetType);
+
+    const all = await json("/activity", cookie, ActivityList);
+    expect(all.activities.map((a) => a.targetType)).toEqual(
+      Array.from({ length: 50 }, () => "page"),
+    );
+    expect(all.next).not.toBeNull();
+    // The Library is what no other place holds, so a new kind of change is never unfindable.
+    expect(await list("?about=library")).toEqual(["item", "highlight", "memory"]);
+    expect(await list("?about=periodicals")).toEqual(["source"]);
+    expect(await list("?about=writing")).toEqual(["draft"]);
+    expect(await list("?role=assistant")).toEqual(["highlight"]);
+    expect(await list("?role=publicist&about=library")).toEqual([]);
+    // A filtered list pages like the whole one.
+    const first = await json("/activity?about=encyclopedia", cookie, ActivityList);
+    expect(first.activities).toHaveLength(50);
+    const rest = await json(
+      `/activity?about=encyclopedia&before=${encodeURIComponent(first.next ?? "")}`,
+      cookie,
+      ActivityList,
+    );
+    expect(rest.activities.map((a) => a.targetType)).toEqual([
+      ...Array.from({ length: 10 }, () => "page"),
+      "page_comment",
+    ]);
+    expect(rest.next).toBeNull();
+    for (const query of ["?about=everything", "?role=owner"])
+      expect((await call(`/activity${query}`, { cookie })).status, query).toBe(400);
+  });
 });

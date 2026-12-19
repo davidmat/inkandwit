@@ -907,6 +907,83 @@ describe("the Bulletin quiets down (#367)", () => {
   });
 });
 
+describe("the activity log is read by day and by place (#369)", () => {
+  // The harness's log is three days: a morning's ten revisions of one page around an item's
+  // change, then yesterday and the day before.
+  const log = (page: Page) =>
+    page.evaluate(() =>
+      [...document.querySelectorAll(".activity-day")].map((day) => ({
+        label: day.querySelector(".day-label")?.textContent,
+        rows: [...day.querySelectorAll(":scope > .activity-rows > .activity-row")].map(
+          (row) => row.querySelector(".activity-summary")?.textContent,
+        ),
+      })),
+    );
+
+  it("takes one row for a day's ten revisions of one page, and finds an item's change by its place", async () => {
+    const page = await harness.open(named("activity"), "desktop", "light", "ready");
+    try {
+      // The review found a row for each revision: the first 50 rows were almost all upkeep.
+      const all = await log(page);
+      expect(all.map((day) => day.label)).toEqual(["Today", "Yesterday", "Monday, December 7"]);
+      expect(all.map((day) => day.rows.length)).toEqual([4, 3, 2]);
+      expect(all[0]?.rows.filter((row) => row === "Revised “Agent scaffolding”")).toHaveLength(1);
+      const fold = page.locator(".activity-fold");
+      expect(await fold.count()).toBe(1);
+      expect(await fold.locator(":scope > .grow > .meta").textContent()).toMatch(/^10 times, /);
+      // Each of the ten is still there, with its own reason and Undo, when asked for.
+      const each = fold.getByRole("list", { name: "Each: Revised “Agent scaffolding”" });
+      expect(await each.isVisible()).toBe(false);
+      await fold.locator("summary").click();
+      expect(await each.getByRole("button", { name: /^Undo: / }).count()).toBe(10);
+      // A change to an item, without paging past the Encyclopedia's upkeep.
+      await page.getByRole("button", { name: "Library", exact: true }).click();
+      await expect
+        .poll(async () => (await log(page)).flatMap((day) => day.rows))
+        .toEqual([
+          "Archived “Ten predictions for the browser in 2027”",
+          "Saved “Notes on the new MCP authorization spec”",
+          "Tagged 3 items “local-first”",
+          "Moved “A field guide to sync engines” to the Stacks",
+          "Merged Topic “LLM agents” into “AI agents”",
+        ]);
+      await page.getByRole("combobox", { name: "By" }).selectOption("assistant");
+      await expect
+        .poll(async () => (await log(page)).flatMap((day) => day.rows))
+        .toEqual(["Saved “Notes on the new MCP authorization spec”"]);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("gives a change its time and its reason on a phone, with Undo beside them", async () => {
+    const page = await harness.open(named("activity"), "phone", "light", "ready");
+    try {
+      const rows = await page.evaluate(() =>
+        [...document.querySelectorAll(".activity-day > .activity-rows > .activity-row")].map(
+          (row) => {
+            const box = row.getBoundingClientRect();
+            const undo = row.querySelector(":scope > button")?.getBoundingClientRect();
+            const text = (row.querySelector(".grow") as Element).getBoundingClientRect();
+            return {
+              time: row.querySelector(":scope > .grow > .meta time")?.textContent ?? null,
+              wide: row.scrollWidth > row.clientWidth,
+              beside: undo ? undo.left >= text.right - 1 && undo.right <= box.right + 1 : null,
+            };
+          },
+        ),
+      );
+      expect(rows).toHaveLength(9);
+      // Every row of one change says when; the row of ten says between when.
+      expect(rows.filter((row) => row.time !== null)).toHaveLength(8);
+      expect(rows.some((row) => row.wide)).toBe(false);
+      expect(rows.filter((row) => row.beside === false)).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  });
+});
+
 describe("the phone's tab bar says where something is new (#378)", () => {
   it("marks Periodicals and the Librarian with a dot that stands out from the bar", async () => {
     for (const theme of THEMES) {

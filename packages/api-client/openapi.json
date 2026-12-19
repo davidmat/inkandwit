@@ -222,6 +222,15 @@
         ],
         "additionalProperties": false
       },
+      "ActivityAbout": {
+        "type": "string",
+        "enum": [
+          "library",
+          "encyclopedia",
+          "periodicals",
+          "writing"
+        ]
+      },
       "ActivityList": {
         "type": "object",
         "properties": {
@@ -291,6 +300,21 @@
             "additionalProperties": false
           }
         ]
+      },
+      "ActivityQuery": {
+        "type": "object",
+        "properties": {
+          "before": {
+            "type": "string"
+          },
+          "about": {
+            "$ref": "#/components/schemas/ActivityAbout"
+          },
+          "role": {
+            "$ref": "#/components/schemas/ActivityRole"
+          }
+        },
+        "additionalProperties": false
       },
       "ActivityRole": {
         "type": "string",
@@ -11934,7 +11958,7 @@
     "/activity": {
       "get": {
         "operationId": "activity",
-        "summary": "What agent roles and assistants did, newest first",
+        "summary": "What agent roles and assistants did, newest first, all of it or one place's or role's",
         "security": [
           {
             "session": []
@@ -11947,6 +11971,33 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "about",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "library",
+                "encyclopedia",
+                "periodicals",
+                "writing"
+              ]
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "librarian",
+                "publicist",
+                "assistant"
+              ]
             }
           }
         ],
