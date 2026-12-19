@@ -15,7 +15,7 @@ import { type MediaHandle, MediaPanel } from "./Media";
 import { NoteEditor } from "./NoteEditor";
 import { type PageRenderer, PdfView, pdfRenderer } from "./PdfView";
 import { Popover } from "./Popover";
-import { readAutoHighlight } from "./Reading";
+import { detailsAsSheet, readAutoHighlight, readDetailsOpen, storeDetailsOpen } from "./Reading";
 
 /** Quiet time after scrolling before the reading position is saved. */
 export const PROGRESS_SAVE_MS = 1000;
@@ -103,6 +103,52 @@ export function ItemPage({
   /** A press that began in the content is still down: the selection is not finished yet. */
   const [selecting, setSelecting] = useState(false);
   const [capturingRegion, setCapturingRegion] = useState(false);
+  /** Details (summary, Topics, highlights, links) are shown only when asked for: text first. */
+  const [detailsOpen, setDetailsOpen] = useState(readDetailsOpen);
+  const detailsButton = useRef<HTMLButtonElement>(null);
+  const railRef = useRef<HTMLElement>(null);
+  const showDetails = useCallback((open: boolean) => {
+    setDetailsOpen(open);
+    storeDetailsOpen(open);
+    // Opened, the keyboard follows into the details; closed, it comes back to the button.
+    requestAnimationFrame(() => (open ? railRef.current : detailsButton.current)?.focus());
+  }, []);
+  // A window narrowed (an iPad turned upright) with the column open does not turn it into a sheet
+  // over the text: the details close, and the owner's choice for wide screens is kept.
+  useEffect(() => {
+    if (!detailsOpen || typeof matchMedia !== "function") return;
+    const narrow = matchMedia("(max-width: 1279px)");
+    if (narrow.matches || !narrow.addEventListener) return;
+    const onChange = () => {
+      if (narrow.matches) setDetailsOpen(false);
+    };
+    narrow.addEventListener("change", onChange);
+    return () => narrow.removeEventListener("change", onChange);
+  }, [detailsOpen]);
+  // As a sheet over the text, a press anywhere outside it (but in a popover) puts it away.
+  useEffect(() => {
+    if (!detailsOpen) return;
+    const onPress = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (!detailsAsSheet() || !target?.closest) return;
+      if (target.closest("#item-rail, .popover") || detailsButton.current?.contains(target)) return;
+      setDetailsOpen(false);
+      storeDetailsOpen(false);
+    };
+    // Esc puts the sheet away wherever the focus is, unless a field or a popover has it.
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as Element | null;
+      if (event.key !== "Escape" || !detailsAsSheet() || document.querySelector(".popover")) return;
+      if (target?.closest?.("textarea, input, [role='dialog']")) return;
+      showDetails(false);
+    };
+    document.addEventListener("pointerdown", onPress);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPress);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [detailsOpen, showDetails]);
   const articleRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<ReaderView | PdfView | null>(null);
   const mediaRef = useRef<MediaHandle | null>(null);
@@ -817,7 +863,12 @@ export function ItemPage({
     .filter((m) => !(isReadingOrReference(item.shelf) && isReadingOrReference(m.to)));
 
   return (
-    <article className="reader-page">
+    <article
+      className="reader-page"
+      data-details={
+        item.status === "ready" && !deleted ? (detailsOpen ? "open" : "closed") : undefined
+      }
+    >
       {/* The toolbar stays in reach while reading (milestone 15). */}
       <nav className="reader-bar item-actions" aria-label="Item">
         {/* Back to the Library view the owner came from (Reference, All with its filters…). */}
@@ -848,9 +899,16 @@ export function ItemPage({
           </button>
         ) : null}
         {item.status === "ready" && !deleted ? (
-          <a className="button small rail-link" href="#item-rail">
+          <button
+            ref={detailsButton}
+            type="button"
+            className="small"
+            aria-expanded={detailsOpen}
+            aria-controls="item-rail"
+            onClick={() => showDetails(!detailsOpen)}
+          >
             Details
-          </a>
+          </button>
         ) : null}
         {deleted ? null : (
           <Menu label="More for this item">
@@ -982,7 +1040,31 @@ export function ItemPage({
             ) : null}
           </div>
           {item.status === "ready" ? (
-            <aside className="reader-rail" id="item-rail" aria-label="Details">
+            // Kept mounted while closed, so opening it shows what has already loaded.
+            <aside
+              ref={railRef}
+              className="reader-rail"
+              id="item-rail"
+              aria-label="Details"
+              tabIndex={-1}
+              hidden={!detailsOpen}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && !(e.target as Element).closest("textarea, input")) {
+                  e.stopPropagation();
+                  showDetails(false);
+                }
+              }}
+            >
+              <div className="rail-close">
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Close details"
+                  onClick={() => showDetails(false)}
+                >
+                  <Icon name="close" size={16} />
+                </button>
+              </div>
               <ItemDetails api={api} item={item} onItem={setItem} marks={marksSection} />
             </aside>
           ) : (

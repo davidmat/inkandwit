@@ -11,7 +11,7 @@ Tokens are in `docs/design/riso-tokens.json`, the source of truth for both the w
 - Two inks on paper: the `ink` blue and the `pink` second ink on `paper`. Other colours appear only as states (`danger`, `success`) or inside the content.
 - The inks mean something (decision 582): blue is the published text, what the owner collects; pink is their own reading, such as highlights, notes and the Add button; where the two overprint is understanding, such as the Encyclopedia and the misregistered page title.
 - Pink is a fill, never text (2.1:1 on paper). Text on pink uses `on-pink`, the dark navy in both themes, so a pink button's label passes 4.5:1 at any size (decision 306).
-- Contrast is tested: `apps/web/test/a11y.test.ts` runs axe over every screen of the screen harness, phone and desktop, light and dark, every state, and fails on any WCAG 2.1 AA finding (decision 306).
+- Contrast is tested: `apps/web/test/a11y.test.ts` runs axe over every screen of the screen harness, at phone, desktop and two iPad sizes (decision 753), light and dark, every state, and fails on any WCAG 2.1 AA finding (decision 306).
 - Depth comes from hard offset shadows (`offset`, `offset-selected`) and 2px `ink-line` borders. No blur, gradients or translucency.
 - Loud chrome, quiet reading: the reader body is Spectral at 60 to 70 characters a line in `ink-reading`.
 - One misregistration per screen: the pink overprint ghost sits behind the page title only.
@@ -46,8 +46,9 @@ Both web fonts are under the SIL Open Font License and are bundled in the Apple 
 
 | Surface | Navigation |
 |---|---|
-| Web, desktop | `plate` sidebar with halftone dots, in the spec's groups (Read, Know, Librarian, Write) with counts, Add and Search at the top and the account menu at the bottom (decision 296); Library list with the Up next rail beside it; reader with a sticky toolbar and the item's details in a right rail (decision 301) |
-| Web, mobile | Top bar with search and Add; tab bar of Library, Periodicals, Encyclopedia, Librarian and More; reader with its toolbar at the top (back, Done, Archive, Details, More) and the details after the text (decision 301) |
+| Web, desktop | `plate` sidebar with halftone dots, in the spec's groups (Read, Know, Librarian, Write) with counts, Add and Search at the top and the account menu at the bottom (decision 296); Library list with the Up next rail beside it; reader with a sticky toolbar and the text alone; Details opens the item's details as a right rail from 1280 px, a sheet over the right edge below that (decisions 301, 753) |
+| Web, tablet upright (801 to 1100 px) | The sidebar folds to a 72 px rail of icons (Add, Search, the places, the account's avatar), its names kept for screen readers; the account menu opens beside it (decision 753) |
+| Web, mobile | Top bar with search and Add; tab bar of Library, Periodicals, Encyclopedia, Librarian and More; reader with its toolbar at the top (back, Done, Archive, Details, More); Details opens the details as a sheet over the text (decisions 301, 753) |
 | Web, signed out | No shell: a welcome card on the plate with the full lockup and one form (decisions 297, 581) |
 | iOS | Large title, system search field, tab bar on `paper-raised` (Library, Periodicals, Encyclopedia, Librarian, Desk) with the current tab on a pink pill; reader toolbar (Aa, highlight, ask the Librarian, Done); Done and Archive are swipes on Library rows |
 | macOS | Source list on `plate`, unified toolbar, list and reader |
