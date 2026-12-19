@@ -112,11 +112,13 @@ jobs:
           pnpm exec vite build
           node ../../scripts/retry.ts pnpm exec wrangler deploy
 
-      # The landing page (issue #198, decision 590): static pages only, no bindings and no API.
+      # The landing page (issue #198, decision 590): static pages only and no bindings. Its one
+      # form, the request slip, posts to this environment's API (decision 810).
       - name: Build and deploy the landing page
         working-directory: apps/site
         env:
           VITE_COMMIT: ${{ github.sha }}
+          VITE_API_URL: ${{ inputs.api-url }}
         run: |
           pnpm exec vite build
           node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }}

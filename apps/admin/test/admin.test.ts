@@ -204,7 +204,15 @@ const pathOf = (pattern: string) =>
     .replace(":workload", "summarise")
     .replace(":job", "bulletin")
     .replace(":change", "pause")
-    .replace(":id", pattern.startsWith("/members/") ? "m2" : "inv-open");
+    .replace(":answer", "decline")
+    .replace(
+      ":id",
+      pattern.startsWith("/members/")
+        ? "m2"
+        : pattern.startsWith("/requests/")
+          ? "req-1"
+          : "inv-open",
+    );
 const OPEN = new Set(["/health", "/sign-in", "/auth", "/signed-out"]);
 const routes = () =>
   app.routes
@@ -685,6 +693,91 @@ describe("the pages", () => {
     const used = await post("/invites/inv-used/revoke", cookie);
     expect(used.status).toBe(409);
     expect(await used.text()).toContain("already been used");
+  });
+
+  it("lists the requests for an invitation, oldest first, with what is known of each address", async () => {
+    const cookie = await signIn();
+    const overview = await (await get("/", cookie)).text();
+    expect(overview).toContain("<b>2</b>requests for an invitation wait for your answer");
+    const html = await (await get("/requests", cookie)).text();
+    expect(html).toContain('aria-current="page">Requests</a>');
+    expect(html.indexOf("ada@example.test")).toBeLessThan(html.indexOf("m2@example.test"));
+    // What a stranger typed is shown as text, whatever is in it.
+    expect(html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt; A friend of Grace.");
+    expect(html).not.toContain("<img");
+    // When it was asked, and the day it is deleted unanswered: 90 days later.
+    expect(html).toContain("2026-12-19 09:30 UTC");
+    expect(html).toContain(">2027-03-19</time>");
+    // An address that has an account cannot be approved: only declined.
+    expect(html).toContain("Already a member");
+    expect(html).toContain('action="/requests/req-1/approve"');
+    expect(html).toContain('action="/requests/req-1/decline"');
+    expect(html).not.toContain('action="/requests/req-2/approve"');
+    expect(html).toContain('action="/requests/req-2/decline"');
+    expect(html).toContain("<strong>Open.</strong>");
+    expect(html).toContain("2 of 100 places are taken");
+  });
+
+  it("approves a request with an invite e-mailed to its address", async () => {
+    const cookie = await signIn();
+    const approved = await post("/requests/req-1/approve", cookie);
+    expect(approved.status).toBe(200);
+    expect(called("approveRequest")).toEqual([["approveRequest", "req-1"]]);
+    const html = await approved.text();
+    expect(html).toContain("Approved: an invite was sent to ada@example.test.");
+    // The link is in the message only, and the request is gone from the list.
+    expect(html).not.toContain("register#invite=");
+    expect(html).not.toContain('action="/requests/req-1/decline"');
+    expect(await (await get("/invites", cookie)).text()).toContain("ada@example.test");
+
+    // Pressed again, from a page that still showed it: the request is gone.
+    const again = await post("/requests/req-1/approve", cookie);
+    expect(again.status).toBe(404);
+    expect(await again.text()).toContain("This request is gone");
+    // The service decides what can be approved, whatever the page offered.
+    const known = await post("/requests/req-2/approve", cookie);
+    expect(known.status).toBe(409);
+    expect(await known.text()).toContain("Decline the request.");
+    expect((await post("/requests/req-2/answer", cookie)).status).toBe(404);
+  });
+
+  it("shows the invite's link once when an approval's message could not be sent", async () => {
+    const cookie = await signIn();
+    library.mail = false;
+    const approved = await post("/requests/req-1/approve", cookie);
+    expect(approved.status).toBe(200);
+    const html = await approved.text();
+    expect(html).toContain("Approved, but the message could not be sent.");
+    expect(/register#invite=secret-inv-\d+/.exec(html)?.[0]).toBeTruthy();
+    expect(await (await get("/requests", cookie)).text()).not.toContain("register#invite=");
+  });
+
+  it("declines a request, and closes and opens the form on the homepage", async () => {
+    const cookie = await signIn();
+    const declined = await post("/requests/req-2/decline", cookie);
+    expect(declined.status).toBe(303);
+    expect(declined.headers.get("Location")).toBe("/requests");
+    expect(called("declineRequest")).toEqual([["declineRequest", "req-2"]]);
+    expect(await (await get("/requests", cookie)).text()).not.toContain("m2@example.test");
+    expect((await post("/requests/req-2/decline", cookie)).status).toBe(404);
+
+    const closed = await post("/requests/open", cookie, { open: "0" });
+    expect(closed.status).toBe(303);
+    expect(closed.headers.get("Location")).toBe("/requests#form");
+    expect(called("setRequestsOpen")).toEqual([["setRequestsOpen", false]]);
+    const html = await (await get("/requests", cookie)).text();
+    expect(html).toContain("<strong>Closed.</strong>");
+    expect(html).toContain('name="open" value="1"');
+    await post("/requests/open", cookie, { open: "1" });
+    expect(called("setRequestsOpen").at(-1)).toEqual(["setRequestsOpen", true]);
+    // A post without the form's own value neither opens nor closes.
+    await post("/requests/open", cookie, {});
+    await post("/requests/open", cookie, { open: "yes" });
+    expect(called("setRequestsOpen").length).toBe(2);
+    library.requestList = [];
+    const none = await (await get("/requests", cookie)).text();
+    expect(none).toContain("No request waits.");
+    expect(await (await get("/", cookie)).text()).not.toContain("for an invitation");
   });
 
   it("offers a workload's models best first and sets the one chosen", async () => {

@@ -4,7 +4,7 @@ A guide for a member with an invitation. It takes you from the invitation link t
 
 ## 1. Sign in
 
-Membership is by invitation. Open the link in the message you were sent, type your name and create a passkey. There is no password. Your account has the e-mail address the invitation went to; it is used only for messages about the account itself, and you can change it under **E-mail address** in Membership.
+Membership is by invitation. If you have none, ask for one at the end of `https://inkandwit.app`; the answer, when it is yes, is the same message. Open the link in the message you were sent, type your name and create a passkey. There is no password. Your account has the e-mail address the invitation went to; it is used only for messages about the account itself, and you can change it under **E-mail address** in Membership.
 
 After that, open `https://members.inkandwit.app` and choose **Sign in with a passkey**. A passkey belongs to that address, so one made on staging (`members.stage.inkandwit.app`) is never offered on production.
 

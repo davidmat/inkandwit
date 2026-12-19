@@ -51,6 +51,12 @@
     },
     "@library/site#test": {
       "dependsOn": ["build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.github/workflows/deploy.yml",
+        "$TURBO_ROOT$/apps/api/wrangler.jsonc",
+        "$TURBO_ROOT$/apps/api/src/invite-requests.ts"
+      ],
       "passThroughEnv": ["PLAYWRIGHT_CHROMIUM_PATH"]
     },
     "@library/web#test": {

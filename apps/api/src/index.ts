@@ -118,6 +118,7 @@ import { entryContent } from "./entry-content";
 import { endExtensionSession, extensionSession, extensionSignIn } from "./extension-sign-in";
 import { Highlights } from "./highlights";
 import { idempotency } from "./idempotency";
+import { requestInvite } from "./invite-requests";
 import { invites } from "./invites";
 import { handleQueue, type JobMessage, runScheduledJobs } from "./jobs";
 import { Knowledge } from "./knowledge";
@@ -139,6 +140,7 @@ import {
 import { WritingDesk } from "./publicist";
 import { push } from "./push";
 import { type R2Part, servedRange } from "./ranges";
+import { savingAllowed, tooMany } from "./rate-limits";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
 import { search } from "./search";
@@ -147,6 +149,11 @@ import { webmcp } from "./webmcp";
 import { xArticleLacksText } from "./x-api";
 
 const app = new Hono<AppEnv>();
+
+// The landing page's form for asking for an invitation (decision 810). Before the checks below,
+// which let in only the web app and the extension: this route takes the landing page's origin
+// and nothing else, and reads no session.
+app.post("/invite-requests", requestInvite);
 
 app.use("*", (c, next) =>
   cors({
@@ -226,6 +233,7 @@ api.get("/me", async (c) => {
 api.post("/items", async (c) => {
   const body = SaveRequest.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  if (!(await savingAllowed(c.env, c.var.userId))) return tooMany(c);
   // A page sent while a bot check showed is refused before it can replace or become an item.
   const wall = body.data.html !== undefined ? botWall(body.data.html) : null;
   if (wall)
@@ -307,6 +315,7 @@ api.post("/uploads", async (c) => {
   if (length > MAX_UPLOAD_BYTES) return c.json({ error: "the file is too large" }, 413);
   const body = c.req.raw.body;
   if (!body) return c.json({ error: "the file is empty" }, 400);
+  if (!(await savingAllowed(c.env, c.var.userId))) return tooMany(c);
   const library = new Library(c.env.DB, c.var.userId);
   const type = contentType === "application/pdf" ? "pdf" : "epub";
   const item = await library.createItem(uploadUrl(name), {
@@ -1101,6 +1110,7 @@ api.post("/entries/:id/read", async (c) => {
  * save from the extension without page content. Saving it again returns the same item.
  */
 api.post("/entries/:id/save", async (c) => {
+  if (!(await savingAllowed(c.env, c.var.userId))) return tooMany(c);
   const result = await saveEntry(c.env, c.var.userId, c.req.param("id"));
   if (result === "missing") return c.json({ error: "not found" }, 404);
   if ("error" in result) return c.json({ error: result.error, id: result.itemId }, 503);
@@ -1161,7 +1171,8 @@ api.post("/cards/:id/act", async (c) => {
     c.req.param("id"),
     body.data.action,
   );
-  if ("error" in result) return c.json({ error: result.error }, result.status);
+  if ("error" in result)
+    return result.status === 429 ? tooMany(c) : c.json({ error: result.error }, result.status);
   return c.json(result);
 });
 
@@ -1321,6 +1332,7 @@ api.post("/acquisitions/:id/accept", async (c) => {
     return c.json({ acquisition, itemId: acquisition.itemId } satisfies AcquisitionAccepted);
   if (acquisition.state !== "pending")
     return c.json({ error: `already ${acquisition.state}` }, 409);
+  if (!(await savingAllowed(c.env, c.var.userId))) return tooMany(c);
   const accepted = await acceptAcquisition(c.env, c.var.userId, acquisition);
   if (accepted === "taken") return c.json({ error: "already being accepted" }, 409);
   if (accepted === "gone") return c.json({ error: "the entry is gone" }, 410);

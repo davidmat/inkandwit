@@ -94,3 +94,26 @@ export const MEMBER_LIMIT_DEFAULTS: MemberLimits = { memberCeiling: 25, newMembe
 
 /** The most invitations an admin can leave a member with. */
 export const INVITES_LEFT_MAX = 100;
+
+/**
+ * Days an invite that nobody used is kept after it expired or was withdrawn, with the address it
+ * was for (decision 812). The cron step `removals` deletes it then.
+ */
+export const UNUSED_INVITE_DAYS = 30;
+
+/**
+ * Requests for an invitation, from the form on the landing page (decision 810). One is kept until
+ * the admin answers it, and for this many days at most.
+ */
+export const REQUEST_DAYS = 90;
+/** The most requests that wait at once: past it the form takes none, as when it is closed. */
+export const REQUESTS_WAITING_MAX = 100;
+/** The most characters of the line a person may add to their request. */
+export const REQUEST_WORDS_MAX = 200;
+
+/** What the form on the landing page sends: an address, and a line about its sender if they wish. */
+export const InviteRequestForm = z.object({
+  email: EmailAddress,
+  words: z.string().trim().max(REQUEST_WORDS_MAX).optional(),
+});
+export type InviteRequestForm = z.infer<typeof InviteRequestForm>;

@@ -251,6 +251,8 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "secret",
   "auth.ts: SELECT passkey_at FROM sessions WHERE token_hash = ? AND client = 'web' AND expires_at > ? #c1307480":
     "secret",
+  "invites.ts: DELETE FROM invites WHERE used_at IS NULL AND (expires_at <= ?1 OR revoked_at <= ?1) #9c8d7f7c":
+    "secret",
   "invites.ts: (SELECT COUNT(*) FROM invites WHERE created_by = ? AND from_supply = 1 AND user_id IS NULL #fa77acdd":
     "sender",
   "invites.ts: (SELECT COUNT(*) FROM invites WHERE created_by = ? AND from_supply = 1 AND user_id IS NULL #4ae4bf24":
@@ -278,6 +280,10 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "ceiling",
   "limits.ts: NOT EXISTS (SELECT 1 FROM users WHERE email = ? AND email_verified_at IS NOT NULL) AND NOT #c5d708ec":
     "ceiling",
+  "invite-requests.ts: SELECT r.id, r.email, r.words, r.created_at, EXISTS (SELECT 1 FROM users u WHERE u.email = #8bd18e93":
+    "admin",
+  "invite-requests.ts: DELETE FROM invite_requests WHERE id = ? AND EXISTS (SELECT 1 FROM invites WHERE id = ?) #9a47f3e3":
+    "admin",
   "account-removal.ts: UPDATE invites SET created_by = NULL WHERE created_by = ? #86d04b51":
     "removal",
   "account-removal.ts: DELETE FROM invites WHERE used_by = ?1 AND NOT EXISTS (SELECT 1 FROM users WHERE id = ?1) #83a74824":

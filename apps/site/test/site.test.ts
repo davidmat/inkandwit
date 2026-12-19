@@ -1,7 +1,9 @@
 /**
  * The landing page (issue #198, decision 590). Turborepo builds it before `test` (turbo.json); these tests read the
  * built pages in `dist/` and then open them in Chromium for axe (WCAG 2.1 A and AA, which includes
- * contrast) in both colour schemes, on a phone and a desktop width.
+ * contrast) in both colour schemes, on a phone and a desktop width. The request slip (decision
+ * 810) is posted in Chromium under the site's own content security policy, to a stand-in for the
+ * API.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -13,8 +15,17 @@ import { type Browser, chromium } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
-const PAGES = ["index.html", "privacy.html", "404.html"];
+/** Where the API sends a browser after the request slip: `REQUEST_PAGES` in the API. */
+const ANSWERS = ["requested", "requests-closed", "request-again"];
+const PAGES = ["index.html", "privacy.html", "404.html", ...ANSWERS.map((name) => `${name}.html`)];
 const html = (page: string) => readFileSync(join(DIST, page), "utf8");
+const repo = (path: string) =>
+  readFileSync(fileURLToPath(new URL(`../../../${path}`, import.meta.url)), "utf8");
+/** The address of each environment's landing page and API, as the deploy has them. */
+const DEPLOYED = (name: "site-url" | "api-url") =>
+  [...repo(".github/workflows/deploy.yml").matchAll(new RegExp(`${name}: (https://\\S+)`, "g"))]
+    .map((m) => m[1] as string)
+    .sort();
 
 describe("built pages", () => {
   it.each(PAGES)("%s carries the commit, a title and no script", (page) => {
@@ -39,9 +50,62 @@ describe("built pages", () => {
     expect(text).not.toMatch(/Ink&amp;Wit|InkWit|Inkwit|Ink \+ Wit|Ink and Wit/);
   });
 
-  it("the one action is Sign in, to the members' site", () => {
+  it("signs in at the members' site, and the one pink button is that", () => {
     const text = html("index.html");
     expect(text).toMatch(/href="https:\/\/members\.inkandwit\.app\/?"[^>]*>\s*Sign in/);
+    // Pink is the plain `.button`; the closing Sign in and the request slip's button are blue.
+    const buttons = [...text.matchAll(/class="(button[^"]*)"/g)].map((m) => m[1]);
+    expect(buttons.sort()).toEqual([
+      "button button-plate",
+      "button button-primary",
+      "button button-slip",
+    ]);
+  });
+
+  it("asks for an invitation with one plain form, posted to the API", () => {
+    const text = html("index.html");
+    const forms = [...text.matchAll(/<form\b[^>]*>/g)].map((m) => m[0]);
+    expect(forms).toHaveLength(1);
+    expect(forms[0]).toContain('method="post"');
+    // The build put the API's address in: a local one here, the environment's in a deploy.
+    expect(forms[0]).toMatch(/action="https?:\/\/[^"%]+\/invite-requests"/);
+    // An address, a line, and the field no person sees. Nothing else is sent.
+    const fields = [...text.matchAll(/<(?:input|textarea|select)\b[^>]*\bname="([^"]+)"/g)].map(
+      (m) => m[1],
+    );
+    expect(fields).toEqual(["email", "words", "website"]);
+    expect(text).toMatch(/<input[^>]*name="email"[^>]*required/);
+    expect(text).toMatch(/<input[^>]*name="words"[^>]*maxlength="200"/);
+    // The cover and the closing both lead to it.
+    expect(text.match(/href="#ask"/g)).toHaveLength(2);
+    expect(text).toContain('id="ask"');
+    for (const page of PAGES.filter((name) => name !== "index.html"))
+      expect(html(page), page).not.toMatch(/<form|<input/);
+  });
+
+  it("has the pages the API answers the form with, kept out of search engines", () => {
+    const api = repo("apps/api/src/invite-requests.ts");
+    const answers = [
+      ...(api.match(/REQUEST_PAGES = \{[\s\S]*?\} as const/)?.[0] ?? "").matchAll(
+        /: "\/([\w-]+)"/g,
+      ),
+    ].map((m) => m[1]);
+    expect(answers.sort()).toEqual([...ANSWERS].sort());
+    for (const name of ANSWERS) {
+      expect(existsSync(join(DIST, `${name}.html`)), name).toBe(true);
+      expect(html(`${name}.html`), name).toContain('<meta name="robots" content="noindex" />');
+    }
+    // The way back from "try again" is the slip itself.
+    expect(html("request-again.html")).toContain('href="/#ask"');
+  });
+
+  it("lets the form post to the API of each environment and to nowhere else", () => {
+    const allowed = CSP?.match(/form-action ([^;]+)/)?.[1]?.split(" ") ?? [];
+    expect(allowed.sort()).toEqual(["'self'", ...DEPLOYED("api-url")].sort());
+    // The API takes the form from its own environment's landing page only.
+    const config = repo("apps/api/wrangler.jsonc");
+    const origins = [...config.matchAll(/"SITE_ORIGIN": "(https:[^"]+)"/g)].map((m) => m[1]);
+    expect(origins.sort()).toEqual(DEPLOYED("site-url"));
   });
 
   it("every picture the page names was drawn", () => {
@@ -77,16 +141,21 @@ const TYPES: Record<string, string> = {
   ".ico": "image/x-icon",
 };
 
-/** The content security policy from public/_headers, as the deployed site sends it. */
-const CSP = readFileSync(join(DIST, "_headers"), "utf8").match(
-  /Content-Security-Policy: (.+)/,
-)?.[1];
+/** A header from public/_headers, as the deployed site sends it on every page. */
+const header = (name: string) =>
+  readFileSync(join(DIST, "_headers"), "utf8").match(new RegExp(`${name}: (.+)`))?.[1];
+const CSP = header("Content-Security-Policy");
+const REFERRER = header("Referrer-Policy");
 
 /**
  * Serves dist/ as Workers static assets would: /privacy is privacy.html, unknown is 404.html, and
- * every answer carries the content security policy.
+ * every answer carries the content security policy and the referrer policy. `api` stands in for
+ * the API the request slip posts to: the page's form and the policy name it in place of theirs.
  */
-function serve(): Promise<Server> {
+function serve(api?: { origin: string; allowed: boolean }): Promise<Server> {
+  const policy = api?.allowed
+    ? CSP?.replace(/form-action [^;]+/, `form-action 'self' ${api.origin}`)
+    : CSP;
   const server = createServer((req, res) => {
     let path = new URL(req.url ?? "/", "http://x").pathname;
     if (path === "/") path = "/index.html";
@@ -95,12 +164,22 @@ function serve(): Promise<Server> {
     const file = join(DIST, found ? path : "404.html");
     res.writeHead(found ? 200 : 404, {
       "content-type": TYPES[extname(file)] ?? "application/octet-stream",
-      ...(CSP ? { "content-security-policy": CSP } : {}),
+      ...(policy ? { "content-security-policy": policy } : {}),
+      ...(REFERRER ? { "referrer-policy": REFERRER } : {}),
     });
-    res.end(readFileSync(file));
+    const body = readFileSync(file);
+    res.end(
+      api && extname(file) === ".html"
+        ? body
+            .toString("utf8")
+            .replace(/action="[^"]+\/invite-requests"/, `action="${api.origin}/invite-requests"`)
+        : body,
+    );
   });
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }
+
+const originOf = (server: Server) => `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
 describe("accessibility", () => {
   const AXE = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
@@ -110,7 +189,7 @@ describe("accessibility", () => {
 
   beforeAll(async () => {
     server = await serve();
-    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    origin = originOf(server);
     const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
     browser = await chromium.launch(executablePath ? { executablePath } : {});
   });
@@ -120,29 +199,28 @@ describe("accessibility", () => {
     server?.close();
   });
 
-  it.each(["/", "/privacy", "/not-a-page"])(
-    "%s loads under its content security policy",
-    async (path) => {
-      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-      const blocked: string[] = [];
-      page.on("console", (m) => {
-        if (/Content Security Policy/i.test(m.text())) blocked.push(m.text());
-      });
-      try {
-        await page.goto(origin + path);
-        await page.evaluate(() => document.fonts.ready);
-        await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-        await page.waitForLoadState("networkidle");
-        expect(blocked).toEqual([]);
-        // The faces came from this site: Spectral is drawn, not a fallback.
-        expect(await page.evaluate(() => document.fonts.check("16px Spectral"))).toBe(true);
-      } finally {
-        await page.close();
-      }
-    },
-  );
+  const ROUTES = ["/", "/privacy", "/not-a-page", ...ANSWERS.map((name) => `/${name}`)];
 
-  const cases = ["/", "/privacy", "/not-a-page"].flatMap((path) =>
+  it.each(ROUTES)("%s loads under its content security policy", async (path) => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const blocked: string[] = [];
+    page.on("console", (m) => {
+      if (/Content Security Policy/i.test(m.text())) blocked.push(m.text());
+    });
+    try {
+      await page.goto(origin + path);
+      await page.evaluate(() => document.fonts.ready);
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await page.waitForLoadState("networkidle");
+      expect(blocked).toEqual([]);
+      // The faces came from this site: Spectral is drawn, not a fallback.
+      expect(await page.evaluate(() => document.fonts.check("16px Spectral"))).toBe(true);
+    } finally {
+      await page.close();
+    }
+  });
+
+  const cases = ROUTES.flatMap((path) =>
     (["light", "dark"] as const).flatMap((scheme) =>
       [390, 1440].map((width) => ({ path, scheme, width })),
     ),
@@ -180,5 +258,141 @@ describe("accessibility", () => {
     } finally {
       await page.close();
     }
+  });
+});
+
+describe("the request slip in a browser", () => {
+  let browser: Browser;
+  /** What the stand-in for the API was sent, and the page of the site it answers with. */
+  const posts: { origin: string | undefined; type: string | undefined; fields: URLSearchParams }[] =
+    [];
+  let answer = "/requested";
+  let site: Server;
+  let strict: Server;
+  let api: Server;
+
+  beforeAll(async () => {
+    // The API as the form meets it: it reads the post and sends the browser to a page of the
+    // site that posted, with 303, as apps/api/src/invite-requests.ts does.
+    api = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => {
+        body += chunk;
+      });
+      req.on("end", () => {
+        posts.push({
+          origin: req.headers.origin,
+          type: req.headers["content-type"],
+          fields: new URLSearchParams(body),
+        });
+        res.writeHead(303, { location: new URL(answer, req.headers.origin).toString() });
+        res.end();
+      });
+    });
+    await new Promise<void>((resolve) => api.listen(0, "127.0.0.1", resolve));
+    site = await serve({ origin: originOf(api), allowed: true });
+    strict = await serve({ origin: originOf(api), allowed: false });
+    const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
+    browser = await chromium.launch(executablePath ? { executablePath } : {});
+  });
+
+  afterAll(async () => {
+    await browser?.close();
+    for (const server of [site, strict, api]) server?.close();
+  });
+
+  it("is posted without a script, under the site's policy, and lands on the answer's page", async () => {
+    posts.length = 0;
+    answer = "/requested";
+    // No script runs on the page: the browser is told to run none, and the form still works.
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    try {
+      await page.goto(`${originOf(site)}/`);
+      // The cover's link leads to the slip.
+      await page.getByRole("link", { name: "Ask for one" }).first().click();
+      expect(new URL(page.url()).hash).toBe("#ask");
+      // A person meets two fields. The third is not shown and is not reached by Tab.
+      expect(await page.locator("#request-website").isVisible()).toBe(false);
+      await page.getByLabel("Your e-mail address").fill("ada@example.test");
+      await page.getByLabel("A line about you").fill("A friend of Grace.");
+      await page.keyboard.press("Tab");
+      expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe(
+        "Send the request",
+      );
+      await page.getByRole("button", { name: "Send the request" }).click();
+      await page.waitForURL(`${originOf(site)}/requested`);
+      expect(await page.getByRole("heading", { level: 1 }).textContent()).toBe(
+        "Your request is in.",
+      );
+    } finally {
+      await context.close();
+    }
+    expect(posts).toHaveLength(1);
+    // The API takes the form only from the landing page, which the browser names in Origin; a
+    // referrer policy that withheld it would have every request refused.
+    expect(posts[0]?.origin).toBe(originOf(site));
+    expect(posts[0]?.type).toBe("application/x-www-form-urlencoded");
+    expect(Object.fromEntries(posts[0]?.fields ?? [])).toEqual({
+      email: "ada@example.test",
+      words: "A friend of Grace.",
+      website: "",
+    });
+  });
+
+  it.each([
+    ["/requests-closed", "Not taking requests now."],
+    ["/request-again", "That did not go through."],
+  ])("lands on %s when the API answers so", async (path, heading) => {
+    answer = path;
+    const page = await browser.newPage();
+    try {
+      await page.goto(`${originOf(site)}/#ask`);
+      await page.getByLabel("Your e-mail address").fill("ada@example.test");
+      await page.getByRole("button", { name: "Send the request" }).click();
+      await page.waitForURL(originOf(site) + path);
+      expect(await page.getByRole("heading", { level: 1 }).textContent()).toBe(heading);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("is not sent without an address: the browser asks for one", async () => {
+    posts.length = 0;
+    const page = await browser.newPage();
+    try {
+      await page.goto(`${originOf(site)}/#ask`);
+      await page.getByRole("button", { name: "Send the request" }).click();
+      await page.getByLabel("Your e-mail address").fill("not an address");
+      await page.getByRole("button", { name: "Send the request" }).click();
+      await page.waitForTimeout(300);
+      expect(new URL(page.url()).pathname).toBe("/");
+    } finally {
+      await page.close();
+    }
+    expect(posts).toEqual([]);
+  });
+
+  it("goes to no host the policy does not name", async () => {
+    // The same page under the policy as deployed, which names the real API hosts and not this
+    // stand-in: the browser refuses to post the form there.
+    posts.length = 0;
+    const page = await browser.newPage();
+    const blocked: string[] = [];
+    page.on("console", (m) => {
+      if (/form-action/i.test(m.text())) blocked.push(m.text());
+    });
+    try {
+      await page.goto(`${originOf(strict)}/#ask`);
+      await page.getByLabel("Your e-mail address").fill("ada@example.test");
+      // The click starts a navigation that the policy stops, so there is none to wait for.
+      await page.getByRole("button", { name: "Send the request" }).click({ noWaitAfter: true });
+      await page.waitForTimeout(500);
+      expect(new URL(page.url()).pathname).toBe("/");
+      expect(blocked.length).toBeGreaterThan(0);
+    } finally {
+      await page.close();
+    }
+    expect(posts).toEqual([]);
   });
 });

@@ -1,6 +1,6 @@
 # Accounts, invites and passkeys
 
-A guide for the admin, with what a member can do about their own account. Accounts are invite-only (decision 241): there is no sign-up page, and the landing page says "Membership is by invitation." Each environment, staging and production, has its own accounts.
+A guide for the admin, with what a member can do about their own account. Accounts are invite-only (decision 241): there is no sign-up page, and the landing page says "Membership is by invitation." A person who knows no member can [ask for an invitation](#requests-for-an-invitation) there. Each environment, staging and production, has its own accounts.
 
 ## Invite someone
 
@@ -28,12 +28,54 @@ Inviting tells a member nothing about who else is a member. An address that alre
 
 An invitation opens nothing while the account that sent it is paused or being removed. It works again when that account is open again. When the account is deleted, every invitation it sent that was never used is deleted with it, with the address it was for; an invitation that was used stays with the account it made, without its sender.
 
+## Requests for an invitation
+
+The landing page has a request slip, "Ask for an invitation" (decision 810). A person leaves an e-mail address and, if they like, a line about themselves of at most 200 characters. The page runs no script: the slip is a plain form that the browser posts to the API, which sends the browser on to a page of the landing site that says what happened.
+
+Nothing is sent to the address at that point. The request waits in the [admin portal](admin-portal.md), under **Requests**, oldest first, with the address, the line, when it was asked and the day it will be deleted. The Overview says how many wait.
+
+- **Approve** makes an invite for the address and e-mails it, exactly as **Send invite** does: 14 days, once, from no member's supply. The request is then gone and the invite is under Invites. If the mail service does not take the message, the portal shows the link once to pass on by hand.
+- **Decline** deletes the request. Nothing is sent, and the person may ask again later.
+- A request nobody answers is deleted after 90 days, by the background job **Account removals**.
+
+A request for an address that already has an account or an open invite is marked "Already a member" or "Has an open invite" and can only be declined. The ceiling on members applies to an approval as to any invite.
+
+What the person is told does not depend on their address. An address that is a member's, was invited or already waits gets the same "Your request is in" as any other, so the slip tells nobody who is a member or who asked. One address waits once.
+
+The slip is open to anyone, so it is held in four ways:
+
+- Only the landing page of the same environment may post it: the API refuses another origin.
+- One connection may send 3 requests a minute ([Limits on calls](#limits-on-calls)); a fourth is sent back to try again.
+- The form has a field no person sees. A program that fills every field fills it too, and is told its request was taken while nothing is kept.
+- At most 100 requests wait at once. Past that the slip says requests are closed, to everyone alike, until the admin answers some.
+
+**Close the form**, under Requests, stops the slip taking requests and says so on the page it leads to; the requests that wait stay. **Open the form** takes requests again.
+
+Only the address, the line and the time are kept: not where a request came from. The audit log records an approval, a decline and each opening or closing by id, without the address or the line.
+
 ## Limits
 
 Two numbers, set in the portal under Invites (decision 808):
 
 - **Ceiling on members**, 25 unless changed. No invite is made, by the admin or by a member, once members and open invites together reach it. Accounts that are being removed do not count. An invite that was made is always honoured, so the ceiling is checked when an invite is made, not when it is used.
 - **Invitations a new member starts with**, 3 unless changed. It applies to accounts made afterwards.
+
+An invite nobody used is deleted 30 days after it expired or was withdrawn, with the address it was for, by the background job **Account removals** (decision 812). Until then it shows in the lists as expired or withdrawn. An invite that was used stays: it is how its member joined.
+
+## Limits on calls
+
+The API refuses a caller who asks too often, with status 429 and `Retry-After: 60` (decision 811):
+
+| What | Limit | Counted by |
+|---|---|---|
+| Signing in, and confirming an e-mail address | 20 calls a minute | the caller's connection |
+| Making an account from an invite | 10 calls a minute | the caller's connection |
+| The request slip on the landing page | 3 a minute | the caller's connection |
+| Saving: a link, a page from the extension, an upload, an entry, an accepted suggestion, by a member or by their connected assistant | 60 a minute | the member |
+
+A sign-in and a registration are two calls each, so the first two allow about half as many attempts. The web app keeps a save that was refused and sends it again by itself, as it does for a save made offline; the extension shows the message. The counts are Cloudflare's (the Workers Rate Limiting binding): they are kept for a minute at the place the call arrived, they are approximate, and the address they are counted by is not stored by the app. They stop a caller who hammers a door. How much a member may use over a day is a separate matter, planned with fair use in this milestone.
+
+Asking to recover an account by e-mail will get its limit with that feature, also in this milestone.
 
 ## E-mail address
 
@@ -89,7 +131,7 @@ Within the 30 days, signing in with the passkey says on which day the account wi
 
 ## What deletion removes
 
-The background job **Account removals** (`removals`, every 15 minutes) looks for accounts whose day has passed and deletes, in this order (decision 804):
+The background job **Account removals** (`removals`, every 15 minutes) first deletes the requests for an invitation that waited 90 days and the unused invites that closed 30 days ago. It then looks for accounts whose day has passed and deletes, in this order (decision 804):
 
 1. what the Librarian keeps for the account in its Durable Object: its conversations and its schedule;
 2. the account's files: snapshots, renditions and EPUB pictures, media, captures, and uploads still waiting;

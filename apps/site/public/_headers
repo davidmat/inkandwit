@@ -1,7 +1,10 @@
 # Response headers for the landing page (Workers static assets). The pages have no scripts and
 # load nothing from another origin, so the policy allows only this origin's styles, fonts and images.
+# The one form, the request slip on the cover, posts to the API of its environment, which answers
+# with a redirect back to a page of this site: form-action names the two API hosts and 'self', and
+# a browser checks the redirect against it too. A test fails if these hosts and the deploy's differ.
 /*
-  Content-Security-Policy: default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self' https://api.inkandwit.app https://api.stage.inkandwit.app; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: interest-cohort=()

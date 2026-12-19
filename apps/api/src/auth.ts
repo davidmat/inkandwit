@@ -23,6 +23,7 @@ import { z } from "zod";
 import { confirmEmail } from "./account-email";
 import { CONFIRMED, memberLimits } from "./limits";
 import { closedAccount, stay } from "./members";
+import { limitByAddress } from "./rate-limits";
 import { base64url, fromBase64url, newId, now, randomToken, sha256Hex } from "./util";
 
 // `__Host-`: only this host can set it, never a sibling such as staging (decision 577).
@@ -120,6 +121,12 @@ async function startSession(c: Context<AppEnv>, userId: string, verified: boolea
 }
 
 export const auth = new Hono<AppEnv>();
+
+// A caller past the limit is refused before a challenge is made or a passkey checked (decision
+// 811). Each sign-in and each registration is two calls, so the limits allow half as many.
+auth.use("/register/*", limitByAddress("REGISTER_LIMIT"));
+auth.use("/sign-in/*", limitByAddress("SIGN_IN_LIMIT"));
+auth.use("/email/confirm", limitByAddress("SIGN_IN_LIMIT"));
 
 auth.post("/register/options", async (c) => {
   const body = RegisterOptionsBody.safeParse(await c.req.json().catch(() => null));

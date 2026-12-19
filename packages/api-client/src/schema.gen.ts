@@ -123,6 +123,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/invite-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The landing page's form for asking for an invitation: takes that page's form, not JSON, and sends the browser to a page of the landing site (decision 810) */
+        post: operations["requestInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/register/options": {
         parameters: {
             query?: never;
@@ -2710,6 +2727,10 @@ export interface components {
         InviteList: {
             invites: components["schemas"]["Invite"][];
         };
+        InviteRequestForm: {
+            email: components["schemas"]["EmailAddress"];
+            words?: string;
+        };
         Item: {
             id: string;
             type: components["schemas"]["ItemType"];
@@ -3799,6 +3820,33 @@ export interface operations {
         responses: {
             /** @description Redirects onward. */
             302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    requestInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirects onward. */
+            303: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -19,6 +19,12 @@ import {
 import { forgetSettings, workloadConfig } from "../src/ai";
 import { NOT_VERIFIED } from "../src/auth";
 import { BenchService } from "../src/bench-service";
+import {
+  approveRequest,
+  declineRequest,
+  requestsOpen,
+  setRequestsOpen,
+} from "../src/invite-requests";
 import { setInvitesLeft } from "../src/invites";
 import { memberLimits, setMemberLimits } from "../src/limits";
 import { changeMember } from "../src/members";
@@ -35,6 +41,7 @@ import {
   WEB_ORIGIN,
 } from "./helpers";
 import { addressOf, CANARY, seed } from "./isolation-seed";
+import { mailTo, sentMail } from "./mail";
 
 const ctx = {
   waitUntil() {},
@@ -101,6 +108,17 @@ async function signedIn(name = "Owner") {
   const session = await service().signIn(await ticketFor(admin.cookie), STATE);
   if (!session) throw new Error("no portal session");
   return { admin, token: session.token };
+}
+
+/** A request for an invitation that waits, as the landing page's form stores one. */
+async function requestFrom(name: string, words: string | null = null) {
+  const id = newId();
+  await env.DB.prepare(
+    "INSERT INTO invite_requests (id, email, words, created_at) VALUES (?, ?, ?, ?)",
+  )
+    .bind(id, `${name}-${id.toLowerCase()}@example.test`, words, Date.now())
+    .run();
+  return id;
 }
 
 async function auditOf(adminId: string) {
@@ -373,6 +391,10 @@ const CALLS: Record<
   invites: (api, token) => api.invites(token),
   createInvite: (api, token) => api.createInvite(token, { note: "for a friend", days: 7 }),
   revokeInvite: (api, token) => api.revokeInvite(token, "no-such-invite"),
+  requests: (api, token) => api.requests(token),
+  approveRequest: (api, token) => api.approveRequest(token, "no-such-request"),
+  declineRequest: (api, token) => api.declineRequest(token, "no-such-request"),
+  setRequestsOpen: (api, token) => api.setRequestsOpen(token, true),
   jobs: (api, token) => api.jobs(token),
   runJob: (api, token) => api.runJob(token, "bulletin"),
   audit: (api, token) => api.audit(token),
@@ -535,7 +557,16 @@ describe("the audit log", () => {
   it("leaves a record for every method that changes something, and none for one that reads", async () => {
     // A method added to the service lands in CALLS (the test above fails otherwise), and so here:
     // unless it is named as a read, it must leave a record.
-    const READS = ["overview", "members", "limits", "models", "invites", "jobs", "audit"];
+    const READS = [
+      "overview",
+      "members",
+      "limits",
+      "models",
+      "invites",
+      "requests",
+      "jobs",
+      "audit",
+    ];
     const { admin, token } = await signedIn("Recorder");
     const records = async () => (await auditOf(admin.id)).length;
     const made = await service().createInvite(token, { note: "to withdraw", days: 7 });
@@ -546,6 +577,10 @@ describe("the audit log", () => {
       revokeInvite: (api, session) => api.revokeInvite(session, made.invite.id),
       changeMember: (api, session) => api.changeMember(session, "pause", member.id),
       setInvites: (api, session) => api.setInvites(session, member.id, 2),
+      approveRequest: async (api, session) =>
+        api.approveRequest(session, await requestFrom("approve")),
+      declineRequest: async (api, session) =>
+        api.declineRequest(session, await requestFrom("decline")),
     };
     for (const [name, make] of Object.entries(calls)) {
       const before = await records();
@@ -617,6 +652,19 @@ describe("the audit log", () => {
       .run();
     await expect(changeMember(env.DB, lost, "resume", member.id)).rejects.toThrow();
     expect(await count("users WHERE id = ? AND paused_at = 1", member.id)).toBe(1);
+
+    // A request is neither approved nor declined, and the form stays as it was.
+    const request = await requestFrom("stays");
+    const mails = sentMail.length;
+    await expect(approveRequest(testEnv, lost, request)).rejects.toThrow();
+    await expect(declineRequest(env.DB, lost, request)).rejects.toThrow();
+    expect(await count("invite_requests WHERE id = ?", request)).toBe(1);
+    expect(await count("invites WHERE created_by = ? AND note IS NULL", admin.id)).toBe(0);
+    expect(sentMail.length).toBe(mails);
+    const open = await requestsOpen(env.DB);
+    await expect(setRequestsOpen(env.DB, lost, !open)).rejects.toThrow();
+    expect(await requestsOpen(env.DB)).toBe(open);
+    await env.DB.prepare("DELETE FROM invite_requests WHERE id = ?").bind(request).run();
 
     expect(queued.length).toBe(messages);
     expect(await count("admin_audit WHERE admin_id = ?", admin.id)).toBe(records);
@@ -752,6 +800,50 @@ describe("the audit log", () => {
     // A cursor that is not one starts from the top instead of failing.
     const again = await service().audit(token, "not a cursor");
     expect(isRefused(again) ? [] : again.entries.length).toBe(50);
+  });
+});
+
+describe("requests for an invitation, in the portal", () => {
+  it("are counted, listed, approved with an invite and declined, each with its record", async () => {
+    const { admin, token } = await signedIn("Ada");
+    const api = service();
+    await env.DB.prepare("DELETE FROM invite_requests").run();
+    const yes = await requestFrom("yes", "A friend of Grace.");
+    const no = await requestFrom("no");
+    const overview = await api.overview(token);
+    if (isRefused(overview)) throw new Error("refused");
+    expect(overview.waitingRequests).toBe(2);
+    const listed = await api.requests(token);
+    if (isRefused(listed)) throw new Error("refused");
+    expect(listed.waiting.map((request) => request.id).sort()).toEqual([yes, no].sort());
+    const to = listed.waiting.find((request) => request.id === yes)?.email ?? "";
+
+    const approved = await api.approveRequest(token, yes);
+    if (isRefused(approved) || "error" in approved) throw new Error("not approved");
+    expect(approved).toMatchObject({ link: null, invite: { email: to, sent: true } });
+    expect(mailTo(to)?.subject).toBe("Your invitation to Ink & Wit");
+    expect(await api.declineRequest(token, no)).toEqual({ ok: true });
+    expect(await api.approveRequest(token, no)).toEqual({
+      error: "This request is gone: it was answered already, or it waited 90 days.",
+    });
+    const after = await api.overview(token);
+    expect(!isRefused(after) && after.waitingRequests).toBe(0);
+
+    expect(await api.setRequestsOpen(token, false)).toEqual({ open: false });
+    const closed = await api.requests(token);
+    expect(!isRefused(closed) && closed.open).toBe(false);
+    expect(await api.setRequestsOpen(token, true)).toEqual({ open: true });
+
+    const log = (await auditOf(admin.id)).filter((entry) => entry.action !== "portal.sign-in");
+    expect(log.map((entry) => [entry.via, entry.action, entry.subject])).toEqual([
+      ["portal", "request.approve", approved.invite.id],
+      ["portal", "request.decline", no],
+      ["portal", "requests.set", null],
+      ["portal", "requests.set", null],
+    ]);
+    // Ids and settings only: no address, and not the line a stranger typed (decision 800).
+    expect(JSON.stringify(log)).not.toContain("example.test");
+    expect(JSON.stringify(log)).not.toContain("Grace");
   });
 });
 
