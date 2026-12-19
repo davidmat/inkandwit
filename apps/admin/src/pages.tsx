@@ -1,0 +1,756 @@
+/**
+ * The portal's pages (docs/admin-portal.md): server-rendered Hono JSX in the Riso design system,
+ * with no client script. Everything shown comes from `AdminService`, which returns accounts,
+ * settings and counts, never a word from a library (decision 763).
+ */
+import type {
+  AiCatalogueModel,
+  AiSetting,
+  AiSettings,
+  AiWorkloadState,
+  AuditEntry,
+  AuditPage as AuditLogPage,
+  CreatedInvite,
+  Invite,
+  JobName,
+  JobRun,
+  JobState,
+  PortalAdmin,
+  PortalMember,
+  PortalOverview,
+  WebSearchTrial,
+} from "@library/schema";
+import type { Child, FC } from "hono/jsx";
+import { modelOption, PRICE_UNIT, rankedModels } from "./models";
+import { FEATURES, JOBS } from "./words";
+
+export type Section = "overview" | "members" | "invites" | "models" | "jobs" | "audit";
+
+export interface Chrome {
+  environment: string;
+  admin: PortalAdmin;
+  webOrigin: string;
+  benchOrigin: string;
+  current: Section | null;
+}
+
+/** A time as the page shows it. The pages run no script, so every time is UTC and says so. */
+const When: FC<{ at: number | null }> = ({ at }) =>
+  at === null ? (
+    <>–</>
+  ) : (
+    <time datetime={new Date(at).toISOString()}>
+      {new Date(at).toISOString().slice(0, 16).replace("T", " ")} UTC
+    </time>
+  );
+
+const Head: FC<{ title: string; refresh?: number | string }> = ({ title, refresh }) => (
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    {refresh ? <meta http-equiv="refresh" content={String(refresh)} /> : null}
+    <title>{title} · Admin portal · Ink &amp; Wit</title>
+    <link rel="stylesheet" href="/admin.css" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+);
+
+export const Layout: FC<{ title: string; chrome: Chrome; refresh?: number; children?: Child }> = ({
+  title,
+  chrome,
+  refresh,
+  children,
+}) => {
+  const nav = (href: string, label: string, key: Section) => (
+    <a href={href} aria-current={chrome.current === key ? "page" : undefined}>
+      {label}
+    </a>
+  );
+  return (
+    <html lang="en">
+      <Head title={title} {...(refresh ? { refresh } : {})} />
+      <body>
+        <div class="shell">
+          <nav class="side" aria-label="Admin portal">
+            <div class="brand">Ink &amp; Wit</div>
+            <div class="sub">Admin portal · {chrome.environment}</div>
+            {nav("/", "Overview", "overview")}
+            {nav("/members", "Members", "members")}
+            {nav("/invites", "Invites", "invites")}
+            {nav("/models", "Models", "models")}
+            {nav("/jobs", "Background jobs", "jobs")}
+            {nav("/audit", "Audit log", "audit")}
+            <div class="who">
+              Signed in as
+              <b>{chrome.admin.name}</b>
+            </div>
+            <a href={chrome.benchOrigin}>Model test bench</a>
+            <a href={chrome.webOrigin}>Back to the app</a>
+            <form method="post" action="/sign-out">
+              <button type="submit">Sign out</button>
+            </form>
+          </nav>
+          <main>{children}</main>
+        </div>
+      </body>
+    </html>
+  );
+};
+
+/** A page outside the portal: its door, before or after a session. */
+export const Door: FC<{ title: string; refresh?: string; children?: Child }> = ({
+  title,
+  refresh,
+  children,
+}) => (
+  <html lang="en">
+    <Head title={title} {...(refresh ? { refresh } : {})} />
+    <body>
+      <main class="door">
+        <h1>{title}</h1>
+        {children}
+      </main>
+    </body>
+  </html>
+);
+
+const ACTIONS: Record<string, string> = {
+  "portal.sign-in": "Signed in to the portal",
+  "portal.sign-out": "Signed out of the portal",
+  "model.set": "Chose a model",
+  "model.reset": "Returned a model to its default",
+  "reembed.restart": "Started re-embedding again",
+  "websearch.try": "Tried a web search",
+  "invite.create": "Made an invite",
+  "invite.revoke": "Withdrew an invite",
+  "job.run": "Ran a background job",
+};
+const VIA: Record<AuditEntry["via"], string> = {
+  portal: "Portal",
+  app: "App's admin page",
+  bench: "Test bench",
+};
+
+const change = (value: unknown) =>
+  value === null || value === undefined ? "" : JSON.stringify(value);
+
+const AuditTable: FC<{ entries: AuditEntry[]; values?: boolean }> = ({ entries, values }) => (
+  <section class="table-wrap" aria-label="The audit log" tabindex={0}>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">When</th>
+          <th scope="col">Admin</th>
+          <th scope="col">From</th>
+          <th scope="col">What</th>
+          <th scope="col">On</th>
+          {values ? <th scope="col">Before</th> : null}
+          {values ? <th scope="col">After</th> : null}
+        </tr>
+      </thead>
+      <tbody>
+        {entries.map((entry) => (
+          <tr>
+            <td>
+              <When at={entry.at} />
+            </td>
+            <td>{entry.adminName}</td>
+            <td>{VIA[entry.via]}</td>
+            <td>{ACTIONS[entry.action] ?? entry.action}</td>
+            <td>{entry.subject ?? ""}</td>
+            {values ? <td class="change">{change(entry.before)}</td> : null}
+            {values ? <td class="change">{change(entry.after)}</td> : null}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </section>
+);
+
+export const OverviewPage: FC<{ overview: PortalOverview }> = ({ overview }) => (
+  <>
+    <header class="head">
+      <div>
+        <h1>Overview</h1>
+        <p class="lede">
+          Accounts, settings and counts. Nothing from anyone's library is shown in this portal.
+        </p>
+      </div>
+    </header>
+    <div class="grid">
+      <div class="card stat">
+        <b>{overview.members}</b>
+        {overview.members === 1 ? "member" : "members"}, {overview.admins} of them{" "}
+        {overview.admins === 1 ? "an admin" : "admins"}
+        <a href="/members">Members</a>
+      </div>
+      <div class="card stat">
+        <b>{overview.openInvites}</b>
+        {overview.openInvites === 1 ? "invite" : "invites"} still open
+        <a href="/invites">Invites</a>
+      </div>
+      <div class="card stat">
+        <b>{overview.failedJobs}</b>
+        {overview.failedJobs === 1 ? "background job" : "background jobs"} failed on the last run
+        <a href="/jobs">Background jobs</a>
+      </div>
+      {overview.reembedding ? (
+        <div class="card stat">
+          <b>…</b>
+          Every library is being re-embedded
+          <a href="/models#embed">Models</a>
+        </div>
+      ) : null}
+    </div>
+    <section aria-labelledby="latest">
+      <h2 id="latest">Latest in the audit log</h2>
+      {overview.latest.length ? (
+        <AuditTable entries={overview.latest} />
+      ) : (
+        <p class="muted">Nothing yet.</p>
+      )}
+      <p>
+        <a href="/audit">The whole log</a>
+      </p>
+    </section>
+  </>
+);
+
+export const MembersPage: FC<{ members: PortalMember[] }> = ({ members }) => (
+  <>
+    <header class="head">
+      <div>
+        <h1>Members</h1>
+        <p class="lede">
+          Every account. What a member saves, reads, highlights or asks is never shown here.
+        </p>
+      </div>
+      <a class="button primary" href="/invites">
+        Invite someone
+      </a>
+    </header>
+    <section class="table-wrap" aria-label="Members" tabindex={0}>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Name</th>
+            <th scope="col">Role</th>
+            <th scope="col">Joined</th>
+            <th scope="col" class="num">
+              Passkeys
+            </th>
+            <th scope="col">Last signed in</th>
+          </tr>
+        </thead>
+        <tbody>
+          {members.map((member) => (
+            <tr>
+              <td>{member.name}</td>
+              <td>{member.admin ? <span class="chip">Admin</span> : "Member"}</td>
+              <td>
+                <When at={member.joinedAt} />
+              </td>
+              <td class="num">{member.passkeys}</td>
+              <td>
+                {member.lastSignInAt === null ? (
+                  <span class="muted">No session now</span>
+                ) : (
+                  <When at={member.lastSignInAt} />
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  </>
+);
+
+function inviteState(invite: Invite, at: number): Child {
+  if (invite.usedAt !== null) return `Used by ${invite.usedBy ?? "a removed account"}`;
+  if (invite.revoked) return "Withdrawn";
+  if (invite.expiresAt <= at) return "Expired";
+  return (
+    <>
+      Open until <When at={invite.expiresAt} />
+    </>
+  );
+}
+
+export const InvitesPage: FC<{
+  invites: Invite[];
+  at: number;
+  created?: CreatedInvite;
+  error?: string;
+}> = ({ invites, at, created, error }) => (
+  <>
+    <header class="head">
+      <div>
+        <h1>Invites</h1>
+        <p class="lede">
+          An invite is a link that makes one account. It is shown once, when it is made: only its
+          fingerprint is stored.
+        </p>
+      </div>
+    </header>
+    {created ? (
+      <div class="notice" role="status">
+        <p>
+          <strong>Copy this link now.</strong> It is shown this once and works once
+          {created.invite.note ? `, for “${created.invite.note}”` : ""}.
+        </p>
+        <span class="link-once">{created.link}</span>
+      </div>
+    ) : null}
+    {error ? (
+      <p class="error" role="alert">
+        {error}
+      </p>
+    ) : null}
+    <form method="post" action="/invites">
+      <fieldset>
+        <legend>New invite</legend>
+        <div class="row">
+          <label>
+            Who it is for (a note to yourself)
+            <input type="text" name="note" maxlength={200} autocomplete="off" />
+          </label>
+          <label>
+            Days it stays open
+            <input type="number" name="days" min="1" max="30" value="7" required />
+          </label>
+          <button class="primary" type="submit">
+            Create invite
+          </button>
+        </div>
+      </fieldset>
+    </form>
+    <section class="table-wrap" aria-label="Invites" tabindex={0}>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">For</th>
+            <th scope="col">Made</th>
+            <th scope="col">State</th>
+            <th scope="col">
+              <span class="muted">Withdraw</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {invites.map((invite) => {
+            const open = invite.usedAt === null && !invite.revoked && invite.expiresAt > at;
+            return (
+              <tr>
+                <td>{invite.note ?? <span class="muted">No note</span>}</td>
+                <td>
+                  <When at={invite.createdAt} />
+                </td>
+                <td>{inviteState(invite, at)}</td>
+                <td>
+                  {open ? (
+                    <form method="post" action={`/invites/${encodeURIComponent(invite.id)}/revoke`}>
+                      <button
+                        type="submit"
+                        class="danger"
+                        aria-label={`Withdraw the invite${invite.note ? ` for ${invite.note}` : ""}`}
+                      >
+                        Withdraw
+                      </button>
+                    </form>
+                  ) : null}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+    {invites.length === 0 ? <p class="muted">No invites yet.</p> : null}
+  </>
+);
+
+const labelOf = (catalogue: AiCatalogueModel[], model: string) =>
+  catalogue.find((m) => m.model === model)?.label ?? model;
+
+const OtherFields: FC<{ current: AiSetting }> = ({ current }) => {
+  switch (current.kind) {
+    case "decision":
+      return (
+        <label>
+          Where the case goes
+          <select name="caseField">
+            <option value="input" selected={current.caseField === "input"}>
+              In “input”
+            </option>
+            <option value="state" selected={current.caseField === "state"}>
+              In “state”
+            </option>
+          </select>
+        </label>
+      );
+    case "embedding":
+      return (
+        <>
+          <label>
+            Protocol
+            <select name="protocol">
+              <option value="workers-ai" selected={current.protocol === "workers-ai"}>
+                Workers AI
+              </option>
+              <option value="openai" selected={current.protocol === "openai"}>
+                OpenAI
+              </option>
+            </select>
+          </label>
+          <label>
+            Dimensions
+            <input type="number" name="dimensions" min="1" step="1" value={current.dimensions} />
+          </label>
+          <label>
+            Least similarity for a match
+            <input
+              type="number"
+              name="minSimilarity"
+              min="-1"
+              max="1"
+              step="any"
+              value={current.minSimilarity}
+            />
+          </label>
+        </>
+      );
+    case "speech":
+      return (
+        <label>
+          Bytes of audio per request
+          <input type="number" name="chunkBytes" min="1" step="1" value={current.chunkBytes} />
+        </label>
+      );
+    case "search":
+      return (
+        <label>
+          Results per search
+          <input type="number" name="limit" min="1" max="10" step="1" value={current.limit} />
+        </label>
+      );
+    default:
+      return null;
+  }
+};
+
+const Workload: FC<{
+  state: AiWorkloadState;
+  settings: AiSettings;
+  error?: string;
+  trial?: WebSearchTrial;
+}> = ({ state, settings, error, trial }) => {
+  const { workload, current } = state;
+  const feature = FEATURES[workload];
+  const models = rankedModels(settings.catalogue, state.kind, workload);
+  const listed = models.some((m) => m.model === current.model);
+  const fallback = current.kind === "chat" ? current.fallback : undefined;
+  const takesFallback = current.kind === "chat" && workload !== "agent";
+  const action = `/models/${workload}`;
+  const heading = `workload-${workload}`;
+  const reembed = settings.reembed;
+  return (
+    <section class="card workload" id={workload} aria-labelledby={heading}>
+      <div>
+        <h2 id={heading}>{feature.name}</h2>
+        <p class="muted">{feature.does}</p>
+      </div>
+      <p class="now">
+        Now: {labelOf(settings.catalogue, current.model)}
+        {fallback ? `, falling back to ${labelOf(settings.catalogue, fallback)}` : ""}
+        {state.changed ? (
+          <>
+            {" "}
+            · chosen <When at={state.changed.at} />
+          </>
+        ) : (
+          " · the default"
+        )}
+      </p>
+      {error ? (
+        <p class="error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <form method="post" action={action} class="row">
+        <label>
+          Model
+          <select name="model" required>
+            {listed ? null : (
+              <option value="" selected>
+                {current.model} (not on the list)
+              </option>
+            )}
+            {models.map((m) => (
+              <option value={m.model} selected={m.model === current.model}>
+                {modelOption(m, workload)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {takesFallback ? (
+          <label>
+            Fallback, when the model fails
+            <select name="fallback">
+              <option value="" selected={!fallback}>
+                None
+              </option>
+              {models.map((m) => (
+                <option value={m.model} selected={m.model === fallback}>
+                  {m.label} ({m.provider})
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        <button class="primary" type="submit">
+          Use this model
+        </button>
+      </form>
+      {state.changed ? (
+        <form method="post" action={`${action}/reset`}>
+          <button type="submit">
+            Reset to the default ({labelOf(settings.catalogue, state.default.model)})
+          </button>
+        </form>
+      ) : null}
+      <details>
+        <summary>A model that is not on the list</summary>
+        <form method="post" action={action} class="row">
+          <input type="hidden" name="other" value="1" />
+          <label>
+            Model name, as the gateway knows it
+            <input type="text" name="name" maxlength={200} required autocomplete="off" />
+          </label>
+          <OtherFields current={current} />
+          <label>
+            Price in ({PRICE_UNIT[state.kind]})
+            <input type="number" name="priceInput" min="0" step="any" value={current.price.input} />
+          </label>
+          <label>
+            Price out
+            <input
+              type="number"
+              name="priceOutput"
+              min="0"
+              step="any"
+              value={current.price.output}
+            />
+          </label>
+          {takesFallback ? (
+            <label>
+              Fallback model name
+              <input type="text" name="fallback" maxlength={200} autocomplete="off" />
+            </label>
+          ) : null}
+          <button type="submit">Use this model</button>
+        </form>
+      </details>
+      {workload === "embed" ? (
+        <>
+          <p class="notice">
+            Changing this model re-embeds every library, which takes a while and is paid for in
+            embedding calls. The model must write vectors of {settings.embedDimensions} dimensions.
+          </p>
+          {reembed ? (
+            <p role="status">
+              {reembed.running ? (
+                <>
+                  Re-embedding every library with {labelOf(settings.catalogue, reembed.model)}:{" "}
+                  {reembed.done} of {reembed.total} done.
+                </>
+              ) : (
+                <>
+                  Every library was re-embedded with {labelOf(settings.catalogue, reembed.model)},{" "}
+                  <When at={reembed.finishedAt} />.
+                </>
+              )}
+            </p>
+          ) : null}
+          {reembed?.running ? (
+            <form method="post" action="/models/embed/reembed">
+              <button type="submit">Start re-embedding again</button>
+            </form>
+          ) : null}
+        </>
+      ) : null}
+      {workload === "websearch" ? (
+        <>
+          <form method="post" action="/models/websearch/try" class="row">
+            <label>
+              Try one search, to see that the provider's key works
+              <input type="search" name="query" minlength={2} maxlength={300} required />
+            </label>
+            <button type="submit">Search</button>
+          </form>
+          {trial ? (
+            <div class="notice" role="status">
+              {trial.ok ? (
+                <>
+                  <p>
+                    {trial.provider} answered “{trial.query}” with {trial.results.length}{" "}
+                    {trial.results.length === 1 ? "result" : "results"}.
+                  </p>
+                  <ul>
+                    {trial.results.map((result) => (
+                      <li>
+                        {result.title} <span class="muted">{result.url}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p class="error">
+                  {trial.provider} did not answer: {trial.error ?? "no reason given"}
+                </p>
+              )}
+            </div>
+          ) : null}
+        </>
+      ) : null}
+    </section>
+  );
+};
+
+export const ModelsPage: FC<{
+  settings: AiSettings;
+  error?: { workload: string; message: string };
+  trial?: WebSearchTrial;
+}> = ({ settings, error, trial }) => (
+  <>
+    <header class="head">
+      <div>
+        <h1>Models</h1>
+        <p class="lede">
+          The model behind each thing the app does with AI, for every account. A change is in use
+          within seconds. Models are ranked by their score on the test bench.
+        </p>
+      </div>
+    </header>
+    {settings.workloads.map((state) => (
+      <Workload
+        state={state}
+        settings={settings}
+        {...(error?.workload === state.workload ? { error: error.message } : {})}
+        {...(trial && state.workload === "websearch" ? { trial } : {})}
+      />
+    ))}
+  </>
+);
+
+function result(job: JobName, counts: Record<string, number> | null): string {
+  const labels = JOBS[job].counts;
+  const parts = Object.entries(counts ?? {})
+    .filter(([key, n]) => n > 0 && labels[key])
+    .map(([key, n]) => `${n} ${(labels[key] as [string, string])[n === 1 ? 0 : 1]}`);
+  return parts.length ? parts.join(", ") : "nothing was due";
+}
+
+const LastRun: FC<{ job: JobName; run: JobRun | null }> = ({ job, run }) => {
+  if (!run) return <span class="muted">Not run yet</span>;
+  const who = run.trigger === "cron" ? "on schedule" : `by ${run.by ?? "an admin"}`;
+  return (
+    <>
+      <span class={`chip ${run.status === "failed" ? "failed" : "ok"}`}>
+        {run.status === "failed" ? "Failed" : "Ran"}
+      </span>{" "}
+      <When at={run.finishedAt ?? run.queuedAt} />, {who}:{" "}
+      {run.status === "failed" ? (run.error ?? "no reason given") : result(job, run.result)}
+    </>
+  );
+};
+
+export const JobsPage: FC<{ jobs: JobState[]; error?: { job: string; message: string } }> = ({
+  jobs,
+  error,
+}) => (
+  <>
+    <header class="head">
+      <div>
+        <h1>Background jobs</h1>
+        <p class="lede">
+          Every step of the 15-minute schedule, with its last run. Each is safe to run twice. An
+          error's text is shown without addresses, site names or quoted words; the whole text is in
+          the Worker's log.
+        </p>
+      </div>
+    </header>
+    <section class="table-wrap" aria-label="Background jobs" tabindex={0}>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Job</th>
+            <th scope="col">Last run</th>
+            <th scope="col">
+              <span class="muted">Run</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {jobs.map((state) => {
+            const job = JOBS[state.job];
+            return (
+              <tr id={state.job}>
+                <td>
+                  <strong>{job.name}</strong>
+                  <br />
+                  <span class="muted">{job.does}</span>
+                </td>
+                <td>
+                  <LastRun job={state.job} run={state.last} />
+                  {error?.job === state.job ? (
+                    <p class="error" role="alert">
+                      {error.message}
+                    </p>
+                  ) : null}
+                </td>
+                <td>
+                  {state.active ? (
+                    <span class="chip" role="status">
+                      {state.active.status === "running" ? "Running…" : "Queued…"}
+                    </span>
+                  ) : (
+                    <form method="post" action={`/jobs/${state.job}/run`}>
+                      <button type="submit" aria-label={`Run now: ${job.name}`}>
+                        Run now
+                      </button>
+                    </form>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+  </>
+);
+
+export const AuditPage: FC<{ page: AuditLogPage; first: boolean }> = ({ page, first }) => (
+  <>
+    <header class="head">
+      <div>
+        <h1>Audit log</h1>
+        <p class="lede">
+          What admins did, from the portal, the app's admin page and the test bench, newest first.
+          Records are only ever added.
+        </p>
+      </div>
+    </header>
+    {page.entries.length ? (
+      <AuditTable entries={page.entries} values />
+    ) : (
+      <p class="muted">Nothing here.</p>
+    )}
+    <p class="pager row">
+      {first ? null : <a href="/audit">Newest</a>}
+      {page.next ? <a href={`/audit?before=${encodeURIComponent(page.next)}`}>Older</a> : null}
+    </p>
+  </>
+);

@@ -1,0 +1,160 @@
+/**
+ * The internal API between the admin portal and the API Worker (docs/admin-portal.md; decision
+ * 762). The API Worker implements it as the `AdminService` entrypoint; the portal Worker reaches
+ * it through a Service Binding, so it is never on the public internet. The portal holds no data:
+ * even its sessions are kept by the API Worker, and every call but `signIn` names the session it
+ * is made for, which the service checks against the admin role each time.
+ *
+ * Nothing here returns anything from a library: no title, address, site name, text or search word
+ * (decision 763). A test puts a canary into a library and reads every answer for it.
+ */
+import type { AiSettings, CreatedInvite, Invite, InviteList, WebSearchTrial } from "./admin";
+import type { JobRun, JobState } from "./jobs";
+
+/** The admin a portal session belongs to. */
+export interface PortalAdmin {
+  id: string;
+  name: string;
+}
+
+/** A portal session, as `signIn` starts it. The token is the cookie's value, given this once. */
+export interface PortalSession {
+  token: string;
+  admin: PortalAdmin;
+  expiresAt: number;
+}
+
+/** The answer to a call whose session is unknown, over, or no longer an admin's. */
+export interface Refused {
+  refused: true;
+}
+export type Answer<T> = T | Refused;
+
+export function isRefused(answer: unknown): answer is Refused {
+  return typeof answer === "object" && answer !== null && (answer as Refused).refused === true;
+}
+
+/** A change that could not be made, in words for the admin. */
+export interface Failed {
+  error: string;
+}
+
+export function isFailed(answer: unknown): answer is Failed {
+  return (
+    typeof answer === "object" && answer !== null && typeof (answer as Failed).error === "string"
+  );
+}
+
+/** A member, as the admin sees one: the account, never the library. */
+export interface PortalMember {
+  id: string;
+  name: string;
+  admin: boolean;
+  joinedAt: number;
+  /** How many passkeys the account has. */
+  passkeys: number;
+  /** When a session of the account last began; null when none is live. */
+  lastSignInAt: number | null;
+}
+
+/** Where an admin's action came from. `app` is the web app's admin page, until it goes. */
+export const AUDIT_VIAS = ["portal", "app", "bench"] as const;
+export type AuditVia = (typeof AUDIT_VIAS)[number];
+
+/** One record of the audit log. Records are only ever added. */
+export interface AuditEntry {
+  id: string;
+  at: number;
+  adminId: string;
+  /** The admin's name as it was at the time. */
+  adminName: string;
+  via: AuditVia;
+  /** Such as `model.set`, `invite.create`, `job.run`. */
+  action: string;
+  /** What it was done to: a workload, an invite's id, a job. */
+  subject: string | null;
+  /** The value before and after, as JSON values; null when there was none. */
+  before: unknown;
+  after: unknown;
+}
+
+export interface AuditPage {
+  entries: AuditEntry[];
+  /** Pass as `before` for the next, older page; null when this is the last. */
+  next: string | null;
+}
+
+/** The numbers on the portal's first page. */
+export interface PortalOverview {
+  members: number;
+  admins: number;
+  /** Invites that can still be used. */
+  openInvites: number;
+  /** Background jobs whose latest run failed. */
+  failedJobs: number;
+  /** Whether every library is being re-embedded. */
+  reembedding: boolean;
+  /** The latest records of the audit log. */
+  latest: AuditEntry[];
+}
+
+export interface AdminApi {
+  /**
+   * Redeems a one-time sign-in ticket made for this state and starts a portal session. Null when
+   * the ticket is not valid or its account is no longer an admin.
+   */
+  signIn(ticket: string, state: string): Promise<PortalSession | null>;
+  /** Who a session belongs to; null when it is unknown, over, or no longer an admin's. */
+  session(token: string): Promise<PortalAdmin | null>;
+  signOut(token: string): Promise<void>;
+
+  overview(token: string): Promise<Answer<PortalOverview>>;
+  members(token: string): Promise<Answer<PortalMember[]>>;
+
+  models(token: string): Promise<Answer<AiSettings>>;
+  /** Sets a workload's model. The setting is an `AiSetting` of the workload's kind. */
+  setModel(
+    token: string,
+    workload: string,
+    setting: unknown,
+  ): Promise<Answer<{ ok: true } | Failed>>;
+  /** Returns a workload to the model the Worker's configuration names. */
+  resetModel(token: string, workload: string): Promise<Answer<{ ok: true } | Failed>>;
+  /** One real web search with the provider in use, to see that its key works. */
+  tryWebSearch(token: string, query: string): Promise<Answer<WebSearchTrial | Failed>>;
+  /** Starts re-embedding again with the model in use, for a run that stopped. */
+  restartReembed(token: string): Promise<Answer<{ ok: true }>>;
+
+  invites(token: string): Promise<Answer<InviteList>>;
+  /** Makes an invite. The input is a `CreateInvite`; the link in the answer exists this once. */
+  createInvite(token: string, input: unknown): Promise<Answer<CreatedInvite | Failed>>;
+  /** Withdraws an invite that has not been used. */
+  revokeInvite(token: string, id: string): Promise<Answer<Invite | Failed>>;
+
+  /** Every background job with its latest run. Error texts carry no address or site name. */
+  jobs(token: string): Promise<Answer<JobState[]>>;
+  runJob(token: string, job: string): Promise<Answer<{ run: JobRun } | { busy: JobRun } | Failed>>;
+
+  /** The audit log, newest first, 50 records a page. */
+  audit(token: string, before?: string): Promise<Answer<AuditPage>>;
+}
+
+/** Every method of `AdminApi`, for tests that must try each one. */
+export const ADMIN_API_METHODS = [
+  "signIn",
+  "session",
+  "signOut",
+  "overview",
+  "members",
+  "models",
+  "setModel",
+  "resetModel",
+  "tryWebSearch",
+  "restartReembed",
+  "invites",
+  "createInvite",
+  "revokeInvite",
+  "jobs",
+  "runJob",
+  "audit",
+] as const satisfies readonly (keyof AdminApi)[];

@@ -1,0 +1,790 @@
+/**
+ * The API Worker's side of the admin portal (decisions 762 and 763; docs/admin-portal.md): the
+ * sign-in hand-off with its fresh passkey check, the portal's sessions, `AdminService`, the audit
+ * log, and the rule that nothing the portal can ask for comes from a library. The portal Worker
+ * itself is tested in apps/admin.
+ */
+
+import { env } from "cloudflare:test";
+import { ADMIN_API_METHODS, type AdminApi, type AuditVia, isRefused } from "@library/schema";
+import { afterEach, describe, expect, it } from "vitest";
+import * as changes from "../src/admin";
+import { runJobNow, withoutLibraryWords } from "../src/admin-jobs";
+import {
+  ADMIN_SESSION_TTL_MS,
+  ADMIN_TICKET_TTL_MS,
+  AdminService,
+  PASSKEY_FRESH_MS,
+} from "../src/admin-service";
+import { forgetSettings, workloadConfig } from "../src/ai";
+import { NOT_VERIFIED } from "../src/auth";
+import { BenchService } from "../src/bench-service";
+import { newId, sha256Hex } from "../src/util";
+import { SoftwareAuthenticator } from "./authenticator";
+import {
+  call,
+  cookieFrom,
+  createInvite,
+  createUser,
+  gateway,
+  queued,
+  testEnv,
+  WEB_ORIGIN,
+} from "./helpers";
+import { CANARY, seed } from "./isolation-seed";
+
+const ctx = {
+  waitUntil() {},
+  passThroughOnException() {},
+  props: {},
+} as unknown as ExecutionContext;
+
+const service = () => new AdminService(ctx, testEnv);
+const STATE = "admin-state-0123456789abcdef";
+
+afterEach(async () => {
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM ai_settings"),
+    env.DB.prepare("DELETE FROM ai_settings_changes"),
+    env.DB.prepare("DELETE FROM reembeds"),
+    env.DB.prepare("DELETE FROM job_runs"),
+  ]);
+  forgetSettings();
+  queued.splice(
+    0,
+    queued.length,
+    ...queued.filter((message) => (message as { stage: string }).stage !== "job"),
+  );
+});
+
+const tokenOf = (cookie: string) => cookie.replace("__Host-session=", "");
+
+/** Says when the session behind a cookie last had its passkey checked. */
+async function passkeyChecked(cookie: string, at: number | null) {
+  await env.DB.prepare("UPDATE sessions SET passkey_at = ? WHERE token_hash = ?")
+    .bind(at, await sha256Hex(tokenOf(cookie)))
+    .run();
+}
+
+/** An admin whose session had its passkey checked just now. */
+async function createAdmin(name = "Owner") {
+  const user = await createUser(name);
+  await env.DB.prepare("UPDATE users SET admin = 1 WHERE id = ?").bind(user.id).run();
+  await passkeyChecked(user.cookie, Date.now());
+  return user;
+}
+
+const handOff = (state: string, cookie?: string) =>
+  call(`/admin-sign-in?state=${encodeURIComponent(state)}`, {
+    redirect: "manual",
+    ...(cookie ? { cookie } : {}),
+  });
+
+async function ticketFor(cookie: string, state = STATE): Promise<string> {
+  const response = await handOff(state, cookie);
+  expect(response.status).toBe(302);
+  const back = new URL(response.headers.get("Location") ?? "");
+  expect(back.origin).toBe(new URL(env.ADMIN_ORIGIN).origin);
+  expect(back.pathname).toBe("/auth");
+  expect(back.searchParams.get("state")).toBe(state);
+  const ticket = back.searchParams.get("ticket");
+  if (!ticket) throw new Error("no ticket");
+  return ticket;
+}
+
+/** A signed-in portal session of a new admin. */
+async function signedIn(name = "Owner") {
+  const admin = await createAdmin(name);
+  const session = await service().signIn(await ticketFor(admin.cookie), STATE);
+  if (!session) throw new Error("no portal session");
+  return { admin, token: session.token };
+}
+
+async function auditOf(adminId: string) {
+  const { results } = await env.DB.prepare(
+    "SELECT via, action, subject, before, after, admin_name FROM admin_audit WHERE admin_id = ? ORDER BY seq",
+  )
+    .bind(adminId)
+    .all<{
+      via: string;
+      action: string;
+      subject: string | null;
+      before: string | null;
+      after: string | null;
+      admin_name: string;
+    }>();
+  return results.map((row) => ({
+    ...row,
+    before: row.before === null ? null : (JSON.parse(row.before) as unknown),
+    after: row.after === null ? null : (JSON.parse(row.after) as unknown),
+  }));
+}
+
+describe("the portal's sign-in hand-off", () => {
+  it("sends a signed-out browser to the web app's sign-in, which comes back here", async () => {
+    const response = await handOff(STATE);
+    expect(response.status).toBe(302);
+    const to = new URL(response.headers.get("Location") ?? "");
+    expect(to.origin).toBe(new URL(env.WEB_ORIGIN).origin);
+    expect(to.pathname).toBe("/");
+    expect(to.searchParams.get("continue")).toContain("/admin-sign-in?state=");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it("refuses a malformed state, and a member who is not an admin", async () => {
+    const admin = await createAdmin();
+    expect((await handOff("short", admin.cookie)).status).toBe(400);
+    expect((await handOff("has spaces in it but long enough", admin.cookie)).status).toBe(400);
+    const member = await createUser();
+    await passkeyChecked(member.cookie, Date.now());
+    const refused = await handOff(STATE, member.cookie);
+    expect(refused.status).toBe(403);
+    expect(refused.headers.get("Location")).toBeNull();
+  });
+
+  it("asks an admin to confirm with a passkey when the last check is old or missing", async () => {
+    const admin = await createAdmin();
+    const confirmFor = async () => {
+      const response = await handOff(STATE, admin.cookie);
+      expect(response.status).toBe(302);
+      const to = new URL(response.headers.get("Location") ?? "");
+      return to.origin === new URL(env.WEB_ORIGIN).origin && to.pathname === "/confirm"
+        ? to.searchParams.get("continue")
+        : null;
+    };
+    // A session that never had a passkey checked, as one started another way would be.
+    await passkeyChecked(admin.cookie, null);
+    expect(await confirmFor()).toContain("/admin-sign-in?state=");
+    await passkeyChecked(admin.cookie, Date.now() - PASSKEY_FRESH_MS - 1000);
+    expect(await confirmFor()).toContain("/admin-sign-in?state=");
+    await passkeyChecked(admin.cookie, Date.now() - PASSKEY_FRESH_MS + 30_000);
+    expect(await confirmFor()).toBeNull();
+    expect(PASSKEY_FRESH_MS).toBe(5 * 60_000);
+  });
+
+  const post = (path: string, body: unknown, cookie?: string) =>
+    call(path, { method: "POST", body: JSON.stringify(body), ...(cookie ? { cookie } : {}) });
+
+  /** A new account with the admin role, registered with this passkey. */
+  async function registerAdmin(authenticator: SoftwareAuthenticator) {
+    const start = await post("/auth/register/options", {
+      token: await createInvite(),
+      name: "Owner",
+    });
+    const registration = (await start.json()) as {
+      challengeId: string;
+      options: { challenge: string; user: { id: string }; rp: { id: string } };
+    };
+    const registered = await post("/auth/register/verify", {
+      challengeId: registration.challengeId,
+      response: await authenticator.register(registration.options),
+      name: "Owner",
+    });
+    const cookie = cookieFrom(registered);
+    const me = (await (await call("/me", { cookie })).json()) as { id: string };
+    await env.DB.prepare("UPDATE users SET admin = 1 WHERE id = ?").bind(me.id).run();
+    return { id: me.id, cookie };
+  }
+
+  /** Signs in with the passkey: as the confirm page does (`?verify=user`), or as the sign-in page. */
+  async function signInWith(authenticator: SoftwareAuthenticator, query: string, cookie?: string) {
+    const options = (await (await post(`/auth/sign-in/options${query}`, {})).json()) as {
+      challengeId: string;
+      options: { challenge: string; userVerification: string };
+    };
+    const response = await post(
+      `/auth/sign-in/verify${query}`,
+      { challengeId: options.challengeId, response: await authenticator.signIn(options.options) },
+      cookie,
+    );
+    return { response, asked: options.options.userVerification };
+  }
+
+  const sentTo = async (cookie: string) =>
+    new URL((await handOff(STATE, cookie)).headers.get("Location") ?? "").pathname;
+
+  it("opens after the admin confirms with the passkey, which ends the older session", async () => {
+    const authenticator = new SoftwareAuthenticator(WEB_ORIGIN);
+    const { id, cookie: first } = await registerAdmin(authenticator);
+    // A new session has just had its passkey checked.
+    await ticketFor(first);
+
+    // Hours later the check is old: the hand-off asks for the passkey again.
+    await passkeyChecked(first, Date.now() - 3 * 3600_000);
+    expect(await sentTo(first)).toBe("/confirm");
+
+    const { response: confirmed, asked } = await signInWith(authenticator, "?verify=user", first);
+    expect(asked).toBe("required");
+    expect(confirmed.status).toBe(200);
+    const second = cookieFrom(confirmed);
+    expect(second).not.toBe(first);
+    const session = await service().signIn(await ticketFor(second), STATE);
+    expect(session?.admin.id).toBe(id);
+    // One session for this browser, not two.
+    expect((await call("/me", { cookie: first })).status).toBe(401);
+    expect((await call("/me", { cookie: second })).status).toBe(200);
+  });
+
+  it("opens only after a passkey that checked who was using it", async () => {
+    // A security key with no PIN proves that someone touched it, not who.
+    const authenticator = new SoftwareAuthenticator(WEB_ORIGIN);
+    authenticator.verifiesUser = false;
+    const { cookie: first } = await registerAdmin(authenticator);
+    // It signs in to the library, and the portal asks for more.
+    expect((await call("/me", { cookie: first })).status).toBe(200);
+    expect(await sentTo(first)).toBe("/confirm");
+
+    // The confirm page asks the passkey to check the person. One that cannot is refused, and
+    // the session the browser had stays.
+    const refused = await signInWith(authenticator, "?verify=user", first);
+    expect(refused.response.status).toBe(401);
+    expect(await refused.response.json()).toEqual({ error: NOT_VERIFIED });
+    expect((await call("/me", { cookie: first })).status).toBe(200);
+
+    // The sign-in page does not ask, so the key still signs in, and still opens no portal.
+    const plain = await signInWith(authenticator, "", first);
+    expect(plain.asked).toBe("preferred");
+    expect(plain.response.status).toBe(200);
+    const second = cookieFrom(plain.response);
+    expect(await sentTo(second)).toBe("/confirm");
+
+    // With a PIN or a fingerprint on it, the same passkey opens the portal.
+    authenticator.verifiesUser = true;
+    const checked = await signInWith(authenticator, "?verify=user", second);
+    expect(checked.response.status).toBe(200);
+    expect(await service().signIn(await ticketFor(cookieFrom(checked.response)), STATE)).not.toBe(
+      null,
+    );
+  });
+
+  it("takes only the web app's own session", async () => {
+    const admin = await createAdmin();
+    // The extension's session, sent as if it were the cookie.
+    await env.DB.prepare("UPDATE sessions SET client = 'extension' WHERE token_hash = ?")
+      .bind(await sha256Hex(tokenOf(admin.cookie)))
+      .run();
+    const response = await handOff(STATE, admin.cookie);
+    expect(new URL(response.headers.get("Location") ?? "").pathname).toBe("/");
+    // And a bearer token is no cookie.
+    const bearer = await call(`/admin-sign-in?state=${STATE}`, {
+      redirect: "manual",
+      headers: { Authorization: `Bearer ${tokenOf(admin.cookie)}` },
+    });
+    expect(new URL(bearer.headers.get("Location") ?? "").pathname).toBe("/");
+  });
+
+  it("gives a ticket only to a person going to a page, never to a picture, a frame or a script", async () => {
+    const admin = await createAdmin();
+    const notPages = [
+      { "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "image" },
+      { "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty" },
+      { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "iframe" },
+    ];
+    for (const headers of notPages) {
+      const response = await call(`/admin-sign-in?state=${STATE}`, {
+        redirect: "manual",
+        cookie: admin.cookie,
+        headers,
+      });
+      expect(response.status, JSON.stringify(headers)).toBe(400);
+      expect(response.headers.get("Location")).toBeNull();
+    }
+    const made = await env.DB.prepare("SELECT COUNT(*) AS n FROM admin_sign_ins WHERE admin_id = ?")
+      .bind(admin.id)
+      .first<{ n: number }>();
+    expect(made?.n).toBe(0);
+    const page = await call(`/admin-sign-in?state=${STATE}`, {
+      redirect: "manual",
+      cookie: admin.cookie,
+      headers: { "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document" },
+    });
+    expect(page.status).toBe(302);
+    expect(new URL(page.headers.get("Location") ?? "").pathname).toBe("/auth");
+  });
+
+  it("gives a ticket that works once, with its own state, and only at the portal", async () => {
+    const admin = await createAdmin();
+    const ticket = await ticketFor(admin.cookie);
+    expect(await service().signIn(ticket, "another-state-0123456789")).toBeNull();
+    // The bench has tickets of its own: neither door takes the other's.
+    expect(await new BenchService(ctx, testEnv).signIn(ticket, STATE)).toBeNull();
+    const session = await service().signIn(ticket, STATE);
+    expect(session?.admin).toEqual({ id: admin.id, name: "Owner" });
+    expect(session?.token.length).toBeGreaterThan(30);
+    expect((session?.expiresAt ?? 0) - Date.now()).toBeGreaterThan(ADMIN_SESSION_TTL_MS - 5000);
+    expect((session?.expiresAt ?? 0) - Date.now()).toBeLessThanOrEqual(ADMIN_SESSION_TTL_MS);
+    expect(await service().signIn(ticket, STATE)).toBeNull();
+    expect(await service().signIn("made-up", STATE)).toBeNull();
+
+    const bench = await call(`/bench-sign-in?state=${STATE}`, {
+      redirect: "manual",
+      cookie: admin.cookie,
+    });
+    const benchTicket = new URL(bench.headers.get("Location") ?? "").searchParams.get("ticket");
+    expect(benchTicket).toBeTruthy();
+    expect(await service().signIn(benchTicket ?? "", STATE)).toBeNull();
+    // Only the ticket's hash is stored.
+    const stored = await env.DB.prepare("SELECT ticket_hash FROM admin_sign_ins WHERE admin_id = ?")
+      .bind(admin.id)
+      .all<{ ticket_hash: string }>();
+    expect(stored.results.map((r) => r.ticket_hash)).toEqual([await sha256Hex(ticket)]);
+  });
+
+  it("refuses an expired ticket, and one whose account lost the role", async () => {
+    const admin = await createAdmin();
+    const expired = await ticketFor(admin.cookie);
+    await env.DB.prepare("UPDATE admin_sign_ins SET expires_at = ? WHERE admin_id = ?")
+      .bind(Date.now() - 1, admin.id)
+      .run();
+    expect(await service().signIn(expired, STATE)).toBeNull();
+
+    const ticket = await ticketFor(admin.cookie);
+    await env.DB.prepare("UPDATE users SET admin = 0 WHERE id = ?").bind(admin.id).run();
+    expect(await service().signIn(ticket, STATE)).toBeNull();
+    expect(ADMIN_TICKET_TTL_MS).toBeLessThanOrEqual(5 * 60_000);
+  });
+});
+
+/** One call of every method that needs a session, with arguments that would work. */
+const CALLS: Record<
+  Exclude<(typeof ADMIN_API_METHODS)[number], "signIn" | "session" | "signOut">,
+  (api: AdminApi, token: string) => Promise<unknown>
+> = {
+  overview: (api, token) => api.overview(token),
+  members: (api, token) => api.members(token),
+  models: (api, token) => api.models(token),
+  setModel: (api, token) =>
+    api.setModel(token, "summarise", {
+      kind: "chat",
+      model: "anthropic/claude-haiku-5.5",
+      price: { input: 1, output: 5 },
+    }),
+  resetModel: (api, token) => api.resetModel(token, "summarise"),
+  tryWebSearch: (api, token) => api.tryWebSearch(token, "message queue backpressure"),
+  restartReembed: (api, token) => api.restartReembed(token),
+  invites: (api, token) => api.invites(token),
+  createInvite: (api, token) => api.createInvite(token, { note: "for a friend", days: 7 }),
+  revokeInvite: (api, token) => api.revokeInvite(token, "no-such-invite"),
+  jobs: (api, token) => api.jobs(token),
+  runJob: (api, token) => api.runJob(token, "bulletin"),
+  audit: (api, token) => api.audit(token),
+};
+
+describe("a portal session", () => {
+  it("names every method of the service in the contract's list and in CALLS", () => {
+    const methods = Object.getOwnPropertyNames(AdminService.prototype).filter(
+      (name) => name !== "constructor",
+    );
+    expect(methods.sort()).toEqual([...ADMIN_API_METHODS].sort());
+    expect(Object.keys(CALLS).sort()).toEqual(
+      ADMIN_API_METHODS.filter((m) => !["signIn", "session", "signOut"].includes(m)).sort(),
+    );
+  });
+
+  it("opens every method for its admin", async () => {
+    const { admin, token } = await signedIn();
+    expect(await service().session(token)).toEqual({ id: admin.id, name: "Owner" });
+    for (const [name, make] of Object.entries(CALLS))
+      expect(isRefused(await make(service(), token)), name).toBe(false);
+  });
+
+  it("refuses every method without a live session of an admin, and changes nothing", async () => {
+    const { admin, token } = await signedIn();
+    const member = await createUser();
+    const before = await env.DB.prepare("SELECT COUNT(*) AS n FROM admin_audit").first<{
+      n: number;
+    }>();
+    const invitesBefore = await env.DB.prepare("SELECT COUNT(*) AS n FROM invites").first<{
+      n: number;
+    }>();
+
+    const expired = (await signedIn("Expired")).token;
+    await env.DB.prepare("UPDATE admin_sessions SET expires_at = ? WHERE token_hash = ?")
+      .bind(Date.now() - 1, await sha256Hex(expired))
+      .run();
+    const countAfterSetup = await env.DB.prepare("SELECT COUNT(*) AS n FROM admin_audit").first<{
+      n: number;
+    }>();
+
+    const keys: Record<string, string> = {
+      "no token": "",
+      "a made-up token": "made-up-token-0123456789abcdefghijklmnop",
+      // The web app's session of the same admin opens nothing here.
+      "the admin's library session": tokenOf(admin.cookie),
+      "a member's library session": tokenOf(member.cookie),
+      "a session past its twelve hours": expired,
+      // The stored hash is no key.
+      "a session's hash": await sha256Hex(token),
+    };
+    for (const [what, key] of Object.entries(keys)) {
+      expect(await service().session(key), what).toBeNull();
+      for (const [name, make] of Object.entries(CALLS))
+        expect(await make(service(), key), `${name} with ${what}`).toEqual({ refused: true });
+      await service().signOut(key);
+    }
+    // Nothing was changed or recorded by any of it, and the real session still works.
+    const after = await env.DB.prepare("SELECT COUNT(*) AS n FROM admin_audit").first<{
+      n: number;
+    }>();
+    expect(after?.n).toBe(countAfterSetup?.n);
+    expect(after?.n).toBeGreaterThan(before?.n ?? 0);
+    const invitesAfter = await env.DB.prepare("SELECT COUNT(*) AS n FROM invites").first<{
+      n: number;
+    }>();
+    expect(invitesAfter?.n).toBe((invitesBefore?.n ?? 0) + 1);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM ai_settings").first()).toEqual({ n: 0 });
+    expect(queued.filter((m) => (m as { stage: string }).stage === "job")).toEqual([]);
+    expect(await service().session(token)).toEqual({ id: admin.id, name: "Owner" });
+  });
+
+  it("ends at once when the account loses the role or is removed", async () => {
+    const { admin, token } = await signedIn();
+    await env.DB.prepare("UPDATE users SET admin = 0 WHERE id = ?").bind(admin.id).run();
+    expect(await service().session(token)).toBeNull();
+    for (const [name, make] of Object.entries(CALLS))
+      expect(await make(service(), token), name).toEqual({ refused: true });
+    await env.DB.prepare("UPDATE users SET admin = 1, deleted_at = ? WHERE id = ?")
+      .bind(Date.now(), admin.id)
+      .run();
+    expect(await service().session(token)).toBeNull();
+    expect(await service().overview(token)).toEqual({ refused: true });
+  });
+
+  it("ends when the admin signs out, and stores only the token's hash", async () => {
+    const { admin, token } = await signedIn();
+    const stored = await env.DB.prepare("SELECT token_hash FROM admin_sessions WHERE admin_id = ?")
+      .bind(admin.id)
+      .all<{ token_hash: string }>();
+    expect(stored.results.map((r) => r.token_hash)).toEqual([await sha256Hex(token)]);
+    await service().signOut(token);
+    expect(await service().session(token)).toBeNull();
+    expect((await auditOf(admin.id)).map((e) => e.action)).toEqual([
+      "portal.sign-in",
+      "portal.sign-out",
+    ]);
+  });
+});
+
+describe("the audit log", () => {
+  it("records every change with the admin, the door and the value before and after", async () => {
+    const { admin, token } = await signedIn("Ada");
+    const api = service();
+    const base = workloadConfig(env).summarise;
+    const setting = {
+      kind: "chat" as const,
+      model: "anthropic/claude-haiku-5.5",
+      price: { input: 1, output: 5 },
+    };
+    expect(await api.setModel(token, "summarise", setting)).toEqual({ ok: true });
+    expect(await api.resetModel(token, "summarise")).toEqual({ ok: true });
+    const created = await api.createInvite(token, { note: "for Grace", days: 3 });
+    if (isRefused(created) || "error" in created) throw new Error("no invite");
+    expect(created.link).toContain("/register#invite=");
+    const revoked = await api.revokeInvite(token, created.invite.id);
+    expect(revoked).toMatchObject({ id: created.invite.id, revoked: true });
+    // Withdrawing it again changes nothing, so it is not recorded twice.
+    await api.revokeInvite(token, created.invite.id);
+    const started = await api.runJob(token, "bulletin");
+    if (isRefused(started) || !("run" in started)) throw new Error("no run");
+    expect(await api.restartReembed(token)).toEqual({ ok: true });
+    expect(await api.tryWebSearch(token, "message queue backpressure")).toMatchObject({
+      ok: true,
+    });
+
+    const log = await auditOf(admin.id);
+    expect(log.every((e) => e.via === "portal" && e.admin_name === "Ada")).toBe(true);
+    expect(log.map((e) => [e.action, e.subject])).toEqual([
+      ["portal.sign-in", null],
+      ["model.set", "summarise"],
+      ["model.reset", "summarise"],
+      ["invite.create", created.invite.id],
+      ["invite.revoke", created.invite.id],
+      ["job.run", "bulletin"],
+      ["reembed.restart", workloadConfig(env).embed?.model],
+      ["websearch.try", "exa"],
+    ]);
+    expect(log[1]).toMatchObject({ before: { model: base?.model }, after: setting });
+    expect(log[2]).toMatchObject({ before: setting, after: null });
+    expect(log[3]?.after).toMatchObject({ note: "for Grace" });
+    expect(log[4]).toMatchObject({ before: { revoked: false }, after: { revoked: true } });
+    expect(log[5]?.after).toMatchObject({ run: started.run.id });
+    // An invite's link is never recorded.
+    expect(JSON.stringify(log)).not.toContain(created.link.split("#invite=")[1]);
+
+    // What was refused is not recorded as done.
+    expect(await api.setModel(token, "no-such-workload", setting)).toEqual({
+      error: "no such workload",
+    });
+    expect(await api.setModel(token, "embed", setting)).toMatchObject({
+      error: expect.stringContaining("embed needs"),
+    });
+    expect(await api.runJob(token, "no-such-job")).toEqual({ error: "no such job" });
+    expect(await api.createInvite(token, { days: 400 })).toEqual({ error: "invalid invite" });
+    expect((await auditOf(admin.id)).length).toBe(log.length);
+  });
+
+  it("leaves a record for every method that changes something, and none for one that reads", async () => {
+    // A method added to the service lands in CALLS (the test above fails otherwise), and so here:
+    // unless it is named as a read, it must leave a record.
+    const READS = ["overview", "members", "models", "invites", "jobs", "audit"];
+    const { admin, token } = await signedIn("Recorder");
+    const records = async () => (await auditOf(admin.id)).length;
+    const made = await service().createInvite(token, { note: "to withdraw", days: 7 });
+    if (isRefused(made) || "error" in made) throw new Error("no invite");
+    const calls: typeof CALLS = {
+      ...CALLS,
+      revokeInvite: (api, session) => api.revokeInvite(session, made.invite.id),
+    };
+    for (const [name, make] of Object.entries(calls)) {
+      const before = await records();
+      await make(service(), token);
+      const added = (await records()) - before;
+      if (READS.includes(name)) expect(added, name).toBe(0);
+      else expect(added, name).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it("makes no change that it cannot record", async () => {
+    // A door the table refuses stands for any failure to write a record. Each change must then
+    // fail whole: one made first and recorded afterwards would be left standing here.
+    const { admin, token } = await signedIn("Whole");
+    const lost = { id: admin.id, name: "Whole", via: "nowhere" as AuditVia };
+    const made = await service().createInvite(token, { note: "stays open", days: 7 });
+    if (isRefused(made) || "error" in made) throw new Error("no invite");
+    const count = async (sql: string, ...binds: string[]) =>
+      (
+        await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${sql}`)
+          .bind(...binds)
+          .first<{ n: number }>()
+      )?.n;
+    const records = await count("admin_audit WHERE admin_id = ?", admin.id);
+    const messages = queued.length;
+    const searches = gateway.callsFor("websearch").length;
+    const reembeds = await count("reembeds");
+    const setting = {
+      kind: "chat" as const,
+      model: "anthropic/claude-haiku-5.5",
+      price: { input: 1, output: 5 },
+    };
+
+    await expect(changes.revokeInvite(env.DB, lost, made.invite.id)).rejects.toThrow();
+    expect(await count("invites WHERE id = ? AND revoked_at IS NULL", made.invite.id)).toBe(1);
+
+    await expect(runJobNow(testEnv, lost, "bulletin")).rejects.toThrow();
+    expect(await count("job_runs WHERE requested_by = ?", admin.id)).toBe(0);
+
+    await expect(changes.restartReembed(testEnv, lost)).rejects.toThrow();
+    expect(await count("reembeds")).toBe(reembeds);
+
+    await expect(
+      changes.tryWebSearch(testEnv, lost, "message queue backpressure"),
+    ).rejects.toThrow();
+    expect(gateway.callsFor("websearch").length).toBe(searches);
+
+    await expect(changes.setModel(testEnv, lost, "summarise", setting)).rejects.toThrow();
+    expect(await count("ai_settings")).toBe(0);
+
+    await expect(changes.createInvite(testEnv, lost, { note: "never made" })).rejects.toThrow();
+    expect(await count("invites WHERE note = 'never made'")).toBe(0);
+
+    expect(queued.length).toBe(messages);
+    expect(await count("admin_audit WHERE admin_id = ?", admin.id)).toBe(records);
+  });
+
+  it("records a run only when it starts one, and a search before it is made", async () => {
+    const { admin, token } = await signedIn("Twice");
+    const api = service();
+    const first = await api.runJob(token, "bulletin");
+    if (isRefused(first) || !("run" in first)) throw new Error("no run");
+    // A second press while the first run waits starts nothing, so it is not recorded.
+    expect(await api.runJob(token, "bulletin")).toMatchObject({ busy: { id: first.run.id } });
+    const runs = (await auditOf(admin.id)).filter((e) => e.action === "job.run");
+    expect(runs.map((e) => e.after)).toEqual([{ run: first.run.id }]);
+
+    // A search that fails was still asked for, and paid for or not, it is in the log.
+    gateway.webSearchStatus = 400;
+    try {
+      expect(await api.tryWebSearch(token, "message queue backpressure")).toMatchObject({
+        ok: false,
+      });
+    } finally {
+      gateway.webSearchStatus = 200;
+    }
+    const search = (await auditOf(admin.id)).filter((e) => e.action === "websearch.try");
+    expect(search.map((e) => e.after)).toEqual([{ query: "message queue backpressure" }]);
+  });
+
+  it("shows why a search failed without an address or a key from the error", () => {
+    // As long as a key, and put together here so that no scanner takes it for a real one.
+    const long = "ab12".repeat(7);
+    const shown = changes.withoutSecrets(
+      `fetch https://api.search.example/v1?k=${long} failed (401): {"error":"not valid: ${long}"}`,
+    );
+    expect(shown).toBe('fetch [address] failed (401): {"error":"not valid: [key]"}');
+    expect(changes.withoutSecrets("word ".repeat(100)).length).toBe(300);
+  });
+
+  it("records what is done on the web app's admin page and from the bench too", async () => {
+    const admin = await createAdmin("Bea");
+    const setting = {
+      kind: "chat",
+      model: "anthropic/claude-haiku-5.5",
+      price: { input: 1, output: 5 },
+    };
+    const put = await call("/admin/ai/summarise", {
+      method: "PUT",
+      cookie: admin.cookie,
+      body: JSON.stringify(setting),
+    });
+    expect(put.status).toBe(200);
+    const invited = await call("/admin/invites", {
+      method: "POST",
+      cookie: admin.cookie,
+      body: JSON.stringify({ note: "from the app" }),
+    });
+    expect(invited.status).toBe(201);
+    const ran = await call("/admin/jobs/bulletin/run", { method: "POST", cookie: admin.cookie });
+    expect(ran.status).toBe(202);
+    expect(
+      await new BenchService(ctx, testEnv).makeDefault(admin.id, "summarise", setting, {
+        runId: "run-1",
+        score: 0.9,
+        cases: 20,
+        datasetVersion: "v1",
+      }),
+    ).toEqual({ ok: true });
+    expect((await auditOf(admin.id)).map((e) => [e.via, e.action])).toEqual([
+      ["app", "model.set"],
+      ["app", "invite.create"],
+      ["app", "job.run"],
+      ["bench", "model.set"],
+    ]);
+  });
+
+  it("only grows: a record cannot be changed or deleted", async () => {
+    const { admin } = await signedIn("Cy");
+    const before = await auditOf(admin.id);
+    expect(before.length).toBe(1);
+    await expect(
+      env.DB.prepare("UPDATE admin_audit SET admin_name = 'someone else' WHERE admin_id = ?")
+        .bind(admin.id)
+        .run(),
+    ).rejects.toThrow(/only grows/);
+    await expect(
+      env.DB.prepare("DELETE FROM admin_audit WHERE admin_id = ?").bind(admin.id).run(),
+    ).rejects.toThrow(/only grows/);
+    // Replacing a record is changing it: by its id, and by its place in the log.
+    const first = await env.DB.prepare("SELECT seq, id FROM admin_audit WHERE admin_id = ?")
+      .bind(admin.id)
+      .first<{ seq: number; id: string }>();
+    await expect(
+      env.DB.prepare(
+        "INSERT OR REPLACE INTO admin_audit (id, admin_id, admin_name, via, action, created_at) VALUES (?, ?, 'someone else', 'portal', 'portal.sign-in', 1)",
+      )
+        .bind(first?.id, admin.id)
+        .run(),
+    ).rejects.toThrow(/only grows/);
+    await expect(
+      env.DB.prepare(
+        "REPLACE INTO admin_audit (seq, id, admin_id, admin_name, via, action, created_at) VALUES (?, ?, ?, 'someone else', 'portal', 'portal.sign-in', 1)",
+      )
+        .bind(first?.seq, newId(), admin.id)
+        .run(),
+    ).rejects.toThrow(/only grows/);
+    expect(await auditOf(admin.id)).toEqual(before);
+  });
+
+  it("pages newest first, in the order written, even within one millisecond", async () => {
+    const { admin, token } = await signedIn("Di");
+    const at = Date.now();
+    // 120 records of the same millisecond.
+    await env.DB.batch(
+      Array.from({ length: 120 }, (_, i) =>
+        env.DB.prepare(
+          "INSERT INTO admin_audit (id, admin_id, admin_name, via, action, subject, created_at) VALUES (?, ?, 'Di', 'portal', 'test.page', ?, ?)",
+        ).bind(newId(), admin.id, String(i), at),
+      ),
+    );
+    const seen: string[] = [];
+    let before: string | undefined;
+    for (let page = 0; page < 3; page++) {
+      const answer = await service().audit(token, before);
+      if (isRefused(answer)) throw new Error("refused");
+      expect(answer.entries.length).toBe(page < 2 ? 50 : Math.min(50, answer.entries.length));
+      seen.push(
+        ...answer.entries.filter((e) => e.adminId === admin.id).map((e) => e.subject ?? "sign-in"),
+      );
+      before = answer.next ?? undefined;
+    }
+    // Every record once, the last written first, and the sign-in before them all.
+    expect(seen).toEqual([...Array.from({ length: 120 }, (_, i) => String(119 - i)), "sign-in"]);
+    // A cursor that is not one starts from the top instead of failing.
+    const again = await service().audit(token, "not a cursor");
+    expect(isRefused(again) ? [] : again.entries.length).toBe(50);
+  });
+});
+
+describe("what the portal can see", () => {
+  it("is never a word from a library", async () => {
+    const alice = await createUser("Alice");
+    const library = await seed(alice);
+    // A step that failed on her library: its error names a page, a site and a title.
+    await env.DB.prepare(
+      `INSERT INTO job_runs (id, job, trigger, status, error, queued_at, started_at, finished_at)
+       VALUES (?, 'periodicals', 'cron', 'failed', ?, ?, ?, ?)`,
+    )
+      .bind(
+        newId(),
+        `could not read https://${CANARY}.example/feed.xml for "${CANARY} on keeping things" at ${CANARY}.example`,
+        Date.now(),
+        Date.now(),
+        Date.now(),
+      )
+      .run();
+    const { token } = await signedIn();
+    const api = service();
+    const answers: Record<string, unknown> = {
+      overview: await api.overview(token),
+      members: await api.members(token),
+      models: await api.models(token),
+      invites: await api.invites(token),
+      jobs: await api.jobs(token),
+      audit: await api.audit(token),
+      runJob: await api.runJob(token, "periodicals"),
+    };
+    for (const [name, answer] of Object.entries(answers)) {
+      const text = JSON.stringify(answer);
+      expect(isRefused(answer), name).toBe(false);
+      expect(text, `${name} holds the canary`).not.toContain(CANARY);
+      for (const id of Object.values(library))
+        expect(text, `${name} holds an id from the library`).not.toContain(id);
+    }
+    // The member is there as an account, and the failed step as a failure.
+    expect(JSON.stringify(answers.members)).toContain(alice.id);
+    const jobs = answers.jobs as { job: string; last: { error: string | null } | null }[];
+    expect(jobs.find((j) => j.job === "periodicals")?.last?.error).toBe(
+      "could not read [address] for [text] at [site]",
+    );
+  });
+
+  it("takes addresses, site names and quoted words out of an error's text", () => {
+    expect(withoutLibraryWords("fetch https://example.com/a?b=1 failed: 503")).toBe(
+      "fetch [address] failed: 503",
+    );
+    expect(withoutLibraryWords("no feed at blog.example.co.uk (timeout)")).toBe(
+      "no feed at [site] (timeout)",
+    );
+    expect(withoutLibraryWords("could not summarise “On saving things”")).toBe(
+      "could not summarise [text]",
+    );
+    expect(withoutLibraryWords("r2://bucket/captures/u1/i1/a.png missing")).toBe(
+      "[address] missing",
+    );
+    // What says where the fault is stays readable.
+    expect(withoutLibraryWords("D1_ERROR: UNIQUE constraint failed: items.url_hash")).toBe(
+      "D1_ERROR: UNIQUE constraint failed: items.url_hash",
+    );
+    expect(withoutLibraryWords("Too many subrequests.")).toBe("Too many subrequests.");
+    expect(withoutLibraryWords("the run took 12.5 s")).toBe("the run took 12.5 s");
+  });
+});

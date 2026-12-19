@@ -240,6 +240,10 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "parent",
   "admin.ts: SELECT i.id, i.note, i.created_at, i.expires_at, i.used_at, i.revoked_at, u.name AS used_b #b27c2b1b":
     "parent",
+  "admin-service.ts: SELECT (SELECT COUNT(*) FROM users WHERE deleted_at IS NULL) AS members, (SELECT COUNT(*)  #c89165bd":
+    "admin",
+  "admin.ts: EXISTS (SELECT 1 FROM invites WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL) #8a1bc942":
+    "admin",
   "admin.ts: UPDATE invites SET revoked_at = ? WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL #31dc5845":
     "admin",
   "agent/schedule.ts: SELECT DISTINCT user_id AS id FROM entries WHERE state = 'unread' AND deleted_at IS NULL A #809bd226":
@@ -257,6 +261,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "secret",
   "auth.ts: UPDATE credentials SET counter = ?, last_used_at = ? WHERE id = ? #cddfe2d0": "secret",
   "auth.ts: DELETE FROM sessions WHERE token_hash = ? #86e3fd40": "secret",
+  "auth.ts: DELETE FROM sessions WHERE token_hash = ? AND client = 'web' #756f01c9": "secret",
   "bench-service.ts: DELETE FROM bench_sign_ins WHERE expires_at < ? #70eff7dd": "secret",
   "bench-service.ts: UPDATE bench_sign_ins SET used_at = ? WHERE ticket_hash = ? AND state_hash = ? AND expires #1aa003cd":
     "secret",

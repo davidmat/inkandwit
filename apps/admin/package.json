@@ -1,0 +1,28 @@
+{
+  "name": "@library/admin",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The admin portal: members, invites, models, background jobs and the audit log, for admins only (docs/admin-portal.md).",
+  "scripts": {
+    "assets": "node scripts/assets.ts",
+    "dev": "wrangler dev --port 8792",
+    "build": "wrangler deploy --dry-run --outdir dist/worker",
+    "typegen": "wrangler types",
+    "typecheck": "tsc -p .",
+    "test": "pnpm run assets && vitest run && vitest run --config vitest.node.config.ts"
+  },
+  "dependencies": {
+    "@library/schema": "workspace:*",
+    "hono": "^4.13.23"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.4",
+    "@fontsource-variable/bricolage-grotesque": "5.3.0",
+    "@types/node": "^22.20.7",
+    "playwright": "^1.65.2",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.1"
+  }
+}

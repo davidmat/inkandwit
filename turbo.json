@@ -45,6 +45,10 @@
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/sources/test/fixtures/**"]
     },
+    "@library/admin#test": {
+      "dependsOn": ["^build"],
+      "passThroughEnv": ["PLAYWRIGHT_CHROMIUM_PATH"]
+    },
     "@library/site#test": {
       "dependsOn": ["build"],
       "passThroughEnv": ["PLAYWRIGHT_CHROMIUM_PATH"]

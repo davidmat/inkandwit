@@ -38,6 +38,13 @@ export const PasskeyVerifyRequest = z.object({
 });
 export type PasskeyVerifyRequest = z.infer<typeof PasskeyVerifyRequest>;
 
+/**
+ * Query of the two sign-in steps. `verify=user` asks the passkey to check who is using it (a
+ * fingerprint, a face or a PIN), and refuses an answer that did not: the step before the admin
+ * portal (decision 776). Without it a passkey may answer with presence alone.
+ */
+export const SignInQuery = z.object({ verify: z.literal("user").optional() });
+
 /** Body of `POST /auth/register/verify`. */
 export const RegisterVerifyRequest = PasskeyVerifyRequest.extend({
   name: z.string().trim().min(1).max(100),

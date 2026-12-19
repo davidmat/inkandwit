@@ -7,6 +7,7 @@
  * that make a second call in the same day (week, hour) the same run.
  */
 import { JOB_NAMES, type JobName, type JobRun, type JobState } from "@library/schema";
+import type { Condition } from "./admin-audit";
 import { encyclopediaSchedule, librarianSchedule, publicistSchedule } from "./agent/schedule";
 import { modelsFor } from "./ai";
 import { fadeCards, reportChanges, usersWithUnreported } from "./cards";
@@ -85,8 +86,9 @@ export async function runJob(env: Env, job: JobName, force: boolean): Promise<Co
 export const RUN_LOST_AFTER_MS = 20 * 60_000;
 
 /** SQL: a run that is queued or running and not lost, given the cut-off as `?{n}`. */
-const live = (n: number) =>
-  `((status = 'queued' AND queued_at > ?${n}) OR (status = 'running' AND COALESCE(started_at, queued_at) > ?${n}))`;
+/** A run still queued or running; `since` is the placeholder for the time before which it counts as lost. */
+const live = (since: string) =>
+  `((status = 'queued' AND queued_at > ${since}) OR (status = 'running' AND COALESCE(started_at, queued_at) > ${since}))`;
 /** Runs are kept this long. */
 const KEEP_RUNS_MS = 14 * 86_400_000;
 
@@ -131,30 +133,37 @@ export async function runScheduledJobs(env: Env, run = runJob): Promise<void> {
 
 /**
  * Queues an admin's run. Returns the new run, or `{ busy }` with the unfinished one when a run of
- * this job asked for on the admin page is still queued or running.
+ * this job asked for on the admin page is still queued or running. `record` gives the audit
+ * record of the run, written in the same batch and only when the run is (decision 775).
  */
 export async function startJob(
   env: Env,
   job: JobName,
   userId: string,
+  record?: (runId: string, at: number, when: Condition) => D1PreparedStatement,
   retried = false,
 ): Promise<{ run: JobRun } | { busy: JobRun }> {
   const id = newId();
   const at = now();
+  const lostBefore = at - RUN_LOST_AFTER_MS;
   // One statement, so two presses at the same moment cannot both start a run.
-  const inserted = await env.DB.prepare(
+  const insert = env.DB.prepare(
     `INSERT INTO job_runs (id, job, trigger, requested_by, status, queued_at)
      SELECT ?1, ?2, 'admin', ?3, 'queued', ?4
      WHERE NOT EXISTS (SELECT 1 FROM job_runs WHERE job = ?2 AND trigger = 'admin'
-       AND ${live(5)})`,
-  )
-    .bind(id, job, userId, at, at - RUN_LOST_AFTER_MS)
-    .run();
-  if (!inserted.meta.changes) {
+       AND ${live("?5")})`,
+  ).bind(id, job, userId, at, lostBefore);
+  // The record goes first, while its condition (no run under way) is still the insert's own.
+  const noRunUnderWay: Condition = {
+    sql: `NOT EXISTS (SELECT 1 FROM job_runs WHERE job = ? AND trigger = 'admin' AND ${live("?")})`,
+    binds: [job, lostBefore, lostBefore],
+  };
+  const results = await env.DB.batch(record ? [record(id, at, noRunUnderWay), insert] : [insert]);
+  if (!results[results.length - 1]?.meta.changes) {
     const active = (await jobStates(env.DB)).find((s) => s.job === job)?.active;
     // It finished in between: try once more.
     if (active) return { busy: active };
-    if (!retried) return startJob(env, job, userId, true);
+    if (!retried) return startJob(env, job, userId, record, true);
     throw new Error("the run could not be started");
   }
   try {
@@ -272,10 +281,10 @@ export async function jobStates(db: D1Database): Promise<JobState[]> {
   const { results } = await db
     .prepare(
       `${RUN_SELECT} WHERE r.id IN (
-         SELECT (SELECT id FROM job_runs WHERE job = j.job AND NOT ${live(1)}
+         SELECT (SELECT id FROM job_runs WHERE job = j.job AND NOT ${live("?1")}
                  ORDER BY queued_at DESC LIMIT 1) FROM (SELECT DISTINCT job FROM job_runs) j
          UNION
-         SELECT id FROM job_runs WHERE trigger = 'admin' AND ${live(1)})`,
+         SELECT id FROM job_runs WHERE trigger = 'admin' AND ${live("?1")})`,
     )
     .bind(at - RUN_LOST_AFTER_MS)
     .all<RunRow>();

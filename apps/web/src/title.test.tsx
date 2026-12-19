@@ -32,6 +32,7 @@ describe("the tab's title (#361)", () => {
     expect(placeFor("/periodicals/entries/en1")).toBe("Periodicals");
     expect(placeFor("/encyclopedia/pg1")).toBe("Encyclopedia");
     expect(placeFor("/desk/drafts/dr1")).toBe("Writing desk");
+    expect(placeFor("/confirm")).toBe("Confirm it is you");
     // Not a place of its own: only the start of a name is shared.
     expect(placeFor("/chatter")).toBeNull();
   });
@@ -82,5 +83,8 @@ describe("the tab's title (#361)", () => {
     await vi.waitFor(() => expect(document.title).toBe("Sign in · Ink & Wit"));
     view.rerender(shell("/register", null, false));
     await vi.waitFor(() => expect(document.title).toBe("Join · Ink & Wit"));
+    // The step before the admin portal has its own form on the card (decision 776).
+    view.rerender(shell("/confirm", null, false));
+    await vi.waitFor(() => expect(document.title).toBe("Confirm it is you · Ink & Wit"));
   });
 });

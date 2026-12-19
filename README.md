@@ -4,7 +4,7 @@ Read widely. Think for yourself.
 
 Ink & Wit is a personal library with a reader, highlights, a Librarian that maintains it and a Publicist that encourages writing from it. Runs on Cloudflare at `members.inkandwit.app`; the public landing page is `inkandwit.app`.
 
-Status: milestones 1 to 17 are built, with the model test bench, the Periodicals feed reader and the landing page. The modern web standards epic is built too; it stays open for one check on the owner's iPhone (push notifications). Milestone 18 (polish and acceptance, second round) is current and waits on the owner's second acceptance walk. The roadmap is on GitHub, one issue per milestone with the label `roadmap`; `docs/roadmap.md` has the rules and the order.
+Status: milestones 1 to 17 are built, with the model test bench, the Periodicals feed reader and the landing page. The modern web standards epic is built too; it stays open for one check on the owner's iPhone (push notifications). Milestone 18 (polish and acceptance, second round) was accepted on 19/12/2026. Milestone 19, multi-user, is current: its isolation tests and the admin portal at `admin.inkandwit.app` are built. The roadmap is on GitHub, one issue per milestone with the label `roadmap`; `docs/roadmap.md` has the rules and the order.
 
 ## Documents
 
@@ -14,7 +14,7 @@ Status: milestones 1 to 17 are built, with the model test bench, the Periodicals
 - **Migration guides:** `docs/inkandwit-move.md`.
 - **Product:** `docs/product-spec.md` (what the product does, vocabulary, scope), `docs/brand.md`, `docs/design-system.md`, `docs/design-review.md`.
 - **Feature specs:** `docs/periodicals-reader.md`, `docs/web-standards.md`.
-- **How it is built:** `docs/architecture.md`, `docs/data-model.md`.
+- **How it is built:** `docs/architecture.md`, `docs/data-model.md`, `docs/admin-portal.md`.
 - **Testing and models:** `docs/test-corpus.md`, `docs/feed-corpus.md`, `docs/test-bench.md`.
 - **Operations:** `docs/operations.md` (deploys, rollback, workflows, secrets), `docs/cloud-setup.md`.
 - **Project:** `docs/roadmap.md` (rules and order; each milestone is a GitHub issue), `docs/decisions.md` (every settled decision and its reason).
@@ -26,7 +26,7 @@ These need the owner's accounts and cannot be done by an agent.
 - [x] Cloudflare account with Workers, D1, R2, Queues, Vectorize, Durable Objects and AI Gateway enabled
 - [x] GitHub Actions secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`
 - [x] Model access in AI Gateway: provider keys stored in the gateway under the alias `default`
-- [x] `inkandwit.app` as a Cloudflare zone, so Workers custom domains can serve `members.inkandwit.app`, `api.inkandwit.app`, `mcp.inkandwit.app`, `bench.inkandwit.app` and the landing page at the apex, and the same under `stage.inkandwit.app` (decisions 574 and 591)
+- [x] `inkandwit.app` as a Cloudflare zone, so Workers custom domains can serve `members.inkandwit.app`, `api.inkandwit.app`, `mcp.inkandwit.app`, `bench.inkandwit.app`, `admin.inkandwit.app` and the landing page at the apex, and the same under `stage.inkandwit.app` (decisions 574, 591 and 762)
 - [x] GitHub environment `production`, deploys from `main` only (decision 69)
 - [x] `main` protected: pull request and the `Lint, type-check and test` check required
 - [ ] Optional: more URLs that current tools parse badly, to grow the extraction corpus

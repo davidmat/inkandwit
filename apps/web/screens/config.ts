@@ -5,6 +5,7 @@ export const config = {
   apiUrl: "https://api.screens.test",
   commit: "screens",
   appName: "Ink & Wit",
+  adminUrl: "https://admin.screens.test",
   // No cross-fade in the harness, so its pictures do not change (decision 522); a test turns it on.
   viewTransitions: localStorage.getItem("screens.transitions") === "on",
   serviceWorker: false,

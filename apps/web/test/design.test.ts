@@ -139,6 +139,10 @@ describe("the tab's title (#361)", () => {
     ["/activity", "Activity · Ink & Wit"],
     ["/deleted", "Deleted · Ink & Wit"],
     ["/admin", "AI settings · Ink & Wit"],
+    [
+      `/confirm?continue=${encodeURIComponent("https://api.screens.test/admin-sign-in?state=abcdefghijklmnop0123")}`,
+      "Confirm it is you · Ink & Wit",
+    ],
   ];
 
   it("is given for every address the harness draws", () => {

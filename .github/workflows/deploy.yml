@@ -28,6 +28,7 @@ jobs:
       web-url: https://members.stage.inkandwit.app
       mcp-url: https://mcp.stage.inkandwit.app
       bench-url: https://bench.stage.inkandwit.app
+      admin-url: https://admin.stage.inkandwit.app
       site-url: https://stage.inkandwit.app
     secrets: inherit
 
@@ -41,6 +42,7 @@ jobs:
       web-url: https://members.inkandwit.app
       mcp-url: https://mcp.inkandwit.app
       bench-url: https://bench.inkandwit.app
+      admin-url: https://admin.inkandwit.app
       site-url: https://inkandwit.app
     secrets: inherit
 

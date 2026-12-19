@@ -1,0 +1,106 @@
+# Admin portal
+
+The admin portal is where an admin runs Ink & Wit for everyone who uses it: the accounts, the invites, the model behind each thing the app does with AI, the background jobs, and a log of what admins did. It is its own site, `admin.inkandwit.app` (staging: `admin.stage.inkandwit.app`), served by its own Worker, `apps/admin` (decision 762). It shows nothing from anyone's library (decision 763).
+
+It was built in milestone 19 ([#55](https://github.com/davidmat/inkandwit/issues/55)). Two things about its state today:
+
+- The web app's admin page and the API's `/admin` routes still exist beside it. They do the same things through the same functions and write to the same audit log. They are removed in the pull request that follows, once the owner has signed in to the portal on production (decision 778).
+- Planned in later pull requests of the milestone, and not in the portal yet: pausing and removing a member, invite requests to approve, each member's fair-use allowance, statistics, and problems a member reported.
+
+## Opening the portal
+
+1. Go to `https://admin.inkandwit.app`, or follow the link at the top of the app's admin page.
+2. If the app does not know you in this browser, it asks you to sign in with your passkey, as always.
+3. If your passkey has not checked that it is you in the last five minutes, the app shows a page with one button, **Confirm with your passkey**. Press it and answer your device's prompt with your fingerprint, your face or its PIN. A security key with no PIN set cannot open the portal: it shows that someone touched it, not who.
+4. The portal opens on its Overview.
+
+Only an account with the admin role gets in. The first account of an environment has it ([Accounts, invites and passkeys](accounts.md)). A session in the portal lasts 12 hours. **Sign out** in the portal ends it and leaves your session in the app alone.
+
+## What it holds
+
+| Page | What you see and do there |
+|---|---|
+| Overview | How many members and admins there are, how many invites are open, how many background jobs failed on their last run, and the latest records of the audit log |
+| Members | Every account: its name, its role, when it joined, how many passkeys it has and when it last signed in |
+| Invites | Make an invite (its link is shown once, on the page that follows), see which are open, used or withdrawn, and withdraw an open one |
+| Models | For each workload, the model in use, its fallback and its price; choose another from the catalogue or type one that is not listed, reset to the default, try the web search provider, and restart re-embedding |
+| Background jobs | Every step of the 15-minute schedule with its last run, and **Run now** |
+| Audit log | What admins did, newest first, with the value before and after |
+
+A link in the menu leads to the [model test bench](test-bench.md), which stays its own site.
+
+## What it never shows
+
+The admin sees accounts, settings and counts. No answer the portal gets from the API carries a title, an address of a saved page, a site name, a passage of text or a search word from a library (decision 763). Two places need care for that:
+
+- **Members** are listed by what an account is, not by what it holds: there is no count of items and no "last saved".
+- **A background job's error** can quote a page's address or a feed's title. The portal gets the text with every address replaced by `[address]`, every quoted passage by `[text]` and every host name by `[site]` (`withoutLibraryWords` in `apps/api/src/admin-jobs.ts`). The whole text stays in the Worker's log.
+- **A failed web search trial** shows the provider's own words, which say why a key was refused, with every address replaced by `[address]` and anything as long as a key by `[key]` (`withoutSecrets` in `apps/api/src/admin.ts`). No library's words can be in it: the query is the admin's own. The whole text is in the Worker's log.
+
+A test seeds a library whose every field carries one made-up word, calls every method of the service, and fails if the word comes back (`apps/api/test/admin-service.test.ts`).
+
+## How signing in works
+
+The app has one sign-in system: an account and its passkeys. The portal adds no second one. It asks the API who is signed in, through the same hand-off the test bench uses (decision 332), and asks for more than the app does.
+
+1. `GET /sign-in` on the portal keeps a random `state` in a cookie for ten minutes (`__Host-admin_state`, `SameSite=Lax`) and sends the browser to the API's `GET /admin-sign-in?state=…`.
+2. The API looks at the web app's session cookie. With no session, it sends the browser to the web app's sign-in, which comes back. For an account that is not an admin, it answers 403. For an admin whose session has no passkey check of the person from the last five minutes, it sends the browser to the web app's `/confirm`, which asks for the passkey and comes back.
+3. Otherwise the API makes a ticket and sends the browser to the portal's `/auth?ticket=…&state=…`. A ticket works once, for two minutes, and only with the state it was made for. The API stores its hash (`admin_sign_ins`), never the ticket.
+4. The portal checks that the state is the one in this browser's cookie, then spends the ticket through `AdminService.signIn`. The service starts a session, stores its hash (`admin_sessions`), writes `portal.sign-in` to the audit log and returns the token. The portal sets it as `__Host-admin_session` (`HttpOnly`, `Secure`, `SameSite=Strict`, twelve hours) and answers a page that moves on to the Overview. It is a page and not a redirect because a `Strict` cookie is only sent on a request that starts from the portal's own pages.
+
+**The passkey check.** `sessions.passkey_at` is the time a session began with a passkey that verified its user (WebAuthn's user verification: a fingerprint, a face or a PIN). A passkey that only showed someone was present signs in to the library and leaves it empty. The web app's `/confirm` page asks for the passkey again with user verification required (`?verify=user` on both sign-in calls), and the API refuses an answer without it, before any session changes. A confirmation starts a new session and ends the one the browser held. A session that began any other way has no such time, so a way of signing in without a passkey, such as the Google sign-in planned for this milestone, never opens the portal by itself.
+
+## What guards it
+
+- **Its own address.** The web app shows pages from the open web and runs an agent that reads them. The portal is another origin with a session of its own, so a stolen app session, a script that slips through the reader or an instruction hidden in a saved page reaches nothing here. The portal has no `workers.dev` address and no preview URL: its custom domain is the only way in.
+- **Nothing of its own to steal.** The portal Worker has no database, no bucket and no secret. Its bindings are `LIBRARY`, the API Worker's `AdminService` entrypoint (`apps/api/src/admin-service.ts`), and its static files.
+- **The service checks every call.** Every method of `AdminService` but `signIn` takes the session's token. The service looks the session up and reads the account's role each time, so a session ends the moment the account stops being an admin, is removed, or signs out, and after twelve hours whatever happens. A refused call answers `{ refused: true }` and changes nothing; the portal then sends the browser to sign in.
+- **Where a request comes from.** The portal shares its site, `inkandwit.app`, with the web app, so a `SameSite` cookie says nothing about a request from there. What does is the browser's own account of a request (`apps/admin/src/security.ts`):
+  - only `GET`, `HEAD` and `POST` are taken;
+  - a `POST` is taken only with the portal's own `Origin`, and with `Sec-Fetch-Site: same-origin` where the browser sends it;
+  - a `GET` from another origin is taken only as a person's navigation to a page, never as a fetch, a frame, a picture or a script.
+- **Only a person going to a page is sent to sign in.** A request with no session that is not a navigation, such as the browser's own request for an icon, is answered 401. Otherwise it would walk the whole hand-off unseen and start a session nobody asked for, right after a sign-out too. The API's `/admin-sign-in` gives a ticket only to a navigation, for the same reason.
+- **No script.** Every page is HTML rendered by the Worker, with plain forms. A page that waits for something (a running job, re-embedding) reloads itself with a `refresh` meta tag. The policy sent with every answer says so: `default-src 'none'`, the portal's own stylesheet, font and icon, forms that post only to the portal, and `frame-ancestors 'none'`.
+- **The other headers on every answer**, errors and refusals included: `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Cross-Origin-Opener-Policy` and `Cross-Origin-Resource-Policy: same-origin`, `Strict-Transport-Security`, `Cache-Control: no-store`, `X-Robots-Tag: noindex` and `Referrer-Policy: same-origin`. The last one is not `no-referrer` on purpose: under that policy a browser posts a form with `Origin: null`, and the portal would refuse its own forms.
+
+Not built yet: a limit on how often anyone may try the sign-in (planned with the milestone's rate limits).
+
+## The audit log
+
+Every change an admin makes is written to `admin_audit`, whichever door it came through: the portal (`portal`), the web app's admin page while it exists (`app`), or "make default" on the test bench (`bench`). A record holds the admin's id and name as it was then, the door, the action, what it was done to, the value before and after, and the time.
+
+| Action | Written when |
+|---|---|
+| `portal.sign-in`, `portal.sign-out` | A portal session starts or is ended by its admin |
+| `model.set`, `model.reset` | A workload's model is chosen or returned to its default |
+| `reembed.restart` | Re-embedding is started again |
+| `websearch.try` | The web search provider is tried with one query |
+| `invite.create`, `invite.revoke` | An invite is made or withdrawn |
+| `job.run` | A background job is started with Run now |
+
+A change and its record go to the database in one batch, so neither exists without the other. A change that is made only when a condition holds (an invite not yet used, no run of the job under way) writes its record under the same condition in that batch, so a second press that changes nothing leaves no record. Two actions are more than one write to the database: a web search trial is a paid call to the provider, and a restart of re-embedding writes a row and queues a message for every library. Their record is written first, as what was asked for, so neither happens without one; such a record can stand for a search or a restart that then failed. A `job.run` record names the run, and how the run went is on the run itself. A test gives each change a record the table refuses and checks that nothing was changed.
+
+The log only grows. Three triggers on the table refuse an `UPDATE`, a `DELETE` and an `INSERT` that would replace a record (SQLite's `INSERT OR REPLACE` removes the old row without firing a delete trigger). Records are read newest first by `seq`, the order they were written in, 50 to a page.
+
+`ai_settings_changes`, the older record of model changes, is still written beside it: for a change made from the bench it holds the run, its score and its dataset (decision 338).
+
+## Adding to the portal
+
+The contract between the two Workers is `AdminApi` in `packages/schema/src/portal.ts`. A new function needs:
+
+- a method there and its name in `ADMIN_API_METHODS`;
+- the method on `AdminService`, starting with the session check, and writing an audit record in the batch of any change (or before it, when the change is not one batch);
+- a line in `CALLS` in `apps/api/test/admin-service.test.ts`, which fails for a method that is not listed and tries each one with no session, an expired one and a member's;
+- the same method on the stand-in the portal's tests use (`apps/admin/test/library.ts`);
+- a route and a page in `apps/admin/src/`, with no script and no inline style.
+
+An answer must never carry anything from a library; the canary test checks every method.
+
+## Running and testing it
+
+- `pnpm dev` runs the portal on port 8792 beside the API (8787) and the web app (5173). Locally the cookies are named without the `__Host-` prefix, which a browser refuses over plain HTTP.
+- `apps/admin/test/admin.test.ts` runs the Worker in the Workers runtime against the stand-in service: the door, who is refused before and after it, the headers, and every page.
+- `apps/admin/test/node/browser.test.ts` opens the portal in Chromium, laid out as deployed: the portal at one name, the app and the API at another name on the same site, and an unrelated site. It shows what only a browser decides: that the portal takes its own forms and its own sign-in, and refuses a form from the app's origin even though the browser sends the portal's cookie with it. It needs the same Chromium as the web app's browser tests (`PLAYWRIGHT_CHROMIUM_PATH` for another one).
+- `apps/api/test/admin-service.test.ts` tests the real service: the hand-off, sessions, every refusal, the audit log and what the portal can see.
+
+The portal ships in the same Deploy run as everything else, after the API ([Deploys and workflows](operations.md)). The post-deploy check asks its `/health` for the commit, and checks that a request with no session is shown no page, that a form posted from elsewhere is refused, and that both answers forbid scripts and framing.

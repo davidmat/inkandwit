@@ -43,6 +43,7 @@ describe("bindings", () => {
       "0043_expiry_indexes.sql",
       "0044_reembed_progress.sql",
       "0045_forgotten_memory_undo.sql",
+      "0046_admin_portal.sql",
     ]);
   });
 

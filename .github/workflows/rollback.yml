@@ -51,6 +51,14 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The admin portal goes back first, before the API whose AdminService it calls (decision
+      # 762), and on its own: until its second deploy it has no earlier version, and that refusal
+      # must not stop the others going back.
+      - name: Roll back the admin portal
+        continue-on-error: true
+        run: |
+          node scripts/retry.ts pnpm --dir apps/api exec wrangler rollback \
+            --name "library-admin-$ENVIRONMENT" --cwd "$RUNNER_TEMP" --yes --message "$REASON"
       # By name, from an empty directory, so no Wrangler config (and no database ID) is needed.
       # The MCP Worker and the bench go back before the API, whose AssistantService and
       # BenchService they call (decision 183, #279).
@@ -71,10 +79,10 @@ jobs:
       - name: Show what each Worker reports now
         run: |
           case "$ENVIRONMENT" in
-            production) api=https://api.inkandwit.app; mcp=https://mcp.inkandwit.app; bench=https://bench.inkandwit.app; site=https://inkandwit.app ;;
-            *) api=https://api.stage.inkandwit.app; mcp=https://mcp.stage.inkandwit.app; bench=https://bench.stage.inkandwit.app; site=https://stage.inkandwit.app ;;
+            production) api=https://api.inkandwit.app; mcp=https://mcp.inkandwit.app; bench=https://bench.inkandwit.app; admin=https://admin.inkandwit.app; site=https://inkandwit.app ;;
+            *) api=https://api.stage.inkandwit.app; mcp=https://mcp.stage.inkandwit.app; bench=https://bench.stage.inkandwit.app; admin=https://admin.stage.inkandwit.app; site=https://stage.inkandwit.app ;;
           esac
-          for url in "$api/health" "$mcp/health" "$bench/health"; do
+          for url in "$api/health" "$mcp/health" "$bench/health" "$admin/health"; do
             echo "$url: $(curl -fsS --retry 5 --retry-delay 5 "$url")" | tee -a "$GITHUB_STEP_SUMMARY"
           done
           commit=$(curl -fsS --retry 5 --retry-delay 5 "$site" | grep -o 'name="library-commit" content="[^"]*"' | cut -d'"' -f4)

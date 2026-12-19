@@ -314,7 +314,11 @@ export interface Api {
   /** Marks a draft published with its link, or (null) takes that back. */
   publishDraft(id: string, url: string | null): Promise<Draft>;
   register(inviteToken: string, name: string): Promise<Me>;
-  signIn(): Promise<Me>;
+  /**
+   * Signs in with a passkey. `verifyUser` asks the passkey to check who is using it (fingerprint,
+   * face or PIN) and fails when it did not: the step before the admin portal (decision 776).
+   */
+  signIn(options?: { verifyUser?: boolean }): Promise<Me>;
   signOut(): Promise<void>;
 }
 
@@ -898,14 +902,18 @@ export function createApi(
         ),
       );
     },
-    async signIn() {
-      const { challengeId, options } = await unwrap(client.POST("/auth/sign-in/options"));
+    async signIn({ verifyUser = false } = {}) {
+      const params = { query: verifyUser ? { verify: "user" as const } : {} };
+      const { challengeId, options } = await unwrap(
+        client.POST("/auth/sign-in/options", { params }),
+      );
       const response = await webauthn.startAuthentication({
         optionsJSON: options as unknown as PublicKeyCredentialRequestOptionsJSON,
       });
       return Me.parse(
         await unwrap(
           client.POST("/auth/sign-in/verify", {
+            params,
             body: { challengeId, response: response as unknown as Record<string, unknown> },
           }),
         ),

@@ -273,7 +273,15 @@ export function Shell({
   const counts = useCounts(api, me);
   // The tab's title names the place (decision 785); signed out, it names the form on the card.
   usePlaceTitle(
-    me === null ? (path.startsWith("/register") ? "Join" : "Sign in") : me ? placeFor(path) : null,
+    me === null
+      ? path.startsWith("/register")
+        ? "Join"
+        : path === "/confirm"
+          ? placeFor(path)
+          : "Sign in"
+      : me
+        ? placeFor(path)
+        : null,
   );
   // The app badge is the number of new Bulletin cards (decision 528).
   useEffect(() => {
@@ -468,7 +476,11 @@ export function Shell({
       <main className="welcome">
         <div className="welcome-card">
           <Lockup />
-          {path === "/" || path.startsWith("/register") ? children : <SignIn api={api} />}
+          {path === "/" || path.startsWith("/register") || path === "/confirm" ? (
+            children
+          ) : (
+            <SignIn api={api} />
+          )}
         </div>
         <ApiCommitMark api={api} />
       </main>

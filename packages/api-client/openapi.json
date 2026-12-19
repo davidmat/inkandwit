@@ -6363,6 +6363,16 @@
           "librarian"
         ]
       },
+      "SignInQuery": {
+        "type": "object",
+        "properties": {
+          "verify": {
+            "type": "string",
+            "const": "user"
+          }
+        },
+        "additionalProperties": false
+      },
       "Source": {
         "type": "object",
         "properties": {
@@ -7342,6 +7352,28 @@
         }
       }
     },
+    "/admin-sign-in": {
+      "get": {
+        "operationId": "adminSignIn",
+        "summary": "The sign-in hand-off for the admin portal (decision 762)",
+        "security": [],
+        "responses": {
+          "302": {
+            "description": "Redirects onward."
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/register/options": {
       "post": {
         "operationId": "registerOptions",
@@ -7464,6 +7496,17 @@
         "operationId": "signInOptions",
         "summary": "Starts signing in with a passkey",
         "security": [],
+        "parameters": [
+          {
+            "name": "verify",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "user"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK.",
@@ -7493,6 +7536,17 @@
         "operationId": "signInVerify",
         "summary": "Finishes signing in",
         "security": [],
+        "parameters": [
+          {
+            "name": "verify",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "user"
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
