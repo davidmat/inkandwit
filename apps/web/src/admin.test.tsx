@@ -141,6 +141,26 @@ describe("admin page", () => {
     );
   });
 
+  it("keeps Another model… when it is picked in the moment after the page is drawn", async () => {
+    render(<AdminPage api={{ ...emptyApi(), aiSettings: vi.fn(async () => settings()) }} />);
+    // Go on in the microtask after the page is drawn, before React ran the effects of that draw:
+    // `findByRole` waits a timer longer, which nearly always lets them run first. When it did
+    // not, the picker's first effect put the list back and the test above found no name field.
+    const section = await new Promise<HTMLElement>((resolve) => {
+      const look = () => {
+        const found = screen.queryByRole("region", { name: "Summaries and Topics" });
+        if (!found) return;
+        observer.disconnect();
+        resolve(found);
+      };
+      const observer = new MutationObserver(look);
+      observer.observe(document.body, { childList: true, subtree: true });
+      look();
+    });
+    fireEvent.change(within(section).getByLabelText("Model"), { target: { value: "__other" } });
+    expect(within(section).getByLabelText("Model name")).toBeTruthy();
+  });
+
   it("warns that a new embedding model re-embeds the library, refuses one of the wrong size, and shows progress", async () => {
     const setAiSetting = vi.fn(async () =>
       settings({

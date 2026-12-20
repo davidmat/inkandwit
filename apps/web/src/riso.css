@@ -2918,6 +2918,13 @@ button.link {
   text-decoration: none;
 }
 
+/* A link in a menu is a row like a button: its words stand in the middle of the row's height,
+   where a block's words stood a pixel and a half higher than its neighbours'. */
+.menu-items > a {
+  align-items: center;
+  display: flex;
+}
+
 .menu-items > button:hover,
 .menu-items > a:hover,
 .menu-items > button:focus-visible,
@@ -2953,7 +2960,7 @@ button.link {
   gap: 16px;
   justify-content: space-between;
   min-height: 36px;
-  padding: 4px 10px;
+  padding: 3px 10px;
 }
 
 /* Under 700 pixels a column of text is as wide as the window: there is no line to make longer. */
@@ -3392,6 +3399,9 @@ input.title-input {
   max-height: calc(100vh - 80px);
   overflow-y: auto;
   padding-left: 24px;
+  /* What scrolls cuts what reaches past its edge: room for the focus ring of a field as wide as
+     the column (3 pixels, 2 off the field). */
+  padding-right: 6px;
   position: sticky;
   scroll-margin-top: 72px;
   top: 64px;
@@ -3719,6 +3729,16 @@ input.title-input {
     padding-top: 14px;
     top: calc(56px + var(--safe-top));
     z-index: 18;
+  }
+}
+
+/* A phone held upright has no room beside the sheet: a strip of 30 pixels showed cut letters and
+   took no finger. The sheet is the screen's width there, between the two bars (decision 907). */
+@media (max-width: 480px) {
+  .reader-page[data-details] .reader-rail {
+    border-left: 0;
+    padding-left: calc(20px + var(--safe-left));
+    width: 100%;
   }
 }
 
@@ -5747,6 +5767,15 @@ kbd {
   white-space: nowrap;
 }
 
+/* On a phone what the panel is about has a line of its own, and its buttons the next: beside
+   them it left room for one button and pushed the other under it. */
+@media (max-width: 480px) {
+  .floating.popover > .popover-about {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+
 /* On a touch screen the buttons are finger-sized. */
 @media (pointer: coarse) {
   .floating.popover button,
@@ -5991,12 +6020,6 @@ kbd {
   /* A choice in a menu (the reader's text): each value is 44 pixels tall. */
   .menu-choice .segmented button {
     min-height: 44px;
-  }
-
-  /* A link in a menu sits in the middle of its 44 pixels, as a button's words do. */
-  .menu-items > a {
-    align-items: center;
-    display: flex;
   }
 
   /* The small buttons of the reader's details: drawn at 36, with rows 44 apart. */
