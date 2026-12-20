@@ -111,6 +111,12 @@ describe("the integrations gateway's boundary", () => {
     expect(SOURCES[`${GATEWAY}rendering.ts`]).toMatch(/through\(\s*env\.DB,\s*"rendering"/);
   });
 
+  it("Apple's podcast directory is asked only from the gateway (decision 852)", () => {
+    expect(outside(/itunes\.apple\.com\/lookup/)).toEqual([]);
+    expect(inside(/itunes\.apple\.com\/lookup/)).toEqual(["podcasts.ts"]);
+    expect(SOURCES[`${GATEWAY}podcasts.ts`]).toMatch(/recordCall\(db, "podcasts"/);
+  });
+
   it("the web is searched only from the gateway", () => {
     const search = /\bAI\s*\.\s*websearch\b|\.websearch\s*\(/;
     expect(outside(search, BENCH.websearch)).toEqual([]);
@@ -156,6 +162,8 @@ describe("the integrations gateway's boundary", () => {
   it("only the gateway writes a service's state and switch", () => {
     expect(outside(/\bintegration_state\b/)).toEqual([]);
     // The switch's row of `portal_settings` is named by `switchKey` alone.
-    expect(outside(/integration\.(\$\{|x\b|websearch\b|rendering\b|transcripts\b)/)).toEqual([]);
+    expect(
+      outside(/integration\.(\$\{|x\b|websearch\b|rendering\b|transcripts\b|podcasts\b)/),
+    ).toEqual([]);
   });
 });

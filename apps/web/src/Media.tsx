@@ -57,6 +57,122 @@ export function YouTubePlayer({
   );
 }
 
+/** Speeds a recording can play at; the choice is kept per browser (decision 852). */
+export const RATES = [0.8, 1, 1.2, 1.5, 1.75, 2] as const;
+const RATE_KEY = "library:playback-rate";
+
+function keptRate(): number {
+  try {
+    const kept = Number(localStorage.getItem(RATE_KEY));
+    return (RATES as readonly number[]).includes(kept) ? kept : 1;
+  } catch {
+    return 1;
+  }
+}
+
+/**
+ * Whether a file is the API's own copy, which needs the session cookie: a media element sends it
+ * only when asked to, and asking makes the request a CORS one, which a podcast's host refuses
+ * (decision 852). So an episode's own address plays without it.
+ */
+export function isOwnCopy(src: string): boolean {
+  try {
+    return /^\/items\/[^/]+\/file$/.test(new URL(src).pathname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Back 15 seconds, on 30, and the speed, for a recording or a video file (decision 852), and the
+ * same moves from a phone's lock screen and headphones (the Media Session API).
+ */
+function PlayerControls({
+  mediaRef,
+  item,
+}: {
+  mediaRef: React.RefObject<HTMLMediaElement | null>;
+  item: Item;
+}) {
+  const [rate, setRate] = useState(keptRate);
+  const skip = useCallback(
+    (by: number) => {
+      const media = mediaRef.current;
+      if (!media) return;
+      const end = Number.isFinite(media.duration) ? media.duration : Number.POSITIVE_INFINITY;
+      media.currentTime = Math.max(0, Math.min(end, media.currentTime + by));
+    },
+    [mediaRef],
+  );
+  useEffect(() => {
+    const media = mediaRef.current;
+    if (!media) return;
+    media.playbackRate = rate;
+    // A new file starts at the default speed; the kept one is set again once it can play.
+    const again = () => {
+      media.playbackRate = rate;
+    };
+    media.addEventListener("loadedmetadata", again);
+    return () => media.removeEventListener("loadedmetadata", again);
+  }, [mediaRef, rate]);
+  useEffect(() => {
+    const session = typeof navigator === "undefined" ? undefined : navigator.mediaSession;
+    if (!session || typeof MediaMetadata === "undefined") return;
+    session.metadata = new MediaMetadata({
+      title: item.title ?? item.url,
+      artist: item.author ?? item.site ?? "",
+    });
+    const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
+      ["seekbackward", (d) => skip(-(d.seekOffset ?? 15))],
+      ["seekforward", (d) => skip(d.seekOffset ?? 30)],
+    ];
+    for (const [action, handler] of handlers) {
+      try {
+        session.setActionHandler(action, handler);
+      } catch {
+        // A browser that does not know the action.
+      }
+    }
+    return () => {
+      for (const [action] of handlers) {
+        try {
+          session.setActionHandler(action, null);
+        } catch {}
+      }
+      session.metadata = null;
+    };
+  }, [item.title, item.url, item.author, item.site, skip]);
+  return (
+    <div className="player-controls">
+      <button type="button" className="small" onClick={() => skip(-15)}>
+        Back 15 s
+      </button>
+      <button type="button" className="small" onClick={() => skip(30)}>
+        On 30 s
+      </button>
+      <label>
+        <span>Speed</span>{" "}
+        <select
+          value={rate}
+          onChange={(e) => {
+            const next = Number(e.target.value);
+            setRate(next);
+            try {
+              localStorage.setItem(RATE_KEY, String(next));
+            } catch {}
+          }}
+        >
+          {RATES.map((r) => (
+            <option key={r} value={r}>
+              {r}×
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
 function FilePlayer({
   player,
   mediaRef,
@@ -65,7 +181,7 @@ function FilePlayer({
   mediaRef: React.RefObject<HTMLMediaElement | null>;
 }) {
   // The API's copy needs the session cookie, which media elements send only when asked to.
-  const credentials = player.src.startsWith("http") ? "use-credentials" : undefined;
+  const credentials = isOwnCopy(player.src) ? "use-credentials" : undefined;
   return player.kind === "audio" ? (
     // biome-ignore lint/a11y/useMediaCaption: the transcript is shown beside the player
     <audio
@@ -327,7 +443,10 @@ export const MediaPanel = forwardRef<
           {player.kind === "youtube" ? (
             <YouTubePlayer videoId={player.videoId} frameRef={frameRef} startAt={startAt} />
           ) : (
-            <FilePlayer player={player} mediaRef={mediaRef} />
+            <>
+              <FilePlayer player={player} mediaRef={mediaRef} />
+              <PlayerControls mediaRef={mediaRef} item={item} />
+            </>
           )}
           {player.kind !== "audio" && onCaptureMoment ? (
             <p className="capture-actions">
