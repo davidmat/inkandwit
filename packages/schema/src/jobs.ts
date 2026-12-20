@@ -15,6 +15,8 @@ export const JOB_NAMES = [
   "summaries",
   "push",
   "x-compliance",
+  // Before the statistics, which count what this step measured (decision 870).
+  "storage",
   // Before the removals: the day is counted with a leaving account's rows still there.
   "statistics",
   "removals",

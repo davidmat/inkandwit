@@ -86,9 +86,14 @@ export class Library implements AdminApi {
     ceilingEur: 150,
     dailySaves: 300,
     dailyXPosts: 200,
+    storageGb: 10,
   };
   /** How many accounts one answer of fair use lists: 500 when deployed. */
   fairUsePage = 500;
+  /** What each account keeps in files, in bytes, and when that was measured: by member id. */
+  stored: Record<string, { storedBytes: number; measuredAt: number }> = {
+    owner: { storedBytes: 3_420_000_000, measuredAt: Date.UTC(2026, 11, 20, 3) },
+  };
   /** What each member spent this month, and may: by member id. */
   spend: Record<string, { allowanceEur: number; spentEur: number; level: FairUseLevel }> = {
     owner: { allowanceEur: 50, spentEur: 12.4, level: "normal" },
@@ -502,6 +507,10 @@ export class Library implements AdminApi {
           id: m.id,
           name: m.name,
           ...(this.spend[m.id] ?? { allowanceEur: 10, spentEur: 0, level: "normal" as const }),
+          // An account whose files were never measured has no figure.
+          storedBytes: this.stored[m.id]?.storedBytes ?? null,
+          measuredAt: this.stored[m.id]?.measuredAt ?? null,
+          full: (this.stored[m.id]?.storedBytes ?? 0) >= this.fairUseSettings.storageGb * 1e9,
         }));
       const spentEur = members.reduce((sum, m) => sum + m.spentEur, 0);
       return {

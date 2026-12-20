@@ -2875,6 +2875,7 @@ export interface components {
             ceilingEur: number;
             dailySaves: number;
             dailyXPosts: number;
+            storageGb: number;
         };
         GoogleStart: {
             /** @enum {string} */
@@ -3082,7 +3083,7 @@ export interface components {
             jobs: components["schemas"]["JobState"][];
         };
         /** @enum {string} */
-        JobName: "stalled" | "periodicals" | "librarian" | "publicist" | "encyclopedia" | "bulletin" | "summaries" | "push" | "x-compliance" | "statistics" | "removals";
+        JobName: "stalled" | "periodicals" | "librarian" | "publicist" | "encyclopedia" | "bulletin" | "summaries" | "push" | "x-compliance" | "storage" | "statistics" | "removals";
         JobRun: {
             id: string;
             job: components["schemas"]["JobName"];

@@ -53,6 +53,7 @@ describe("bindings", () => {
       "0053_statistics.sql",
       "0054_integrations.sql",
       "0055_reports.sql",
+      "0056_storage.sql",
     ]);
   });
 

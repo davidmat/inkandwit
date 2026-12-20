@@ -7,6 +7,7 @@
 import type { Item, SyncedEntity } from "@library/schema";
 import { changeRow } from "./changes";
 import { ITEM_COLUMNS, type ItemRow, toItem } from "./library";
+import { addStored } from "./storage";
 import { newId, now } from "./util";
 import { deleteVectors, type VectorKind } from "./vectors";
 
@@ -318,8 +319,12 @@ export class Deletion {
     ];
     for (let i = 0; i < vectors.length; i += 100)
       await deleteVectors(env.VECTORS, vectors.slice(i, i + 100));
+    // What the files held is taken off what the account stores as they go, so deleting makes
+    // room at once and not at the next measurement (decision 870).
+    let freed = 0;
     for (const prefix of objectPrefixes(u, itemId)) {
       if (!prefix.endsWith("/")) {
+        freed += (await env.SNAPSHOTS.head(prefix))?.size ?? 0;
         await env.SNAPSHOTS.delete(prefix);
         continue;
       }
@@ -327,9 +332,12 @@ export class Deletion {
       do {
         const listed = await env.SNAPSHOTS.list(cursor ? { prefix, cursor } : { prefix });
         if (listed.objects.length) await env.SNAPSHOTS.delete(listed.objects.map((o) => o.key));
+        for (const object of listed.objects) freed += object.size;
         cursor = listed.truncated ? listed.cursor : undefined;
       } while (cursor);
     }
+    // The files are gone either way: a count that could not be written waits for the measurement.
+    await addStored(this.db, u, -freed).catch(() => {});
     return "done";
   }
 

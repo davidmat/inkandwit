@@ -309,6 +309,7 @@ describe("fair use", () => {
       ceilingEur: 150,
       dailySaves: 300,
       dailyXPosts: 200,
+      storageGb: 10,
     });
     expect(await allowance()).toBe(FAIR_USE_DEFAULTS.newMemberAllowanceEur * 1_000_000);
     await withPortalSetting("new_member_allowance_eur", "2.5", async () => {

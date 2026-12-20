@@ -849,6 +849,10 @@ describe("the audit log", () => {
       allowanceEur: 50,
       spentEur: 12,
       level: "normal",
+      // Its files were never measured: no figure, and room for more.
+      storedBytes: null,
+      measuredAt: null,
+      full: false,
     });
     expect(await api.setAllowance(token, member.id, 12)).toEqual({ allowanceEur: 12 });
     expect(await row()).toMatchObject({ allowanceEur: 12, level: "essential-only" });

@@ -579,6 +579,8 @@ async function everyTable(userId: string, library: { page: string; highlight: st
         created_at: at,
       },
     ],
+    // What the account keeps in files, measured or not (decision 870).
+    ["member_storage", { measured_bytes: 1, delta_bytes: 1, updated_at: at }],
     [
       "sign_in_flows",
       {

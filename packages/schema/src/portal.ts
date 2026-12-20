@@ -101,6 +101,15 @@ export interface FairUseMember {
   /** What model calls and X reads for the member cost so far this month. */
   spentEur: number;
   level: FairUseLevel;
+  /**
+   * What the account keeps in files, in bytes: the last measurement of the files themselves, with
+   * the large files that came and the files deleted for good since. Null until it was measured.
+   */
+  storedBytes: number | null;
+  /** When the files were last measured; null: never. */
+  measuredAt: number | null;
+  /** Whether that reached the limit, so a new large file waits (decision 870). */
+  full: boolean;
 }
 
 /** The most accounts one answer of fair use lists. The portal pages through the rest. */
@@ -159,6 +168,8 @@ export const FAILURE_KINDS = [
   "fetch",
   /** A model call failed or was refused. */
   "model",
+  /** The member's library had no room for another file (decision 870). */
+  "room",
   "other",
 ] as const;
 export type FailureKind = (typeof FAILURE_KINDS)[number];

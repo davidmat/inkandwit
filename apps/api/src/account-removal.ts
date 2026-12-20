@@ -54,6 +54,7 @@ export const MEMBER_TABLES = [
   "item_topics",
   "jobs",
   "links",
+  "member_storage",
   "memberships",
   "notes",
   "owner_memories",
