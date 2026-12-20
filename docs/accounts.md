@@ -106,7 +106,7 @@ What a member sees: nothing, until work on request waits (from 100%, or at the c
 
 What the admin sees, on the Fair use page: what everyone spent this month against the ceiling, and for each account what it spent, its allowance and what waits for it now. Every change is in the audit log, with the figure before and after.
 
-A post read from X is booked to the member whose save caused the read, at what X bills for a post. A save of a post that is already kept reads nothing and books nothing ([Link or extension](link-or-extension.md)). A change of the embedding model, which the admin starts for every library, is booked to each member and never refused.
+A post read from X is booked to the member whose save caused the read, at what X bills for a post. A save of a post that is already kept reads nothing and books nothing ([Link or extension](link-or-extension.md)). A post X reports as edited is read again once by the app itself, booked to no member (decision 845). The admin can stop reading from X altogether, and web search, page rendering and transcripts too, on the portal's [Integrations](admin-portal.md#integrations) page. A change of the embedding model, which the admin starts for every library, is booked to each member and never refused.
 
 ## E-mail address
 

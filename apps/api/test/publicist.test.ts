@@ -1211,8 +1211,9 @@ describe("nothing can post to an external platform", () => {
     const callers: string[] = [];
     for (const [file, text] of Object.entries(sources)) {
       // The X API reader (decision 666) is the one file that names X's API: it reads posts, and its
-      // only other request starts a compliance check (below).
-      if (!/\/src\/x-api\.ts$/.test(file)) expect(text, file).not.toMatch(platforms);
+      // only other request starts a compliance check (below). It lives in the integrations
+      // gateway (decision 844), whose own boundary test keeps X's API to that directory.
+      if (!/\/src\/integrations\/x-api\.ts$/.test(file)) expect(text, file).not.toMatch(platforms);
       // Every outbound request is a read: no method other than GET or HEAD is ever named.
       if (/\bfetch\(|\.fetch\(|fetchImpl\b/.test(text))
         callers.push(file.replace(/^.*\/(src\/)/, "$1"));
@@ -1225,9 +1226,9 @@ describe("nothing can post to an external platform", () => {
       // Signing in with Google (decision 816) exchanges the code a browser came back with for who
       // it was: one POST, to Google's token endpoint, in redeem. It carries the code and the
       // client's secret, and nothing of a library.
-      const allowed = /\/src\/(web-push|x-api|google)\.ts$/.test(file)
+      const allowed = /\/src\/(web-push|integrations\/x-api|google)\.ts$/.test(file)
         ? ["POST"]
-        : /\/src\/x-compliance\.ts$/.test(file)
+        : /\/src\/integrations\/x-compliance\.ts$/.test(file)
           ? ["PUT"]
           : [];
       const posts = [...text.matchAll(/method:\s*"([A-Z]+)"/g)].filter(
@@ -1241,7 +1242,7 @@ describe("nothing can post to an external platform", () => {
         expect(text, file).toMatch(/export async function sendPush[\s\S]*method:\s*"POST"/);
       if (/x-api\.ts$/.test(file))
         expect(text, file).toMatch(
-          /async createComplianceJob\(\)[^{]*\{\s*const response = await reach\(this\.fetchImpl, `\$\{API\}\/compliance\/jobs`, \{\s*method:\s*"POST"/,
+          /async createComplianceJob\(\)[^{]*\{\s*const response = await reach\(\s*this\.fetchImpl,\s*`\$\{API\}\/compliance\/jobs`,\s*\{\s*method:\s*"POST"/,
         );
       if (/\/src\/google\.ts$/.test(file))
         expect(text, file).toMatch(

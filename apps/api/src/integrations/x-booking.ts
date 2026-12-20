@@ -4,9 +4,9 @@
  * counts in their allowance like a model call, and they have a number of posts for a day beside
  * it. A read the app makes by itself is booked to no member.
  */
-import { workloadConfig } from "./ai";
-import { atCeiling, holdXPosts } from "./fair-use";
-import { bookUpkeep, Ledger } from "./ledger";
+import { workloadConfig } from "../ai";
+import { atCeiling, holdXPosts } from "../fair-use";
+import { bookUpkeep, Ledger } from "../ledger";
 import type { XReader } from "./x-api";
 
 /** What X bills for one post read through its API, in dollars (decision 667). */

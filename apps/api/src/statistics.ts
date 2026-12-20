@@ -23,6 +23,8 @@ import { WORKLOADS } from "@library/ai";
 import {
   FAILURE_KINDS,
   type FailureKind,
+  INTEGRATIONS,
+  integrationFigures,
   JOB_NAMES,
   type PortalStatistics,
   STAT_DAYS_MAX,
@@ -42,11 +44,16 @@ const DAYS_A_RUN = 31;
 
 /**
  * Figures that are added to as they happen, because no row is left to count them from: an account
- * that was deleted has none, and a read the app made by itself is booked to no member, so it has
- * no row in `usage` (decision 841). The roll-up leaves them alone.
+ * that was deleted has none, a read the app made by itself is booked to no member, so it has no
+ * row in `usage` (decision 841), and a call to an outside service leaves no row at all (the
+ * integrations gateway counts it, decision 844). The roll-up leaves them alone.
  */
 const REMOVED = "members.removed";
-const AS_IT_HAPPENS = [REMOVED, ...Object.values(STAT_UPKEEP)];
+const AS_IT_HAPPENS = [
+  REMOVED,
+  ...Object.values(STAT_UPKEEP),
+  ...INTEGRATIONS.flatMap((id) => Object.values(integrationFigures(id))),
+];
 const ADD_SQL = `INSERT INTO stat_days (day, metric, value) VALUES (?, ?, ?)
   ON CONFLICT (day, metric) DO UPDATE SET value = value + excluded.value`;
 

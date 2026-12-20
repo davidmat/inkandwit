@@ -26,6 +26,7 @@ import type {
 import { inlineText, youtubeVideoId } from "@library/schema";
 import { FetchError, readCapped, readTextCapped } from "@library/schema/fetch";
 import { changeRow } from "./changes";
+import { WorkloadOff } from "./integrations/models";
 import type { Library, SnapshotRecord } from "./library";
 import { appendToItemIndex } from "./search";
 import { now } from "./util";
@@ -127,6 +128,12 @@ export interface TranscriptResult {
 export interface MediaDeps {
   /** Fetches a file from the internet: captions, audio or video. */
   fetchFile: (url: string) => Promise<Response>;
+  /**
+   * Whether the admin has transcripts switched off (decision 844). Asked once the platform has no
+   * captions and before anything is fetched or read for a model, so a transcript that waits for
+   * the switch costs a look and no more each time it is queued again.
+   */
+  transcriptsOff?: () => Promise<boolean>;
 }
 
 /** Stores a fetched media file in R2 without holding it in memory. */
@@ -257,6 +264,7 @@ export async function transcriptFor(
   // Everything below sends the item's content to a model (decision 33).
   if (item.doNotProcess)
     throw new StageSkipped("the item is marked do not process and the platform has no captions");
+  if (await deps.transcriptsOff?.()) throw new WorkloadOff("transcribe");
   const youtube = youtubeUrl(item);
   if (youtube) {
     const { cues, language, partial } = await watchTranscript(models, youtube, "essential");

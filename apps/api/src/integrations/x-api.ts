@@ -8,7 +8,9 @@
  * turned into the same `XPostData` the extension sends, so the `site-x` extractor reads both.
  */
 import { renderXCapture, type XMedia, type XPostData, type XRun } from "@library/extractor/server";
+import type { IntegrationFailure } from "@library/schema";
 import { xPost } from "@library/schema/urls";
+import { failureOfStatus, integrationOn, recordCall } from "./gateway";
 
 const API = "https://api.x.com/2";
 
@@ -40,6 +42,8 @@ interface Entities {
 export interface ApiPost {
   id: string;
   text: string;
+  /** Every version of the post, oldest first: one id for a post never edited. X sends it always. */
+  edit_history_tweet_ids?: string[];
   created_at?: string;
   conversation_id?: string;
   author_id?: string;
@@ -105,14 +109,33 @@ export function transientXError(error: unknown): boolean {
   );
 }
 
+/**
+ * Told of every request to X's API once its answer is in: how long it took, and its status (0
+ * when no answer came). The gateway's record of the service is written from it.
+ */
+export type XObserver = (ms: number, status: number) => Promise<void>;
+
 /** X's fetch, with a dropped connection or a timeout reported as an `XApiError` of status 0. */
-async function reach(fetchImpl: typeof fetch, url: string, init: RequestInit): Promise<Response> {
+async function reach(
+  fetchImpl: typeof fetch,
+  url: string,
+  init: RequestInit,
+  observe?: XObserver,
+): Promise<Response> {
+  const started = Date.now();
+  let response: Response;
   try {
-    return await fetchImpl(url, init);
+    response = await fetchImpl(url, init);
   } catch (error) {
+    await observe?.(Date.now() - started, 0);
     throw new XApiError(`X API could not be reached: ${(error as Error).message}`, 0);
   }
+  await observe?.(Date.now() - started, response.status);
+  return response;
 }
+
+/** A post's id as X's API takes it (`PostId` in its reference): one to nineteen digits. */
+const POST_ID = /^\d{1,19}$/;
 
 /** Another save is still reading this post from X: the stage is retried, and finds its capture. */
 export class XReadInProgress extends Error {}
@@ -128,6 +151,8 @@ export const DEFAULT_DAILY_POST_LIMIT = 2000;
 export class XApi {
   /** Posts X has returned to this client so far: what it is billed for. */
   postsRead = 0;
+  /** Requests this client has sent to X's API so far, however they were answered. */
+  requests = 0;
 
   constructor(
     private readonly token: string,
@@ -135,14 +160,19 @@ export class XApi {
     // so the default calls it as a plain function.
     private readonly fetchImpl: typeof fetch = (input, init) => fetch(input, init),
     readonly dailyPostLimit = DEFAULT_DAILY_POST_LIMIT,
+    private readonly observe?: XObserver,
   ) {}
 
   async get(path: string, params: Record<string, string>): Promise<ApiAnswer> {
     const url = new URL(`${API}${path}`);
     for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
-    const response = await reach(this.fetchImpl, url.toString(), {
-      headers: { Authorization: `Bearer ${this.token}` },
-    });
+    this.requests++;
+    const response = await reach(
+      this.fetchImpl,
+      url.toString(),
+      { headers: { Authorization: `Bearer ${this.token}` } },
+      this.observe,
+    );
     const body = (await response.json().catch(() => null)) as ApiAnswer | null;
     if (!response.ok || !body)
       throw new XApiError(
@@ -162,11 +192,16 @@ export class XApi {
    * creates a job that checks the posts the library keeps, and never posts anything.
    */
   async createComplianceJob(): Promise<ApiAnswer> {
-    const response = await reach(this.fetchImpl, `${API}/compliance/jobs`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${this.token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ type: "tweets" }),
-    });
+    const response = await reach(
+      this.fetchImpl,
+      `${API}/compliance/jobs`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${this.token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "tweets" }),
+      },
+      this.observe,
+    );
     const answer = (await response.json().catch(() => null)) as ApiAnswer | null;
     if (!response.ok || !answer)
       throw new XApiError(`X API /compliance/jobs answered ${response.status}`, response.status);
@@ -604,18 +639,41 @@ function isAncestor(
 }
 
 /**
+ * The newest version of an edited post, read when it is not in `answer` yet. X's own pages differ
+ * on what a lookup by an older version's id gives (that version, or the newest one under its own
+ * id), so both are read: every version lists them all, oldest first.
+ */
+async function newestVersion(
+  api: XApi,
+  mapper: Mapper,
+  answer: ApiAnswer,
+  id: string,
+): Promise<ApiPost | undefined> {
+  const data = Array.isArray(answer.data) ? answer.data : answer.data ? [answer.data] : [];
+  const asked = mapper.post(id) ?? data.find((post) => post.edit_history_tweet_ids?.includes(id));
+  const newest = asked?.edit_history_tweet_ids?.at(-1);
+  if (!newest || newest === asked?.id) return asked;
+  if (!mapper.post(newest)) mapper.add(await api.lookup(newest));
+  return mapper.post(newest) ?? asked;
+}
+
+/**
  * Reads a post's whole thread through the API: the posts, ready for `renderXCapture`. `complete`
  * is false when the search reached its cap with more to read: such a thread is not kept for
- * others, since its first posts may be missing.
+ * others, since its first posts may be missing. With `newest`, the thread is read at the newest
+ * version of the post, for a post X reported as edited.
  */
 export async function readThread(
   api: XApi,
-  id: string,
+  saved: string,
+  { newest = false }: { newest?: boolean } = {},
 ): Promise<{ thread: XPostData[]; complete: boolean } | null> {
   const mapper = new Mapper();
-  mapper.add(await api.lookup(id));
-  const focal = mapper.post(id);
+  const answer = await api.lookup(saved);
+  mapper.add(answer);
+  const focal = newest ? await newestVersion(api, mapper, answer, saved) : mapper.post(saved);
   if (!focal) return null; // deleted, private or never existed
+  const id = focal.id;
   let complete = true;
   let thread = [focal];
   const author = mapper.user(focal.author_id);
@@ -724,34 +782,45 @@ export interface XCaptureOptions {
   /** How long a save waits for another save's read of the same post. */
   waitMs?: number;
   reader?: XReader;
+  /**
+   * The kept capture holds a post X reported as edited (`x-edits.ts`): it is not used, the post
+   * is read again at its newest version, and the new copy takes the old one's place.
+   */
+  edited?: boolean;
 }
 
 /**
  * The capture document for an X address, from the shared cache or the API; null when the address
- * is not a post, no token is set, the member or the deployment has read its posts for the day, or
- * X has nothing to give (the caller then fetches the page).
+ * is not a post, no token is set, the admin has switched X off, the member or the deployment has
+ * read its posts for the day, or X has nothing to give (the caller then fetches the page).
  */
 export async function xCapture(
   db: D1Database,
   api: XApi | null,
   url: string,
-  { now = Date.now(), waitMs = WAIT_MS, reader }: XCaptureOptions = {},
+  { now = Date.now(), waitMs = WAIT_MS, reader, edited = false }: XCaptureOptions = {},
 ): Promise<string | null> {
   const target = xPost(new URL(url));
-  if (!target || !api) return null;
-  const cached = await keptThread(db, target.id);
+  // X is not asked for an id no post can have: it would answer that the request is wrong.
+  if (!target || !api || !POST_ID.test(target.id)) return null;
+  const cached = edited ? null : await keptThread(db, target.id);
   if (cached) return renderXCapture(cached, url);
+  // Switched off in the portal (decision 844): nothing is read from X, and the caller reads the
+  // address as a page. What is already kept is still used, above.
+  if (!(await integrationOn(db, "x"))) return null;
   // Two saves of the same post close together (two members, or a retried queue message) must not
   // both pay for it: the first claims the post, the second waits for its capture (decision 667).
   // Each claim carries its own token, so a save only ever releases the claim it holds.
   const token = crypto.randomUUID();
   if (!(await claim(db, target.id, token))) {
+    // A save reading this post now would keep the copy this read is to replace: tried again.
+    if (edited) throw new XReadInProgress(`A save is reading X post ${target.id}`);
     const waited = await waitForCapture(db, target.id, token, waitMs);
     if (waited) return renderXCapture(waited, url);
   }
   try {
     // Another save may have kept it between the first look and the claim.
-    const kept = await keptThread(db, target.id);
+    const kept = edited ? null : await keptThread(db, target.id);
     if (kept) return renderXCapture(kept, url);
     // The budget is reserved before reading, at the most a read can cost, so saves of different
     // posts at once cannot overshoot it; what the read really cost is settled after.
@@ -767,7 +836,7 @@ export async function xCapture(
     }
     const before = api.postsRead;
     try {
-      return await readAndKeep(db, api, target.id, url, now);
+      return await readAndKeep(db, api, target.id, url, now, edited);
     } finally {
       const read = api.postsRead - before;
       // Each by itself: the day's count failing must not keep the reader's posts from being
@@ -918,10 +987,11 @@ async function readAndKeep(
   postId: string,
   url: string,
   now: number,
+  edited = false,
 ): Promise<string | null> {
   let read: Awaited<ReturnType<typeof readThread>>;
   try {
-    read = await readThread(api, postId);
+    read = await readThread(api, postId, { newest: edited });
   } catch (error) {
     // A rate limit or an outage: the stage is retried, since the page is an empty shell for X.
     if (transientXError(error)) throw error;
@@ -933,7 +1003,23 @@ async function readAndKeep(
   // A thread cut at the cap, or an Article X has no text for yet, is recorded (so the compliance
   // check covers it) but not offered to later saves, which read it again (decision 667).
   const reusable = read?.complete === true;
-  const threadIds = thread.map((p) => p.id);
+  // A read made to replace a kept copy replaces it with a whole one or not at all.
+  if (edited && !reusable) return null;
+  let threadIds = thread.map((p) => p.id);
+  let allIds = captureIds(thread);
+  if (edited) {
+    // The copy this one replaces was kept under other ids (each version of a post has its own).
+    // They stay with the capture: an item saved at an older version's address is still found
+    // when X reports the post deleted, and the check for deleted posts still asks about them.
+    const before = await db
+      .prepare("SELECT post_ids, all_ids FROM x_captures WHERE post_id = ?")
+      .bind(postId)
+      .first<{ post_ids: string; all_ids: string }>();
+    if (before) {
+      threadIds = [...new Set([...(JSON.parse(before.post_ids) as string[]), ...threadIds])];
+      allIds = [...new Set([...(JSON.parse(before.all_ids) as string[]), ...allIds])];
+    }
+  }
   await db.batch([
     db
       .prepare(
@@ -942,13 +1028,7 @@ async function readAndKeep(
          ON CONFLICT (post_id) DO UPDATE SET thread = excluded.thread, post_ids = excluded.post_ids,
            all_ids = excluded.all_ids, fetched_at = excluded.fetched_at, removed_at = NULL`,
       )
-      .bind(
-        postId,
-        JSON.stringify(thread),
-        JSON.stringify(threadIds),
-        JSON.stringify(captureIds(thread)),
-        now,
-      ),
+      .bind(postId, JSON.stringify(thread), JSON.stringify(threadIds), JSON.stringify(allIds), now),
     // Each of the thread's posts points at this capture (the newest read wins).
     ...(reusable ? threadIds : []).map((threadPostId) =>
       db
@@ -962,16 +1042,43 @@ async function readAndKeep(
   return renderXCapture(thread, url);
 }
 
-/** The client for this Worker, or null when no bearer token is set (X is then read as a page). */
-export function xApiFor(env: {
-  X_API_BEARER_TOKEN?: string;
-  X_DAILY_POST_LIMIT?: string;
-}): XApi | null {
-  if (!env.X_API_BEARER_TOKEN) return null;
+/** The posts this Worker may read from X in a day: its variable, or the default. */
+export function xDailyPostLimit(env: { X_DAILY_POST_LIMIT?: string }): number {
   const limit = Number(env.X_DAILY_POST_LIMIT);
-  return new XApi(
-    env.X_API_BEARER_TOKEN,
-    undefined,
-    Number.isFinite(limit) && limit >= 0 && env.X_DAILY_POST_LIMIT ? limit : undefined,
+  return Number.isFinite(limit) && limit >= 0 && env.X_DAILY_POST_LIMIT
+    ? limit
+    : DEFAULT_DAILY_POST_LIMIT;
+}
+
+/**
+ * Whether an answer of X's is a failure of the service, and of what kind. A 404 is none: by X's
+ * own list of answers it says that what was asked for does not exist or was deleted, which is
+ * the post's doing, and a link to a post that is gone is an ordinary thing to save. Counted as
+ * failures, a few of those in a row would show a service that answers every call as failing. A
+ * 400 stays one: it says the request itself is wrong, which is the app's to hear of.
+ */
+export function xFailure(status: number): IntegrationFailure | null {
+  return status === 404 ? null : failureOfStatus(status);
+}
+
+/**
+ * The client for this Worker, or null when no bearer token is set (X is then read as a page).
+ * Every request it makes is written to the gateway's record of the service.
+ */
+export function xApiFor(
+  env: Pick<Env, "DB"> & { X_API_BEARER_TOKEN?: string; X_DAILY_POST_LIMIT?: string },
+): XApi | null {
+  if (!env.X_API_BEARER_TOKEN) return null;
+  return new XApi(env.X_API_BEARER_TOKEN, undefined, xDailyPostLimit(env), (ms, status) =>
+    recordCall(env.DB, "x", ms, xFailure(status)),
   );
+}
+
+/** Posts read from X today (UTC), every member and the app's own upkeep together. */
+export async function xPostsToday(db: D1Database, at = Date.now()): Promise<number> {
+  const row = await db
+    .prepare("SELECT posts FROM x_reads WHERE day = ?")
+    .bind(today(at))
+    .first<{ posts: number }>();
+  return row?.posts ?? 0;
 }

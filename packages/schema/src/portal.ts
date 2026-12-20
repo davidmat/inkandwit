@@ -173,6 +173,70 @@ export const STAT_UPKEEP = {
   spend: "upkeep.x.spend",
 } as const;
 
+/**
+ * The outside services the app calls through its integrations gateway (criterion 16, decision
+ * 844): reading posts from X, web search, page rendering in a browser, and the models that listen
+ * to a recording or watch a video. Each has a switch, state and figures in the portal.
+ */
+export const INTEGRATIONS = ["x", "websearch", "rendering", "transcripts"] as const;
+export type Integration = (typeof INTEGRATIONS)[number];
+
+/**
+ * Why a call to a service failed, as the portal says it. A kind and never the error's own words,
+ * which can hold an address or a query (decision 763).
+ */
+export const INTEGRATION_FAILURES = [
+  /** The service answered that too much was asked (429). */
+  "limited",
+  /** The service refused the app's credentials or its right to ask (401, 403). */
+  "refused",
+  /** The service answered with an error of its own (500 and up). */
+  "down",
+  /** No answer came: the connection failed or timed out. */
+  "unreachable",
+  "other",
+] as const;
+export type IntegrationFailure = (typeof INTEGRATION_FAILURES)[number];
+
+/**
+ * The figures of a service's calls: how many were made, how many of them failed, and the time
+ * they took together, in milliseconds. Counted as they happen, since a call leaves no row.
+ */
+export function integrationFigures(id: Integration): { calls: string; failed: string; ms: string } {
+  return {
+    calls: `integrations.${id}.calls`,
+    failed: `integrations.${id}.failed`,
+    ms: `integrations.${id}.ms`,
+  };
+}
+
+/** Calls, the failed among them, and the time they took together. */
+export interface IntegrationCalls {
+  calls: number;
+  failed: number;
+  ms: number;
+}
+
+/** One service of the integrations gateway, for the portal. */
+export interface PortalIntegration {
+  id: Integration;
+  /** Whether the admin has it on. A service is on until it is turned off. */
+  on: boolean;
+  /** Whether this environment has what the service needs to be called at all (X's token). */
+  ready: boolean;
+  /** When a call last succeeded, and when one last failed, with the kind of that failure. */
+  lastOkAt: number | null;
+  lastFailedAt: number | null;
+  lastFailure: IntegrationFailure | null;
+  /** Since when every call has failed; null when the latest call succeeded, or none was made. */
+  failingSince: number | null;
+  /** The calls of today (UTC) and of the last seven days, today included. */
+  today: IntegrationCalls;
+  week: IntegrationCalls;
+  /** What the service allows in a day and how much of it is used, where it has such a number. */
+  quota: { used: number; limit: number } | null;
+}
+
 /** The periods the Statistics page offers, in days, and the longest the roll-up is read for. */
 export const STAT_PERIODS = [7, 30, 90] as const;
 export const STAT_DAYS_MAX = 90;
@@ -313,6 +377,18 @@ export interface AdminApi {
   /** Statistics from the daily roll-up, for the last `days` days through today (at most 90). */
   statistics(token: string, days: number): Promise<Answer<PortalStatistics>>;
 
+  /** The services of the integrations gateway: each one's switch, state and figures. */
+  integrations(token: string): Promise<Answer<PortalIntegration[]>>;
+  /**
+   * Turns a service on or off. Off, the service is not called: what has another way goes that
+   * way, and what has none waits until the service is on again.
+   */
+  setIntegration(
+    token: string,
+    id: string,
+    on: boolean,
+  ): Promise<Answer<PortalIntegration[] | Failed>>;
+
   models(token: string): Promise<Answer<AiSettings>>;
   /** Sets a workload's model. The setting is an `AiSetting` of the workload's kind. */
   setModel(
@@ -379,6 +455,8 @@ export const ADMIN_API_METHODS = [
   "setFairUse",
   "setAllowance",
   "statistics",
+  "integrations",
+  "setIntegration",
   "models",
   "setModel",
   "resetModel",

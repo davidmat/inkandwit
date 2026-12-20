@@ -38,6 +38,7 @@ export type Section =
   | "requests"
   | "fair-use"
   | "statistics"
+  | "integrations"
   | "models"
   | "jobs"
   | "audit";
@@ -98,6 +99,7 @@ export const Layout: FC<{ title: string; chrome: Chrome; refresh?: number; child
             {nav("/fair-use", "Fair use", "fair-use")}
             {nav("/statistics", "Statistics", "statistics")}
             {nav("/models", "Models", "models")}
+            {nav("/integrations", "Integrations", "integrations")}
             {nav("/jobs", "Background jobs", "jobs")}
             {nav("/audit", "Audit log", "audit")}
             <div class="who">
@@ -157,6 +159,7 @@ const ACTIONS: Record<string, string> = {
   "limits.set": "Changed the limits on membership",
   "member.allowance": "Set a member's monthly allowance",
   "fair-use.set": "Changed the fair-use settings",
+  "integration.set": "Turned an outside service on or off",
 };
 const VIA: Record<AuditEntry["via"], string> = {
   portal: "Portal",

@@ -51,6 +51,7 @@ describe("bindings", () => {
       "0051_google_sign_in.sql",
       "0052_fair_use.sql",
       "0053_statistics.sql",
+      "0054_integrations.sql",
     ]);
   });
 
