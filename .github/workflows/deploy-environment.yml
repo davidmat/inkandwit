@@ -63,13 +63,15 @@ jobs:
       # Deploys go through scripts/retry.ts, which runs a call again only when Cloudflare's
       # API failed with a transient error (code 10013, 5xx, network); any other failure stops here.
       # Migrations are not retried: a failed migration needs a person.
-      # Production also accepts the Chrome Web Store item's origin, once the owner has set
-      # CHROME_WEB_STORE_ITEM_ID (decision 501).
+      # Production's configuration names the Chrome Web Store item (decisions 509 and 848). The
+      # repository variable CHROME_WEB_STORE_ITEM_ID replaces it only when it is set (decision
+      # 501): an empty --var would blank the configured ID, and with it the store link a new
+      # member is shown.
       - name: Deploy API
         working-directory: apps/api
         env:
           STORE_ID: ${{ inputs.environment == 'production' && vars.CHROME_WEB_STORE_ITEM_ID || '' }}
-        run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --var COMMIT:${COMMIT} --var "EXTENSION_STORE_ID:${STORE_ID}"
+        run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --var COMMIT:${COMMIT} ${STORE_ID:+--var "EXTENSION_STORE_ID:${STORE_ID}"}
 
       # After a deploy that moved the database (decision 410): warns when the old database took
       # writes between the copy and the new API going live.

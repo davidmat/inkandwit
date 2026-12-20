@@ -33,9 +33,8 @@
     "MAIL_FROM": "members@inkandwit.app",
     // The Chrome extension's ID is fixed by the public key in apps/extension/manifest.json.
     "EXTENSION_ORIGINS": "chrome-extension://oggkbdkhnammeockkocgfbfnegonbold",
-    // The Chrome Web Store item's ID, accepted as one more extension origin. Empty here: the
-    // production deploy fills it in from the repository variable CHROME_WEB_STORE_ITEM_ID
-    // (decision 501).
+    // The Chrome Web Store item's ID, accepted as one more extension origin. Empty here: only
+    // production has an item in the store, and names it below (decisions 501 and 509).
     "EXTENSION_STORE_ID": "",
     "AI_GATEWAY_ID": "library",
     // Workload aliases: the default model behind every alias and its price in US dollars per
@@ -137,9 +136,7 @@
         "SITE_ORIGIN": "https://stage.inkandwit.app",
         "MAIL_FROM": "staging@inkandwit.app",
         "EXTENSION_ORIGINS": "chrome-extension://oggkbdkhnammeockkocgfbfnegonbold",
-        // The Chrome Web Store item's ID, accepted as one more extension origin. Empty here: the
-        // production deploy fills it in from the repository variable CHROME_WEB_STORE_ITEM_ID
-        // (decision 501).
+        // Staging's extension is not in the store (decision 123).
         "EXTENSION_STORE_ID": "",
         "AI_GATEWAY_ID": "library",
         // Workload aliases: the default model behind every alias and its price in US dollars per
@@ -243,10 +240,12 @@
         "MAIL_FROM": "members@inkandwit.app",
         // The unpacked build, and the Chrome Web Store item (decision 509).
         "EXTENSION_ORIGINS": "chrome-extension://oggkbdkhnammeockkocgfbfnegonbold,chrome-extension://lpjionhfoicobghbabhlecpkcnmhidpb",
-        // The Chrome Web Store item's ID, accepted as one more extension origin. Empty here: the
-        // production deploy fills it in from the repository variable CHROME_WEB_STORE_ITEM_ID
+        // The Chrome Web Store item's ID: where a new member is sent to install the extension
+        // (GET /setup, decision 848), and accepted as one more extension origin. The item exists
+        // and its ID is public (decision 509), so it is named here; the production deploy passes
+        // the repository variable CHROME_WEB_STORE_ITEM_ID in its place only when that is set
         // (decision 501).
-        "EXTENSION_STORE_ID": "",
+        "EXTENSION_STORE_ID": "lpjionhfoicobghbabhlecpkcnmhidpb",
         "AI_GATEWAY_ID": "library",
         // Workload aliases: the default model behind every alias and its price in US dollars per
         // million tokens for the usage ledger. An admin can change both on the admin page, which
