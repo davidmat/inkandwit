@@ -6,6 +6,7 @@ import type {
   TopicList,
 } from "@library/schema";
 import { type ReactNode, useEffect, useState } from "react";
+import { asTyped } from "./address";
 import type { Api } from "./api";
 import { Empty, Failure, PageHeader } from "./Layout";
 import { TYPE_LABEL } from "./Library";
@@ -68,6 +69,12 @@ export function foundBy(matchedBy: readonly ("keyword" | "meaning")[]): string {
       ? "Matches your words"
       : "Matches the meaning";
 }
+
+/**
+ * Chat with the words that were searched for in its field, for the owner to finish and send. They
+ * arrive as they were typed: a phrase in quotes keeps its quotes, and `1e3` is not read as 1000.
+ */
+export const askHref = (q: string) => `/chat?ask=${encodeURIComponent(asTyped(q.trim()))}`;
 
 /** One search box over items, highlights, notes and Encyclopedia pages, with filters. */
 export function Search({ api }: { api: Api }) {
@@ -225,24 +232,31 @@ export function Search({ api }: { api: Api }) {
       )}
       {response &&
         (response.results.length === 0 ? (
-          <Empty>No matches. Try fewer words, or ask the Librarian in Chat.</Empty>
+          <Empty>
+            No matches. Try fewer words, or <a href={askHref(q)}>ask the Librarian in Chat</a>.
+          </Empty>
         ) : (
-          <ol aria-label="Search results" className="result-rows">
-            {response.results.map((result) => (
-              <li key={`${result.kind}:${result.id}`} className="result-row">
-                <span className="card-kind">{KIND_LABEL[result.kind]}</span>
-                <a className="item-title" href={hrefFor(result)}>
-                  {result.title ?? "(untitled)"}
-                </a>
-                {result.snippet && <p className="result-snippet">{marked(result.snippet, q)}</p>}
-                {told ? (
-                  <small className="muted" data-testid="matched-by">
-                    {foundBy(result.matchedBy)}
-                  </small>
-                ) : null}
-              </li>
-            ))}
-          </ol>
+          <>
+            <ol aria-label="Search results" className="result-rows">
+              {response.results.map((result) => (
+                <li key={`${result.kind}:${result.id}`} className="result-row">
+                  <span className="card-kind">{KIND_LABEL[result.kind]}</span>
+                  <a className="item-title" href={hrefFor(result)}>
+                    {result.title ?? "(untitled)"}
+                  </a>
+                  {result.snippet && <p className="result-snippet">{marked(result.snippet, q)}</p>}
+                  {told ? (
+                    <small className="muted" data-testid="matched-by">
+                      {foundBy(result.matchedBy)}
+                    </small>
+                  ) : null}
+                </li>
+              ))}
+            </ol>
+            <p className="search-ask muted">
+              Not what you were looking for? <a href={askHref(q)}>Ask the Librarian in Chat</a>.
+            </p>
+          </>
         ))}
     </section>
   );

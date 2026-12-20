@@ -326,10 +326,11 @@ textarea {
   padding: 8px 12px;
 }
 
+/* A field is set in the display face whatever its height (#390): the lines of a text area stood
+   in the reading face beside fields that did not. A draft's body alone is text to read while it
+   is written, and says so itself. */
 textarea {
-  font-family: var(--font-reading);
-  font-size: var(--text-title);
-  line-height: 1.55;
+  line-height: 1.5;
   width: 100%;
 }
 
@@ -1542,7 +1543,10 @@ footer {
     grid-column: 2;
   }
 
-  .cards > li.card-row:not(:has(> .rank)):has(> .row-actions .small) {
+  /* A small button stands beside its row's words. Two buttons with words on them do not fit
+     there (#390: beside Restore and Delete permanently a title had about 100 pixels and ran to
+     three lines), so a row marked `wide-actions` keeps them under its words. */
+  .cards > li.card-row:not(:has(> .rank), .wide-actions):has(> .row-actions .small) {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 }
@@ -1742,11 +1746,36 @@ button.danger {
 
 /* Writing desk. */
 
-.pitch-angle {
+/* A pitch's heading is its few words; its angle, a sentence or two, is set to be read (#389,
+   decision 838). */
+.pitch-topic {
   font-size: var(--text-heading);
   letter-spacing: -0.01em;
   line-height: 1.2;
   margin: 10px 0 0;
+}
+
+.pitch .pitch-angle {
+  margin: 8px 0 0;
+}
+
+/* What a pitch or a claim rests on: each item named once, its passages under its name. */
+ul.pitch-sources {
+  list-style: none;
+  margin: 8px 0 0;
+  padding-left: 0;
+}
+
+.pitch-sources > li > a {
+  font-weight: 600;
+}
+
+.pitch-sources p {
+  margin: 2px 0 0;
+}
+
+.pitch ol .pitch-sources {
+  margin-bottom: 10px;
 }
 
 .pitch details {
@@ -1781,6 +1810,15 @@ textarea.draft-body {
   display: grid;
   gap: 8px;
   padding-left: 18px;
+}
+
+/* A draft's sources under their numbers: the passage or the note is a line under the title. */
+.draft-sources q,
+.draft-sources em,
+.draft-sources code,
+.draft-sources strong {
+  display: block;
+  margin-top: 2px;
 }
 
 .split-side .card h2 {
@@ -4608,11 +4646,49 @@ button.chip[aria-pressed="true"] {
   padding: 0;
 }
 
+/* Results lie on hairlines, as the Library's rows do (#389): a full line of ink under each one
+   was the heaviest thing on the page. */
 .result-row {
-  border-bottom: 1px solid var(--ink-line);
+  border-bottom: 1px solid var(--hairline);
   display: grid;
   gap: 4px;
   padding: 12px 0;
+}
+
+.result-row:first-child {
+  border-top: 1px solid var(--hairline);
+}
+
+.search-ask {
+  font-size: var(--text-small);
+  margin: 16px 0 0;
+}
+
+/* On a phone the kinds and the filters are one row that scrolls sideways (#389): five rows of
+   controls stood above the first result. The row runs to the screen's edges (the page's own
+   margin, taken back), so a chip cut off there says there is more. */
+@media (max-width: 800px) {
+  .search-filters {
+    align-items: center;
+    display: flex;
+    gap: 8px;
+    margin-left: calc(-16px - var(--safe-left));
+    margin-right: calc(-16px - var(--safe-right));
+    overflow-x: auto;
+    padding-left: calc(16px + var(--safe-left));
+    padding-right: calc(16px + var(--safe-right));
+    scrollbar-width: none;
+  }
+
+  .search-filters .chip-row,
+  .search-filters .filters {
+    flex: none;
+    flex-wrap: nowrap;
+  }
+
+  .search-filters .chip {
+    white-space: nowrap;
+  }
 }
 
 .result-snippet {
@@ -4749,6 +4825,14 @@ button.small {
 .settings-parts small {
   color: var(--ink-muted);
   font-size: var(--text-small);
+}
+
+/* What a field or a heading means, under it (#390): a hint, so `--text-small` at the text's own
+   weight. At 12 pixels in medium it read as fine print beside the fields it explains. */
+.settings-page p > small,
+.settings-page label small {
+  font-size: var(--text-small);
+  font-weight: 400;
 }
 
 .settings-page fieldset,
@@ -5272,6 +5356,14 @@ kbd {
   display: inline-flex;
   gap: 6px;
   margin: 8px 20px 8px 0;
+}
+
+/* On a phone a choice's name stands over its values, which then fit on one line (#390): beside
+   the name the third value fell to a line of its own. */
+@media (max-width: 800px) {
+  .settings-page .choice-row .choice-label {
+    flex-basis: 100%;
+  }
 }
 
 /* Text inside a chosen chip takes the chip's own colour, never the muted ink. */

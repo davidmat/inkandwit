@@ -20,7 +20,7 @@
   --paper-raised: #ffffff;
   --ink: #1f3fb0;
   --ink-reading: #1a2f80;
-  --ink-muted: #3a55b8;
+  --ink-muted: #4d66c2;
   --ink-line: #1f3fb0;
   --pink: #ff7fb6;
   --on-pink: #10163a;
@@ -63,7 +63,7 @@
     --paper-raised: #18205a;
     --ink: #f7f3ea;
     --ink-reading: #ece8f6;
-    --ink-muted: #c9c6e8;
+    --ink-muted: #aab0e0;
     --ink-line: #8fa2ff;
     --mark: #5a2a5c;
     --mark-ink: #ffffff;
@@ -470,9 +470,18 @@ mark {
 .entrance {
   color: var(--ink-muted);
   font-size: clamp(14px, 1.3vw, 17px);
-  font-weight: 600;
+  font-weight: 500;
   padding-block: clamp(48px, 5vw, 58px) clamp(18px, 2vw, 26px);
   text-align: center;
+}
+
+/* What the society is, in plain words, before the way in (#392). The lockup names the society
+   and its motto, and a visitor had to scroll past a screen to learn that it is a library. */
+.entrance-what {
+  color: var(--ink);
+  font-weight: 600;
+  margin-bottom: 4px;
+  text-wrap: balance;
 }
 
 /* The running band: the places in the building, on a pink strip with a blue edge. */
@@ -1385,7 +1394,7 @@ mark {
 .page .dateline {
   color: var(--ink-muted);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   margin-bottom: 36px;
 }
 

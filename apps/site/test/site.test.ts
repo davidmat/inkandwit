@@ -231,6 +231,44 @@ describe("accessibility", () => {
     }
   });
 
+  // The review of December 2026 (#392): the cover named the society and its motto, and the first
+  // plain words on what Ink & Wit is came 1,057 pixels down a desktop's page.
+  it.each([
+    { name: "a phone", width: 390, height: 844 },
+    { name: "a desktop", width: 1280, height: 800 },
+  ])(
+    "says what it is on the first screen of $name, before the way in",
+    async ({ width, height }) => {
+      const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
+      try {
+        await page.goto(origin);
+        await page.evaluate(() => document.fonts.ready);
+        const what = page.locator(".entrance-what");
+        expect(await what.textContent()).toBe(
+          "A personal library for everything you mean to come back to.",
+        );
+        const box = (await what.boundingBox()) as { y: number; height: number };
+        expect(box.y + box.height).toBeLessThan(height);
+        // It is read before the line on how to get in, and after the lockup, which it is no part of.
+        const order = await page.evaluate(() => {
+          const top = (selector: string) =>
+            (document.querySelector(selector) as Element).getBoundingClientRect().top;
+          return [top(".lockup-motto"), top(".entrance-what"), top(".entrance a")];
+        });
+        expect([...order].sort((a, b) => a - b)).toEqual(order);
+        expect(await page.locator(".lockup .entrance-what").count()).toBe(0);
+        // It is text in the page's ink, not the quiet ink of the line under it.
+        const inks = await page.evaluate(() => [
+          getComputedStyle(document.querySelector(".entrance-what") as Element).color,
+          getComputedStyle(document.querySelector(".entrance") as Element).color,
+        ]);
+        expect(inks[0]).not.toBe(inks[1]);
+      } finally {
+        await page.close();
+      }
+    },
+  );
+
   const cases = ROUTES.flatMap((path) =>
     (["light", "dark"] as const).flatMap((scheme) =>
       [390, 1440].map((width) => ({ path, scheme, width })),

@@ -11,7 +11,7 @@
   --paper: #f7f3ea;
   --paper-raised: #ffffff;
   --ink: #1f3fb0;
-  --ink-muted: #3a55b8;
+  --ink-muted: #4d66c2;
   --ink-line: #1f3fb0;
   --hairline: rgba(31, 63, 176, 0.28);
   --pink: #ff7fb6;
@@ -34,12 +34,12 @@
     --paper: #10163a;
     --paper-raised: #18205a;
     --ink: #f7f3ea;
-    --ink-muted: #c9c6e8;
+    --ink-muted: #aab0e0;
     --ink-line: #8fa2ff;
     --hairline: rgba(143, 162, 255, 0.32);
     --plate: #1a2466;
     --on-plate-muted: #c9d2ff;
-    --link: #ff9cc8;
+    --link: #a9b8ff;
     --focus: #ff9cc8;
     --danger: #ff8a7a;
     --success: #6fdcab;
