@@ -11,7 +11,9 @@ import {
   type AdminApi,
   type AuditVia,
   FAIR_USE_DEFAULTS,
+  integrationFigures,
   isRefused,
+  type PortalIntegration,
   type PortalStatistics,
 } from "@library/schema";
 import { afterEach, describe, expect, it } from "vitest";
@@ -27,6 +29,7 @@ import { forgetSettings, workloadConfig } from "../src/ai";
 import { NOT_VERIFIED } from "../src/auth";
 import { BenchService } from "../src/bench-service";
 import { fairUse, fairUseFigures, setAllowance, setFairUse } from "../src/fair-use";
+import { through } from "../src/integrations/gateway";
 import {
   approveRequest,
   declineRequest,
@@ -395,6 +398,9 @@ const CALLS: Record<
   setFairUse: (api, token) => api.setFairUse(token, TEST_FAIR_USE),
   setAllowance: (api, token) => api.setAllowance(token, "no-such-member", 10),
   statistics: (api, token) => api.statistics(token, 30),
+  integrations: (api, token) => api.integrations(token),
+  // On, as every service is until it is turned off: the test files share one database.
+  setIntegration: (api, token) => api.setIntegration(token, "websearch", true),
   models: (api, token) => api.models(token),
   setModel: (api, token) =>
     api.setModel(token, "summarise", {
@@ -583,6 +589,7 @@ describe("the audit log", () => {
       "limits",
       "fairUse",
       "statistics",
+      "integrations",
       "models",
       "invites",
       "requests",
@@ -1018,6 +1025,12 @@ describe("what the portal can see", () => {
         Date.now(),
       )
       .run();
+    // A call to an outside service that failed on one of her pages: its error names the page.
+    await expect(
+      through(env.DB, "rendering", async () => {
+        throw new Error(`could not open https://${CANARY}.example/keeping: 503`);
+      }),
+    ).rejects.toThrow(CANARY);
     // Counted for the statistics, as the schedule does.
     await rollUp(env.DB, Date.now(), true);
     const { token } = await signedIn();
@@ -1028,6 +1041,8 @@ describe("what the portal can see", () => {
       limits: await api.limits(token),
       fairUse: await api.fairUse(token),
       statistics: await api.statistics(token, 90),
+      integrations: await api.integrations(token),
+      setIntegration: await api.setIntegration(token, "rendering", true),
       models: await api.models(token),
       invites: await api.invites(token),
       jobs: await api.jobs(token),
@@ -1052,6 +1067,13 @@ describe("what the portal can see", () => {
     const { figures } = answers.statistics as PortalStatistics;
     expect(figures["items.saved"]?.at(-1)).toBeGreaterThanOrEqual(1);
     expect(figures["failures.address"]?.at(-1)).toBeGreaterThanOrEqual(1);
+    // The service's failure is there as a kind, and counted.
+    const rendering = (answers.integrations as PortalIntegration[]).find(
+      (service) => service.id === "rendering",
+    );
+    expect(rendering).toMatchObject({ lastFailure: "down" });
+    expect(rendering?.today.failed).toBeGreaterThanOrEqual(1);
+    expect(figures[integrationFigures("rendering").failed]?.at(-1)).toBeGreaterThanOrEqual(1);
     const jobs = answers.jobs as { job: string; last: { error: string | null } | null }[];
     expect(jobs.find((j) => j.job === "periodicals")?.last?.error).toBe(
       "could not read [address] for [text] at [site]",

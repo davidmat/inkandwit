@@ -18,6 +18,7 @@ import type {
   MemberState,
   PortalAdmin,
   PortalFairUse,
+  PortalIntegration,
   PortalMember,
   PortalStatistics,
   PortalWays,
@@ -124,6 +125,57 @@ export class Library implements AdminApi {
   requestsOpen = true;
   /** Signing in with Google, as the admin set it. */
   google: PortalWays["google"] = "off";
+  /** The integrations gateway's services: one answering, one failing, one never called, one off. */
+  services: PortalIntegration[] = [
+    {
+      id: "x",
+      on: true,
+      ready: true,
+      lastOkAt: T0 - 9 * 60_000,
+      lastFailedAt: T0 - 3 * 86_400_000,
+      lastFailure: "limited",
+      failingSince: null,
+      today: { calls: 14, failed: 0, ms: 14 * 430 },
+      week: { calls: 96, failed: 1, ms: 96 * 415 },
+      quota: { used: 31, limit: 2000 },
+    },
+    {
+      id: "websearch",
+      on: true,
+      ready: true,
+      lastOkAt: T0 - 26 * 3600_000,
+      lastFailedAt: T0 - 40 * 60_000,
+      lastFailure: "refused",
+      failingSince: T0 - 5 * 3600_000,
+      today: { calls: 3, failed: 3, ms: 3 * 610 },
+      week: { calls: 21, failed: 3, ms: 21 * 1_290 },
+      quota: null,
+    },
+    {
+      id: "rendering",
+      on: true,
+      ready: true,
+      lastOkAt: null,
+      lastFailedAt: null,
+      lastFailure: null,
+      failingSince: null,
+      today: { calls: 0, failed: 0, ms: 0 },
+      week: { calls: 0, failed: 0, ms: 0 },
+      quota: null,
+    },
+    {
+      id: "transcripts",
+      on: false,
+      ready: true,
+      lastOkAt: T0 - 2 * 86_400_000,
+      lastFailedAt: null,
+      lastFailure: null,
+      failingSince: null,
+      today: { calls: 0, failed: 0, ms: 0 },
+      week: { calls: 5, failed: 0, ms: 5 * 51_800 },
+      quota: null,
+    },
+  ];
   requestList: InviteRequest[] = [
     {
       id: "req-1",
@@ -428,6 +480,18 @@ export class Library implements AdminApi {
       (): PortalStatistics =>
         this.figures?.(days) ?? { days: [], closed: [], rolledAt: null, figures: {} },
     );
+  }
+  async integrations(token: string) {
+    return this.#call(token, "integrations", [], () => this.services);
+  }
+  /** As the service does: only a service of the registry has a switch. */
+  async setIntegration(token: string, id: string, on: boolean) {
+    return this.#call(token, "setIntegration", [id, on], () => {
+      const service = this.services.find((s) => s.id === id);
+      if (!service) return { error: "no such service" };
+      service.on = on;
+      return this.services;
+    });
   }
   async models(token: string) {
     return this.#call(token, "models", [], () => this.settings);

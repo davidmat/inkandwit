@@ -4,7 +4,6 @@ import { SaveResponse } from "@library/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectiveConfig } from "../src/ai";
 import { holdXPosts } from "../src/fair-use";
-import { Ledger } from "../src/ledger";
 import {
   type ApiAnswer,
   type ApiPost,
@@ -17,10 +16,11 @@ import {
   XReadInProgress,
   xApiFor,
   xCapture,
-} from "../src/x-api";
-import { X_USD_A_POST, xReader } from "../src/x-booking";
-import { REMOVED_BLOCKS, removedIds, runXCompliance } from "../src/x-compliance";
-import { refreshOldXArticles } from "../src/x-refresh";
+} from "../src/integrations/x-api";
+import { X_USD_A_POST, xReader } from "../src/integrations/x-booking";
+import { REMOVED_BLOCKS, removedIds, runXCompliance } from "../src/integrations/x-compliance";
+import { refreshOldXArticles } from "../src/integrations/x-refresh";
+import { Ledger } from "../src/ledger";
 import {
   call,
   createUser,
@@ -1181,7 +1181,7 @@ describe("saving a link to an X post", () => {
   it("reads nothing from X when the daily limit is 0", async () => {
     const id = newPostId();
     const x = fakeX(() => ({ data: [apiPost(id, "Off.")], includes: { users: [ADA] } }));
-    const api = xApiFor({ X_API_BEARER_TOKEN: "token", X_DAILY_POST_LIMIT: "0" });
+    const api = xApiFor({ DB: env.DB, X_API_BEARER_TOKEN: "token", X_DAILY_POST_LIMIT: "0" });
     expect(api?.dailyPostLimit).toBe(0);
     const off = new XApi("token", x.fetchImpl, 0);
     expect(await xCapture(env.DB, off, `https://x.com/adalovelace/status/${id}`)).toBeNull();

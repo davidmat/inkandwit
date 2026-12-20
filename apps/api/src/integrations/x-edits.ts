@@ -1,0 +1,178 @@
+/**
+ * Posts edited on X (milestone 19, criterion 16; decision 845). A post can be edited for a short
+ * time after it is made, and each version has an id of its own. X's compliance check says
+ * `rehydrate` for a kept post that has a newer version: the copy is stale and is to be read again.
+ *
+ * - The check's file is read for those ids when it is applied (`noteEdits`). A report is kept by
+ *   the post's id. The older version's id stays in the copy and is asked about in every later
+ *   check, where X may well report it again: a report already kept changes nothing, so a post is
+ *   read again once for each edit.
+ * - On every run of the cron step `x-compliance`, a few of the captures that hold a reported post
+ *   are read again at the newest version of the post they were saved for (`rereadEditedPosts`),
+ *   and the items made from them are captured again from the new copy. The read is the app's own
+ *   upkeep: booked to no member, counted in the month for everyone, and it waits at the ceiling,
+ *   at the day's limit of posts and while X is switched off.
+ * - A whole thread replaces the kept copy, and the report is done with. Anything less leaves the
+ *   copy as it is. A read X answered without a whole thread (a thread search that failed, a post
+ *   X no longer gives) is tried once more, then given up, so that such a post is not asked for
+ *   on every run. A read that was not made (the day's posts, the month's ceiling, a save reading
+ *   the post just now) or that X did not answer (limited, down) is no try, and waits.
+ *   A quoted post keeps the version that was quoted, as it does on X.
+ */
+import { integrationOn } from "./gateway";
+import { type XApi, xCapture } from "./x-api";
+import { xUpkeep } from "./x-booking";
+import { captureAgain, itemsOfPosts } from "./x-refresh";
+
+/** Most reads of X in one run, as for Articles read again (`x-refresh.ts`). */
+const READS_A_RUN = 3;
+/** Most reports looked at in one run. */
+const REPORTS_A_RUN = 20;
+/** Reads X answered without a whole copy, after which a report is given up. */
+export const TRIES = 2;
+
+interface Capture {
+  post_id: string;
+  post_ids: string;
+  all_ids: string;
+}
+
+/** The captures that are kept and hold one of these posts, quoted posts included. */
+async function capturesHolding(db: D1Database, ids: Set<string>): Promise<Capture[]> {
+  if (!ids.size) return [];
+  const captures = await db
+    .prepare("SELECT post_id, post_ids, all_ids FROM x_captures WHERE removed_at IS NULL")
+    .all<Capture>();
+  return captures.results.filter((row) =>
+    (JSON.parse(row.all_ids) as string[]).some((id) => ids.has(id)),
+  );
+}
+
+/**
+ * Keeps the reports of edited posts that a kept capture holds. Returns how many are new: a post
+ * reported before stays as it is, read again or still waiting.
+ */
+export async function noteEdits(db: D1Database, ids: string[], now = Date.now()): Promise<number> {
+  const reported = new Set(ids);
+  const held = new Set(
+    (await capturesHolding(db, reported)).flatMap((row) =>
+      (JSON.parse(row.all_ids) as string[]).filter((id) => reported.has(id)),
+    ),
+  );
+  if (!held.size) return 0;
+  const results = await db.batch(
+    [...held].map((id) =>
+      db
+        .prepare(
+          "INSERT INTO x_edits (post_id, reported_at) VALUES (?, ?) ON CONFLICT (post_id) DO NOTHING",
+        )
+        .bind(id, now),
+    ),
+  );
+  return results.reduce((sum, result) => sum + (result.meta.changes > 0 ? 1 : 0), 0);
+}
+
+/** What a read made for a report brought. */
+type Brought =
+  /** A whole thread, kept in the old copy's place. */
+  | "whole"
+  /** X was asked and answered, with less than a whole thread or with nothing: the copy stays. */
+  | "short"
+  /** No answer: the read was not made (the day's limit, the month's ceiling), or X was limited or down. */
+  | "nothing";
+
+/**
+ * Reads again the captures that hold a post reported as edited. Safe to run twice: a report is
+ * marked once it is done with, a capture being read is held by its claim, and what could not be
+ * read now is tried on the next run.
+ */
+export async function rereadEditedPosts(
+  env: Pick<Env, "DB" | "INGEST" | "WORKLOADS">,
+  api: XApi,
+  now = Date.now(),
+): Promise<Record<string, number>> {
+  // Switched off in the portal (decision 844): nothing is read from X, so the reports wait.
+  if (!(await integrationOn(env.DB, "x"))) return {};
+  const reports = await env.DB.prepare(
+    "SELECT post_id, tries FROM x_edits WHERE read_at IS NULL ORDER BY reported_at LIMIT ?",
+  )
+    .bind(REPORTS_A_RUN)
+    .all<{ post_id: string; tries: number }>();
+  let edited = 0;
+  let recaptured = 0;
+  let reads = 0;
+  // A capture that holds two reported posts is read once for both.
+  const read = new Map<string, Brought>();
+  for (const report of reports.results) {
+    const brought = new Set<Brought>();
+    for (const capture of await capturesHolding(env.DB, new Set([report.post_id]))) {
+      let result = read.get(capture.post_id);
+      if (!result) {
+        if (reads >= READS_A_RUN) {
+          brought.add("nothing");
+          continue;
+        }
+        reads++;
+        const asked = api.requests;
+        let answered = true;
+        try {
+          await xCapture(env.DB, api, `https://x.com/i/status/${capture.post_id}`, {
+            reader: xUpkeep(env),
+            edited: true,
+            now,
+          });
+        } catch (error) {
+          // X limited or down, or a save is reading the post just now: no answer to count.
+          answered = false;
+          console.error("Reading an edited X post again failed; trying on the next run", error);
+        }
+        result =
+          (await keptAt(env.DB, capture.post_id)) === now
+            ? "whole"
+            : answered && api.requests > asked
+              ? "short"
+              : "nothing";
+        read.set(capture.post_id, result);
+        if (result === "whole") {
+          edited++;
+          // Every post of the thread, under the ids it had before and has now: a member may have
+          // saved any of them.
+          const ids = new Set([
+            ...(JSON.parse(capture.post_ids) as string[]),
+            ...(await postIds(env.DB, capture.post_id)),
+          ]);
+          recaptured += await captureAgain(env, await itemsOfPosts(env.DB, [...ids]));
+        }
+      }
+      brought.add(result);
+    }
+    if (brought.has("nothing")) continue;
+    // Done with: every capture that holds it has a new copy (or none holds it any more). A read
+    // X answered without a whole copy is tried once more on a later run, then given up, so a
+    // thread X cannot give whole is not asked and paid for on every run.
+    const tries = report.tries + (brought.has("short") ? 1 : 0);
+    const done = !brought.has("short") || tries >= TRIES;
+    await env.DB.prepare(
+      "UPDATE x_edits SET tries = ?, read_at = ? WHERE post_id = ? AND read_at IS NULL",
+    )
+      .bind(tries, done ? now : null, report.post_id)
+      .run();
+  }
+  return edited || recaptured ? { edited, recaptured } : {};
+}
+
+async function keptAt(db: D1Database, captureId: string): Promise<number | null> {
+  const row = await db
+    .prepare("SELECT fetched_at FROM x_captures WHERE post_id = ? AND removed_at IS NULL")
+    .bind(captureId)
+    .first<{ fetched_at: number }>();
+  return row?.fetched_at ?? null;
+}
+
+async function postIds(db: D1Database, captureId: string): Promise<string[]> {
+  const row = await db
+    .prepare("SELECT post_ids FROM x_captures WHERE post_id = ?")
+    .bind(captureId)
+    .first<{ post_ids: string }>();
+  return row ? (JSON.parse(row.post_ids) as string[]) : [];
+}

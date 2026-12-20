@@ -61,6 +61,10 @@ A post is read from X once and kept for every member, so the save of a post some
 
 X's terms ask that posts read through its API be removed once they are deleted, made private, or its account deactivated or suspended on X. Every six hours the library asks X about every post it read that way, and an item saved from a link to such a post is emptied to a short note saying so (decision 668). An item saved with the extension keeps the page as you saw it. The passages you highlighted in it go too, since they are the post's words, but your notes stay, because they are your own writing.
 
+## When a post is edited
+
+A post can be edited on X for a short while after it is written. The same check tells the library which of the posts it keeps have a newer version. Such a post is read again, once, and an item saved from a link to it then shows the newest version, whichever version's address you saved (decision 845). A post quoted inside another keeps the version that was quoted, as it does on X. An item saved with the extension keeps the page as you saw it.
+
 ## Saving again
 
 One page is one item, however often and from wherever you save it: a second save of a page you already keep gives you the item you have, never a copy (decision 752).

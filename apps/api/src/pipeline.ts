@@ -4,13 +4,13 @@
  * attempt the item is marked failed and keeps whatever earlier stages produced.
  */
 
-import { BudgetRefused, Models, REPAIR_PROMPT, type Runner } from "@library/ai";
+import { BudgetRefused, type Models, REPAIR_PROMPT, type Runner } from "@library/ai";
 import { findMedia } from "@library/extractor/documents";
 import { botWall, extract, type Repair } from "@library/extractor/server";
 import { itemTypeForUrl, MAX_UPLOAD_BYTES, youtubeVideoId } from "@library/schema";
 import { FetchError, isPublicHost, publicFetch, readTextCapped } from "@library/schema/fetch";
 import { agentRuntime } from "./agent/runtime";
-import { effectiveConfig, gatewayRunner, modelsFor } from "./ai";
+import { effectiveConfig, gatewayRunner, modelsFor, modelsWith } from "./ai";
 import { saveThreadArticles } from "./captures";
 import { connectHighlight, indexNote } from "./connect";
 import { extractFile, fileItemType, fileSnapshotKey, hashObject } from "./documents";
@@ -19,6 +19,10 @@ import { writeSourcePage } from "./encyclopedia/sources";
 import { enrichItem } from "./enrichment";
 import { fairUseLevel } from "./fair-use";
 import { Highlights } from "./highlights";
+import { integrationOn } from "./integrations/gateway";
+import { renderPage } from "./integrations/rendering";
+import { type XApi, xApiFor, xCapture } from "./integrations/x-api";
+import { xReader } from "./integrations/x-booking";
 import { Ledger } from "./ledger";
 import { Library, STAGE_LEASE_MS, type Stage } from "./library";
 import {
@@ -34,8 +38,6 @@ import { type CheckMessage, Periodicals, sourceIo } from "./periodicals";
 import { dropReembed, type ReembedMessage, recoverStalledReembeds, reembedBatch } from "./reembed";
 import { freshReferences } from "./references";
 import { now, sha256Hex } from "./util";
-import { type XApi, xApiFor, xCapture } from "./x-api";
-import { xReader } from "./x-booking";
 
 /**
  * A pipeline queue message. Item stages carry the item; connect carries the new highlight; index
@@ -169,7 +171,7 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
     const config = await effectiveConfig(env, { fresh: true });
     // The admin's change, not the member's work: booked to them, and never refused (decision 840).
     const ledger = new Ledger(env.DB, message.userId, { exempt: true });
-    await reembedBatch(env, new Models(config, runner, ledger), message, config.embed.model);
+    await reembedBatch(env, modelsWith(env, config, runner, ledger), message, config.embed.model);
     return;
   }
   const models = await modelsFor(env, message.userId, runner);
@@ -220,6 +222,7 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
     if (claim !== "claimed") return;
     const { enrich } = await transcribeItem(env, library, models, item.id, {
       fetchFile: deps.fetchFile ?? fetchFile,
+      transcriptsOff: async () => !(await integrationOn(env.DB, "transcripts")),
     });
     if (enrich) await sendEnrich(env, library.userId, item.id);
     return;
@@ -455,8 +458,9 @@ export async function handleBatch(
       const target = body.stage === "connect" ? body.highlightId : "";
       if (error instanceof BudgetRefused) {
         // The account came to rest while the stage ran (a transcript's model call, or the
-        // allowance reached between the look and the call). The stage waits as a resting
-        // account's summary does: queued, with this try not counted.
+        // allowance reached between the look and the call), or the admin has the service the
+        // call belongs to switched off (decision 844). The stage waits as a resting account's
+        // summary does: queued, with this try not counted.
         await library.releaseWaiting(body.itemId, body.stage, target);
         message.ack();
         continue;
@@ -506,9 +510,15 @@ export async function recoverStalledJobs(
   // A resting account's summaries and transcripts are waiting, not stalled (decision 840): they
   // are neither queued nor counted, and go to the back so they keep no other job out of a sweep.
   const rests = new Map<string, boolean>();
+  // While the admin has transcripts switched off (decision 844), a transcript that needs a model
+  // waits too. It is queued again all the same, since the stage finds a platform's captions
+  // without a model (and stops there when it finds none, before it reads the recording), but
+  // not counted: however long the switch is off, it is never given up.
+  const transcriptsOff = !(await integrationOn(env.DB, "transcripts"));
   for (const job of results) {
     const library = new Library(env.DB, job.user_id);
     const { user_id: userId, item_id: itemId, stage } = job;
+    const counted = !(stage === "transcribe" && transcriptsOff);
     if (stage === "enrich" || stage === "transcribe") {
       let resting = rests.get(userId);
       if (resting === undefined) {
@@ -518,7 +528,7 @@ export async function recoverStalledJobs(
       }
       if (resting) continue;
     }
-    if (job.attempts >= MAX_ATTEMPTS) {
+    if (counted && job.attempts >= MAX_ATTEMPTS) {
       await library.recordFailure(
         itemId,
         stage,
@@ -540,7 +550,7 @@ export async function recoverStalledJobs(
           : { stage, userId, itemId };
     try {
       // Counted like a run, so a stage whose message never arrives is given up on as well.
-      await library.releaseStalled(itemId, stage, job.target_id, at);
+      await library.releaseStalled(itemId, stage, job.target_id, at, counted);
       await env.INGEST.send(message);
       requeued++;
     } catch (error) {
@@ -566,7 +576,7 @@ export function blockedMessage(url: string, vendor: string, from: "client" | "se
  * wall. A wall from both is refused rather than saved as the item (decision 466).
  */
 export async function fetchPage(
-  env: Pick<Env, "BROWSER">,
+  env: Pick<Env, "BROWSER" | "DB">,
   url: string,
   fetchImpl = fetch,
 ): Promise<string> {
@@ -610,14 +620,12 @@ export async function fetchPage(
   if (visibleTextLength(html) >= MIN_FETCHED_TEXT) return html;
   let renderError: string;
   try {
-    const rendered = await env.BROWSER.quickAction("content", {
-      url,
-      gotoOptions: { waitUntil: "networkidle2" },
-    });
-    const body = (await rendered.json()) as { success: boolean; result?: string };
-    if (rendered.ok && body.success && body.result) {
-      const renderedWall = botWall(body.result);
-      if (!renderedWall) return body.result;
+    // Through the integrations gateway (decision 844). While the admin has page rendering
+    // switched off this throws, and the page is treated as one rendering could not open.
+    const rendered = await renderPage(env, url);
+    if (rendered.html) {
+      const renderedWall = botWall(rendered.html);
+      if (!renderedWall) return rendered.html;
       // Both the plain fetch and a real browser met the wall: trying again will not help.
       if (!html) throw new StageSkipped(blockedMessage(url, renderedWall, "server"));
       return html;

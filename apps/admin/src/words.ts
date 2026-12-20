@@ -2,7 +2,14 @@
  * The portal's names for workloads and background jobs, in the product's words. The web app's
  * admin page holds the same words until it goes (decision 778).
  */
-import type { AiWorkload, FailureKind, JobName, StatStage } from "@library/schema";
+import type {
+  AiWorkload,
+  FailureKind,
+  Integration,
+  IntegrationFailure,
+  JobName,
+  StatStage,
+} from "@library/schema";
 
 /** What each workload is called on the page and what it does, in the product's words. */
 export const FEATURES: Record<AiWorkload, { name: string; does: string }> = {
@@ -118,13 +125,16 @@ export const JOBS: Record<
   },
   "x-compliance": {
     name: "X compliance",
-    does: "Every six hours, asks X which of the posts read through the X API were deleted, made private, or its account deactivated or suspended, and removes those copies, as X's terms ask. Off when no X API token is set.",
+    does: "Every six hours, asks X which of the posts read through the X API were deleted, made private, or its account deactivated or suspended, and removes those copies, as X's terms ask. A post X reports as edited is read again, once, and the items made from it are captured again. Off when no X API token is set.",
     counts: {
       started: ["check started", "checks started"],
       posts: ["post sent to X", "posts sent to X"],
       captures: ["capture removed", "captures removed"],
       items: ["item emptied", "items emptied"],
       failed: ["check failed at X", "checks failed at X"],
+      edits: ["post reported as edited", "posts reported as edited"],
+      edited: ["edited post read again", "edited posts read again"],
+      recaptured: ["item captured again", "items captured again"],
     },
   },
   statistics: {
@@ -189,4 +199,45 @@ export const RUNS: Record<string, string> = {
   grounding: "Pitch check",
   draft: "Draft",
   other: "Other",
+};
+
+/**
+ * The services of the integrations gateway (decision 844): what each is, what it does for the
+ * app, and what happens while it is switched off.
+ */
+export const INTEGRATION_WORDS: Record<
+  Integration,
+  { name: string; does: string; off: string; unready?: string }
+> = {
+  x: {
+    name: "X",
+    does: "Reads a saved link to a post, a thread or an Article through the X API, once for everyone. X bills every post it returns.",
+    off: "No post is read from X. A saved link to one is read as a web page, which usually shows little; posts that are already kept are still used. The check for deleted posts goes on, because X's terms ask for it for as long as copies are kept.",
+    unready:
+      "This environment has no X API token. Once X_API_BEARER_TOKEN is a GitHub secret and a deploy has run, posts are read through the API.",
+  },
+  websearch: {
+    name: "Web search",
+    does: "The Librarian's search of the web, with the provider chosen under Models.",
+    off: "The Librarian does not search the web. What it would have looked for waits, and it says so.",
+  },
+  rendering: {
+    name: "Page rendering",
+    does: "Opens a saved page in a browser when a plain fetch got little of it: a page built by script, or one that answered with a bot check.",
+    off: "A page is kept as a plain fetch got it. One the fetch got nothing of fails and says that page rendering is off; its reader offers to try again, and the extension saves any page as the member sees it.",
+  },
+  transcripts: {
+    name: "Transcripts",
+    does: "A model listens to a recording or watches a video: the transcript of a video or an episode whose platform publishes no captions, a video's visual pass, and the description of a moment captured from a video.",
+    off: "A video or an episode keeps the captions its platform publishes. One without waits for its transcript, and for its summary with it, until this is on again. A video's visual pass and the description of a moment captured from a video go without.",
+  },
+};
+
+/** Why a call to a service failed, as the Integrations page says it. */
+export const INTEGRATION_FAILURE_WORDS: Record<IntegrationFailure, string> = {
+  limited: "the service said too much was asked of it",
+  refused: "the service refused the app's key",
+  down: "the service answered with an error of its own",
+  unreachable: "no answer came",
+  other: "it failed in another way",
 };

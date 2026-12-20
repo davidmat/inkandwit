@@ -30,6 +30,7 @@ import type {
   MemberLimits,
   PortalAdmin,
   PortalFairUse,
+  PortalIntegration,
   PortalMember,
   PortalOverview,
   PortalSession,
@@ -58,6 +59,7 @@ import { type Actor, auditPage, auditRecord } from "./admin-audit";
 import { portalJobs, runJobNow } from "./admin-jobs";
 import { type AppEnv, forgetSessions, SESSION_COOKIE } from "./auth";
 import { fairUseFigures, setAllowance, setFairUse } from "./fair-use";
+import { portalIntegrations, setIntegration } from "./integrations";
 import {
   approveRequest,
   declineRequest,
@@ -353,6 +355,22 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
   async statistics(token: string, days: number): Promise<Answer<PortalStatistics>> {
     if (!(await this.#actor(token))) return REFUSED;
     return statistics(this.env.DB, days);
+  }
+
+  async integrations(token: string): Promise<Answer<PortalIntegration[]>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return portalIntegrations(this.env);
+  }
+
+  async setIntegration(
+    token: string,
+    id: string,
+    on: boolean,
+  ): Promise<Answer<PortalIntegration[] | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const set = await setIntegration(this.env, actor, String(id), on === true);
+    return isProblem(set) ? failed(set) : set;
   }
 
   async models(token: string): Promise<Answer<AiSettings>> {

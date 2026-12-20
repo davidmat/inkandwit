@@ -7,8 +7,9 @@
  */
 import type { Item } from "@library/schema";
 import { xPost } from "@library/schema/urls";
-import { Library } from "./library";
-import type { PipelineMessage } from "./pipeline";
+import { Library } from "../library";
+import type { PipelineMessage } from "../pipeline";
+import { integrationOn } from "./gateway";
 import { ARTICLE_LAYOUT, type XApi, xArticleLacksText, xCapture } from "./x-api";
 import { xUpkeep } from "./x-booking";
 
@@ -27,10 +28,71 @@ const REFRESH_A_RUN = 50;
  */
 const READS_A_RUN = 3;
 
+type Held = Pick<Item, "id" | "url" | "status" | "error" | "enrichment"> & { user_id: string };
+
+/**
+ * The items made from a link to one of these posts whose page the server read. An item saved
+ * from the browser holds the post as its owner saw it, which is fuller than the API's (decision
+ * 466), and is left as it is. Read across every account on purpose: one capture serves them all.
+ */
+export async function itemsOfPosts(db: D1Database, postIds: string[]): Promise<Held[]> {
+  const wanted = new Set(postIds);
+  if (!wanted.size) return [];
+  const items = await db
+    .prepare(
+      `SELECT i.id, i.user_id, i.url, i.status, i.error, i.enrichment FROM items i
+       WHERE i.deleted_at IS NULL AND i.status = 'ready'
+         AND (i.url LIKE '%x.com/%/status%' OR i.url LIKE '%twitter.com/%/status%')
+         AND (SELECT s.capture_method FROM snapshots s
+              WHERE s.user_id = i.user_id AND s.item_id = i.id AND s.deleted_at IS NULL
+              ORDER BY s.created_at DESC LIMIT 1) = 'server'`,
+    )
+    .all<Held>();
+  return items.results.filter((item) => {
+    try {
+      const post = xPost(new URL(item.url));
+      return post !== null && wanted.has(post.id);
+    } catch {
+      return false; // not an address: not a post's item
+    }
+  });
+}
+
+/**
+ * Captures items again from the capture that is kept now, without another read of X. An item
+ * that cannot be queued keeps what it had. Returns how many were queued. For a paused account
+ * the stage waits, as every stage does: the pipeline runs nothing for it, and the sweep for
+ * stalled stages queues it again after a resume.
+ */
+export async function captureAgain(
+  env: Pick<Env, "DB" | "INGEST">,
+  items: Held[],
+): Promise<number> {
+  let queued = 0;
+  for (const item of items) {
+    const library = new Library(env.DB, item.user_id);
+    if (!(await library.restartCapture(item.id))) continue;
+    try {
+      await env.INGEST.send({
+        stage: "snapshot",
+        userId: item.user_id,
+        itemId: item.id,
+      } satisfies PipelineMessage);
+      queued++;
+    } catch {
+      // It keeps what it had; the next run tries again.
+      await library.abandonRestart(item);
+    }
+  }
+  return queued;
+}
+
 export async function refreshOldXArticles(
   env: Pick<Env, "DB" | "INGEST" | "WORKLOADS">,
   api: XApi,
 ): Promise<Record<string, number>> {
+  // Switched off in the portal (decision 844): nothing is read from X, so this waits.
+  if (!(await integrationOn(env.DB, "x"))) return {};
   const rows = await env.DB.prepare(
     `SELECT post_id FROM x_captures WHERE removed_at IS NULL
        AND thread LIKE '%"article":{%' AND thread NOT LIKE ?
@@ -45,31 +107,7 @@ export async function refreshOldXArticles(
   let unchanged = 0;
   let reads = 0;
   for (const { post_id: postId } of rows.results) {
-    const items = await env.DB.prepare(
-      // Only an item whose page the server read: one saved from the browser holds the Article as
-      // the owner saw it, which is fuller than the API's (decision 466).
-      `SELECT i.id, i.user_id, i.url, i.status, i.error, i.enrichment FROM items i
-       WHERE i.deleted_at IS NULL AND i.status = 'ready' AND i.url LIKE ?
-         AND (SELECT s.capture_method FROM snapshots s
-              WHERE s.user_id = i.user_id AND s.item_id = i.id AND s.deleted_at IS NULL
-              ORDER BY s.created_at DESC LIMIT 1) = 'server'`,
-    )
-      .bind(`%/status/${postId}%`)
-      .all<{
-        id: string;
-        user_id: string;
-        url: string;
-        status: Item["status"];
-        error: string | null;
-        enrichment: Item["enrichment"];
-      }>();
-    const held = items.results.filter((item) => {
-      try {
-        return xPost(new URL(item.url))?.id === postId;
-      } catch {
-        return false;
-      }
-    });
+    const held = await itemsOfPosts(env.DB, [postId]);
     // No item to bring up to date: no read.
     if (held.length === 0) continue;
     if (reads >= READS_A_RUN) break;
@@ -89,21 +127,7 @@ export async function refreshOldXArticles(
       unchanged++;
       continue;
     }
-    for (const item of held) {
-      const library = new Library(env.DB, item.user_id);
-      if (!(await library.restartCapture(item.id))) continue;
-      try {
-        await env.INGEST.send({
-          stage: "snapshot",
-          userId: item.user_id,
-          itemId: item.id,
-        } satisfies PipelineMessage);
-        refreshed++;
-      } catch {
-        // It keeps what it had; the next run tries again.
-        await library.abandonRestart(item);
-      }
-    }
+    refreshed += await captureAgain(env, held);
   }
   return { refreshed, unchanged };
 }

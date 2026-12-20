@@ -664,6 +664,8 @@ describe("the removals step", () => {
       "admin_sign_ins",
       "ai_settings",
       "ai_settings_changes",
+      // How each outside service last answered: a time and a kind of failure, of no member.
+      "integration_state",
       "invite_requests",
       "job_runs",
       "portal_settings",
@@ -677,6 +679,8 @@ describe("the removals step", () => {
       "x_capture_posts",
       "x_captures",
       "x_compliance_jobs",
+      // Posts X reported as edited, by their id: like the captures, of no member.
+      "x_edits",
       "x_reads",
     ]);
   });

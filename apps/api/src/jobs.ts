@@ -15,6 +15,10 @@ import { fadeCards, reportChanges, usersWithUnreported } from "./cards";
 import { pruneChat } from "./chat";
 import { rewriteOldSummaries } from "./enrichment";
 import { forgetRoundTrips } from "./google-sign-in";
+import { xApiFor } from "./integrations/x-api";
+import { runXCompliance } from "./integrations/x-compliance";
+import { rereadEditedPosts } from "./integrations/x-edits";
+import { refreshOldXArticles } from "./integrations/x-refresh";
 import { expireRequests } from "./invite-requests";
 import { forgetUnusedInvites } from "./invites";
 import { runSchedule } from "./periodicals";
@@ -23,9 +27,6 @@ import { sendDuePushes } from "./push";
 import { forgetRecoveryLinks } from "./recovery";
 import { rollUp } from "./statistics";
 import { newId, now } from "./util";
-import { xApiFor } from "./x-api";
-import { runXCompliance } from "./x-compliance";
-import { refreshOldXArticles } from "./x-refresh";
 
 /** The queue message for an admin's run. */
 export type JobMessage = { stage: "job"; job: JobName; runId: string };
@@ -79,7 +80,15 @@ export async function runJob(env: Env, job: JobName, force: boolean): Promise<Co
       } catch (error) {
         console.error("Refreshing old X Articles failed", error);
       }
-      return { ...counts, ...refreshed };
+      // And reads again, once, the posts the check reported as edited (decision 845).
+      let reread: Counts = {};
+      try {
+        const api = xApiFor(env);
+        if (api) reread = await rereadEditedPosts(env, api, at);
+      } catch (error) {
+        console.error("Reading edited X posts again failed", error);
+      }
+      return { ...counts, ...refreshed, ...reread };
     }
     case "statistics":
       // Counts the day so far and closes the days that are over (criterion 18, decision 843).

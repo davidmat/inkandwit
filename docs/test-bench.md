@@ -19,7 +19,7 @@ Its own Worker, `apps/bench` (`library-bench`), with its own small web front end
 
 | Binding | What it is |
 |---|---|
-| `AI` | Workers AI, called through AI Gateway `library` like the API Worker, with metadata `{ bench: <run id> }` so the gateway's logs tell bench calls apart. Like the API's calls they leave their figures there and none of their text (decision 842) |
+| `AI` | Workers AI, called through AI Gateway `library` like the API Worker, with metadata `{ bench: <run id> }` so the gateway's logs tell bench calls apart. Like the API's calls they leave their figures there and none of their text (decision 842). A run's searches, transcriptions and video passes are made on this binding and not through the app's integrations gateway, so the switches on the portal's Integrations page do not stop a run: a provider that fails can be switched off for the app and still be compared with another here (decision 844) |
 | `DB` | Its own D1 database, `library-bench-<env>`: runs, results, sessions, monthly spend. The app's database holds none of it |
 | `MEDIA` | Its own R2 bucket, `library-bench-<env>-media`: audio read aloud for `transcribe` and images for `describe`, made once and kept, so a dataset version never changes under a run |
 | `ASSETS` | Static assets: the site's stylesheet and the datasets, built from the repository at deploy |

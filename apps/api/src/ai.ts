@@ -15,6 +15,7 @@ import {
   WorkloadSetting,
   type WorkloadSettings,
 } from "@library/ai";
+import { searchWeb, serviceRunner } from "./integrations/models";
 import { Ledger } from "./ledger";
 
 let cached: { text: string; config: WorkloadConfig } | null = null;
@@ -97,28 +98,13 @@ export async function effectiveConfig(
 
 /**
  * Sends requests through the gateway named in `AI_GATEWAY_ID`, tagged with user and workload. Web
- * searches go to the gateway's Web Search API, with the provider as the "model"; the provider's key
- * is the one stored in the gateway under the alias `default`, or else gateway credits pay. A model
- * whose author is pinned to a provider (`providers` in `WORKLOADS`) may only go to that provider.
- * No model call leaves its text in the gateway's log (`NO_TEXT_KEPT`). A web search has no such
- * switch in the binding: its query and results are in the gateway's log like any call's figures.
+ * searches go to the gateway's Web Search API, with the provider as the "model" (`searchWeb`). A
+ * model whose author is pinned to a provider (`providers` in `WORKLOADS`) may only go to that
+ * provider. No model call leaves its text in the gateway's log (`NO_TEXT_KEPT`).
  */
 export function gatewayRunner(env: Pick<Env, "AI" | "AI_GATEWAY_ID">, userId: string): Runner {
   return async (model, body, workload, route) => {
-    if (workload === "websearch") {
-      const { query, limit } = body as { query: string; limit?: number };
-      const response = await env.AI.websearch({
-        gatewayId: env.AI_GATEWAY_ID,
-        provider: model,
-        query,
-        ...(limit ? { limit } : {}),
-      });
-      if (!response.ok)
-        throw new Error(
-          `web search failed (${response.status}): ${(await response.text()).slice(0, 300)}`,
-        );
-      return response.json();
-    }
+    if (workload === "websearch") return searchWeb(env, model, body);
     return env.AI.run(model as Parameters<Ai["run"]>[0], body as never, {
       gateway: { id: env.AI_GATEWAY_ID, metadata: { userId, workload } },
       extraHeaders: {
@@ -129,10 +115,24 @@ export function gatewayRunner(env: Pick<Env, "AI" | "AI_GATEWAY_ID">, userId: st
   };
 }
 
+/**
+ * The one place a `Models` is made (a boundary test holds it to that): whatever runner it is
+ * given, the workloads that are a service of the integrations gateway go through the service's
+ * switch and record (`serviceRunner`, decision 844).
+ */
+export function modelsWith(
+  env: Pick<Env, "DB">,
+  config: WorkloadConfig,
+  runner: Runner,
+  ledger: Ledger,
+): Models {
+  return new Models(config, serviceRunner(env, runner), ledger);
+}
+
 export async function modelsFor(
   env: Pick<Env, "AI" | "AI_GATEWAY_ID" | "WORKLOADS" | "DB">,
   userId: string,
   runner: Runner = gatewayRunner(env, userId),
 ): Promise<Models> {
-  return new Models(await effectiveConfig(env), runner, new Ledger(env.DB, userId));
+  return modelsWith(env, await effectiveConfig(env), runner, new Ledger(env.DB, userId));
 }

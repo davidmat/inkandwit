@@ -7,6 +7,9 @@
 import {
   AI_WORKLOADS,
   FAILURE_KINDS,
+  INTEGRATIONS,
+  type Integration,
+  integrationFigures,
   JOB_NAMES,
   type PortalStatistics,
   STAT_PERIODS,
@@ -15,7 +18,7 @@ import {
 } from "@library/schema";
 import type { Child, FC } from "hono/jsx";
 import { EUROS, When } from "./pages";
-import { FAILURES, FEATURES, JOBS, RUNS, STAGES } from "./words";
+import { FAILURES, FEATURES, INTEGRATION_WORDS, JOBS, RUNS, STAGES } from "./words";
 
 type Stats = PortalStatistics;
 
@@ -196,6 +199,21 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
   const calls = [...SPENT.map((workload) => `calls.${workload}`), UPKEEP.reads];
   // Every post X returned: to a member's save, and to the app's own reading.
   const posts = total(stats, "x.posts") + total(stats, UPKEEP.posts);
+  const sound = total(stats, "transcribe.seconds");
+  // What came back from each outside service, and what was booked for it.
+  const back: Record<Integration, string> = {
+    x: `${count(posts)} ${plural(posts, "post", "posts")}`,
+    websearch: "–",
+    rendering: "–",
+    transcripts: sound ? `${duration(sound * 1000)} of sound` : "–",
+  };
+  const spent: Record<Integration, number | null> = {
+    x: total(stats, "spend.x") + total(stats, UPKEEP.spend),
+    websearch: total(stats, "spend.websearch"),
+    // Billed to the Cloudflare account by browser time: nothing is booked for it here.
+    rendering: null,
+    transcripts: total(stats, "spend.transcribe") + total(stats, "spend.watch"),
+  };
   // A member's use of a day cannot be added over days: the same member is in each.
   const active = of(stats, "members.active").filter((_, day) => day < last && counted(stats, day));
   const failures = FAILURE_KINDS.filter((kind) => total(stats, `failures.${kind}`) > 0);
@@ -450,7 +468,13 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
                   <tr>
                     <th scope="col">Service</th>
                     <th scope="col" class="num">
-                      Asked
+                      Calls
+                    </th>
+                    <th scope="col" class="num">
+                      Failed
+                    </th>
+                    <th scope="col" class="num">
+                      Average time
                     </th>
                     <th scope="col" class="num">
                       Came back
@@ -461,40 +485,30 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  <tr>
-                    <th scope="row">X</th>
-                    <td class="num">
-                      {count(total(stats, "calls.x") + total(stats, UPKEEP.reads))}
-                    </td>
-                    <td class="num">
-                      {count(posts)} {plural(posts, "post", "posts")}
-                    </td>
-                    <td class="num">
-                      {euros(total(stats, "spend.x") + total(stats, UPKEEP.spend))}
-                    </td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Web search</th>
-                    <td class="num">{count(total(stats, "calls.websearch"))}</td>
-                    <td class="num">–</td>
-                    <td class="num">{euros(total(stats, "spend.websearch"))}</td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Transcripts</th>
-                    <td class="num">{count(total(stats, "calls.transcribe"))}</td>
-                    <td class="num">
-                      {total(stats, "transcribe.seconds")
-                        ? `${duration(total(stats, "transcribe.seconds") * 1000)} of sound`
-                        : "–"}
-                    </td>
-                    <td class="num">{euros(total(stats, "spend.transcribe"))}</td>
-                  </tr>
+                  {INTEGRATIONS.map((id) => {
+                    const names = integrationFigures(id);
+                    const made = total(stats, names.calls);
+                    return (
+                      <tr>
+                        <th scope="row">
+                          <a href={`/integrations#${id}`}>{INTEGRATION_WORDS[id].name}</a>
+                        </th>
+                        <td class="num">{count(made)}</td>
+                        <td class="num">{count(total(stats, names.failed))}</td>
+                        <td class="num">{made ? duration(total(stats, names.ms) / made) : "–"}</td>
+                        <td class="num">{back[id]}</td>
+                        <td class="num">{spent[id] === null ? "–" : euros(spent[id] ?? 0)}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </section>
             <p class="muted">
-              Pages rendered in a browser are not counted yet: nothing records them. They are
-              planned with the integrations' own page.
+              A call is one request to the service: a read of X is a few. Calls, failures and times
+              are counted by the integrations gateway as they happen; a day from before it shows
+              none. Page rendering is billed to the Cloudflare account by browser time and is not
+              booked here.
             </p>
           </section>
 

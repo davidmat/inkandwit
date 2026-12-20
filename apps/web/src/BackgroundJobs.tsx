@@ -78,13 +78,16 @@ export const JOBS: Record<
   },
   "x-compliance": {
     name: "X compliance",
-    does: "Every six hours, asks X which of the posts read through the X API were deleted, made private, or its account deactivated or suspended, and removes those copies, as X's terms ask. Off when no X API token is set.",
+    does: "Every six hours, asks X which of the posts read through the X API were deleted, made private, or its account deactivated or suspended, and removes those copies, as X's terms ask. A post X reports as edited is read again, once, and the items made from it are captured again. Off when no X API token is set.",
     counts: {
       started: ["check started", "checks started"],
       posts: ["post sent to X", "posts sent to X"],
       captures: ["capture removed", "captures removed"],
       items: ["item emptied", "items emptied"],
       failed: ["check failed at X", "checks failed at X"],
+      edits: ["post reported as edited", "posts reported as edited"],
+      edited: ["edited post read again", "edited posts read again"],
+      recaptured: ["item captured again", "items captured again"],
     },
   },
   statistics: {
