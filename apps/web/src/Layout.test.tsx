@@ -101,6 +101,20 @@ describe("Menu", () => {
     expect(screen.queryByRole("button", { name: "Rename" })).toBeNull();
   });
 
+  // A button that shows and hides a set of ordinary controls, and says so (#379): it promised a
+  // menu (`aria-haspopup`) whose items had no menu roles.
+  it("says whether it is open and what it opens, and does not call its buttons a menu", () => {
+    const trigger = renderMenu();
+    expect(trigger.hasAttribute("aria-haspopup")).toBe(false);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    const list = document.getElementById(trigger.getAttribute("aria-controls") ?? "");
+    expect(list?.contains(screen.getByRole("button", { name: "Rename" }))).toBe(true);
+    expect(list?.querySelector("[role]")).toBeNull();
+    expect(list?.hasAttribute("role")).toBe(false);
+  });
+
   it("runs an item, then closes", () => {
     const onRename = vi.fn();
     fireEvent.click(renderMenu(onRename));
@@ -129,6 +143,32 @@ describe("Dialog", () => {
     unmount();
     expect(document.activeElement).toBe(opener);
     opener.remove();
+  });
+
+  it("closes on a click on the dimmed page, and on no other (#379)", () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog title="Subscribe" onClose={onClose}>
+        <input aria-label="Address" />
+      </Dialog>,
+    );
+    const card = screen.getByRole("dialog", { name: "Subscribe" });
+    const backdrop = card.parentElement as HTMLElement;
+    // A click in the dialog is the dialog's own.
+    fireEvent.mouseDown(card);
+    fireEvent.click(card);
+    expect(onClose).not.toHaveBeenCalled();
+    // A selection dragged out of the field: pressed inside, let go over the dimmed page.
+    fireEvent.mouseDown(screen.getByLabelText("Address"));
+    fireEvent.click(backdrop);
+    expect(onClose).not.toHaveBeenCalled();
+    // Pressed on the dimmed page and let go on the card.
+    fireEvent.mouseDown(backdrop);
+    fireEvent.click(card);
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.mouseDown(backdrop);
+    fireEvent.click(backdrop);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("holds focus itself until late content arrives, then moves it to the first field", () => {

@@ -93,7 +93,7 @@ Every page shows exactly one of these while it is not ready (decision 295), from
 
 ## Keyboard
 
-`/` opens Search and `n` opens Add from any page, never while typing (decision 298); `z` does what the newest notice offers, which is Undo (decision 827). A skip link leads to the content. Menus and dialogs close on Escape and give focus back to what opened them; menu items move with the arrow keys. A menu opens below its button, or above it where there is no room below, as on the last rows of a list over the phone's tab bar (decision 784). The focus ring is 3px at a 2px offset everywhere: `focus` on paper, and `on-plate` white on the plate (the sidebar, the phone's top bar and the skip link), where the pink is 1.3:1 (decision 781).
+`/` opens Search and `n` opens Add from any page, never while typing (decision 298); `z` does what the newest notice offers, which is Undo (decision 827). A skip link leads to the content. Menus and dialogs close on Escape and give focus back to what opened them; menu items move with the arrow keys. A dialog also closes on a click on the dimmed page beside it, and the page behind it does not scroll while it is open; the Add dialog stays open on such a click while it holds links or files that would be lost (decision 830). A More button says whether its menu is open and names what it opens; it does not claim the menu role, because its items are ordinary buttons and links. A menu opens below its button, or above it where there is no room below, as on the last rows of a list over the phone's tab bar (decision 784). The focus ring is 3px at a 2px offset everywhere: `focus` on paper, and `on-plate` white on the plate (the sidebar, the phone's top bar and the skip link), where the pink is 1.3:1 (decision 781).
 
 ## Touch
 

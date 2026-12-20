@@ -2,7 +2,15 @@
  * Page structure and states shared by every section (milestone 15, decisions 294 and 295): a page
  * header, the loading, error and empty states, and the menu behind a row's or a page's More button.
  */
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Icon } from "./Icon";
 
 export function PageHeader({
@@ -110,6 +118,11 @@ function clearOfBars(): { top: number; bottom: number } {
  * A menu behind a button: opens below it, or above it where there is no room below, closes on
  * Escape, on a click outside and after a choice, and gives focus back to the button. `label` names
  * the button for screen readers.
+ *
+ * To a screen reader it is a button that shows and hides a set of buttons and links (it says
+ * whether it is open, and what it opens), which is what it holds. It does not call itself a menu
+ * (`aria-haspopup`): that promises items with the menu roles, and these are ordinary controls, a
+ * link among them and sometimes a line of text (decision 830).
  */
 export function Menu({
   label,
@@ -184,7 +197,6 @@ export function Menu({
         type="button"
         className={button ? "menu-button" : "icon-button menu-button"}
         aria-label={button ? undefined : label}
-        aria-haspopup="true"
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((o) => !o)}
@@ -212,9 +224,29 @@ export function Menu({
 }
 
 /**
+ * A click on the dimmed page closes the dialog over it (decision 830): one that was pressed and
+ * let go on the backdrop itself, so a selection dragged out of a field, or a press that ends on
+ * the card, closes nothing. For the backdrop's own element.
+ */
+export function useBackdropClose(close: () => void) {
+  const pressed = useRef(false);
+  return {
+    onMouseDown: (event: ReactMouseEvent) => {
+      pressed.current = event.target === event.currentTarget;
+    },
+    onClick: (event: ReactMouseEvent) => {
+      const here = pressed.current && event.target === event.currentTarget;
+      pressed.current = false;
+      if (here) close();
+    },
+  };
+}
+
+/**
  * A modal dialog: the one focal card over a dimmed page, a bottom sheet on phones (milestone 15).
  * Focus starts on its first field, stays inside it (Tab wraps), and goes back to the opener when it
- * closes; Escape closes it.
+ * closes; Escape closes it, and so does a click on the dimmed page. The page behind it does not
+ * scroll while it is open (`riso.css`).
  */
 export function Dialog({
   title,
@@ -272,8 +304,10 @@ export function Dialog({
     if (document.activeElement !== box.current) return;
     box.current?.querySelector<HTMLElement>("input, select, textarea")?.focus();
   });
+  const backdrop = useBackdropClose(onClose);
   return (
-    <div className="dialog-backdrop">
+    // The dimmed page: Escape and Close are the keyboard's way.
+    <div className="dialog-backdrop" {...backdrop}>
       <div
         ref={box}
         tabIndex={-1}

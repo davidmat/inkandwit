@@ -1541,6 +1541,57 @@ describe("the Encyclopedia's home shows the Encyclopedia (#377)", () => {
   });
 });
 
+describe("a dialog holds the page still, and a click beside it closes it (#379)", () => {
+  it("does not scroll the page behind the Add dialog, and closes on a click on the dimmed page", async () => {
+    for (const size of ["desktop", "phone"] as const) {
+      const page = await harness.open(named("library-reading"), size, "light", "ready");
+      try {
+        // A window short enough for the Library to scroll.
+        await page.setViewportSize({ width: page.viewportSize()?.width ?? 1440, height: 520 });
+        await page.evaluate(() => window.scrollTo(0, 150));
+        const scrolled = () => page.evaluate(() => Math.round(window.scrollY));
+        expect(await scrolled(), size).toBe(150);
+        await page.keyboard.press("n");
+        const dialog = page.getByRole("dialog", { name: "Add to your Library" });
+        await dialog.waitFor();
+        // The corner of the window is the dimmed page: the review's wheel there moved the
+        // Library 67 pixels under the dialog.
+        expect(await page.evaluate(() => document.elementFromPoint(12, 12)?.className), size).toBe(
+          "dialog-backdrop",
+        );
+        await page.mouse.move(12, 12);
+        await page.mouse.wheel(0, 400);
+        await page.waitForTimeout(200);
+        expect(await scrolled(), size).toBe(150);
+        await page.mouse.click(12, 12);
+        await dialog.waitFor({ state: "detached" });
+        // The page is where it was, and scrolls again (the wheel over the list, not the sidebar).
+        expect(await scrolled(), size).toBe(150);
+        await page.mouse.move((page.viewportSize()?.width ?? 1440) / 2, 300);
+        await page.mouse.wheel(0, 100);
+        await expect.poll(scrolled, { timeout: 5_000 }).toBeGreaterThan(150);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  it("closes a dialog that asks something on a click on the dimmed page", async () => {
+    const page = await harness.open(named("periodicals-mark-all"), "desktop", "light", "ready");
+    try {
+      const dialog = page.getByRole("dialog", { name: "Mark all as read" });
+      await dialog.waitFor();
+      // A click in the dialog is the dialog's own.
+      await dialog.getByRole("heading").click();
+      expect(await dialog.count()).toBe(1);
+      await page.mouse.click(12, 12);
+      await dialog.waitFor({ state: "detached" });
+    } finally {
+      await page.close();
+    }
+  });
+});
+
 describe("the phone's tab bar says where something is new (#378)", () => {
   it("marks Periodicals and the Librarian with a dot that stands out from the bar", async () => {
     for (const theme of THEMES) {
