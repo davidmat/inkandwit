@@ -204,7 +204,17 @@ export function ItemPage({
   const highlightsRef = useRef<Highlight[]>([]);
   highlightsRef.current = highlights;
 
-  const fail = useCallback((e: unknown) => setError((e as Error).message), []);
+  /** The item, or its text, could not be loaded: said where the text would be, with Try again. */
+  const failLoad = useCallback((e: unknown) => setError((e as Error).message), []);
+  /**
+   * Something asked for on the page did not work. It is said where notices are (decision 827),
+   * in sight wherever the page is scrolled to: a line above the title was out of sight for
+   * anybody who was reading (decision 907).
+   */
+  const fail = useCallback(
+    (e: unknown) => notify({ name: "reader-failed", text: (e as Error).message, stays: true }),
+    [],
+  );
   /** Bumped by Try again when the item could not be loaded at all. */
   const [attempt, setAttempt] = useState(0);
 
@@ -225,7 +235,7 @@ export function ItemPage({
         if (!cancelled) setContent(body);
       } else if (loaded.status !== "failed") {
         timer = setTimeout(
-          () => void api.getItem(itemId).then(showWhenReady).catch(fail),
+          () => void api.getItem(itemId).then(showWhenReady).catch(failLoad),
           PROCESSING_POLL_MS,
         );
       }
@@ -243,12 +253,12 @@ export function ItemPage({
           true,
         );
       })
-      .catch(fail);
+      .catch(failLoad);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [api, itemId, fail, attempt]);
+  }, [api, itemId, failLoad, attempt]);
 
   // Render the content once, then restore the reading position.
   const restoreOffset = item?.readingOffset ?? null;
@@ -319,7 +329,7 @@ export function ItemPage({
           if (restoreOffset) view.scrollToOffset(restoreOffset);
           setViewReady((n) => n + 1);
         })
-        .catch(fail);
+        .catch(failLoad);
     } else {
       view = new ReaderView(root, content.blocks, {
         onHighlightClick,
@@ -670,7 +680,10 @@ export function ItemPage({
       (rect, image) => {
         setCapturingRegion(false);
         if (!image) {
-          setError("That page is not drawn yet. Scroll it into view and try again.");
+          notify({
+            name: "reader-failed",
+            text: "That page is not drawn yet. Scroll it into view and try again.",
+          });
           return;
         }
         void capture({ kind: "pdf_region", rect, image });
@@ -1053,7 +1066,9 @@ export function ItemPage({
 
   if (!item) {
     return (
-      <article className="reader-page">
+      // The column of a page for reading from the first draw, so the bar does not move once
+      // the item is here (decision 832).
+      <article className="reader-page" data-details="closed">
         <nav className="reader-bar item-actions" aria-label="Item">
           {back}
         </nav>
@@ -1097,8 +1112,10 @@ export function ItemPage({
       className="reader-page"
       // A video is watched before it is read: its page is wider than a column of text (decision 836).
       data-kind={item.type === "video" ? "video" : undefined}
+      // An item with no text yet, or none at all, has no details to open: its page is the
+      // column an article's is, so its bar and its title stand where a reader's do (decision 907).
       data-details={
-        item.status === "ready" && !deleted ? (detailsOpen ? "open" : "closed") : undefined
+        deleted ? undefined : item.status === "ready" && detailsOpen ? "open" : "closed"
       }
     >
       {/* The toolbar stays in reach while reading (milestone 15). */}
@@ -1259,7 +1276,6 @@ export function ItemPage({
           <span ref={lineWhenAway} />
         </span>
       ) : null}
-      {error && <p role="alert">{error}</p>}
       {deleted ? (
         <p className="undo-notice" role="status">
           <span>Deleted “{item.title ?? item.url}”.</span>
@@ -1348,6 +1364,16 @@ export function ItemPage({
               <p className="muted" role="status">
                 Still processing…
               </p>
+            ) : error ? (
+              // The item is here and its text, or its file, is not: said where the text would
+              // be, and Try again asks for all of it once more.
+              <Failure
+                message={error}
+                onRetry={() => {
+                  setError(null);
+                  setAttempt((n) => n + 1);
+                }}
+              />
             ) : content === null && item.type !== "video" && item.type !== "audio" ? (
               <Loading rows={8} label="Loading the text…" />
             ) : null}
@@ -1389,9 +1415,9 @@ export function ItemPage({
               </div>
               <ItemDetails api={api} item={item} onItem={setItem} marks={marksSection} />
             </aside>
-          ) : failed && highlights.length === 0 && notes.length === 0 ? null : (
-            // A page that could not be read has no text to highlight: its highlights and notes are
-            // shown only when it has some, from before a capture failed.
+          ) : highlights.length === 0 && notes.length === 0 ? null : (
+            // A page that could not be read, or is not read yet, has no text to highlight: its
+            // highlights and notes are shown only when it has some, from before a capture failed.
             marksSection
           )}
         </div>

@@ -173,7 +173,13 @@ function ModelPicker({
   // What was last typed in the name field: a value from anywhere else ("Undo changes", "Reset to
   // default") shows the list or the field as that value needs (#274).
   const typed = useRef<string | null>(null);
+  // Only a value that changed is followed. The effect of the first draw has nothing to follow,
+  // and it runs a moment after that draw: it once undid "Another model…" picked in that moment,
+  // which is how the page's test failed now and then.
+  const followed = useRef({ value, known });
   useEffect(() => {
+    if (followed.current.value === value && followed.current.known === known) return;
+    followed.current = { value, known };
     if ((value ?? "") !== typed.current) setOther(!known);
   }, [value, known]);
   const selected = other ? OTHER : (value ?? "");

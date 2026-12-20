@@ -996,13 +996,92 @@ describe("reader states (milestone 15)", () => {
     const save = vi.fn(async () => {
       throw new Error("You are offline.");
     });
-    render(<ItemPage api={fakeApi({ getItem: vi.fn(async () => failed), save })} itemId="item1" />);
+    render(
+      <>
+        <ItemPage api={fakeApi({ getItem: vi.fn(async () => failed), save })} itemId="item1" />
+        <Notices />
+      </>,
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
-    expect(await screen.findByText("You are offline.")).toBeTruthy();
+    // Said where notices are (decision 907), and it stays until it is closed.
+    const said = await screen.findByText("You are offline.");
+    expect(said.closest(".notice-card")).not.toBeNull();
+    expect(said.closest("article")).toBeNull();
     expect(screen.getByText("Couldn't read this page.")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Retry" }) as HTMLButtonElement).disabled).toBe(
       false,
     );
+  });
+
+  it("says an action that did not work in a notice, never above the title (decision 907)", async () => {
+    const api = fakeApi({
+      listHighlights: vi.fn(async () => ({
+        highlights: [highlight({ id: "h1", quote: "Adding numbers" })],
+        notes: [],
+      })),
+      deleteHighlight: vi.fn(async () => {
+        throw new Error("Ink & Wit could not answer just now.");
+      }),
+    });
+    localStorage.setItem(DETAILS_KEY, "open");
+    await open(api);
+    fireEvent.click(await screen.findByRole("button", { name: "More for this highlight" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Delete highlight" }));
+    });
+    const said = await screen.findByText("Ink & Wit could not answer just now.");
+    const card = said.closest(".notice-card") as HTMLElement;
+    expect(card).not.toBeNull();
+    // Nothing is written into the page, where a reader far down it would not see it.
+    expect(screen.getByRole("article").querySelector('[role="alert"]')).toBeNull();
+    // It went wrong, so it stays until it is closed.
+    expect(within(card).getByRole("button", { name: /close|dismiss/i })).toBeTruthy();
+    // The highlight is still there.
+    expect(screen.getByRole("button", { name: "More for this highlight" })).toBeTruthy();
+  });
+
+  it("says where the text would be that it could not be loaded, and loads it on Try again", async () => {
+    // The page asks for the text ahead of the item, and once more when that did not answer:
+    // both fail here, and the third answer is the text.
+    let calls = 0;
+    const getContent = vi.fn(async () => {
+      calls += 1;
+      if (calls <= 2) throw new Error("Ink & Wit could not answer just now.");
+      return CONTENT;
+    });
+    render(<ItemPage api={fakeApi({ getContent })} itemId="item1" />);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Ink & Wit could not answer just now.");
+    // The item is here: its title and its bar stand, and the failure is in the reading column.
+    expect(screen.getByRole("heading", { level: 1, name: "On sums" })).toBeTruthy();
+    const box = alert.closest(".failure") as HTMLElement;
+    expect(box.closest(".reader-main")).not.toBeNull();
+    // No skeleton goes on waiting for a text that will not come.
+    expect(document.querySelector(".loading")).toBeNull();
+    fireEvent.click(within(box).getByRole("button", { name: "Try again" }));
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("reader").textContent).toContain("Adding numbers is the oldest"),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps a page that is not read yet in the reading column, without a place for highlights", async () => {
+    const waiting = { ...ITEM, status: "extracting" as const };
+    render(<ItemPage api={fakeApi({ getItem: vi.fn(async () => waiting) })} itemId="item1" />);
+    expect(await screen.findByText("Still processing…")).toBeTruthy();
+    const page = screen.getByRole("article");
+    // The column of a page for reading (decision 907): the stylesheet sizes it by this.
+    expect(page.getAttribute("data-details")).toBe("closed");
+    // No text, so nothing to select: the page does not ask for highlights.
+    expect(page.textContent).not.toContain("No highlights yet");
+    expect(screen.queryByRole("region", { name: "Highlights and notes" })).toBeNull();
+    cleanup();
+    // The same column for a page that could not be read, and from the first draw.
+    const failed = { ...ITEM, status: "failed" as const, error: "The page answered 403." };
+    render(<ItemPage api={fakeApi({ getItem: vi.fn(async () => failed) })} itemId="item1" />);
+    expect(screen.getByRole("article").getAttribute("data-details")).toBe("closed");
+    await screen.findByText("Couldn't read this page.");
+    expect(screen.getByRole("article").getAttribute("data-details")).toBe("closed");
   });
 
   it("says where the address is kept when Retry is answered with another item", async () => {
@@ -1463,5 +1542,12 @@ describe("a popover's place", () => {
     expect(place({ top: 100, bottom: 120, left: 980, width: 20 }, size, viewport).left).toBe(792);
     // A selection taller than the window: the panel stays in sight.
     expect(place({ top: -500, bottom: 1500, left: 400, width: 100 }, size, viewport).top).toBe(742);
+  });
+  it("keeps clear of the sidebar, which is drawn over what slides under it", () => {
+    // A link at the start of a line on a tablet: the pane begins 72 pixels in.
+    const beside = { ...viewport, left: 72 };
+    expect(place({ top: 100, bottom: 120, left: 90, width: 60 }, size, beside).left).toBe(80);
+    // Far from the sidebar nothing changes.
+    expect(place({ top: 100, bottom: 120, left: 400, width: 100 }, size, beside).left).toBe(350);
   });
 });
