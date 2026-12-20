@@ -8,6 +8,7 @@
  * turned into the same `XPostData` the extension sends, so the `site-x` extractor reads both.
  */
 import { renderXCapture, type XMedia, type XPostData, type XRun } from "@library/extractor/server";
+import type { IntegrationFailure } from "@library/schema";
 import { xPost } from "@library/schema/urls";
 import { failureOfStatus, integrationOn, recordCall } from "./gateway";
 
@@ -132,6 +133,9 @@ async function reach(
   await observe?.(Date.now() - started, response.status);
   return response;
 }
+
+/** A post's id as X's API takes it (`PostId` in its reference): one to nineteen digits. */
+const POST_ID = /^\d{1,19}$/;
 
 /** Another save is still reading this post from X: the stage is retried, and finds its capture. */
 export class XReadInProgress extends Error {}
@@ -797,7 +801,8 @@ export async function xCapture(
   { now = Date.now(), waitMs = WAIT_MS, reader, edited = false }: XCaptureOptions = {},
 ): Promise<string | null> {
   const target = xPost(new URL(url));
-  if (!target || !api) return null;
+  // X is not asked for an id no post can have: it would answer that the request is wrong.
+  if (!target || !api || !POST_ID.test(target.id)) return null;
   const cached = edited ? null : await keptThread(db, target.id);
   if (cached) return renderXCapture(cached, url);
   // Switched off in the portal (decision 844): nothing is read from X, and the caller reads the
@@ -1046,6 +1051,17 @@ export function xDailyPostLimit(env: { X_DAILY_POST_LIMIT?: string }): number {
 }
 
 /**
+ * Whether an answer of X's is a failure of the service, and of what kind. A 404 is none: by X's
+ * own list of answers it says that what was asked for does not exist or was deleted, which is
+ * the post's doing, and a link to a post that is gone is an ordinary thing to save. Counted as
+ * failures, a few of those in a row would show a service that answers every call as failing. A
+ * 400 stays one: it says the request itself is wrong, which is the app's to hear of.
+ */
+export function xFailure(status: number): IntegrationFailure | null {
+  return status === 404 ? null : failureOfStatus(status);
+}
+
+/**
  * The client for this Worker, or null when no bearer token is set (X is then read as a page).
  * Every request it makes is written to the gateway's record of the service.
  */
@@ -1054,7 +1070,7 @@ export function xApiFor(
 ): XApi | null {
   if (!env.X_API_BEARER_TOKEN) return null;
   return new XApi(env.X_API_BEARER_TOKEN, undefined, xDailyPostLimit(env), (ms, status) =>
-    recordCall(env.DB, "x", ms, failureOfStatus(status)),
+    recordCall(env.DB, "x", ms, xFailure(status)),
   );
 }
 

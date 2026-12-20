@@ -211,7 +211,7 @@ export const INTEGRATION_WORDS: Record<
 > = {
   x: {
     name: "X",
-    does: "Reads a saved link to a post, a thread or an Article through the X API, once for everyone. X bills every post it returns.",
+    does: "Reads a saved link to a post, a thread or an Article through the X API, once for everyone. X bills every post it returns. A post that is gone is the post's doing and is not counted as a failed call.",
     off: "No post is read from X. A saved link to one is read as a web page, which usually shows little; posts that are already kept are still used. The check for deleted posts goes on, because X's terms ask for it for as long as copies are kept.",
     unready:
       "This environment has no X API token. Once X_API_BEARER_TOKEN is a GitHub secret and a deploy has run, posts are read through the API.",

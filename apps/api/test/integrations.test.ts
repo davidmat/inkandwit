@@ -31,7 +31,14 @@ import {
 } from "../src/integrations/gateway";
 import { WorkloadOff } from "../src/integrations/models";
 import { renderingFailure, renderPage } from "../src/integrations/rendering";
-import { type ApiAnswer, type ApiPost, XApi, xApiFor, xCapture } from "../src/integrations/x-api";
+import {
+  type ApiAnswer,
+  type ApiPost,
+  XApi,
+  xApiFor,
+  xCapture,
+  xFailure,
+} from "../src/integrations/x-api";
 import { editedIds, runXCompliance } from "../src/integrations/x-compliance";
 import { noteEdits, rereadEditedPosts, TRIES } from "../src/integrations/x-edits";
 import { refreshOldXArticles } from "../src/integrations/x-refresh";
@@ -381,10 +388,39 @@ describe("X behind the gateway", () => {
     await expect(api.lookup(id)).rejects.toThrow("could not be reached");
     expect(await state("x")).toMatchObject({ last_failure: "unreachable", failing_since: since });
 
+    // A post that is gone is the post's doing: X answered, and that ends a run of failures.
+    answer = () => Response.json({ title: "Not Found Error" }, { status: 404 });
+    const gone = await added("x", () => api.lookup(id).catch(() => undefined));
+    expect(gone).toEqual({ calls: 1, failed: 0 });
+    expect((await state("x"))?.failing_since).toBeNull();
+    expect(xFailure(404)).toBeNull();
+    expect(xFailure(200)).toBeNull();
+    expect([429, 401, 403, 500, 503, 0].map(xFailure)).toEqual([
+      "limited",
+      "refused",
+      "refused",
+      "down",
+      "down",
+      "unreachable",
+    ]);
+    // A request X calls wrong is the app's to hear of.
+    answer = () => Response.json({ title: "Invalid Request" }, { status: 400 });
+    const wrong = await added("x", () => api.lookup(id).catch(() => undefined));
+    expect(wrong).toEqual({ calls: 1, failed: 1 });
+    expect((await state("x"))?.last_failure).toBe("other");
+
     // The compliance job's request is one of X's too.
     answer = () => Response.json({ data: { id: "job", status: "created" } });
     expect(await added("x", () => api.createComplianceJob())).toEqual({ calls: 1, failed: 0 });
     expect((await state("x"))?.failing_since).toBeNull();
+  });
+
+  it("asks X nothing for an id no post can have", async () => {
+    // X's API takes an id of one to nineteen digits, and answers any other as a wrong request.
+    const x = fakeX(() => null);
+    const address = `https://x.com/adalovelace/status/${"9".repeat(20)}`;
+    expect(await xCapture(env.DB, x.api, address)).toBeNull();
+    expect(x.calls).toHaveLength(0);
   });
 
   it("reads no post while it is off, and still uses what is kept", async () => {
