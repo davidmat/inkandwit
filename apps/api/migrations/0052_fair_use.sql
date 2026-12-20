@@ -15,6 +15,13 @@ SELECT CAST(strftime('%s', 'now', 'start of month') AS INTEGER) * 1000,
 FROM usage
 WHERE created_at >= CAST(strftime('%s', 'now', 'start of month') AS INTEGER) * 1000;
 
+-- Until now a member set this amount themselves, to anything they liked, and an account began at
+-- 50 euros. From here on the admin sets it (decision 840), so every member's account starts
+-- again from a new member's allowance, 10 euros (`FAIR_USE_DEFAULTS`, which a test holds this
+-- number to). An admin's own account keeps what its owner set: the owner is the one who sets
+-- allowances, and their own library must not come to rest at the deploy.
+UPDATE users SET monthly_budget_micro_eur = 10000000 WHERE admin = 0;
+
 -- A member's change log carried the budget a member once set for themselves. No answer to a
 -- member holds an amount now, so it leaves the rows that are still served to their devices.
 UPDATE changes SET fields = json_remove(fields, '$.budgetEur')

@@ -86,7 +86,7 @@ What the admin sets:
 
 | Setting | Unless changed | What it does |
 |---|---|---|
-| A member's monthly allowance | 10 euros for an account made from now on; an account that existed keeps what it had | What the member's model calls and X reads may cost in a calendar month (UTC). Set per member on the Fair use page, from 0 to 1000 euros |
+| A member's monthly allowance | 10 euros. Every member's account that existed when fair use arrived was set to it too, whatever its member had set before; an admin's own account kept its amount | What the member's model calls and X reads may cost in a calendar month (UTC). Set per member on the Fair use page, from 0 to 1000 euros |
 | The ceiling for everyone | 150 euros a month | Once all members together have spent it, every account behaves as at 100% of its allowance until the month turns |
 | Saves a day | 300 | The new items a member's saves make in a day (UTC), through every door: the app, the extension, an upload, an entry, an accepted suggestion, a connected assistant, and the articles a saved thread links to. A save counts when it is made: deleting the item afterwards gives none back. A save of something the member already keeps makes no item, so it is answered with that item on any day and never refused |
 | X posts a day | 200 | Posts read from X for a member in a day (UTC). Past it, a save of an X link reads the page as anybody is served it. A read holds its posts before X is asked, so saves made at once cannot pass the number between them; one long thread can, by what it returns above its hold |
