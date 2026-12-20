@@ -72,7 +72,14 @@ describe("the Library of a member who has saved nothing", () => {
       <Library
         api={api({
           setup,
-          shelves: vi.fn(async () => ({ reading: 0, reference: 1, done: 2, stacks: 0, all: 3 })),
+          shelves: vi.fn(async () => ({
+            reading: 0,
+            reference: 1,
+            done: 2,
+            stacks: 0,
+            all: 3,
+            deleted: 0,
+          })),
         })}
         me={me}
         view="reading"
@@ -124,7 +131,14 @@ describe("the Library of a member who has saved nothing", () => {
       <Library
         api={api({
           listItems: vi.fn(async () => ({ items: saved, next: null })),
-          shelves: vi.fn(async () => ({ reading: all, reference: 0, done: 0, stacks: 0, all })),
+          shelves: vi.fn(async () => ({
+            reading: all,
+            reference: 0,
+            done: 0,
+            stacks: 0,
+            all,
+            deleted: 0,
+          })),
         })}
         me={me}
         view="reading"
@@ -147,6 +161,30 @@ describe("the Library of a member who has saved nothing", () => {
       expect(screen.queryByRole("heading", { name: "Welcome to your library" })).toBeNull(),
     );
     expect(view.container.textContent).toContain("A first page");
+  });
+
+  it("does not come back for a member who moved everything to Deleted", async () => {
+    // No view holds anything, and the pages are still kept and can be restored: this library is
+    // emptied, not new, so it gets the shelf's own line and button.
+    render(
+      <Library
+        api={api({
+          shelves: vi.fn(async () => ({
+            reading: 0,
+            reference: 0,
+            done: 0,
+            stacks: 0,
+            all: 0,
+            deleted: 2,
+          })),
+        })}
+        me={me}
+        view="reading"
+      />,
+    );
+    await screen.findByText(/Nothing to read\./);
+    expect(screen.getByRole("button", { name: "Add a link or a file" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Welcome to your library" })).toBeNull();
   });
 });
 

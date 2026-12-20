@@ -65,6 +65,7 @@ const counts = () => ({
   stacks: shelfItems("stacks").length,
   done: shelfItems("done").length,
   all: kept().length,
+  deleted: F.DELETED.length,
 });
 
 const found = (id: string): Item => {
@@ -127,7 +128,8 @@ export const demoApi: Api = {
     page.view === "deleted"
       ? data({ items: F.DELETED, next: null }, { items: [], next: null })
       : data({ items: shelfItems(page.shelf), next: null }, { items: [], next: null }),
-  shelves: () => data(counts(), { reading: 0, reference: 0, stacks: 0, done: 0, all: 0 }),
+  shelves: () =>
+    data(counts(), { reading: 0, reference: 0, stacks: 0, done: 0, all: 0, deleted: 0 }),
   upNext: () =>
     state === "nothing-to-read"
       ? ok({ entries: [] })

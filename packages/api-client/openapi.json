@@ -6907,6 +6907,11 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "deleted": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -6914,7 +6919,8 @@
           "reference",
           "stacks",
           "done",
-          "all"
+          "all",
+          "deleted"
         ],
         "additionalProperties": false
       },

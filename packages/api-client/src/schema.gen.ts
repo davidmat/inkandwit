@@ -3694,6 +3694,7 @@ export interface components {
             stacks: number;
             done: number;
             all: number;
+            deleted: number;
         };
         ShelfMove: {
             shelf: components["schemas"]["Shelf"];

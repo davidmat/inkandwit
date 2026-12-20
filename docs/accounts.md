@@ -65,7 +65,7 @@ The new library is empty, and Reading, the section the app opens on, says so wit
 | Save from Chrome | **Get the extension**, the extension's page in the Chrome Web Store, where the environment has one (production, once the item's id is set). Elsewhere **How to install the extension**, the guide |
 | Connect an assistant | The connector's address with **Copy**, and **How to connect an assistant**, the guide |
 
-The welcome is gone once anything is saved. The last two ways stay in Membership, under **Extension and assistants**. Where each is found comes from the API (`GET /setup`, the same answer for every member), which reads the store item's id and the connector's host from its own configuration.
+The welcome is gone once anything is saved, and it does not come back for a member who moves everything to Deleted: it returns only once the library holds nothing at all again. The last two ways stay in Membership, under **Extension and assistants**. Where each is found comes from the API (`GET /setup`, the same answer for every member), which reads the store item's id and the connector's host from its own configuration.
 
 A second member's extension and connector reach only their own library: the isolation tests walk every route through a second member's extension session and every connector method as a second member, each holding the first one's ids (decision 760).
 

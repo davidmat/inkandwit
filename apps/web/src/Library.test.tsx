@@ -236,7 +236,14 @@ describe("Library views", () => {
     const listItems = vi.fn(async () => ({ items: [], next: null }));
     const api = fakeApi({
       listItems,
-      shelves: vi.fn(async () => ({ reading: 3, reference: 2, done: 4, stacks: 1, all: 10 })),
+      shelves: vi.fn(async () => ({
+        reading: 3,
+        reference: 2,
+        done: 4,
+        stacks: 1,
+        all: 10,
+        deleted: 0,
+      })),
     });
     render(<Library api={api} me={me} view="stacks" />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Reading");
@@ -433,7 +440,14 @@ describe("Library views", () => {
     }));
     const api = fakeApi({
       listItems: vi.fn(async () => ({ items: entries.map((e) => e.item), next: null })),
-      shelves: vi.fn(async () => ({ reading: 3, reference: 2, stacks: 1, done: 0, all: 6 })),
+      shelves: vi.fn(async () => ({
+        reading: 3,
+        reference: 2,
+        stacks: 1,
+        done: 0,
+        all: 6,
+        deleted: 0,
+      })),
       upNext: vi.fn(async () => ({ entries })),
     });
     const tabs = (container: HTMLElement) =>
@@ -562,6 +576,7 @@ describe("Library views", () => {
         stacks: 0,
         done: 0,
         all: 1,
+        deleted: 0,
       }));
       render(<Library api={fakeApi({ shelves: elsewhere })} me={me} view="reading" />);
       await screen.findByText(/Nothing to read\./);
@@ -626,6 +641,7 @@ describe("Library views", () => {
               done: 1 - items.length,
               stacks: 0,
               all: 1,
+              deleted: 0,
             })),
             moveToShelf,
             upNext,
