@@ -14,8 +14,9 @@ export type FoundSource = NonNullable<LinkCheck["source"]>;
 
 /** What Add does with one link (decision 851). */
 export type LinkChoice =
-  | { what: "reading" }
-  | { what: "reference" }
+  /** `own` when the owner picked the shelf: only their pick moves an item, never Add's offer. */
+  | { what: "reading"; own?: true }
+  | { what: "reference"; own?: true }
   | { what: "subscribe"; source: FoundSource };
 
 /** Where the API files a save by itself: repos and tools in Reference, the rest in Reading. */
@@ -115,8 +116,9 @@ export async function saveAll(
       const { id, type, shelf: on } = await save();
       // The API files repos and tools in Reference (decision 205) and the rest in Reading, and
       // answers a link already kept with its item where it is. A link the owner sent to the other
-      // of the two shelves is moved, as their own move; an item in the Stacks or finished stays
-      // where it is (one waiting offline has no item to move yet).
+      // of the two shelves (`shelf`, given only for their own pick) is moved, as their own move;
+      // an item in the Stacks or finished stays where it is (one waiting offline has no item to
+      // move yet).
       const filed = on ?? (type === "repo" || type === "tool" ? "reference" : "reading");
       const waiting = isWaiting(id);
       let inReference = filed === "reference";
@@ -157,7 +159,7 @@ export async function saveAll(
       } catch (e) {
         outcome.failed.push({ what: link, error: (e as Error).message });
       }
-    } else await keep(link, () => api.save(link), choice?.what);
+    } else await keep(link, () => api.save(link), choice?.own ? choice.what : undefined);
   }
   for (const file of files)
     if (isDocument(file)) await keep(file.name, () => api.upload(file));

@@ -50,7 +50,7 @@ describe("a choice of shelf for a save kept offline", () => {
       [link],
       [],
       undefined,
-      new Map([[link, { what: "reference" }]]),
+      new Map([[link, { what: "reference", own: true }]]),
     );
     expect(api.moveToShelf).not.toHaveBeenCalled();
     expect(said(outcome)).toContain(
@@ -79,7 +79,7 @@ describe("a link already kept, saved again", () => {
       [link],
       [],
       undefined,
-      new Map([[link, { what: "reference" }]]),
+      new Map([[link, { what: "reference", own: true }]]),
     );
     expect(api.moveToShelf).toHaveBeenCalledWith("i1", "reference");
     expect(outcome.reference).toBe(1);
@@ -87,6 +87,19 @@ describe("a link already kept, saved again", () => {
 
   it("stays in the Stacks, and is not said to be in Reference", async () => {
     const api = saving("stacks");
+    const outcome = await saveAll(
+      api,
+      [link],
+      [],
+      undefined,
+      new Map([[link, { what: "reference", own: true }]]),
+    );
+    expect(api.moveToShelf).not.toHaveBeenCalled();
+    expect(outcome.reference).toBe(0);
+  });
+
+  it("is never moved by what Add offered, only by what the owner picked", async () => {
+    const api = saving("reading");
     const outcome = await saveAll(
       api,
       [link],

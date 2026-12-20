@@ -58,7 +58,7 @@ export function AddDialog({
     const source = known.get(link);
     if (!what || what === offered.what) return offered;
     if (what === "subscribe") return source ? { what, source } : offered;
-    return { what };
+    return { what, own: true };
   };
   const choiceFor = (link: string) => choiceIn(found, link);
   const unchecked = links.filter((link) => !found.has(link)).slice(0, MAX_LINK_CHECKS);
