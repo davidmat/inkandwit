@@ -297,6 +297,44 @@ export const ARTICLE: Block[] = [
   p(
     "The question is no longer whether computation wins, but which parts of the scaffolding are temporary and which are the interface between a person and the machine.",
   ),
+  // The rest makes the demo article long enough to be read in minutes, not seconds, so the
+  // reader's line and "min left" have something to say (decision 828).
+  { type: "heading", level: 2, content: [{ text: "Scaffolding that ages well" }] },
+  p(
+    "Some of what we build around a model is a crutch. A prompt that spells out how to count, a retry loop for a tool the model calls wrongly one time in five, a parser that repairs its output: each of these fixes a weakness of this year's model, and each is dead weight under next year's. Teams that kept such code found themselves removing it release after release, and the removals were the easy part. The hard part was noticing that the fix had become the bug, because nothing failed. The system only stayed worse than it could have been.",
+  ),
+  p(
+    "Other scaffolding is not a crutch at all. A log of what the agent did and why, a way to undo it, a limit on what it may spend, a place where a person can say no: none of these make the model smarter, and none of them go away when it gets smarter. They exist because somebody has to live with the result. A stronger model makes them more important, since it is trusted with more.",
+  ),
+  p(
+    "A fair test is to ask what the code would be for if the model were perfect. If the answer is nothing, it is temporary, and it should be written so that it is cheap to delete. If the answer is that a person would still want it, it is the interface, and it deserves the care we give to anything people use every day.",
+  ),
+  { type: "heading", level: 2, content: [{ text: "What the lesson does not say" }] },
+  p(
+    "The essay is often read as an argument against thinking. It is not. It says that knowledge built into the method stops scaling, and that knowledge found by the method does not. It says nothing against knowing what you want. Choosing the problem, deciding what counts as a good answer, and checking that you got one are all still the work of the people who build the system, and no amount of computation takes that work over by itself.",
+  ),
+  p(
+    "It is also read as a promise that waiting is enough: do nothing clever, and the next model will solve it. Sometimes that is true. More often the team that waited has no data, no evaluation and no users when the better model arrives, while the team that built something plain and measurable can swap the model in an afternoon and see at once what improved. Being ready to use more computation is a design choice, and it has to be made early.",
+  ),
+  {
+    type: "list",
+    ordered: false,
+    items: [
+      [p("Keep the evaluation, whatever happens to the method.")],
+      [p("Write the clever part so that it can be switched off, and switch it off now and then.")],
+      [p("Spend the effort you save on the parts a person touches.")],
+    ],
+  },
+  { type: "heading", level: 2, content: [{ text: "A library is a good place to try this" }] },
+  p(
+    "Take a tool that keeps what you read. The tempting design gives the machine a taxonomy: fixed categories, rules for tagging, a schema for what a summary must contain. It works on the first day and fights you from then on, because your interests do not hold still. The plainer design keeps the text, your highlights and your notes, and lets a model find the structure each time it is asked. That design gets better whenever the model does, without a migration.",
+  ),
+  p(
+    "What stays hand-built in such a tool is exactly the second kind of scaffolding. You can see every change it made and take it back. It tells you why it suggests something, in a sentence you could disagree with. It never throws away your own words. Those are not limits on the machine. They are what makes it yours.",
+  ),
+  p(
+    "So the revisited lesson is short. Build little into the method, and a great deal into the ways a person can see, steer and undo it. The first kind of work will be overtaken, and should be. The second kind is the product.",
+  ),
 ];
 
 const QUOTE_1 =

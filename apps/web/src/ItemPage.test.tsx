@@ -756,25 +756,84 @@ describe("shelf moves in the reader", () => {
 });
 
 describe("reader states (milestone 15)", () => {
-  it("says a failed page could not be read, titled by its site, with Open original", async () => {
+  it("says a failed page could not be read, and offers to read it again or delete it (#375)", async () => {
+    let status: Item["status"] = "failed";
+    const failed = () => ({
+      ...ITEM,
+      title: null,
+      status,
+      error: status === "failed" ? "The page answered 403." : null,
+    });
+    // Saving the address again starts the capture again (decision 466).
+    const save = vi.fn(async () => {
+      status = "ready";
+      return { id: "item1", type: "article" as const, status: "queued" as const };
+    });
     render(
-      <ItemPage
-        api={fakeApi({
-          getItem: vi.fn(async () => ({
-            ...ITEM,
-            title: null,
-            status: "failed" as const,
-            error: "The page answered 403.",
-          })),
-        })}
-        itemId="item1"
-      />,
+      <ItemPage api={fakeApi({ getItem: vi.fn(async () => failed()), save })} itemId="item1" />,
     );
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Couldn't read this page.");
     expect(alert.textContent).toContain("The page answered 403.");
-    expect(within(alert).getByRole("link", { name: "Open original" })).toBeTruthy();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("example.com");
+    // Not a page to mark Done or to archive: the bar keeps the way back and the menu.
+    const bar = screen.getByRole("navigation", { name: "Item" });
+    expect(within(bar).getByRole("link", { name: "Back to the Library" })).toBeTruthy();
+    for (const name of ["Done", "Archive", "Details"])
+      expect(within(bar).queryByRole("button", { name }), name).toBeNull();
+    fireEvent.click(within(bar).getByRole("button", { name: "More for this item" }));
+    expect(within(bar).queryByRole("button", { name: "Keep as reference" })).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    const offered = alert.closest(".failure") as HTMLElement;
+    expect(within(offered).getByRole("link", { name: "Open original" })).toBeTruthy();
+    expect(within(offered).getByRole("button", { name: "Delete" })).toBeTruthy();
+    // Retry reads the page again, and the text is shown once it was read.
+    fireEvent.click(within(offered).getByRole("button", { name: "Retry" }));
+    await vi.waitFor(() => expect(save).toHaveBeenCalledWith(ITEM.url));
+    await vi.waitFor(() =>
+      expect(screen.getByTestId("reader").textContent).toContain("Adding numbers is the oldest"),
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(within(bar).getByRole("button", { name: "Done" })).toBeTruthy();
+  });
+
+  it("offers no Retry for a file that could not be read, only to delete it", async () => {
+    const deleteItem = vi.fn(async () => {});
+    const file = {
+      ...ITEM,
+      url: "upload:report.pdf",
+      title: "report.pdf",
+      site: null,
+      status: "failed" as const,
+      error: "The file has no text.",
+    };
+    render(
+      <ItemPage api={fakeApi({ getItem: vi.fn(async () => file), deleteItem })} itemId="item1" />,
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Couldn't read this file.");
+    const offered = alert.closest(".failure") as HTMLElement;
+    expect(within(offered).queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(within(offered).queryByRole("link", { name: "Open original" })).toBeNull();
+    await act(async () => {
+      fireEvent.click(within(offered).getByRole("button", { name: "Delete" }));
+    });
+    expect(deleteItem).toHaveBeenCalledWith("item1");
+    expect(screen.getByText("Deleted “report.pdf”.")).toBeTruthy();
+  });
+
+  it("says a Retry that could not start, and keeps the page as it was", async () => {
+    const failed = { ...ITEM, status: "failed" as const, error: "The page answered 403." };
+    const save = vi.fn(async () => {
+      throw new Error("You are offline.");
+    });
+    render(<ItemPage api={fakeApi({ getItem: vi.fn(async () => failed), save })} itemId="item1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("You are offline.")).toBeTruthy();
+    expect(screen.getByText("Couldn't read this page.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Retry" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
   });
 
   it("offers Try again when the item cannot be loaded, and loads it again", async () => {
@@ -785,8 +844,42 @@ describe("reader states (milestone 15)", () => {
       return ITEM;
     });
     render(<ItemPage api={fakeApi({ getItem })} itemId="item1" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    // The way back is there while the item loads, and when it could not be loaded (#375).
+    expect(screen.getByRole("link", { name: "Back to the Library" })).toBeTruthy();
+    const again = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.getByRole("link", { name: "Back to the Library" })).toBeTruthy();
+    fireEvent.click(again);
     expect(await screen.findByRole("heading", { level: 1, name: "On sums" })).toBeTruthy();
+  });
+
+  it("says where the reader is in the bar: a line, and how long the rest takes (#375)", async () => {
+    // A text of about a thousand words; in this test's window nothing of it is read yet.
+    const long: ItemContent = {
+      ...CONTENT,
+      blocks: [
+        ...Array.from({ length: 100 }, () => ({
+          type: "paragraph" as const,
+          content: [{ text: "Ten words make a line of this text, every time." }],
+        })),
+        { type: "code", language: null, text: "done" },
+      ],
+    };
+    await open(fakeApi({ getContent: vi.fn(async () => long) }));
+    const bar = screen.getByRole("navigation", { name: "Item" });
+    const line = await within(bar).findByRole("progressbar", { name: "Read so far" });
+    expect(line.getAttribute("aria-valuenow")).toBe("0");
+    expect(within(bar).getByText("5 min left")).toBeTruthy();
+    expect(line.getAttribute("aria-valuetext")).toBe("0%, about 5 min left");
+    // The line under the title names the state; the bar's line is the one bar there is.
+    expect(screen.getByTestId("progress").textContent).toBe("Unread");
+    expect(screen.getAllByRole("progressbar")).toHaveLength(1);
+  });
+
+  it("draws no line for a video, whose player has its own", async () => {
+    const video = { ...ITEM, type: "video" as const };
+    await open(fakeApi({ getItem: vi.fn(async () => video), opened: vi.fn(async () => video) }));
+    await screen.findByTestId("reader");
+    expect(screen.queryByRole("progressbar", { name: "Read so far" })).toBeNull();
   });
   it("keeps the details closed until Details opens them, in order, and remembers it", async () => {
     await open(
