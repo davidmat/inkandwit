@@ -1,16 +1,17 @@
 /**
  * Dates and ages, said one way (decision 831). Everything the app says about when goes through
- * this file, and `when.test.tsx` fails on a date formatted anywhere else:
+ * this file, and `boundary.test.ts` fails on a date formatted anywhere else:
  *
  * - how long ago something happened is relative for a week ("just now", "12 min ago", "3 h ago",
  *   "2 d ago"), then the day ("Dec 9"), with its year once that is not this year ("Dec 9, 2025");
  * - a day that is not an age (a deadline, the day a source was published) is that same day form;
- * - a day named in a sentence has its month written out ("until January 1"), as the API writes it;
+ * - a day named in a sentence has its month written out ("until 1 January"), as the API writes it;
  * - the exact moment ("Dec 9, 2026, 7:00 AM") is in the `title` of the `<time>` element that
  *   `Time` draws, and in its `dateTime` for a machine.
  *
  * The order of a date's parts and the clock (12 or 24 hours) are the reader's own, from the
- * browser.
+ * browser, but for the day in a sentence: the API cannot know the reader's, and writes day, month,
+ * year, so the app does too and the sentence reads the same wherever it is met.
  */
 
 const MINUTE = 60_000;
@@ -32,12 +33,14 @@ const UTC_DAY_YEAR = new Intl.DateTimeFormat(undefined, {
   year: "numeric",
   timeZone: "UTC",
 });
-const UTC_WORDS = new Intl.DateTimeFormat(undefined, {
+// A day in a sentence is written as the API writes it for Chat and for mail (`en-GB` in
+// `apps/api/src/members.ts`, `mail.ts` and `fair-use.ts`): day, month, year.
+const UTC_WORDS = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "long",
   timeZone: "UTC",
 });
-const UTC_WORDS_YEAR = new Intl.DateTimeFormat(undefined, { dateStyle: "long", timeZone: "UTC" });
+const UTC_WORDS_YEAR = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
 const EXACT = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const TIME_OF_DAY = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
 const MONTH = new Intl.DateTimeFormat(undefined, { month: "short", year: "numeric" });
@@ -78,11 +81,12 @@ export function isoDay(
 }
 
 /**
- * A day named in a sentence, with its month written out: "It will be gone for good on January 18,
- * 2027.", "The Librarian is resting until January 1." The API writes the same sentences for Chat
- * and for mail with the month in full, and a sentence reads the same wherever it is met. The day
- * is the server's (UTC), given as a stored day (`2027-01-18`) or as a moment; `near` leaves the
- * year out, for a day that is at most a month away. Null for anything that is not a day.
+ * A day named in a sentence, with its month written out: "It will be gone for good on 18 January
+ * 2027.", "The Librarian is resting until 1 January." The API writes the same sentences for Chat
+ * and for mail, as day, month and year whoever reads them, and so does this: a sentence reads the
+ * same wherever it is met. The day is the server's (UTC), given as a stored day (`2027-01-18`) or
+ * as a moment; `near` leaves the year out, for a day that is at most a month away. Null for
+ * anything that is not a day.
  */
 export function dayInWords(
   when: string | number | null | undefined,

@@ -58,10 +58,12 @@ describe("a day", () => {
 
   it("has its month written out in a sentence, as the API writes the same sentences", () => {
     // A stored day or a moment, on the server's day (UTC) wherever the reader is.
-    expect(dayInWords("2027-01-18")).toBe("January 18, 2027");
-    expect(dayInWords(Date.UTC(2027, 0, 18, 23, 30))).toBe("January 18, 2027");
+    // Day, month, year, as the API writes it, whatever order the reader's own dates have: the
+    // sentence is the one Chat and the mail say.
+    expect(dayInWords("2027-01-18")).toBe("18 January 2027");
+    expect(dayInWords(Date.UTC(2027, 0, 18, 23, 30))).toBe("18 January 2027");
     // A day at most a month away needs no year: the turn of the month.
-    expect(dayInWords(Date.UTC(2027, 0, 1), { near: true })).toBe("January 1");
+    expect(dayInWords(Date.UTC(2027, 0, 1), { near: true })).toBe("1 January");
     for (const not of ["soon", "2027-13-45", "", null, undefined, Number.NaN])
       expect(dayInWords(not)).toBeNull();
   });

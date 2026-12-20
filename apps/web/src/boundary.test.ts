@@ -66,21 +66,52 @@ describe("the web app's boundary", () => {
 
 describe("every date in the app (decision 831)", () => {
   // A date written out by the browser: only `when.tsx` asks for one, so the app says dates and
-  // ages one way. A number's `toLocaleString()` is not a date, and
-  // `Intl.DateTimeFormat().resolvedOptions()` only reads the time zone.
+  // ages one way. Every way of asking is refused, whatever it is called on: a source check cannot
+  // tell a date from a number, so the calls that are not dates are listed, each with what it is.
   const FORMATS =
-    /toLocaleDateString\(|toLocaleTimeString\(|new Intl\.DateTimeFormat\(|Intl\.RelativeTimeFormat|new Date\([^)]*\)\s*\.toLocaleString\(|toDateString\(|toUTCString\(/;
+    /\.toLocale(?:Date|Time)?String\(|Intl\s*\.\s*(?:DateTimeFormat|RelativeTimeFormat)|\.to(?:Date|UTC|GMT)String\(/;
+  const NOT_DATES: [file: string, line: string, what: string][] = [
+    ["MembershipCard.tsx", "const number = (n: number) => n.toLocaleString();", "a number"],
+    [
+      "push.ts",
+      'timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",',
+      "the device's time zone, read and not written",
+    ],
+  ];
+  const formatted = (file: string, code: string) =>
+    code.split("\n").flatMap((line, index) => {
+      const allowed = NOT_DATES.some(([f, l]) => f === file && l === line.trim());
+      return FORMATS.test(line) && !allowed ? [`${file}:${index + 1}: ${line.trim()}`] : [];
+    });
 
   it("goes through the one formatter", () => {
-    const offenders = sources(root)
-      .filter((file) => relative(root, file) !== "when.tsx")
-      .flatMap((file) =>
-        readFileSync(file, "utf8")
-          .split("\n")
-          .flatMap((line, index) =>
-            FORMATS.test(line) ? [`${relative(root, file)}:${index + 1}: ${line.trim()}`] : [],
-          ),
-      );
+    const files = sources(root).filter((file) => relative(root, file) !== "when.tsx");
+    const offenders = files.flatMap((file) =>
+      formatted(relative(root, file), readFileSync(file, "utf8")),
+    );
     expect(offenders).toEqual([]);
+    // The list holds nothing that is no longer in the source.
+    for (const [file, line] of NOT_DATES)
+      expect(readFileSync(join(root, file), "utf8"), file).toContain(line);
+  });
+
+  it("would catch a date written out any other way", () => {
+    for (const code of [
+      "new Date(row.at).toLocaleDateString()",
+      "new Date(row.at()).toLocaleString()",
+      "new Date(Date.now()).toLocaleString()",
+      "const said = date.toLocaleString();",
+      'when.toLocaleTimeString([], { timeStyle: "short" })',
+      'Intl.DateTimeFormat("en", { month: "long" }).format(at)',
+      "new Intl.DateTimeFormat(undefined, options)",
+      'new Intl.RelativeTimeFormat("en").format(-1, "day")',
+      "date.toDateString()",
+      "date.toUTCString()",
+    ])
+      expect(formatted("Page.tsx", code), code).toHaveLength(1);
+    // A call on the list is let through only in its own file.
+    const [, number] = NOT_DATES[0] as [string, string, string];
+    expect(formatted("MembershipCard.tsx", number)).toEqual([]);
+    expect(formatted("Page.tsx", number)).toHaveLength(1);
   });
 });

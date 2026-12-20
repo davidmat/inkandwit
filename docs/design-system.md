@@ -92,7 +92,7 @@ One way of saying when, for the whole app (decision 831, `apps/web/src/when.tsx`
 - A day named in a sentence has its month written out: "It will be gone for good on 18 January 2027.", "The Librarian is resting until 1 January." The API writes the same sentences for Chat and for mail that way.
 - The exact moment ("Dec 9, 2026, 7:00 AM") is the `title` of the `time` element, so a pointer finds it, and its `dateTime` says it to a machine. A date is never broken across two lines.
 - A list under day headings (the activity log) heads each day "Today", "Yesterday" or the day by its name, and its rows say the time of day.
-- The order of a date's parts and the clock (12 or 24 hours) are the reader's own, from the browser.
+- The order of a date's parts and the clock (12 or 24 hours) are the reader's own, from the browser. The day in a sentence is the exception: it is day, month, year for everyone, as the API writes it.
 
 ## States
 
