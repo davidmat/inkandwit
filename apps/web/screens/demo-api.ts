@@ -43,6 +43,8 @@ const fail = () =>
 
 /** Asked on every read, unlike the state: it is set while the app is open. */
 const held = () => localStorage.getItem("screens.hold") !== null;
+/** A library of many Collections, for the screen that finds one by its name (decision 835). */
+const crowded = () => localStorage.getItem("screens.collections") === "many";
 
 /** Page data: the fixture, or the state's stand-in for it. */
 function data<T>(ready: T, empty: T): Promise<T> {
@@ -223,7 +225,15 @@ export const demoApi: Api = {
   itemLinks: (id) => ok({ links: id === "a1" ? F.LINKS : [] }),
   dismissLink: () => ok(undefined),
   listCollections: (forItem) =>
-    ok({ collections: state === "empty" ? [] : F.COLLECTIONS, suggested: forItem ? ["c1"] : [] }),
+    ok({
+      collections:
+        state === "empty"
+          ? []
+          : crowded()
+            ? [...F.COLLECTIONS, ...F.MORE_COLLECTIONS]
+            : F.COLLECTIONS,
+      suggested: forItem ? ["c1"] : [],
+    }),
   createCollection: (name) => ok({ ...(F.COLLECTIONS[0] as F.CollectionT), id: "new", name }),
   getCollection: (id) =>
     data(
