@@ -22,6 +22,7 @@ import { Route as MembershipRouteImport } from './routes/membership'
 import { Route as PeriodicalsRouteImport } from './routes/periodicals'
 import { Route as QueueRouteImport } from './routes/queue'
 import { Route as RecoverRouteImport } from './routes/recover'
+import { Route as ReferenceRouteImport } from './routes/reference'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as ShareRouteImport } from './routes/share'
@@ -105,6 +106,11 @@ const QueueRoute = QueueRouteImport.update({
 const RecoverRoute = RecoverRouteImport.update({
   id: '/recover',
   path: '/recover',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReferenceRoute = ReferenceRouteImport.update({
+  id: '/reference',
+  path: '/reference',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RegisterRoute = RegisterRouteImport.update({
@@ -220,6 +226,7 @@ export interface FileRoutesByFullPath {
   '/periodicals': typeof PeriodicalsRouteWithChildren
   '/queue': typeof QueueRoute
   '/recover': typeof RecoverRoute
+  '/reference': typeof ReferenceRoute
   '/register': typeof RegisterRoute
   '/search': typeof SearchRoute
   '/share': typeof ShareRoute
@@ -253,6 +260,7 @@ export interface FileRoutesByTo {
   '/membership': typeof MembershipRoute
   '/queue': typeof QueueRoute
   '/recover': typeof RecoverRoute
+  '/reference': typeof ReferenceRoute
   '/register': typeof RegisterRoute
   '/search': typeof SearchRoute
   '/share': typeof ShareRoute
@@ -288,6 +296,7 @@ export interface FileRoutesById {
   '/periodicals': typeof PeriodicalsRouteWithChildren
   '/queue': typeof QueueRoute
   '/recover': typeof RecoverRoute
+  '/reference': typeof ReferenceRoute
   '/register': typeof RegisterRoute
   '/search': typeof SearchRoute
   '/share': typeof ShareRoute
@@ -324,6 +333,7 @@ export interface FileRouteTypes {
     | '/periodicals'
     | '/queue'
     | '/recover'
+    | '/reference'
     | '/register'
     | '/search'
     | '/share'
@@ -357,6 +367,7 @@ export interface FileRouteTypes {
     | '/membership'
     | '/queue'
     | '/recover'
+    | '/reference'
     | '/register'
     | '/search'
     | '/share'
@@ -391,6 +402,7 @@ export interface FileRouteTypes {
     | '/periodicals'
     | '/queue'
     | '/recover'
+    | '/reference'
     | '/register'
     | '/search'
     | '/share'
@@ -426,6 +438,7 @@ export interface RootRouteChildren {
   PeriodicalsRoute: typeof PeriodicalsRouteWithChildren
   QueueRoute: typeof QueueRoute
   RecoverRoute: typeof RecoverRoute
+  ReferenceRoute: typeof ReferenceRoute
   RegisterRoute: typeof RegisterRoute
   SearchRoute: typeof SearchRoute
   ShareRoute: typeof ShareRoute
@@ -534,6 +547,13 @@ declare module '@tanstack/react-router' {
       path: '/recover'
       fullPath: '/recover'
       preLoaderRoute: typeof RecoverRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reference': {
+      id: '/reference'
+      path: '/reference'
+      fullPath: '/reference'
+      preLoaderRoute: typeof ReferenceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/register': {
@@ -704,6 +724,7 @@ const rootRouteChildren: RootRouteChildren = {
   PeriodicalsRoute: PeriodicalsRouteWithChildren,
   QueueRoute: QueueRoute,
   RecoverRoute: RecoverRoute,
+  ReferenceRoute: ReferenceRoute,
   RegisterRoute: RegisterRoute,
   SearchRoute: SearchRoute,
   ShareRoute: ShareRoute,

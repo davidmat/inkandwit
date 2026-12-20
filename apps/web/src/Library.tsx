@@ -77,7 +77,9 @@ export function viewFrom(search: string): LibraryView {
   return VIEWS.some((v) => v.view === shelf) ? (shelf as LibraryView) : "reading";
 }
 
-const viewHref = (view: LibraryView) => (view === "reading" ? "/" : `/?shelf=${view}`);
+/** Reference is a section of its own (decision 850); the other views are tabs of Reading. */
+export const viewHref = (view: LibraryView) =>
+  view === "reading" ? "/" : view === "reference" ? "/reference" : `/?shelf=${view}`;
 
 /** The All view's filters (issue #91): one shelf, Done included, and one type. */
 export interface AllFilter {
@@ -373,8 +375,9 @@ function typing(event: KeyboardEvent) {
 }
 
 /**
- * The signed-in home page: the Library, with a tab per view (Reading, Reference, Stacks, All),
- * newest save first, and Up next beside Reading. Rows are quiet (decision 300): title, source,
+ * The Library's two sections (decision 850): Reading, the signed-in home page, with a tab per view
+ * (Reading, Stacks, All) and Up next beside Reading; and Reference, one list of its own. Newest
+ * save first. Rows are quiet (decision 300): title, source,
  * age and progress, with the primary move on hover or focus and the rest under More. `j` and `k`
  * move along the rows, `e` marks the focused row Done and `a` archives it.
  */
@@ -390,8 +393,10 @@ export function Library({
   initialFilter?: AllFilter;
 }) {
   const [filter, setFilter] = useState<AllFilter>(view === "all" ? initialFilter : {});
-  // Reading is the Library's front; the tab names the other views.
-  usePageTitle(view === "reading" ? null : VIEWS.find((v) => v.view === view)?.label);
+  // Reading and Reference are sections, named by the shell; a tab of Reading names its view.
+  usePageTitle(
+    view === "reading" || view === "reference" ? null : VIEWS.find((v) => v.view === view)?.label,
+  );
   const [shown, setShown] = useState(PAGE_SIZE);
   // The Library stays on screen from one view to another (the same route), so a new view or new
   // filters in the address replace the ones shown, and the list starts again from its first page
@@ -585,19 +590,21 @@ export function Library({
   return (
     <DropZone api={api} onSaved={() => void refresh()}>
       <section>
-        <PageHeader title="Library" tab />
-        <nav className="view-tabs" aria-label="Library views">
-          {VIEWS.map((v) => (
-            <a
-              key={v.view}
-              href={v.view === "all" ? savedFilterHref() : viewHref(v.view)}
-              aria-current={v.view === view ? "page" : undefined}
-            >
-              {v.label}
-              {counts ? <span className="count"> {counts[v.view]}</span> : null}
-            </a>
-          ))}
-        </nav>
+        <PageHeader title={view === "reference" ? "Reference" : "Reading"} tab />
+        {view === "reference" ? null : (
+          <nav className="view-tabs" aria-label="Reading views">
+            {VIEWS.filter((v) => v.view !== "reference").map((v) => (
+              <a
+                key={v.view}
+                href={v.view === "all" ? savedFilterHref() : viewHref(v.view)}
+                aria-current={v.view === view ? "page" : undefined}
+              >
+                {v.label}
+                {counts ? <span className="count"> {counts[v.view]}</span> : null}
+              </a>
+            ))}
+          </nav>
+        )}
         {view === "all" ? (
           <AllFilters
             filter={filter}

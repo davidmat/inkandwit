@@ -56,7 +56,7 @@ export const SCREENS: Screen[] = [
     path: "/",
     states: ["ready", "empty", "loading", "error", "offline"],
   },
-  { name: "library-reference", path: "/?shelf=reference", states: ["ready"] },
+  { name: "library-reference", path: "/reference", states: ["ready"] },
   { name: "library-stacks", path: "/?shelf=stacks", states: ["ready"] },
   { name: "library-all", path: "/?shelf=all", states: ["ready"] },
   {

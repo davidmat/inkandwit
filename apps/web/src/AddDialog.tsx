@@ -210,7 +210,7 @@ export function AddDialog({
                 {" "}
                 {/* Opens the shelf with the dialog closed (#276). */}
                 <a
-                  href="/?shelf=reference"
+                  href="/reference"
                   onClick={(e) => {
                     // A modified or middle click opens the shelf elsewhere: this dialog stays.
                     if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey)

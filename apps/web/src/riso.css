@@ -615,6 +615,14 @@ a.nav-group:hover {
   color: var(--on-nav-active);
 }
 
+/* The Librarian's places sit under its name (decision 850): a section, so the place under it is
+   the one marked, and the name stays as it is. */
+.nav-parent {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .account {
   border-top: 2px solid rgba(255, 255, 255, 0.18);
   margin-top: auto;
@@ -933,6 +941,17 @@ a.nav-group:hover {
     align-self: stretch;
     display: flex;
     justify-content: center;
+  }
+
+  /* The rail has no room for the places under the Librarian: its icon is marked on any of them. */
+  .sidebar .nav[aria-current="true"] {
+    background: var(--nav-active);
+    border-color: var(--nav-active);
+    color: var(--on-nav-active);
+  }
+
+  .nav-parent {
+    align-items: center;
   }
 
   .account-button {

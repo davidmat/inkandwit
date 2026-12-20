@@ -122,10 +122,10 @@ describe("the reading progress bar (#358)", () => {
 describe("the tab's title (#361)", () => {
   /** The title each address of the harness gets; a name comes from the demo data. */
   const TITLES: [path: string, title: string | RegExp][] = [
-    ["/", "Library · Ink & Wit"],
-    ["/?shelf=reference", "Reference · Library · Ink & Wit"],
-    ["/?shelf=stacks", "Stacks · Library · Ink & Wit"],
-    ["/?shelf=all", "All · Library · Ink & Wit"],
+    ["/", "Reading · Ink & Wit"],
+    ["/reference", "Reference · Ink & Wit"],
+    ["/?shelf=stacks", "Stacks · Reading · Ink & Wit"],
+    ["/?shelf=all", "All · Reading · Ink & Wit"],
     ["/share", "Library · Ink & Wit"],
     ["/items/a1", "The bitter lesson, revisited · Library · Ink & Wit"],
     ["/items/v1", "Building durable agents on Workers · Library · Ink & Wit"],
@@ -708,7 +708,7 @@ describe("the phone gives its screen to the page (#360)", () => {
 
   it("starts the Library's list and the Bulletin's cards in the first 300 pixels", async () => {
     for (const [name, first, title] of [
-      ["library-reading", ".lib-rows > li", "Library"],
+      ["library-reading", ".lib-rows > li", "Reading"],
       ["bulletin", ".card", "Bulletin"],
     ] as const) {
       const page = await harness.open(named(name), "phone", "light", "ready");
@@ -860,7 +860,7 @@ describe("the Bulletin quiets down (#367)", () => {
   it("frames the newest card alone, and counts a card as new only until the board has shown it", async () => {
     const page = await harness.open(named("bulletin"), "desktop", "light", "ready");
     try {
-      const badge = page.locator('.sidebar a[href="/bulletin"]');
+      const badge = page.locator('.sidebar a.sub[href="/bulletin"]');
       expect((await badge.textContent())?.replace(/\s+/g, " ").trim()).toBe("Bulletin 2 new");
       // One list on hairlines; the review counted a frame for each of 11 cards.
       const first = await board(page);
@@ -1610,7 +1610,7 @@ describe("the phone's tab bar says where something is new (#378)", () => {
           }),
         );
         // The demo library has unread entries and new cards, and nothing to say about the rest.
-        expect(dots.filter((d) => d.size > 0).map((d) => d.tab)).toEqual(["/periodicals", "/chat"]);
+        expect(dots.filter((d) => d.size > 0).map((d) => d.tab)).toEqual(["/periodicals", "/bulletin"]);
         for (const dot of dots.filter((d) => d.ring)) {
           expect(dot.size, theme).toBeGreaterThanOrEqual(8);
           expect(contrast(parse(dot.ring as string), parse(dot.bar)), theme).toBeGreaterThanOrEqual(
