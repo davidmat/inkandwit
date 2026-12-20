@@ -222,6 +222,25 @@ const CARD: MembershipCard = {
 };
 
 describe("Membership", () => {
+  it("opens the Account part on the way back from Google, and says what came of it", async () => {
+    // The address the API sends the browser back to (`PLACE` in the API's google-sign-in.ts).
+    const back = "?section=account&google=added";
+    window.history.replaceState(null, "", `/membership${back}`);
+    try {
+      expect(partFrom(back)).toBe("account");
+      const api: Api = { ...emptyApi(), membership: vi.fn(async () => membership()) };
+      render(<MembershipPage api={api} search={back} />);
+      expect(
+        await screen.findByRole("heading", { level: 2, name: "Ways to sign in" }),
+      ).toBeTruthy();
+      expect(await screen.findByText(/Your Google account is added/)).toBeTruthy();
+      // The outcome is said once; the address still names the part, so a reload opens it again.
+      expect(window.location.search).toBe("?section=account");
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
   it("has no Save button: a field saves itself, and says so beside its words (#368)", async () => {
     const updateMembership = vi.fn(async () => membership({ notes: "Short answers." }));
     const api: Api = {
