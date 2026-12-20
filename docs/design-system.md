@@ -99,8 +99,12 @@ One way of saying when, for the whole app (decision 831, `apps/web/src/when.tsx`
 Every page shows exactly one of these while it is not ready (decision 295), from `apps/web/src/Layout.tsx`:
 
 - Loading: halftone skeleton rows in `skeleton`, announced as "Loading…".
-- Failure: the error in `danger` inside a 2px `danger` frame, with Try again when the load can be retried.
-- Empty: a dashed frame with one line on what the page is for and its first action.
+- Failure: the error in `danger` inside a 2px `danger` frame, with Try again when the load can be retried. Being offline is no fault (decision 832): a page that is not kept on this device says so as a status, in `ink-muted` inside an `ink-line` frame, with the same Try again.
+- Empty: a dashed frame with one line on what the page is for and its first action. Where the line says to add something, the action is the button that adds it: the empty Reading shelf and an empty All offer "Add a link or a file".
+
+A state keeps the place of what it stands in for (decision 832). The Library, drawn again in the same tab, keeps the counts on its tabs while its list is read and when it cannot be, and holds Up next's room with bars, also on the way from another of its tabs to Reading, so nothing under or beside it moves when the page is back. It keeps the shape only, in the page's memory and for the member it was read for: never an item or a title, which may be gone by then. The first draw knows nothing and guesses nothing.
+
+The drop overlay, shown while a link or a file is dragged over a page that takes one, covers the window 12 px in from its edges, not the page's column.
 
 ## Keyboard
 
