@@ -513,7 +513,7 @@ export async function recoverStalledJobs(
   // While the admin has transcripts switched off (decision 844), a transcript that needs a model
   // waits too. It is queued again all the same, since the stage finds a platform's captions
   // without a model (and stops there when it finds none, before it reads the recording), but
-  // not counted: however long the switch is off, it is never given up.
+  // the requeue is not counted: however long the switch is off, waiting never gives it up.
   const transcriptsOff = !(await integrationOn(env.DB, "transcripts"));
   for (const job of results) {
     const library = new Library(env.DB, job.user_id);
@@ -528,7 +528,10 @@ export async function recoverStalledJobs(
       }
       if (resting) continue;
     }
-    if (counted && job.attempts >= MAX_ATTEMPTS) {
+    // Checked for an uncounted stage too. A run that finds the switch off gives its try back
+    // (`releaseWaiting`), so the tries such a job holds are runs that died or failed for another
+    // reason, and it is given up like any other.
+    if (job.attempts >= MAX_ATTEMPTS) {
       await library.recordFailure(
         itemId,
         stage,

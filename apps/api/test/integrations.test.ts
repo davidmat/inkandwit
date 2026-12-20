@@ -670,6 +670,49 @@ describe("transcripts behind the gateway", () => {
     expect(gateway.callsFor("summarise")).toHaveLength(1);
   });
 
+  it("a transcript's stage that keeps dying is still given up while they are off", async () => {
+    const { id: userId, cookie } = await createUser();
+    const url = `https://pod.example/episodes/${crypto.randomUUID()}.mp3`;
+    const job = (id: string) =>
+      env.DB.prepare(
+        "SELECT status, attempts, error FROM jobs WHERE user_id = ? AND item_id = ? AND stage = 'transcribe'",
+      )
+        .bind(userId, id)
+        .first<{ status: string; attempts: number; error: string | null }>();
+    await off("transcripts", async () => {
+      const id = await saveLink(cookie, url);
+      await drainQueue(files(url));
+      expect(await job(id)).toEqual({ status: "queued", attempts: 0, error: null });
+      // Its runs die holding the stage: each took a try and gave none back. That is not waiting
+      // for the switch, so the sweep gives it up after as many tries as any stage gets.
+      const stalled = Date.now() - STALLED_AFTER_MS - 1000;
+      const dying = (attempts: number) =>
+        env.DB.prepare(
+          "UPDATE jobs SET status = 'running', attempts = ?, updated_at = ? WHERE user_id = ? AND item_id = ? AND stage = 'transcribe'",
+        )
+          .bind(attempts, stalled, userId, id)
+          .run();
+      await dying(MAX_ATTEMPTS - 1);
+      queued.length = 0;
+      await recoverStalledJobs(testEnv);
+      expect(queued).toContainEqual({ stage: "transcribe", userId, itemId: id });
+      // Queued again, and the sweep's own requeue is not a try while the switch is off.
+      expect(await job(id)).toEqual({ status: "queued", attempts: MAX_ATTEMPTS - 1, error: null });
+      await dying(MAX_ATTEMPTS);
+      queued.length = 0;
+      await recoverStalledJobs(testEnv);
+      expect(await job(id)).toEqual({
+        status: "failed",
+        attempts: MAX_ATTEMPTS,
+        error: `it did not finish in ${MAX_ATTEMPTS} attempts`,
+      });
+      // Without a transcript the item is still enriched from what its page said.
+      expect(queued).toContainEqual({ stage: "enrich", userId, itemId: id });
+      expect(queued).not.toContainEqual({ stage: "transcribe", userId, itemId: id });
+      queued.length = 0;
+    });
+  });
+
   it("a recording on a page is not fetched for a model while they are off", async () => {
     const { id: userId } = await createUser();
     const recording = "https://pod.example/shows/an-episode.mp3";
