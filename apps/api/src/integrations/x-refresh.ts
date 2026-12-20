@@ -30,32 +30,49 @@ const READS_A_RUN = 3;
 
 type Held = Pick<Item, "id" | "url" | "status" | "error" | "enrichment"> & { user_id: string };
 
+/** Posts asked about in one statement: D1 binds at most a hundred values. */
+const POSTS_A_STATEMENT = 50;
+
 /**
- * The items made from a link to one of these posts whose page the server read. An item saved
- * from the browser holds the post as its owner saw it, which is fuller than the API's (decision
- * 466), and is left as it is. Read across every account on purpose: one capture serves them all.
+ * The items made from a link to one of these posts whose page the server read, each with the
+ * post it is for. An item saved from the browser holds the post as its owner saw it, which is
+ * fuller than the API's (decision 466), and is left as it is. Read across every account on
+ * purpose: one capture serves them all. The statement names the posts, so it gives back their
+ * items only, however many items of X the accounts hold together; a caller with many posts asks
+ * for all of them at once, since each statement reads the table of items through.
  */
-export async function itemsOfPosts(db: D1Database, postIds: string[]): Promise<Held[]> {
-  const wanted = new Set(postIds);
-  if (!wanted.size) return [];
-  const items = await db
-    .prepare(
-      `SELECT i.id, i.user_id, i.url, i.status, i.error, i.enrichment FROM items i
-       WHERE i.deleted_at IS NULL AND i.status = 'ready'
-         AND (i.url LIKE '%x.com/%/status%' OR i.url LIKE '%twitter.com/%/status%')
-         AND (SELECT s.capture_method FROM snapshots s
-              WHERE s.user_id = i.user_id AND s.item_id = i.id AND s.deleted_at IS NULL
-              ORDER BY s.created_at DESC LIMIT 1) = 'server'`,
-    )
-    .all<Held>();
-  return items.results.filter((item) => {
-    try {
-      const post = xPost(new URL(item.url));
-      return post !== null && wanted.has(post.id);
-    } catch {
-      return false; // not an address: not a post's item
+export async function itemsOfPosts(
+  db: D1Database,
+  postIds: string[],
+): Promise<(Held & { post: string })[]> {
+  const wanted = [...new Set(postIds)];
+  const found: (Held & { post: string })[] = [];
+  for (let from = 0; from < wanted.length; from += POSTS_A_STATEMENT) {
+    const ids = wanted.slice(from, from + POSTS_A_STATEMENT);
+    const asked = new Set(ids);
+    const items = await db
+      .prepare(
+        `SELECT i.id, i.user_id, i.url, i.status, i.error, i.enrichment FROM items i
+         WHERE i.deleted_at IS NULL AND i.status = 'ready'
+           AND (${ids.map(() => "i.url LIKE ?").join(" OR ")})
+           AND (SELECT s.capture_method FROM snapshots s
+                WHERE s.user_id = i.user_id AND s.item_id = i.id AND s.deleted_at IS NULL
+                ORDER BY s.created_at DESC LIMIT 1) = 'server'`,
+      )
+      .bind(...ids.map((id) => `%/status/${id}%`))
+      .all<Held>();
+    for (const item of items.results) {
+      // The pattern also takes a longer id that begins with this one: the address decides.
+      let post: string | null = null;
+      try {
+        post = xPost(new URL(item.url))?.id ?? null;
+      } catch {
+        // Not an address: not a post's item.
+      }
+      if (post !== null && asked.has(post)) found.push({ ...item, post });
     }
-  });
+  }
+  return found;
 }
 
 /**
@@ -103,11 +120,18 @@ export async function refreshOldXArticles(
   )
     .bind(`%"layout":${ARTICLE_LAYOUT}%`, REFRESH_A_RUN)
     .all<{ post_id: string }>();
+  // Asked once for the run's Articles together, not once an Article.
+  const holding = new Map<string, Held[]>();
+  for (const item of await itemsOfPosts(
+    env.DB,
+    rows.results.map((row) => row.post_id),
+  ))
+    holding.set(item.post, [...(holding.get(item.post) ?? []), item]);
   let refreshed = 0;
   let unchanged = 0;
   let reads = 0;
   for (const { post_id: postId } of rows.results) {
-    const held = await itemsOfPosts(env.DB, [postId]);
+    const held = holding.get(postId) ?? [];
     // No item to bring up to date: no read.
     if (held.length === 0) continue;
     if (reads >= READS_A_RUN) break;

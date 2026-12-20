@@ -19,7 +19,7 @@ import {
 } from "../src/integrations/x-api";
 import { X_USD_A_POST, xReader } from "../src/integrations/x-booking";
 import { REMOVED_BLOCKS, removedIds, runXCompliance } from "../src/integrations/x-compliance";
-import { refreshOldXArticles } from "../src/integrations/x-refresh";
+import { itemsOfPosts, refreshOldXArticles } from "../src/integrations/x-refresh";
 import { Ledger } from "../src/ledger";
 import {
   call,
@@ -932,6 +932,60 @@ describe("saving a link to an X post", () => {
     await refreshOldXArticles(testEnv, x.api);
     await drainQueue(deps);
     expect(x.calls.length).toBe(reads);
+  });
+
+  it("asks once a run for the items of its Articles, and takes no item of another post", async () => {
+    // Two Articles kept in the older layout, and a post whose id begins as the first one's does:
+    // its address fits the first one's pattern too.
+    const first = newPostId();
+    const second = newPostId();
+    const longer = `${first}7`;
+    const article = (id: string) =>
+      apiPost(id, "https://t.co/art", {
+        entities: { urls: [{ start: 0, end: 16, expanded_url: `https://x.com/i/article/${id}` }] },
+      });
+    const x = fakeX((url) => {
+      const id = url.pathname.split("/").pop() as string;
+      if ([first, second, longer].some((known) => url.pathname === `/2/tweets/${known}`))
+        return {
+          data: { id, text: "https://t.co/art", article: { title: "T", plain_text: "Text." } },
+        };
+      const ids = url.searchParams.get("ids") ?? url.searchParams.get("query") ?? "";
+      const asked = [longer, first, second].find((known) => ids.includes(known)) as string;
+      return { data: [article(asked)], includes: { users: [ADA] } };
+    });
+    const deps = { ...noFetch, xApi: x.api };
+    const ada = await createUser();
+    const items: Record<string, string> = {};
+    for (const id of [first, second, longer])
+      items[id] = (await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`)).id;
+    await drainQueue(deps);
+    expect(await itemsOfPosts(env.DB, [first])).toMatchObject([{ id: items[first], post: first }]);
+    const both = await itemsOfPosts(env.DB, [second, first, first]);
+    expect(both.map((item) => item.post).sort()).toEqual([first, second].sort());
+    expect(await itemsOfPosts(env.DB, [])).toEqual([]);
+
+    await env.DB.prepare(
+      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":2', '') WHERE post_id IN (?, ?)",
+    )
+      .bind(first, second)
+      .run();
+    let statements = 0;
+    const counting = new Proxy(env.DB, {
+      get(target, name) {
+        if (name === "prepare")
+          return (sql: string) => {
+            if (/FROM items i\s/.test(sql)) statements++;
+            return target.prepare(sql);
+          };
+        const value = Reflect.get(target, name);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    await refreshOldXArticles({ ...testEnv, DB: counting }, x.api);
+    // The table of items is read through once for the run, however many Articles it looks at.
+    expect(statements).toBe(1);
+    await drainQueue(deps);
   });
 
   it("keeps no Article whose text is only blank, and says the reader got the title only (#346)", async () => {
