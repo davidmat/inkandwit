@@ -163,3 +163,27 @@ export const ARTICLE = `<!doctype html><html lang="en"><head><title>On saving th
 ${Array.from({ length: 6 }, (_, i) => `<p>Paragraph ${i} of an article the reader saved from their browser, long enough to pass the quality check.</p>`).join("\n")}
 <pre><code class="language-ts">const saved = await library.save(url);\nconsole.log(saved.id);</code></pre>
 </article></body></html>`;
+
+/**
+ * One of the portal's stored settings, set for as long as `during` runs and then put back as it
+ * was. The settings are everyone's and the test files share one database, so a test that changes
+ * one always goes through here.
+ */
+export async function withPortalSetting(key: string, value: string, during: () => Promise<void>) {
+  const before = await env.DB.prepare("SELECT value FROM portal_settings WHERE key = ?")
+    .bind(key)
+    .first<{ value: string }>();
+  const set = (to: string) =>
+    env.DB.prepare(
+      "INSERT INTO portal_settings (key, value, updated_at) VALUES (?, ?, 0) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    )
+      .bind(key, to)
+      .run();
+  await set(value);
+  try {
+    await during();
+  } finally {
+    if (before) await set(before.value);
+    else await env.DB.prepare("DELETE FROM portal_settings WHERE key = ?").bind(key).run();
+  }
+}

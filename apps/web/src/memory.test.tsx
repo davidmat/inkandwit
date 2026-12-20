@@ -23,7 +23,7 @@ const membership: Membership = {
     connectors: {},
     publicist: { formats: ["article"], pitchesPerWeek: 3, notes: "" },
   },
-  budgetEur: 10,
+  rest: null,
   notes: "",
   connectorSections: [],
   updatedAt: null,
@@ -162,7 +162,7 @@ describe("The Librarian's runs", () => {
       membership: vi.fn(async () => membership),
       librarianRuns: vi.fn(async () => LIBRARIAN_RUNS),
     };
-    render(<MembershipPage api={api} search="?section=budget" />);
+    render(<MembershipPage api={api} search="?section=runs" />);
     const runs = await screen.findByRole("list", { name: "Latest runs" });
     expect(screen.getByText("The last 30 days")).toBeTruthy();
     const figures = document.querySelector("dl.run-figures");

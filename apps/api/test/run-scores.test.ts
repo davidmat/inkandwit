@@ -50,6 +50,17 @@ async function runs(cookie: string) {
   return LibrarianRunList.parse(await response.json());
 }
 
+/** What a run cost, as the table keeps it for the admin: no part of a member's answer. */
+async function figures(runId: string) {
+  const row = await env.DB.prepare(
+    "SELECT model_calls, input_units, cost_micro_eur FROM run_scores WHERE run_id = ?",
+  )
+    .bind(runId)
+    .first<{ model_calls: number; input_units: number; cost_micro_eur: number }>();
+  if (!row) throw new Error(`no scores for run ${runId}`);
+  return row;
+}
+
 describe("the scorers", () => {
   it("measure how much of a sentence its sources hold", () => {
     expect(contentWords("The owner says [item:abc] that archiving keeps pages.")).toEqual([
@@ -136,21 +147,28 @@ describe("a scored run", () => {
       // The sentence about who coined the term is not in the article.
       unsupported: 1,
       churn: null,
-      modelCalls: 2,
     });
     expect(run?.support).toBeGreaterThan(0.5);
     expect(run?.support).toBeLessThan(1);
-    expect(run?.costEur).toBeGreaterThan(0);
-    expect(run?.inputUnits).toBeGreaterThan(0);
-    expect(list.last30Days).toMatchObject({ runs: 1, items: 1, unsupported: 1 });
-    expect(list.last30Days.costPerItemEur).toBe(run?.costEur);
-    // The run's cost is the ledger's: what the budget saw.
+    expect(list.last30Days).toEqual({
+      runs: 1,
+      items: 1,
+      support: run?.support,
+      unsupported: 1,
+    });
+    // What the run cost is kept for the admin, and is the ledger's: what fair use saw.
+    const kept = await figures(run?.id ?? "");
+    expect(kept.model_calls).toBe(2);
+    expect(kept.cost_micro_eur).toBeGreaterThan(0);
+    expect(kept.input_units).toBeGreaterThan(0);
     const ledger = await env.DB.prepare(
       "SELECT SUM(cost_micro_eur) AS cost FROM usage WHERE user_id = ? AND workload = 'agent'",
     )
       .bind(id)
       .first<{ cost: number }>();
-    expect(Math.round((run?.costEur ?? 0) * 1_000_000)).toBe(ledger?.cost);
+    expect(kept.cost_micro_eur).toBe(ledger?.cost);
+    // A member is answered no figure of it (decision 840).
+    expect(Object.keys(run ?? {}).filter((key) => /cost|units|calls|eur/i.test(key))).toEqual([]);
     // Settling again does not score twice.
     await settleAll(id);
     expect((await runs(cookie)).runs).toHaveLength(1);
@@ -275,7 +293,7 @@ describe("a scored run", () => {
     expect((await runs(cookie)).runs).toEqual([]);
   });
 
-  it("counts finished compile runs in the cost per article, and charges failed ones to them", async () => {
+  it("counts the articles of finished compile runs only", async () => {
     const { id } = await createUser();
     const at = Date.now();
     const row = (run: string, kind: string, status: string, cost: number, items: number) =>
@@ -288,9 +306,9 @@ describe("a scored run", () => {
       row("upkeep", "upkeep", "done", 50_000, 4),
     ]);
     const { last30Days } = await librarianRuns(env.DB, id, at);
+    // Only compile runs that finished count as articles taken in, and every run counts as a run.
     expect(last30Days.items).toBe(3);
-    expect(last30Days.costPerItemEur).toBe(0.012);
-    expect(last30Days.costEur).toBe(0.086);
+    expect(last30Days.runs).toBe(3);
   });
 
   it("lists only the caller's runs", async () => {
@@ -299,9 +317,7 @@ describe("a scored run", () => {
     expect(list.runs).toEqual([]);
     expect(list.last30Days).toEqual({
       runs: 0,
-      costEur: 0,
       items: 0,
-      costPerItemEur: null,
       support: null,
       unsupported: 0,
     });
@@ -355,9 +371,10 @@ describe("the scorecard on the corpus", () => {
     await settleAll(id);
     const [run] = (await runs(cookie)).runs;
     expect(run).toMatchObject({ kind: "compile", status: "done", items: 3, revisions: 3 });
+    const kept = await figures(run?.id ?? "");
     const now = {
-      costPerItemMicroEur: Math.round(((run?.costEur ?? 0) * 1_000_000) / (run?.items ?? 1)),
-      inputUnitsPerItem: Math.round((run?.inputUnits ?? 0) / (run?.items ?? 1)),
+      costPerItemMicroEur: Math.round(kept.cost_micro_eur / (run?.items ?? 1)),
+      inputUnitsPerItem: Math.round(kept.input_units / (run?.items ?? 1)),
       support: run?.support ?? 0,
       unsupported: run?.unsupported ?? 0,
     };

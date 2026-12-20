@@ -119,19 +119,9 @@ export const SearchResult = z.object({
 });
 export type SearchResult = z.infer<typeof SearchResult>;
 
-/** Body of `GET /search`. `meaning` is false when meaning-based search was not run (budget). */
+/** Body of `GET /search`. `meaning` is false when the search went by keyword only (fair use). */
 export const SearchResponse = z.object({ results: z.array(SearchResult), meaning: z.boolean() });
 export type SearchResponse = z.infer<typeof SearchResponse>;
-
-/** Body of `GET /usage`: this month's model spend against the budget. */
-export const UsageSummary = z.object({
-  monthStart: z.number(),
-  budgetEur: z.number(),
-  spentEur: z.number(),
-  level: z.enum(["normal", "reduced", "essential-only"]),
-  workloads: z.array(z.object({ workload: z.string(), calls: z.number(), spentEur: z.number() })),
-});
-export type UsageSummary = z.infer<typeof UsageSummary>;
 
 /** Body of `GET /topics/:id`: a Topic and its items, newest first. */
 export const ItemsOfTopic = z.object({ topic: Topic, items: z.array(Item) });

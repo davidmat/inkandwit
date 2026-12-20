@@ -406,7 +406,7 @@ function FeatureSection({
         <Row>
           <fieldset>
             <legend>
-              <small>Price, in {PRICE_UNIT[state.kind]}, for the monthly budget</small>
+              <small>Price, in {PRICE_UNIT[state.kind]}, at which each call is booked</small>
             </legend>
             <label>
               In{" "}
@@ -502,7 +502,7 @@ function TryWebSearch({ api }: { api: Api }) {
       <button type="button" disabled={busy || query.trim().length < 2} onClick={() => void run()}>
         {busy ? "Searching…" : "Search"}
       </button>
-      <small style={{ display: "block" }}>One real search, counted in your budget.</small>
+      <small style={{ display: "block" }}>One real search, booked to your account.</small>
       {error ? <p role="alert">{error}</p> : null}
       {trial ? (
         <div role="status" aria-label="Search result">

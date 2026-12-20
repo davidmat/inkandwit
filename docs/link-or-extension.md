@@ -55,6 +55,8 @@ The page is still kept as a permanent snapshot either way (decision 12), so you 
 
 There is no extension on a phone, so everything saved from the iPhone Shortcut or the Android share sheet is saved as a link. That is fine for X: posts, threads and Articles come out whole from a link ([#226](https://github.com/davidmat/inkandwit/issues/226)). Paywalled pages and pages behind a sign-in are the ones to save again from Chrome on a computer (below).
 
+A post is read from X once and kept for every member, so the save of a post somebody already saved asks X nothing. The admin sets how many posts X is asked for in a day for one member (200 unless changed, [Accounts](accounts.md#fair-use)); past that number, a link to a post that is not kept yet is read as the page anybody is served, which is often an empty shell, until the next day. The extension is not affected: it saves the page as you see it.
+
 ## When X removes a post
 
 X's terms ask that posts read through its API be removed once they are deleted, made private, or its account deactivated or suspended on X. Every six hours the library asks X about every post it read that way, and an item saved from a link to such a post is emptied to a short note saying so (decision 668). An item saved with the extension keeps the page as you saw it. The passages you highlighted in it go too, since they are the post's words, but your notes stay, because they are your own writing.

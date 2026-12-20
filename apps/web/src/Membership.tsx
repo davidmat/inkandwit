@@ -1,13 +1,12 @@
 /**
  * Membership: the owner's card, their settings for the Librarian and the Publicist with the notes
  * to each, connectors' account-level settings, what the Librarian knows about the owner, the
- * learned interest profile with the owner's corrections, the budget, invitations, the account and
- * this device. The page shows one part at a time (decision 826, `PARTS`).
+ * learned interest profile with the owner's corrections, the Librarian's runs, invitations, the
+ * account and this device. The page shows one part at a time (decision 826, `PARTS`).
  * The Librarian loads the settings, notes and profile on every run, except what it knows about the
  * owner, which only Chat and comment runs answering the owner load.
  */
 import {
-  BUDGET_MOST_EUR,
   FORMAT_LABEL,
   type Interest,
   type InterestKind,
@@ -33,6 +32,7 @@ import { InvitationsSection } from "./Invitations";
 import { Failure, Loading, PageHeader } from "./Layout";
 import { MembershipCardSection } from "./MembershipCard";
 import { ReadingSetting } from "./Reading";
+import { restingLine } from "./rest";
 import { SignInWaysSection } from "./SignInWays";
 import { ThisDeviceSection } from "./ThisDevice";
 import { usePageTitle } from "./title";
@@ -79,12 +79,11 @@ export function spoken(body: string): string {
 }
 
 const percent = (n: number | null) => (n === null ? "–" : `${Math.round(n * 100)}%`);
-const euros = (n: number) =>
-  n < 0.01 && n > 0 ? `€${n.toFixed(4)}` : `€${n.toFixed(n < 1 ? 3 : 2)}`;
 
 /**
- * What the Librarian's runs cost and how well the pages they wrote rest on the library (decision
- * 322): the last 30 days in sum, then the latest runs.
+ * How well the pages the Librarian's runs wrote rest on the library (decision 322): the last 30
+ * days in sum, then the latest runs. What a run cost is the admin's to see, in the portal, and no
+ * amount is shown here (decision 840).
  */
 function LibrarianRunsSection({ api }: { api: Api }) {
   const [list, setList] = useState<LibrarianRunList | null>(null);
@@ -102,7 +101,7 @@ function LibrarianRunsSection({ api }: { api: Api }) {
       <h2 id="librarian-runs">The Librarian's runs</h2>
       <p className="muted">
         <small>
-          What each run cost, and how much of what it wrote is found in the sources it cites.
+          What each run did, and how much of what it wrote is found in the sources it cites.
         </small>
       </p>
       {error ? <p role="alert">{error}</p> : null}
@@ -116,16 +115,6 @@ function LibrarianRunsSection({ api }: { api: Api }) {
               <dt>Runs</dt>
               <dd>{sum.runs}</dd>
             </div>
-            <div>
-              <dt>Cost</dt>
-              <dd>{euros(sum.costEur)}</dd>
-            </div>
-            {sum.costPerItemEur !== null ? (
-              <div>
-                <dt>Per article</dt>
-                <dd>{euros(sum.costPerItemEur)}</dd>
-              </div>
-            ) : null}
             {sum.support !== null ? (
               <div>
                 <dt>
@@ -161,7 +150,6 @@ function LibrarianRunsSection({ api }: { api: Api }) {
                   ) : null}
                   {details.length ? <small className="muted">{details.join(" · ")}</small> : null}
                 </span>
-                <span className="interest-weight">{euros(r.costEur)}</span>
               </li>
             );
           })}
@@ -583,18 +571,6 @@ function ShortcutList({ shortcuts }: { shortcuts: [string, string][] }) {
 }
 
 /**
- * Why what was typed cannot be the month's budget, or null when it is an amount the API takes.
- * The page says it in its own words: the API's answer to a wrong amount names a schema.
- */
-export function budgetRefused(typed: string): string | null {
-  const eur = Number(typed);
-  if (typed.trim() === "" || !Number.isFinite(eur) || eur < 0)
-    return "Give the budget as an amount in euros.";
-  if (eur > BUDGET_MOST_EUR)
-    return `The budget can be ${BUDGET_MOST_EUR.toLocaleString("en")} euros a month at most.`;
-  return null;
-}
-/**
  * What became of a field's last save, after the field's own words (decision 825). "Saving…" and
  * "Saved" are for the eye, where the change was made; the form's one status line says "Saved" to
  * a screen reader, so they are kept out of the field's name.
@@ -700,9 +676,9 @@ export const PARTS = [
     about: "What it may pitch, how often, and your notes to it.",
   },
   {
-    id: "budget",
-    label: "Budget",
-    about: "Your monthly budget, and what the Librarian's runs cost.",
+    id: "runs",
+    label: "The Librarian's runs",
+    about: "What each run did, and how much of what it wrote is found in its sources.",
   },
   { id: "invitations", label: "Invitations", about: "Invite someone, and see who joined." },
   {
@@ -762,7 +738,7 @@ const CONNECTOR = "connector.";
 
 /** The part a field that saves itself is in. */
 function partOf(field: string): PartId {
-  return field === "budget" ? "budget" : field.startsWith("publicist.") ? "publicist" : "librarian";
+  return field.startsWith("publicist.") ? "publicist" : "librarian";
 }
 
 /**
@@ -803,7 +779,6 @@ export function MembershipPage({
   const [frequency, setFrequency] = useState<MembershipSettings["bulletinFrequency"]>("daily");
   const [push, setPush] = useState(false);
   const [recall, setRecall] = useState(true);
-  const [budget, setBudget] = useState("");
   const [notes, setNotes] = useState("");
   const [connectors, setConnectors] = useState<Record<string, Record<string, string>>>({});
   const [publicist, setPublicist] = useState<PublicistSettings>({
@@ -822,7 +797,6 @@ export function MembershipPage({
     setFrequency(m.settings.bulletinFrequency);
     setPush(m.settings.pushNotifications);
     setRecall(m.settings.recall);
-    setBudget(String(m.budgetEur));
     setNotes(m.notes);
     setConnectors(m.settings.connectors);
     setPublicist(m.settings.publicist);
@@ -854,8 +828,6 @@ export function MembershipPage({
       else if (field === "push") settings.pushNotifications = push;
       else if (field === "recall") settings.recall = recall;
       else if (field === "notes") update.notes = notes;
-      // Only an amount gets here: `refused` keeps anything else out of a save.
-      else if (field === "budget") update.budgetEur = Number(budget);
       else if (field === "publicist.formats")
         settings.publicist = { ...settings.publicist, formats: publicist.formats };
       else if (field === "publicist.pitches")
@@ -876,14 +848,7 @@ export function MembershipPage({
     }
     if (Object.keys(settings).length > 0) update.settings = settings;
     if (Object.keys(update).length > 0) await api.updateMembership(update);
-  }, refused);
-  /**
-   * A budget that is no amount, or more than the API takes, is not sent, and says so by itself:
-   * a choice made while it stands wrong is saved all the same.
-   */
-  function refused(field: string): string | null {
-    return field === "budget" ? budgetRefused(budget) : null;
-  }
+  });
 
   const narrow = useMedia(NARROW);
   const id = partFrom(search ?? (typeof window === "undefined" ? "" : window.location.search));
@@ -922,6 +887,11 @@ export function MembershipPage({
     <SavedForm save={save}>
       <fieldset aria-label="Librarian" id="librarian-section">
         <legend>The Librarian</legend>
+        {membership.rest ? (
+          <p className="notice" role="note">
+            {restingLine(membership.rest.until)}
+          </p>
+        ) : null}
         <p className="muted">
           <small>
             The Librarian reads these on every run. A change is saved as you make it, and it follows
@@ -1116,36 +1086,6 @@ export function MembershipPage({
     </SavedForm>
   );
 
-  const budgetPart = (
-    <>
-      <SavedForm save={save}>
-        <fieldset aria-label="Budget" id="budget-section">
-          <legend>Budget</legend>
-          <Field save={save} name="budget" label="Monthly budget (EUR)" narrow>
-            <input
-              type="number"
-              min={0}
-              max={BUDGET_MOST_EUR}
-              step="any"
-              value={budget}
-              onChange={(e) => {
-                setBudget(e.target.value);
-                save.changed("budget", "typing");
-              }}
-            />
-          </Field>
-          <p className="muted">
-            <small>
-              At the limit, saves are still summarised and Encyclopedia pages wait for the next
-              month. A change is saved as you make it.
-            </small>
-          </p>
-        </fieldset>
-      </SavedForm>
-      <LibrarianRunsSection api={api} />
-    </>
-  );
-
   const shown: Record<PartId, ReactNode> = {
     card: <MembershipCardSection api={api} />,
     librarian,
@@ -1156,7 +1096,7 @@ export function MembershipPage({
       </>
     ),
     publicist: publicistPart,
-    budget: budgetPart,
+    runs: <LibrarianRunsSection api={api} />,
     invitations: <InvitationsSection api={api} />,
     account: (
       <>

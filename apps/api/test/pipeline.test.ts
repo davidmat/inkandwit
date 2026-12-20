@@ -291,6 +291,8 @@ describe("model repair through AI Gateway", () => {
     expect(input.messages.map((m) => m.role)).toEqual(["user"]);
     expect(options).toEqual({
       gateway: { id: "library", metadata: { userId: user.id, workload: "repair" } },
+      // The gateway keeps the call's figures and none of its text (criterion 15, decision 842).
+      extraHeaders: { "cf-aig-collect-log-payload": "false" },
     });
     const usage = await env.DB.prepare("SELECT workload, priority FROM usage WHERE user_id = ?")
       .bind(user.id)
@@ -327,9 +329,15 @@ describe("model repair through AI Gateway", () => {
     expect(run.mock.calls.map((c) => (c as unknown[])[2])).toEqual([
       {
         gateway: { id: "library", metadata: { userId: "u1", workload: "watch" } },
-        extraHeaders: { "cf-aig-allowed-providers": "google-ai-studio" },
+        extraHeaders: {
+          "cf-aig-collect-log-payload": "false",
+          "cf-aig-allowed-providers": "google-ai-studio",
+        },
       },
-      { gateway: { id: "library", metadata: { userId: "u1", workload: "summarise" } } },
+      {
+        gateway: { id: "library", metadata: { userId: "u1", workload: "summarise" } },
+        extraHeaders: { "cf-aig-collect-log-payload": "false" },
+      },
     ]);
   });
 

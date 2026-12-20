@@ -23,6 +23,7 @@ import {
 } from "@library/schema";
 import { changeRow } from "./changes";
 import { pendingStatements, sourcePageInsert } from "./encyclopedia/pending";
+import { DayFull, saveBooking, withinDailySaves } from "./fair-use";
 import { Highlights } from "./highlights";
 import { indexStatements } from "./search";
 import { touchStatements } from "./touch";
@@ -255,6 +256,13 @@ export class Library {
    * Creates an item, its first pipeline job, its change-log row and the "saved" event in one
    * transaction. An upload passes its type and a title (the file's name); a save from elsewhere
    * in the library (a Periodicals entry) names where it came from, kept on the "saved" event.
+   *
+   * Past the member's saves for the day it makes nothing and throws `DayFull` (fair use, decision
+   * 841). The day is asked here because only here is a save known to be new: every door finds the
+   * page the member already keeps first, and answers with that item on any day. The number is
+   * read just before the batch, so saves at the same moment can pass it by as many as are under
+   * way: it is a measure of fair use, a save costs nothing by itself, and the minute's limit at
+   * the door keeps that few.
    */
   async createItem(
     url: string,
@@ -269,6 +277,7 @@ export class Library {
     } = {},
   ): Promise<Item> {
     const at = now();
+    if (!(await withinDailySaves(this.db, this.userId, at))) throw new DayFull();
     const type = options.type ?? itemTypeForUrl(url);
     const item: Item = {
       id: options.id ?? newId(),
@@ -323,6 +332,8 @@ export class Library {
       ...sourcePageInsert(this.db, this.userId, item.id, item.title?.trim() || url, at),
       changeRow(this.db, this.userId, "item", item.id, itemFields(item)),
       this.jobRow(item.id, "snapshot", "queued", at),
+      // The save is booked with its item, so the day's number holds it when the item is gone.
+      saveBooking(this.db, this.userId, at),
       this.db
         .prepare(
           "INSERT INTO events (id, user_id, kind, target_type, target_id, data, created_at) VALUES (?, ?, 'saved', 'item', ?, ?, ?)",
@@ -847,6 +858,32 @@ export class Library {
         "UPDATE jobs SET status = 'queued', error = ?, updated_at = ? WHERE user_id = ? AND item_id = ? AND stage = ? AND target_id = ? AND status <> 'done'",
       )
       .bind(error, now(), this.userId, itemId, stage, target)
+      .run();
+  }
+
+  /**
+   * Puts a claimed stage back to wait, without counting the try that claimed it: its model call
+   * was refused because the account rests (fair use, decision 840).
+   */
+  async releaseWaiting(itemId: string, stage: Stage, target = ""): Promise<void> {
+    await this.db
+      .prepare(
+        "UPDATE jobs SET status = 'queued', attempts = MAX(attempts - 1, 0), updated_at = ? WHERE user_id = ? AND item_id = ? AND stage = ? AND target_id = ? AND status = 'running'",
+      )
+      .bind(now(), this.userId, itemId, stage, target)
+      .run();
+  }
+
+  /**
+   * A resting account's summaries and transcripts that looked stalled wait on: queued, not
+   * counted, and looked at again after as long as a stalled job is.
+   */
+  async keepWaiting(at: number, stalledBefore: number): Promise<void> {
+    await this.db
+      .prepare(
+        "UPDATE jobs SET status = 'queued', updated_at = ? WHERE user_id = ? AND stage IN ('enrich', 'transcribe') AND status IN ('queued', 'running') AND updated_at < ?",
+      )
+      .bind(at, this.userId, stalledBefore)
       .run();
   }
 

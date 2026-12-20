@@ -109,7 +109,6 @@ export function emptyApi(): Api {
     page: fail("page"),
     commentOnPage: fail("commentOnPage"),
     replyToComment: fail("replyToComment"),
-    usage: fail("usage"),
     librarianRuns: fail("librarianRuns"),
     memories: fail("memories"),
     addMemory: fail("addMemory"),

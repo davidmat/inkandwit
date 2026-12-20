@@ -465,7 +465,8 @@ export async function transcribeItem(
 /**
  * The visual pass over a YouTube video: what it shows, in timed scenes, stored as a rendition and
  * added to the item's search entry. `requested` is the owner asking; otherwise it runs because
- * the video is queued, as optional work that stops at 80% of the budget (decisions 16 and 125).
+ * the video is queued, as optional work that waits from 80% of the allowance (decisions 16, 125
+ * and 840).
  */
 export async function visualPassItem(
   db: D1Database,
@@ -489,7 +490,7 @@ export async function visualPassItem(
         `visual pass of item ${itemId} is partial: its JSON broke, ${scenes.length} scenes kept`,
       );
   } catch (error) {
-    if (error instanceof BudgetRefused) throw new StageSkipped(error.message);
+    if (error instanceof BudgetRefused) throw new StageSkipped("the visual pass waits for now");
     throw error;
   }
   const at = now();

@@ -667,6 +667,8 @@ describe("the removals step", () => {
       "invite_requests",
       "job_runs",
       "portal_settings",
+      // What everyone spent in a month, in sum: it names nobody, and outlives every account.
+      "spend_months",
       "users",
       "x_capture_claims",
       "x_capture_posts",

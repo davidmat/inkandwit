@@ -50,7 +50,7 @@ import { itemEnrichment } from "./enrichment";
 import { Highlights } from "./highlights";
 import { Library } from "./library";
 import { Periodicals } from "./periodicals";
-import { savingAllowed, TOO_MANY } from "./rate-limits";
+import { dayFull, savingRefused } from "./rate-limits";
 import { search } from "./search";
 import { now, randomToken, sha256Hex } from "./util";
 
@@ -304,8 +304,9 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     caller: AssistantCaller,
     input: { url: string; reason?: string },
   ): Promise<{ itemId: string; status: string; alreadySaved: boolean } | AssistantRefusal> {
-    if (!(await savingAllowed(this.env, caller.userId))) return { error: TOO_MANY };
-    const saved = await this.actions(caller).save(input.url, input.reason);
+    const refusal = await savingRefused(this.env, caller.userId);
+    if (refusal) return { error: refusal.error };
+    const saved = await this.actions(caller).save(input.url, input.reason).catch(dayFull);
     if ("error" in saved) return { error: saved.error };
     return { itemId: saved.item.id, status: saved.item.status, alreadySaved: saved.existing };
   }
@@ -477,8 +478,11 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     caller: AssistantCaller,
     input: { acquisitionId: string; reason?: string },
   ): Promise<{ itemId: string } | AssistantRefusal> {
-    if (!(await savingAllowed(this.env, caller.userId))) return { error: TOO_MANY };
-    const result = await this.actions(caller).acceptAcquisition(input.acquisitionId, input.reason);
+    const refusal = await savingRefused(this.env, caller.userId);
+    if (refusal) return { error: refusal.error };
+    const result = await this.actions(caller)
+      .acceptAcquisition(input.acquisitionId, input.reason)
+      .catch(dayFull);
     return "error" in result ? { error: result.error } : { itemId: result.itemId };
   }
 
@@ -620,8 +624,9 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     caller: AssistantCaller,
     input: { entryId: string; reason?: string },
   ): Promise<{ itemId: string; alreadySaved: boolean } | AssistantRefusal> {
-    if (!(await savingAllowed(this.env, caller.userId))) return { error: TOO_MANY };
-    const result = await this.actions(caller).saveEntry(input.entryId, input.reason);
+    const refusal = await savingRefused(this.env, caller.userId);
+    if (refusal) return { error: refusal.error };
+    const result = await this.actions(caller).saveEntry(input.entryId, input.reason).catch(dayFull);
     return "error" in result
       ? { error: result.error }
       : { itemId: result.itemId, alreadySaved: result.existing };

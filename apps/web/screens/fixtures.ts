@@ -36,7 +36,6 @@ import type {
   SearchResult,
   SignInWays,
   Source,
-  UsageSummary,
 } from "@library/schema";
 import { WEBMCP_AGENT_NAME } from "@library/schema";
 
@@ -1672,7 +1671,7 @@ export const MEMBERSHIP: Membership = {
     connectors: {},
     publicist: { formats: ["x", "linkedin", "article"], pitchesPerWeek: 3, notes: "" },
   },
-  budgetEur: 50,
+  rest: null,
   notes: "Prefer primary sources. Don't suggest anything about crypto.",
   connectorSections: [],
   updatedAt: NOW - 3 * DAY,
@@ -1836,10 +1835,6 @@ export const LIBRARIAN_RUNS: LibrarianRunList = {
       model: "anthropic/claude-sonnet-5.5",
       startedAt: RUN_AT - 90_000,
       finishedAt: RUN_AT,
-      modelCalls: 6,
-      inputUnits: 41_200,
-      outputUnits: 3_900,
-      costEur: 0.052,
       items: 6,
       revisions: 4,
       pages: 4,
@@ -1856,10 +1851,6 @@ export const LIBRARIAN_RUNS: LibrarianRunList = {
       model: "anthropic/claude-sonnet-5.5",
       startedAt: RUN_AT - 3_600_000,
       finishedAt: RUN_AT - 3_590_000,
-      modelCalls: 2,
-      inputUnits: 9_800,
-      outputUnits: 420,
-      costEur: 0.009,
       items: 0,
       revisions: 0,
       pages: 0,
@@ -1876,10 +1867,6 @@ export const LIBRARIAN_RUNS: LibrarianRunList = {
       model: "anthropic/claude-sonnet-5.5",
       startedAt: RUN_AT - 5 * 3_600_000,
       finishedAt: RUN_AT - 5 * 3_600_000 + 120_000,
-      modelCalls: 4,
-      inputUnits: 28_000,
-      outputUnits: 1_900,
-      costEur: 0.031,
       items: 0,
       revisions: 2,
       pages: 2,
@@ -1896,10 +1883,6 @@ export const LIBRARIAN_RUNS: LibrarianRunList = {
       model: "anthropic/claude-sonnet-5.5",
       startedAt: RUN_AT - 26 * 3_600_000,
       finishedAt: RUN_AT - 26 * 3_600_000 + 40_000,
-      modelCalls: 1,
-      inputUnits: 12_000,
-      outputUnits: 0,
-      costEur: 0.012,
       items: 0,
       revisions: 0,
       pages: 0,
@@ -1912,24 +1895,10 @@ export const LIBRARIAN_RUNS: LibrarianRunList = {
   ],
   last30Days: {
     runs: 48,
-    costEur: 6.9,
     items: 212,
-    costPerItemEur: 0.0094,
     support: 0.93,
     unsupported: 11,
   },
-};
-
-export const USAGE: UsageSummary = {
-  monthStart: Date.parse("2026-12-01T00:00:00Z"),
-  budgetEur: 50,
-  spentEur: 11.4,
-  level: "normal",
-  workloads: [
-    { workload: "summarise", calls: 212, spentEur: 3.1 },
-    { workload: "agent", calls: 48, spentEur: 6.9 },
-    { workload: "embed", calls: 640, spentEur: 0.2 },
-  ],
 };
 
 export const PITCHES: Pitch[] = [

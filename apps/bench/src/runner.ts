@@ -1,8 +1,9 @@
 /**
  * Calls models through the AI Gateway, as the API Worker's `gatewayRunner` does, with the run
- * named in the gateway's log metadata so bench calls can be told from the app's.
+ * named in the gateway's log metadata so bench calls can be told from the app's. As there, no
+ * call leaves its text in the gateway's log.
  */
-import type { Runner } from "@library/ai";
+import { NO_TEXT_KEPT, type Runner } from "@library/ai";
 
 export function benchRunner(
   env: Pick<Env, "AI" | "AI_GATEWAY_ID">,
@@ -26,7 +27,10 @@ export function benchRunner(
     }
     return env.AI.run(model as Parameters<Ai["run"]>[0], body as never, {
       gateway: { id: env.AI_GATEWAY_ID, metadata: { bench: runId, role, workload } },
-      ...(route?.provider ? { extraHeaders: { "cf-aig-allowed-providers": route.provider } } : {}),
+      extraHeaders: {
+        ...NO_TEXT_KEPT,
+        ...(route?.provider ? { "cf-aig-allowed-providers": route.provider } : {}),
+      },
     }) as Promise<unknown>;
   };
 }

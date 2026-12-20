@@ -13,6 +13,7 @@ import {
 } from "@library/schema";
 import { connectorList } from "@library/sources";
 import { changeRow, changeRowRead } from "./changes";
+import { librarianRest } from "./fair-use";
 import { newId, now } from "./util";
 
 interface MembershipRow {
@@ -129,19 +130,16 @@ export class Members {
   }
 
   async get(): Promise<Membership> {
-    const [row, user] = await Promise.all([
+    const [row, rest] = await Promise.all([
       this.db
         .prepare("SELECT settings, notes, updated_at FROM memberships WHERE user_id = ?")
         .bind(this.userId)
         .first<MembershipRow>(),
-      this.db
-        .prepare("SELECT monthly_budget_micro_eur AS budget FROM users WHERE id = ?")
-        .bind(this.userId)
-        .first<{ budget: number }>(),
+      librarianRest(this.db, this.userId),
     ]);
     return {
       settings: MembershipSettings.parse(row ? JSON.parse(row.settings) : {}),
-      budgetEur: (user?.budget ?? 0) / 1_000_000,
+      rest,
       notes: row?.notes ?? "",
       connectorSections: connectorSections(),
       updatedAt: row?.updated_at ?? null,
@@ -149,7 +147,7 @@ export class Members {
   }
 
   /**
-   * The owner edits settings, the budget or the Notes to the Librarian.
+   * The owner edits settings or the Notes to the Librarian.
    *
    * Only what the change names is changed: a setting, one of the Publicist's, or one field of
    * one connector (decision 825). The change is merged into the row where it is stored, in one
@@ -163,7 +161,7 @@ export class Members {
     return this.get();
   }
 
-  /** The statements of a change, for a batch: the row, the budget, and the change row. */
+  /** The statements of a change, for a batch: the row and the change row. */
   changeStatements(update: MembershipUpdate, at: number): D1PreparedStatement[] {
     const patch: MembershipSettingsUpdate = { ...update.settings };
     if (patch.connectors) {
@@ -181,7 +179,7 @@ export class Members {
     // The stored settings are laid over the defaults first, so a row written before a setting
     // existed is whole from its next change on, and so is the change row made from it.
     const defaults = JSON.stringify(MembershipSettings.parse({}));
-    const statements = [
+    return [
       this.db
         .prepare(
           `INSERT INTO memberships (user_id, settings, notes, created_at, updated_at)
@@ -192,27 +190,14 @@ export class Members {
              updated_at = ?5`,
         )
         .bind(this.userId, defaults, JSON.stringify(patch), update.notes ?? null, at),
-    ];
-    if (update.budgetEur !== undefined)
-      statements.push(
-        this.db
-          .prepare("UPDATE users SET monthly_budget_micro_eur = ?, updated_at = ? WHERE id = ?")
-          .bind(Math.round(update.budgetEur * 1_000_000), at, this.userId),
-      );
-    // The change row says what the row holds once this change is in it, read in the same batch.
-    statements.push(
+      // The change row says what the row holds once this change is in it, read in the same batch.
       changeRowRead(this.db, this.userId, "membership", this.userId, {
-        sql: `SELECT json_patch(
-                json_object('settings', json(settings), 'notes', notes, 'updatedAt', updated_at), ?
-              ) AS fields
+        sql: `SELECT json_object('settings', json(settings), 'notes', notes, 'updatedAt', updated_at)
+                AS fields
               FROM memberships WHERE user_id = ?`,
-        bind: [
-          JSON.stringify(update.budgetEur !== undefined ? { budgetEur: update.budgetEur } : {}),
-          this.userId,
-        ],
+        bind: [this.userId],
       }),
-    );
-    return statements;
+    ];
   }
 
   async interests(): Promise<Interest[]> {

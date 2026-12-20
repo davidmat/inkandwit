@@ -20,6 +20,7 @@ import type {
   AuditPage,
   CreatedInvite,
   Failed,
+  FairUse,
   Invite,
   InviteList,
   InviteRequests,
@@ -28,6 +29,7 @@ import type {
   MemberChange,
   MemberLimits,
   PortalAdmin,
+  PortalFairUse,
   PortalMember,
   PortalOverview,
   PortalSession,
@@ -54,6 +56,7 @@ import {
 import { type Actor, auditPage, auditRecord } from "./admin-audit";
 import { portalJobs, runJobNow } from "./admin-jobs";
 import { type AppEnv, forgetSessions, SESSION_COOKIE } from "./auth";
+import { fairUseFigures, setAllowance, setFairUse } from "./fair-use";
 import {
   approveRequest,
   declineRequest,
@@ -321,6 +324,28 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     if (!actor) return REFUSED;
     const set = await setMemberLimits(this.env.DB, actor, input);
     return "error" in set ? { error: set.error } : set;
+  }
+
+  async fairUse(token: string, from = 0): Promise<Answer<PortalFairUse>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return fairUseFigures(this.env.DB, now(), Number(from));
+  }
+
+  async setFairUse(token: string, input: unknown): Promise<Answer<FairUse | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const set = await setFairUse(this.env.DB, actor, input);
+    return "error" in set ? { error: set.error } : set;
+  }
+
+  async setAllowance(
+    token: string,
+    id: string,
+    eur: number,
+  ): Promise<Answer<{ allowanceEur: number } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return setAllowance(this.env.DB, actor, id, eur);
   }
 
   async models(token: string): Promise<Answer<AiSettings>> {

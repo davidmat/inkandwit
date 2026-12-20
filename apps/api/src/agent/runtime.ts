@@ -35,7 +35,7 @@ export interface RunReceipt {
   runId: string;
   /**
    * `submitted`: handed to the model, durably; `done`: finished without the model; `skipped`:
-   * nothing to do, or the budget does not allow it (`reason` says which).
+   * nothing to do, or fair use makes it wait (`reason` says which).
    */
   status: "submitted" | "done" | "skipped";
   reason?: string;
@@ -91,7 +91,7 @@ export function agentRuntime(env: Pick<Env, "LIBRARIAN" | "DB">): AgentRuntime {
   };
 }
 
-/** The budget does not allow this agent work now. */
+/** Fair use makes this agent work wait now: its message is what the member is told. */
 export class AgentBudgetRefused extends Error {}
 /** The Publicist's run ended without a draft. */
 export class DraftNotWritten extends Error {}

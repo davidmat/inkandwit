@@ -74,9 +74,39 @@ The API refuses a caller who asks too often, with status 429 and `Retry-After: 6
 | Asking for a link back into an account | 5 calls a minute | the caller's connection |
 | Saving: a link, a page from the extension, an upload, an entry, an accepted suggestion, by a member or by their connected assistant | 60 a minute | the member |
 
-The sign-in card first asks whether Google is offered, which is one call. A sign-in is then two more, with a passkey or with Google (the way there and the way back). Making an account is three calls (the page first asks what its link is for); made with Google it is two of those and a sign-in. So the first two limits allow fewer attempts than calls. The web app keeps a save that was refused and sends it again by itself, as it does for a save made offline; the extension shows the message. The counts are Cloudflare's (the Workers Rate Limiting binding): they are kept for a minute at the place the call arrived, they are approximate, and the address they are counted by is not stored by the app. They stop a caller who hammers a door. How much a member may use over a day is a separate matter, planned with fair use in this milestone.
+The sign-in card first asks whether Google is offered, which is one call. A sign-in is then two more, with a passkey or with Google (the way there and the way back). Making an account is three calls (the page first asks what its link is for); made with Google it is two of those and a sign-in. So the first two limits allow fewer attempts than calls. The web app keeps a save that was refused and sends it again by itself, as it does for a save made offline; the extension shows the message. The counts are Cloudflare's (the Workers Rate Limiting binding): they are kept for a minute at the place the call arrived, they are approximate, and the address they are counted by is not stored by the app. They stop a caller who hammers a door. How much a member may use over a day and a month is a separate matter: [Fair use](#fair-use).
 
 A link back into an account has a second limit, which no change of connection gets around: one account is sent one link in the hour a link works for, whoever asks (see [Lost your passkey](#lost-your-passkey)).
+
+## Fair use
+
+The owner pays for every model call and every post read from X. So what each member may use is set by the admin, in the portal under **Fair use**, and a member never sees an amount, a share or a setting (decisions 767 and 840 to 842).
+
+What the admin sets:
+
+| Setting | Unless changed | What it does |
+|---|---|---|
+| A member's monthly allowance | 10 euros. Every member's account that existed when fair use arrived was set to it too, whatever its member had set before; an admin's own account kept its amount | What the member's model calls and X reads may cost in a calendar month (UTC). Set per member on the Fair use page, from 0 to 1000 euros |
+| The ceiling for everyone | 150 euros a month | Once all members together have spent it, every account behaves as at 100% of its allowance until the month turns |
+| Saves a day | 300 | The new items a member's saves make in a day (UTC), through every door: the app, the extension, an upload, an entry, an accepted suggestion, a connected assistant, and the articles a saved thread links to. A save counts when it is made: deleting the item afterwards gives none back. A save of something the member already keeps makes no item, so it is answered with that item on any day and never refused |
+| X posts a day | 200 | Posts read from X for a member in a day (UTC). Past it, a save of an X link reads the page as anybody is served it. A read holds its posts before X is asked, so saves made at once cannot pass the number between them; one long thread can, by what it returns above its hold |
+
+What happens as a member's spend in the month grows:
+
+| Spent | What waits | What goes on |
+|---|---|---|
+| Under 80% of the allowance | Nothing | Everything |
+| From 80% | The Librarian's own initiatives: discovery, insights, upkeep of pages, links between highlights, pitches | Summaries, page writing, Chat, answers to comments, drafts the member asks for |
+| From 100% | Work on request too: Chat, page writing, answers to comments, drafts, search by meaning | The summary and the transcript of a new save. Search goes by keyword |
+| From 200% | The summary and the transcript of a new save too, and X posts are read as pages | Saving, reading, highlights, notes, search by keyword, Periodicals |
+
+Saving, reading and search always go on. A summary or a transcript that waited is made once the month has turned, or as soon as the admin raises the allowance: the background job **Stalled pipeline stages** queues it. Nothing is lost and nothing counts as failed.
+
+What a member sees: nothing, until work on request waits (from 100%, or at the ceiling). Then one line in Membership, under The Librarian, and as the answer to a question in Chat: "The Librarian is resting until 1 January. Saving, reading and search go on as always." A save past the day's number is refused with "The library has taken in as much as it does in one day. Save this again tomorrow." No screen and no answer of the API to a member shows what anything cost: the Budget section of Membership, the costs of the Librarian's runs and `GET /usage` are gone.
+
+What the admin sees, on the Fair use page: what everyone spent this month against the ceiling, and for each account what it spent, its allowance and what waits for it now. Every change is in the audit log, with the figure before and after.
+
+A post read from X is booked to the member whose save caused the read, at what X bills for a post. A save of a post that is already kept reads nothing and books nothing ([Link or extension](link-or-extension.md)). A change of the embedding model, which the admin starts for every library, is booked to each member and never refused.
 
 ## E-mail address
 

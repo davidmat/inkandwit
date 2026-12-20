@@ -55,12 +55,15 @@ describe("enrichment of a saved item", () => {
     )
       .bind(userId)
       .all<{ workload: string; priority: string; cost_micro_eur: number }>();
-    expect(results.map((r) => `${r.workload}:${r.priority}`).sort()).toEqual([
+    const calls = results.filter((r) => r.workload !== "save");
+    expect(calls.map((r) => `${r.workload}:${r.priority}`).sort()).toEqual([
       "decide:essential",
       "embed:essential",
       "summarise:essential",
     ]);
-    expect(results.every((r) => r.cost_micro_eur > 0)).toBe(true);
+    expect(calls.every((r) => r.cost_micro_eur > 0)).toBe(true);
+    // The save itself is booked too, at no cost: a day's saves are counted from these rows.
+    expect(results.filter((r) => r.workload === "save").map((r) => r.cost_micro_eur)).toEqual([0]);
 
     // Renditions, tags and Topics reach clients through the change log.
     const page = ChangePage.parse(

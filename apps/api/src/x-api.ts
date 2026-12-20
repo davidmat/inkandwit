@@ -706,15 +706,36 @@ interface CaptureRow {
 export const ARTICLE_LAYOUT = 2;
 
 /**
+ * Who a read is made for (milestone 19, criterion 14): a member whose save caused it, or the
+ * app's own upkeep (`x-booking.ts`). Every read is booked to one of them, and a capture taken
+ * from the shared cache is no read and is booked to nobody.
+ */
+export interface XReader {
+  /**
+   * Holds `posts` for a read that is about to be made, so reads at once cannot pass a day's
+   * number between them, and gives back how to settle the hold with the posts X returned (none
+   * gives it back). Null when no read may be made for this reader now.
+   */
+  hold(posts: number): Promise<((read: number) => Promise<void>) | null>;
+}
+
+export interface XCaptureOptions {
+  now?: number;
+  /** How long a save waits for another save's read of the same post. */
+  waitMs?: number;
+  reader?: XReader;
+}
+
+/**
  * The capture document for an X address, from the shared cache or the API; null when the address
- * is not a post, no token is set, or X has nothing to give (the caller then fetches the page).
+ * is not a post, no token is set, the member or the deployment has read its posts for the day, or
+ * X has nothing to give (the caller then fetches the page).
  */
 export async function xCapture(
   db: D1Database,
   api: XApi | null,
   url: string,
-  now = Date.now(),
-  waitMs = WAIT_MS,
+  { now = Date.now(), waitMs = WAIT_MS, reader }: XCaptureOptions = {},
 ): Promise<string | null> {
   const target = xPost(new URL(url));
   if (!target || !api) return null;
@@ -735,7 +756,12 @@ export async function xCapture(
     // The budget is reserved before reading, at the most a read can cost, so saves of different
     // posts at once cannot overshoot it; what the read really cost is settled after.
     const reserved = Math.min(RESERVED_A_READ, api.dailyPostLimit);
+    // The reader's own day first, held in the same way: past it, a member's saves read the page
+    // like anyone's would.
+    const settle = reader ? await reader.hold(reserved) : undefined;
+    if (settle === null) return null;
     if (!(await reserve(db, api, now, reserved))) {
+      await afterRead("giving the reader's hold back", () => settle?.(0));
       console.warn(`X daily read limit (${api.dailyPostLimit} posts) reached; reading the page`);
       return null;
     }
@@ -743,13 +769,31 @@ export async function xCapture(
     try {
       return await readAndKeep(db, api, target.id, url, now);
     } finally {
-      await spend(db, now, api.postsRead - before - reserved);
+      const read = api.postsRead - before;
+      // Each by itself: the day's count failing must not keep the reader's posts from being
+      // booked, and neither may replace what the read answered.
+      await afterRead("settling the day's count", () => spend(db, now, read - reserved));
+      // X bills what it returned, also when the read then failed: booked either way.
+      await afterRead("booking the reader's posts", () => settle?.(read));
     }
   } finally {
     await db
       .prepare("DELETE FROM x_capture_claims WHERE post_id = ? AND token = ?")
       .bind(target.id, token)
       .run();
+  }
+}
+
+/**
+ * The bookkeeping around a read. A failure of it is logged and goes no further: thrown from the
+ * `finally` of a read it would turn a capture that was read and kept into a failed save, and
+ * hide the error of a read that failed. The log names no post and no member.
+ */
+async function afterRead(what: string, step: () => Promise<void> | undefined): Promise<void> {
+  try {
+    await step();
+  } catch (error) {
+    console.error(`X read: ${what} failed`, error);
   }
 }
 

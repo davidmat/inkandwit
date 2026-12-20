@@ -4451,7 +4451,7 @@ button.small {
 }
 
 .run-row {
-  grid-template-columns: 9.5rem minmax(0, 1fr) auto;
+  grid-template-columns: 9.5rem minmax(0, 1fr);
 }
 
 .memory-text,
@@ -4620,7 +4620,7 @@ button.large.with-google {
   }
 
   .run-row {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .run-row .card-kind {

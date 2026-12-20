@@ -158,10 +158,7 @@ export function cardTools(host: ToolHost): ToolRegistration[] {
       OPTIONAL_KINDS.has(draft.kind) &&
       !(await new Ledger(db(), host.userId()).admit("agent", "optional"))
     )
-      return text(
-        "Not posted: the monthly budget is past 80%, so discovery and insight cards wait.",
-        true,
-      );
+      return text("Not posted: discovery and insight cards wait for now.", true);
     const id = await new Cards(db(), host.userId()).post({
       ...draft,
       origin: inChat ? "chat" : "automatic",
