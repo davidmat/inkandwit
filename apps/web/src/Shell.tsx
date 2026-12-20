@@ -7,6 +7,7 @@
  */
 import type { Collection, Me } from "@library/schema";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AddDialog } from "./AddDialog";
 import { Account } from "./account";
 import type { Api } from "./api";
@@ -165,15 +166,21 @@ function AccountMenu({ api, me, path }: { api: Api; me: Me; path: string }) {
   }, [open]);
   return (
     <div className="account" ref={root}>
-      {ask && waitingCount > 0 ? (
-        <SignOutCheck
-          count={waitingCount}
-          online={online}
-          onSend={() => void attempt(sendThenSignOut)}
-          onStay={() => setAsk(false)}
-          onDiscard={() => void attempt(() => signOut(true))}
-        />
-      ) : null}
+      {/* Drawn at the end of the document, not here in the sidebar (decision 913): in here it
+          took the plate's white for its words and its focus ring, on its own white card, and on
+          a phone the sheet it would be part of slides and clips it. */}
+      {ask && waitingCount > 0
+        ? createPortal(
+            <SignOutCheck
+              count={waitingCount}
+              online={online}
+              onSend={() => void attempt(sendThenSignOut)}
+              onStay={() => setAsk(false)}
+              onDiscard={() => void attempt(() => signOut(true))}
+            />,
+            document.body,
+          )
+        : null}
       {signOutFailed ? (
         <p role="alert" className="failure sign-out-failed">
           Could not sign out: signing out needs the network. Try again when you are online.

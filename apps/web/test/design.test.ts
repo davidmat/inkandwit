@@ -1949,6 +1949,85 @@ describe("the welcome and the Add dialog, screen by screen (#469)", () => {
   });
 });
 
+describe("what opens from the account menu is in sight (#469)", () => {
+  it("asks at sign-out in the page's own ink, outside the sidebar", async () => {
+    for (const size of ["desktop", "phone"] as const) {
+      for (const theme of ["light", "dark"] as const) {
+        const page = await harness.open(named("sign-out-waiting"), size, theme, "ready");
+        try {
+          const dialog = page.getByRole("dialog", { name: "2 changes have not been sent" });
+          const drawn = await dialog.evaluate((el) => ({
+            // Inside the sidebar it took the plate's white for its words, on its own card.
+            inSidebar: el.closest(".sidebar") !== null,
+            card: getComputedStyle(el).backgroundColor,
+            title: getComputedStyle(el.querySelector("h2") as Element).color,
+            words: getComputedStyle(el.querySelector("p") as Element).color,
+            close: getComputedStyle(el.querySelector(".icon-button") as Element).color,
+            ring: getComputedStyle(el).getPropertyValue("--focus").trim(),
+            page: getComputedStyle(document.documentElement).getPropertyValue("--focus").trim(),
+          }));
+          const where = `${size} ${theme}`;
+          expect(drawn.inSidebar, where).toBe(false);
+          const ink = await token(page, "--ink");
+          expect(parse(drawn.title), where).toEqual(ink);
+          expect(parse(drawn.words), where).toEqual(ink);
+          expect(parse(drawn.close), where).not.toEqual(parse(drawn.card));
+          // The focus ring is the page's, not the white one of the plate.
+          expect(drawn.ring, where).toBe(drawn.page);
+          // The dimmed page is under it, a notice at its foot too.
+          const covered = await page.evaluate(() => {
+            const notice = document.querySelector(".notice-card");
+            if (!notice) return null;
+            const box = notice.getBoundingClientRect();
+            const top = document.elementFromPoint(box.left + box.width / 2, box.top + 12);
+            return top ? notice.contains(top) : null;
+          });
+          expect(covered, where).toBe(false);
+        } finally {
+          await page.close();
+        }
+      }
+    }
+  });
+
+  it("keeps Sign out in reach while a notice stays at the foot of the window", async () => {
+    // A change the API refused is said in a notice that stays until it is closed. On a phone it
+    // stood over the last rows of More's sheet, and on an upright tablet over the account menu
+    // that opens beside the rail: Sign out was under it on both.
+    for (const size of ["phone", "tablet", "desktop"] as const) {
+      const page = await harness.open(named("outbox-refused"), size, "light", "ready");
+      try {
+        const more = page.getByRole("button", { name: "More", exact: true });
+        if (await more.isVisible()) await more.click();
+        await page.locator(".account-button").click();
+        const out = page.getByRole("button", { name: "Sign out" });
+        await out.waitFor();
+        // The sheet slides in: measured once it stands still.
+        await expect
+          .poll(async () => {
+            const first = await out.boundingBox();
+            await page.waitForTimeout(120);
+            const second = await out.boundingBox();
+            return first && second ? Math.abs(first.y - second.y) : 99;
+          })
+          .toBe(0);
+        const hit = await out.evaluate((button) => {
+          const box = button.getBoundingClientRect();
+          const points = [0.15, 0.5, 0.85].map((share) =>
+            document.elementFromPoint(box.left + box.width * share, box.top + box.height / 2),
+          );
+          return points.map((top) => (top ? button.contains(top) : false));
+        });
+        expect(hit, size).toEqual([true, true, true]);
+        // The notice is still there for when the menu closes.
+        expect(await page.locator(".outbox-notice").count(), size).toBe(1);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+});
+
 describe("a Collection reads like a page of the Library (#389)", () => {
   /** Each row's title and the line under it, as drawn. */
   const rows = (page: Page) =>
