@@ -2,7 +2,11 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { api } from "../config";
 import { ChatPage } from "../Librarian";
 
-/** Words from the address, as they were written there: the router reads `1` as a number. */
+/**
+ * Words from the address. A link the app writes (`askHref`) carries them so that the router hands
+ * them back as they were typed. An address written by hand may not: the router reads `1` as a
+ * number, and what it read is all that is left of it, so that is said back as text.
+ */
 const words = (value: unknown): string | undefined =>
   value === undefined || value === null
     ? undefined

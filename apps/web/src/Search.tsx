@@ -6,6 +6,7 @@ import type {
   TopicList,
 } from "@library/schema";
 import { type ReactNode, useEffect, useState } from "react";
+import { asTyped } from "./address";
 import type { Api } from "./api";
 import { Empty, Failure, PageHeader } from "./Layout";
 import { TYPE_LABEL } from "./Library";
@@ -69,8 +70,11 @@ export function foundBy(matchedBy: readonly ("keyword" | "meaning")[]): string {
       : "Matches the meaning";
 }
 
-/** Chat with the words that were searched for in its field, for the owner to finish and send. */
-export const askHref = (q: string) => `/chat?ask=${encodeURIComponent(q.trim())}`;
+/**
+ * Chat with the words that were searched for in its field, for the owner to finish and send. They
+ * arrive as they were typed: a phrase in quotes keeps its quotes, and `1e3` is not read as 1000.
+ */
+export const askHref = (q: string) => `/chat?ask=${encodeURIComponent(asTyped(q.trim()))}`;
 
 /** One search box over items, highlights, notes and Encyclopedia pages, with filters. */
 export function Search({ api }: { api: Api }) {
