@@ -132,7 +132,8 @@ The three ways in are the owner's own saves, Periodicals, and the Librarian's Ac
 
 ## Reading
 
-- **Reading view:** clean typography, with code blocks preserved exactly, syntax highlighted, horizontally scrollable and copyable.
+- **Reading view:** clean typography in lines of about 66 characters, with code blocks preserved exactly, syntax highlighted, horizontally scrollable and copyable. The reader sets the text's size (Small, Medium or Large) and may ask for wide lines of about 80 characters, under More in the reader or in Membership (This device, Reading); the choice is kept on the browser and holds for articles in the reader and in Periodicals (decision 834).
+- **The reader's bar:** the way back, how far along the text is, the shelf's moves (Done and Archive), Details and More. On a phone narrower than 360 px the bar keeps its first move and the others are under More, and a PDF's "Capture a region" is under More on any phone, so the bar never reaches past the window.
 - **Highlighting and links (web):** selecting text with a mouse or trackpad highlights it at once, and a small panel next to the highlight offers a note or takes it back. A selection that overlaps an existing highlight is not highlighted by itself, so no second highlight is made by accident; the Highlight button appears. The same goes for a selection on a PDF page. With the setting off (Membership, Reading), a Highlight button appears next to the selection instead. On a touch screen the selection is dragged out with the system's handles, so the Highlight button waits until the selection keeps still and appears at the bottom of the screen, clear of the system's own menu. Clicking a link in the text offers Add to Library or Open in new tab, next to the link.
 - **PDF:** original pages displayed with highlights drawn on top. Extracted text is used for search and enrichment.
 - **EPUB:** reflowed through the reading view, with its images.
@@ -147,7 +148,7 @@ The three ways in are the owner's own saves, Periodicals, and the Librarian's Ac
 - A highlight is a text passage, or a capture: an image in an article, a region of a PDF page, or a moment in a video (its time, with the transcript around it). A capture gets a generated description so it can be searched. A moment in a YouTube video has no picture, on any surface: the video model watches the seconds around it and describes what is on screen, and the moment plays from its time (decision 421). A moment in a video file the library serves also keeps the frame on screen, which the page draws without asking anything.
 - The snapshot is the canonical text. Each highlight stores the quoted text and its surrounding context.
 - In Chrome, the extension lets the owner highlight on the live page and shows existing highlights there by re-finding the quoted text: after a click on its button or its shortcut, since it reaches a page only through `activeTab` (decisions 505 and 506).
-- Highlights inside code blocks keep line breaks and indentation.
+- Highlights inside code blocks keep line breaks and indentation, and mark the code alone: the room before an indented line is not painted.
 - Notes attach to a highlight, an item or a page. There are no standalone notes.
 - Highlights and notes feed the Encyclopedia the moment they are made, whatever shelf the item is on.
 

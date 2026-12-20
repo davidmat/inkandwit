@@ -157,6 +157,13 @@
   background: var(--reader-highlight-note);
 }
 
+/* In a code block, the break between two lines and the next line's indentation: part of the
+   highlight, and not painted, so the code is marked and not the room before it. */
+.reader mark.reader-highlight.reader-highlight-gap {
+  background: none;
+  text-decoration: none;
+}
+
 /*
  * Syntax colours (highlight.js classes), as variables so a page can force light or dark: they
  * follow the system unless an ancestor carries data-theme="light" or data-theme="dark".

@@ -305,7 +305,15 @@
             "lineHeight": 1.65,
             "fontWeight": 400,
             "sample": "The promise was simple: your data lives on your device first.",
-            "usage": "An article, an Encyclopedia page, a draft. Measure 60 to 70 characters. Headings inside follow the text: 1.15em, 1em, then 0.9em."
+            "usage": "An article, an Encyclopedia page, a draft. Measure 60 to 70 characters: the column is 30 times the text's size (570px), or 35.8 times where the reader chose wide lines. Headings inside follow the text: 1.15em, 1em, then 0.9em."
+          },
+          {
+            "name": "reading-l",
+            "fontSize": "22px",
+            "lineHeight": 1.65,
+            "fontWeight": 400,
+            "sample": "The promise was simple: your data lives on your device first.",
+            "usage": "An article whose reader chose Large. Small is prose, 17px. The column grows with the text, so a line holds the same."
           },
           {
             "name": "reading-quote",
