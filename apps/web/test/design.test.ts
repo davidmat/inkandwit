@@ -2343,6 +2343,80 @@ describe("Periodicals says a thing once, and its steps keep their place (#386)",
   });
 });
 
+describe("an Encyclopedia page, a draft and Search, screen by screen (#469)", () => {
+  it("draws a button as wide as its words, a note as a row with one menu, and a title that is never cut", async () => {
+    // A note of the owner's on a page: its words and one More menu, as a note is in the reader.
+    for (const size of ["desktop", "phone"] as const) {
+      const page = await harness.open(named("encyclopedia-topic"), size, "light", "ready");
+      try {
+        const drawn = await page.evaluate(() => {
+          const rows = [
+            ...document.querySelectorAll<HTMLElement>('[aria-label="Notes on this page"] > li'),
+          ];
+          const send = document.querySelector<HTMLElement>(".comment-form > button");
+          const form = send?.parentElement;
+          const reply = document.querySelector<HTMLElement>(".comments .reply");
+          const field = reply?.querySelector("input")?.getBoundingClientRect();
+          const button = reply?.querySelector("button")?.getBoundingClientRect();
+          return {
+            buttons: rows.map((row) =>
+              [...row.querySelectorAll("button")].map((b) => b.getAttribute("aria-label")),
+            ),
+            send: Math.round(send?.getBoundingClientRect().width ?? 0),
+            form: Math.round(form?.getBoundingClientRect().width ?? 0),
+            // The reply's field and its button: one line, their middles together, 8 apart.
+            apart: field && button ? Math.round(button.left - field.right) : -1,
+            middles:
+              field && button
+                ? Math.abs(field.top + field.height / 2 - (button.top + button.height / 2))
+                : 99,
+            end:
+              reply && button ? Math.round(reply.getBoundingClientRect().right - button.right) : 99,
+          };
+        });
+        expect(drawn.buttons.length, size).toBeGreaterThan(0);
+        for (const buttons of drawn.buttons) expect(buttons, size).toEqual(["More for this note"]);
+        // The pass found "Send to the Librarian" as wide as its box, like a field with no frame.
+        expect(drawn.send, size).toBeGreaterThan(100);
+        expect(drawn.send, size).toBeLessThan(drawn.form / 2 + 40);
+        expect(drawn.apart, size).toBe(8);
+        expect(drawn.middles, size).toBeLessThanOrEqual(1);
+        expect(drawn.end, size).toBe(0);
+      } finally {
+        await page.close();
+      }
+    }
+
+    // A draft's title is all there at every width: it wraps where it was cut at the field's end.
+    for (const size of ["desktop", "tablet-landscape", "tablet", "phone"] as const) {
+      const page = await harness.open(named("draft"), size, "light", "ready");
+      try {
+        const drawn = await page.evaluate(() => {
+          const title = document.querySelector<HTMLTextAreaElement>("textarea.title-input");
+          const mark = [...document.querySelectorAll<HTMLElement>("button")].find(
+            (button) => button.textContent?.trim() === "Mark published",
+          );
+          return {
+            cut: title
+              ? title.scrollHeight > title.clientHeight || title.scrollWidth > title.clientWidth
+              : true,
+            tall: Math.round(title?.getBoundingClientRect().height ?? 0),
+            mark: Math.round(mark?.getBoundingClientRect().width ?? 0),
+          };
+        });
+        expect(drawn.cut, size).toBe(false);
+        if (size !== "desktop") expect(drawn.tall, size).toBeGreaterThanOrEqual(44);
+        // The title of the demo draft is two lines beside the sources on a tablet on its side.
+        if (size === "tablet-landscape") expect(drawn.tall).toBeGreaterThan(80);
+        expect(drawn.mark, size).toBeGreaterThan(90);
+        expect(drawn.mark, size).toBeLessThan(160);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+});
+
 describe("the Encyclopedia finds a page by its name (#387)", () => {
   it("finds as it is typed, keeps what was typed for the way back, and goes into the text on Enter", async () => {
     const page = await harness.open(named("encyclopedia"), "desktop", "light", "ready");
@@ -2975,11 +3049,11 @@ describe("every page starts at one left edge (#362)", () => {
     page.evaluate(() => {
       const root = document.querySelector(".content > :not(.visually-hidden)");
       const title = [
-        ...document.querySelectorAll(".content .page-header h1, .content input.title-input"),
+        ...document.querySelectorAll(".content .page-header h1, .content textarea.title-input"),
       ].find((h1) => h1.getBoundingClientRect().width > 1);
       // A title edited in place is a field: its words start inside its border and padding.
       const inset = (el: Element) => {
-        if (!el.matches("input")) return 0;
+        if (!el.matches("textarea")) return 0;
         const field = getComputedStyle(el);
         return Number.parseFloat(field.borderLeftWidth) + Number.parseFloat(field.paddingLeft);
       };
@@ -3061,7 +3135,7 @@ describe("every page starts at one left edge (#362)", () => {
       const page = await harness.open(named(name), "desktop", "light", "ready");
       try {
         const at = await edge(page);
-        expect(await page.locator("input.title-input").count(), name).toBe(fields);
+        expect(await page.locator("textarea.title-input").count(), name).toBe(fields);
         expect(at.title, name).toBe(at.left);
         expect(at.left, name).toBe(312);
       } finally {
@@ -3104,11 +3178,11 @@ describe("every page starts at one left edge (#362)", () => {
 describe("a title edited in place stays a title on a touch screen (#359)", () => {
   it("draws a Collection's name and a draft's title at a title's size on a phone and an iPad", async () => {
     // The rule that keeps the iPhone from zooming into a field (16px) once caught a Collection's
-    // name, which is a title to read since #389. A draft's title is still a field: one line, so
-    // it is smaller on a phone, and still a title.
+    // name, which is a title to read since #389. A draft's title is still a field: a size
+    // smaller on a phone, and still a title.
     for (const [name, title, least] of [
       ["collection", ".page-header h1", { phone: 28, tablet: 32, desktop: 32 }],
-      ["draft", "input.title-input", { phone: 20, tablet: 28, desktop: 28 }],
+      ["draft", "textarea.title-input", { phone: 20, tablet: 28, desktop: 28 }],
     ] as const) {
       for (const size of ["phone", "tablet", "desktop"] as const) {
         const page = await harness.open(named(name), size, "light", "ready");
@@ -3342,7 +3416,7 @@ describe("the stylesheet keeps the design system's word (#383)", () => {
           .filter(
             (el) =>
               Number.parseFloat(getComputedStyle(el).fontSize) < 32 ||
-              !el.matches(".page-header h1, input.title-input"),
+              !el.matches(".page-header h1, textarea.title-input"),
           )
           .map(
             (el) =>

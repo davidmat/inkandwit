@@ -184,6 +184,47 @@ function NewDraft({ api }: { api: Api }) {
   );
 }
 
+/**
+ * A draft's title, written in place. It wraps and grows with its words (decision 908): as one
+ * line of input a title longer than the column was cut mid-word, and could not be read whole
+ * while it was written. It is still one line of words: Enter saves, and a pasted line break is a
+ * space.
+ */
+function TitleField({ value, onChange }: { value: string; onChange: (title: string) => void }) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again when the words change.
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    const grow = () => {
+      el.style.height = "auto";
+      // Where nothing is laid out (a test without a browser) the rule's own height stands.
+      if (!el.scrollHeight) return;
+      el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+    };
+    grow();
+    // The title's face arrives after the first draw, and sets the words wider or narrower.
+    void document.fonts?.ready.then(grow);
+    window.addEventListener("resize", grow);
+    return () => window.removeEventListener("resize", grow);
+  }, [value]);
+  return (
+    <textarea
+      ref={field}
+      aria-label="Title"
+      className="title-input"
+      rows={1}
+      value={value}
+      onChange={(e) => onChange(e.target.value.replace(/\s*\n\s*/g, " "))}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+        e.preventDefault();
+        e.currentTarget.form?.requestSubmit();
+      }}
+    />
+  );
+}
+
 function FormatSelect({
   value,
   onChange,
@@ -262,7 +303,9 @@ export function WritingDeskPage({ api }: { api: Api }) {
           </section>
           <section aria-label="Drafts" className="split-side">
             <h2>Drafts</h2>
-            {drafts?.length === 0 ? <p className="muted">No drafts yet.</p> : null}
+            {drafts?.length === 0 ? (
+              <Empty>No drafts yet. Start one from a pitch, or with New draft.</Empty>
+            ) : null}
             <ul className="cards compact">
               {drafts?.map((d) => (
                 <li key={d.id} className="item-row">
@@ -339,10 +382,19 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
   const [body, setBody] = useState("");
   const [format, setFormat] = useState<PitchFormat>("linkedin");
   const [url, setUrl] = useState("");
-  const [error, run] = useAction();
   // What was done is said in the one place for notices (decision 827): the page may be long, and
-  // a line under its last paragraph was out of sight from the bar that was pressed.
+  // a line under its last paragraph was out of sight from the bar that was pressed. What could
+  // not be done is said there too, in the same notice's place, and stays until it is closed or
+  // the next try works (decision 907). Only a draft that could not be loaded is said in the page.
   const say = (text: string) => notify({ name: "draft", text });
+  const run = useCallback(async (action: () => Promise<unknown>) => {
+    try {
+      await action();
+    } catch (e) {
+      notify({ name: "draft", text: (e as Error).message, stays: true });
+    }
+  }, []);
+  const [error, setError] = useState<string | null>(null);
   const show = useCallback((d: Draft) => {
     setDraft(d);
     setTitle(d.title);
@@ -350,9 +402,13 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
     setFormat(d.format);
     setUrl(d.publishedUrl ?? "");
   }, []);
+  const load = useCallback(() => {
+    setError(null);
+    return api.draft(draftId).then(show, (e: Error) => setError(e.message));
+  }, [api, draftId, show]);
   useEffect(() => {
-    void run(async () => show(await api.draft(draftId)));
-  }, [api, draftId, run, show]);
+    void load();
+  }, [load]);
   // The editor shows a mark as its source's number, `[source 2]`, and `body` stays the text as it
   // is stored (`citations.ts`). The numbers are those of the draft as it was last read, so they
   // hold still while the owner types and follow the text again with each save.
@@ -373,10 +429,7 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
     return (
       <div>
         {error ? (
-          <Failure
-            message={error}
-            onRetry={() => void run(async () => show(await api.draft(draftId)))}
-          />
+          <Failure message={error} onRetry={() => void load()} />
         ) : (
           <Loading rows={6} label="Loading the draft…" />
         )}
@@ -439,12 +492,7 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
       </nav>
       <div className="reader-layout">
         <form onSubmit={save} className="reader-main draft-form">
-          <input
-            aria-label="Title"
-            className="title-input"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
+          <TitleField value={title} onChange={setTitle} />
           <FormatSelect value={format} onChange={setFormat} />
           <textarea
             aria-label="Draft"
@@ -534,7 +582,6 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
           </section>
         </aside>
       </div>
-      {error ? <p role="alert">{error}</p> : null}
     </div>
   );
 }

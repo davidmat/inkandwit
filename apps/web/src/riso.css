@@ -1673,6 +1673,11 @@ footer {
   gap: 4px;
 }
 
+/* A form's own button is as wide as its words, at the form's left edge (decision 908). */
+.stack-form > button {
+  justify-self: start;
+}
+
 .summary {
   color: var(--ink-muted);
   font-size: var(--text-body);
@@ -1745,24 +1750,28 @@ footer {
   justify-self: start;
 }
 
-/* A title edited in place: its words start at the page's edge, not its border's (#362), and it
-   gives way to what shares its row on a narrow screen. */
-input.title-input {
+/* A title edited in place: its words start at the page's edge, not its border's (#362). It wraps
+   and is as tall as its words (`TitleField`, decision 908), so a long title is never cut. */
+textarea.title-input {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
-  flex: 1;
+  display: block;
   font-size: var(--text-display-l);
   font-weight: 800;
   letter-spacing: -0.03em;
+  line-height: 1.15;
   margin-left: -10px;
   min-height: 0;
   min-width: 0;
+  overflow: hidden;
   padding: 2px 8px;
+  resize: none;
+  width: calc(100% + 10px);
 }
 
-input.title-input:hover,
-input.title-input:focus {
+textarea.title-input:hover,
+textarea.title-input:focus {
   border-color: var(--ink-line);
 }
 
@@ -2405,6 +2414,31 @@ html:has(.dialog-backdrop) {
 .comments .reply label {
   flex: 1;
   width: 100%;
+}
+
+/* A button is as wide as its words (decision 908): stretched over the form's width, pale while
+   there was nothing to send, it read as a field that could not be typed in. */
+.comment-form > button {
+  align-self: flex-start;
+}
+
+/* A reply is one row: the field takes the room, and the button stands level with it. */
+.comments .reply {
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+.comments .reply label {
+  min-width: 0;
+}
+
+.comments .reply input {
+  width: 100%;
+}
+
+.comments .reply button {
+  flex: none;
+  margin: 0;
 }
 
 .comment-form .chip:focus-within {
@@ -3284,7 +3318,7 @@ button.large {
 }
 
 /* A title edited in place (a draft's) is printed like every page's title. */
-input.title-input {
+textarea.title-input {
   text-shadow: var(--overprint-x) var(--overprint-y) 0 var(--pink);
 }
 
@@ -4916,8 +4950,8 @@ button.chip[aria-pressed="true"] {
   padding: 0 1px;
 }
 
-/* A draft's title is one line of input: keep long titles readable on phones. Type this small
-   carries no overprint, which would read as a blur (#383). */
+/* A draft's title on a phone is a size smaller, so that most titles are two lines at most. Type
+   this small carries no overprint, which would read as a blur (#383). */
 @media (max-width: 800px) {
   .draft-form .title-input {
     font-size: var(--text-heading);
@@ -5896,8 +5930,8 @@ kbd {
 
 @media (pointer: coarse) {
   /* 16px or more in a field: Safari on the iPhone zooms the page in for anything smaller. A title
-     edited in place is a page's title, far larger already, and keeps its size. */
-  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], .title-input),
+     edited in place is a page's title, far larger already, and keeps its size by its own rule. */
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
   select,
   textarea,
   .add-dialog textarea,
@@ -5906,8 +5940,10 @@ kbd {
     min-height: 44px;
   }
 
-  input.title-input {
+  /* A title of one line stands in the middle of its 44 pixels, as a field's words do. */
+  textarea.title-input {
     min-height: 44px;
+    padding-block: 8px;
   }
 
   /* The hit area: 44 pixels or more each way, centred on what is drawn. */
