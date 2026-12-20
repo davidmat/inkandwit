@@ -581,6 +581,19 @@ export const Me = z.object({
 });
 export type Me = z.infer<typeof Me>;
 
+/**
+ * Where a member finds the two ways into their library that are not the web app (decision 848):
+ * the Chrome extension, and the connector an assistant is given. It is the same for every member
+ * of an environment and says nothing of an account.
+ */
+export const Setup = z.object({
+  /** The extension's page in the Chrome Web Store; null where the environment has no item there. */
+  extensionStore: z.string().url().nullable(),
+  /** The address a connector is added with in an assistant. */
+  connector: z.string().url(),
+});
+export type Setup = z.infer<typeof Setup>;
+
 /** The one-time code the extension's sign-in hand-off gave it (decision 507). */
 export const ExtensionSignInCode = z.object({ code: z.string().min(20).max(200) });
 export type ExtensionSignInCode = z.infer<typeof ExtensionSignInCode>;

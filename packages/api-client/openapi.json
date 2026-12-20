@@ -6846,6 +6846,31 @@
         ],
         "additionalProperties": false
       },
+      "Setup": {
+        "type": "object",
+        "properties": {
+          "extensionStore": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "connector": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "extensionStore",
+          "connector"
+        ],
+        "additionalProperties": false
+      },
       "Shelf": {
         "type": "string",
         "enum": [
@@ -8495,6 +8520,39 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/setup": {
+      "get": {
+        "operationId": "setup",
+        "summary": "Where the Chrome extension and the connector for an assistant are found",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setup"
                 }
               }
             }
