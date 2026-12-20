@@ -14,6 +14,7 @@ import {
   Item,
   ItemList,
   Membership,
+  MembershipSettings,
 } from "@library/schema";
 import { registerConnector } from "@library/sources";
 import { counterConnector } from "@library/sources/testing";
@@ -1148,6 +1149,71 @@ describe("Membership and the interest profile", () => {
     } finally {
       for (const done of unregister) done();
     }
+  });
+
+  it("keeps every change when saves overlap, as from two devices (decision 825)", async () => {
+    const { id: userId, cookie } = await createUser();
+    const change = (body: unknown) =>
+      json("/membership", cookie, Membership, { method: "PATCH", body: JSON.stringify(body) });
+    await change({ settings: { interests: ["distributed systems"], boldness: "bold" }, notes: "" });
+    // Seven saves at once, each of something else. A save that wrote back the row it had read
+    // would put back what another had just changed.
+    await Promise.all([
+      change({ settings: { recall: false } }),
+      change({ settings: { boldness: "cautious" } }),
+      change({ settings: { exclusions: ["sponsored"] } }),
+      change({ settings: { publicist: { notes: "For designers." } } }),
+      change({ settings: { publicist: { pitchesPerWeek: 5 } } }),
+      change({ notes: "Short answers." }),
+      change({ budgetEur: 12 }),
+    ]);
+    const after = await json("/membership", cookie, Membership);
+    expect(after.settings).toMatchObject({
+      interests: ["distributed systems"],
+      exclusions: ["sponsored"],
+      boldness: "cautious",
+      recall: false,
+      publicist: { notes: "For designers.", pitchesPerWeek: 5 },
+    });
+    expect(after).toMatchObject({ notes: "Short answers.", budgetEur: 12 });
+    // The change row of a save holds the row as the save left it, and the budget when it changed.
+    const budget = await change({ budgetEur: 14 });
+    const row = await env.DB.prepare(
+      "SELECT fields FROM changes WHERE user_id = ? AND entity = 'membership' ORDER BY cursor DESC LIMIT 1",
+    )
+      .bind(userId)
+      .first<{ fields: string }>();
+    expect(JSON.parse(row?.fields ?? "{}")).toEqual({
+      settings: budget.settings,
+      notes: "Short answers.",
+      budgetEur: 14,
+      updatedAt: budget.updatedAt,
+    });
+  });
+
+  it("makes a row from before a setting existed whole at its next change", async () => {
+    const { id: userId, cookie } = await createUser();
+    await env.DB.prepare(
+      "INSERT INTO memberships (user_id, settings, notes, created_at, updated_at) VALUES (?, ?, 'Old notes.', 1, 1)",
+    )
+      .bind(userId, JSON.stringify({ interests: ["typography"], publicist: { notes: "Plain." } }))
+      .run();
+    const changed = await json("/membership", cookie, Membership, {
+      method: "PATCH",
+      body: JSON.stringify({ settings: { recall: false } }),
+    });
+    const stored = await env.DB.prepare("SELECT settings, notes FROM memberships WHERE user_id = ?")
+      .bind(userId)
+      .first<{ settings: string; notes: string }>();
+    // What was stored is kept, what was missing has its default, and the change is in it.
+    expect(JSON.parse(stored?.settings ?? "{}")).toEqual({
+      ...MembershipSettings.parse({}),
+      interests: ["typography"],
+      recall: false,
+      publicist: { ...MembershipSettings.parse({}).publicist, notes: "Plain." },
+    });
+    expect(JSON.parse(stored?.settings ?? "{}")).toEqual(changed.settings);
+    expect(stored?.notes).toBe("Old notes.");
   });
 
   it("holds connectors' account settings as their own section (decision 147)", async () => {

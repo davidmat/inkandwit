@@ -1,9 +1,15 @@
-import type { Activity, Interest, Membership } from "@library/schema";
+import {
+  type Activity,
+  BUDGET_MOST_EUR,
+  type Interest,
+  type Membership,
+  MembershipUpdate,
+} from "@library/schema";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
 import { ActivityPage } from "./Librarian";
-import { INTERESTS_SHOWN, interestLevel, MembershipPage } from "./Membership";
+import { budgetRefused, INTERESTS_SHOWN, interestLevel, MembershipPage } from "./Membership";
 import { emptyApi } from "./testing";
 
 afterEach(cleanup);
@@ -345,6 +351,34 @@ describe("Membership", () => {
     await waitFor(() => expect(screen.queryByText(/Not saved/)).toBeNull());
   });
 
+  it("refuses a budget the API would not take, in the page's own words (#368)", async () => {
+    expect(budgetRefused("")).toBe("Give the budget as an amount in euros.");
+    expect(budgetRefused("  ")).toBe("Give the budget as an amount in euros.");
+    expect(budgetRefused("-1")).toBe("Give the budget as an amount in euros.");
+    expect(budgetRefused("ten")).toBe("Give the budget as an amount in euros.");
+    expect(budgetRefused("10000.01")).toBe("The budget can be 10,000 euros a month at most.");
+    // Any amount up to the most, cents and all, is one.
+    for (const amount of ["0", "12.30", "25", "10000"]) expect(budgetRefused(amount)).toBeNull();
+    // The page's limit is the API's own.
+    expect(MembershipUpdate.safeParse({ budgetEur: BUDGET_MOST_EUR }).success).toBe(true);
+    expect(MembershipUpdate.safeParse({ budgetEur: BUDGET_MOST_EUR + 0.01 }).success).toBe(false);
+
+    const updateMembership = vi.fn(async () => membership());
+    const api: Api = {
+      ...emptyApi(),
+      membership: vi.fn(async () => membership()),
+      updateMembership,
+    };
+    render(<MembershipPage api={api} />);
+    const budget = await screen.findByLabelText(/Monthly budget/);
+    expect(budget.getAttribute("max")).toBe(String(BUDGET_MOST_EUR));
+    fireEvent.change(budget, { target: { value: "20000" } });
+    fireEvent.blur(budget);
+    const refused = await screen.findByText(/Not saved: The budget can be 10,000 euros a month/);
+    expect(refused.getAttribute("role")).toBe("alert");
+    expect(updateMembership).not.toHaveBeenCalled();
+  });
+
   it("shows the learned interest profile and takes the owner's corrections", async () => {
     const learned: Interest = {
       id: "t1",
@@ -429,5 +463,9 @@ describe("Membership", () => {
     expect([-1, -0.8, -0.5, -0.1, 0, 0.2, 0.5, 0.74, 0.75, 1].map(interestLevel)).toEqual([
       1, 1, 2, 3, 3, 3, 4, 4, 5, 5,
     ]);
+    // As much less reads as far from the middle as as much more, at the halves too.
+    for (const weight of [0.1, 0.24, 0.25, 0.5, 0.74, 0.75, 1])
+      expect(interestLevel(-weight) - 3, String(weight)).toBe(3 - interestLevel(weight));
+    expect([-0.75, -0.25, 0.25, 0.75].map(interestLevel)).toEqual([1, 2, 4, 5]);
   });
 });

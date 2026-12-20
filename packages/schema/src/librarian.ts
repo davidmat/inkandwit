@@ -319,11 +319,14 @@ export const MembershipCard = z.object({
 });
 export type MembershipCard = z.infer<typeof MembershipCard>;
 
+/** The most a month's budget can be, in euros: the page refuses more with these words' number. */
+export const BUDGET_MOST_EUR = 10_000;
+
 /** Body of `PATCH /membership`. */
 export const MembershipUpdate = z
   .object({
     settings: MembershipSettingsUpdate,
-    budgetEur: z.number().nonnegative().max(10_000),
+    budgetEur: z.number().nonnegative().max(BUDGET_MOST_EUR),
     notes: z.string().max(20_000),
   })
   .partial()

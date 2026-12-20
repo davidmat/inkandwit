@@ -6,6 +6,7 @@
  * Chat and comment runs answering the owner load.
  */
 import {
+  BUDGET_MOST_EUR,
   FORMAT_LABEL,
   type Interest,
   type InterestKind,
@@ -378,9 +379,14 @@ export const INTERESTS_SHOWN = 10;
 /** What the five steps of an interest's bar say, from the least wanted to the most. */
 const LEVELS = ["Much less", "Less", "Neither more nor less", "More", "Much more"];
 
-/** An interest's weight (-1 to 1) as one of five steps, 1 for much less and 5 for much more. */
+/**
+ * An interest's weight (-1 to 1) as one of five steps, 1 for much less and 5 for much more. The
+ * strength is rounded, not the weight, so as much less of one thing reads as far from the middle
+ * as as much more of another: `Math.round` alone takes a half upward on both sides.
+ */
 export function interestLevel(weight: number): number {
-  return Math.max(1, Math.min(5, Math.round(weight * 2) + 3));
+  const steps = Math.sign(weight) * Math.round(Math.abs(weight) * 2);
+  return Math.max(1, Math.min(5, steps + 3));
 }
 
 /** How much of something the Librarian brings, as a bar of five steps in place of a score. */
@@ -571,10 +577,17 @@ function ShortcutList({ shortcuts }: { shortcuts: [string, string][] }) {
   );
 }
 
-/** What was typed as a budget, in euros, or null when it is not an amount. */
-function amount(typed: string): number | null {
+/**
+ * Why what was typed cannot be the month's budget, or null when it is an amount the API takes.
+ * The page says it in its own words: the API's answer to a wrong amount names a schema.
+ */
+export function budgetRefused(typed: string): string | null {
   const eur = Number(typed);
-  return typed.trim() === "" || !Number.isFinite(eur) || eur < 0 ? null : eur;
+  if (typed.trim() === "" || !Number.isFinite(eur) || eur < 0)
+    return "Give the budget as an amount in euros.";
+  if (eur > BUDGET_MOST_EUR)
+    return `The budget can be ${BUDGET_MOST_EUR.toLocaleString("en")} euros a month at most.`;
+  return null;
 }
 /**
  * What became of a field's last save, after the field's own words (decision 825). "Saving…" and
@@ -741,10 +754,9 @@ export function MembershipPage({ api }: { api: Api }) {
       else if (field === "push") settings.pushNotifications = push;
       else if (field === "recall") settings.recall = recall;
       else if (field === "notes") update.notes = notes;
-      else if (field === "budget") {
-        const budgetEur = amount(budget);
-        if (budgetEur !== null) update.budgetEur = budgetEur;
-      } else if (field === "publicist.formats")
+      // Only an amount gets here: `refused` keeps anything else out of a save.
+      else if (field === "budget") update.budgetEur = Number(budget);
+      else if (field === "publicist.formats")
         settings.publicist = { ...settings.publicist, formats: publicist.formats };
       else if (field === "publicist.pitches")
         settings.publicist = { ...settings.publicist, pitchesPerWeek: publicist.pitchesPerWeek };
@@ -766,13 +778,11 @@ export function MembershipPage({ api }: { api: Api }) {
     if (Object.keys(update).length > 0) await api.updateMembership(update);
   }, refused);
   /**
-   * A budget that is no amount is not sent, and says so by itself: a choice made while it stands
-   * wrong is saved all the same.
+   * A budget that is no amount, or more than the API takes, is not sent, and says so by itself:
+   * a choice made while it stands wrong is saved all the same.
    */
   function refused(field: string): string | null {
-    return field === "budget" && amount(budget) === null
-      ? "Give the budget as an amount in euros."
-      : null;
+    return field === "budget" ? budgetRefused(budget) : null;
   }
 
   if (!membership)
@@ -985,7 +995,8 @@ export function MembershipPage({ api }: { api: Api }) {
                 <input
                   type="number"
                   min={0}
-                  step="0.5"
+                  max={BUDGET_MOST_EUR}
+                  step="any"
                   value={budget}
                   onChange={(e) => {
                     setBudget(e.target.value);
