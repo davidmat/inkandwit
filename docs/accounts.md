@@ -53,6 +53,22 @@ The slip is open to anyone, so it is held in four ways:
 
 Only the address, the line and the time are kept: not where a request came from. The audit log records an approval, a decline and each opening or closing by id, without the address or the line.
 
+## A new member's first screen
+
+The page an invitation opens names the [terms of use](https://inkandwit.app/terms) and the [privacy policy](https://inkandwit.app/privacy) under its buttons: making the account means agreeing to the terms. Both stay linked under **Account** in Membership.
+
+The new library is empty, and its Reading view says so with a welcome in place of the empty shelf's line (decision 848): three ways to fill it, each with the one thing to press.
+
+| Way | What it offers |
+|---|---|
+| Add a link or a file | **Add**, which opens the Add dialog |
+| Save from Chrome | **Get the extension**, the extension's page in the Chrome Web Store, where the environment has one (production, once the item's id is set). Elsewhere **How to install the extension**, the guide |
+| Connect an assistant | The connector's address with **Copy**, and **How to connect an assistant**, the guide |
+
+The welcome is gone once anything is saved. The last two ways stay in Membership, under **Extension and assistants**. Where each is found comes from the API (`GET /setup`, the same answer for every member), which reads the store item's id and the connector's host from its own configuration.
+
+A second member's extension and connector reach only their own library: the isolation tests walk every route through a second member's extension session and every connector method as a second member, each holding the first one's ids (decision 760).
+
 ## Limits
 
 Two numbers, set in the portal under Invites (decision 808):

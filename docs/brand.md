@@ -554,7 +554,7 @@ Tool descriptions keep saying "the user's library" in lowercase for what is held
 
 ### Landing page
 
-The public page at the apex, `https://inkandwit.app` (issue [#198](https://github.com/davidmat/inkandwit/issues/198), decisions 590 to 596), is built to this brief in `apps/site`. The app itself is at `members.inkandwit.app`. The privacy policy is its page `https://inkandwit.app/privacy`.
+The public page at the apex, `https://inkandwit.app` (issue [#198](https://github.com/davidmat/inkandwit/issues/198), decisions 590 to 596), is built to this brief in `apps/site`. The app itself is at `members.inkandwit.app`. The privacy policy is its page `https://inkandwit.app/privacy`, and the terms of use its page `https://inkandwit.app/terms` (decision 849); every page's foot links to both.
 
 The page is a poster, not a screen of the app, so it takes the licence the inks give a cover or a poster ([#225](https://github.com/davidmat/inkandwit/issues/225), decisions 660 to 665): it floods plates and pink fields, and it is louder than anything inside the app.
 

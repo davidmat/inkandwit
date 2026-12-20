@@ -84,3 +84,7 @@ You have a few invitations to give. Under **Invitations** in Membership, type a 
 ## Leaving
 
 You can delete your account yourself, at the end of Membership. It closes at once, and everything in it is deleted 30 days later; signing in within those days offers to keep it. [Accounts, invites and passkeys](accounts.md) says what is deleted.
+
+## The terms
+
+Membership comes with short [terms of use](https://inkandwit.app/terms), which you agree to when you make your account, and a [privacy policy](https://inkandwit.app/privacy) that says what is kept, who can see it and what the logs hold. Both are linked where an account is made and under **Account** in Membership.
