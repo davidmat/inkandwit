@@ -307,6 +307,7 @@ api.post("/items", async (c) => {
         id: known.item.id,
         type: known.item.type,
         status: known.item.status,
+        shelf: known.item.shelf,
       } satisfies SaveResponse,
       202,
     );
@@ -331,15 +332,34 @@ api.post("/items", async (c) => {
         503,
       );
     }
-    return c.json({ id: found.id, type: found.type, status: "queued" } satisfies SaveResponse, 202);
+    return c.json(
+      {
+        id: found.id,
+        type: found.type,
+        status: "queued",
+        shelf: found.shelf,
+      } satisfies SaveResponse,
+      202,
+    );
   }
   // Another save took the failed item a moment ago: it is that item, not a new one.
   if (found)
-    return c.json({ id: found.id, type: found.type, status: "queued" } satisfies SaveResponse, 202);
+    return c.json(
+      {
+        id: found.id,
+        type: found.type,
+        status: "queued",
+        shelf: found.shelf,
+      } satisfies SaveResponse,
+      202,
+    );
   const item = await library.createItem(body.data.url);
   const failed = await startProcessing(c.env, library, item.id, html);
   if (failed) return c.json({ error: failed, id: item.id }, 503);
-  return c.json({ id: item.id, type: item.type, status: item.status } satisfies SaveResponse, 202);
+  return c.json(
+    { id: item.id, type: item.type, status: item.status, shelf: item.shelf } satisfies SaveResponse,
+    202,
+  );
 });
 
 /**
@@ -381,7 +401,10 @@ api.post("/uploads", async (c) => {
     await library.recordFailure(item.id, "snapshot", reason);
     return c.json({ error: reason, id: item.id }, 503);
   }
-  return c.json({ id: item.id, type: item.type, status: item.status } satisfies SaveResponse, 202);
+  return c.json(
+    { id: item.id, type: item.type, status: item.status, shelf: item.shelf } satisfies SaveResponse,
+    202,
+  );
 });
 
 /**

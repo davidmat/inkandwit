@@ -58,3 +58,43 @@ describe("a choice of shelf for a save kept offline", () => {
     );
   });
 });
+
+describe("a link already kept, saved again", () => {
+  const link = "https://github.com/a/b";
+  const saving = (shelf: "reading" | "stacks") =>
+    ({
+      save: vi.fn(async () => ({
+        id: "i1",
+        type: "repo" as const,
+        status: "ready" as const,
+        shelf,
+      })),
+      moveToShelf: vi.fn(async () => ({})),
+    }) as unknown as Api;
+
+  it("is moved by the shelf it is on, not the one its kind is filed on", async () => {
+    const api = saving("reading");
+    const outcome = await saveAll(
+      api,
+      [link],
+      [],
+      undefined,
+      new Map([[link, { what: "reference" }]]),
+    );
+    expect(api.moveToShelf).toHaveBeenCalledWith("i1", "reference");
+    expect(outcome.reference).toBe(1);
+  });
+
+  it("stays in the Stacks, and is not said to be in Reference", async () => {
+    const api = saving("stacks");
+    const outcome = await saveAll(
+      api,
+      [link],
+      [],
+      undefined,
+      new Map([[link, { what: "reference" }]]),
+    );
+    expect(api.moveToShelf).not.toHaveBeenCalled();
+    expect(outcome.reference).toBe(0);
+  });
+});

@@ -6799,6 +6799,9 @@
           },
           "status": {
             "$ref": "#/components/schemas/ItemStatus"
+          },
+          "shelf": {
+            "$ref": "#/components/schemas/Shelf"
           }
         },
         "required": [

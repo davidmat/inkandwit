@@ -3669,6 +3669,7 @@ export interface components {
             id: string;
             type: components["schemas"]["ItemType"];
             status: components["schemas"]["ItemStatus"];
+            shelf?: components["schemas"]["Shelf"];
         };
         /** @enum {string} */
         SearchKind: "item" | "highlight" | "note" | "page";

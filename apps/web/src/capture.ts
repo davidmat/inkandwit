@@ -108,24 +108,30 @@ export async function saveAll(
   };
   const keep = async (
     what: string,
-    save: () => Promise<{ id: string; type?: string }>,
+    save: () => Promise<{ id: string; type?: string; shelf?: string | undefined }>,
     shelf?: "reading" | "reference",
   ) => {
     try {
-      const { id, type } = await save();
-      // The API files repos and tools in Reference (decision 205) and the rest in Reading; a link
-      // the owner sent to the other shelf is moved, as their own move (one waiting offline has no
-      // item to move yet).
-      const filed = type === "repo" || type === "tool";
+      const { id, type, shelf: on } = await save();
+      // The API files repos and tools in Reference (decision 205) and the rest in Reading, and
+      // answers a link already kept with its item where it is. A link the owner sent to the other
+      // of the two shelves is moved, as their own move; an item in the Stacks or finished stays
+      // where it is (one waiting offline has no item to move yet).
+      const filed = on ?? (type === "repo" || type === "tool" ? "reference" : "reading");
       const waiting = isWaiting(id);
-      let inReference = filed;
+      let inReference = filed === "reference";
       outcome.saved.push(id);
       // The item is saved by now: a move or a Collection that fails is reported as such, and the
       // link is not offered to be saved again.
       if (waiting && shelf !== undefined && shelf !== shelfOfLink(what))
         // Kept offline: the outbox saves the link, and the API files it where it files a save.
         outcome.unmoved.push({ what, error: "it waits to be saved; move it once it is in" });
-      else if (!waiting && shelf !== undefined && (shelf === "reference") !== filed) {
+      else if (
+        !waiting &&
+        shelf !== undefined &&
+        shelf !== filed &&
+        (filed === "reading" || filed === "reference")
+      ) {
         try {
           await api.moveToShelf(id, shelf);
           inReference = shelf === "reference";
