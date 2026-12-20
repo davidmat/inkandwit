@@ -4,18 +4,21 @@
  */
 import type { Collection } from "@library/schema";
 import { OPEN_SHADOW } from "./config";
+import { unbroken } from "./name";
 
 /** The Riso look (decision 194, docs/design/riso-tokens.json), light and dark with the system. */
 const STYLE = `
 :host {
   all: initial;
-  --paper: #f7f3ea; --raised: #ffffff; --ink: #1f3fb0; --muted: #3a55b8; --line: #1f3fb0;
-  --pink: #ff7fb6; --on-pink: #10163a; --success: #1d7a55; --danger: #c4271f; --focus: #d6337a;
+  --paper: #f7f3ea; --raised: #ffffff; --ink: #1f3fb0; --muted: #4d66c2; --line: #1f3fb0;
+  --pink: #ff7fb6; --on-pink: #10163a; --action: #1f3fb0; --on-action: #ffffff;
+  --success: #1d7a55; --danger: #c4271f; --focus: #d6337a;
 }
 @media (prefers-color-scheme: dark) {
   :host {
-    --paper: #10163a; --raised: #18205a; --ink: #f7f3ea; --muted: #c9c6e8; --line: #8fa2ff;
-    --on-pink: #10163a; --success: #6fdcab; --danger: #ff8a7a; --focus: #ff9cc8;
+    --paper: #10163a; --raised: #18205a; --ink: #f7f3ea; --muted: #aab0e0; --line: #8fa2ff;
+    --on-pink: #10163a; --action: #8fa2ff; --on-action: #10163a;
+    --success: #6fdcab; --danger: #ff8a7a; --focus: #ff9cc8;
   }
 }
 * { box-sizing: border-box; font-family: "Bricolage Grotesque", system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -28,23 +31,37 @@ const STYLE = `
 .card.leaving { opacity: 0; transform: translateY(-6px); }
 .title { font-weight: 700; display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 .title .tick { color: var(--success); }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
 button.chip {
   border: 2px solid var(--line); background: var(--raised); color: var(--ink); border-radius: 999px;
-  padding: 3px 10px; font-size: 13px; font-weight: 600; cursor: pointer;
+  padding: 3px 10px; font-size: 13px; font-weight: 600; cursor: pointer; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-button.chip.suggested { border-style: dashed; }
-button.chip[aria-pressed="true"] { background: var(--pink); border-color: var(--line); color: var(--on-pink); }
-input.new-collection {
-  border: 2px dashed var(--line); border-radius: 999px; padding: 3px 10px; font-size: 13px; width: 130px;
-  background: transparent; color: var(--ink);
+button.chip small { color: var(--muted); font-size: inherit; font-weight: 500; }
+/* What is chosen is filled with the ink, as everywhere in Ink & Wit (decision 794). */
+button.chip[aria-pressed="true"] { background: var(--action); border-color: var(--action); color: var(--on-action); }
+/* A field has a solid line: a dash means that something is not here (decision 793). */
+input.collection {
+  border: 2px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 13px; width: 130px;
+  background: var(--raised); color: var(--ink);
 }
+input.collection.find { width: 200px; }
+input.collection::placeholder { color: var(--muted); opacity: 1; }
+button.new {
+  border: 2px solid var(--line); background: var(--raised); color: var(--ink); border-radius: 999px;
+  padding: 3px 10px; font-size: 13px; font-weight: 600; cursor: pointer; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.set { display: contents; }
+.count { flex-basis: 100%; font-size: 12px; font-weight: 500; color: var(--muted); }
+.count:empty { display: none; }
 textarea {
   width: 100%; min-height: 54px; resize: vertical; border: 2px solid var(--line); border-radius: 10px;
   padding: 6px 8px; font-size: 13px; color: var(--ink); background: var(--raised);
 }
 button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.status { font-size: 12px; color: var(--muted); margin-top: 4px; min-height: 1em; }
+textarea::placeholder { color: var(--muted); opacity: 1; }
+.status { font-size: 12px; font-weight: 500; color: var(--muted); margin-top: 4px; min-height: 1em; }
 .foot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .foot a { font-size: 12px; font-weight: 700; white-space: nowrap; }
 a { color: var(--ink); }
@@ -61,11 +78,98 @@ button.highlight {
 .lost ul { margin: 6px 0 0; padding-left: 18px; max-height: 40vh; overflow: auto; }
 .lost li { margin-bottom: 6px; }
 .lost blockquote { margin: 0; font-style: italic; font-family: Spectral, Georgia, serif; }
-.lost .note { font-size: 12px; color: var(--muted); }
+.lost .note { font-size: 12px; font-weight: 500; color: var(--muted); }
 .close { float: right; border: none; background: none; font-size: 16px; cursor: pointer; color: var(--muted); }
 `;
 
 export const UI_TAG = "library-extension-ui";
+
+/** Room kept between the Highlight button, the line it is beside and the window's edge. */
+const GAP = 8;
+
+/** A line of a selection, in the window's coordinates, and where along it the pointer let go. */
+export interface Line {
+  top: number;
+  bottom: number;
+  x: number;
+}
+
+/** Where a selection is: its first and last lines, and the one the pointer let go on. */
+export interface SelectionEnd {
+  first: Line;
+  last: Line;
+  /** The free side at the pointer: under the last line, or over the first. */
+  side: "below" | "above";
+}
+
+/**
+ * Where a button of this size goes for a selection, in the window's coordinates: at the pointer,
+ * under the selection's last line or over its first, on the side the pointer let go on while it
+ * fits there and else on the other, so it lies on none of the selected words while there is room
+ * on either side; and never outside the window. The web reader's panel for a selection is placed
+ * the same way, under it or else over it (`place` in apps/web/src/Popover.tsx).
+ */
+export function place(
+  { first, last, side }: SelectionEnd,
+  size: { width: number; height: number },
+  viewport: { width: number; height: number },
+): { top: number; left: number } {
+  const under = last.bottom + GAP;
+  const over = first.top - size.height - GAP;
+  const fitsUnder = under + size.height <= viewport.height - GAP;
+  const fitsOver = over >= GAP;
+  const below = side === "below" ? fitsUnder || !fitsOver : fitsUnder && !fitsOver;
+  const x = (below ? last : first).x;
+  return {
+    // A selection taller than the window: keep the button in sight.
+    top: Math.max(GAP, Math.min(below ? under : over, viewport.height - size.height - GAP)),
+    left: Math.max(GAP, Math.min(x - size.width / 2, viewport.width - size.width - GAP)),
+  };
+}
+
+/**
+ * Whether a selection that holds something was made towards the start of the text. A range whose
+ * end is set before its start collapses onto that end.
+ */
+function backward({ anchorNode, anchorOffset, focusNode, focusOffset }: Selection): boolean {
+  const span = anchorNode?.ownerDocument?.createRange();
+  if (!span || !anchorNode || !focusNode) return false;
+  span.setStart(anchorNode, anchorOffset);
+  span.setEnd(focusNode, focusOffset);
+  return span.collapsed;
+}
+
+/**
+ * Where a selection ended, for the pointer that let go at `x`. Made forward, it ended on its last
+ * line and the button goes under it; made backward, on its first, and the button goes over it. A
+ * box with no size is left out: a selection that ends at the start of the next block has an empty
+ * one there.
+ */
+export function selectionEnd(selection: Selection, x: number): SelectionEnd {
+  const range = selection.getRangeAt(0);
+  const boxes = Array.from(range.getClientRects()).filter((box) => box.width > 0 && box.height > 0);
+  const whole = range.getBoundingClientRect();
+  const line = (box: DOMRect): Line => ({
+    top: box.top,
+    bottom: box.bottom,
+    x: Math.max(box.left, Math.min(x, box.right)),
+  });
+  return {
+    first: line(boxes[0] ?? whole),
+    last: line(boxes[boxes.length - 1] ?? whole),
+    side: backward(selection) ? "above" : "below",
+  };
+}
+
+/**
+ * With this many Collections or fewer, each is a chip on the save card. With more, only the page's
+ * own and the suggested ones are, and the field finds the rest by name (decision 835).
+ */
+export const COLLECTIONS_SHOWN = 8;
+/** How many of the Collections that match what was typed are shown. */
+const MATCHES_SHOWN = 8;
+/** With many Collections, how many of those used most recently keep a chip on the card. */
+const RECENT_SHOWN = 3;
 
 export class PageUi {
   readonly host: HTMLElement;
@@ -140,50 +244,156 @@ export class PageUi {
       );
     };
     const suggested = options.suggested ?? [];
+    // Suggested ones first, then as the API lists them; a Collection made here goes last.
+    const all = [
+      ...suggested.flatMap((id) => options.collections.filter((c) => c.id === id)),
+      ...options.collections.filter((c) => !suggested.includes(c.id)),
+    ];
+    // Few Collections are each a chip. Many are found by name (decision 835, as in the reader's
+    // details): the card then shows the page's own, the suggested ones, the three used most
+    // recently, which the API lists first, and those pressed here. All of it is chosen once, when
+    // the card opens, so a press or a ninth Collection made here does not redraw the card.
+    const few = all.length <= COLLECTIONS_SHOWN;
+    const recent = few
+      ? []
+      : all
+          .filter((c) => !suggested.includes(c.id) && !selected.has(c.id))
+          .slice(0, RECENT_SHOWN)
+          .map((c) => c.id);
+    const touched = new Set<string>(recent);
+    // Changes go one after another, each with the whole choice, so the last one sent is the last
+    // one kept.
+    let saves: Promise<unknown> = Promise.resolve();
+    const saveCollections = () => {
+      const ids = [...selected];
+      const save = saves.then(() => options.onCollections(ids));
+      saves = save.catch(() => {});
+      return save;
+    };
+    const made = new Map<string, { button: HTMLButtonElement; show: () => void }>();
     const chip = (collection: Collection) => {
+      const drawn = made.get(collection.id);
+      if (drawn) return drawn;
       const isSuggested = suggested.includes(collection.id);
       const button = this.el(
         "button",
         { className: isSuggested ? "chip suggested" : "chip", type: "button" },
         collection.name,
       );
-      if (isSuggested) button.title = "Suggested";
-      button.setAttribute("aria-pressed", String(selected.has(collection.id)));
+      // Said in words, as in the reader's details: a dashed chip would read as not there.
+      const mark = isSuggested ? this.el("small", {}, " · suggested") : null;
+      const show = () => {
+        button.setAttribute("aria-pressed", String(selected.has(collection.id)));
+        // Chosen, it is the member's own and no longer a suggestion.
+        if (mark && selected.has(collection.id)) mark.remove();
+        else if (mark) button.append(mark);
+      };
+      show();
       button.addEventListener("click", (event) => {
         if (!event.isTrusted) return;
         if (selected.has(collection.id)) selected.delete(collection.id);
         else selected.add(collection.id);
-        button.setAttribute("aria-pressed", String(selected.has(collection.id)));
-        report(options.onCollections([...selected]), "Collections saved.");
+        touched.add(collection.id);
+        show();
+        report(saveCollections(), "Collections saved.");
       });
-      return button;
+      const entry = { button, show };
+      made.set(collection.id, entry);
+      return entry;
     };
-    const ordered = [
-      ...suggested.flatMap((id) => options.collections.filter((c) => c.id === id)),
-      ...options.collections.filter((c) => !suggested.includes(c.id)),
-    ];
-    for (const collection of ordered.slice(0, 8)) chips.append(chip(collection));
-    const create = this.el("input", {
-      className: "new-collection",
-      placeholder: "+ New Collection",
+    const label = few ? "New Collection" : "Find or name a Collection";
+    const field = this.el("input", {
+      className: few ? "collection" : "collection find",
+      placeholder: label,
       type: "text",
     });
-    create.setAttribute("aria-label", "New Collection");
-    create.addEventListener("keydown", (event) => {
-      if (!event.isTrusted || event.key !== "Enter" || !create.value.trim()) return;
-      event.preventDefault();
-      const name = create.value.trim();
-      create.value = "";
-      report(
-        options.onCreateCollection(name).then((collection) => {
+    field.setAttribute("aria-label", label);
+    // The chips themselves, laid out as the row's own children.
+    const set = this.el("span", { className: "set" });
+    const create = this.el("button", { className: "new", type: "button", hidden: true });
+    const count = this.el("div", { className: "count" });
+    count.setAttribute("aria-live", "polite");
+    const named = (typed: string) => all.find((c) => c.name.toLowerCase() === typed.toLowerCase());
+    const draw = () => {
+      const typed = field.value.trim();
+      // Eight chips or fewer are all in sight, so typing a new name there moves nothing.
+      const wanted = few ? "" : typed.toLowerCase();
+      const matching = wanted
+        ? all.filter((c) => c.name.toLowerCase().includes(wanted))
+        : few
+          ? all
+          : all.filter((c) => selected.has(c.id) || suggested.includes(c.id) || touched.has(c.id));
+      const shown = wanted ? matching.slice(0, MATCHES_SHOWN) : matching;
+      const more = (wanted ? matching.length : all.length) - shown.length;
+      create.hidden = !typed || named(typed) !== undefined;
+      create.textContent = `New Collection “${typed}”`;
+      const said = wanted
+        ? more > 0
+          ? `${more} more match. Keep typing to find one.`
+          : matching.length === 0
+            ? "No Collection has that name yet."
+            : ""
+        : more > 0
+          ? `${more} more. Type a name to find one.`
+          : "";
+      if (count.textContent !== said) count.textContent = said;
+      // A chip that stays is left where it is, so one that holds the focus keeps it.
+      for (const [id, { button }] of made) if (!shown.some((c) => c.id === id)) button.remove();
+      let at: ChildNode | null = set.firstChild;
+      for (const collection of shown) {
+        const { button } = chip(collection);
+        if (at === button) at = at.nextSibling;
+        else set.insertBefore(button, at);
+      }
+    };
+    /** Enter, or the button: the Collection of that name takes the page, or a new one is made. */
+    const add = () => {
+      const typed = field.value.trim();
+      if (!typed) return;
+      const existing = named(typed);
+      field.value = "";
+      draw();
+      // The API answers with the Collection of that name when there is one, in any letter case.
+      const taken = (existing ? Promise.resolve(existing) : options.onCreateCollection(typed)).then(
+        (collection) => {
+          if (!all.some((c) => c.id === collection.id)) all.push(collection);
           selected.add(collection.id);
-          chips.insertBefore(chip(collection), create);
-          return options.onCollections([...selected]);
-        }),
-        "Collections saved.",
+          touched.add(collection.id);
+          draw();
+          chip(collection).show();
+          return saveCollections();
+        },
       );
+      report(taken, "Collections saved.");
+      // A name that could not be saved is not lost: it is back in the field, to try again.
+      taken.catch(() => {
+        if (field.value) return;
+        field.value = typed;
+        draw();
+      });
+    };
+    field.addEventListener("input", draw);
+    field.addEventListener("keydown", (event) => {
+      if (!event.isTrusted) return;
+      if (event.key === "Enter") {
+        event.preventDefault();
+        add();
+      } else if (event.key === "Escape" && field.value) {
+        // Esc empties the field first, as in the reader's details.
+        field.value = "";
+        draw();
+      }
     });
-    chips.append(create);
+    create.addEventListener("click", (event) => {
+      if (!event.isTrusted) return;
+      add();
+      field.focus();
+    });
+    // With few, the chips come first and the field names one more. With many, the field comes
+    // first and what it finds is listed under it, so it stays where it is while it is typed in.
+    if (few) chips.append(set, field, create, count);
+    else chips.append(field, set, create, count);
+    draw();
 
     const note = this.el("textarea", { placeholder: "Add a note" });
     note.setAttribute("aria-label", "Note");
@@ -221,7 +431,7 @@ export class PageUi {
         "div",
         { className: "title" },
         this.el("span", { className: "tick" }, "✓"),
-        options.title,
+        unbroken(options.title),
       ),
       chips,
       note,
@@ -234,7 +444,7 @@ export class PageUi {
               this.el(
                 "a",
                 { href: options.openHref, target: "_blank", rel: "noopener" },
-                "Open in Ink & Wit",
+                unbroken("Open in Ink & Wit"),
               ),
             ]
           : []),
@@ -276,7 +486,7 @@ export class PageUi {
   showMessage(text: string, action?: { label: string; onClick: () => void }, ms = 6000): void {
     this.mount();
     this.confirmation?.remove();
-    const card = this.el("section", { className: "card message" }, text);
+    const card = this.el("section", { className: "card message" }, unbroken(text));
     card.setAttribute("role", "status");
     if (action) {
       const button = this.el("button", { className: "action", type: "button" }, action.label);
@@ -292,15 +502,14 @@ export class PageUi {
     setTimeout(() => card.remove(), ms);
   }
 
-  /** The button that turns the current selection into a highlight. */
-  showHighlightButton(rect: DOMRect, onClick: () => void): void {
+  /**
+   * The button that turns the current selection into a highlight, where the selection ended, in
+   * the window's coordinates.
+   */
+  showHighlightButton(end: SelectionEnd, onClick: () => void): void {
     this.mount();
     this.hideHighlightButton();
     const button = this.el("button", { className: "highlight", type: "button" }, "Highlight");
-    const doc = this.host.ownerDocument;
-    const view = doc.defaultView;
-    button.style.top = `${rect.bottom + (view?.scrollY ?? 0) + 6}px`;
-    button.style.left = `${Math.max(4, rect.left + (view?.scrollX ?? 0))}px`;
     // Keep the selection: a mousedown on the button would otherwise clear it.
     button.addEventListener("mousedown", (event) => event.preventDefault());
     button.addEventListener("click", (event) => {
@@ -308,7 +517,19 @@ export class PageUi {
       this.hideHighlightButton();
       onClick();
     });
+    // Measured before it is shown, then placed: it is in the page, so it moves with the text.
+    button.style.visibility = "hidden";
     this.root.append(button);
+    const doc = this.host.ownerDocument;
+    const view = doc.defaultView;
+    const size = button.getBoundingClientRect();
+    const at = place(end, size, {
+      width: doc.documentElement.clientWidth || view?.innerWidth || 0,
+      height: view?.innerHeight ?? 0,
+    });
+    button.style.top = `${at.top + (view?.scrollY ?? 0)}px`;
+    button.style.left = `${at.left + (view?.scrollX ?? 0)}px`;
+    button.style.visibility = "";
     this.highlightButton = button;
   }
 

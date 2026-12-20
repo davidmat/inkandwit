@@ -6,6 +6,7 @@
 import { EXTENSION_SIGN_IN_MESSAGE } from "@library/schema/urls";
 import { API_URL } from "./config";
 import type { Reply, Request } from "./messages";
+import { unbroken } from "./name";
 
 const status = document.getElementById("status") as HTMLElement;
 const button = document.getElementById("connect") as HTMLButtonElement;
@@ -16,7 +17,9 @@ button.addEventListener("click", () => {
   url.searchParams.set("extension", chrome.runtime.id);
   // Not `noopener`: the hand-off page answers through `window.opener`.
   window.open(url.href, "_blank");
-  status.textContent = "Waiting for Ink & Wit in the tab that opened. Sign in there if it asks.";
+  status.textContent = unbroken(
+    "Waiting for Ink & Wit in the tab that opened. Sign in there if it asks.",
+  );
 });
 
 window.addEventListener("message", (event) => {
@@ -29,7 +32,8 @@ window.addEventListener("message", (event) => {
     (reply: Reply<unknown>) => {
       if (reply.ok) {
         button.hidden = true;
-        (document.getElementById("title") as HTMLElement).textContent = "Connected to Ink & Wit";
+        (document.getElementById("title") as HTMLElement).textContent =
+          unbroken("Connected to Ink & Wit");
         status.textContent =
           "Connected. Close this tab, then click the extension's button on any page to save it.";
       } else status.textContent = `Could not connect: ${reply.error} Try again.`;

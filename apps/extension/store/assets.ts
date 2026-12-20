@@ -81,15 +81,23 @@ async function screenshots(): Promise<void> {
     await page.close();
 
     const second = await open();
-    await second.evaluate(() => {
+    // Selected as a reader does, with the pointer, so the button stands where the pointer let go.
+    const ends = await second.evaluate(() => {
       const paragraph = document.querySelectorAll("article p")[1] as HTMLElement;
       const range = document.createRange();
       range.selectNodeContents(paragraph);
-      const selection = document.getSelection() as Selection;
-      selection.removeAllRanges();
-      selection.addRange(range);
-      document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+      const lines = Array.from(range.getClientRects());
+      const first = lines[0] as DOMRect;
+      const last = lines[lines.length - 1] as DOMRect;
+      return {
+        from: { x: first.left + 1, y: (first.top + first.bottom) / 2 },
+        to: { x: last.right + 6, y: (last.top + last.bottom) / 2 },
+      };
     });
+    await second.mouse.move(ends.from.x, ends.from.y);
+    await second.mouse.down();
+    await second.mouse.move(ends.to.x, ends.to.y, { steps: 8 });
+    await second.mouse.up();
     const button = second.locator("library-extension-ui").locator("button.highlight");
     await button.waitFor();
     await shot(second, "screenshot-2-highlight.png");
