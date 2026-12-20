@@ -2,13 +2,22 @@ import type { Note } from "@library/schema";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { isWaiting } from "./outbox";
 
-/** Adds, edits and removes one note. */
+/**
+ * Adds, edits and removes one note.
+ *
+ * Where the row the note stands in has a menu of its own (a highlight in the reader's details),
+ * the row holds "Add note" and "Remove note": it says when the field is open (`editing`) and is
+ * told when that changes (`onEditing`), and the editor then draws no buttons of its own while the
+ * note is only shown.
+ */
 export function NoteEditor({
   note,
   label,
   onSave,
   onRemove,
   startEditing = false,
+  editing: asked,
+  onEditing,
 }: {
   note: Note | null;
   label: string;
@@ -16,8 +25,14 @@ export function NoteEditor({
   onRemove?: (() => Promise<void>) | undefined;
   /** Open with the note field ready ("Highlight and add note"). */
   startEditing?: boolean;
+  /** The row decides when the field is open, and has the buttons that ask for it. */
+  editing?: boolean;
+  onEditing?: (editing: boolean) => void;
 }) {
-  const [editing, setEditing] = useState(startEditing && !note);
+  const led = asked !== undefined;
+  const [own, setOwn] = useState(startEditing && !note);
+  const editing = led ? asked : own;
+  const setEditing = (on: boolean) => (led ? onEditing?.(on) : setOwn(on));
   const [body, setBody] = useState(note?.body ?? "");
   const [busy, setBusy] = useState(false);
 
@@ -46,6 +61,13 @@ export function NoteEditor({
     }
   }
 
+  if (!editing && led)
+    return note ? (
+      <div className="note-actions">
+        <p className="note-body">{note.body}</p>
+        {isWaiting(note.id) ? <p className="waiting-label">Waiting to be sent</p> : null}
+      </div>
+    ) : null;
   if (!editing)
     return (
       <div className="note-actions">

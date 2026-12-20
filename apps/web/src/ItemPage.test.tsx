@@ -618,6 +618,115 @@ describe("item page", () => {
     );
     await within(itemNotes).findByText("Also see the follow-up");
   });
+
+  it("keeps a highlight's row in the details to its quote and one menu (#385)", async () => {
+    const text = "Why sums matter\nAdding numbers is the ";
+    const api = fakeApi({
+      listHighlights: vi.fn(async () => ({
+        highlights: [
+          highlight({ id: "h1", position: { start: text.length, end: text.length + 14 } }),
+          highlight({ id: "h3", quote: "a passage that was removed", position: null }),
+        ],
+        notes: [
+          note({ id: "n1", targetId: "h1", body: "First program ever" }),
+          note({ id: "n2", targetType: "item", targetId: "item1", body: "Read this again" }),
+        ],
+      })),
+    });
+    const reader = await open(api);
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    const section = screen.getByRole("region", { name: "Highlights and notes" });
+    const [first, lost] = within(
+      within(section).getByRole("list", { name: "Highlights" }),
+    ).getAllByRole("listitem") as [HTMLElement, HTMLElement];
+    // In sight: the quote, which is the way to its place in the text, and More.
+    const names = (within_: HTMLElement) =>
+      within(within_)
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label") ?? b.textContent);
+    expect(names(first)).toEqual(["oldest program", "More for this highlight"]);
+    // A highlight that lost its place in the text has nowhere to go to.
+    expect(names(lost)).toEqual(["More for this highlight"]);
+
+    const mark = reader.querySelector("mark") as HTMLElement;
+    const shown = vi.spyOn(mark, "scrollIntoView");
+    fireEvent.click(within(first).getByRole("button", { name: "oldest program" }));
+    expect(shown).toHaveBeenCalledWith({ block: "center" });
+
+    // What changes the row is behind More, Delete last.
+    fireEvent.click(within(first).getByRole("button", { name: "More for this highlight" }));
+    expect(names(first).slice(2)).toEqual(["Edit note", "Remove note", "Delete highlight"]);
+    fireEvent.click(within(first).getByRole("button", { name: "Edit note" }));
+    const field = within(first).getByRole("textbox", { name: "Note" }) as HTMLTextAreaElement;
+    expect(field.value).toBe("First program ever");
+    expect(document.activeElement).toBe(field);
+    fireEvent.change(field, { target: { value: "The first one" } });
+    fireEvent.click(within(first).getByRole("button", { name: "Save note" }));
+    await vi.waitFor(() => expect(api.editNote).toHaveBeenCalledWith("n1", "The first one"));
+    await vi.waitFor(() => expect(within(first).queryByRole("textbox")).toBeNull());
+
+    fireEvent.click(within(lost).getByRole("button", { name: "More for this highlight" }));
+    expect(names(lost).slice(1)).toEqual(["Add note", "Delete highlight"]);
+    fireEvent.click(within(lost).getByRole("button", { name: "Delete highlight" }));
+    await vi.waitFor(() => expect(api.deleteHighlight).toHaveBeenCalledWith("h3"));
+
+    // A note on the item is a row of the same kind.
+    const itemNote = within(within(section).getByRole("list", { name: "Item notes" })).getByRole(
+      "listitem",
+    );
+    expect(names(itemNote)).toEqual(["More for this note"]);
+    fireEvent.click(within(itemNote).getByRole("button", { name: "More for this note" }));
+    fireEvent.click(within(itemNote).getByRole("button", { name: "Remove note" }));
+    await vi.waitFor(() => expect(api.deleteNote).toHaveBeenCalledWith("n2"));
+  });
+
+  it("puts the sheet of details away before it shows a quote in the text (#385)", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("1279px") }));
+    try {
+      const text = "Why sums matter\nAdding numbers is the ";
+      const api = fakeApi({
+        listHighlights: vi.fn(async () => ({
+          highlights: [highlight({ position: { start: text.length, end: text.length + 14 } })],
+          notes: [],
+        })),
+      });
+      const reader = await open(api);
+      fireEvent.click(screen.getByRole("button", { name: "Details" }));
+      const rail = screen.getByRole("complementary", { name: "Details" });
+      const shown = vi.spyOn(reader.querySelector("mark") as HTMLElement, "scrollIntoView");
+      fireEvent.click(within(rail).getByRole("button", { name: "oldest program" }));
+      expect(shown).toHaveBeenCalled();
+      expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("closes a highlight's panel on Esc or a press elsewhere: it has no Close button (#385)", async () => {
+    const text = "Why sums matter\nAdding numbers is the ";
+    const api = fakeApi({
+      listHighlights: vi.fn(async () => ({
+        highlights: [highlight({ position: { start: text.length, end: text.length + 14 } })],
+        notes: [],
+      })),
+    });
+    const reader = await open(api);
+    await vi.waitFor(() => expect(reader.querySelector("mark")).not.toBeNull());
+    fireEvent.click(reader.querySelector("mark") as Element);
+    const dialog = await screen.findByRole("dialog", { name: "Highlight" });
+    expect(
+      within(dialog)
+        .getAllByRole("button")
+        .map((b) => b.textContent),
+    ).toEqual(["Add note", "Delete highlight"]);
+    fireEvent.keyDown(document, { key: "Escape" });
+    await vi.waitFor(() => expect(screen.queryByRole("dialog", { name: "Highlight" })).toBeNull());
+
+    fireEvent.click(reader.querySelector("mark") as Element);
+    await screen.findByRole("dialog", { name: "Highlight" });
+    fireEvent.pointerDown(screen.getByRole("heading", { level: 1 }));
+    await vi.waitFor(() => expect(screen.queryByRole("dialog", { name: "Highlight" })).toBeNull());
+  });
 });
 
 describe("shelf moves in the reader", () => {

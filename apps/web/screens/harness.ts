@@ -135,6 +135,23 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    // A library with more Collections than the details show as chips (decision 835): the item's
+    // own and the suggested ones are chips, and the field finds the rest by name. Here "ag" was
+    // typed: the two that match, and what Enter would make.
+    name: "reader-collections",
+    path: "/items/a1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.evaluate(() => localStorage.setItem("screens.collections", "many"));
+      await page.reload();
+      await page.getByRole("button", { name: "Details" }).click();
+      const field = page.getByRole("textbox", { name: "Find or name a Collection" });
+      await field.fill("ag");
+      await page.getByRole("button", { name: "New Collection “ag”" }).waitFor();
+      await field.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    },
+  },
+  {
     // The text's size and its lines are chosen under More (decision 834): here Large, in wide
     // lines where the window has room for them, with the menu still open.
     name: "reader-text",

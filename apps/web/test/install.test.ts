@@ -168,6 +168,43 @@ async function leave(page: Page): Promise<boolean> {
     );
 }
 
+/**
+ * A panel beside what it is about (a highlight's, decision 362) has no Close of its own (decision
+ * 835): a press on the page beside it puts it away. Presses there, as a finger or a pointer
+ * would, and says whether the panel went.
+ */
+async function pressBeside(page: Page, touch: boolean): Promise<boolean> {
+  const before = await whereAmI(page);
+  const point = await page.evaluate(() => {
+    const panel = document.querySelector(".floating.popover[role='dialog']");
+    if (!panel) return null;
+    const box = panel.getBoundingClientRect();
+    for (const y of [box.top - 60, box.bottom + 60, box.top - 140, box.bottom + 140]) {
+      for (const x of [innerWidth / 2, 48, innerWidth - 48]) {
+        if (y < 0 || y >= innerHeight) continue;
+        const at = document.elementFromPoint(x, y);
+        // Plain page: not the panel, and nothing that does something of its own when pressed.
+        if (at && !panel.contains(at) && !at.closest("a, button, mark, input, textarea, nav"))
+          return { x, y };
+      }
+    }
+    return null;
+  });
+  if (!point) return false;
+  if (touch) await page.touchscreen.tap(point.x, point.y);
+  else await page.mouse.click(point.x, point.y);
+  return page
+    .waitForFunction(
+      (was) => document.querySelectorAll("[role='dialog']").length < was.dialogs,
+      before,
+      { timeout: 5_000 },
+    )
+    .then(
+      () => true,
+      () => false,
+    );
+}
+
 describe("in an installed app's window", () => {
   const signedIn = SCREENS.filter((s) => !hasSignedOutState(s));
 
@@ -186,8 +223,31 @@ describe("in an installed app's window", () => {
           },
         );
         try {
-          const controls = await reachable(page);
-          const exits = controls.filter((c) => c.exit !== null);
+          let controls = await reachable(page);
+          let exits = controls.filter((c) => c.exit !== null);
+          // A phone that scrolled to a highlight has put its bars away (decision 789), and the
+          // highlight's panel has no Close: a press beside it closes it, and the first scroll
+          // back up brings the bar with the way back.
+          if (exits.length === 0 && (await page.locator(".popover[role='dialog']").count()) > 0) {
+            expect(
+              await pressBeside(page, size === "phone"),
+              `${size}: a press beside the panel`,
+            ).toBe(true);
+            await page.mouse.wheel(0, -200);
+            // The bar slides back in: wait until it has an exit in reach and stands still.
+            const height = page.viewportSize()?.height ?? 0;
+            await expect
+              .poll(async () => {
+                const now = await reachable(page);
+                return (
+                  now.some((c) => c.exit !== null) &&
+                  now.every((c) => c.y >= INSETS.top && c.y <= height - INSETS.bottom)
+                );
+              })
+              .toBe(true);
+            controls = await reachable(page);
+            exits = controls.filter((c) => c.exit !== null);
+          }
           // When no way out is found, say what the page showed: this check has failed now and then
           // in CI on a reader screen on the phone, with no exit at all, and never locally (#209).
           expect(

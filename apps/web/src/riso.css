@@ -3187,7 +3187,7 @@ input.title-input {
   align-items: start;
   display: grid;
   gap: 56px;
-  grid-template-columns: minmax(0, var(--measure)) minmax(260px, 340px);
+  grid-template-columns: minmax(0, var(--column, var(--measure))) minmax(260px, 340px);
   justify-content: space-between;
 }
 
@@ -3336,7 +3336,9 @@ input.title-input {
   border-left: 3px solid var(--mark);
   font-family: var(--font-reading);
   font-size: var(--text-body);
+  margin: 0;
   padding-left: 10px;
+  white-space: pre-wrap;
 }
 
 .rail-list button,
@@ -3349,15 +3351,35 @@ input.title-input {
   padding: 6px 10px;
 }
 
+/* The field after an item's Collection chips finds one by its name or names a new one
+   (decision 835); what it would make is said on a button beside it. */
 .chip-form {
-  display: inline-block;
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
 }
 
 .chip-form input {
   border-radius: var(--radius-pill);
   font-size: var(--text-small);
   padding: 6px 12px;
-  width: 160px;
+  width: 200px;
+}
+
+.chip-form button {
+  margin: 0;
+}
+
+.chip-count {
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+  margin: 6px 0 0;
+}
+
+.chip-count:empty {
+  display: none;
 }
 
 .rail-settings label {
@@ -3387,13 +3409,61 @@ input.title-input {
   margin: 0;
 }
 
-/* Video and audio: the player stays at the top of the column while the transcript scrolls. */
+/* Video and audio (decision 836): the player, with the button that captures what it shows, stays
+   at the top of the column while the transcript scrolls, and never takes more than about half of
+   the window's height. A video's page is as wide as a page for reading (760 px), or as the text
+   where that is wider; the text under it keeps its measure. */
+.reader-page[data-kind="video"] {
+  --column: max(var(--measure), var(--page-reading));
+}
+
 .reader-media {
   background: var(--paper);
+  margin: 16px 0 0;
   padding-bottom: 8px;
   position: sticky;
   top: 58px;
   z-index: 5;
+}
+
+.video-frame {
+  aspect-ratio: 16 / 9;
+  position: relative;
+}
+
+.video-frame iframe {
+  border: 0;
+  height: 100%;
+  inset: 0;
+  position: absolute;
+  width: 100%;
+}
+
+.reader-media > audio,
+.reader-media > video {
+  display: block;
+}
+
+@media (min-width: 1101px) {
+  .reader-media > .video-frame,
+  .reader-media > video {
+    max-width: min(100%, 85vh);
+  }
+
+  /* What is brought into view (a highlight shown in the text, a control reached with Tab) lands
+     under the player that stays in place, not behind it: the bar, the player and its button. */
+  html:has(.reader-media) {
+    scroll-padding-top: 130px;
+  }
+
+  html:has(.reader-media > .video-frame),
+  html:has(.reader-media > video) {
+    scroll-padding-top: calc(58px + min(428px, 47.8vh) + 64px);
+  }
+}
+
+.media-notes {
+  margin: 8px 0 16px;
 }
 
 .reader-media .capture-actions {
@@ -3404,7 +3474,7 @@ input.title-input {
    beside it where there is room for both, otherwise a sheet over the right edge. */
 .content > .reader-page[data-details="closed"] {
   margin-left: auto;
-  max-width: var(--measure);
+  max-width: var(--column, var(--measure));
 }
 
 .reader-page[data-details="closed"] .reader-layout {
@@ -3436,7 +3506,7 @@ input.title-input {
 
   .content > .reader-page[data-details="open"] {
     margin-left: auto;
-    max-width: var(--measure);
+    max-width: var(--column, var(--measure));
   }
 
   .reader-page[data-details] .reader-rail {
@@ -3572,6 +3642,72 @@ input.title-input {
   font-size: var(--text-meta);
   min-height: 0;
   padding: 4px 10px;
+}
+
+/* A row of the details (decision 835): what was marked or written, and one menu at its corner.
+   The quote is the way to its place in the text, as a row's title is the way to its item. */
+.rail-list > li.mark-row {
+  align-items: start;
+  column-gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.mark-what > * + * {
+  margin-top: 8px;
+}
+
+.mark-row > .menu {
+  margin: -4px -6px 0 0;
+}
+
+.mark-row .menu-button.icon-button {
+  color: var(--ink-muted);
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  width: 32px;
+}
+
+.mark-row .menu-button.icon-button:hover,
+.mark-row .menu-button[aria-expanded="true"] {
+  color: var(--ink);
+}
+
+.mark-row .menu-items > button {
+  font-size: var(--text-label);
+  margin: 0;
+  min-height: 36px;
+  padding: 8px 10px;
+}
+
+.rail-list button.quote-link {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+  cursor: pointer;
+  display: block;
+  font: inherit;
+  margin: 0;
+  min-height: 0;
+  padding: 0;
+  text-align: left;
+  white-space: inherit;
+  width: 100%;
+}
+
+.rail-list button.quote-link:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--mark);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.mark-lost {
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  margin-bottom: 0;
 }
 
 .reader-page > div:not(.reader-layout, .dialog-backdrop) {
@@ -5234,12 +5370,40 @@ kbd {
   color: inherit;
 }
 
-/* The visual pass's notes: a long video has dozens, so they scroll in their own box and the
-   transcript stays within reach. */
+/* The visual pass's notes (decision 836): the time to play from, then what is on screen then, as
+   rows with the times in a column of their own. A long video has dozens, so they scroll in their
+   own box and the transcript stays within reach. */
 .visual-notes {
+  column-gap: 12px;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  list-style: none;
+  margin: 0;
   max-height: 20rem;
   overflow-y: auto;
-  padding-left: 1.2rem;
+  padding: 0;
+  row-gap: 8px;
+}
+
+.visual-notes > li {
+  align-items: baseline;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.visual-notes button {
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  color: var(--link);
+  font-variant-numeric: tabular-nums;
+  justify-content: flex-end;
+  margin: 0;
+  min-height: 0;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 /* A panel next to what it is about: a selection, a highlight, a link, an image (decision 362).
@@ -5569,8 +5733,23 @@ kbd {
     margin: 6px 8px 6px 0;
   }
 
+  /* The details' chips wrap into rows: 44 apart there too, whatever stands in the row with them. */
+  .reader-rail button.chip {
+    margin: 6px 8px 6px 0;
+  }
+
   .chip-row {
     gap: 0;
+  }
+
+  /* A scene's time is a word to press: 44 by 44 around it, and the rows 44 apart. */
+  .visual-notes {
+    row-gap: 0;
+  }
+
+  .visual-notes button {
+    min-height: 44px;
+    min-width: 44px;
   }
 
   .folder-toggle.icon-button {

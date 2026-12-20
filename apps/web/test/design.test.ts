@@ -2800,6 +2800,132 @@ describe("the stylesheet keeps the design system's word (#383)", () => {
     });
   });
 
+  it("gives a highlight in the details its words and one More button (#385)", async () => {
+    // The review counted three outlined pills under every highlight, all the time, and Delete
+    // weighed the same as the others.
+    const page = await harness.open(named("reader-details"), "desktop", "light", "ready");
+    try {
+      const rows = await page.evaluate(() =>
+        [...document.querySelectorAll(".reader-rail li.mark-row")].map((row) =>
+          [...row.querySelectorAll("button")]
+            .filter((button) => button.getClientRects().length > 0)
+            .map((button) =>
+              button.classList.contains("quote-link")
+                ? "the quote"
+                : (button.getAttribute("aria-label") ?? (button.textContent ?? "").trim()),
+            ),
+        ),
+      );
+      expect(rows.length).toBeGreaterThanOrEqual(2);
+      for (const row of rows) expect(row).toEqual(["the quote", "More for this highlight"]);
+      // Delete is in the menu, last and marked as the one that cannot be taken back lightly.
+      await page.getByRole("button", { name: "More for this highlight" }).first().click();
+      const menu = await page.evaluate(() =>
+        [...document.querySelectorAll(".reader-rail .menu-items > button")].map((button) => ({
+          name: (button.textContent ?? "").trim(),
+          danger: button.classList.contains("danger"),
+        })),
+      );
+      expect(menu.at(-1)).toEqual({ name: "Delete highlight", danger: true });
+      expect(menu.filter((entry) => entry.danger && entry.name !== "Remove note")).toHaveLength(1);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("finds a Collection by name where a library has more than the details show (#385)", async () => {
+    // The review's details listed every Collection as a chip: fine for three, not for thirty.
+    // The demo library here has eleven, and "ag" was typed.
+    const page = await harness.open(named("reader-collections"), "desktop", "light", "ready");
+    try {
+      const seen = () =>
+        page.evaluate(() => {
+          const rail = document.querySelector(".reader-rail") as HTMLElement;
+          const form = rail.querySelector(".chip-form") as HTMLElement;
+          return {
+            chips: [...rail.querySelectorAll("button.chip")]
+              .filter((chip) => chip.getClientRects().length > 0)
+              .map((chip) => (chip.textContent ?? "").trim()),
+            said: (rail.querySelector(".chip-count")?.textContent ?? "").trim(),
+            // The picker is part of the details, not a layer over them.
+            inFlow: getComputedStyle(form).position === "static",
+          };
+        });
+      expect(await seen()).toEqual({
+        chips: ["Agent design", "Agents at work"],
+        said: "",
+        inFlow: true,
+      });
+      // With nothing typed: the item's own Collection and what the Librarian suggests, and a
+      // count of the rest instead of a chip for each.
+      await page.getByRole("textbox", { name: "Find or name a Collection" }).fill("");
+      const idle = await seen();
+      expect(idle.chips.length).toBeLessThan(11);
+      expect(idle.chips).toContain("Agent design");
+      expect(idle.said).toBe(`${11 - idle.chips.length} more. Type a name to find one.`);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("gives a video a page's width, and keeps the transcript in sight under the player (#385)", async () => {
+    // The review's player was held to the text's column, and everything about the video (the
+    // player, the transcript's status, the scenes) stayed in place over the transcript.
+    const page = await harness.open(named("reader-video"), "desktop", "light", "ready");
+    try {
+      const seen = () =>
+        page.evaluate(() => {
+          const box = (selector: string) =>
+            (document.querySelector(selector) as HTMLElement).getBoundingClientRect();
+          const media = document.querySelector(".reader-media") as HTMLElement;
+          return {
+            page: Math.round(box(".reader-page").width),
+            text: Math.round(box('[data-testid="reader"]').width),
+            player: Math.round(box(".video-frame").height),
+            held: [...media.children].map((child) => child.className),
+            under: Math.round(innerHeight - media.getBoundingClientRect().bottom),
+            top: Math.round(media.getBoundingClientRect().top),
+            window: innerHeight,
+          };
+        });
+      const start = await seen();
+      expect(start.page).toBe(760);
+      expect(start.text).toBe(570);
+      expect(start.held).toEqual(["video-frame", "capture-actions"]);
+      // Scrolled into the transcript, the player stays under the bar, and at least two fifths
+      // of the window are the transcript's.
+      await page.evaluate(() => scrollTo(0, 500));
+      const read = await seen();
+      expect(read.top).toBeLessThanOrEqual(60);
+      expect(read.under).toBeGreaterThanOrEqual(read.window * 0.4);
+      // A low window: the player gives way, never more than about half of the height.
+      await page.setViewportSize({ width: 1440, height: 620 });
+      const low = await seen();
+      expect(low.player).toBeLessThanOrEqual(low.window * 0.48 + 1);
+      // The scenes are rows: no bullet, the times in a column of their own, each a plain link.
+      const scenes = await page.evaluate(() =>
+        [...document.querySelectorAll(".visual-notes > li")].map((row) => {
+          const time = row.querySelector("button") as HTMLElement;
+          const words = row.querySelector("span") as HTMLElement;
+          const style = getComputedStyle(time);
+          return {
+            bullet: getComputedStyle(row).listStyleType,
+            framed: style.borderTopWidth !== "0px" || style.backgroundColor !== "rgba(0, 0, 0, 0)",
+            time: Math.round(time.getBoundingClientRect().right),
+            words: Math.round(words.getBoundingClientRect().left),
+          };
+        }),
+      );
+      expect(scenes.length).toBeGreaterThanOrEqual(3);
+      for (const scene of scenes) {
+        expect(scene).toEqual({ ...scenes[0], bullet: "none", framed: false });
+        expect(scene.words).toBeGreaterThan(scene.time);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
   it("keeps every part of Membership under 3,500 pixels, with the one way back on a phone (#368)", async () => {
     // The review measured one page of 8,329 pixels. The demo profile has 63 interests.
     const screens = await walk();

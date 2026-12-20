@@ -474,6 +474,28 @@ export const COLLECTIONS: Collection[] = [
   },
 ];
 
+/**
+ * The rest of a library with more Collections than an item's details show as chips (decision
+ * 835). Only the `reader-collections` screen asks for them, so every other screen keeps the
+ * sidebar it has.
+ */
+export const MORE_COLLECTIONS: Collection[] = [
+  "Agents at work",
+  "Compilers",
+  "Databases",
+  "Gardening",
+  "Local-first software",
+  "Queues and streams",
+  "Typography",
+  "Writing well",
+].map((name, i) => ({
+  id: `c${i + 4}`,
+  name,
+  notForPublication: false,
+  createdAt: NOW - (40 + i) * DAY,
+  updatedAt: NOW - (12 + i) * DAY,
+}));
+
 const summary = (
   over: Partial<PageSummary> & Pick<PageSummary, "id" | "title" | "kind">,
 ): PageSummary => ({
