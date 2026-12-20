@@ -695,6 +695,35 @@ describe("reading the Encyclopedia", () => {
     expect(rows[1]).toMatchObject({ changes: 0, causes: [], cause: "compile" });
   });
 
+  it("keeps every changed page on the home when one page is revised hundreds of times (#377)", async () => {
+    const { id, cookie } = await createUser();
+    const itemId = await saved(cookie, "home-flood");
+    const names = ["Bit rot", "Link rot", "Format rot", "Media rot", "Software rot", "Data rot"];
+    for (const name of names) await concept(id, name, `Stored things decay [item:${itemId}].`);
+    const busy = await concept(id, "Upkeep", `Upkeep is revised often [item:${itemId}].`);
+    // A re-compile or a long upkeep run: 450 more revisions of one page, all of today.
+    const at = Date.now();
+    await env.DB.batch([
+      env.DB.prepare(
+        `WITH RECURSIVE n(i) AS (SELECT 2 UNION ALL SELECT i + 1 FROM n WHERE i < 451)
+         INSERT INTO page_revisions (id, user_id, page_id, revision, title, summary, body, cause, created_at)
+         SELECT ?1 || '-' || i, ?2, ?1, i, 'Upkeep', '', 'Upkeep is revised often.', 'upkeep', ?3 + i FROM n`,
+      ).bind(busy.pageId, id, at),
+      env.DB.prepare("UPDATE pages SET revision = 451, updated_at = ? WHERE id = ?").bind(
+        at + 451,
+        busy.pageId,
+      ),
+    ]);
+    const home = await json("/encyclopedia", cookie, EncyclopediaIndex);
+    const rows = home.recent.filter((r) => r.page.kind === "concept");
+    // The busy page once, first, with every change of the week counted; the others keep their
+    // place, so the home has its six tiles.
+    expect(rows[0]).toMatchObject({ changes: 451, cause: "upkeep", causes: ["upkeep", "compile"] });
+    expect(rows[0]?.page.title).toBe("Upkeep");
+    expect(rows.map((r) => r.page.title).sort()).toEqual([...names, "Upkeep"].sort());
+    for (const row of rows.slice(1)) expect(row).toMatchObject({ changes: 1, causes: ["compile"] });
+  });
+
   it("leaves a Topic with no item and no page out of the home's index (#377)", async () => {
     const { id, cookie } = await createUser();
     await saved(cookie, "home-topics");

@@ -77,56 +77,10 @@ export function toSummary(row: PageRow & { unread_only?: number }): PageSummary 
   };
 }
 
-/** How many of the latest revisions the home reads to find the pages changed latest. */
-const RECENT_REVISIONS = 400;
 /** How many changed pages the home lists. */
 const RECENT_PAGES = 20;
 /** "This week", for the count of a page's changes: the last seven days. */
 export const RECENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
-
-/**
- * The pages of a list of revisions (newest first), each once, in the order of their latest
- * revision: when that was and why, and how often and why the page changed since `since`.
- */
-export function changedPages(
-  revisions: { page_id: string; cause: PageRevision["cause"]; created_at: number }[],
-  since: number,
-): {
-  pageId: string;
-  cause: PageRevision["cause"];
-  causes: PageRevision["cause"][];
-  changes: number;
-  changedAt: number;
-}[] {
-  const pages = new Map<
-    string,
-    {
-      pageId: string;
-      cause: PageRevision["cause"];
-      causes: PageRevision["cause"][];
-      changes: number;
-      changedAt: number;
-    }
-  >();
-  for (const revision of revisions) {
-    let page = pages.get(revision.page_id);
-    if (!page) {
-      page = {
-        pageId: revision.page_id,
-        cause: revision.cause,
-        causes: [],
-        changes: 0,
-        changedAt: revision.created_at,
-      };
-      pages.set(revision.page_id, page);
-    }
-    if (revision.created_at >= since) {
-      page.changes += 1;
-      if (!page.causes.includes(revision.cause)) page.causes.push(revision.cause);
-    }
-  }
-  return [...pages.values()];
-}
 
 /**
  * The weight a source carries as evidence (decision 214 and the owner's answers of 08/12/2026):
@@ -429,15 +383,20 @@ export class Encyclopedia {
         )
         .bind(this.userId)
         .all<PageRow & { unread_only: number; items: number }>(),
-      // The latest revisions as three small columns. They are grouped by page below, so that a
-      // page the Librarian revised five times in a day is one entry of the home (decision 829).
+      // The pages changed latest, each once (decision 829): the pages last written to, read in
+      // that order through `pages_user_updated`, each with why and when its current revision was
+      // written. However often the Librarian revises one page, it is one row here and leaves the
+      // others their place.
       this.db
         .prepare(
-          `SELECT page_id, cause, created_at FROM page_revisions
-           WHERE user_id = ? ORDER BY created_at DESC LIMIT ${RECENT_REVISIONS}`,
+          `SELECT ${pageColumns("p")}, 0 AS unread_only, r.cause, r.created_at AS changed_at
+           FROM pages p
+           JOIN page_revisions r ON r.user_id = p.user_id AND r.page_id = p.id AND r.revision = p.revision
+           WHERE p.user_id = ? AND p.deleted_at IS NULL AND p.status = 'active'
+           ORDER BY p.updated_at DESC, p.id LIMIT ${RECENT_PAGES}`,
         )
         .bind(this.userId)
-        .all<{ page_id: string; cause: PageRevision["cause"]; created_at: number }>(),
+        .all<PageRow & { unread_only: number; cause: PageRevision["cause"]; changed_at: number }>(),
       this.db
         .prepare(
           "SELECT COUNT(*) AS n FROM pages WHERE user_id = ? AND deleted_at IS NULL AND status = 'active'",
@@ -446,20 +405,19 @@ export class Encyclopedia {
         .first<{ n: number }>(),
     ]);
     const count = new Map(counts.results.map((c) => [c.kind, c.n]));
-    const changed = changedPages(recent.results, Date.now() - RECENT_WINDOW_MS);
-    // A few more than are shown, for the ones whose page was deleted or retired since.
-    const latest = changed.slice(0, RECENT_PAGES + 10);
-    const changedRows = latest.length
+    // How often and why each of those pages changed this week: every revision of the week is
+    // counted, grouped by its cause, the cause of the newest revision first.
+    const changes = recent.results.length
       ? await this.db
           .prepare(
-            `SELECT ${pageColumns("p")}, 0 AS unread_only FROM pages p
-             WHERE p.user_id = ? AND p.deleted_at IS NULL AND p.status = 'active'
-               AND p.id IN (${latest.map(() => "?").join(", ")})`,
+            `SELECT page_id, cause, COUNT(*) AS n FROM page_revisions
+             WHERE user_id = ? AND created_at >= ?
+               AND page_id IN (${recent.results.map(() => "?").join(", ")})
+             GROUP BY page_id, cause ORDER BY MAX(revision) DESC`,
           )
-          .bind(this.userId, ...latest.map((c) => c.pageId))
-          .all<PageRow & { unread_only: number }>()
+          .bind(this.userId, Date.now() - RECENT_WINDOW_MS, ...recent.results.map((row) => row.id))
+          .all<{ page_id: string; cause: PageRevision["cause"]; n: number }>()
       : { results: [] };
-    const pageOf = new Map(changedRows.results.map((row) => [row.id, row]));
     const filed = topics.results.length
       ? await this.db
           .prepare(
@@ -488,22 +446,19 @@ export class Encyclopedia {
         }))
         // A Topic nothing is filed under yet has nothing to show on the home.
         .filter((t) => t.items > 0 || t.pages.length > 0),
-      recent: latest
-        .flatMap((c) => {
-          const row = pageOf.get(c.pageId);
-          return row
-            ? [
-                {
-                  page: toSummary(row),
-                  cause: c.cause,
-                  causes: c.causes,
-                  changes: c.changes,
-                  createdAt: c.changedAt,
-                },
-              ]
-            : [];
+      recent: recent.results
+        .map((row) => {
+          const week = changes.results.filter((c) => c.page_id === row.id);
+          return {
+            page: toSummary(row),
+            cause: row.cause,
+            causes: week.map((c) => c.cause),
+            changes: week.reduce((sum, c) => sum + c.n, 0),
+            createdAt: row.changed_at,
+          };
         })
-        .slice(0, RECENT_PAGES),
+        // By when the text last changed, which is the day the home says.
+        .sort((a, b) => b.createdAt - a.createdAt),
       total: total?.n ?? 0,
     };
   }

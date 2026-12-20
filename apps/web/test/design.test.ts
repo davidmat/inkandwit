@@ -1506,6 +1506,34 @@ describe("the Encyclopedia's home shows the Encyclopedia (#377)", () => {
         expect(new Set(home.feet).size, `${size}: ${home.feet.join(" ")}`).toBe(1);
         expect(home.ruled, size).toBe("1px");
         expect(home.lastTile, size).toBeCloseTo(0, 0);
+        // A grid of tiles is clipped above its first row and under its last, where its rules are.
+        // The ring of a link that has the keyboard must lie inside that: a tile's padding is its
+        // room, in the first row and the last.
+        const rings = await page.evaluate(() => {
+          let least = Number.POSITIVE_INFINITY;
+          let controls = 0;
+          for (const grid of document.querySelectorAll(".cards.tiles")) {
+            const style = getComputedStyle(grid);
+            for (const control of grid.querySelectorAll<HTMLElement>("a[href], button")) {
+              control.focus({ focusVisible: true } as FocusOptions);
+              const ring = getComputedStyle(control);
+              if (ring.outlineStyle === "none") continue;
+              const reach = parseFloat(ring.outlineWidth) + parseFloat(ring.outlineOffset);
+              // Read after the focus, which may have scrolled the page.
+              const box = grid.getBoundingClientRect();
+              const at = control.getBoundingClientRect();
+              controls += 1;
+              least = Math.min(
+                least,
+                at.top - reach - (box.top + parseFloat(style.borderTopWidth)),
+                box.bottom - parseFloat(style.borderBottomWidth) - (at.bottom + reach),
+              );
+            }
+          }
+          return { controls, least };
+        });
+        expect(rings.controls, size).toBeGreaterThanOrEqual(8);
+        expect(rings.least, size).toBeGreaterThanOrEqual(2);
       } finally {
         await page.close();
       }
