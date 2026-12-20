@@ -83,6 +83,8 @@ export interface SaveOutcome {
   skipped: string[];
   /** The names of the sources subscribed to instead of saving their links. */
   subscribed: string[];
+  /** Saved, but not moved to the shelf the owner chose: they stay where the API filed them. */
+  unmoved: { what: string; error: string }[];
 }
 
 /** Saves links and files one by one, and adds each saved item to a Collection when given one. */
@@ -93,7 +95,14 @@ export async function saveAll(
   collectionId?: string,
   choices: ReadonlyMap<string, LinkChoice> = new Map(),
 ): Promise<SaveOutcome> {
-  const outcome: SaveOutcome = { saved: [], reference: 0, failed: [], skipped: [], subscribed: [] };
+  const outcome: SaveOutcome = {
+    saved: [],
+    reference: 0,
+    failed: [],
+    skipped: [],
+    subscribed: [],
+    unmoved: [],
+  };
   const keep = async (
     what: string,
     save: () => Promise<{ id: string; type?: string }>,
@@ -106,11 +115,23 @@ export async function saveAll(
       // item to move yet).
       const filed = type === "repo" || type === "tool";
       const waiting = isWaiting(id);
-      const moved = !waiting && shelf !== undefined && (shelf === "reference") !== filed;
-      if (moved) await api.moveToShelf(id, shelf);
-      if (collectionId) await api.addToCollection(collectionId, id);
+      let inReference = filed;
       outcome.saved.push(id);
-      if (moved ? shelf === "reference" : filed) outcome.reference++;
+      // The item is saved by now: a move or a Collection that fails is reported as such, and the
+      // link is not offered to be saved again.
+      if (!waiting && shelf !== undefined && (shelf === "reference") !== filed) {
+        try {
+          await api.moveToShelf(id, shelf);
+          inReference = shelf === "reference";
+        } catch (e) {
+          outcome.unmoved.push({ what, error: (e as Error).message });
+        }
+      }
+      if (inReference) outcome.reference++;
+      if (collectionId)
+        await api.addToCollection(collectionId, id).catch((e: Error) => {
+          outcome.unmoved.push({ what, error: e.message });
+        });
     } catch (e) {
       outcome.failed.push({ what, error: (e as Error).message });
     }
@@ -171,6 +192,10 @@ export function describe(outcome: SaveOutcome): string {
   if (outcome.failed.length)
     parts.push(
       `${outcome.failed.length} could not be saved: ${outcome.failed.map((f) => `${f.what} (${f.error})`).join(", ")}.`,
+    );
+  if (outcome.unmoved.length)
+    parts.push(
+      `Saved, but not filed as you chose: ${outcome.unmoved.map((f) => `${f.what} (${f.error})`).join(", ")}.`,
     );
   if (outcome.skipped.length)
     parts.push(`Only PDF and EPUB files can be saved; skipped ${outcome.skipped.join(", ")}.`);
