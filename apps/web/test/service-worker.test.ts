@@ -14,6 +14,7 @@ import { type Browser, chromium, type Page } from "playwright";
 import { build } from "vite";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { SCREENS, startHarness } from "../screens/harness.ts";
+import { OFFLINE_MESSAGE } from "../src/offline-rules.ts";
 import { HAND_OVER_MS } from "../src/service-worker.ts";
 import { keptAhead, LARGE, serviceWorkerPlugin } from "../sw-plugin.ts";
 
@@ -176,8 +177,9 @@ describe("the service worker", () => {
     await context.setOffline(true);
     await page.reload();
     expect(await commitOf(page)).toBe("aaaaaaa");
-    // The app itself ran: without the API it says so in its own words, not the browser's.
-    await page.getByText(/could not be reached/).waitFor();
+    // The app itself ran: without the API it says so in its own words, not the browser's, and
+    // in one sentence (decision 906).
+    await page.getByText(OFFLINE_MESSAGE).waitFor();
     // A screen it has never opened is answered with the kept app too.
     await page.goto(`${origin}/encyclopedia`);
     expect(await commitOf(page)).toBe("aaaaaaa");
