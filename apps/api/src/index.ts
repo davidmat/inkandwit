@@ -154,6 +154,7 @@ import { endItemReport, itemReport, reportItem } from "./reports";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
 import { search } from "./search";
+import { setup } from "./setup";
 import {
   addPasskey,
   newPasskeyOptions,
@@ -162,6 +163,7 @@ import {
   signInWays,
   wayCheck,
 } from "./sign-in-ways";
+import { addStored, holdRoom, NO_ROOM } from "./storage";
 import { sha256Hex } from "./util";
 import { deleteVectors } from "./vectors";
 import { webmcp } from "./webmcp";
@@ -255,6 +257,8 @@ api.get("/me", async (c) => {
     .first<{ id: string; name: string; admin: number }>();
   return c.json(Me.parse(user ? { ...user, admin: user.admin === 1 } : null));
 });
+
+api.get("/setup", (c) => c.json(setup(c.env)));
 
 /**
  * What each link pasted into Add is (decision 851), so the dialog can offer to subscribe to a feed
@@ -380,17 +384,30 @@ api.post("/uploads", async (c) => {
   if (!body) return c.json({ error: "the file is empty" }, 400);
   const refusal = await savingRefused(c.env, c.var.userId);
   if (refusal) return refuseSave(c, refusal);
+  // A file needs room (decision 870): held before the item is made, so a library that is full
+  // gains no item that failed. What was held for a file that was not kept is given back.
+  if (!(await holdRoom(c.env.DB, c.var.userId, length))) return c.json({ error: NO_ROOM }, 403);
+  const giveBack = () => addStored(c.env.DB, c.var.userId, -length).catch(() => {});
   const library = new Library(c.env.DB, c.var.userId);
   const type = contentType === "application/pdf" ? "pdf" : "epub";
-  const item = await library.createItem(uploadUrl(name), {
-    type,
-    title: titleFromName(name, false),
-  });
+  const item = await library
+    .createItem(uploadUrl(name), { type, title: titleFromName(name, false) })
+    .catch(async (error) => {
+      await giveBack();
+      throw error;
+    });
   try {
     await c.env.SNAPSHOTS.put(fileSnapshotKey(library.userId, item.id), body, {
       httpMetadata: { contentType },
       customMetadata: { name },
     });
+  } catch (error) {
+    await giveBack();
+    const reason = `could not store the upload: ${(error as Error).message}`;
+    await library.recordFailure(item.id, "snapshot", reason);
+    return c.json({ error: reason, id: item.id }, 503);
+  }
+  try {
     await c.env.INGEST.send({
       stage: "snapshot",
       userId: library.userId,
@@ -810,7 +827,7 @@ api.get("/collections", async (c) => {
   const collections = new Collections(c.env.DB, c.var.userId);
   const item = c.req.query("for");
   const body: CollectionList = {
-    collections: await collections.list(),
+    collections: await collections.listWithCounts(),
     suggested: item
       ? await collections.suggest(item, (c.req.query("title") ?? "").slice(0, 300))
       : [],

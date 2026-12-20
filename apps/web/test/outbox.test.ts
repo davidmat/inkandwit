@@ -4,7 +4,7 @@
  * API answered from the screens' fixtures with `Idempotency-Key` kept as the API keeps it, and
  * the network switched off and on.
  */
-import type { Page } from "playwright";
+import type { Locator, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { type BuiltApp, cached, openControlled, startBuiltApp } from "./built-app";
 
@@ -72,9 +72,19 @@ async function highlightWord(page: Page) {
   await page.getByRole("button", { name: "Highlight", exact: true }).click();
 }
 
-/** The new highlight's note: its "Add note", the last in the list of highlights. */
+/** A choice from the More menu of a row of the details: a highlight's, or a note's (decision 835). */
+async function fromMore(row: Locator, name: string) {
+  await row.getByRole("button", { name: /^More for this/ }).click();
+  await row.getByRole("button", { name, exact: true }).click();
+}
+
+/**
+ * The note of the highlight just made offline: "Add note" under More, in its own row of the
+ * details. The row is found by its id, not as the list's last: the list is in the text's order,
+ * and the row is not there yet in the moment after the highlight was made.
+ */
 async function addNote(page: Page, body: string) {
-  await page.getByRole("button", { name: "Add note", exact: true }).last().click();
+  await fromMore(page.locator('li[id^="highlight-waiting-"]').last(), "Add note");
   await page.getByRole("textbox", { name: "Note" }).fill(body);
   await page.getByRole("button", { name: "Save note" }).click();
 }
@@ -234,7 +244,7 @@ describe("changes made offline", () => {
       await made.waitFor();
       expect(await waitingChanges(page)).toBe(1);
       // Never tried while offline, so deleting it drops it instead of queueing its removal.
-      await made.getByRole("button", { name: "Delete highlight" }).click();
+      await fromMore(made, "Delete highlight");
       await expect.poll(() => waitingChanges(page)).toBe(0);
       await expect.poll(() => sending(page)).toBe(false);
 
@@ -254,12 +264,12 @@ describe("changes made offline", () => {
       app.calls.length = 0;
       await context.setOffline(true);
       // The fixtures' note n1, on highlight h2: edited, then removed, while offline.
-      const note = page.locator("#highlight-h2 .note-actions");
-      await note.getByRole("button", { name: "Edit note" }).click();
+      const row = page.locator("#highlight-h2");
+      await fromMore(row, "Edit note");
       await page.getByRole("textbox", { name: "Note" }).fill("Edited offline");
       await page.getByRole("button", { name: "Save note" }).click();
       await expect.poll(() => waitingChanges(page)).toBe(1);
-      await note.getByRole("button", { name: "Remove note" }).click();
+      await fromMore(row, "Remove note");
       // The edit is dropped before anything could send it: only the removal waits.
       await expect.poll(() => waitingChanges(page)).toBe(1);
 
@@ -295,8 +305,8 @@ describe("changes made offline", () => {
         );
       });
       await expect.poll(() => sending(page)).toBe(true);
-      const note = page.locator("#highlight-h2 .note-actions");
-      await note.getByRole("button", { name: "Edit note" }).click();
+      const row = page.locator("#highlight-h2");
+      await fromMore(row, "Edit note");
       await page.getByRole("textbox", { name: "Note" }).fill("Edited on a slow line");
       await page.getByRole("button", { name: "Save note" }).click();
       // Kept on the device while the sender still holds the outbox.
@@ -336,8 +346,7 @@ describe("changes made offline", () => {
         await expect.poll(() => sending(page)).toBe(true);
         // First a note edit, then a highlight: the edit's flush sends both, so the highlight's
         // own flush finds its answer already taken by another sender.
-        const note = page.locator("#highlight-h2 .note-actions");
-        await note.getByRole("button", { name: "Edit note" }).click();
+        await fromMore(page.locator("#highlight-h2"), "Edit note");
         await page.getByRole("textbox", { name: "Note" }).fill(`Edit ${refuse}`);
         await page.getByRole("button", { name: "Save note" }).click();
         await expect.poll(() => waitingChanges(page)).toBe(1);
@@ -427,7 +436,7 @@ describe("changes made offline", () => {
       await context.setOffline(true);
       await highlightWord(page);
       const waitingHighlight = page.locator('li[id^="highlight-waiting-"]');
-      await waitingHighlight.getByRole("button", { name: "Add note", exact: true }).click();
+      await fromMore(waitingHighlight, "Add note");
       await page.getByRole("textbox", { name: "Note" }).fill("On a refused highlight");
       await page.getByRole("button", { name: "Save note" }).click();
       await page.getByText("Waiting to be sent").waitFor();

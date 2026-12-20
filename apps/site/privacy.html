@@ -78,7 +78,9 @@
             When you send the request slip on this site, your browser sends what you typed to the
             Ink&nbsp;&amp;&nbsp;Wit API at api.inkandwit.app: your e-mail address and, if you
             added one, your line about yourself. That, and when you asked, is all that is kept of
-            a request. Where it came from is not kept, and the slip sets no cookie.
+            a request. Where it came from is not kept with it, and the slip sets no cookie. Like
+            every request the service answers, it leaves a line in the request log described
+            under <a href="#logs">Logs</a>.
           </p>
           <ul>
             <li>
@@ -103,8 +105,9 @@
             </li>
             <li>
               <strong>Counting.</strong> So that nobody can flood the slip, Cloudflare counts how
-              many requests one connection sends in a minute. The count is gone after that minute,
-              and Ink&nbsp;&amp;&nbsp;Wit does not store the connection&rsquo;s address.
+              many requests one connection sends in a minute. The count is gone after that minute.
+              The connection&rsquo;s address is in no table of Ink&nbsp;&amp;&nbsp;Wit: it is
+              only in the request log, for up to seven days.
             </li>
           </ul>
 
@@ -152,7 +155,9 @@
           <ul>
             <li>
               <strong>Your account.</strong> Your name, your e-mail address, your passkeys, and a
-              session cookie set by the API at api.inkandwit.app. If you sign in with Google, also
+              session cookie set by the API at api.inkandwit.app. Of a passkey only the public
+              half is kept: the half that signs you in never leaves your device or your password
+              manager. If you sign in with Google, also
               Google&rsquo;s own id for your Google account and the address Google shows for it,
               so that you can tell which one it is. Your e-mail address is used only for messages
               about the account itself: your invitation, a link to confirm an address, a notice to
@@ -162,9 +167,7 @@
               your address or asks to use it for another account. Nobody who does that, or who
               types your address to ask for a link, is told that you are a member. A link back
               into an account is deleted a day after it was made. Nothing from your library is
-              e-mailed, and there are no newsletters. The owner sees members&rsquo; names and
-              addresses and whether a member signs in with Google, and nothing of what a member
-              saves or reads, but a page the member chose to share, described next.
+              e-mailed, and there are no newsletters.
             </li>
             <li>
               <strong>A page you report a problem with.</strong> When a page was not read well,
@@ -197,6 +200,28 @@
           </ul>
           <p>
             All of it is stored on Cloudflare: the databases in Western Europe and the files in R2.
+          </p>
+
+          <h2 id="owner">What the owner can see</h2>
+          <p>
+            The owner looks after the library on an admin site of its own. It shows accounts and
+            counts: each member&rsquo;s name and address, how they sign in and when they last
+            did, whether the account is open, the invitations they sent, what the work of the
+            models and the posts read from X cost for the account in a month, and how much room
+            the account&rsquo;s files take. It shows figures for everyone together, such as how
+            many pages were saved in a day and how often saving failed. It shows nothing of a
+            library: no title, no address of a saved page, no text and no search word. It has no
+            way to sign in as a member. The one exception is yours to make: a page you report a
+            problem with, described above. What the owner does on that site is written to a log
+            that can only be added to.
+          </p>
+          <p>
+            Whoever runs a service can also read what it stores, and so can the owner, with
+            Cloudflare&rsquo;s own tools: the database and the saved files hold your library in a
+            form the server can read, because the Librarian reads it there. The rule is that the
+            owner does this only where the law requires it or to deal with a security incident,
+            never to see what somebody reads, and writes each time into that same log, with the
+            reason.
           </p>
 
           <h2>What stays on your device</h2>
@@ -238,6 +263,35 @@
             browser&rsquo;s maker (such as Google, Apple, Mozilla or Microsoft) to reach your
             device. Its content is encrypted so that the push service cannot read it. Nobody else
             receives your data.
+          </p>
+
+          <h2 id="logs">Logs</h2>
+          <ul>
+            <li>
+              <strong>Requests.</strong> Cloudflare keeps a log of the requests the service
+              answers, for up to seven days, so that faults and misuse can be found: when, which
+              address of the service was asked for, from which internet address and browser, and
+              how it ended. The address asked for can hold the number of an item, never its title.
+              The values that follow a question mark in it, where search words travel, are
+              removed before the line is kept, and what a request carries in its body is not
+              logged.
+            </li>
+            <li>
+              <strong>Faults.</strong> When something fails, the service writes a line to the same
+              log. It names an item by its number and carries the error&rsquo;s own words, which
+              can hold the address of the page that failed.
+            </li>
+            <li>
+              <strong>Calls to a model.</strong> For each call, Cloudflare&rsquo;s AI Gateway
+              keeps which model was called, how much text went in and came out, what it cost and
+              when. It keeps neither the text that was sent nor the answer. Ink&nbsp;&amp;&nbsp;Wit
+              keeps the same figures for your account, so that the owner can keep the cost within
+              bounds, and no text there either. One exception stands for now: when the Librarian
+              searches the web, the gateway&rsquo;s log keeps the query and the results.
+            </li>
+          </ul>
+          <p>
+            The owner reads these logs to find faults, and for nothing else.
           </p>
 
           <h2>Keeping and removing</h2>
@@ -290,6 +344,7 @@
           <li><a href="https://members.inkandwit.app">Sign in</a></li>
           <li><a href="https://docs.inkandwit.app/">Docs</a></li>
           <li><a href="/privacy">Privacy</a></li>
+          <li><a href="/terms">Terms</a></li>
           <li><a href="https://github.com/davidmat/inkandwit">Source</a></li>
         </ul>
         <p class="colophon-note">

@@ -20,7 +20,9 @@ export type State =
   /** Signed out, and signing in finds an account its member deleted and can still keep. */
   | "leaving"
   /** Signed in to a member's account that signs in with Google alone. */
-  | "google";
+  | "google"
+  /** The Reading shelf is read through, and the library holds the rest. */
+  | "nothing-to-read";
 
 export interface Screen {
   name: string;
@@ -52,9 +54,11 @@ export async function markDone(page: Page, row = 0) {
 
 export const SCREENS: Screen[] = [
   {
+    // `empty` is a library that holds nothing, which welcomes its member (decision 848);
+    // `nothing-to-read` is an empty shelf of a library that holds something (#382).
     name: "library-reading",
     path: "/",
-    states: ["ready", "empty", "loading", "error", "offline"],
+    states: ["ready", "empty", "nothing-to-read", "loading", "error", "offline"],
   },
   { name: "library-reference", path: "/reference", states: ["ready"] },
   { name: "library-stacks", path: "/?shelf=stacks", states: ["ready"] },
@@ -149,6 +153,36 @@ export const SCREENS: Screen[] = [
       await page.getByRole("heading", { name: "Summary" }).waitFor();
     },
   },
+  {
+    // A library with more Collections than the details show as chips (decision 835): the item's
+    // own and the suggested ones are chips, and the field finds the rest by name. Here "ag" was
+    // typed: the two that match, and what Enter would make.
+    name: "reader-collections",
+    path: "/items/a1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.evaluate(() => localStorage.setItem("screens.collections", "many"));
+      await page.reload();
+      await page.getByRole("button", { name: "Details" }).click();
+      const field = page.getByRole("textbox", { name: "Find or name a Collection" });
+      await field.fill("ag");
+      await page.getByRole("button", { name: "New Collection “ag”" }).waitFor();
+      await field.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    },
+  },
+  {
+    // The text's size and its lines are chosen under More (decision 834): here Large, in wide
+    // lines where the window has room for them, with the menu still open.
+    name: "reader-text",
+    path: "/items/a1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "More for this item" }).click();
+      await page.getByRole("button", { name: "Large", exact: true }).click();
+      const wide = page.getByRole("button", { name: "Wide", exact: true });
+      if (await wide.isVisible()) await wide.click();
+    },
+  },
   { name: "reader-video", path: "/items/v1", states: ["ready"] },
   { name: "reader-failed", path: "/items/f1", states: ["ready"] },
   {
@@ -165,11 +199,36 @@ export const SCREENS: Screen[] = [
   { name: "reader-shared", path: "/items/a2", states: ["ready"] },
   { name: "encyclopedia", path: "/encyclopedia", states: ["ready", "empty", "loading", "error"] },
   { name: "encyclopedia-kind", path: "/encyclopedia?kind=concept", states: ["ready"] },
+  // A page found by its name as it is typed, and a name no page has (#387).
+  { name: "encyclopedia-find", path: "/encyclopedia?find=agent", states: ["ready"] },
+  { name: "encyclopedia-find-none", path: "/encyclopedia?find=zebra", states: ["ready"] },
   { name: "encyclopedia-page", path: "/encyclopedia/pg1", states: ["ready", "loading", "error"] },
   // A long Topic page: forty items and thirty sources (#366).
   { name: "encyclopedia-topic", path: "/encyclopedia/pg2", states: ["ready"] },
   { name: "collections", path: "/collections", states: ["ready", "empty"] },
   { name: "collection", path: "/collections/c1", states: ["ready", "empty"] },
+  {
+    // What a Collection has besides its items is under More (decision 837): here one kept from
+    // publication, which its page says under its name and its menu with a tick.
+    name: "collection-menu",
+    path: "/collections/c3",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "More for this Collection" }).click();
+      await page.getByRole("button", { name: "Not for publication" }).waitFor();
+    },
+  },
+  {
+    // Its name is changed in a dialog from that menu.
+    name: "collection-rename",
+    path: "/collections/c1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "More for this Collection" }).click();
+      await page.getByRole("button", { name: "Rename…" }).click();
+      await page.getByRole("dialog", { name: "Rename Collection" }).waitFor();
+    },
+  },
   { name: "chat", path: "/chat", states: ["ready", "empty", "error"] },
   { name: "bulletin", path: "/bulletin", states: ["ready", "empty", "error"] },
   { name: "bulletin-history", path: "/bulletin?history=true", states: ["ready"] },
@@ -302,6 +361,11 @@ export const SCREENS: Screen[] = [
     name: "membership-invitations",
     path: "/membership?section=invitations",
     states: ["ready", "empty"],
+  },
+  {
+    name: "membership-connections",
+    path: "/membership?section=connections",
+    states: ["ready"],
   },
   {
     // A confirmed address (`ready`), one waiting for its link (`member`), none yet (`empty`).

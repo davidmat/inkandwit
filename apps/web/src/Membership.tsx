@@ -33,7 +33,9 @@ import { Failure, Loading, PageHeader } from "./Layout";
 import { MembershipCardSection } from "./MembershipCard";
 import { ReadingSetting } from "./Reading";
 import { restingLine } from "./rest";
+import { ConnectionsSection } from "./Setup";
 import { SignInWaysSection } from "./SignInWays";
+import { TermsLine } from "./Terms";
 import { ThisDeviceSection } from "./ThisDevice";
 import { usePageTitle } from "./title";
 import { useMedia } from "./use-media";
@@ -679,6 +681,11 @@ export const PARTS = [
   },
   { id: "invitations", label: "Invitations", about: "Invite someone, and see who joined." },
   {
+    id: "connections",
+    label: "Extension and assistants",
+    about: "Save from Chrome, and let an assistant use your library.",
+  },
+  {
     id: "account",
     label: "Account",
     about: "Your e-mail address, your ways to sign in, and deleting your account.",
@@ -689,6 +696,14 @@ export const PARTS = [
     about: "Notifications, offline copies, appearance, reading and keyboard shortcuts.",
   },
 ] as const;
+
+/**
+ * A device with nothing to point with (a phone, a tablet without a trackpad) is taken to have no
+ * keyboard either, so the shortcuts are not listed there (#390). The question is asked of every
+ * pointer the device has: an iPad beside a trackpad lists them.
+ */
+export const NO_KEYBOARD = "(any-hover: none)";
+const DEVICE_WITHOUT_KEYS = "Notifications, offline copies, appearance and reading.";
 
 export type PartId = (typeof PARTS)[number]["id"];
 
@@ -848,6 +863,7 @@ export function MembershipPage({
   });
 
   const narrow = useMedia(NARROW);
+  const keys = !useMedia(NO_KEYBOARD);
   const id = partFrom(search ?? (typeof window === "undefined" ? "" : window.location.search));
   const part = PARTS.find((p) => p.id === id) ?? PARTS[0];
   usePageTitle(id === "card" ? null : part.label);
@@ -1100,8 +1116,10 @@ export function MembershipPage({
         <EmailSection api={api} />
         <SignInWaysSection api={api} />
         <DeleteAccountSection api={api} />
+        <TermsLine />
       </>
     ),
+    connections: <ConnectionsSection api={api} />,
     device: (
       <>
         <ThisDeviceSection api={api} pushOn={push} />
@@ -1111,15 +1129,17 @@ export function MembershipPage({
         <div id="reading-section">
           <ReadingSetting />
         </div>
-        <section aria-labelledby="shortcuts" id="shortcuts-section" className="settings-section">
-          <h2 id="shortcuts">Keyboard shortcuts</h2>
-          <p className="muted">
-            <small>They work anywhere except while typing in a field.</small>
-          </p>
-          <ShortcutList shortcuts={SHORTCUTS} />
-          <h3>In Periodicals</h3>
-          <ShortcutList shortcuts={PERIODICALS_SHORTCUTS} />
-        </section>
+        {keys ? (
+          <section aria-labelledby="shortcuts" id="shortcuts-section" className="settings-section">
+            <h2 id="shortcuts">Keyboard shortcuts</h2>
+            <p className="muted">
+              <small>They work anywhere except while typing in a field.</small>
+            </p>
+            <ShortcutList shortcuts={SHORTCUTS} />
+            <h3>In Periodicals</h3>
+            <ShortcutList shortcuts={PERIODICALS_SHORTCUTS} />
+          </section>
+        ) : null}
       </>
     ),
   };
@@ -1146,7 +1166,7 @@ export function MembershipPage({
                   <li key={p.id}>
                     <a href={partHref(p.id)}>
                       <strong>{p.label}</strong>
-                      <small>{p.about}</small>
+                      <small>{p.id === "device" && !keys ? DEVICE_WITHOUT_KEYS : p.about}</small>
                     </a>
                   </li>
                 ))}

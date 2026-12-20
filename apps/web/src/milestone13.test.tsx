@@ -533,6 +533,31 @@ describe("Chat", () => {
     }
   });
 
+  it("opens with the words Search handed over in its field, and sends nothing (#389)", async () => {
+    const sendChat = vi.fn();
+    const api: Api = {
+      ...emptyApi(),
+      chat: vi.fn(async () => ({ messages: [], keepDays: 7 })),
+      sendChat,
+    };
+    const onAsk = vi.fn();
+    const { rerender } = render(<ChatPage api={api} ask="  agent undo " onAsk={onAsk} />);
+    const field = (await screen.findByLabelText("Message the Librarian")) as HTMLTextAreaElement;
+    expect(field.value).toBe("agent undo");
+    // The field is where the owner goes on typing, and Send is ready.
+    expect(document.activeElement).toBe(field);
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+    expect(sendChat).not.toHaveBeenCalled();
+    // The address is told to let go of the words, once; what was typed since stays in the field.
+    expect(onAsk).toHaveBeenCalledTimes(1);
+    fireEvent.change(field, { target: { value: "What did I save about agent undo?" } });
+    rerender(<ChatPage api={api} onAsk={onAsk} />);
+    expect(field.value).toBe("What did I save about agent undo?");
+    expect(onAsk).toHaveBeenCalledTimes(1);
+  });
+
   it("opens about a card (Discuss), and shows cards asked for in Chat with their actions", async () => {
     const asked = card({
       id: "c5",

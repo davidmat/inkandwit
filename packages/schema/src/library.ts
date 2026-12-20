@@ -272,13 +272,19 @@ export const ItemQuery = z.object({
 });
 export type ItemQuery = z.infer<typeof ItemQuery>;
 
-/** Body of `GET /shelves`: how many items each Library view holds. All includes Done. */
+/**
+ * Body of `GET /shelves`: how many items each Library view holds. All includes Done. `deleted` is
+ * how many wait in Deleted: they are in no view, and a library is new only while this is 0 too.
+ * An answer a device kept from before the field existed reads as 0, so the Library still opens
+ * from it offline.
+ */
 export const ShelfCounts = z.object({
   reading: z.number().int().nonnegative(),
   reference: z.number().int().nonnegative(),
   stacks: z.number().int().nonnegative(),
   done: z.number().int().nonnegative(),
   all: z.number().int().nonnegative(),
+  deleted: z.number().int().nonnegative().default(0),
 });
 export type ShelfCounts = z.infer<typeof ShelfCounts>;
 
@@ -488,12 +494,16 @@ export const Collection = z.object({
 });
 export type Collection = z.infer<typeof Collection>;
 
+/** A Collection in the list: with how many items it holds, those in Deleted not counted. */
+export const ListedCollection = Collection.extend({ itemCount: z.number().int().min(0) });
+export type ListedCollection = z.infer<typeof ListedCollection>;
+
 /**
  * Body of `GET /collections`: most recently used first, so clients can offer them as chips. With
  * `?for=<item>`, `suggested` names up to three that fit the item, best first (decision 200).
  */
 export const CollectionList = z.object({
-  collections: z.array(Collection),
+  collections: z.array(ListedCollection),
   suggested: z.array(z.string()).default([]),
 });
 export type CollectionList = z.infer<typeof CollectionList>;
@@ -586,6 +596,19 @@ export const Me = z.object({
   admin: z.boolean().default(false),
 });
 export type Me = z.infer<typeof Me>;
+
+/**
+ * Where a member finds the two ways into their library that are not the web app (decision 848):
+ * the Chrome extension, and the connector an assistant is given. It is the same for every member
+ * of an environment and says nothing of an account.
+ */
+export const Setup = z.object({
+  /** The extension's page in the Chrome Web Store; null where the environment has no item there. */
+  extensionStore: z.string().url().nullable(),
+  /** The address a connector is added with in an assistant. */
+  connector: z.string().url(),
+});
+export type Setup = z.infer<typeof Setup>;
 
 /** The one-time code the extension's sign-in hand-off gave it (decision 507). */
 export const ExtensionSignInCode = z.object({ code: z.string().min(20).max(200) });

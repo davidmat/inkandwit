@@ -344,6 +344,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where the Chrome extension and the connector for an assistant are found */
+        get: operations["setup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/items": {
         parameters: {
             query?: never;
@@ -2604,7 +2621,7 @@ export interface components {
             items: components["schemas"]["Item"][];
         };
         CollectionList: {
-            collections: components["schemas"]["Collection"][];
+            collections: components["schemas"]["ListedCollection"][];
             /** @default [] */
             suggested: string[];
         };
@@ -2875,6 +2892,7 @@ export interface components {
             ceilingEur: number;
             dailySaves: number;
             dailyXPosts: number;
+            storageGb: number;
         };
         GoogleStart: {
             /** @enum {string} */
@@ -3082,7 +3100,7 @@ export interface components {
             jobs: components["schemas"]["JobState"][];
         };
         /** @enum {string} */
-        JobName: "stalled" | "periodicals" | "librarian" | "publicist" | "encyclopedia" | "bulletin" | "summaries" | "push" | "x-compliance" | "statistics" | "removals";
+        JobName: "stalled" | "periodicals" | "librarian" | "publicist" | "encyclopedia" | "bulletin" | "summaries" | "push" | "x-compliance" | "storage" | "statistics" | "removals";
         JobRun: {
             id: string;
             job: components["schemas"]["JobName"];
@@ -3195,6 +3213,14 @@ export interface components {
         };
         LinkUpdate: {
             dismissed: boolean;
+        };
+        ListedCollection: {
+            id: string;
+            name: string;
+            notForPublication: boolean;
+            createdAt: number;
+            updatedAt: number;
+            itemCount: number;
         };
         /** @enum {string} */
         Mark: "bold" | "italic" | "code" | "strike" | "sub" | "sup";
@@ -3700,6 +3726,11 @@ export interface components {
         SendInvite: {
             email: components["schemas"]["EmailAddress"];
         };
+        Setup: {
+            extensionStore: string | null;
+            /** Format: uri */
+            connector: string;
+        };
         /** @enum {string} */
         Shelf: "reading" | "reference" | "done" | "stacks";
         ShelfCounts: {
@@ -3708,6 +3739,8 @@ export interface components {
             stacks: number;
             done: number;
             all: number;
+            /** @default 0 */
+            deleted: number;
         };
         ShelfMove: {
             shelf: components["schemas"]["Shelf"];
@@ -4541,6 +4574,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Setup"];
                 };
             };
             /** @description The request failed; `error` says why. */

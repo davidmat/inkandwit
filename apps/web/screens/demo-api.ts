@@ -4,7 +4,8 @@
  * `ready` (the default), `empty`, `loading` (page data never arrives), `error` (page data fails)
  * `signed-out` or `offline` (no network, and page data not kept on the device, as the service
  * worker answers then), `member` (signed in to an account that is not an admin's) or `leaving`
- * (signed out, and signing in finds an account its member deleted and can still keep). The
+ * (signed out, and signing in finds an account its member deleted and can still keep), or
+ * `nothing-to-read` (the Reading shelf is read through, and the library holds the rest). The
  * account and its Collections always load, so the shell is drawn. A test that wants a page drawn
  * again while its data is on the way sets `localStorage["screens.hold"]` once the first draw is
  * there: page data asked for after that never arrives.
@@ -30,7 +31,8 @@ type State =
   | "offline"
   | "member"
   | "leaving"
-  | "google";
+  | "google"
+  | "nothing-to-read";
 const state = (localStorage.getItem("screens.state") ?? "ready") as State;
 
 const never = <T>() => new Promise<T>(() => {});
@@ -43,6 +45,8 @@ const fail = () =>
 
 /** Asked on every read, unlike the state: it is set while the app is open. */
 const held = () => localStorage.getItem("screens.hold") !== null;
+/** A library of many Collections, for the screen that finds one by its name (decision 835). */
+const crowded = () => localStorage.getItem("screens.collections") === "many";
 
 /** Page data: the fixture, or the state's stand-in for it. */
 function data<T>(ready: T, empty: T): Promise<T> {
@@ -51,14 +55,19 @@ function data<T>(ready: T, empty: T): Promise<T> {
   return Promise.resolve(state === "empty" ? empty : ready);
 }
 
-const shelfItems = (shelf?: Shelf) => F.ITEMS.filter((i) => (shelf ? i.shelf === shelf : true));
+/** The library's items: all of them, or all but the Reading shelf's once that is read through. */
+const kept = () =>
+  state === "nothing-to-read" ? F.ITEMS.filter((i) => i.shelf !== "reading") : F.ITEMS;
+
+const shelfItems = (shelf?: Shelf) => kept().filter((i) => (shelf ? i.shelf === shelf : true));
 
 const counts = () => ({
   reading: shelfItems("reading").length,
   reference: shelfItems("reference").length,
   stacks: shelfItems("stacks").length,
   done: shelfItems("done").length,
-  all: F.ITEMS.length,
+  all: kept().length,
+  deleted: F.DELETED.length,
 });
 
 const found = (id: string): Item => {
@@ -86,6 +95,7 @@ export const demoApi: Api = {
         ? null
         : { id: "u1", name: "David", admin: state !== "member" && state !== "google" },
     ),
+  setup: () => ok(F.SETUP),
   health: () => ok({ status: "ok", commit: "demo", environment: "local" }),
   upload: () => ok({ id: "new", type: "pdf", status: "queued" }),
   save: () => ok({ id: "new", type: "article", status: "queued" }),
@@ -120,34 +130,37 @@ export const demoApi: Api = {
     page.view === "deleted"
       ? data({ items: F.DELETED, next: null }, { items: [], next: null })
       : data({ items: shelfItems(page.shelf), next: null }, { items: [], next: null }),
-  shelves: () => data(counts(), { reading: 0, reference: 0, stacks: 0, done: 0, all: 0 }),
+  shelves: () =>
+    data(counts(), { reading: 0, reference: 0, stacks: 0, done: 0, all: 0, deleted: 0 }),
   upNext: () =>
-    data(
-      {
-        entries: [
-          // The reasons are the API's own (`score()` in apps/api/src/review.ts), and the order is
-          // its ranking, which is not the list's: the list is newest first.
+    state === "nothing-to-read"
+      ? ok({ entries: [] })
+      : data(
           {
-            rank: 1,
-            reason: "42% in, and it matches your Topic AI agents.",
-            item: found("a1"),
+            entries: [
+              // The reasons are the API's own (`score()` in apps/api/src/review.ts), and the order is
+              // its ranking, which is not the list's: the list is newest first.
+              {
+                rank: 1,
+                reason: "42% in, and it matches your Topic AI agents.",
+                item: found("a1"),
+              },
+              {
+                rank: 2,
+                reason: "60% in, and rated highly relevant when you saved it.",
+                item: found("p1"),
+              },
+              { rank: 3, reason: "Matches Martin Kleppmann's writing.", item: found("a2") },
+              { rank: 4, reason: "Matches what you read on x.com.", item: found("t1") },
+              {
+                rank: 5,
+                reason: "Back from the Stacks: related to what you just read.",
+                item: { ...found("s2"), resurfaced: true },
+              },
+            ],
           },
-          {
-            rank: 2,
-            reason: "60% in, and rated highly relevant when you saved it.",
-            item: found("p1"),
-          },
-          { rank: 3, reason: "Matches Martin Kleppmann's writing.", item: found("a2") },
-          { rank: 4, reason: "Matches what you read on x.com.", item: found("t1") },
-          {
-            rank: 5,
-            reason: "Back from the Stacks: related to what you just read.",
-            item: { ...found("s2"), resurfaced: true },
-          },
-        ],
-      },
-      { entries: [] },
-    ),
+          { entries: [] },
+        ),
   moveToShelf: (id, shelf) => ok({ ...found(id), shelf }),
   deleteItem: () => ok(undefined),
   restoreItem: (id) => ok(found(id)),
@@ -223,13 +236,25 @@ export const demoApi: Api = {
   itemLinks: (id) => ok({ links: id === "a1" ? F.LINKS : [] }),
   dismissLink: () => ok(undefined),
   listCollections: (forItem) =>
-    ok({ collections: state === "empty" ? [] : F.COLLECTIONS, suggested: forItem ? ["c1"] : [] }),
+    ok({
+      collections:
+        state === "empty"
+          ? []
+          : crowded()
+            ? [...F.COLLECTIONS, ...F.MORE_COLLECTIONS]
+            : F.COLLECTIONS,
+      suggested: forItem ? ["c1"] : [],
+    }),
   createCollection: (name) => ok({ ...(F.COLLECTIONS[0] as F.CollectionT), id: "new", name }),
   getCollection: (id) =>
     data(
       {
         collection: F.COLLECTIONS.find((c) => c.id === id) ?? (F.COLLECTIONS[0] as F.CollectionT),
-        items: [found("a1"), found("t1"), found("v1"), found("r1")],
+        // As many as the list says it holds.
+        items: [found("a1"), found("t1"), found("v1"), found("r1")].slice(
+          0,
+          F.COLLECTIONS.find((c) => c.id === id)?.itemCount ?? 4,
+        ),
       },
       {
         collection: F.COLLECTIONS.find((c) => c.id === id) ?? (F.COLLECTIONS[0] as F.CollectionT),

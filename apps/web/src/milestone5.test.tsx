@@ -1,9 +1,11 @@
-import type { Collection, Item, Link } from "@library/schema";
+import type { Collection, Item, Link, ListedCollection } from "@library/schema";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
 import { CollectionPage, CollectionsPage } from "./Collections";
 import { ItemDetails } from "./ItemDetails";
+import { Notices } from "./Notices";
+import { clearNotices } from "./notify";
 import { hrefFor, marked, SEARCH_DEBOUNCE_MS, Search } from "./Search";
 import { emptyApi } from "./testing";
 
@@ -36,16 +38,18 @@ const ITEM: Item = {
   updatedAt: 1,
 };
 
-const collection = (over: Partial<Collection>): Collection => ({
+const collection = (over: Partial<ListedCollection>): ListedCollection => ({
   id: "c1",
   name: "Go",
   notForPublication: false,
   createdAt: 1,
   updatedAt: 1,
+  itemCount: 0,
   ...over,
 });
 
 afterEach(() => {
+  clearNotices();
   cleanup();
   vi.useRealTimers();
   window.history.replaceState(null, "", "/"); // Search keeps its query in the address
@@ -167,6 +171,47 @@ describe("search", () => {
     ]);
   });
 
+  it("hands the words to Chat, under the results and where nothing was found (#389)", async () => {
+    const found = {
+      meaning: true,
+      results: [
+        {
+          kind: "item" as const,
+          id: "item1",
+          itemId: "item1",
+          title: "Errors are values",
+          snippet: "",
+          matchedBy: ["keyword" as const],
+          score: 1,
+        },
+      ],
+    };
+    const search = vi
+      .fn()
+      .mockResolvedValueOnce(found)
+      .mockResolvedValue({ meaning: true, results: [] });
+    render(<Search api={{ ...emptyApi(), search }} />);
+    const box = screen.getByLabelText("Search the library");
+    // Before anything is searched for there is nothing to hand over.
+    expect(screen.queryByRole("link", { name: /ask the Librarian in Chat/i })).toBeNull();
+    fireEvent.change(box, { target: { value: " errors & values? " } });
+    await act(async () => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+    });
+    // Under the results: the address carries the words, trimmed and escaped.
+    expect(
+      screen.getByRole("link", { name: "Ask the Librarian in Chat" }).getAttribute("href"),
+    ).toBe("/chat?ask=errors%20%26%20values%3F");
+    fireEvent.change(box, { target: { value: "nothing like this" } });
+    await act(async () => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+    });
+    expect(screen.getByText(/No matches/)).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "ask the Librarian in Chat" }).getAttribute("href"),
+    ).toBe("/chat?ask=nothing%20like%20this");
+  });
+
   it("offers Try again when a search fails, and searches again", async () => {
     const earlier = {
       kind: "item" as const,
@@ -223,6 +268,29 @@ describe("search", () => {
     expect(new URLSearchParams(window.location.search).get("kind")).toBe("page");
   });
 
+  it("keeps words the router reads as something else: a phrase in quotes, a number (#387)", async () => {
+    // As a link in the app carries them (`asTyped`), and as the address holds them after typing.
+    window.history.replaceState(
+      null,
+      "",
+      `/search?${new URLSearchParams({ q: '"\\"agent undo\\""' })}`,
+    );
+    const search = vi.fn(async () => ({ results: [], semantic: true }) as never);
+    const { unmount } = render(<Search api={{ ...emptyApi(), search }} />);
+    const box = () => screen.getByRole("searchbox") as HTMLInputElement;
+    expect(box().value).toBe('"agent undo"');
+    await vi.waitFor(() => expect(search).toHaveBeenCalledWith({ q: '"agent undo"' }));
+    fireEvent.change(box(), { target: { value: "1e3" } });
+    expect(new URLSearchParams(window.location.search).get("q")).toBe('"1e3"');
+    fireEvent.change(box(), { target: { value: "plain words" } });
+    expect(window.location.search).toBe("?q=plain+words");
+    unmount();
+    // An address from before the rule: a phrase in quotes is still that phrase.
+    window.history.replaceState(null, "", `/search?${new URLSearchParams({ q: '"agent undo"' })}`);
+    render(<Search api={{ ...emptyApi(), search }} />);
+    expect(box().value).toBe('"agent undo"');
+  });
+
   it("ignores a kind it does not know", async () => {
     window.history.replaceState(null, "", "/search?kind=nonsense&q=retries");
     const search = vi.fn(async () => ({ results: [], semantic: true }) as never);
@@ -256,8 +324,12 @@ describe("search", () => {
 });
 
 describe("Collections", () => {
-  it("lists Collections and creates one", async () => {
-    let list = [collection({ notForPublication: true })];
+  it("lists Collections with what each holds, and creates one", async () => {
+    let list = [
+      collection({ notForPublication: true, itemCount: 3 }),
+      collection({ id: "c0", name: "One", itemCount: 1 }),
+      collection({ id: "c9", name: "None" }),
+    ];
     const api: Api = {
       ...emptyApi(),
       listCollections: vi.fn(async () => ({ collections: list })),
@@ -269,19 +341,23 @@ describe("Collections", () => {
     };
     render(<CollectionsPage api={api} />);
     await flush();
+    // A tile says how many items it holds, and its one setting on the same line (#389).
+    const tiles = () =>
+      within(screen.getByRole("list", { name: "Collections" }))
+        .getAllByRole("listitem")
+        .map((tile) => tile.textContent);
+    expect(tiles()).toEqual(["Go3 items · Not for publication", "One1 item", "NoneNo items"]);
     expect(screen.getByTestId("not-for-publication")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("New Collection name"), { target: { value: "Rust" } });
     fireEvent.click(screen.getByText("Create"));
     await flush();
     expect(api.createCollection).toHaveBeenCalledWith("Rust");
-    expect(
-      within(screen.getByRole("list", { name: "Collections" })).getAllByRole("listitem"),
-    ).toHaveLength(2);
+    expect(tiles()).toHaveLength(4);
   });
 
   it("browses a Collection, removes an item, flags it not for publication and removes it", async () => {
     let items = [ITEM];
-    let current = collection({});
+    let current: Collection = collection({});
     const api: Api = {
       ...emptyApi(),
       getCollection: vi.fn(async () => ({ collection: current, items })),
@@ -293,25 +369,104 @@ describe("Collections", () => {
         return current;
       }),
     };
-    render(<CollectionPage api={api} collectionId="c1" />);
+    render(
+      <>
+        <CollectionPage api={api} collectionId="c1" />
+        <Notices />
+      </>,
+    );
     await flush();
+    // Its name is a title to read, with what it holds under it (#389).
+    expect(screen.getByRole("heading", { level: 1, name: "Go" })).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByText("1 item")).toBeTruthy();
+    // A row is the Library's row: where it is from, its shelf and its age.
+    const row = within(screen.getByRole("list", { name: "Items in Collection" })).getByRole(
+      "listitem",
+    );
+    expect(row.querySelector(".meta")?.textContent).toMatch(/^example\.com · Reading · /);
+    expect(row.querySelector(".meta time")).toBeTruthy();
     expect(screen.getByText("Errors are values")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "More for Errors are values" }));
     fireEvent.click(screen.getByText("Remove from Collection"));
     await flush();
     expect(api.removeFromCollection).toHaveBeenCalledWith("c1", "item1");
     expect(screen.getByText(/No items in this Collection yet\./)).toBeTruthy();
+    expect(screen.getByText("No items")).toBeTruthy();
 
-    fireEvent.click(screen.getByLabelText(/Not for publication/));
+    // Not for publication is set under More, and the page says so under its title.
+    expect(screen.queryByTestId("not-for-publication")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More for this Collection" }));
+    const keep = screen.getByRole("button", { name: "Not for publication" });
+    expect(keep.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(keep);
     await flush();
     expect(api.updateCollection).toHaveBeenCalledWith("c1", { notForPublication: true });
-    expect((screen.getByLabelText(/Not for publication/) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByTestId("not-for-publication").textContent).toMatch(/the Publicist never/);
+    expect(screen.getByRole("status").textContent).toMatch(/^Not for publication\./);
+    fireEvent.click(screen.getByRole("button", { name: "More for this Collection" }));
+    expect(
+      screen.getByRole("button", { name: "Not for publication" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Not for publication" }));
+    await flush();
+    expect(api.updateCollection).toHaveBeenLastCalledWith("c1", { notForPublication: false });
+    expect(screen.queryByTestId("not-for-publication")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "More for this Collection" }));
     fireEvent.click(screen.getByText("Remove Collection"));
     await flush();
     expect(api.deleteCollection).toHaveBeenCalledWith("c1");
     expect(screen.getByText(/Collection removed/)).toBeTruthy();
+  });
+
+  it("renames a Collection in a dialog from its More menu (#389)", async () => {
+    let current: Collection = collection({});
+    const updateCollection = vi.fn(async (_id: string, update: { name?: string }) => {
+      if (update.name === "Taken") throw new Error("Another Collection has that name.");
+      current = { ...current, ...update } as Collection;
+      return current;
+    });
+    const api: Api = {
+      ...emptyApi(),
+      getCollection: vi.fn(async () => ({ collection: current, items: [] })),
+      updateCollection,
+    };
+    render(<CollectionPage api={api} collectionId="c1" />);
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "More for this Collection" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rename…" }));
+    const dialog = screen.getByRole("dialog", { name: "Rename Collection" });
+    const field = within(dialog).getByLabelText("Collection name") as HTMLInputElement;
+    expect(field.value).toBe("Go");
+
+    // The same name changes nothing and asks nothing of the server.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
+    await flush();
+    expect(updateCollection).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    // A name another Collection has is said in the dialog, which stays.
+    fireEvent.click(screen.getByRole("button", { name: "More for this Collection" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rename…" }));
+    const again = () => screen.getByRole("dialog", { name: "Rename Collection" });
+    fireEvent.change(within(again()).getByLabelText("Collection name"), {
+      target: { value: "Taken" },
+    });
+    fireEvent.click(within(again()).getByRole("button", { name: "Rename" }));
+    await flush();
+    expect(within(again()).getByRole("alert").textContent).toBe(
+      "Another Collection has that name.",
+    );
+
+    fireEvent.change(within(again()).getByLabelText("Collection name"), {
+      target: { value: "  Rust  " },
+    });
+    fireEvent.click(within(again()).getByRole("button", { name: "Rename" }));
+    await flush();
+    expect(updateCollection).toHaveBeenLastCalledWith("c1", { name: "Rust" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Rust" })).toBeTruthy();
   });
 });
 

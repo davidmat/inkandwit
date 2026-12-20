@@ -8,6 +8,13 @@ const TEXT_NODE = 3;
 const ELEMENT_NODE = 1;
 
 export const HIGHLIGHT_CLASS = "reader-highlight";
+/**
+ * A mark over nothing to read: in a code block, the break between two lines with the indentation
+ * of the next. It belongs to its highlight like the others (a click there opens it, and the marks
+ * together hold the quote), but it is not painted, so a highlight over several lines of code marks
+ * the code and not the room before it.
+ */
+export const GAP_CLASS = "reader-highlight-gap";
 
 function isElement(node: Node): node is HTMLElement {
   return node.nodeType === ELEMENT_NODE;
@@ -151,6 +158,47 @@ function pieces(leaf: HTMLElement): Piece[] {
   return out;
 }
 
+function inCode(node: Node): HTMLElement | null {
+  for (let n: Node | null = node.parentNode; n; n = n.parentNode)
+    if (isElement(n) && n.tagName === "PRE") return n;
+  return null;
+}
+
+/** Whether the text of a code block before `node` ends at the start of a line. */
+function startsLine(pre: HTMLElement, node: Text): boolean {
+  const before = pre.ownerDocument.createRange();
+  before.setStart(pre, 0);
+  before.setEnd(node, 0);
+  return /(^|\n)[ \t]*$/.test(before.toString());
+}
+
+/**
+ * Lengths of the runs of a highlighted text in a code block, text and gap by turns, the first one
+ * text (and empty when the text begins with a gap). A gap is a line break with the spaces and tabs
+ * around it, and the indentation of a line whose break came before this text.
+ */
+function codeRuns(data: string, atLineStart: boolean): number[] {
+  const gaps: [number, number][] = [];
+  const lead = atLineStart ? (/^[ \t]+/.exec(data)?.[0].length ?? 0) : 0;
+  if (lead) gaps.push([0, lead]);
+  const gap = /[ \t]*\n[ \t]*/g;
+  for (let found = gap.exec(data); found; found = gap.exec(data)) {
+    const end = found.index + found[0].length;
+    const last = gaps.at(-1);
+    // The indentation that led the text can run on into a break: one gap.
+    if (last && found.index <= last[1]) last[1] = Math.max(last[1], end);
+    else gaps.push([found.index, end]);
+  }
+  const runs: number[] = [];
+  let at = 0;
+  for (const [start, end] of gaps) {
+    runs.push(start - at, end - start);
+    at = end;
+  }
+  if (at < data.length) runs.push(data.length - at);
+  return runs;
+}
+
 /** Wraps the content in a text-model span in `<mark>` elements carrying the highlight's ID. */
 export function paint(
   root: HTMLElement,
@@ -160,9 +208,9 @@ export function paint(
 ): HTMLElement[] {
   const doc = root.ownerDocument;
   const marks: HTMLElement[] = [];
-  const wrap = (node: Node) => {
+  const wrap = (node: Node, gap = false) => {
     const mark = doc.createElement("mark");
-    mark.className = [HIGHLIGHT_CLASS, ...classes].join(" ");
+    mark.className = [HIGHLIGHT_CLASS, ...classes, ...(gap ? [GAP_CLASS] : [])].join(" ");
     mark.dataset.highlight = id;
     node.parentNode?.insertBefore(mark, node);
     mark.appendChild(node);
@@ -177,9 +225,13 @@ export function paint(
       if (piece.end > position.start && piece.start < position.end && piece.end > piece.start)
         todo.push(piece);
   }
+  // The code block being painted, and whether the text painted so far ends at a line's start.
+  let block: HTMLElement | null = null;
+  let atLineStart = false;
   for (const piece of todo) {
     if (piece.atom) {
       wrap(piece.node);
+      block = null;
       continue;
     }
     let text = piece.node as Text;
@@ -192,7 +244,24 @@ export function paint(
     const to = snapToCharacter(text.data, Math.min(position.end, piece.end) - piece.start, 1);
     if (from > 0) text = text.splitText(from);
     if (to - from < text.data.length) text.splitText(to - from);
-    wrap(text);
+    const pre = inCode(text);
+    if (!pre) {
+      wrap(text);
+      block = null;
+      continue;
+    }
+    if (block !== pre) atLineStart = startsLine(pre, text);
+    block = pre;
+    const data = text.data;
+    const runs = codeRuns(data, atLineStart);
+    atLineStart = /\n[ \t]*$/.test(data) || (atLineStart && /^[ \t]*$/.test(data));
+    for (const [i, length] of runs.entries()) {
+      if (!length) continue;
+      const rest = length < text.data.length ? text.splitText(length) : null;
+      wrap(text, i % 2 === 1);
+      if (!rest) break;
+      text = rest;
+    }
   }
   return marks;
 }

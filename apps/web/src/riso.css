@@ -60,10 +60,21 @@
   --text-title: 16px; /* an item's title in a list; a field under a finger */
   --text-prose: 17px; /* the Librarian's words and quotes, in the reading face */
   --text-reading: 19px; /* an article, an Encyclopedia page, a draft */
+  --text-reading-l: 22px; /* an article whose reader chose Large; Small is `--text-prose` */
   --text-heading: 20px; /* a section of a page */
   --text-display-s: clamp(24px, 2.4vw, 32px); /* an entry's title, in a pane */
   --text-display-m: 32px; /* a page's title where room is short; a draft's title */
   --text-display-l: clamp(32px, 4.5vw, 44px); /* a page's title, and an article's */
+
+  /*
+   * The measure (decision 834): how wide a column of text for reading is. It is counted in the
+   * text's own size, so a line holds about 66 characters at each of the three sizes (570 px at the
+   * medium one), and about 80 where the reader chose wide lines (680 px). `Reading.tsx` puts the
+   * choice on this element.
+   */
+  --reading-size: var(--text-reading);
+  --reading-ems: 30;
+  --measure: calc(var(--reading-size) * var(--reading-ems));
 
   --radius-note: 10px;
   --radius-card: 14px;
@@ -315,10 +326,11 @@ textarea {
   padding: 8px 12px;
 }
 
+/* A field is set in the display face whatever its height (#390): the lines of a text area stood
+   in the reading face beside fields that did not. A draft's body alone is text to read while it
+   is written, and says so itself. */
 textarea {
-  font-family: var(--font-reading);
-  font-size: var(--text-title);
-  line-height: 1.55;
+  line-height: 1.5;
   width: 100%;
 }
 
@@ -1026,14 +1038,40 @@ html:active-view-transition-type(screen) .content {
   line-height: 0.98;
 }
 
+/* The item's facts, with a dot between two of them and never one where a row ends or begins
+   (#385). Each fact carries its dot before it, and the line is drawn a dot's width to the left
+   and cut off there, so the dot that would begin a row is not seen. The cut leaves room for a
+   link's focus ring and, above and below, for its 44 pixels under a finger. */
 .item-header .meta-line {
-  align-items: center;
+  --dot: 1.2em;
+  clip-path: inset(-14px -4px -14px calc(var(--dot) - 4px));
   color: var(--ink-muted);
   display: flex;
   flex-wrap: wrap;
   font-size: var(--text-label);
   font-weight: 600;
-  gap: 4px 6px;
+  margin-left: calc(-1 * var(--dot));
+  row-gap: 4px;
+}
+
+.item-header .meta-line > span {
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.item-header .meta-line > span::before {
+  content: "·";
+  display: inline-block;
+  text-align: center;
+  width: var(--dot);
+}
+
+/* A long byline gives way before the line's other facts do. */
+.item-header .meta-line > .meta-author {
+  flex: 0 1 auto;
+  min-width: 4em;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* A page shared with the admin (Report a problem, decision 847): a line under the header for as
@@ -1051,6 +1089,18 @@ html:active-view-transition-type(screen) .content {
 
 /* Reader: Spectral at a calm measure, Riso highlights. Overrides @library/reader's variables. */
 
+:root[data-reading-size="small"] {
+  --reading-size: var(--text-prose);
+}
+
+:root[data-reading-size="large"] {
+  --reading-size: var(--text-reading-l);
+}
+
+:root[data-reading-width="wide"] {
+  --reading-ems: 35.8;
+}
+
 .content .reader {
   --reader-text: var(--ink-reading);
   --reader-muted: var(--ink-muted);
@@ -1061,7 +1111,15 @@ html:active-view-transition-type(screen) .content {
   font-family: var(--font-reading);
   font-size: var(--text-reading);
   line-height: 1.65;
-  max-width: 680px;
+  max-width: var(--measure);
+}
+
+:root[data-reading-size="small"] .content .reader {
+  font-size: var(--text-prose);
+}
+
+:root[data-reading-size="large"] .content .reader {
+  font-size: var(--text-reading-l);
 }
 
 .content .reader h1,
@@ -1119,6 +1177,17 @@ html:active-view-transition-type(screen) .content {
 
 .content .reader code {
   font-family: var(--font-mono);
+}
+
+/* Copy is a small pill like every other one (#385); the reader's own look is for other pages. */
+.content .reader .reader-copy {
+  border: 1.5px solid var(--ink-line);
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+  font: 600 var(--text-meta) / 1 var(--font-display);
+  margin: 0;
+  min-height: 28px;
+  padding: 0 12px;
 }
 
 /* Floating panels: the selection toolbar and the highlight sheet. */
@@ -1231,7 +1300,91 @@ footer {
 }
 
 .empty-action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
   margin-top: 14px;
+}
+
+/* A new member's first screen (decision 848): the Library while it holds nothing. Three ways to
+   fill it, each a card with the one thing to press. The lines are solid: these are things to do,
+   and a dashed frame says that something is not here (decision 793). */
+.first-ways {
+  margin: 0 0 24px;
+}
+
+/* It takes the Library's whole width, the column of Up next too, which an empty library has
+   nothing for: three cards then stand in one row on a desktop. */
+.split > div:has(> .first-ways) {
+  grid-column: 1 / -1;
+}
+
+.first-ways > p {
+  max-width: 560px;
+}
+
+.ways {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+}
+
+.ways > li {
+  background: var(--paper-raised);
+  border: 2px solid var(--ink-line);
+  border-radius: var(--radius-card);
+  min-width: 0;
+  padding: 16px 18px;
+}
+
+.ways > li > h3 {
+  margin-top: 0;
+}
+
+.ways > li > :last-child {
+  margin-bottom: 0;
+}
+
+.way-action {
+  margin: 12px 0;
+}
+
+/* Add is the app's pink wherever it stands (decision 794). */
+.first-ways button.primary {
+  background: var(--pink);
+  border-color: var(--ink-line);
+  color: var(--on-pink);
+}
+
+.first-ways button.primary:hover {
+  box-shadow: var(--offset);
+}
+
+/* An address to copy: shown whole, breaking where it must, with Copy beside it. */
+.copy-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.copy-row code {
+  background: var(--paper);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  font-size: var(--text-small);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 6px 10px;
+  user-select: all;
+}
+
+.copy-row button {
+  margin: 0;
 }
 
 .chip {
@@ -1394,7 +1547,10 @@ footer {
     grid-column: 2;
   }
 
-  .cards > li.card-row:not(:has(> .rank)):has(> .row-actions .small) {
+  /* A small button stands beside its row's words. Two buttons with words on them do not fit
+     there (#390: beside Restore and Delete permanently a title had about 100 pixels and ran to
+     three lines), so a row marked `wide-actions` keeps them under its words. */
+  .cards > li.card-row:not(:has(> .rank), .wide-actions):has(> .row-actions .small) {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 }
@@ -1546,13 +1702,6 @@ footer {
   justify-self: start;
 }
 
-.title-form {
-  align-items: center;
-  display: flex;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
 /* A title edited in place: its words start at the page's edge, not its border's (#362), and it
    gives way to what shares its row on a narrow screen. */
 input.title-input {
@@ -1572,13 +1721,6 @@ input.title-input {
 input.title-input:hover,
 input.title-input:focus {
   border-color: var(--ink-line);
-}
-
-.toggle {
-  align-items: center;
-  display: inline-flex;
-  font-weight: 600;
-  gap: 8px;
 }
 
 button.danger {
@@ -1608,11 +1750,36 @@ button.danger {
 
 /* Writing desk. */
 
-.pitch-angle {
+/* A pitch's heading is its few words; its angle, a sentence or two, is set to be read (#389,
+   decision 838). */
+.pitch-topic {
   font-size: var(--text-heading);
   letter-spacing: -0.01em;
   line-height: 1.2;
   margin: 10px 0 0;
+}
+
+.pitch .pitch-angle {
+  margin: 8px 0 0;
+}
+
+/* What a pitch or a claim rests on: each item named once, its passages under its name. */
+ul.pitch-sources {
+  list-style: none;
+  margin: 8px 0 0;
+  padding-left: 0;
+}
+
+.pitch-sources > li > a {
+  font-weight: 600;
+}
+
+.pitch-sources p {
+  margin: 2px 0 0;
+}
+
+.pitch ol .pitch-sources {
+  margin-bottom: 10px;
 }
 
 .pitch details {
@@ -1647,6 +1814,15 @@ textarea.draft-body {
   display: grid;
   gap: 8px;
   padding-left: 18px;
+}
+
+/* A draft's sources under their numbers: the passage or the note is a line under the title. */
+.draft-sources q,
+.draft-sources em,
+.draft-sources code,
+.draft-sources strong {
+  display: block;
+  margin-top: 2px;
 }
 
 .split-side .card h2 {
@@ -2036,6 +2212,37 @@ html:has(.dialog-backdrop) {
 .chips.kinds small {
   font-weight: 400;
   margin-left: 4px;
+}
+
+/* On a phone the kinds are one row that scrolls sideways (#387), as Search's are: eight chips
+   stood in three rows over the first page. The row runs to the screen's edges (the page's own
+   margin, taken back), so a chip cut off there says there is more; it is padded above and below
+   by what a chip of 32 answers a finger with (44) and a focus ring needs, which a row that
+   scrolls would cut. */
+@media (max-width: 800px) {
+  .chips.kinds {
+    flex-wrap: nowrap;
+    margin: 2px calc(-16px - var(--safe-right)) 18px calc(-16px - var(--safe-left));
+    overflow-x: auto;
+    padding: 6px calc(16px + var(--safe-right)) 6px calc(16px + var(--safe-left));
+    scrollbar-width: none;
+  }
+
+  .chips.kinds .chip {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+
+/* Under the pages a name found: how many more there are, and the way into the pages' text. */
+.found-more {
+  align-items: center;
+  color: var(--ink-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--text-small);
+  gap: 8px 14px;
+  margin: 16px 0 0;
 }
 
 .page-links p {
@@ -2632,8 +2839,37 @@ button.link {
 }
 
 .menu-items > hr {
+  border: 0;
   border-top: 1px solid var(--hairline);
   margin: 4px 0;
+  width: 100%;
+}
+
+/* A setting that is on or off, in a menu (a Collection's "Not for publication", #389): its name,
+   and a tick at the row's end while it is on. */
+.menu-items > button.menu-check {
+  gap: 16px;
+  justify-content: space-between;
+}
+
+/* A choice among a few, made in the menu (the reader's text, decision 834): its name, then its
+   values side by side. The chosen one is filled, as a chosen chip is. */
+.menu-choice {
+  align-items: center;
+  color: var(--ink);
+  display: flex;
+  font: 600 var(--text-label) / 1.2 var(--font-display);
+  gap: 16px;
+  justify-content: space-between;
+  min-height: 36px;
+  padding: 4px 10px;
+}
+
+/* Under 700 pixels a column of text is as wide as the window: there is no line to make longer. */
+@media (max-width: 699px) {
+  .menu-choice.lines {
+    display: none;
+  }
 }
 
 /* Signed out: no shell, a card on the plate (decision 297). */
@@ -2949,23 +3185,9 @@ button.large {
   }
 }
 
-/* A Collection's page: its name is the title, edited in place; its settings sit quietly under it. */
-.title-form {
-  align-items: center;
-  gap: 8px;
-}
-
+/* A title edited in place (a draft's) is printed like every page's title. */
 input.title-input {
   text-shadow: var(--overprint-x) var(--overprint-y) 0 var(--pink);
-}
-
-.collection-settings {
-  margin: 4px 0 20px;
-}
-
-.collection-settings .toggle {
-  color: var(--ink-muted);
-  font-size: var(--text-label);
 }
 
 /* The reader (milestone 15): a toolbar that stays in reach, the text at once, and the item's
@@ -3056,7 +3278,7 @@ input.title-input {
   align-items: start;
   display: grid;
   gap: 56px;
-  grid-template-columns: minmax(0, 680px) minmax(260px, 340px);
+  grid-template-columns: minmax(0, var(--column, var(--measure))) minmax(260px, 340px);
   justify-content: space-between;
 }
 
@@ -3205,7 +3427,9 @@ input.title-input {
   border-left: 3px solid var(--mark);
   font-family: var(--font-reading);
   font-size: var(--text-body);
+  margin: 0;
   padding-left: 10px;
+  white-space: pre-wrap;
 }
 
 .rail-list button,
@@ -3218,15 +3442,35 @@ input.title-input {
   padding: 6px 10px;
 }
 
+/* The field after an item's Collection chips finds one by its name or names a new one
+   (decision 835); what it would make is said on a button beside it. */
 .chip-form {
-  display: inline-block;
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
 }
 
 .chip-form input {
   border-radius: var(--radius-pill);
   font-size: var(--text-small);
   padding: 6px 12px;
-  width: 160px;
+  width: 200px;
+}
+
+.chip-form button {
+  margin: 0;
+}
+
+.chip-count {
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+  margin: 6px 0 0;
+}
+
+.chip-count:empty {
+  display: none;
 }
 
 .rail-settings label {
@@ -3256,13 +3500,61 @@ input.title-input {
   margin: 0;
 }
 
-/* Video and audio: the player stays at the top of the column while the transcript scrolls. */
+/* Video and audio (decision 836): the player, with the button that captures what it shows, stays
+   at the top of the column while the transcript scrolls, and never takes more than about half of
+   the window's height. A video's page is as wide as a page for reading (760 px), or as the text
+   where that is wider; the text under it keeps its measure. */
+.reader-page[data-kind="video"] {
+  --column: max(var(--measure), var(--page-reading));
+}
+
 .reader-media {
   background: var(--paper);
+  margin: 16px 0 0;
   padding-bottom: 8px;
   position: sticky;
   top: 58px;
   z-index: 5;
+}
+
+.video-frame {
+  aspect-ratio: 16 / 9;
+  position: relative;
+}
+
+.video-frame iframe {
+  border: 0;
+  height: 100%;
+  inset: 0;
+  position: absolute;
+  width: 100%;
+}
+
+.reader-media > audio,
+.reader-media > video {
+  display: block;
+}
+
+@media (min-width: 1101px) {
+  .reader-media > .video-frame,
+  .reader-media > video {
+    max-width: min(100%, 85vh);
+  }
+
+  /* What is brought into view (a highlight shown in the text, a control reached with Tab) lands
+     under the player that stays in place, not behind it: the bar, the player and its button. */
+  html:has(.reader-media) {
+    scroll-padding-top: 130px;
+  }
+
+  html:has(.reader-media > .video-frame),
+  html:has(.reader-media > video) {
+    scroll-padding-top: calc(58px + min(428px, 47.8vh) + 64px);
+  }
+}
+
+.media-notes {
+  margin: 8px 0 16px;
 }
 
 .reader-media .capture-actions {
@@ -3273,7 +3565,7 @@ input.title-input {
    beside it where there is room for both, otherwise a sheet over the right edge. */
 .content > .reader-page[data-details="closed"] {
   margin-left: auto;
-  max-width: 680px;
+  max-width: var(--column, var(--measure));
 }
 
 .reader-page[data-details="closed"] .reader-layout {
@@ -3305,7 +3597,7 @@ input.title-input {
 
   .content > .reader-page[data-details="open"] {
     margin-left: auto;
-    max-width: 680px;
+    max-width: var(--column, var(--measure));
   }
 
   .reader-page[data-details] .reader-rail {
@@ -3366,6 +3658,12 @@ input.title-input {
 @media (max-width: 800px) {
   .reader-bar {
     top: calc(56px + var(--safe-top));
+  }
+
+  /* On a phone the bar's gap alone is between its controls, so five of them fit in 360 pixels;
+     under that, `ItemPage` keeps the first move and puts the others under More (#385). */
+  .reader-bar > button {
+    margin: 0;
   }
 
   /* While a page for reading scrolls down, the phone's bars step away, and the first scroll up
@@ -3437,8 +3735,74 @@ input.title-input {
   padding: 4px 10px;
 }
 
+/* A row of the details (decision 835): what was marked or written, and one menu at its corner.
+   The quote is the way to its place in the text, as a row's title is the way to its item. */
+.rail-list > li.mark-row {
+  align-items: start;
+  column-gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.mark-what > * + * {
+  margin-top: 8px;
+}
+
+.mark-row > .menu {
+  margin: -4px -6px 0 0;
+}
+
+.mark-row .menu-button.icon-button {
+  color: var(--ink-muted);
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  width: 32px;
+}
+
+.mark-row .menu-button.icon-button:hover,
+.mark-row .menu-button[aria-expanded="true"] {
+  color: var(--ink);
+}
+
+.mark-row .menu-items > button {
+  font-size: var(--text-label);
+  margin: 0;
+  min-height: 36px;
+  padding: 8px 10px;
+}
+
+.rail-list button.quote-link {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  color: inherit;
+  cursor: pointer;
+  display: block;
+  font: inherit;
+  margin: 0;
+  min-height: 0;
+  padding: 0;
+  text-align: left;
+  white-space: inherit;
+  width: 100%;
+}
+
+.rail-list button.quote-link:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--mark);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.mark-lost {
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  margin-bottom: 0;
+}
+
 .reader-page > div:not(.reader-layout, .dialog-backdrop) {
-  max-width: 680px;
+  max-width: var(--measure);
 }
 
 .reader-rail .chip-form {
@@ -3715,6 +4079,16 @@ button.quiet-action {
 
 .periodicals .page-header h1 {
   font-size: var(--text-display-m);
+}
+
+/* With nothing subscribed the title's row holds no button (decision 901): it keeps the height
+   the buttons give it, so the title stands where it does on every other visit. */
+.periodicals .page-title {
+  min-height: 40px;
+}
+
+.periodicals > .empty {
+  margin-top: 20px;
 }
 
 .feed-panes {
@@ -4094,6 +4468,12 @@ button.quiet-action {
   width: 32px;
 }
 
+/* A step with nowhere to go is a button, which would stand 36 tall beside links of 32. The rule
+   weighs what `.icon-button` does, so the size under a finger, further down, still wins. */
+:where(.feed-bar button).icon-button {
+  min-height: 32px;
+}
+
 .feed-bar button,
 .feed-bar .button {
   margin: 0;
@@ -4115,7 +4495,12 @@ button.quiet-action {
 }
 
 .segmented button {
+  border-radius: 0;
   margin: 0;
+}
+
+.segmented button + button {
+  border-left: 0;
 }
 
 .segmented button:first-child {
@@ -4123,7 +4508,6 @@ button.quiet-action {
 }
 
 .segmented button:last-child {
-  border-left: 0;
   border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
 }
 
@@ -4134,13 +4518,21 @@ button.quiet-action {
 
 .feed-article-header {
   margin: 8px 0 20px;
-  max-width: 680px;
+  max-width: var(--measure);
 }
 
 .feed-article-header h1 {
   font-size: var(--text-display-s);
   line-height: 1.15;
   margin: 6px 0;
+}
+
+/* Where the entry is a page of its own (a phone, an upright tablet) its title is the reader's:
+   in a pane's size it stood two pixels over the first heading of its own text (#386). */
+.periodicals[data-panes="1"] .feed-article-header h1 {
+  font-size: var(--text-display-l);
+  letter-spacing: -0.035em;
+  line-height: 0.98;
 }
 
 .feed-article-header h1 a {
@@ -4166,7 +4558,7 @@ button.quiet-action {
   display: grid;
   gap: 10px;
   margin: 0 0 24px;
-  max-width: 680px;
+  max-width: var(--measure);
 }
 
 .feed-media audio,
@@ -4181,7 +4573,7 @@ button.quiet-action {
 
 .feed-note {
   margin: 0 0 16px;
-  max-width: 680px;
+  max-width: var(--measure);
 }
 
 .feed-selection {
@@ -4196,7 +4588,7 @@ button.quiet-action {
   font-size: var(--text-label);
   gap: 8px 12px;
   margin-top: 16px;
-  max-width: 680px;
+  max-width: var(--measure);
   padding: 10px 14px;
   position: sticky;
 }
@@ -4293,7 +4685,7 @@ button.quiet-action {
 /* On an upright tablet the article is the reader's column, in the middle of the page. */
 .periodicals[data-panes="1"] .feed-article {
   margin: 0 auto;
-  max-width: 680px;
+  max-width: var(--measure);
   padding: 0 0 64px;
 }
 
@@ -4352,11 +4744,49 @@ button.chip[aria-pressed="true"] {
   padding: 0;
 }
 
+/* Results lie on hairlines, as the Library's rows do (#389): a full line of ink under each one
+   was the heaviest thing on the page. */
 .result-row {
-  border-bottom: 1px solid var(--ink-line);
+  border-bottom: 1px solid var(--hairline);
   display: grid;
   gap: 4px;
   padding: 12px 0;
+}
+
+.result-row:first-child {
+  border-top: 1px solid var(--hairline);
+}
+
+.search-ask {
+  font-size: var(--text-small);
+  margin: 16px 0 0;
+}
+
+/* On a phone the kinds and the filters are one row that scrolls sideways (#389): five rows of
+   controls stood above the first result. The row runs to the screen's edges (the page's own
+   margin, taken back), so a chip cut off there says there is more. */
+@media (max-width: 800px) {
+  .search-filters {
+    align-items: center;
+    display: flex;
+    gap: 8px;
+    margin-left: calc(-16px - var(--safe-left));
+    margin-right: calc(-16px - var(--safe-right));
+    overflow-x: auto;
+    padding-left: calc(16px + var(--safe-left));
+    padding-right: calc(16px + var(--safe-right));
+    scrollbar-width: none;
+  }
+
+  .search-filters .chip-row,
+  .search-filters .filters {
+    flex: none;
+    flex-wrap: nowrap;
+  }
+
+  .search-filters .chip {
+    white-space: nowrap;
+  }
 }
 
 .result-snippet {
@@ -4448,8 +4878,9 @@ button.small {
 }
 
 /* Where a part is a page of its own, its name is the page's title: the heading of its first
-   section says the same and is not drawn. */
-.settings-part.named > section:first-child > h2:first-child,
+   section says the same and is not drawn. A part of two things named apart keeps both headings
+   (`own-heading`). */
+.settings-part.named > section:first-child:not(.own-heading) > h2:first-child,
 .settings-part.named > form:first-child > fieldset:first-of-type > legend {
   border: 0;
   clip-path: inset(50%);
@@ -4497,6 +4928,14 @@ button.small {
 .settings-parts small {
   color: var(--ink-muted);
   font-size: var(--text-small);
+}
+
+/* What a field or a heading means, under it (#390): a hint, so `--text-small` at the text's own
+   weight. At 12 pixels in medium it read as fine print beside the fields it explains. */
+.settings-page p > small,
+.settings-page label small {
+  font-size: var(--text-small);
+  font-weight: 400;
 }
 
 .settings-page fieldset,
@@ -5067,18 +5506,73 @@ kbd {
   margin: 8px 20px 8px 0;
 }
 
+/* A choice among a few in a fieldset of several things (Reading's text size and lines): its name,
+   then its values in a row, spaced as Appearance's are. */
+.settings-page .choice-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.settings-page .choice-row .choice-label {
+  font-weight: 600;
+  min-width: 6em;
+}
+
+.settings-page .choice-row label {
+  display: inline-flex;
+  gap: 6px;
+  margin: 8px 20px 8px 0;
+}
+
+/* On a phone a choice's name stands over its values, which then fit on one line (#390): beside
+   the name the third value fell to a line of its own. */
+@media (max-width: 800px) {
+  .settings-page .choice-row .choice-label {
+    flex-basis: 100%;
+  }
+}
+
 /* Text inside a chosen chip takes the chip's own colour, never the muted ink. */
 .chip.filled small,
 .chip.filled .muted {
   color: inherit;
 }
 
-/* The visual pass's notes: a long video has dozens, so they scroll in their own box and the
-   transcript stays within reach. */
+/* The visual pass's notes (decision 836): the time to play from, then what is on screen then, as
+   rows with the times in a column of their own. A long video has dozens, so they scroll in their
+   own box and the transcript stays within reach. */
 .visual-notes {
+  column-gap: 12px;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  list-style: none;
+  margin: 0;
   max-height: 20rem;
   overflow-y: auto;
-  padding-left: 1.2rem;
+  padding: 0;
+  row-gap: 8px;
+}
+
+.visual-notes > li {
+  align-items: baseline;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.visual-notes button {
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  color: var(--link);
+  font-variant-numeric: tabular-nums;
+  justify-content: flex-end;
+  margin: 0;
+  min-height: 0;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 /* A panel next to what it is about: a selection, a highlight, a link, an image (decision 362).
@@ -5226,6 +5720,14 @@ kbd {
 .pdf-highlight[data-highlight^="waiting-"] {
   outline: 2px dashed var(--ink-line);
   outline-offset: 1px;
+}
+
+/* In code, the break between two marked lines and the next line's indentation belong to the
+   highlight but are not drawn (#385): no fill, no dots of a note, no outline of one that waits. */
+.content .reader mark.reader-highlight.reader-highlight-gap {
+  background: none;
+  outline: 0;
+  text-decoration: none;
 }
 
 .waiting-label {
@@ -5379,6 +5881,11 @@ kbd {
     min-height: 44px;
   }
 
+  /* A choice in a menu (the reader's text): each value is 44 pixels tall. */
+  .menu-choice .segmented button {
+    min-height: 44px;
+  }
+
   /* A link in a menu sits in the middle of its 44 pixels, as a button's words do. */
   .menu-items > a {
     align-items: center;
@@ -5395,13 +5902,33 @@ kbd {
     margin: 6px 8px 6px 0;
   }
 
+  /* The details' chips wrap into rows: 44 apart there too, whatever stands in the row with them. */
+  .reader-rail button.chip {
+    margin: 6px 8px 6px 0;
+  }
+
   .chip-row {
     gap: 0;
+  }
+
+  /* A scene's time is a word to press: 44 by 44 around it, and the rows 44 apart. */
+  .visual-notes {
+    row-gap: 0;
+  }
+
+  .visual-notes button {
+    min-height: 44px;
+    min-width: 44px;
   }
 
   .folder-toggle.icon-button {
     height: 44px;
     width: 44px;
+  }
+
+  /* The title's row of Periodicals is as tall as its More button here, also with no button. */
+  .periodicals .page-title {
+    min-height: 44px;
   }
 
   /* A box or a radio button is pressed by its label, 44 tall; the box is drawn larger. */

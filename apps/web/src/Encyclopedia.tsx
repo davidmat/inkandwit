@@ -19,7 +19,16 @@ import type {
   Shelf,
 } from "@library/schema";
 import { WEBMCP_AGENT_NAME } from "@library/schema";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { asTyped } from "./address";
 import type { Api } from "./api";
 import { useBarsAway } from "./bars";
 import { DropZone } from "./DropZone";
@@ -104,14 +113,139 @@ export function changeLine(changed: Changed, kinds: EncyclopediaIndex["kinds"]):
 /** How many changed pages lead the home as tiles, with what each page says; the rest are rows. */
 export const CHANGED_SHOWN = 6;
 
+/** A sentence's first letter, for a line that begins with a word written small. */
+const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
+
 /**
- * The Encyclopedia's home: search, pages by kind, the pages changed latest with what each says,
- * and Topics.
+ * A kind as a word, where the catalogue's name for it is not at hand (a page by itself): its key
+ * as it would be said, "Concept" for `concept`.
  */
-export function EncyclopediaHome({ api, kind }: { api: Api; kind?: string | undefined }) {
+const kindWord = (key: string) => capital(key.replaceAll("_", " "));
+
+/** How many pages a find shows at once: with more, the name typed so far says too little. */
+export const FOUND_SHOWN = 60;
+
+/** Letters as they are compared: no case, and no accent. */
+const folded = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/**
+ * The pages whose name holds every word typed, those whose name begins with the words first and
+ * otherwise in the order given (latest change first).
+ */
+export function pagesNamed(pages: PageSummary[], words: string): PageSummary[] {
+  const typed = folded(words).split(/\s+/).filter(Boolean);
+  if (!typed.length) return [];
+  const whole = typed.join(" ");
+  const found = pages.filter((page) => {
+    const name = folded(page.title);
+    return typed.every((word) => name.includes(word));
+  });
+  const begins = (page: PageSummary) => (folded(page.title).startsWith(whole) ? 0 : 1);
+  return found
+    .map((page, at) => ({ page, at }))
+    .sort((a, b) => begins(a.page) - begins(b.page) || a.at - b.at)
+    .map(({ page }) => page);
+}
+
+/** Where the home is, by its kind and what is typed in its field. */
+export function homeHref(kind: string | undefined, find: string): string {
+  const query = new URLSearchParams();
+  if (kind) query.set("kind", asTyped(kind));
+  if (find.trim()) query.set("find", asTyped(find));
+  const text = query.toString();
+  return text ? `/encyclopedia?${text}` : "/encyclopedia";
+}
+
+/** Every page's summary, a request of 200 at a time: what the field finds names in. */
+async function everyPage(api: Api): Promise<PageSummary[]> {
+  const all: PageSummary[] = [];
+  const asked = new Set<string>();
+  let before: string | undefined;
+  for (;;) {
+    const list = await api.pages({ limit: 200, ...(before ? { before } : {}) });
+    all.push(...list.pages);
+    // A cursor that comes twice would never end.
+    if (!list.next || asked.has(list.next)) return all;
+    asked.add(list.next);
+    before = list.next;
+  }
+}
+
+/**
+ * The Encyclopedia's home: a field that finds a page by its name as it is typed, pages by kind,
+ * the pages changed latest with what each says, and Topics. What is typed lives in the address
+ * (`find`, decision 902), so the way back from a page found returns to what was found.
+ */
+export function EncyclopediaHome({
+  api,
+  kind,
+  find = "",
+  onFind,
+}: {
+  api: Api;
+  kind?: string | undefined;
+  /** What the address says is typed in the field. */
+  find?: string;
+  /** Puts what is typed in the address, in place of the entry it is in. */
+  onFind?: (words: string) => void;
+}) {
   const [index, setIndex] = useState<EncyclopediaIndex | null>(null);
   const [listed, setListed] = useState<PageSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The field is the page's own while it is typed in: the address follows it. The address leads
+  // only when it changes to something this field did not send (the sidebar's link, a way back).
+  const [words, setWords] = useState(find);
+  // What the field sent and the address has not said back yet, oldest first.
+  const sent = useRef<string[]>([]);
+  useEffect(() => {
+    const echo = sent.current.indexOf(find);
+    if (echo >= 0) {
+      // Its own letters coming back, perhaps with earlier ones skipped: the field is ahead.
+      sent.current.splice(0, echo + 1);
+      return;
+    }
+    sent.current = [];
+    setWords(find);
+  }, [find]);
+  const type = (typed: string) => {
+    setWords(typed);
+    if (!onFind) return;
+    sent.current.push(typed);
+    onFind(typed);
+  };
+  const finding = words.trim() !== "";
+  // Every page's name, read once the field is typed in.
+  const [every, setEvery] = useState<PageSummary[] | null>(null);
+  const [everyError, setEveryError] = useState<string | null>(null);
+  const [everyAttempt, setEveryAttempt] = useState(0);
+  const wanted = finding && every === null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new attempt asks again.
+  useEffect(() => {
+    if (!wanted) return;
+    let current = true;
+    setEveryError(null);
+    everyPage(api).then(
+      (pages) => current && setEvery(pages),
+      (e: Error) => current && setEveryError(e.message),
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, wanted, everyAttempt]);
+  const searchHref = `/search?${new URLSearchParams({ kind: "page", q: asTyped(words.trim()) })}`;
+  const inText = useRef<HTMLAnchorElement>(null);
+  const kinds = useRef<HTMLElement>(null);
+  // On a phone the kinds are one row that scrolls sideways: the chosen one is brought into it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the row or the kind changes.
+  useEffect(() => {
+    const row = kinds.current;
+    const chosen = row?.querySelector('[aria-current="page"]');
+    if (!row || !chosen || row.scrollWidth <= row.clientWidth) return;
+    // The row alone moves: the page keeps the place it was given back at.
+    const [around, chip] = [row.getBoundingClientRect(), chosen.getBoundingClientRect()];
+    const middle = chip.left - around.left + row.scrollLeft - (around.width - chip.width) / 2;
+    row.scrollLeft = Math.max(0, middle);
+  }, [kind, index]);
 
   const refresh = useCallback(() => {
     api.encyclopedia().then(setIndex, (e: Error) => setError(e.message));
@@ -139,18 +273,34 @@ export function EncyclopediaHome({ api, kind }: { api: Api; kind?: string | unde
         <PageHeader title="Encyclopedia" tab />
         <LibrarianSwitch current="encyclopedia" />
         <search>
+          {/* No button (#387): a name is found as it is typed, and Enter searches what the pages
+              say, through the link under what was found, so the app is not loaded again. */}
           <form
             className="search-form"
             action="/search"
             method="get"
             aria-label="Search the Encyclopedia"
+            onSubmit={(event) => {
+              // Nothing typed is nothing to search for, said by doing nothing.
+              if (!finding) event.preventDefault();
+              if (!inText.current) return;
+              event.preventDefault();
+              inText.current.click();
+            }}
           >
             <input type="hidden" name="kind" value="page" />
             <label>
               <span className="visually-hidden">Search the Encyclopedia</span>
-              <input type="search" name="q" placeholder="Search the Encyclopedia" required />
+              <input
+                type="search"
+                name="q"
+                placeholder="Search the Encyclopedia"
+                enterKeyHint="search"
+                autoComplete="off"
+                value={words}
+                onChange={(event) => type(event.target.value)}
+              />
             </label>
-            <button type="submit">Search</button>
           </form>
         </search>
         {index === null ? (
@@ -168,8 +318,12 @@ export function EncyclopediaHome({ api, kind }: { api: Api; kind?: string | unde
         ) : (
           <>
             {error && <p role="alert">{error}</p>}
-            <nav aria-label="Kinds of page" className="chips kinds">
-              <a className={`chip${kind ? "" : " filled"}`} href="/encyclopedia">
+            <nav aria-label="Kinds of page" className="chips kinds" ref={kinds}>
+              <a
+                className={`chip${kind ? "" : " filled"}`}
+                href={homeHref(undefined, words)}
+                aria-current={kind ? undefined : "page"}
+              >
                 All <small>{index.total}</small>
               </a>
               {index.kinds
@@ -178,14 +332,25 @@ export function EncyclopediaHome({ api, kind }: { api: Api; kind?: string | unde
                   <a
                     key={k.key}
                     className={`chip${kind === k.key ? " filled" : ""}`}
-                    href={`/encyclopedia?kind=${encodeURIComponent(k.key)}`}
+                    href={homeHref(k.key, words)}
                     aria-current={kind === k.key ? "page" : undefined}
                   >
                     {k.name} <small>{k.pages}</small>
                   </a>
                 ))}
             </nav>
-            {kind ? (
+            {finding ? (
+              <Found
+                words={words.trim()}
+                pages={every}
+                error={everyError}
+                onRetry={() => setEveryAttempt((n) => n + 1)}
+                kind={kind}
+                kinds={index.kinds}
+                searchHref={searchHref}
+                inText={inText}
+              />
+            ) : kind ? (
               <section aria-label={kindName ?? kind}>
                 <h2>{kindName ?? kind}</h2>
                 {listed === null ? (
@@ -282,22 +447,109 @@ export function EncyclopediaHome({ api, kind }: { api: Api; kind?: string | unde
   );
 }
 
-function PageTiles({ pages, label }: { pages: PageSummary[]; label: string }) {
+/**
+ * Pages as tiles. A list of one kind does not say the kind on every tile (#387): its heading
+ * did. A list across kinds names each page's kind as the chips do.
+ */
+function PageTiles({
+  pages,
+  label,
+  kinds,
+}: {
+  pages: PageSummary[];
+  label: string;
+  /** The catalogue, where the tiles are of more than one kind. */
+  kinds?: EncyclopediaIndex["kinds"];
+}) {
   return (
     <ul aria-label={label} className="cards tiles">
-      {pages.map((p) => (
-        <li key={p.id}>
-          <a className="tile-title" href={pageHref(p.id)}>
-            {p.title}
-          </a>
-          {p.summary ? <span className="summary">{p.summary}</span> : null}
-          <small className="meta">
-            {p.kind}
-            {p.unreadOnly ? " · rests on unread sources" : ""}
-          </small>
-        </li>
-      ))}
+      {pages.map((p) => {
+        const said = [
+          kinds ? (kinds.find((k) => k.key === p.kind)?.name ?? kindWord(p.kind)) : null,
+          p.unreadOnly ? "rests on unread sources" : null,
+        ].filter(Boolean);
+        return (
+          <li key={p.id}>
+            <a className="tile-title" href={pageHref(p.id)}>
+              {p.title}
+            </a>
+            {p.summary ? <span className="summary">{p.summary}</span> : null}
+            {said.length ? <small className="meta">{capital(said.join(" · "))}</small> : null}
+          </li>
+        );
+      })}
     </ul>
+  );
+}
+
+/** What the field found: the pages whose name holds what was typed, and the way into their text. */
+function Found({
+  words,
+  pages,
+  error,
+  onRetry,
+  kind,
+  kinds,
+  searchHref,
+  inText,
+}: {
+  words: string;
+  pages: PageSummary[] | null;
+  error: string | null;
+  onRetry: () => void;
+  kind: string | undefined;
+  kinds: EncyclopediaIndex["kinds"];
+  searchHref: string;
+  inText: RefObject<HTMLAnchorElement | null>;
+}) {
+  const kindName = kind ? (kinds.find((k) => k.key === kind)?.name ?? kind) : null;
+  const found = pages
+    ? pagesNamed(kind ? pages.filter((page) => page.kind === kind) : pages, words)
+    : null;
+  const of = kindName ? `${kindName} pages` : "Pages";
+  // The way from a page's name into what the pages say: Enter in the field presses it.
+  const link = (
+    <a ref={inText} className="button small" href={searchHref}>
+      Search what the pages say
+    </a>
+  );
+  return (
+    <section aria-label="Pages found">
+      <h2>
+        {of} named “{words}”
+      </h2>
+      {found === null ? (
+        error ? (
+          <Failure message={error} onRetry={onRetry} />
+        ) : (
+          <Loading rows={4} />
+        )
+      ) : found.length === 0 ? (
+        <Empty action={link}>
+          No {kindName ? `${kindName} page` : "page"} has “{words}” in its name.
+        </Empty>
+      ) : (
+        <PageTiles
+          pages={found.slice(0, FOUND_SHOWN)}
+          label="Pages found"
+          {...(kind ? {} : { kinds })}
+        />
+      )}
+      {/* Said to a screen reader as the list changes under the field. */}
+      <p className="visually-hidden" role="status">
+        {found === null ? "" : `${found.length} ${found.length === 1 ? "page" : "pages"} found`}
+      </p>
+      {found?.length === 0 ? null : (
+        <p className="found-more">
+          {found && found.length > FOUND_SHOWN ? (
+            <span>
+              The first {FOUND_SHOWN} of {found.length}: more of the name narrows them.
+            </span>
+          ) : null}
+          {link}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -1080,7 +1332,7 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
           <PageHeader title={page.title} lede={page.summary || undefined} />
           <p className="meta">
             <small>
-              {page.kind} · revision {page.revision}
+              {kindWord(page.kind)} · revision {page.revision}
               {page.updatedAt ? (
                 <>
                   {" "}

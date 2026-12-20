@@ -72,6 +72,7 @@ import {
   LibrarianRunList,
   LinkChecks,
   LinkList,
+  type ListedCollection,
   type MarkAllRead,
   MarkedRead,
   Me,
@@ -101,6 +102,7 @@ import {
   SaveResponse,
   type SearchQuery,
   SearchResponse,
+  Setup,
   type Shelf,
   ShelfCounts,
   SignInOffer,
@@ -142,6 +144,8 @@ export interface Api {
   /** The outbox the changes go through (decision 484); stand-in APIs have none. */
   outbox?: OutboxControl;
   me(): Promise<Me | null>;
+  /** Where the Chrome extension and the connector for an assistant are found (decision 848). */
+  setup(): Promise<Setup>;
   /**
    * Asks for an item, its content and its highlights ahead of the reader, which takes the answers
    * if it opens within a few seconds (decision 411). Stand-in APIs can leave it out.
@@ -216,7 +220,9 @@ export interface Api {
   itemLinks(id: string): Promise<LinkList>;
   dismissLink(id: string): Promise<void>;
   /** Collections, most recently used first; for an item, with up to three that fit it. */
-  listCollections(forItem?: string): Promise<{ collections: Collection[]; suggested?: string[] }>;
+  listCollections(
+    forItem?: string,
+  ): Promise<{ collections: ListedCollection[]; suggested?: string[] }>;
   createCollection(name: string): Promise<Collection>;
   getCollection(id: string): Promise<CollectionDetail>;
   updateCollection(id: string, update: CollectionUpdate): Promise<Collection>;
@@ -496,6 +502,9 @@ export function createApi(
         if (error instanceof ApiError && error.status === 401) return null;
         throw error;
       }
+    },
+    async setup() {
+      return Setup.parse(await unwrap(client.GET("/setup")));
     },
     async listItems(page = {}) {
       return ItemList.parse(await unwrap(client.GET("/items", { params: { query: page } })));

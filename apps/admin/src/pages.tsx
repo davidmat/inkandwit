@@ -26,10 +26,19 @@ import type {
   PortalWays,
   WebSearchTrial,
 } from "@library/schema";
-import { ALLOWANCE_MAX_EUR, INVITE_DAYS, INVITES_LEFT_MAX, REQUEST_DAYS } from "@library/schema";
+import {
+  ALLOWANCE_MAX_EUR,
+  INVITE_DAYS,
+  INVITES_LEFT_MAX,
+  OUTSIDE_REASONS,
+  OUTSIDE_STORES,
+  REQUEST_DAYS,
+  STORAGE_MAX_GB,
+} from "@library/schema";
 import type { Child, FC } from "hono/jsx";
+import { size } from "./format";
 import { modelOption, PRICE_UNIT, rankedModels } from "./models";
-import { FEATURES, JOBS } from "./words";
+import { FEATURES, JOBS, OUTSIDE_REASON_WORDS, OUTSIDE_STORE_WORDS } from "./words";
 
 export type Section =
   | "overview"
@@ -164,6 +173,7 @@ const ACTIONS: Record<string, string> = {
   "integration.set": "Turned an outside service on or off",
   "report.read": "Opened a page a member shared",
   "report.copy": "Downloaded the saved copy of a shared page",
+  "outside.read": "Read a library's data outside the portal",
 };
 const VIA: Record<AuditEntry["via"], string> = {
   portal: "Portal",
@@ -504,6 +514,7 @@ export const EUROS = new Intl.NumberFormat("en-IE", {
   maximumFractionDigits: 2,
 });
 const MONTH = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+const GIGABYTES = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
 
 /** What an account's level means, in the words the page explains above the table. */
 const LEVEL: Record<FairUseLevel, string> = {
@@ -549,6 +560,14 @@ export const FairUsePage: FC<{
       transcripts of new saves. Saving, reading and search by keyword always go on, and what waited
       is taken up when the month turns or when you raise the allowance.
     </p>
+    <p class="muted">
+      What an account keeps in files is measured once a day from the files themselves: saved copies,
+      uploads, recordings and captures. Up to {GIGABYTES.format(fairUse.settings.storageGb)} GB an
+      account keeps everything. From there a new file waits: an upload, a file behind a link, the
+      recording a transcript is made from and a capture's picture are refused with one line that
+      says the library has no room, and names no amount. Links still save, and deleting an item
+      permanently makes room at once.
+    </p>
     {error ? (
       <p class="error" role="alert">
         {error}
@@ -564,6 +583,9 @@ export const FairUsePage: FC<{
             </th>
             <th scope="col">Allowance a month, in euros</th>
             <th scope="col">Now</th>
+            <th scope="col" class="num">
+              Kept in files
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -599,6 +621,19 @@ export const FairUsePage: FC<{
                 ) : (
                   <span class="chip">{LEVEL[member.level]}</span>
                 )}
+              </td>
+              <td class="num">
+                {member.storedBytes === null ? (
+                  <span class="muted">Not measured yet</span>
+                ) : (
+                  size(member.storedBytes)
+                )}
+                {member.full ? (
+                  <>
+                    {" "}
+                    <span class="chip">No room for more files</span>
+                  </>
+                ) : null}
               </td>
             </tr>
           ))}
@@ -675,6 +710,18 @@ export const FairUsePage: FC<{
               min="0"
               max="100000"
               value={fairUse.settings.dailyXPosts}
+              required
+            />
+          </label>
+          <label>
+            What a member may keep in files, in gigabytes
+            <input
+              type="number"
+              name="storageGb"
+              min="0"
+              max={STORAGE_MAX_GB}
+              step="0.1"
+              value={fairUse.settings.storageGb}
               required
             />
           </label>
@@ -1395,7 +1442,11 @@ export const JobsPage: FC<{ jobs: JobState[]; error?: { job: string; message: st
   </>
 );
 
-export const AuditPage: FC<{ page: AuditLogPage; first: boolean }> = ({ page, first }) => (
+export const AuditPage: FC<{ page: AuditLogPage; first: boolean; error?: string }> = ({
+  page,
+  first,
+  error,
+}) => (
   <>
     <header class="head">
       <div>
@@ -1415,5 +1466,46 @@ export const AuditPage: FC<{ page: AuditLogPage; first: boolean }> = ({ page, fi
       {first ? null : <a href="/audit">Newest</a>}
       {page.next ? <a href={`/audit?before=${encodeURIComponent(page.next)}`}>Older</a> : null}
     </p>
+    {first ? error ? <OutsideReadForm error={error} /> : <OutsideReadForm /> : null}
   </>
+);
+
+/**
+ * What the portal cannot see for itself (decisions 763 and 849): a reading of the database or
+ * the saved files with Cloudflare's own tools. The admin who did it writes it down here. The form
+ * takes two choices and no words, so the log holds nothing a person typed (decision 800).
+ */
+const OutsideReadForm: FC<{ error?: string }> = ({ error }) => (
+  <form method="post" action="/audit/outside" id="outside">
+    <fieldset>
+      <legend>A reading outside the portal</legend>
+      <p>
+        The portal shows nothing of a library. Cloudflare's own tools can still read the database
+        and the saved files, and nothing here sees that happen. The privacy policy allows it for two
+        reasons only, and says that each time is written into this log: write it here, on the day.
+      </p>
+      {error ? <p class="error">{error}</p> : null}
+      <div class="row">
+        <label>
+          What was read
+          <select name="store" required>
+            <option value="">Choose</option>
+            {OUTSIDE_STORES.map((store) => (
+              <option value={store}>{OUTSIDE_STORE_WORDS[store]}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Why
+          <select name="reason" required>
+            <option value="">Choose</option>
+            {OUTSIDE_REASONS.map((reason) => (
+              <option value={reason}>{OUTSIDE_REASON_WORDS[reason]}</option>
+            ))}
+          </select>
+        </label>
+        <button type="submit">Write it into the log</button>
+      </div>
+    </fieldset>
+  </form>
 );

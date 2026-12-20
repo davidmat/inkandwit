@@ -8,10 +8,11 @@ import { env } from "cloudflare:test";
 import { ADMIN_API_METHODS } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { sessionCookie, stateCookie } from "../src/auth";
+import { size } from "../src/format";
 import { app } from "../src/index";
 import { copyName } from "../src/reports";
 import { SECURITY_HEADERS } from "../src/security";
-import { duration, size } from "../src/statistics";
+import { duration } from "../src/statistics";
 import { Library, T0 } from "./library";
 
 const ORIGIN = new URL(env.ADMIN_ORIGIN).origin;
@@ -939,6 +940,14 @@ describe("the pages", () => {
     // An account past its allowance is marked; one within it is not.
     expect(html).toContain('<span class="chip">Work on request waits</span>');
     expect(html).toContain('<span class="muted">Everything runs</span>');
+    // What each account keeps in files, once it was measured, and the mark of one at the limit.
+    expect(html).toContain(`<td class="num">${size(3_420_000_000)}</td>`);
+    expect(html).toContain('<span class="muted">Not measured yet</span>');
+    expect(html).not.toContain("No room for more files");
+    library.stored.m2 = { storedBytes: 10_000_000_000, measuredAt: T0 };
+    expect(await (await get("/fair-use", cookie)).text()).toContain(
+      `${size(10_000_000_000)} <span class="chip">No room for more files</span>`,
+    );
     const set = await post("/fair-use/m2/allowance", cookie, { eur: "25.5" });
     expect(set.status).toBe(303);
     expect(set.headers.get("Location")).toBe("/fair-use");
@@ -1002,11 +1011,13 @@ describe("the pages", () => {
     expect(html).toMatch(/name="ceilingEur"[^>]*value="150"/);
     expect(html).toMatch(/name="dailySaves"[^>]*value="300"/);
     expect(html).toMatch(/name="dailyXPosts"[^>]*value="200"/);
+    expect(html).toMatch(/name="storageGb"[^>]*value="10"/);
     const form = {
       newMemberAllowanceEur: "5",
       ceilingEur: "20",
       dailySaves: "100",
       dailyXPosts: "50",
+      storageGb: "2.5",
     };
     const set = await post("/fair-use", cookie, form);
     expect(set.status).toBe(303);
@@ -1014,13 +1025,24 @@ describe("the pages", () => {
     expect(called("setFairUse")).toEqual([
       [
         "setFairUse",
-        { newMemberAllowanceEur: 5, ceilingEur: 20, dailySaves: 100, dailyXPosts: 50 },
+        {
+          newMemberAllowanceEur: 5,
+          ceilingEur: 20,
+          dailySaves: 100,
+          dailyXPosts: 50,
+          storageGb: 2.5,
+        },
       ],
     ]);
     // Everyone's 22.65 is now past the ceiling of 20, and the page says what that does.
     const after = await (await get("/fair-use", cookie)).text();
     expect(after).toContain("December 2026: €22.65 of €20.00");
     expect(after).toContain("The ceiling is reached");
+    // The owner's 3.4 GB is past the new limit of 2.5, and the page marks it.
+    expect(after).toContain("Up to 2.5 GB an");
+    expect(after).toContain(
+      `${size(3_420_000_000)} <span class="chip">No room for more files</span>`,
+    );
     const bad = await post("/fair-use", cookie, { ...form, dailySaves: "" });
     expect(bad.status).toBe(400);
     expect(await bad.text()).toContain("An allowance is from 0 to 1000 euros.");
@@ -1109,7 +1131,7 @@ describe("the pages", () => {
     expect(html).toContain(row("Accounts deleted", "1"));
     expect(html).toContain(row("Used their library, on an average day", "2.5"));
     expect(html).toContain(row("Used their library, on the busiest day", "4"));
-    expect(html).toContain(row("Saved copies of pages now", "1.5 GB"));
+    expect(html).toContain(row("Kept in files now", "1.5 GB"));
     // The pipeline: a stage's count, its failures and its mean time; a stage that never ran.
     expect(html).toMatch(
       /Snapshot<div class="muted">[^<]*<\/div><\/th><td class="num">10<\/td><td class="num">2<\/td><td class="num">2\.5 s<\/td>/,
@@ -1466,6 +1488,32 @@ describe("the pages", () => {
     ]);
     expect(older).toContain(">Newest<");
     expect(older).not.toContain(">Older<");
+  });
+
+  it("takes a reading outside the portal into the log, as two choices and no words", async () => {
+    const cookie = await signIn();
+    // The form stands under the newest records, and on no older page.
+    const first = await (await get("/audit", cookie)).text();
+    expect(first).toContain('action="/audit/outside"');
+    expect(first).toContain('<option value="database">The database</option>');
+    expect(first).toContain('<option value="security">A security incident</option>');
+    expect(first).not.toMatch(/<(?:input|textarea)\b[^>]*name="(?!reason|store)/);
+    expect(await (await get("/audit?before=41", cookie)).text()).not.toContain("/audit/outside");
+
+    const written = await post("/audit/outside", cookie, { reason: "legal", store: "files" });
+    expect(written.status).toBe(303);
+    expect(written.headers.get("Location")).toBe("/audit");
+    expect(called("recordOutsideRead")).toEqual([["recordOutsideRead", "legal", "files"]]);
+    const after = await (await get("/audit", cookie)).text();
+    expect(after).toContain("Read a library&#39;s data outside the portal");
+    expect(after).toContain("{&quot;reason&quot;:&quot;legal&quot;}");
+
+    // A post that is not the form's own is answered with the page and why, and writes nothing.
+    const records = library.log.length;
+    const refused = await post("/audit/outside", cookie, { reason: "to have a look", store: "" });
+    expect(refused.status).toBe(400);
+    expect(await refused.text()).toContain("Choose what was read and why.");
+    expect(library.log.length).toBe(records);
   });
 
   it("asks the service for nothing its contract does not name", () => {

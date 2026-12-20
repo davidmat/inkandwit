@@ -56,10 +56,37 @@ function fileName(url: string): string {
 }
 
 /**
- * Under this width the article's toolbar does not fit on one row (535 pixels at touch sizes), so
- * it keeps Save, previous and next, and the rest moves behind More (decision 790).
+ * The width under which the article's toolbar does not fit on one row at touch sizes, by what it
+ * opens with: Save (511 pixels measured), or "Saved" and where the item is (618). Under it the
+ * toolbar keeps Save or "Saved", previous and next, and the rest moves behind More (decision 790).
+ * The article is as wide as the reader's measure on an upright tablet (decision 834), which is
+ * between the two at the default text size.
  */
-export const COMPACT_BAR = 600;
+export const BAR_NEEDS = { save: 540, saved: 630 };
+
+/** One step along the list: a link to the entry before or after, or its place where there is none. */
+function Step({
+  href,
+  name,
+  keys,
+  icon,
+}: {
+  href: string | null;
+  name: string;
+  keys: string;
+  icon: "up" | "down";
+}) {
+  return href ? (
+    <a className="icon-button" href={href} title={name} aria-keyshortcuts={keys}>
+      <Icon name={icon} size={18} />
+      <span className="visually-hidden">{name}</span>
+    </a>
+  ) : (
+    <button type="button" className="icon-button" disabled aria-label={name}>
+      <Icon name={icon} size={18} />
+    </button>
+  );
+}
 
 /**
  * The open entry (decision 454): its source, title, author and date, then the content as blocks
@@ -118,12 +145,12 @@ export function PeriodicalsArticle({
   const [attempt, setAttempt] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const pane = useRef<HTMLElement>(null);
-  const [compact, setCompact] = useState(false);
+  const [room, setRoom] = useState<number | null>(null);
   // Measured before the first paint, so the toolbar never shows on two rows and then folds.
   useLayoutEffect(() => {
     const element = pane.current;
     if (!element || typeof ResizeObserver === "undefined") return;
-    const measure = () => setCompact(element.clientWidth < COMPACT_BAR);
+    const measure = () => setRoom(element.clientWidth);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
@@ -292,6 +319,7 @@ export function PeriodicalsArticle({
   /** The saved entry's place in the library. */
   const saved =
     entry?.state === "saved" && entry.itemId ? `/items/${encodeURIComponent(entry.itemId)}` : null;
+  const compact = room !== null && room < (saved ? BAR_NEEDS.saved : BAR_NEEDS.save);
   const sourceName = source?.title ?? entry?.sourceTitle ?? source?.address ?? "";
   const pageFailed = content?.pageError ?? null;
 
@@ -359,24 +387,21 @@ export function PeriodicalsArticle({
               rel="noopener noreferrer"
               title="Open original"
             >
-              <span aria-hidden="true">↗</span>
+              <Icon name="external" size={18} />
               <span className="visually-hidden">Open original</span>
             </a>
           </>
         ) : (
           <span className="grow" />
         )}
-        {prevHref ? (
-          <a className="icon-button" href={prevHref} title="Previous entry">
-            <span aria-hidden="true">↑</span>
-            <span className="visually-hidden">Previous entry</span>
-          </a>
-        ) : null}
-        {nextHref ? (
-          <a className="icon-button" href={nextHref} title="Next entry">
-            <span aria-hidden="true">↓</span>
-            <span className="visually-hidden">Next entry</span>
-          </a>
+        {/* Previous and next stand together and keep their places (decision 901): at an end of
+            the list the one with nowhere to go is drawn and not offered, so a press where next
+            was a moment ago never lands on previous. */}
+        {prevHref || nextHref ? (
+          <>
+            <Step href={prevHref} name="Previous entry" keys="k" icon="up" />
+            <Step href={nextHref} name="Next entry" keys="j" icon="down" />
+          </>
         ) : null}
         {/* On a phone the toolbar is one row: what is used less is behind More (decision 790). */}
         {entry && compact ? (

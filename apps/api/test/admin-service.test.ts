@@ -465,6 +465,7 @@ const CALLS: Record<
   report: (api, token) => api.report(token, "no-such-report"),
   reportCopy: (api, token) => api.reportCopy(token, "no-such-report"),
   audit: (api, token) => api.audit(token),
+  recordOutsideRead: (api, token) => api.recordOutsideRead(token, "security", "database"),
 };
 
 describe("a portal session", () => {
@@ -619,6 +620,31 @@ describe("the audit log", () => {
     expect(await api.runJob(token, "no-such-job")).toEqual({ error: "no such job" });
     expect(await api.createInvite(token, { days: 400 })).toEqual({ error: "invalid invite" });
     expect((await auditOf(admin.id)).length).toBe(log.length);
+  });
+
+  it("records a reading outside the portal with one of two reasons, and takes no words", async () => {
+    // Cloudflare's own tools can read the database and the files, and no code sees it happen: the
+    // admin who did it writes it down (decisions 763 and 849).
+    const { admin, token } = await signedIn("Reader");
+    const api = service();
+    expect(await api.recordOutsideRead(token, "legal", "database")).toEqual({ ok: true });
+    expect(await api.recordOutsideRead(token, "security", "files")).toEqual({ ok: true });
+    // Anything but the form's own values is refused and leaves no record, so the log holds no
+    // words a person typed (decision 800).
+    for (const [reason, store] of [
+      ["curiosity", "database"],
+      ["legal", "Ada's library"],
+      ["legal", undefined],
+      [undefined, "files"],
+    ])
+      expect(await api.recordOutsideRead(token, reason as never, store as never)).toEqual({
+        error: "Choose what was read and why.",
+      });
+    const log = (await auditOf(admin.id)).filter((e) => e.action === "outside.read");
+    expect(log.map((e) => [e.via, e.admin_name, e.subject, e.before, e.after])).toEqual([
+      ["portal", "Reader", "database", null, { reason: "legal" }],
+      ["portal", "Reader", "files", null, { reason: "security" }],
+    ]);
   });
 
   it("leaves a record for every method that changes something, and none for one that reads", async () => {
@@ -823,6 +849,10 @@ describe("the audit log", () => {
       allowanceEur: 50,
       spentEur: 12,
       level: "normal",
+      // Its files were never measured: no figure, and room for more.
+      storedBytes: null,
+      measuredAt: null,
+      full: false,
     });
     expect(await api.setAllowance(token, member.id, 12)).toEqual({ allowanceEur: 12 });
     expect(await row()).toMatchObject({ allowanceEur: 12, level: "essential-only" });

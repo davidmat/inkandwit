@@ -17,6 +17,7 @@ import {
   STAT_UPKEEP,
 } from "@library/schema";
 import type { Child, FC } from "hono/jsx";
+import { size } from "./format";
 import { EUROS, When } from "./pages";
 import { FAILURES, FEATURES, INTEGRATION_WORDS, JOBS, RUNS, STAGES } from "./words";
 
@@ -47,18 +48,6 @@ export function duration(ms: number): string {
   const minutes = Math.round(seconds / 60);
   const rest = minutes % 60;
   return rest ? `${Math.floor(minutes / 60)} h ${rest} min` : `${minutes / 60} h`;
-}
-
-/** A size of stored files. */
-export function size(bytes: number): string {
-  const units = ["bytes", "kB", "MB", "GB", "TB"];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1000 && unit < units.length - 1) {
-    value /= 1000;
-    unit++;
-  }
-  return `${unit && value < 100 ? value.toFixed(1) : Math.round(value)} ${units[unit]}`;
 }
 
 const sum = (values: number[]) => values.reduce((all, value) => all + value, 0);
@@ -323,7 +312,7 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
                 ["Notes written", count(total(stats, "notes.written"))],
                 ["Encyclopedia pages now", count(latest(stats, "pages"))],
                 ["Page revisions written", count(total(stats, "pages.revised"))],
-                ["Saved copies of pages now", size(latest(stats, "bytes"))],
+                ["Kept in files now", size(latest(stats, "bytes"))],
                 ["Cards posted to the Bulletin", count(total(stats, "cards.posted"))],
                 ["Questions asked in Chat", count(total(stats, "chat.asked"))],
               ]}

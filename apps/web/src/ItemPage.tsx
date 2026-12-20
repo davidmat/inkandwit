@@ -25,10 +25,19 @@ import { NoteEditor } from "./NoteEditor";
 import { notify } from "./notify";
 import { type PageRenderer, PdfView, pdfRenderer } from "./PdfView";
 import { Popover } from "./Popover";
-import { detailsAsSheet, readAutoHighlight, readDetailsOpen, storeDetailsOpen } from "./Reading";
+import {
+  detailsAsSheet,
+  READING_SIZES,
+  READING_WIDTHS,
+  readAutoHighlight,
+  readDetailsOpen,
+  storeDetailsOpen,
+  useReadingText,
+} from "./Reading";
 import { countWords, fractionRead, ReadingPosition } from "./ReadingPosition";
 import { ReportDialog, SharedLine } from "./ReportProblem";
 import { usePageTitle } from "./title";
+import { useMedia } from "./use-media";
 
 /** Quiet time after scrolling before the reading position is saved. */
 export const PROGRESS_SAVE_MS = 1000;
@@ -119,6 +128,8 @@ export function ItemPage({
   const [active, setActive] = useState<string | null>(null);
   /** The highlight just made with "Highlight and add note": its note field opens at once. */
   const [noteFirst, setNoteFirst] = useState<string | null>(null);
+  /** The row of the details whose note field is open: a highlight's id, or a note's own. */
+  const [noting, setNoting] = useState<string | null>(null);
   /** An image in the reader the owner clicked, offered for capture. */
   const [imageTarget, setImageTarget] = useState<{
     src: string;
@@ -136,6 +147,12 @@ export function ItemPage({
   const [capturingRegion, setCapturingRegion] = useState(false);
   /** Details (summary, Topics, highlights, links) are shown only when asked for: text first. */
   const [detailsOpen, setDetailsOpen] = useState(readDetailsOpen);
+  const [readingText, setReadingText] = useReadingText();
+  // What the bar has no room for is under More (#385): on a phone a PDF's region capture, and on
+  // the narrowest phones every move but the first. At 320 pixels the bar ran 31 past the window,
+  // and a PDF's bar 50 past it on any phone.
+  const phone = useMedia("(max-width: 800px)");
+  const tight = useMedia("(max-width: 359px)");
   const detailsButton = useRef<HTMLButtonElement>(null);
   const railRef = useRef<HTMLElement>(null);
   const showDetails = useCallback((open: boolean) => {
@@ -699,6 +716,9 @@ export function ItemPage({
     try {
       await api.deleteNote(note.id);
       setNotes((list) => list.filter((n) => n.id !== note.id));
+      // The row's field goes with its note: left open it would stand empty and offer to save
+      // the note that was just removed. A highlight's row is open under the highlight's id.
+      setNoting((open) => (open === note.id || open === note.targetId ? null : open));
     } catch (e) {
       fail(e);
     }
@@ -901,19 +921,42 @@ export function ItemPage({
     );
   };
 
+  /**
+   * A highlight's place in the text or on its page. Where the details are a sheet over the text
+   * they step aside first, or what they point at stays behind them.
+   */
+  const showMark = (id: string) => {
+    if (detailsAsSheet()) showDetails(false);
+    viewRef.current?.markOf(id)?.scrollIntoView({ block: "center" });
+  };
+
+  // A row of the details is what the owner marked or wrote, and one quiet menu (decision 835):
+  // pressing a quote shows it in the text, as a row's title opens its item, and what changes the
+  // row (a note added, edited or removed, the highlight deleted) is behind More.
   const marksSection = (
     <section aria-label="Highlights and notes" className="item-marks rail-section">
       <h2 className="rail-heading">Highlights and notes</h2>
       <h3>Notes on this item</h3>
       <ul aria-label="Item notes" className="rail-list">
         {itemNotes.map((note) => (
-          <li key={note.id}>
-            <NoteEditor
-              note={note}
-              label="Add note"
-              onSave={(body) => saveNote("item", itemId, note, body)}
-              onRemove={() => removeNote(note)}
-            />
+          <li key={note.id} className="mark-row">
+            <div className="mark-what">
+              <NoteEditor
+                note={note}
+                label="Add note"
+                editing={noting === note.id}
+                onEditing={(on) => setNoting(on ? note.id : null)}
+                onSave={(body) => saveNote("item", itemId, note, body)}
+              />
+            </div>
+            <Menu label="More for this note">
+              <button type="button" onClick={() => setNoting(note.id)}>
+                Edit note
+              </button>
+              <button type="button" className="danger" onClick={() => void removeNote(note)}>
+                Remove note
+              </button>
+            </Menu>
           </li>
         ))}
       </ul>
@@ -938,48 +981,60 @@ export function ItemPage({
         <ol aria-label="Highlights" className="rail-list">
           {highlights.map((h) => {
             const note = noteFor(h.id);
+            const inText = h.kind === "text" && h.position !== null;
             return (
-              <li key={h.id} id={`highlight-${h.id}`}>
-                {h.capture ? (
-                  captureView(h)
-                ) : (
-                  <blockquote style={{ whiteSpace: "pre-wrap", margin: 0 }}>{h.quote}</blockquote>
-                )}
-                {playButton(h)}
-                {h.kind === "pdf_region" && (
+              <li key={h.id} id={`highlight-${h.id}`} className="mark-row">
+                <div className="mark-what">
+                  {h.capture ? (
+                    captureView(h)
+                  ) : inText ? (
+                    <blockquote>
+                      <button
+                        type="button"
+                        className="quote-link"
+                        title="Show in text"
+                        onClick={() => showMark(h.id)}
+                      >
+                        {h.quote}
+                      </button>
+                    </blockquote>
+                  ) : (
+                    <blockquote>{h.quote}</blockquote>
+                  )}
+                  {h.kind === "text" && h.position === null && (
+                    <p className="mark-lost">Not found in the current text of this item.</p>
+                  )}
+                  <NoteEditor
+                    note={note}
+                    label="Add note"
+                    editing={noting === h.id}
+                    onEditing={(on) => setNoting(on ? h.id : null)}
+                    onSave={(body) => saveNote("highlight", h.id, note, body)}
+                  />
+                  {playButton(h)}
+                  {h.kind === "pdf_region" && (
+                    <button type="button" onClick={() => showMark(h.id)}>
+                      Show on the page
+                    </button>
+                  )}
+                </div>
+                <Menu label="More for this highlight">
+                  <button type="button" onClick={() => setNoting(h.id)}>
+                    {note ? "Edit note" : "Add note"}
+                  </button>
+                  {note ? (
+                    <button type="button" className="danger" onClick={() => void removeNote(note)}>
+                      Remove note
+                    </button>
+                  ) : null}
                   <button
                     type="button"
-                    onClick={() =>
-                      viewRef.current?.markOf(h.id)?.scrollIntoView({ block: "center" })
-                    }
+                    className="danger"
+                    onClick={() => void removeHighlight(h.id)}
                   >
-                    Show on the page
+                    {h.capture ? "Delete capture" : "Delete highlight"}
                   </button>
-                )}
-                {h.kind === "text" && h.position === null && (
-                  <p>
-                    <small>Not found in the current text of this item.</small>
-                  </p>
-                )}
-                <NoteEditor
-                  note={note}
-                  label="Add note"
-                  onSave={(body) => saveNote("highlight", h.id, note, body)}
-                  onRemove={note ? () => removeNote(note) : undefined}
-                />
-                {h.kind === "text" && h.position && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      viewRef.current?.markOf(h.id)?.scrollIntoView({ block: "center" })
-                    }
-                  >
-                    Show in text
-                  </button>
-                )}
-                <button type="button" onClick={() => void removeHighlight(h.id)}>
-                  {h.capture ? "Delete capture" : "Delete highlight"}
-                </button>
+                </Menu>
               </li>
             );
           })}
@@ -1027,6 +1082,7 @@ export function ItemPage({
     : movesFor(item.shelf)
         // Reading and Reference swap from the More menu.
         .filter((m) => !(isReadingOrReference(item.shelf) && isReadingOrReference(m.to)));
+  const canCapture = isPdf && item.status === "ready" && !deleted;
   // Where the reader is in the text, at any depth (decision 828). Video and audio have their
   // player's own line, and Reference is looked up, not read through (acceptance round 1).
   const showsPosition =
@@ -1039,6 +1095,8 @@ export function ItemPage({
   return (
     <article
       className="reader-page"
+      // A video is watched before it is read: its page is wider than a column of text (decision 836).
+      data-kind={item.type === "video" ? "video" : undefined}
       data-details={
         item.status === "ready" && !deleted ? (detailsOpen ? "open" : "closed") : undefined
       }
@@ -1058,7 +1116,7 @@ export function ItemPage({
         )}
         {deleted
           ? null
-          : bar.map((m) => (
+          : (tight ? bar.slice(0, 1) : bar).map((m) => (
               <button
                 key={m.to}
                 type="button"
@@ -1068,7 +1126,7 @@ export function ItemPage({
                 {m.label}
               </button>
             ))}
-        {isPdf && item.status === "ready" && !deleted ? (
+        {canCapture && !phone ? (
           <button
             type="button"
             className="small"
@@ -1092,6 +1150,18 @@ export function ItemPage({
         ) : null}
         {deleted ? null : (
           <Menu label="More for this item">
+            {tight
+              ? bar.slice(1).map((m) => (
+                  <button key={m.to} type="button" onClick={() => void moveTo(m.to)}>
+                    {m.label}
+                  </button>
+                ))
+              : null}
+            {canCapture && phone ? (
+              <button type="button" onClick={toggleRegionCapture}>
+                {capturingRegion ? "Cancel region capture" : "Capture a region"}
+              </button>
+            ) : null}
             {isReadingOrReference(item.shelf) && !failed ? (
               <button
                 type="button"
@@ -1118,6 +1188,54 @@ export function ItemPage({
               >
                 Share
               </button>
+            ) : null}
+            {/* The text's size and its lines (decision 834): set once, so under More, where the
+                bar stays as it is. A choice keeps the menu open, to see the text change. */}
+            {item.status === "ready" ? (
+              <>
+                <hr />
+                {/* biome-ignore lint/a11y/useSemanticElements: a group of buttons, not a form's fieldset. */}
+                <div className="menu-choice" role="group" aria-label="Text size">
+                  <span aria-hidden="true">Text</span>
+                  <span className="segmented">
+                    {READING_SIZES.map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className="small"
+                        aria-pressed={readingText.size === value}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setReadingText({ size: value });
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </span>
+                </div>
+                {/* biome-ignore lint/a11y/useSemanticElements: a group of buttons, not a form's fieldset. */}
+                <div className="menu-choice lines" role="group" aria-label="Lines">
+                  <span aria-hidden="true">Lines</span>
+                  <span className="segmented">
+                    {READING_WIDTHS.map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className="small"
+                        aria-pressed={readingText.width === value}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setReadingText({ width: value });
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </span>
+                </div>
+                <hr />
+              </>
             ) : null}
             {report ? (
               <button type="button" onClick={() => void stopSharing()}>
@@ -1155,39 +1273,38 @@ export function ItemPage({
           <div className="reader-main">
             <header className="item-header">
               <h1>{heading}</h1>
+              {/* Each fact is one piece that stays whole, and the dot between two of them is
+                  drawn before the second, so no row of the line ends or begins with one (#385). */}
               <p className="meta-line">
-                {canOpenOriginal ? (
-                  <a href={item.url} rel="noopener noreferrer">
-                    {item.site ?? hostOf(item.url)}
-                  </a>
-                ) : (
-                  <span>Uploaded file</span>
-                )}
-                {item.author ? ` · ${item.author}` : ""} ·{" "}
-                <span data-testid="shelf">{SHELF_LABEL[item.shelf]}</span>
+                <span>
+                  {canOpenOriginal ? (
+                    <a href={item.url} rel="noopener noreferrer">
+                      {item.site ?? hostOf(item.url)}
+                    </a>
+                  ) : (
+                    "Uploaded file"
+                  )}
+                </span>{" "}
+                {item.author ? <span className="meta-author">{item.author}</span> : null}{" "}
+                <span data-testid="shelf">{SHELF_LABEL[item.shelf]}</span>{" "}
                 {/* Reference is looked up, not read through: no progress (acceptance round 1).
                     Neither has a page that could not be read. */}
                 {item.shelf === "reference" || failed ? null : (
-                  <>
-                    {" · "}
-                    <span data-testid="progress">{PROGRESS_LABEL[item.progress]}</span>
-                  </>
+                  <span data-testid="progress">{PROGRESS_LABEL[item.progress]}</span>
                 )}
               </p>
               {report ? <SharedLine report={report} onStop={() => void stopSharing()} /> : null}
             </header>
             {item.status === "ready" && (item.type === "video" || item.type === "audio") && (
-              <div className="reader-media">
-                <MediaPanel
-                  ref={mediaRef}
-                  api={api}
-                  item={item}
-                  onTranscript={reloadContent}
-                  onPosition={onPosition}
-                  startAt={startAt}
-                  {...(item.type === "video" ? { onCaptureMoment: () => captureMoment() } : {})}
-                />
-              </div>
+              <MediaPanel
+                ref={mediaRef}
+                api={api}
+                item={item}
+                onTranscript={reloadContent}
+                onPosition={onPosition}
+                startAt={startAt}
+                {...(item.type === "video" ? { onCaptureMoment: () => captureMoment() } : {})}
+              />
             )}
             {item.status === "failed" ? (
               <div className="failure item-failed">
@@ -1413,9 +1530,6 @@ export function ItemPage({
             />
             <button type="button" onClick={() => void removeHighlight(activeHighlight.id)}>
               {activeHighlight.capture ? "Delete capture" : "Delete highlight"}
-            </button>
-            <button type="button" onClick={() => setActive(null)}>
-              Close
             </button>
           </div>
         </Popover>

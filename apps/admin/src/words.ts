@@ -8,6 +8,8 @@ import type {
   Integration,
   IntegrationFailure,
   JobName,
+  OutsideReason,
+  OutsideStore,
   StatStage,
 } from "@library/schema";
 
@@ -137,6 +139,16 @@ export const JOBS: Record<
       recaptured: ["item captured again", "items captured again"],
     },
   },
+  storage: {
+    name: "Stored files",
+    does: "Measures what each account keeps in files, once a day, by listing the files themselves: saved copies, uploads, recordings, captures. The portal's Fair use page shows the sum against the limit set there. An account with many files takes more than one run. Run now measures again whatever the day.",
+    counts: {
+      measured: ["account measured", "accounts measured"],
+      unfinished: ["account still being measured", "accounts still being measured"],
+      waiting: ["account waiting for the next run", "accounts waiting for the next run"],
+      files: ["file counted", "files counted"],
+    },
+  },
   statistics: {
     name: "Statistics",
     does: "Counts the day so far for the Statistics page, about once an hour, and closes each day half an hour after it ends. A closed day is never counted again, so its totals stay when an account is removed. Run now counts today at once.",
@@ -182,6 +194,7 @@ export const FAILURES: Record<FailureKind, string> = {
   nothing: "There was nothing to work on: no text, no captions, nothing said",
   fetch: "The page or the media could not be fetched",
   model: "A model call failed or was held",
+  room: "The member's library had no room for the file",
   other: "Something else",
 };
 
@@ -241,4 +254,17 @@ export const INTEGRATION_FAILURE_WORDS: Record<IntegrationFailure, string> = {
   down: "the service answered with an error of its own",
   unreachable: "no answer came",
   other: "it failed in another way",
+};
+
+/**
+ * A reading outside the portal (decisions 763 and 849): the two reasons it may be done for, and
+ * the two stores it can be of, as the audit log's form and its table say them.
+ */
+export const OUTSIDE_REASON_WORDS: Record<OutsideReason, string> = {
+  legal: "The law required it",
+  security: "A security incident",
+};
+export const OUTSIDE_STORE_WORDS: Record<OutsideStore, string> = {
+  database: "The database",
+  files: "The saved files",
 };

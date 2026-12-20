@@ -554,11 +554,11 @@ Tool descriptions keep saying "the user's library" in lowercase for what is held
 
 ### Landing page
 
-The public page at the apex, `https://inkandwit.app` (issue [#198](https://github.com/davidmat/inkandwit/issues/198), decisions 590 to 596), is built to this brief in `apps/site`. The app itself is at `members.inkandwit.app`. The privacy policy is its page `https://inkandwit.app/privacy`.
+The public page at the apex, `https://inkandwit.app` (issue [#198](https://github.com/davidmat/inkandwit/issues/198), decisions 590 to 596), is built to this brief in `apps/site`. The app itself is at `members.inkandwit.app`. The privacy policy is its page `https://inkandwit.app/privacy`, and the terms of use its page `https://inkandwit.app/terms` (decision 849); every page's foot links to both.
 
 The page is a poster, not a screen of the app, so it takes the licence the inks give a cover or a poster ([#225](https://github.com/davidmat/inkandwit/issues/225), decisions 660 to 665): it floods plates and pink fields, and it is louder than anything inside the app.
 
-- It opens with the full lockup at poster scale on `paper`, as the cover sheet of a print run: a frame with crop marks and registration targets, a pink stamp ("By invitation · Est. 2026 · Sapere aude") across the corner, and the pink Sign in button straddling the frame's foot, with "Membership is by invitation. Ask for one" under it, the last words a link to the request slip.
+- It opens with the full lockup at poster scale on `paper`, as the cover sheet of a print run: a frame with crop marks and registration targets, a pink stamp ("By invitation · Est. 2026 · Sapere aude") across the corner, and the pink Sign in button straddling the frame's foot. Under it, outside the frame, one line in `ink` says what the society is in plain words, "A personal library for everything you mean to come back to." (decision 900), and then, in `ink-muted`, "Membership is by invitation. Ask for one", the last words a link to the request slip.
 - A pink running band of the product's vocabulary follows, then the manifesto, "Don't outsource understanding.", at monumental size on the plate with its halftone.
 - Bands alternate between `paper`, the plate and pink fields, and the page closes on a pink "Sapere aude." field with a second Sign in, printed in blue so the pink button stays the page's one pink action.
 - The copy is headlines and short lines. Every section headline carries the misregistration, scaled to its size in the 3 to 2 ratio; text read at length never does.

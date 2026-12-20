@@ -101,6 +101,15 @@ export interface FairUseMember {
   /** What model calls and X reads for the member cost so far this month. */
   spentEur: number;
   level: FairUseLevel;
+  /**
+   * What the account keeps in files, in bytes: the last measurement of the files themselves, with
+   * the large files that came and the files deleted for good since. Null until it was measured.
+   */
+  storedBytes: number | null;
+  /** When the files were last measured; null: never. */
+  measuredAt: number | null;
+  /** Whether that reached the limit, so a new large file waits (decision 870). */
+  full: boolean;
 }
 
 /** The most accounts one answer of fair use lists. The portal pages through the rest. */
@@ -159,6 +168,8 @@ export const FAILURE_KINDS = [
   "fetch",
   /** A model call failed or was refused. */
   "model",
+  /** The member's library had no room for another file (decision 870). */
+  "room",
   "other",
 ] as const;
 export type FailureKind = (typeof FAILURE_KINDS)[number];
@@ -272,6 +283,17 @@ export interface AuditEntry {
   before: unknown;
   after: unknown;
 }
+
+/**
+ * A reading outside the portal (decisions 763 and 849): whoever runs the service can read what it
+ * stores with Cloudflare's own tools, which no code here can see. The rule is that it is done for
+ * one of these reasons only, and written into the audit log each time, by the admin's own hand.
+ */
+export const OUTSIDE_REASONS = ["legal", "security"] as const;
+export type OutsideReason = (typeof OUTSIDE_REASONS)[number];
+/** What was read that way: the database, or the files kept beside it. */
+export const OUTSIDE_STORES = ["database", "files"] as const;
+export type OutsideStore = (typeof OUTSIDE_STORES)[number];
 
 export interface AuditPage {
   entries: AuditEntry[];
@@ -509,6 +531,15 @@ export interface AdminApi {
 
   /** The audit log, newest first, 50 records a page. */
   audit(token: string, before?: string): Promise<Answer<AuditPage>>;
+  /**
+   * Writes into the audit log that a library's data was read outside the portal: which store, and
+   * for which of the two reasons. Nothing else is taken: no name, and no words of the admin's.
+   */
+  recordOutsideRead(
+    token: string,
+    reason: OutsideReason,
+    store: OutsideStore,
+  ): Promise<Answer<{ ok: true } | Failed>>;
 }
 
 /** Every method of `AdminApi`, for tests that must try each one. */
@@ -548,4 +579,5 @@ export const ADMIN_API_METHODS = [
   "report",
   "reportCopy",
   "audit",
+  "recordOutsideRead",
 ] as const satisfies readonly (keyof AdminApi)[];

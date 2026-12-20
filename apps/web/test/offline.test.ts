@@ -164,7 +164,7 @@ describe("offline reading", () => {
       method === "GET" && path === "/shelves"
         ? {
             status: 200,
-            body: { reading: 0, reference: 0, stacks: 0, all: 0 },
+            body: { reading: 0, reference: 0, stacks: 0, done: 0, all: 0, deleted: 0 },
             delayMs: 2000,
           }
         : undefined;

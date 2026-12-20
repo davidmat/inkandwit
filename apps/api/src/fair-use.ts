@@ -8,6 +8,8 @@
  *   from 100% work on request waits too, and from 200% so does the enrichment of new saves
  *   (`budgetLevel` in `@library/ai`). At the ceiling every account behaves as at 100%.
  * - Saving, reading and search by keyword never ask here.
+ * - What a member keeps in files has a limit of its own (`storageGb`, decision 870), which is
+ *   held where a large file comes in (`storage.ts`).
  * - A member is shown no amount, no share and no setting: only that the Librarian is resting,
  *   and until when (`librarianRest`). The admin sees the figures in the portal.
  */
@@ -19,6 +21,7 @@ import {
   FairUse,
   type LibrarianRest,
   type PortalFairUse,
+  STORAGE_MAX_GB,
 } from "@library/schema";
 import { type Actor, auditRecord } from "./admin-audit";
 import { newId, now } from "./util";
@@ -28,6 +31,7 @@ const KEYS: Record<keyof FairUse, string> = {
   ceilingEur: "spend_ceiling_eur",
   dailySaves: "daily_saves",
   dailyXPosts: "daily_x_posts",
+  storageGb: "storage_gb",
 };
 const NAMES = Object.keys(KEYS) as (keyof FairUse)[];
 
@@ -52,7 +56,9 @@ const setting = (name: keyof FairUse, stored: string | null | undefined): number
 /** The admin's settings, over the defaults. */
 export async function fairUse(db: D1Database): Promise<FairUse> {
   const { results } = await db
-    .prepare("SELECT key, value FROM portal_settings WHERE key IN (?, ?, ?, ?)")
+    .prepare(
+      `SELECT key, value FROM portal_settings WHERE key IN (${NAMES.map(() => "?").join(", ")})`,
+    )
     .bind(...NAMES.map((name) => KEYS[name]))
     .all<{ key: string; value: string }>();
   const stored = new Map(results.map((row) => [row.key, row.value]));
@@ -71,7 +77,7 @@ export async function setFairUse(
   const settings = FairUse.safeParse(input);
   if (!settings.success)
     return {
-      error: `An allowance is from 0 to ${ALLOWANCE_MAX_EUR} euros, the ceiling from 0 to 100,000 euros, and a day's limits are whole numbers from 0 to 100,000.`,
+      error: `An allowance is from 0 to ${ALLOWANCE_MAX_EUR} euros, the ceiling from 0 to 100,000 euros, a day's limits are whole numbers from 0 to 100,000, and what a member may keep in files is from 0 to ${STORAGE_MAX_GB.toLocaleString("en-GB")} gigabytes.`,
       status: 400,
     };
   const before = await fairUse(db);
@@ -124,6 +130,18 @@ export async function setAllowance(
     ),
   ]);
   return { allowanceEur: after / MICRO };
+}
+
+/** A gigabyte as the portal writes sizes: a thousand million bytes. */
+const GB = 1_000_000_000;
+
+/** What one member may keep in files, in bytes: the admin's setting, or the default (decision 870). */
+export async function storageLimitBytes(db: D1Database): Promise<number> {
+  const stored = await db
+    .prepare("SELECT value FROM portal_settings WHERE key = ?")
+    .bind(KEYS.storageGb)
+    .first<{ value: string }>();
+  return Math.round(Math.min(setting("storageGb", stored?.value), STORAGE_MAX_GB) * GB);
 }
 
 /**
@@ -195,14 +213,24 @@ export async function fairUseFigures(
       .prepare(
         `SELECT u.id, u.name, u.monthly_budget_micro_eur AS allowance,
            (SELECT COALESCE(SUM(g.cost_micro_eur), 0) FROM usage g
-              WHERE g.user_id = u.id AND g.created_at >= ?1) AS spent
-         FROM users u WHERE u.removal_at IS NULL ORDER BY u.created_at, u.id LIMIT ?2 OFFSET ?3`,
+              WHERE g.user_id = u.id AND g.created_at >= ?1) AS spent,
+           s.measured_at AS measured, MAX(s.measured_bytes + s.delta_bytes, 0) AS stored
+         FROM users u LEFT JOIN member_storage s ON s.user_id = u.id
+         WHERE u.removal_at IS NULL ORDER BY u.created_at, u.id LIMIT ?2 OFFSET ?3`,
       )
       .bind(month, size, skip)
-      .all<{ id: string; name: string; allowance: number; spent: number }>(),
+      .all<{
+        id: string;
+        name: string;
+        allowance: number;
+        spent: number;
+        measured: number | null;
+        stored: number | null;
+      }>(),
   ]);
   const spent = everyone?.micro_eur ?? 0;
   const ceiling = microEur(settings.ceilingEur);
+  const room = Math.round(settings.storageGb * GB);
   return {
     settings,
     monthStart: month,
@@ -216,6 +244,11 @@ export async function fairUseFigures(
       allowanceEur: row.allowance / MICRO,
       spentEur: row.spent / MICRO,
       level: levelFrom(row.spent, row.allowance, spent, ceiling),
+      // Until the files were measured once, what is known is only what came since: no figure.
+      storedBytes: row.measured === null ? null : (row.stored ?? 0),
+      measuredAt: row.measured,
+      // The same sum the doors hold a file against (`holdRoom`), measured or not.
+      full: (row.stored ?? 0) >= room,
     })),
   };
 }

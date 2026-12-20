@@ -56,13 +56,13 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 - Interaction: Done, Archive and More are at the top; nothing stays in reach while reading on desktop, and the phone bottom bar the design system describes (Highlight, Mark done) is missing.
 - Hierarchy: the enrichment card (summary, key points, why it matters, tags, Not for publication, Do not process, Collections, links) sits between the title and the first sentence, so the article starts below the fold. Highlights and notes come after the whole article.
 - Feel: the article itself reads well: Spectral at a calm measure, highlights in mark pink.
-- Design: the title and a single meta line, then the text at once. A Details button in the toolbar opens the item's details in a quiet order: Summary and key points, Why it matters, Highlights and notes (the owner's words first), Collections, Links, then the item settings. They are closed until asked for: beside the text from 1280 px, a sheet over the right edge on narrower screens (decision 753). A toolbar stays at the top while reading: back, Done, Archive and More; on a phone it stays at the top too, under the top bar, since the tab bar holds the bottom (decision 301). Selecting text still brings up Highlight. A failed item shows its site and "Couldn't read this page" instead of the raw address as a giant title, with Retry, Open original and Delete, and without the shelf moves (decision 828). The bar carries the reader's position: a line along its foot, and the time the rest takes. The way back is in the bar in every state.
+- Design: the title and a single meta line, then the text at once. A Details button in the toolbar opens the item's details in a quiet order: Summary and key points, Why it matters, Highlights and notes (the owner's words first), Collections, Links, then the item settings. They are closed until asked for: beside the text from 1280 px, a sheet over the right edge on narrower screens (decision 753). A toolbar stays at the top while reading: back, Done, Archive and More; on a phone it stays at the top too, under the top bar, since the tab bar holds the bottom (decision 301). Selecting text still brings up Highlight. A failed item shows its site and "Couldn't read this page" instead of the raw address as a giant title, with Retry, Open original and Delete, and without the shelf moves (decision 828). The bar carries the reader's position: a line along its foot, and the time the rest takes. The way back is in the bar in every state. In the details a highlight is its quote and one More menu, and the Collections are found by name once there are more than eight (decision 835).
 
 ### Media (video, audio, PDF, EPUB)
 
 - Interaction: the player and transcript are stacked, so the transcript scrolls the player away.
 - Hierarchy: Capture this moment and Run visual pass are equal-weight buttons under the player.
-- Design: on desktop the player stays at the top of the column while the transcript scrolls under it; Capture this moment sits on the player's toolbar. PDFs keep their pages with highlights drawn on top, and the toolbar is the same as for articles.
+- Design: a video's page is 760 px wide. On desktop the player and Capture this moment stay at the top of the column while the transcript scrolls under them, and take no more than about half of the window's height; the scenes of the visual pass are rows with their times, above the transcript (decision 836). PDFs keep their pages with highlights drawn on top, and the toolbar is the same as for articles.
 
 ### Periodicals
 
@@ -74,7 +74,7 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 
 - Interaction: search and kind chips work.
 - Hierarchy: the Topics grid is right; Recent changes are cards and look like more Topics.
-- Design: search first, kind chips with counts under it, then Recent changes: the six pages changed latest as tiles that carry the page's own sentence and a line on what changed, each page once (decision 829). Topics follow as a grid of quiet tiles (name, the pages under it, counts), and the changes before those six as a plain list. Empty explains that pages grow as you save, highlight and finish.
+- Design: a field first, with no button, that finds a page by its name as it is typed (decision 902), kind chips with counts under it (one row that scrolls sideways on a phone), then Recent changes: the six pages changed latest as tiles that carry the page's own sentence and a line on what changed, each page once (decision 829). Topics follow as a grid of quiet tiles (name, the pages under it, counts), and the changes before those six as a plain list. Empty explains that pages grow as you save, highlight and finish.
 
 ### An Encyclopedia page and its comments
 
@@ -103,13 +103,13 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 ### The Writing desk and a draft
 
 - Interaction: the new draft form is always open; pitches show all their claims.
-- Design: pitches are a list (angle, format, why now) with Write a starter draft as the primary action and the claims behind a disclosure; drafts are a list with format and state. New draft is a button. The draft page is a calm editor column with a live character count and the citations and publishing state in a side rail (decision 304).
+- Design: pitches are a list (angle, format, why now) with Write a starter draft as the primary action and the claims behind a disclosure; drafts are a list with format and state. New draft is a button. The draft page is a calm editor column with a live character count and the citations and publishing state in a side rail (decision 304). Since decision 838 a pitch is headed by its topic with the angle as text under it, each item a pitch rests on is named once, and a draft's citations are numbers: `[source 2]` in the editor, and the same number beside the source in the rail.
 
 ### Search
 
 - Interaction: works; filters are four selects.
 - Hierarchy: each result is a card with a kind badge.
-- Design: results are quiet rows (a small kind label, the title, the snippet with the query's words marked, and how it matched), kept in ranked order rather than grouped by kind (decision 304); the kind filter is a row of chips, the Type, Topic and Collection filters stay compact selects. Before anything is typed the page says what it searches. `/` opens Search from anywhere.
+- Design: results are quiet rows (a small kind label, the title, the snippet with the query's words marked, and how it matched), kept in ranked order rather than grouped by kind (decision 304); the kind filter is a row of chips, the Type, Topic and Collection filters stay compact selects. Before anything is typed the page says what it searches. `/` opens Search from anywhere. Since decision 838 the kinds and the filters are one row that scrolls sideways on a phone, the rows lie on hairlines, and a link under the results hands the words to Chat.
 
 ### Membership
 

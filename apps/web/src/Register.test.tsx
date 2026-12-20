@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api";
 import { Register } from "./Register";
+import { PRIVACY, TERMS } from "./Terms";
 import { emptyApi } from "./testing";
 
 afterEach(cleanup);
@@ -29,6 +30,9 @@ describe("Register", () => {
       <Register api={{ ...emptyApi(), inviteLink, register }} hash="#invite=abc" onDone={onDone} />,
     );
     fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: " David " } });
+    // The terms are named before the account is made, with the privacy policy beside them.
+    expect(screen.getByRole("link", { name: "terms of use" }).getAttribute("href")).toBe(TERMS);
+    expect(screen.getByRole("link", { name: "privacy policy" }).getAttribute("href")).toBe(PRIVACY);
     await press("Create passkey");
     window.removeEventListener("library:signed-in", signedIn);
     expect(inviteLink).toHaveBeenCalledWith("abc");
@@ -49,6 +53,8 @@ describe("Register", () => {
     );
     expect((await screen.findByText("Ada")).tagName).toBe("STRONG");
     expect(screen.queryByLabelText("Your name")).toBeNull();
+    // Its member agreed when the account was made.
+    expect(screen.queryByRole("link", { name: "terms of use" })).toBeNull();
     await press("Create passkey");
     expect(register).toHaveBeenCalledWith("back");
     expect(onDone).toHaveBeenCalled();

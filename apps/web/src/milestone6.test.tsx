@@ -415,4 +415,23 @@ describe("video item page", () => {
     });
     expect(requestTranscript).toHaveBeenCalledWith("item1");
   });
+
+  it("says why a recording found no room, as the one sentence the API answers with", async () => {
+    const line =
+      "The library has no room for more files. Deleting some permanently makes room, and links still save as always.";
+    render(
+      <ItemPage
+        api={videoApi({
+          media: vi.fn(async () => ({
+            ...MEDIA,
+            transcript: { status: "failed" as const, source: null, error: line },
+          })),
+        })}
+        itemId="item1"
+      />,
+    );
+    const status = await screen.findByTestId("transcript-status");
+    expect(status.textContent).toContain(`No transcript: ${line} `);
+    expect(status.textContent).not.toContain("..");
+  });
 });

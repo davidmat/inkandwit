@@ -51,7 +51,7 @@
           "light": "#4d66c2",
           "dark": "#aab0e0"
         },
-        "usage": "Metadata: source, time, counts, captions, and placeholders at full strength (4.8:1 on paper and 5.3:1 on paper-raised in light, 8.3:1 and 7.2:1 in dark). A title in ink stands 1.7:1 above it in light and 1.9:1 in dark (decision 797), so metadata steps back by its ink and is set at weight 500, not bold. Never for body text, and never on a tinted surface, where it falls under 4.5:1. The web app has these values; the landing page, the admin portal, the bench and the connector's sign-in pages still print the earlier #3a55b8 and #c9c6e8."
+        "usage": "Metadata: source, time, counts, captions, and placeholders at full strength (4.8:1 on paper and 5.3:1 on paper-raised in light, 8.3:1 and 7.2:1 in dark). A title in ink stands 1.7:1 above it in light and 1.9:1 in dark (decision 797), so metadata steps back by its ink and is set at weight 500, not bold. Never for body text, and never on a tinted surface, where it falls under 4.5:1. The web app, the landing page, the admin portal, the bench and the connector's sign-in pages print these values (#408). The extension still prints the earlier #3a55b8 and #c9c6e8: a change to it is a new version for the Chrome Web Store, so it takes them with its own polish (#392). `scripts/tokens.test.ts` reads every surface's copy of the tokens against this file."
       },
       {
         "name": "ink-line",
@@ -305,7 +305,15 @@
             "lineHeight": 1.65,
             "fontWeight": 400,
             "sample": "The promise was simple: your data lives on your device first.",
-            "usage": "An article, an Encyclopedia page, a draft. Measure 60 to 70 characters. Headings inside follow the text: 1.15em, 1em, then 0.9em."
+            "usage": "An article, an Encyclopedia page, a draft. Measure 60 to 70 characters: the column is 30 times the text's size (570px), or 35.8 times where the reader chose wide lines. Headings inside follow the text: 1.15em, 1em, then 0.9em."
+          },
+          {
+            "name": "reading-l",
+            "fontSize": "22px",
+            "lineHeight": 1.65,
+            "fontWeight": 400,
+            "sample": "The promise was simple: your data lives on your device first.",
+            "usage": "An article whose reader chose Large. Small is prose, 17px. The column grows with the text, so a line holds the same."
           },
           {
             "name": "reading-quote",

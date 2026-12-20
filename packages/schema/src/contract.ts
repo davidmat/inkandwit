@@ -128,6 +128,7 @@ import {
   ReportProblem,
   SaveRequest,
   SaveResponse,
+  Setup,
   ShelfCounts,
   ShelfMove,
   UpdateNote,
@@ -395,6 +396,13 @@ export const CONTRACT: Operation[] = [
     response: null,
   }),
   op({ id: "me", method: "get", path: "/me", summary: "The signed-in account", response: Me }),
+  op({
+    id: "setup",
+    method: "get",
+    path: "/setup",
+    summary: "Where the Chrome extension and the connector for an assistant are found",
+    response: Setup,
+  }),
 
   // The Library
   op({

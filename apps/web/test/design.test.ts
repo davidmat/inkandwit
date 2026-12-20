@@ -137,10 +137,13 @@ describe("the tab's title (#361)", () => {
     ],
     ["/encyclopedia", "Encyclopedia · Ink & Wit"],
     ["/encyclopedia?kind=concept", "Encyclopedia · Ink & Wit"],
+    ["/encyclopedia?find=agent", "Encyclopedia · Ink & Wit"],
+    ["/encyclopedia?find=zebra", "Encyclopedia · Ink & Wit"],
     ["/encyclopedia/pg1", "Agent scaffolding · Encyclopedia · Ink & Wit"],
     ["/encyclopedia/pg2", "AI agents · Encyclopedia · Ink & Wit"],
     ["/collections", "Collections · Ink & Wit"],
     ["/collections/c1", "Agent design · Collections · Ink & Wit"],
+    ["/collections/c3", "Home renovation · Collections · Ink & Wit"],
     ["/chat", "Chat · Ink & Wit"],
     ["/bulletin", "Bulletin · Ink & Wit"],
     ["/bulletin?history=true", "Bulletin · Ink & Wit"],
@@ -165,6 +168,7 @@ describe("the tab's title (#361)", () => {
     ["/membership?section=publicist", "The Publicist · Membership · Ink & Wit"],
     ["/membership?section=runs", "The Librarian's runs · Membership · Ink & Wit"],
     ["/membership?section=invitations", "Invitations · Membership · Ink & Wit"],
+    ["/membership?section=connections", "Extension and assistants · Membership · Ink & Wit"],
     ["/membership?section=account", "Account · Membership · Ink & Wit"],
     ["/membership?section=device", "This device · Membership · Ink & Wit"],
     ["/activity", "Activity · Ink & Wit"],
@@ -491,7 +495,8 @@ describe("Periodicals has room to read (#357, #376)", () => {
         expect(shown.panes, size).toBe("1");
         expect(await entry.locator(".feed-list").isVisible(), `${size}: the list`).toBe(false);
         expect(await entry.getByRole("link", { name: "Back to the list" }).isVisible()).toBe(true);
-        if (size === "tablet") expect(shown.text, "tablet: the text column").toBe(680);
+        // The reader's column: the measure, 30 times the text's 19 pixels (decision 834).
+        if (size === "tablet") expect(shown.text, "tablet: the text column").toBe(570);
       } finally {
         await entry.close();
       }
@@ -707,6 +712,22 @@ describe("the phone gives its screen to the page (#360)", () => {
       expect(await bar.getByRole("button", { name: "More for this entry" }).count()).toBe(0);
     } finally {
       await tablet.close();
+    }
+    // A saved entry's row says where the item is, which the reader's measure has no room for
+    // beside the rest (618 pixels in 570, #385): it folds, and stays one row.
+    const saved = await harness.open(
+      { name: "periodicals-saved", path: "/periodicals/entries/en3?view=all", states: ["ready"] },
+      "tablet",
+      "light",
+      "ready",
+    );
+    try {
+      const bar = saved.locator(".feed-bar");
+      await bar.getByText("Saved", { exact: true }).waitFor();
+      expect((await bar.boundingBox())?.height).toBeLessThan(60);
+      expect(await bar.getByRole("button", { name: "More for this entry" }).count()).toBe(1);
+    } finally {
+      await saved.close();
     }
   });
 
@@ -1168,6 +1189,7 @@ describe("Membership saves by itself, a part at a time, and shows the strongest 
           "The Publicist",
           "The Librarian's runs",
           "Invitations",
+          "Extension and assistants",
           "Account",
           "This device",
         ]);
@@ -1724,12 +1746,21 @@ describe("the Library's states keep their place (#382)", () => {
       }
     }
     for (const size of ["desktop", "phone"] as const) {
-      const page = await harness.open(named("library-reading"), size, "light", "empty");
+      const page = await harness.open(named("library-reading"), size, "light", "nothing-to-read");
       try {
         await page.getByRole("button", { name: "Add a link or a file" }).click();
         await page.getByRole("dialog", { name: "Add to your Library" }).waitFor();
       } finally {
         await page.close();
+      }
+      // A library that holds nothing welcomes its member instead (decision 848), and the
+      // welcome's Add opens the same dialog.
+      const welcome = await harness.open(named("library-reading"), size, "light", "empty");
+      try {
+        await welcome.locator(".first-ways").getByRole("button", { name: "Add" }).click();
+        await welcome.getByRole("dialog", { name: "Add to your Library" }).waitFor();
+      } finally {
+        await welcome.close();
       }
     }
   });
@@ -1758,6 +1789,629 @@ describe("the Library's states keep their place (#382)", () => {
         // The review saw a band of 760 pixels in the middle of the page.
         const [width, height] = drawn.window as [number, number];
         expect(drawn.box, size).toEqual([12, 12, width - 24, height - 24]);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+});
+
+describe("a Collection reads like a page of the Library (#389)", () => {
+  /** Each row's title and the line under it, as drawn. */
+  const rows = (page: Page) =>
+    page.evaluate(() =>
+      [...document.querySelectorAll(".content .item-row")].map((row) => ({
+        title: row.querySelector(".item-title")?.textContent ?? "",
+        // The age counts from now, so two pages drawn a moment apart may differ in it.
+        line: (row.querySelector(".meta")?.textContent ?? "").replace(/\s+/g, " ").trim(),
+        dated: row.querySelector(".meta time") !== null,
+      })),
+    );
+
+  it("says what each tile holds, on one line under its name", async () => {
+    for (const size of ["desktop", "phone"] as const) {
+      const page = await harness.open(named("collections"), size, "light", "ready");
+      try {
+        const tiles = await page.evaluate(() =>
+          [...document.querySelectorAll(".tiles > li")].map((tile) => {
+            const line = tile.querySelector(".meta") as HTMLElement;
+            return {
+              words: line.textContent ?? "",
+              // One line of its own text, not a wrapped one.
+              lines: Math.round(
+                line.getBoundingClientRect().height /
+                  Number.parseFloat(getComputedStyle(line).lineHeight),
+              ),
+            };
+          }),
+        );
+        expect(
+          tiles.map((tile) => tile.words),
+          size,
+        ).toEqual(["4 items", "2 items", "1 item · Not for publication"]);
+        expect(
+          tiles.map((tile) => tile.lines),
+          size,
+        ).toEqual([1, 1, 1]);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  it("titles its page with its name, and draws its rows as the Library draws them", async () => {
+    for (const size of ["desktop", "phone"] as const) {
+      const library = await harness.open(named("library-all"), size, "light", "ready");
+      const collection = await harness.open(named("collection"), size, "light", "ready");
+      try {
+        // A title to read: no field on the page, and what it holds on the line under it.
+        expect(await collection.locator(".content input, .content textarea").count(), size).toBe(0);
+        expect(await collection.locator(".page-header h1").textContent(), size).toBe(
+          "Agent design",
+        );
+        expect(await collection.locator(".page-header .lede").textContent(), size).toBe("4 items");
+        const inLibrary = new Map((await rows(library)).map((row) => [row.title, row]));
+        const inCollection = await rows(collection);
+        expect(inCollection, size).toHaveLength(4);
+        for (const row of inCollection) {
+          expect(row.dated, `${row.title} on a ${size}`).toBe(true);
+          expect(row.line, `${row.title} on a ${size}`).toBe(inLibrary.get(row.title)?.line);
+        }
+      } finally {
+        await library.close();
+        await collection.close();
+      }
+    }
+  });
+
+  it("keeps what a Collection has besides its items under More, with a tick while it is on", async () => {
+    const page = await harness.open(named("collection-menu"), "phone", "light", "ready");
+    try {
+      const menu = page.locator(".menu-items");
+      expect(await menu.locator("button").allTextContents()).toEqual([
+        "Rename…",
+        "Not for publication",
+        "Remove Collection",
+      ]);
+      const kept = menu.getByRole("button", { name: "Not for publication" });
+      expect(await kept.getAttribute("aria-pressed")).toBe("true");
+      // The tick is drawn at the row's end, and the row's words do not wrap for it.
+      const drawn = await kept.evaluate((button) => {
+        const tick = button.querySelector("svg") as SVGElement;
+        return {
+          tick: tick.getBoundingClientRect().right,
+          row: button.getBoundingClientRect().right,
+          height: button.getBoundingClientRect().height,
+        };
+      });
+      expect(drawn.row - drawn.tick).toBeLessThanOrEqual(16);
+      expect(drawn.height).toBeLessThanOrEqual(48);
+      expect(await page.getByTestId("not-for-publication").textContent()).toBe(
+        "Not for publication: the Publicist never uses these items",
+      );
+    } finally {
+      await page.close();
+    }
+  });
+});
+
+describe("the Writing desk and Search say a thing once (#389)", () => {
+  it("heads a pitch with its few words, and names each item under it once", async () => {
+    for (const size of ["desktop", "phone"] as const) {
+      const page = await harness.open(named("desk"), size, "light", "ready");
+      try {
+        const pitch = await page.evaluate(() => {
+          const card = document.querySelector(".pitch") as HTMLElement;
+          const heading = card.querySelector("h3") as HTMLElement;
+          const angle = card.querySelector(".pitch-angle") as HTMLElement;
+          const support = card.querySelector(".pitch-support") as HTMLElement;
+          const left = (el: Element | null) =>
+            Math.round((el as Element).getBoundingClientRect().left);
+          return {
+            heading: heading.textContent,
+            headingLines: Math.round(
+              heading.getBoundingClientRect().height /
+                Number.parseFloat(getComputedStyle(heading).lineHeight),
+            ),
+            angle: { tag: angle.tagName, weight: Number(getComputedStyle(angle).fontWeight) },
+            titles: [...support.querySelectorAll("a")].map((a) => a.textContent),
+            passages: support.querySelectorAll("q").length,
+            edges: [left(support.querySelector("strong")), left(support.querySelector("a"))],
+          };
+        });
+        // The review read a heading of six bold lines: the angle. The heading is the few words
+        // the Publicist gives the pitch, and the angle is text under it.
+        expect(pitch.heading, size).toBe("AI agents");
+        expect(pitch.headingLines, size).toBe(1);
+        expect(pitch.angle, size).toEqual({ tag: "P", weight: 400 });
+        // Two passages of one item stand under its one name.
+        expect(pitch.titles, size).toEqual([
+          "The bitter lesson, revisited",
+          "Thread: why every agent needs an undo button",
+        ]);
+        expect(pitch.passages, size).toBe(2);
+        // The sources start where their heading starts.
+        expect(pitch.edges[1], size).toBe(pitch.edges[0]);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  it("shows a draft's sources as numbers, in its text and beside it, and keeps the caret", async () => {
+    const page = await harness.open(named("draft"), "desktop", "light", "ready");
+    try {
+      const editor = page.getByRole("textbox", { name: "Draft" });
+      const text = await editor.inputValue();
+      // No mark as it is stored, in the text or in the list: each is its source's number.
+      expect(text).not.toMatch(/\[(highlight|note|item):/);
+      expect(text.match(/\[source\u00a0\d+\]/g)).toEqual([
+        "[source\u00a01]",
+        "[source\u00a02]",
+        "[source\u00a03]",
+      ]);
+      const sources = page.getByRole("region", { name: "Sources" });
+      expect(await sources.locator(".source-numbers").allTextContents()).toEqual([
+        "Source 1",
+        "Source 2",
+        "Source 3",
+      ]);
+      expect(await sources.textContent()).not.toMatch(/\[(highlight|note|item):/);
+      // A number typed in the middle of the text becomes the field's own spelling of it, and the
+      // caret stays behind what was typed: a field given new text would send it to the end.
+      await editor.evaluate((field: HTMLTextAreaElement) => {
+        const at = field.value.indexOf("Most reading");
+        field.focus();
+        field.setSelectionRange(at, at);
+      });
+      await editor.pressSequentially("[source 1] ");
+      const typed = await editor.evaluate((field: HTMLTextAreaElement) => ({
+        value: field.value,
+        caret: field.selectionStart,
+      }));
+      const at = typed.value.indexOf("[source\u00a01] Most reading");
+      expect(at).toBeGreaterThan(0);
+      expect(typed.caret).toBe(at + "[source 1] ".length);
+      // A change to save: the stored text has changed, by the mark of the first source.
+      expect(await page.getByRole("button", { name: "Save" }).isEnabled()).toBe(true);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("puts Search's kinds and filters on one row on a phone, over results on hairlines", async () => {
+    const page = await harness.open(named("search"), "phone", "light", "ready");
+    try {
+      const drawn = await page.evaluate(() => {
+        const filters = document.querySelector(".search-filters") as HTMLElement;
+        const first = document.querySelector(".result-row") as HTMLElement;
+        const probe = document.createElement("div");
+        probe.style.color = "var(--hairline)";
+        document.body.append(probe);
+        const hairline = getComputedStyle(probe).color;
+        probe.remove();
+        return {
+          middles: [...filters.querySelectorAll("button, select")].map((control) => {
+            const box = control.getBoundingClientRect();
+            return Math.round(box.top + box.height / 2);
+          }),
+          first: first.getBoundingClientRect().top,
+          scrolls: filters.scrollWidth > filters.clientWidth,
+          edges: [filters.getBoundingClientRect().left, filters.getBoundingClientRect().right],
+          width: window.innerWidth,
+          lines: [getComputedStyle(first).borderBottomColor, hairline],
+        };
+      });
+      // Five kinds and three filters, all on one line.
+      expect(drawn.middles).toHaveLength(8);
+      expect(Math.max(...drawn.middles) - Math.min(...drawn.middles)).toBeLessThanOrEqual(1);
+      // The review measured the first result at 395 pixels, under five rows of controls.
+      expect(drawn.first).toBeLessThan(280);
+      // The row scrolls sideways and runs to the screen's edges, so what is cut off shows.
+      expect(drawn.scrolls).toBe(true);
+      expect(drawn.edges).toEqual([0, drawn.width]);
+      expect(drawn.lines[0]).toBe(drawn.lines[1]);
+      // The last filter is reached by scrolling the row, not the page.
+      const collection = page.getByRole("combobox", { name: "Collection" });
+      await collection.scrollIntoViewIfNeeded();
+      const box = await collection.boundingBox();
+      expect(box && box.x >= 0 && box.x + box.width <= drawn.width).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(drawn.width);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("hands the words that were searched for to Chat, for the owner to send", async () => {
+    const page = await harness.open(named("search"), "desktop", "light", "ready");
+    try {
+      const ask = page.getByRole("link", { name: "Ask the Librarian in Chat" });
+      expect(await ask.getAttribute("href")).toBe("/chat?ask=agent%20undo");
+      await ask.click();
+      const field = page.getByRole("textbox", { name: "Message the Librarian" });
+      await field.waitFor();
+      await expect.poll(() => field.inputValue()).toBe("agent undo");
+      // The field is ready to go on in, nothing was sent, and the address let go of the words.
+      expect(await field.evaluate((el) => el === document.activeElement)).toBe(true);
+      await expect.poll(() => new URL(page.url()).search).toBe("");
+      expect(new URL(page.url()).pathname).toBe("/chat");
+      expect(await page.getByRole("button", { name: "Send" }).isEnabled()).toBe(true);
+    } finally {
+      await page.close();
+    }
+  });
+});
+
+describe("the account pages read as one hand (#390)", () => {
+  it("sets Membership's explanations at 13 pixels, regular, and its fields in one face", async () => {
+    for (const name of ["membership-librarian", "membership-publicist", "membership-device"]) {
+      const page = await harness.open(named(name), "desktop", "light", "ready");
+      try {
+        const drawn = await page.evaluate(() => {
+          const said = [
+            ...document.querySelectorAll<HTMLElement>(
+              ".settings-page p > small, .settings-page label small",
+            ),
+          ].filter((el) => el.checkVisibility() && (el.textContent ?? "").trim());
+          const fields = [
+            ...document.querySelectorAll<HTMLElement>(
+              ".settings-page :is(input:not([type=checkbox], [type=radio]), select, textarea)",
+            ),
+          ].filter((el) => el.checkVisibility());
+          return {
+            hints: [
+              ...new Set(
+                said.map(
+                  (el) => `${getComputedStyle(el).fontSize} ${getComputedStyle(el).fontWeight}`,
+                ),
+              ),
+            ],
+            count: said.length,
+            faces: [...new Set(fields.map((el) => getComputedStyle(el).fontFamily))],
+            body: getComputedStyle(document.querySelector(".settings-page") as Element).fontFamily,
+          };
+        });
+        // The review read 12 pixels in a heavier weight: fine print beside the fields it explains.
+        expect(drawn.count, name).toBeGreaterThan(0);
+        expect(drawn.hints, name).toEqual(["13px 400"]);
+        // A text area stood in the reading face beside fields in the display face.
+        if (drawn.faces.length) expect(drawn.faces, name).toEqual([drawn.body]);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  it("draws a device that gets notifications as a row, its buttons clear of its words", async () => {
+    for (const size of ["desktop", "phone"] as const) {
+      const page = await harness.open(named("membership-device"), size, "light", "ready");
+      try {
+        const rows = await page.evaluate(() =>
+          [...document.querySelectorAll(".push-devices > li")].map((row) => {
+            const words = (row.querySelector(".item-row") as HTMLElement).getBoundingClientRect();
+            const title = row.querySelector(".item-title") as HTMLElement;
+            const buttons = [...row.querySelectorAll("button")].map((b) =>
+              b.getBoundingClientRect(),
+            );
+            const range = document.createRange();
+            range.selectNodeContents(row.querySelector(".meta") as HTMLElement);
+            const meta = range.getBoundingClientRect();
+            return {
+              titleLines: Math.round(
+                title.getBoundingClientRect().height /
+                  Number.parseFloat(getComputedStyle(title).lineHeight),
+              ),
+              // The words end before the first button begins, or stand over it.
+              clear: buttons.every(
+                (b) =>
+                  b.left >= Math.max(meta.right, title.getBoundingClientRect().right) ||
+                  b.top >= words.bottom,
+              ),
+              under: buttons.every((b) => b.top >= words.bottom),
+              names: [...row.querySelectorAll("button")].map((b) => b.textContent),
+            };
+          }),
+        );
+        expect(rows, size).toHaveLength(2);
+        for (const row of rows) {
+          expect(row.names, size).toEqual(["Send a test", "Remove"]);
+          expect(row.titleLines, size).toBe(1);
+          // The review's picture: "last notified Dec 1" ran under the first button.
+          expect(row.clear, size).toBe(true);
+          expect(row.under, size).toBe(size === "phone");
+        }
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  it("lists the keyboard's shortcuts where there is something to point with, and not on a phone", async () => {
+    for (const [size, listed] of [
+      ["desktop", true],
+      ["phone", false],
+      ["tablet", false],
+    ] as const) {
+      const page = await harness.open(named("membership-device"), size, "light", "ready");
+      try {
+        await page.getByRole("group", { name: "Reading" }).waitFor();
+        expect(await page.getByRole("heading", { name: "Keyboard shortcuts" }).count(), size).toBe(
+          listed ? 1 : 0,
+        );
+        if (size !== "phone") continue;
+        // A choice's name stands over its values, which share one line.
+        const choices = await page.evaluate(() =>
+          [...document.querySelectorAll(".choice-row")].map((row) => {
+            const tops = [...row.querySelectorAll("label")].map((label) =>
+              Math.round(label.getBoundingClientRect().top),
+            );
+            const name = (
+              row.querySelector(".choice-label") as HTMLElement
+            ).getBoundingClientRect();
+            return { lines: new Set(tops).size, over: tops.every((top) => top >= name.bottom - 1) };
+          }),
+        );
+        expect(choices).toEqual([
+          { lines: 1, over: true },
+          { lines: 1, over: true },
+        ]);
+      } finally {
+        await page.close();
+      }
+    }
+    // The list of parts does not promise them either.
+    const parts = await harness.open(named("membership"), "phone", "light", "ready");
+    try {
+      const about = parts.locator(".settings-parts a", { hasText: "This device" }).locator("small");
+      expect(await about.textContent()).toBe(
+        "Notifications, offline copies, appearance and reading.",
+      );
+    } finally {
+      await parts.close();
+    }
+  });
+
+  it("gives a deleted item's title the row's width on a phone, with its buttons under it", async () => {
+    const page = await harness.open(named("deleted"), "phone", "light", "ready");
+    try {
+      const rows = await page.evaluate(() =>
+        [...document.querySelectorAll('[aria-label="Deleted items"] > li')].map((row) => {
+          const title = row.querySelector(".item-title") as HTMLElement;
+          const box = title.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(title);
+          return {
+            // The review: about 100 pixels beside the buttons, and three lines.
+            room: Math.round(
+              (row.querySelector(".item-row") as HTMLElement).getBoundingClientRect().width,
+            ),
+            lines: Math.round(box.height / Number.parseFloat(getComputedStyle(title).lineHeight)),
+            words: Math.round(range.getBoundingClientRect().width),
+            under: [...row.querySelectorAll("button")].every(
+              (b) => b.getBoundingClientRect().top >= box.bottom,
+            ),
+            bars: row.querySelectorAll('[role="progressbar"]').length,
+          };
+        }),
+      );
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) {
+        expect(row.room).toBeGreaterThanOrEqual(340);
+        // A title that fits the row is one line.
+        if (row.words < row.room) expect(row.lines).toBe(1);
+        expect(row.under).toBe(true);
+        expect(row.bars).toBe(0);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+});
+
+describe("Periodicals says a thing once, and its steps keep their place (#386)", () => {
+  /** A size token as the page resolves it, in pixels. */
+  const sized = (page: Page, name: string) =>
+    page.evaluate((property) => {
+      const probe = document.createElement("i");
+      probe.style.fontSize = `var(${property})`;
+      document.body.append(probe);
+      const size = Number.parseFloat(getComputedStyle(probe).fontSize);
+      probe.remove();
+      return size;
+    }, name);
+
+  it("is its empty state alone with nothing subscribed, its title where it stands on every other visit", async () => {
+    for (const size of ["phone", "desktop"] as const) {
+      const full = await harness.open(named("periodicals"), size, "light", "ready");
+      const empty = await harness.open(named("periodicals"), size, "light", "empty");
+      try {
+        await empty.getByText(/^No subscriptions yet\./).waitFor();
+        // The review found Subscribe twice, a list's title, its tabs and a button that could do
+        // nothing, over three panes that held nothing.
+        expect(await empty.getByRole("button", { name: "Subscribe…" }).count(), size).toBe(1);
+        expect(await empty.getByRole("button", { name: /^Import / }).count(), size).toBe(1);
+        expect(
+          await empty.locator(".feed-panes, .view-tabs, .feed-list-head, .feed-sources").count(),
+          size,
+        ).toBe(0);
+        expect(await empty.getByRole("button", { name: "Mark all as read" }).count()).toBe(0);
+        // The header gave its buttons to the empty state, and the title did not move for it.
+        const top = (page: Page) =>
+          page
+            .locator(".page-header h1")
+            .evaluate((title) => Math.round(title.getBoundingClientRect().top));
+        await full.getByRole("button", { name: "Subscribe…" }).waitFor();
+        expect(await top(empty), size).toBe(await top(full));
+      } finally {
+        await full.close();
+        await empty.close();
+      }
+    }
+  });
+
+  it("sets an entry's title at the reader's size where the entry is the page, clear of its text's headings", async () => {
+    const titles = (page: Page) =>
+      page.evaluate(() => {
+        const size = (selector: string) => {
+          const found = document.querySelector(selector);
+          return found ? Number.parseFloat(getComputedStyle(found).fontSize) : 0;
+        };
+        return {
+          title: size(".feed-article-header h1"),
+          heading: size(".feed-article .reader h2"),
+        };
+      });
+    // One pane: the entry is a page, as an item's reader is. The review read 22 pixels here
+    // against the reader's 30, two pixels over the first heading of the entry's own text.
+    for (const size of ["phone", "tablet"] as const) {
+      const page = await harness.open(named("periodicals-entry"), size, "light", "ready");
+      try {
+        await page.locator(".feed-article .reader h2").first().waitFor();
+        const drawn = await titles(page);
+        expect(drawn.title, size).toBe(await sized(page, "--text-display-l"));
+        expect(drawn.title / drawn.heading, size).toBeGreaterThanOrEqual(1.4);
+      } finally {
+        await page.close();
+      }
+    }
+    // In a pane beside the list it keeps the pane's size.
+    const beside = await harness.open(named("periodicals-entry"), "desktop", "light", "ready");
+    try {
+      await beside.locator(".feed-article .reader h2").first().waitFor();
+      expect((await titles(beside)).title).toBe(await sized(beside, "--text-display-s"));
+    } finally {
+      await beside.close();
+    }
+  });
+
+  it("draws previous and next as a pair that stays put from the list's first entry to the next", async () => {
+    for (const size of ["phone", "desktop"] as const) {
+      const page = await harness.open(named("periodicals-entry"), size, "light", "ready");
+      try {
+        const bar = page.locator(".feed-bar");
+        const steps = () =>
+          bar.evaluate((el) =>
+            [...el.querySelectorAll<HTMLElement>("a.icon-button, button.icon-button")]
+              .map((step) => ({
+                name: step.getAttribute("aria-label") ?? (step.textContent ?? "").trim(),
+                offered: step.matches("a[href]"),
+                box: step.getBoundingClientRect(),
+                // A letter drawn as the icon took the link's underline, and an arrow down with
+                // a line under it is the sign for a download.
+                drawn: step.querySelector("svg") !== null,
+              }))
+              .filter((step) => step.name === "Previous entry" || step.name === "Next entry")
+              .map((step) => ({
+                name: step.name,
+                offered: step.offered,
+                drawn: step.drawn,
+                left: Math.round(step.box.left),
+                width: Math.round(step.box.width),
+                height: Math.round(step.box.height),
+              })),
+          );
+        await bar.getByRole("link", { name: "Next entry" }).waitFor();
+        const first = await steps();
+        // The demo list opens at its first entry: nothing before it, and its place is kept.
+        expect(
+          first.map((step) => [step.name, step.offered]),
+          size,
+        ).toEqual([
+          ["Previous entry", false],
+          ["Next entry", true],
+        ]);
+        expect(
+          first.every((step) => step.drawn),
+          size,
+        ).toBe(true);
+        expect(new Set(first.map((step) => `${step.width}x${step.height}`)).size, size).toBe(1);
+        await bar.getByRole("link", { name: "Next entry" }).click();
+        await bar.getByRole("link", { name: "Previous entry" }).waitFor();
+        const second = await steps();
+        expect(
+          second.map((step) => step.left),
+          size,
+        ).toEqual(first.map((step) => step.left));
+      } finally {
+        await page.close();
+      }
+    }
+  });
+});
+
+describe("the Encyclopedia finds a page by its name (#387)", () => {
+  it("finds as it is typed, keeps what was typed for the way back, and goes into the text on Enter", async () => {
+    const page = await harness.open(named("encyclopedia"), "desktop", "light", "ready");
+    try {
+      const field = page.getByRole("searchbox", { name: "Search the Encyclopedia" });
+      await field.waitFor();
+      // The review found a second Search button beside the app's own.
+      expect(await page.locator("main").getByRole("button", { name: "Search" }).count()).toBe(0);
+      const entries = await page.evaluate(() => history.length);
+      await field.pressSequentially("agent");
+      const found = page.getByRole("list", { name: "Pages found" });
+      await expect
+        .poll(() => found.getByRole("link").allTextContents())
+        .toEqual(["Agent scaffolding", "AI agents"]);
+      // What is typed is in the address, in place of the entry: five letters, no five steps back.
+      await expect.poll(() => new URL(page.url()).search).toBe("?find=agent");
+      expect(await page.evaluate(() => history.length)).toBe(entries);
+      expect(await field.inputValue()).toBe("agent");
+      // A page found and left again: the way back returns to what was found.
+      await found.getByRole("link", { name: "Agent scaffolding" }).click();
+      await page.getByRole("heading", { level: 1, name: "Agent scaffolding" }).waitFor();
+      await page.goBack();
+      await expect
+        .poll(() => found.getByRole("link").allTextContents())
+        .toEqual(["Agent scaffolding", "AI agents"]);
+      expect(await field.inputValue()).toBe("agent");
+      // Enter searches what the pages say, in the app: the page is not loaded again.
+      await page.evaluate(() => Object.assign(window, { stayed: true }));
+      await field.press("Enter");
+      await expect.poll(() => new URL(page.url()).pathname).toBe("/search");
+      expect(new URL(page.url()).search).toBe("?kind=page&q=agent");
+      expect(await page.evaluate(() => (window as { stayed?: boolean }).stayed)).toBe(true);
+      // Words the router reads as something else arrive in Search as they were typed: a phrase
+      // in quotes kept neither its quotes on that way, and 1e3 came out as 1000.
+      for (const words of ['"agent undo"', "1e3"]) {
+        await page.goBack();
+        await field.fill(words);
+        await field.press("Enter");
+        await expect.poll(() => new URL(page.url()).pathname).toBe("/search");
+        const asked = page.getByRole("searchbox", { name: "Search the library" });
+        await expect.poll(() => asked.inputValue(), { message: words }).toBe(words);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("keeps the kinds on one row on a phone, the chosen one in sight, and the page no wider", async () => {
+    for (const name of ["encyclopedia", "encyclopedia-kind"]) {
+      const page = await harness.open(named(name), "phone", "light", "ready");
+      try {
+        const row = page.getByRole("navigation", { name: "Kinds of page" });
+        await row.waitFor();
+        const drawn = await row.evaluate((el) => {
+          const around = el.getBoundingClientRect();
+          const chips = [...el.querySelectorAll("a")].map((chip) => chip.getBoundingClientRect());
+          const chosen = el.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+          return {
+            tops: [...new Set(chips.map((chip) => Math.round(chip.top)))].length,
+            chips: chips.length,
+            scrolls: el.scrollWidth > el.clientWidth,
+            height: Math.round(around.height),
+            chosenInSight: chosen ? chosen.left >= 0 && chosen.right <= innerWidth : false,
+            pageTooWide: document.documentElement.scrollWidth - innerWidth,
+          };
+        });
+        // The review counted eight chips in three rows over the first page.
+        expect(drawn.chips, name).toBe(8);
+        expect(drawn.tops, name).toBe(1);
+        expect(drawn.scrolls, name).toBe(true);
+        expect(drawn.height, name).toBeLessThanOrEqual(48);
+        expect(drawn.chosenInSight, name).toBe(true);
+        expect(drawn.pageTooWide, name).toBeLessThanOrEqual(0);
       } finally {
         await page.close();
       }
@@ -2032,14 +2686,16 @@ describe("pink is Add and what is the member's own (#363)", () => {
 
   it("keeps a filled button's words at 4.5:1 or more, under the pointer too", async () => {
     for (const theme of THEMES) {
-      const page = await harness.open(named("encyclopedia"), "desktop", theme, "ready");
+      // The Writing desk's New draft: the Encyclopedia's Search button, measured here first, left
+      // with #387.
+      const page = await harness.open(named("desk"), "desktop", theme, "ready");
       try {
-        const search = page.getByRole("button", { name: "Search", exact: true });
-        const fills = [await search.evaluate((b) => getComputedStyle(b).backgroundColor)];
-        await search.hover();
-        fills.push(await search.evaluate((b) => getComputedStyle(b).backgroundColor));
+        const filled = page.getByRole("button", { name: "New draft…", exact: true });
+        const fills = [await filled.evaluate((b) => getComputedStyle(b).backgroundColor)];
+        await filled.hover();
+        fills.push(await filled.evaluate((b) => getComputedStyle(b).backgroundColor));
         expect(fills[0], theme).not.toBe(fills[1]);
-        const words = parse(await search.evaluate((b) => getComputedStyle(b).color));
+        const words = parse(await filled.evaluate((b) => getComputedStyle(b).color));
         for (const fill of fills) {
           expect(contrast(words, parse(fill as string)), theme).toBeGreaterThanOrEqual(4.5);
         }
@@ -2152,12 +2808,16 @@ describe("every page starts at one left edge (#362)", () => {
   });
 
   it("starts the words of a title edited in place at that edge too", async () => {
-    // A Collection's name and a draft's title are fields, 10 px of border and padding wide.
-    for (const name of ["collection", "draft"]) {
+    // A draft's title is a field, 10 px of border and padding wide. A Collection's name was one
+    // until #389: it is a title now, and starts there like every other.
+    for (const [name, fields] of [
+      ["draft", 1],
+      ["collection", 0],
+    ] as const) {
       const page = await harness.open(named(name), "desktop", "light", "ready");
       try {
         const at = await edge(page);
-        expect(await page.locator("input.title-input").count(), name).toBe(1);
+        expect(await page.locator("input.title-input").count(), name).toBe(fields);
         expect(at.title, name).toBe(at.left);
         expect(at.left, name).toBe(312);
       } finally {
@@ -2199,22 +2859,23 @@ describe("every page starts at one left edge (#362)", () => {
 
 describe("a title edited in place stays a title on a touch screen (#359)", () => {
   it("draws a Collection's name and a draft's title at a title's size on a phone and an iPad", async () => {
-    // The rule that keeps the iPhone from zooming into a field (16px) once caught the first. A
-    // draft's title is one line, so it is smaller on a phone, and still a title.
-    for (const [name, least] of [
-      ["collection", { phone: 32, tablet: 32, desktop: 32 }],
-      ["draft", { phone: 20, tablet: 28, desktop: 28 }],
+    // The rule that keeps the iPhone from zooming into a field (16px) once caught a Collection's
+    // name, which is a title to read since #389. A draft's title is still a field: one line, so
+    // it is smaller on a phone, and still a title.
+    for (const [name, title, least] of [
+      ["collection", ".page-header h1", { phone: 28, tablet: 32, desktop: 32 }],
+      ["draft", "input.title-input", { phone: 20, tablet: 28, desktop: 28 }],
     ] as const) {
       for (const size of ["phone", "tablet", "desktop"] as const) {
         const page = await harness.open(named(name), size, "light", "ready");
         try {
-          const title = await page.locator("input.title-input").evaluate((input) => ({
-            size: Number.parseFloat(getComputedStyle(input).fontSize),
-            height: input.getBoundingClientRect().height,
+          const drawn = await page.locator(title).evaluate((element) => ({
+            size: Number.parseFloat(getComputedStyle(element).fontSize),
+            height: element.getBoundingClientRect().height,
           }));
-          expect(title.size, `${name} on a ${size}`).toBeGreaterThanOrEqual(least[size]);
-          if (size !== "desktop")
-            expect(title.height, `${name} on a ${size}`).toBeGreaterThanOrEqual(44);
+          expect(drawn.size, `${name} on a ${size}`).toBeGreaterThanOrEqual(least[size]);
+          if (size !== "desktop" && name === "draft")
+            expect(drawn.height, `${name} on a ${size}`).toBeGreaterThanOrEqual(44);
         } finally {
           await page.close();
         }
@@ -2246,6 +2907,7 @@ describe("type sizes are tokens, and metadata steps back by its ink (#372)", () 
         "--text-title",
         "--text-prose",
         "--text-reading",
+        "--text-reading-l",
         "--text-heading",
         "--text-display-s",
         "--text-display-m",
@@ -2399,6 +3061,21 @@ describe("the stylesheet keeps the design system's word (#383)", () => {
     tall: number;
     /** Every moment the screen names: what it says, and what it holds for a pointer and a machine. */
     times: { text: string; title: string | null; machine: string | null; lines: number }[];
+    /** An item's text for reading, where the screen is the reader (#385). */
+    reading: {
+      /** The text's size and its column's width, in pixels. */
+      size: number;
+      column: number;
+      /** Characters in each full line of its paragraphs. */
+      lines: number[];
+      /** Marks in code over a line break and indentation, and those of them that are painted. */
+      gaps: number;
+      painted: number;
+      /** The radius of the code block's Copy button, against its height. */
+      copy: { radius: number; height: number } | null;
+      /** The facts under the title: what is written between them, and where each row starts. */
+      meta: { written: string; rows: number; starts: number[]; title: number; cut: boolean };
+    } | null;
   }
 
   /** What one screen shows of the three things this group holds the stylesheet to. */
@@ -2462,6 +3139,81 @@ describe("the stylesheet keeps the design system's word (#383)", () => {
             machine: time.getAttribute("datetime"),
             lines: time.getClientRects().length,
           })),
+        reading: (() => {
+          const text = document.querySelector<HTMLElement>(".reader-main .reader");
+          const line = document.querySelector<HTMLElement>(".item-header .meta-line");
+          const first = text?.querySelector<HTMLElement>(":scope > p");
+          if (!text || !line || !first) return null;
+          // Characters in every line of a paragraph but its last, which is as short as it ends.
+          const lines: number[] = [];
+          const range = document.createRange();
+          for (const p of text.querySelectorAll(":scope > p")) {
+            const rows = new Map<number, number>();
+            const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+              const length = (node as Text).data.length;
+              for (let at = 0; at < length; at++) {
+                range.setStart(node, at);
+                range.setEnd(node, at + 1);
+                const box = range.getClientRects()[0];
+                if (box) rows.set(Math.round(box.top), (rows.get(Math.round(box.top)) ?? 0) + 1);
+              }
+            }
+            lines.push(
+              ...[...rows.entries()]
+                .sort(([a], [b]) => a - b)
+                .map(([, count]) => count)
+                .slice(0, -1),
+            );
+          }
+          const gaps = [...text.querySelectorAll("pre mark.reader-highlight-gap")];
+          const copy = text.querySelector<HTMLElement>(".reader-copy");
+          const pieces = [...line.children].map((piece) => piece.getBoundingClientRect());
+          const tops = [...new Set(pieces.map((box) => Math.round(box.top)))];
+          return {
+            size: Number.parseFloat(getComputedStyle(text).fontSize),
+            column: Math.round(first.getBoundingClientRect().width * 10) / 10,
+            lines,
+            gaps: gaps.length,
+            painted: gaps.filter((mark) => {
+              const style = getComputedStyle(mark);
+              return (
+                style.backgroundColor !== "rgba(0, 0, 0, 0)" ||
+                style.textDecorationLine !== "none" ||
+                style.outlineStyle !== "none"
+              );
+            }).length,
+            copy: copy
+              ? {
+                  radius: Number.parseFloat(getComputedStyle(copy).borderTopLeftRadius),
+                  height: copy.getBoundingClientRect().height,
+                }
+              : null,
+            meta: {
+              written: line.textContent ?? "",
+              rows: tops.length,
+              // Where each row's first piece starts, from the line's own left edge.
+              starts: tops.map(
+                (top) =>
+                  Math.round(
+                    (Math.min(
+                      ...pieces.filter((box) => Math.round(box.top) === top).map((box) => box.left),
+                    ) -
+                      line.getBoundingClientRect().left) *
+                      10,
+                  ) / 10,
+              ),
+              // Where the title starts, from where the first fact's words do.
+              title: Math.round(
+                (document.querySelector(".item-header h1")?.getBoundingClientRect().left ?? 0) -
+                  (line.querySelector("a, span")?.getBoundingClientRect().left ?? 0) -
+                  Number.parseFloat(getComputedStyle(line, null).getPropertyValue("--dot") || "0") *
+                    Number.parseFloat(getComputedStyle(line).fontSize),
+              ),
+              cut: getComputedStyle(line).clipPath.startsWith("inset("),
+            },
+          };
+        })(),
       }),
       [name],
     );
@@ -2571,6 +3323,239 @@ describe("the stylesheet keeps the design system's word (#383)", () => {
           times.some((time) => time.name === place),
           `${size}: ${place}`,
         ).toBe(true);
+    }
+  });
+
+  it("sets an article in lines of 60 to 70 characters, at each size the reader may choose (#385)", async () => {
+    // The review counted the lines of the 680-pixel column: they ran to 79 characters on average,
+    // and the design system asks for 60 to 70.
+    const { desktop, phone } = await walk();
+    const reading = (screens: [string, Seen][], name: string) => {
+      const seen = screens.find(([screen]) => screen === name)?.[1].reading;
+      if (!seen) throw new Error(`${name} shows no text for reading`);
+      return seen;
+    };
+    const mean = (lines: number[]) => lines.reduce((sum, n) => sum + n, 0) / lines.length;
+    const article = reading(desktop, "reader-article");
+    expect(article.size).toBe(19);
+    expect(article.column).toBe(570);
+    expect(article.lines.length).toBeGreaterThan(30);
+    expect(mean(article.lines)).toBeGreaterThanOrEqual(60);
+    expect(mean(article.lines)).toBeLessThanOrEqual(70);
+    // With its details open the text keeps its column.
+    expect(reading(desktop, "reader-details").column).toBe(570);
+    // Large, in wide lines: the column grows with the text, so a line holds as much as today's
+    // 680 pixels did at 19, about 80 characters, which is what "wide" is asked for.
+    const large = reading(desktop, "reader-text");
+    expect(large.size).toBe(22);
+    expect(large.column).toBeCloseTo(787.6, 0);
+    expect(mean(large.lines)).toBeGreaterThan(74);
+    expect(mean(large.lines)).toBeLessThan(84);
+    // On a phone the column is the window: the size is the reader's, and no line is made longer.
+    expect(reading(phone, "reader-text").size).toBe(22);
+    expect(reading(phone, "reader-text").column).toBe(reading(phone, "reader-article").column);
+  });
+
+  it("marks code and not the room before it, and draws Copy as a pill (#385)", async () => {
+    const { desktop } = await walk();
+    const seen = desktop.find(([screen]) => screen === "reader-article")?.[1].reading;
+    // The demo article's highlight runs over three lines of code: two breaks with indentation.
+    expect(seen?.gaps).toBeGreaterThanOrEqual(2);
+    expect(seen?.painted).toBe(0);
+    expect(seen?.copy?.radius).toBeGreaterThanOrEqual((seen?.copy?.height ?? 0) / 2);
+  });
+
+  it("never ends or begins a row of an item's facts with a dot (#385)", async () => {
+    const screens = await walk();
+    for (const size of ["desktop", "phone"] as const) {
+      const seen = screens[size].find(([screen]) => screen === "reader-article")?.[1].reading;
+      if (!seen) throw new Error("the reader shows no facts");
+      // No dot is written: each is drawn before its fact, and the line is cut where a row's first
+      // dot falls, so every row starts with words, under the title's first letter.
+      expect(seen.meta.written, size).not.toContain("·");
+      expect(seen.meta.cut, size).toBe(true);
+      expect(seen.meta.starts, size).toEqual(seen.meta.starts.map(() => 0));
+      expect(Math.abs(seen.meta.title), size).toBeLessThanOrEqual(1);
+    }
+    // On the phone the four facts take two rows; on the review's phone the first ended in a dot.
+    expect(
+      screens.phone.find(([screen]) => screen === "reader-article")?.[1].reading?.meta.rows,
+    ).toBe(2);
+  });
+
+  it("keeps the reader's bar inside a phone 320 pixels wide, and a PDF's inside any phone (#385)", async () => {
+    // The review's 320-pixel phone scrolled sideways under the bar, and a PDF's bar, with its
+    // region capture, ran 50 pixels past a phone of 390.
+    const sideways = async (path: string, width?: number) => {
+      const page = await harness.open(
+        { name: path, path, states: ["ready"] },
+        "phone",
+        "light",
+        "ready",
+        async (page) => {
+          if (width) await page.setViewportSize({ width, height: 700 });
+        },
+      );
+      try {
+        await page.locator("nav.reader-bar").waitFor();
+        return await page.evaluate(() => {
+          const bar = document.querySelector("nav.reader-bar") as HTMLElement;
+          const edge = bar.getBoundingClientRect().right;
+          return {
+            page: document.documentElement.scrollWidth - innerWidth,
+            past: Math.max(
+              0,
+              ...[...bar.children].map((el) => Math.round(el.getBoundingClientRect().right - edge)),
+            ),
+            buttons: [...bar.querySelectorAll(":scope > button")].map((b) =>
+              (b.textContent ?? "").trim(),
+            ),
+          };
+        });
+      } finally {
+        await page.close();
+      }
+    };
+    expect(await sideways("/items/a1", 320)).toEqual({
+      page: 0,
+      past: 0,
+      buttons: ["Done", "Details"],
+    });
+    expect(await sideways("/items/a1", 360)).toEqual({
+      page: 0,
+      past: 0,
+      buttons: ["Done", "Archive", "Details"],
+    });
+    expect(await sideways("/items/p1")).toEqual({
+      page: 0,
+      past: 0,
+      buttons: ["Done", "Archive", "Details"],
+    });
+  });
+
+  it("gives a highlight in the details its words and one More button (#385)", async () => {
+    // The review counted three outlined pills under every highlight, all the time, and Delete
+    // weighed the same as the others.
+    const page = await harness.open(named("reader-details"), "desktop", "light", "ready");
+    try {
+      const rows = await page.evaluate(() =>
+        [...document.querySelectorAll(".reader-rail li.mark-row")].map((row) =>
+          [...row.querySelectorAll("button")]
+            .filter((button) => button.getClientRects().length > 0)
+            .map((button) =>
+              button.classList.contains("quote-link")
+                ? "the quote"
+                : (button.getAttribute("aria-label") ?? (button.textContent ?? "").trim()),
+            ),
+        ),
+      );
+      expect(rows.length).toBeGreaterThanOrEqual(2);
+      for (const row of rows) expect(row).toEqual(["the quote", "More for this highlight"]);
+      // Delete is in the menu, last and marked as the one that cannot be taken back lightly.
+      await page.getByRole("button", { name: "More for this highlight" }).first().click();
+      const menu = await page.evaluate(() =>
+        [...document.querySelectorAll(".reader-rail .menu-items > button")].map((button) => ({
+          name: (button.textContent ?? "").trim(),
+          danger: button.classList.contains("danger"),
+        })),
+      );
+      expect(menu.at(-1)).toEqual({ name: "Delete highlight", danger: true });
+      expect(menu.filter((entry) => entry.danger && entry.name !== "Remove note")).toHaveLength(1);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("finds a Collection by name where a library has more than the details show (#385)", async () => {
+    // The review's details listed every Collection as a chip: fine for three, not for thirty.
+    // The demo library here has eleven, and "ag" was typed.
+    const page = await harness.open(named("reader-collections"), "desktop", "light", "ready");
+    try {
+      const seen = () =>
+        page.evaluate(() => {
+          const rail = document.querySelector(".reader-rail") as HTMLElement;
+          const form = rail.querySelector(".chip-form") as HTMLElement;
+          return {
+            chips: [...rail.querySelectorAll("button.chip")]
+              .filter((chip) => chip.getClientRects().length > 0)
+              .map((chip) => (chip.textContent ?? "").trim()),
+            said: (rail.querySelector(".chip-count")?.textContent ?? "").trim(),
+            // The picker is part of the details, not a layer over them.
+            inFlow: getComputedStyle(form).position === "static",
+          };
+        });
+      expect(await seen()).toEqual({
+        chips: ["Agent design", "Agents at work"],
+        said: "",
+        inFlow: true,
+      });
+      // With nothing typed: the item's own Collection and what the Librarian suggests, and a
+      // count of the rest instead of a chip for each.
+      await page.getByRole("textbox", { name: "Find or name a Collection" }).fill("");
+      const idle = await seen();
+      expect(idle.chips.length).toBeLessThan(11);
+      expect(idle.chips).toContain("Agent design");
+      expect(idle.said).toBe(`${11 - idle.chips.length} more. Type a name to find one.`);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("gives a video a page's width, and keeps the transcript in sight under the player (#385)", async () => {
+    // The review's player was held to the text's column, and everything about the video (the
+    // player, the transcript's status, the scenes) stayed in place over the transcript.
+    const page = await harness.open(named("reader-video"), "desktop", "light", "ready");
+    try {
+      const seen = () =>
+        page.evaluate(() => {
+          const box = (selector: string) =>
+            (document.querySelector(selector) as HTMLElement).getBoundingClientRect();
+          const media = document.querySelector(".reader-media") as HTMLElement;
+          return {
+            page: Math.round(box(".reader-page").width),
+            text: Math.round(box('[data-testid="reader"]').width),
+            player: Math.round(box(".video-frame").height),
+            held: [...media.children].map((child) => child.className),
+            under: Math.round(innerHeight - media.getBoundingClientRect().bottom),
+            top: Math.round(media.getBoundingClientRect().top),
+            window: innerHeight,
+          };
+        });
+      const start = await seen();
+      expect(start.page).toBe(760);
+      expect(start.text).toBe(570);
+      expect(start.held).toEqual(["video-frame", "capture-actions"]);
+      // Scrolled into the transcript, the player stays under the bar, and at least two fifths
+      // of the window are the transcript's.
+      await page.evaluate(() => scrollTo(0, 500));
+      const read = await seen();
+      expect(read.top).toBeLessThanOrEqual(60);
+      expect(read.under).toBeGreaterThanOrEqual(read.window * 0.4);
+      // A low window: the player gives way, never more than about half of the height.
+      await page.setViewportSize({ width: 1440, height: 620 });
+      const low = await seen();
+      expect(low.player).toBeLessThanOrEqual(low.window * 0.48 + 1);
+      // The scenes are rows: no bullet, the times in a column of their own, each a plain link.
+      const scenes = await page.evaluate(() =>
+        [...document.querySelectorAll(".visual-notes > li")].map((row) => {
+          const time = row.querySelector("button") as HTMLElement;
+          const words = row.querySelector("span") as HTMLElement;
+          const style = getComputedStyle(time);
+          return {
+            bullet: getComputedStyle(row).listStyleType,
+            framed: style.borderTopWidth !== "0px" || style.backgroundColor !== "rgba(0, 0, 0, 0)",
+            time: Math.round(time.getBoundingClientRect().right),
+            words: Math.round(words.getBoundingClientRect().left),
+          };
+        }),
+      );
+      expect(scenes.length).toBeGreaterThanOrEqual(3);
+      for (const scene of scenes) {
+        expect(scene).toEqual({ ...scenes[0], bullet: "none", framed: false });
+        expect(scene.words).toBeGreaterThan(scene.time);
+      }
+    } finally {
+      await page.close();
     }
   });
 

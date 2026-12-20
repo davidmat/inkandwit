@@ -65,6 +65,8 @@ const USED = ["saved", "opened", "progress", "highlighted", "done", "archived"];
  * names it. What the words say is in `pipeline.ts`, `media.ts` and `documents.ts`.
  */
 const FAILURE_WORDS: [FailureKind, string[]][] = [
+  // The words of `NO_ROOM` in `storage.ts`.
+  ["room", ["%no room for more files%"]],
   ["blocked", ["%bot check%"]],
   ["address", ["%public host%", "%is not a web address%", "%redirects %"]],
   ["too-large", ["%is larger than%", "%over the limit%", "%too long to%"]],
@@ -113,13 +115,17 @@ const FLOWS_SQL = `SELECT
   (SELECT COUNT(*) FROM users u JOIN chat_messages m ON m.user_id = u.id
      WHERE m.author = 'owner' AND ${IN_DAY("m.created_at")}) AS asked`;
 
-/** What there was at the day's end: one row of counts and a sum. */
+/**
+ * What there was at the day's end: one row of counts and a sum. The sum is what every account
+ * keeps in files, by the `storage` step's measurement (decision 870). A measurement knows only
+ * now, so a day counted late takes what is stored when it is counted, and keeps that once closed.
+ */
 const STOCKS_SQL = `SELECT
   (SELECT COUNT(*) FROM users WHERE created_at < ?2) AS members,
   (SELECT COUNT(*) FROM users u JOIN items i ON i.user_id = u.id WHERE ${AT_END("i")}) AS items,
   (SELECT COUNT(*) FROM users u JOIN pages p ON p.user_id = u.id WHERE ${AT_END("p")}) AS pages,
-  (SELECT COALESCE(SUM(s.size), 0) FROM users u JOIN snapshots s ON s.user_id = u.id
-     WHERE ${AT_END("s")}) AS bytes`;
+  (SELECT COALESCE(SUM(MAX(s.measured_bytes + s.delta_bytes, 0)), 0)
+     FROM users u JOIN member_storage s ON s.user_id = u.id) AS bytes`;
 
 /**
  * A stage whose time is counted. A job keeps the time its item was first queued for the stage, so

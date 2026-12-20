@@ -1844,7 +1844,7 @@
           "collections": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Collection"
+              "$ref": "#/components/schemas/ListedCollection"
             }
           },
           "suggested": {
@@ -3050,13 +3050,19 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 100000
+          },
+          "storageGb": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
           }
         },
         "required": [
           "newMemberAllowanceEur",
           "ceilingEur",
           "dailySaves",
-          "dailyXPosts"
+          "dailyXPosts",
+          "storageGb"
         ],
         "additionalProperties": false
       },
@@ -4129,6 +4135,7 @@
           "summaries",
           "push",
           "x-compliance",
+          "storage",
           "statistics",
           "removals"
         ]
@@ -4675,6 +4682,40 @@
         },
         "required": [
           "dismissed"
+        ],
+        "additionalProperties": false
+      },
+      "ListedCollection": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notForPublication": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "type": "number"
+          },
+          "itemCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "notForPublication",
+          "createdAt",
+          "updatedAt",
+          "itemCount"
         ],
         "additionalProperties": false
       },
@@ -6942,6 +6983,31 @@
         ],
         "additionalProperties": false
       },
+      "Setup": {
+        "type": "object",
+        "properties": {
+          "extensionStore": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "connector": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "extensionStore",
+          "connector"
+        ],
+        "additionalProperties": false
+      },
       "Shelf": {
         "type": "string",
         "enum": [
@@ -6978,6 +7044,12 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
+          },
+          "deleted": {
+            "default": 0,
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
           }
         },
         "required": [
@@ -6985,7 +7057,8 @@
           "reference",
           "stacks",
           "done",
-          "all"
+          "all",
+          "deleted"
         ],
         "additionalProperties": false
       },
@@ -8591,6 +8664,39 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/setup": {
+      "get": {
+        "operationId": "setup",
+        "summary": "Where the Chrome extension and the connector for an assistant are found",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Setup"
                 }
               }
             }

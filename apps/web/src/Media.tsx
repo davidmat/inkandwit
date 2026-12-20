@@ -45,14 +45,13 @@ export function YouTubePlayer({
 }) {
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   return (
-    <div style={{ position: "relative", paddingTop: "56.25%" }}>
+    <div className="video-frame">
       <iframe
         ref={frameRef}
         title="Video player"
         src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?enablejsapi=1&origin=${encodeURIComponent(origin)}${startAt !== null ? `&start=${Math.floor(startAt)}` : ""}`}
         allow="autoplay; encrypted-media; picture-in-picture"
         allowFullScreen
-        style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }}
       />
     </div>
   );
@@ -318,81 +317,95 @@ export const MediaPanel = forwardRef<
   if (!media && !player) return error ? <p role="alert">{error}</p> : null;
   const transcript = media?.transcript ?? null;
   const visual = media?.visual ?? null;
+  // The player, with the button that captures what it shows, stays in reach while the transcript
+  // scrolls; what is read about the video (how its transcript was made, what it shows) follows it
+  // in the page and scrolls with the text (decision 836).
   return (
-    <section aria-label="Media" style={{ margin: "1rem 0" }}>
-      {player?.kind === "youtube" && (
-        <YouTubePlayer videoId={player.videoId} frameRef={frameRef} startAt={startAt} />
-      )}
-      {player && player.kind !== "youtube" && <FilePlayer player={player} mediaRef={mediaRef} />}
-      {player && player.kind !== "audio" && onCaptureMoment ? (
-        <p className="capture-actions">
-          <button
-            type="button"
-            aria-disabled={capturing}
-            onClick={() => {
-              // One at a time.
-              if (capturing) return;
-              setCapturing(true);
-              void Promise.resolve(onCaptureMoment()).finally(() => setCapturing(false));
-            }}
-          >
-            {capturing ? "Capturing…" : "Capture this moment"}
-          </button>
-        </p>
-      ) : null}
-      {transcript ? (
-        <p data-testid="transcript-status">
-          {transcript.status === "done"
-            ? transcript.source === "page"
-              ? "The transcript is the page's own text, below."
-              : `Transcript ${transcript.source === "captions" ? "from the platform's captions" : "made by a model"}. Click a passage to play from there.`
-            : transcript.status === "pending"
-              ? "Making the transcript…"
-              : transcript.status === "failed"
-                ? `No transcript: ${transcript.error ?? "it could not be made"}.`
-                : "No transcript yet."}{" "}
-          {(transcript.status === "failed" || transcript.status === "none") && (
-            <button type="button" onClick={() => void ask(() => api.requestTranscript(item.id))}>
-              Get transcript
-            </button>
-          )}
-        </p>
-      ) : null}
-      {player?.kind === "youtube" && visual && (
-        <div>
-          <h2>What the video shows</h2>
-          {visual.status === "done" ? (
-            visual.scenes.length ? (
-              <ul aria-label="Visual notes" className="visual-notes">
-                {visual.scenes.map((scene) => (
-                  <li key={`${scene.start}-${scene.text.slice(0, 20)}`}>
-                    <button
-                      type="button"
-                      aria-label={`Play from ${formatTime(scene.start)}`}
-                      onClick={() => seek(scene.start)}
-                    >
-                      {formatTime(scene.start)}
-                    </button>{" "}
-                    {scene.text}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>The visual pass found nothing beyond what is said.</p>
-            )
-          ) : visual.status === "pending" ? (
-            <p>Watching the video…</p>
+    <>
+      {player ? (
+        <div className="reader-media">
+          {player.kind === "youtube" ? (
+            <YouTubePlayer videoId={player.videoId} frameRef={frameRef} startAt={startAt} />
           ) : (
-            <p>
-              {visual.status === "failed" ? `The visual pass failed: ${visual.error ?? ""} ` : ""}
-              <button type="button" onClick={() => void ask(() => api.requestVisualPass(item.id))}>
-                Run visual pass
+            <FilePlayer player={player} mediaRef={mediaRef} />
+          )}
+          {player.kind !== "audio" && onCaptureMoment ? (
+            <p className="capture-actions">
+              <button
+                type="button"
+                aria-disabled={capturing}
+                onClick={() => {
+                  // One at a time.
+                  if (capturing) return;
+                  setCapturing(true);
+                  void Promise.resolve(onCaptureMoment()).finally(() => setCapturing(false));
+                }}
+              >
+                {capturing ? "Capturing…" : "Capture this moment"}
               </button>
             </p>
-          )}
+          ) : null}
         </div>
-      )}
-      {error && <p role="alert">{error}</p>}
-    </section>
+      ) : null}
+      <section aria-label="Media" className="media-notes">
+        {transcript ? (
+          <p data-testid="transcript-status">
+            {transcript.status === "done"
+              ? transcript.source === "page"
+                ? "The transcript is the page's own text, below."
+                : `Transcript ${transcript.source === "captions" ? "from the platform's captions" : "made by a model"}. Click a passage to play from there.`
+              : transcript.status === "pending"
+                ? "Making the transcript…"
+                : transcript.status === "failed"
+                  ? // A reason that is a sentence already ends itself (a library with no room).
+                    `No transcript: ${(transcript.error ?? "it could not be made").replace(/\.$/, "")}.`
+                  : "No transcript yet."}{" "}
+            {(transcript.status === "failed" || transcript.status === "none") && (
+              <button type="button" onClick={() => void ask(() => api.requestTranscript(item.id))}>
+                Get transcript
+              </button>
+            )}
+          </p>
+        ) : null}
+        {player?.kind === "youtube" && visual && (
+          <div>
+            <h2>What the video shows</h2>
+            {visual.status === "done" ? (
+              visual.scenes.length ? (
+                <ol aria-label="Visual notes" className="visual-notes">
+                  {visual.scenes.map((scene) => (
+                    <li key={`${scene.start}-${scene.text.slice(0, 20)}`}>
+                      <button
+                        type="button"
+                        aria-label={`Play from ${formatTime(scene.start)}`}
+                        onClick={() => seek(scene.start)}
+                      >
+                        {formatTime(scene.start)}
+                      </button>
+                      <span>{scene.text}</span>
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p>The visual pass found nothing beyond what is said.</p>
+              )
+            ) : visual.status === "pending" ? (
+              <p>Watching the video…</p>
+            ) : (
+              <p>
+                {visual.status === "failed" ? `The visual pass failed: ${visual.error ?? ""} ` : ""}
+                <button
+                  type="button"
+                  onClick={() => void ask(() => api.requestVisualPass(item.id))}
+                >
+                  Run visual pass
+                </button>
+              </p>
+            )}
+          </div>
+        )}
+        {error && <p role="alert">{error}</p>}
+      </section>
+    </>
   );
 });

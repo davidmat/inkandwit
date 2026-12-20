@@ -134,6 +134,14 @@ export interface MediaDeps {
    * the switch costs a look and no more each time it is queued again.
    */
   transcriptsOff?: () => Promise<boolean>;
+  /**
+   * Stores a fetched recording only if the member's library has room for it (decision 870), and
+   * throws `NoRoom` when it has none. Left out, the file is stored without asking.
+   */
+  keepFile?: (
+    response: Response,
+    store: () => Promise<{ size: number }>,
+  ) => Promise<{ size: number }>;
 }
 
 /** Stores a fetched media file in R2 without holding it in memory. */
@@ -290,7 +298,12 @@ export async function transcriptFor(
     mediaUrl = found?.audio ?? found?.video ?? null;
     if (!mediaUrl) throw new StageSkipped("no captions, audio or video found to transcribe");
     key = mediaKey(userId, item.id);
-    if (!(await bucket.head(key))) await storeMedia(bucket, key, await deps.fetchFile(mediaUrl));
+    if (!(await bucket.head(key))) {
+      const response = await deps.fetchFile(mediaUrl);
+      const store = () => storeMedia(bucket, key, response);
+      // The recording is a file the library keeps, so it needs room (decision 870).
+      await (deps.keepFile ? deps.keepFile(response, store) : store());
+    }
   }
   const { cues, language } = await transcribeStored(bucket, models, userId, item.id, key);
   return { cues, source: "transcribe", language, mediaKey: key, mediaUrl };

@@ -13,9 +13,19 @@ import {
   type Pitch,
   type PitchFormat,
   type ResolvedSource,
+  withoutMarks,
 } from "@library/schema";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import {
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { Api } from "./api";
+import { citationKeys, numberable, withMarks, withNumbers } from "./citations";
 import { Icon } from "./Icon";
 import { Dialog, Empty, Failure, Loading, PageHeader } from "./Layout";
 import { notify } from "./notify";
@@ -40,20 +50,37 @@ function useAction(): [string | null, (action: () => Promise<unknown>) => Promis
   return [error, run];
 }
 
-function SourceLine({ source }: { source: ResolvedSource }) {
+/**
+ * What a pitch or one of its claims rests on, an item at a time (#389): the item is named once,
+ * with its passages and the owner's notes under its name. A highlight and the note on it carry
+ * the same words, so a line is printed once.
+ */
+function Sources({ sources }: { sources: ResolvedSource[] }) {
+  const items = new Map<string, ResolvedSource[]>();
+  for (const source of sources)
+    items.set(source.itemId, [...(items.get(source.itemId) ?? []), source]);
   return (
-    <li>
-      {source.quote ? <q>{source.quote}</q> : null}
-      {source.note ? (
-        <>
-          {source.quote ? " " : null}
-          <em>Your note: {source.note}</em>
-        </>
-      ) : null}{" "}
-      <small>
-        in <a href={itemHref(source.itemId)}>{source.title}</a>
-      </small>
-    </li>
+    <ul className="citations pitch-sources">
+      {[...items.entries()].map(([itemId, group]) => {
+        const said = new Map<string, ResolvedSource>();
+        for (const source of group) {
+          const words = `${source.quote ?? ""}\n${source.note ?? ""}`;
+          if (words.trim() && !said.has(words)) said.set(words, source);
+        }
+        return (
+          <li key={itemId}>
+            <a href={itemHref(itemId)}>{group[0]?.title}</a>
+            {[...said.entries()].map(([words, source]) => (
+              <p key={words}>
+                {source.quote ? <q>{source.quote}</q> : null}
+                {source.quote && source.note ? " " : null}
+                {source.note ? <em>Your note: {source.note}</em> : null}
+              </p>
+            ))}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -71,15 +98,15 @@ function PitchCard({ pitch, api, onChange }: { pitch: Pitch; api: Api; onChange:
   return (
     <article aria-label={`Pitch: ${pitch.topic}`} className="card pitch">
       <div className="card-head">
-        <span className="card-kind">
-          {FORMAT_LABEL[pitch.format]} · {pitch.topic}
-        </span>
+        <span className="card-kind">{FORMAT_LABEL[pitch.format]}</span>
         <small className="card-time">
           <Time at={pitch.createdAt} />
           {pitch.state === "published" ? " · published" : null}
         </small>
       </div>
-      <h3 className="pitch-angle">{pitch.angle}</h3>
+      {/* The heading is the pitch's few words; its angle, a sentence or two, is read (#389). */}
+      <h3 className="pitch-topic">{pitch.topic}</h3>
+      <p className="prose pitch-angle">{pitch.angle}</p>
       <p className="prose">
         <strong>Why now:</strong> {pitch.whyNow}
       </p>
@@ -89,22 +116,14 @@ function PitchCard({ pitch, api, onChange }: { pitch: Pitch; api: Api; onChange:
           {pitch.claims.map((claim) => (
             <li key={claim.text}>
               {claim.text}
-              <ul>
-                {claim.sources.map((s) => (
-                  <SourceLine key={`${s.type}:${s.id}`} source={s} />
-                ))}
-              </ul>
+              <Sources sources={claim.sources} />
             </li>
           ))}
         </ol>
       </details>
       <section aria-label="Supporting highlights and notes" className="pitch-support">
         <strong>From your reading</strong>
-        <ul>
-          {pitch.support.map((s) => (
-            <SourceLine key={`${s.type}:${s.id}`} source={s} />
-          ))}
-        </ul>
+        <Sources sources={pitch.support} />
       </section>
       {pitch.draftId ? (
         <a href={draftHref(pitch.draftId)}>Open the draft</a>
@@ -263,28 +282,51 @@ export function WritingDeskPage({ api }: { api: Api }) {
   );
 }
 
-function CitationLine({ citation }: { citation: DraftCitation }) {
+/**
+ * A source of a draft under the number its marks carry in the text (#389): the item, then the
+ * passage, or the owner's note. Drawn as an Encyclopedia page draws its sources (decision 822).
+ */
+function CitationLine({
+  citation,
+  n,
+  mark,
+}: {
+  citation: DraftCitation;
+  n: number;
+  /** The text shows this source's mark as it is stored, so the list names it that way too. */
+  mark: boolean;
+}) {
   return (
     <li>
-      <code>
-        [{citation.type}:{citation.id.slice(0, 8)}]
-      </code>{" "}
-      {citation.owner ? "Your note" : "Source"}:{" "}
-      {citation.quote && !citation.owner ? <q>{citation.quote}</q> : null}
-      {citation.owner && citation.note ? <em>{citation.note}</em> : null}{" "}
-      {citation.itemId ? (
-        <small>
-          in <a href={itemHref(citation.itemId)}>{citation.title}</a>
-        </small>
-      ) : null}
-      {!citation.publishable ? (
-        <strong role="alert">
-          {" "}
-          {citation.itemId
-            ? 'Marked "not for publication" or "do not process": remove it.'
-            : "Not in the library."}
-        </strong>
-      ) : null}
+      <span className="source-numbers">
+        <span className="visually-hidden">Source </span>
+        {n}
+      </span>
+      <div>
+        <div className="source-head">
+          <p className="source-title">
+            {citation.itemId ? (
+              <a href={itemHref(citation.itemId)}>{citation.title}</a>
+            ) : (
+              <span>{citation.title}</span>
+            )}
+          </p>
+        </div>
+        {mark ? (
+          <code>
+            [{citation.type}:{citation.id}]
+          </code>
+        ) : null}
+        {citation.owner && citation.note ? <em>Your note: {citation.note}</em> : null}
+        {!citation.owner && citation.quote ? <q>{citation.quote}</q> : null}
+        {!citation.publishable ? (
+          <strong role="alert">
+            {citation.itemId
+              ? 'Marked "not for publication" or "do not process": remove it.'
+              : "Remove its mark from the text."}
+          </strong>
+        ) : null}
+      </div>
     </li>
   );
 }
@@ -311,6 +353,21 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
   useEffect(() => {
     void run(async () => show(await api.draft(draftId)));
   }, [api, draftId, run, show]);
+  // The editor shows a mark as its source's number, `[source 2]`, and `body` stays the text as it
+  // is stored (`citations.ts`). The numbers are those of the draft as it was last read, so they
+  // hold still while the owner types and follow the text again with each save.
+  const keys = useMemo(() => citationKeys(draft?.citations ?? []), [draft]);
+  const numbered = useMemo(() => numberable(draft?.body ?? "", keys), [draft, keys]);
+  // A number as it was typed and as the field writes it differ in their space, which does not
+  // break a line. Where the field's text is not what was typed, the caret is put back where the
+  // owner left it: a field given new text moves it to the end.
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const caret = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (caret.current === null) return;
+    editor.current?.setSelectionRange(caret.current, caret.current);
+    caret.current = null;
+  });
 
   if (!draft)
     return (
@@ -393,16 +450,33 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
             aria-label="Draft"
             className="draft-body"
             rows={18}
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
+            ref={editor}
+            value={numbered ? withNumbers(body, keys) : body}
+            onChange={(e) => {
+              const typed = e.target.value;
+              const stored = numbered ? withMarks(typed, keys) : typed;
+              if (numbered && withNumbers(stored, keys) !== typed)
+                caret.current = e.target.selectionStart;
+              setBody(stored);
+            }}
           />
-          <small>
-            {format === "x" ? "Separate posts with a line holding only ---. " : null}
-            Citation marks such as [highlight:…] link each claim to its source; they are left out
-            when you copy.
-          </small>
+          {format === "x" || draft.citations.length > 0 ? (
+            <small>
+              {format === "x" ? "Separate posts with a line holding only ---. " : null}
+              {draft.citations.length === 0
+                ? null
+                : numbered
+                  ? `A mark such as [source 1] ties a claim to that source in Sources. ${
+                      format === "article"
+                        ? "A copied article lists its sources at its end."
+                        : "Marks are left out when you copy."
+                    }`
+                  : "Citation marks such as [highlight:…] link each claim to its source; they are left out when you copy."}
+            </small>
+          ) : null}
+          {/* What is counted is what leaves: the marks are not part of a post's length. */}
           <p className="draft-counter muted" aria-live="polite">
-            {body.length} characters
+            {withoutMarks(body).trim().length} characters
           </p>
           {problem ? <p role="status">{problem}</p> : null}
           <div className="row-actions">
@@ -418,14 +492,17 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
           </div>
         </form>
         <aside className="reader-rail" id="draft-rail" aria-label="About this draft">
-          <section aria-label="Sources" className="rail-section">
+          <section aria-label="Sources" className="rail-section sources">
             <h2 className="rail-heading">Sources</h2>
-            {draft.citations.length === 0 ? <p>No citations.</p> : null}
-            <ul className="citations">
-              {draft.citations.map((c) => (
-                <CitationLine key={`${c.type}:${c.id}`} citation={c} />
-              ))}
-            </ul>
+            {draft.citations.length === 0 ? (
+              <p className="muted">This draft cites nothing from your library.</p>
+            ) : (
+              <ul className="source-groups draft-sources">
+                {draft.citations.map((c, i) => (
+                  <CitationLine key={`${c.type}:${c.id}`} citation={c} n={i + 1} mark={!numbered} />
+                ))}
+              </ul>
+            )}
           </section>
           <section aria-label="Publishing" className="rail-section">
             <h2 className="rail-heading">Published</h2>

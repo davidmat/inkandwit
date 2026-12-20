@@ -17,7 +17,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
 /** Where the API sends a browser after the request slip: `REQUEST_PAGES` in the API. */
 const ANSWERS = ["requested", "requests-closed", "request-again"];
-const PAGES = ["index.html", "privacy.html", "404.html", ...ANSWERS.map((name) => `${name}.html`)];
+const PAGES = [
+  "index.html",
+  "privacy.html",
+  "terms.html",
+  "404.html",
+  ...ANSWERS.map((name) => `${name}.html`),
+];
 const html = (page: string) => readFileSync(join(DIST, page), "utf8");
 const repo = (path: string) =>
   readFileSync(fileURLToPath(new URL(`../../../${path}`, import.meta.url)), "utf8");
@@ -123,9 +129,14 @@ describe("built pages", () => {
       expect(readFileSync(join(DIST, file), "utf8"), file).not.toContain("data:");
   });
 
-  it("links to the privacy page and the docs", () => {
+  it("links to the privacy page, the terms and the docs", () => {
     const text = html("index.html");
     expect(text).toContain('href="/privacy"');
+    // Every page's foot leads to both, and each of the two to the other.
+    for (const page of PAGES) {
+      expect(html(page), page).toContain('href="/privacy"');
+      expect(html(page), page).toContain('href="/terms"');
+    }
     expect(text).toContain("https://docs.inkandwit.app/");
     expect(text).not.toContain("davidmat.github.io");
   });
@@ -199,7 +210,7 @@ describe("accessibility", () => {
     server?.close();
   });
 
-  const ROUTES = ["/", "/privacy", "/not-a-page", ...ANSWERS.map((name) => `/${name}`)];
+  const ROUTES = ["/", "/privacy", "/terms", "/not-a-page", ...ANSWERS.map((name) => `/${name}`)];
 
   it.each(ROUTES)("%s loads under its content security policy", async (path) => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -219,6 +230,44 @@ describe("accessibility", () => {
       await page.close();
     }
   });
+
+  // The review of December 2026 (#392): the cover named the society and its motto, and the first
+  // plain words on what Ink & Wit is came 1,057 pixels down a desktop's page.
+  it.each([
+    { name: "a phone", width: 390, height: 844 },
+    { name: "a desktop", width: 1280, height: 800 },
+  ])(
+    "says what it is on the first screen of $name, before the way in",
+    async ({ width, height }) => {
+      const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
+      try {
+        await page.goto(origin);
+        await page.evaluate(() => document.fonts.ready);
+        const what = page.locator(".entrance-what");
+        expect(await what.textContent()).toBe(
+          "A personal library for everything you mean to come back to.",
+        );
+        const box = (await what.boundingBox()) as { y: number; height: number };
+        expect(box.y + box.height).toBeLessThan(height);
+        // It is read before the line on how to get in, and after the lockup, which it is no part of.
+        const order = await page.evaluate(() => {
+          const top = (selector: string) =>
+            (document.querySelector(selector) as Element).getBoundingClientRect().top;
+          return [top(".lockup-motto"), top(".entrance-what"), top(".entrance a")];
+        });
+        expect([...order].sort((a, b) => a - b)).toEqual(order);
+        expect(await page.locator(".lockup .entrance-what").count()).toBe(0);
+        // It is text in the page's ink, not the quiet ink of the line under it.
+        const inks = await page.evaluate(() => [
+          getComputedStyle(document.querySelector(".entrance-what") as Element).color,
+          getComputedStyle(document.querySelector(".entrance") as Element).color,
+        ]);
+        expect(inks[0]).not.toBe(inks[1]);
+      } finally {
+        await page.close();
+      }
+    },
+  );
 
   const cases = ROUTES.flatMap((path) =>
     (["light", "dark"] as const).flatMap((scheme) =>

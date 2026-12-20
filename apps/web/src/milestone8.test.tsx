@@ -385,6 +385,34 @@ describe("Membership", () => {
     }
   });
 
+  it("lists no keyboard shortcuts where nothing can point, and does not promise them (#390)", async () => {
+    // A phone: a narrow window, and no pointer that hovers.
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      matches: media === "(max-width: 900px)" || media === "(any-hover: none)",
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    try {
+      const api: Api = {
+        ...emptyApi(),
+        membership: vi.fn(async () => membership()),
+        membershipCard: vi.fn(async () => CARD),
+      };
+      const view = render(<MembershipPage api={api} />);
+      const contents = await screen.findByRole("navigation", { name: "Membership sections" });
+      const device = within(contents).getByRole("link", { name: /This device/ });
+      expect(device.querySelector("small")?.textContent).toBe(
+        "Notifications, offline copies, appearance and reading.",
+      );
+      view.rerender(<MembershipPage api={api} search="?section=device" />);
+      expect(screen.getByRole("group", { name: "Appearance" })).toBeTruthy();
+      expect(screen.queryByRole("heading", { name: "Keyboard shortcuts" })).toBeNull();
+      expect(screen.queryByText("Open the focused row")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("sends what was typed when the page turns to another part (#368)", async () => {
     const updateMembership = vi.fn(async () => membership());
     const api: Api = {
@@ -550,6 +578,35 @@ describe("Membership", () => {
       expect(view.container.textContent, part.id).not.toMatch(/budget|allowance|€|EUR/i);
     }
     expect(partFrom("?section=budget")).toBe("card");
+  });
+
+  it("keeps the extension and the connector in a part of their own (decision 848)", async () => {
+    const store = "https://chromewebstore.google.com/detail/abcdefghijklmnopabcdefghijklmnop";
+    const api: Api = {
+      ...emptyApi(),
+      membership: vi.fn(async () => membership()),
+      setup: vi.fn(async () => ({ extensionStore: store, connector: "https://mcp.test/mcp" })),
+    };
+    expect(PARTS.find((part) => part.id === "connections")?.label).toBe("Extension and assistants");
+    expect(partHref("connections")).toBe("/membership?section=connections");
+    render(<MembershipPage api={api} search="?section=connections" />);
+    expect(await screen.findByRole("heading", { name: "The Chrome extension" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Assistants" })).toBeTruthy();
+    expect(
+      (await screen.findByRole("link", { name: "Get the extension" })).getAttribute("href"),
+    ).toBe(store);
+    expect(screen.getByText("https://mcp.test/mcp").tagName).toBe("CODE");
+  });
+
+  it("keeps the terms of use and the privacy policy under Account", async () => {
+    const api: Api = { ...emptyApi(), membership: vi.fn(async () => membership()) };
+    render(<MembershipPage api={api} search="?section=account" />);
+    expect((await screen.findByRole("link", { name: "terms of use" })).getAttribute("href")).toBe(
+      "https://inkandwit.app/terms",
+    );
+    expect(screen.getByRole("link", { name: "privacy policy" }).getAttribute("href")).toBe(
+      "https://inkandwit.app/privacy",
+    );
   });
 
   it("shows no line about resting while the Librarian works", async () => {

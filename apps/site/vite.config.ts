@@ -22,6 +22,7 @@ export default defineConfig({
       input: {
         index: page("index.html"),
         privacy: page("privacy.html"),
+        terms: page("terms.html"),
         "404": page("404.html"),
         // Where the API sends a browser after the request slip (apps/api/src/invite-requests.ts).
         requested: page("requested.html"),

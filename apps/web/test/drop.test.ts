@@ -81,7 +81,7 @@ async function open(hash = ""): Promise<{ page: Page; calls: Call[] }> {
     if (url.pathname === "/items" && request.method() === "GET")
       return json({ items: [], next: null });
     if (url.pathname === "/shelves")
-      return json({ reading: 0, reference: 0, done: 0, stacks: 0, all: 0 });
+      return json({ reading: 0, reference: 0, done: 0, stacks: 0, all: 0, deleted: 0 });
     if (url.pathname === "/up-next") return json({ entries: [] });
     if (url.pathname === "/encyclopedia")
       return json({ kinds: [], topics: [], recent: [], total: 0 });
@@ -171,7 +171,7 @@ describe("dropping onto the Library", () => {
 describe("dropping onto a Collection", () => {
   it("saves the link and adds it to the Collection", async () => {
     const { page, calls } = await open("#collection=c1");
-    await page.getByLabel("Collection name").waitFor();
+    await page.getByRole("heading", { level: 1, name: "Sync engines" }).waitFor();
     const data = await transfer(page, { links: ["https://example.com/crdt"] });
     await drag(page, data);
     const overlay = page.getByTestId("drop-overlay");
