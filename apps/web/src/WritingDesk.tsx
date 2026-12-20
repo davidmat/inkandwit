@@ -18,6 +18,7 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 import type { Api } from "./api";
 import { Icon } from "./Icon";
 import { Dialog, Empty, Failure, Loading, PageHeader } from "./Layout";
+import { notify } from "./notify";
 import { shareOut } from "./share";
 import { usePageTitle } from "./title";
 
@@ -297,8 +298,10 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
   const [body, setBody] = useState("");
   const [format, setFormat] = useState<PitchFormat>("linkedin");
   const [url, setUrl] = useState("");
-  const [status, setStatus] = useState<string | null>(null);
   const [error, run] = useAction();
+  // What was done is said in the one place for notices (decision 827): the page may be long, and
+  // a line under its last paragraph was out of sight from the bar that was pressed.
+  const say = (text: string) => notify({ name: "draft", text });
   const show = useCallback((d: Draft) => {
     setDraft(d);
     setTitle(d.title);
@@ -330,7 +333,7 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
     event?.preventDefault();
     await run(async () => {
       show(await api.updateDraft(draftId, { title, body, format }));
-      setStatus("Saved.");
+      say("Saved.");
     });
   }
   async function copy() {
@@ -339,7 +342,7 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
       const current = changed ? await api.updateDraft(draftId, { title, body, format }) : draft;
       show(current);
       await navigator.clipboard.writeText(exportDraft(current));
-      setStatus("Copied. Paste it where you publish.");
+      say("Copied. Paste it where you publish.");
     });
   }
   /** The share sheet with the draft's text where the browser has one; else copied. */
@@ -351,8 +354,8 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
     await run(async () => {
       const done = await shareOut({ title: current.title, text: exportDraft(current) });
       if (changed) show(await api.updateDraft(draftId, { title, body, format }));
-      if (done === "copied") setStatus("Copied. Paste it where you publish.");
-      if (done === "shared") setStatus("Shared.");
+      if (done === "copied") say("Copied. Paste it where you publish.");
+      if (done === "shared") say("Shared.");
     });
   }
   /** Marks it published (or not), saving the editor's changes first so they are not lost (#274). */
@@ -364,7 +367,7 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
     event.preventDefault();
     await run(async () => {
       await markPublished(url.trim());
-      setStatus("Marked published. The Publicist will not pitch this topic again.");
+      say("Marked published. The Publicist will not pitch this topic again.");
     });
   }
   return (
@@ -455,7 +458,6 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
           </section>
         </aside>
       </div>
-      {status ? <p role="status">{status}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
     </div>
   );

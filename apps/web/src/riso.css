@@ -1092,13 +1092,6 @@ html:active-view-transition-type(screen) .content {
   z-index: 20;
 }
 
-/* The reader's "Moved to …" notice with Undo floats at the bottom, in sight while reading. */
-.floating.moved-notice {
-  bottom: calc(1.5rem + var(--safe-bottom));
-  margin: 0;
-  padding: 0.5rem 0.9rem;
-}
-
 /* A note, pressed onto the page like a sticker. Its edge is pink: the member's own mark. */
 
 .note-body {
@@ -1750,35 +1743,65 @@ textarea.draft-body {
   margin-right: auto;
 }
 
-/* A quiet card at the foot of the screen, above the tab bar (the outbox notice; epic #131). */
-.update-notice {
+/* Notices (decision 827, #374): what the app says after something was done, in one place. They
+   are fixed to the foot of the window, so a notice never moves the page and is in sight wherever
+   the page is scrolled to. The anchor is in the page's flow and has no height: it gives them the
+   page's one left edge (decision 795). On a phone they span the screen above the tab bar. */
+.notices-anchor {
+  height: 0;
+}
+
+.notices {
+  bottom: calc(20px + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(520px, calc(100vw - 40px));
+  position: fixed;
+  z-index: 45;
+}
+
+.notice-card {
   align-items: center;
   background: var(--paper-raised);
   border: 2px solid var(--ink-line);
   border-radius: var(--radius-card);
-  bottom: calc(20px + var(--safe-bottom));
   box-shadow: var(--offset);
   display: flex;
-  gap: 10px;
+  gap: 12px;
   padding: 8px 8px 8px 16px;
-  position: fixed;
-  right: calc(20px + var(--safe-right));
-  z-index: 45;
 }
 
-.update-notice span {
-  font-weight: 600;
+.notice-card > p,
+.notice-card > div {
+  flex: 1;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.notice-card > button,
+.notice-card > a {
+  flex: none;
+}
+
+/* Closing is the least of a notice: a cross with no ring, beside what the notice offers. */
+.icon-button.notice-close {
+  border-color: transparent;
+  height: 32px;
+  width: 32px;
+}
+
+.icon-button.notice-close:hover {
+  border-color: currentColor;
 }
 
 @media (max-width: 800px) {
-  .update-notice {
+  .notices {
     bottom: calc(76px + var(--safe-bottom));
     left: calc(12px + var(--safe-left));
+    max-width: none;
     right: calc(12px + var(--safe-right));
-  }
-
-  .update-notice span {
-    flex: 1;
   }
 }
 
@@ -1805,13 +1828,6 @@ textarea.draft-body {
   font-size: var(--text-heading);
   font-weight: 700;
   padding: 16px 24px;
-}
-
-.drop-result {
-  bottom: calc(20px + var(--safe-bottom));
-  position: fixed;
-  right: calc(20px + var(--safe-right));
-  z-index: 40;
 }
 
 /* The Add dialog: links and files, from the Add button anywhere. */
@@ -4988,10 +5004,8 @@ kbd {
   margin: 4px 0;
 }
 
-.update-notice.outbox-notice {
+.notice-card.outbox-notice {
   align-items: flex-start;
-  bottom: calc(84px + var(--safe-bottom));
-  max-width: 420px;
 }
 
 .outbox-notice ul {
@@ -5004,13 +5018,6 @@ kbd {
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 16px;
-}
-
-@media (max-width: 800px) {
-  .update-notice.outbox-notice {
-    bottom: calc(140px + var(--safe-bottom));
-    max-width: none;
-  }
 }
 
 /* Touch sizes (decision 788). Where the pointer is a finger (a phone, an iPad) every control has

@@ -9,7 +9,13 @@
 import { readFileSync } from "node:fs";
 import type { Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { hasSignedOutState, SCREENS, type Screen, startHarness } from "../screens/harness.ts";
+import {
+  hasSignedOutState,
+  markDone,
+  SCREENS,
+  type Screen,
+  startHarness,
+} from "../screens/harness.ts";
 
 // A test that walks every screen at two sizes shares the runner with the other harness tests.
 vi.setConfig({ testTimeout: 300_000 });
@@ -1222,6 +1228,68 @@ describe("Membership saves by itself, a part at a time, and shows the strongest 
         } finally {
           await page.close();
         }
+      }
+    }
+  });
+});
+
+describe("notices have one place (#374)", () => {
+  /** Where the first row starts on the page, however far the page is scrolled. */
+  const firstRow = (page: Page) =>
+    page.evaluate(() => {
+      const row = document.querySelector(".lib-rows > li") as Element;
+      return Math.round(row.getBoundingClientRect().top + scrollY);
+    });
+
+  it("shows Undo on screen for a row marked Done while scrolled down, and moves nothing", async () => {
+    for (const size of ["desktop", "phone", "tablet"] as const) {
+      const page = await harness.open(named("library-reading"), size, "light", "ready");
+      try {
+        // A low window, so the list is longer than it, and down the list, where a notice above
+        // the list would be out of sight.
+        const window = page.viewportSize() as { width: number; height: number };
+        await page.setViewportSize({ width: window.width, height: 520 });
+        await page.evaluate(() => scrollBy(0, 240));
+        await expect
+          .poll(() => page.evaluate(() => scrollY), { message: size })
+          .toBeGreaterThan(100);
+        const before = { row: await firstRow(page), scrolled: await page.evaluate(() => scrollY) };
+        await markDone(page, 3);
+        const notice = page.locator(".notice-card");
+        await notice.waitFor();
+        expect(await notice.getByRole("button", { name: "Undo" }).count(), size).toBe(1);
+        expect(await firstRow(page), size).toBe(before.row);
+        expect(await page.evaluate(() => scrollY), size).toBe(before.scrolled);
+        const at = await page.evaluate(() => {
+          const box = (selector: string) => {
+            const el = [...document.querySelectorAll(selector)].find((e) => e.checkVisibility());
+            return el?.getBoundingClientRect() ?? null;
+          };
+          const card = box(".notice-card") as DOMRect;
+          const tabs = box(".tabbar");
+          const title = box(".content .view-tabs");
+          return {
+            top: card.top,
+            bottom: card.bottom,
+            left: Math.round(card.left),
+            right: card.right,
+            // The page's left edge (decision 795), which the Library's tabs start at.
+            edge: title ? Math.round(title.left) : null,
+            floor: tabs ? tabs.top : innerHeight,
+            width: innerWidth,
+          };
+        });
+        expect(at.top, size).toBeGreaterThanOrEqual(0);
+        expect(at.bottom, size).toBeLessThanOrEqual(at.floor);
+        expect(at.right, size).toBeLessThanOrEqual(at.width);
+        // Beside a sidebar it starts where the page does; a phone gives it the screen's width.
+        if (size !== "phone") expect(at.left, size).toBe(at.edge);
+        // The keyboard reaches it from anywhere on the page: z undoes, and the notice goes.
+        await page.keyboard.press("z");
+        await expect.poll(() => notice.count(), { message: size }).toBe(0);
+        expect(await page.evaluate(() => scrollY), size).toBe(before.scrolled);
+      } finally {
+        await page.close();
       }
     }
   });

@@ -2,6 +2,7 @@ import type { Block, Highlight, Item, ItemContent, Note } from "@library/schema"
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
+import { CHANGED } from "./events";
 import {
   hideRepeatedTitle,
   ItemPage,
@@ -9,6 +10,8 @@ import {
   PROGRESS_SAVE_MS,
   TOUCH_SELECTION_SETTLE_MS,
 } from "./ItemPage";
+import { Notices } from "./Notices";
+import { clearNotices } from "./notify";
 import { Popover, place } from "./Popover";
 import { AUTO_HIGHLIGHT_KEY, DETAILS_KEY } from "./Reading";
 import { emptyApi } from "./testing";
@@ -160,11 +163,18 @@ beforeEach(() => {
 afterEach(() => {
   localStorage.removeItem(DETAILS_KEY);
   cleanup();
+  clearNotices();
   document.getSelection()?.removeAllRanges();
 });
 
 async function open(api: Api) {
-  render(<ItemPage api={api} itemId="item1" />);
+  // With the shell's place for notices, where "Moved to …" and its Undo are shown.
+  render(
+    <>
+      <ItemPage api={api} itemId="item1" />
+      <Notices />
+    </>,
+  );
   const reader = await screen.findByTestId("reader");
   await vi.waitFor(() => expect(reader.querySelector("pre")).not.toBeNull());
   return reader;
@@ -618,11 +628,68 @@ describe("shelf moves in the reader", () => {
     });
     expect(moveToShelf).toHaveBeenCalledWith("item1", "done");
     expect(screen.getByTestId("shelf").textContent).toBe("Done");
+    // The notice names the item: it is still there on the next page (decision 827).
+    expect(screen.getByText(`Marked “${ITEM.title}” Done.`)).toBeTruthy();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     });
     expect(moveToShelf).toHaveBeenLastCalledWith("item1", "reading");
     expect(screen.getByTestId("shelf").textContent).toBe("Reading");
+    expect(screen.queryByText(/^Marked /)).toBeNull();
+  });
+
+  it("says that the link was copied, where there is no share sheet", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText }, share: undefined });
+    try {
+      await open(fakeApi());
+      const actions = screen.getByRole("navigation", { name: "Item" });
+      fireEvent.click(within(actions).getByRole("button", { name: "More for this item" }));
+      await act(async () => {
+        fireEvent.click(within(actions).getByRole("button", { name: "Share" }));
+      });
+      expect(writeText).toHaveBeenCalledWith(ITEM.url);
+      // In sight, and said to a screen reader: the notice is a status (decision 827).
+      expect((await screen.findByText("Link copied.")).closest("[role=status]")).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("undoes a move from its notice after the page was left, and changes nothing there", async () => {
+    const moveToShelf = vi.fn(async (_id: string, shelf: Item["shelf"]) => ({ ...ITEM, shelf }));
+    const changed = vi.fn();
+    window.addEventListener(CHANGED, changed);
+    const view = render(
+      <>
+        <ItemPage api={fakeApi({ moveToShelf })} itemId="item1" />
+        <Notices />
+      </>,
+    );
+    try {
+      await screen.findByTestId("reader");
+      await act(async () => {
+        fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
+      });
+      expect(moveToShelf).toHaveBeenLastCalledWith("item1", "stacks");
+      // The owner goes back to the Library; the notice is still at the foot of the page.
+      view.rerender(
+        <>
+          <p>The Library</p>
+          <Notices />
+        </>,
+      );
+      changed.mockClear();
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+      });
+      expect(moveToShelf).toHaveBeenLastCalledWith("item1", "reading");
+      // The sidebar's counts and a Library on screen follow.
+      expect(changed).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    } finally {
+      window.removeEventListener(CHANGED, changed);
+    }
   });
 
   it("does not move an item read to the end, but asks whether it is Done", async () => {

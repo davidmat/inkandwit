@@ -2,8 +2,11 @@ import type { Item } from "@library/schema";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
+import { libraryChanged } from "./events";
 import { Home } from "./Home";
 import { filterFrom, Library, libraryPlace, PAGE_SIZE, POLL_MS, viewFrom } from "./Library";
+import { Notices } from "./Notices";
+import { clearNotices } from "./notify";
 import { inviteToken } from "./Register";
 import { emptyApi } from "./testing";
 
@@ -62,6 +65,7 @@ function fakeApi(over: Partial<Api> = {}): Api {
 
 afterEach(() => {
   cleanup();
+  clearNotices();
   vi.useRealTimers();
 });
 
@@ -413,6 +417,25 @@ describe("Library views", () => {
     expect(upNext).not.toHaveBeenCalled();
   });
 
+  it("reads its list again after a change made elsewhere, and once after its own (decision 827)", async () => {
+    const items = [item({ id: "1", title: "Read me", status: "ready" })];
+    const listItems = vi.fn(async () => ({ items, next: null }));
+    const moveToShelf = vi.fn(async (id: string, shelf: Item["shelf"]) => item({ id, shelf }));
+    render(<Library api={fakeApi({ listItems, moveToShelf })} me={me} view="reading" />);
+    const row = await screen.findByRole("listitem");
+    expect(listItems).toHaveBeenCalledTimes(1);
+    // Undo in a notice, pressed on this page for a move made on another: the list is read again.
+    await act(async () => {
+      libraryChanged();
+    });
+    expect(listItems).toHaveBeenCalledTimes(2);
+    // Its own move is followed by one reading of the list, not two.
+    await act(async () => {
+      fireEvent.click(within(row).getByRole("button", { name: "Done: Read me" }));
+    });
+    expect(listItems).toHaveBeenCalledTimes(3);
+  });
+
   it("marks an item Done from its row, then undoes it, and re-ranks Up next", async () => {
     let items = [item({ id: "1", title: "Read me", status: "ready" })];
     const moveToShelf = vi.fn(async (id: string, shelf: Item["shelf"]) => {
@@ -421,15 +444,18 @@ describe("Library views", () => {
     });
     const upNext = vi.fn(async () => ({ entries: [] }));
     render(
-      <Library
-        api={fakeApi({
-          listItems: vi.fn(async () => ({ items, next: null })),
-          moveToShelf,
-          upNext,
-        })}
-        me={me}
-        view="reading"
-      />,
+      <>
+        <Library
+          api={fakeApi({
+            listItems: vi.fn(async () => ({ items, next: null })),
+            moveToShelf,
+            upNext,
+          })}
+          me={me}
+          view="reading"
+        />
+        <Notices />
+      </>,
     );
     const row = await screen.findByRole("listitem");
     // The primary move is on the row; the rest, and Delete, are under More (milestone 15).

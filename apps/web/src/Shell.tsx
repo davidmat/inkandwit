@@ -16,6 +16,8 @@ import { SignIn } from "./Home";
 import { Icon, type IconName } from "./Icon";
 import { Failure } from "./Layout";
 import { onLaunchedFiles } from "./launch";
+import { Notices } from "./Notices";
+import { newestAction, runNotice } from "./notify";
 import { OutboxNotice, SignOutCheck, useOutbox, useWaitingCount } from "./OutboxNotice";
 import { useKeepReadingShelf, useOnline } from "./offline";
 import { setBadge } from "./push";
@@ -460,7 +462,8 @@ export function Shell({
     } else navigate("/search");
   }, [navigate]);
 
-  // Shortcuts: `/` searches and `n` adds, from anywhere but a field (decision 298).
+  // Shortcuts: `/` searches and `n` adds, from anywhere but a field (decision 298); `z` does what
+  // the newest notice offers, which is Undo (decision 827).
   useEffect(() => {
     if (!me) return;
     const onKey = (event: KeyboardEvent) => {
@@ -471,6 +474,11 @@ export function Shell({
       } else if (event.key === "n") {
         event.preventDefault();
         setSaving(true);
+      } else if (event.key === "z") {
+        const notice = newestAction();
+        if (!notice) return;
+        event.preventDefault();
+        void runNotice(notice.id);
       }
     };
     document.addEventListener("keydown", onKey);
@@ -648,11 +656,13 @@ export function Shell({
           </p>
         )}
         {children}
+        <Notices>
+          <OutboxNotice api={api} user={me?.id ?? null} />
+        </Notices>
       </main>
       {saving && me ? (
         <AddDialog key={addKey} api={api} onClose={closeAdd} initial={addInitial} />
       ) : null}
-      <OutboxNotice api={api} user={me?.id ?? null} />
 
       <nav className="tabbar" aria-label="Main">
         {TABS.map((tab) => (

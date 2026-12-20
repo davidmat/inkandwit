@@ -11,9 +11,10 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Api } from "./api";
 import { DropZone } from "./DropZone";
-import { libraryChanged } from "./events";
+import { CHANGED, libraryChanged } from "./events";
 import { ItemCollections } from "./ItemCollections";
 import { Dialog, Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
+import { notify } from "./notify";
 import { usePageTitle } from "./title";
 import { useMedia } from "./use-media";
 
@@ -263,6 +264,14 @@ const MOVED: Record<Shelf, string> = {
 };
 
 /**
+ * What a notice says after a move. It names the item: the notice is still there on the next
+ * page, where nothing else says which item it was (decision 827).
+ */
+export function movedNotice(to: Shelf, item: Pick<Item, "title" | "url">): string {
+  return MOVED[to].replace("%", item.title ?? item.url);
+}
+
+/**
  * How far through an item a list says the owner is, from 0 to 1, or null where a bar would say
  * nothing (decision 820): Reference is looked up, not read through; Done says it already; and
  * under a tenth the item is not started. Once the end was reached the answer is the end, wherever
@@ -431,7 +440,6 @@ export function Library({
   const [upNext, setUpNext] = useState<UpNextEntry[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ text: string; undo: () => Promise<void> } | null>(null);
   // The item whose Collections the row's More menu opened (issue #105).
   const [collecting, setCollecting] = useState<Item | null>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -459,12 +467,22 @@ export function Library({
     }
   }, [api, shown, view, filter]);
 
+  // This page reads its list again after its own changes (`act`); a change made elsewhere, such
+  // as Undo pressed in a notice once the page was left and opened again, is read here.
+  const own = useRef(false);
   useEffect(() => {
     void refresh();
     // A link saved from the Add dialog shows up here at once.
     const onSaved = () => void refresh();
+    const onChanged = () => {
+      if (!own.current) void refresh();
+    };
     window.addEventListener("library:saved", onSaved);
-    return () => window.removeEventListener("library:saved", onSaved);
+    window.addEventListener(CHANGED, onChanged);
+    return () => {
+      window.removeEventListener("library:saved", onSaved);
+      window.removeEventListener(CHANGED, onChanged);
+    };
   }, [refresh]);
 
   const processing =
@@ -479,7 +497,9 @@ export function Library({
     setError(null);
     try {
       await action();
+      own.current = true;
       libraryChanged();
+      own.current = false;
       await refresh();
     } catch (e) {
       setError((e as Error).message);
@@ -490,10 +510,14 @@ export function Library({
     act(async () => {
       const from = item.shelf;
       await api.moveToShelf(item.id, to);
-      setNotice({
-        text: MOVED[to].replace("%", item.title ?? item.url),
-        undo: async () => {
-          await api.moveToShelf(item.id, from);
+      notify({
+        text: movedNotice(to, item),
+        action: {
+          label: "Undo",
+          run: async () => {
+            await api.moveToShelf(item.id, from);
+            libraryChanged();
+          },
         },
       });
     });
@@ -507,10 +531,14 @@ export function Library({
   const remove = (item: Item) =>
     act(async () => {
       await api.deleteItem(item.id);
-      setNotice({
+      notify({
         text: `Deleted “${item.title ?? item.url}”.`,
-        undo: async () => {
-          await api.restoreItem(item.id);
+        action: {
+          label: "Undo",
+          run: async () => {
+            await api.restoreItem(item.id);
+            libraryChanged();
+          },
         },
       });
     });
@@ -593,22 +621,6 @@ export function Library({
         ) : null}
         {error && <p role="alert">{error}</p>}
         {loadError && items !== null ? <p role="alert">{loadError}</p> : null}
-        {notice && (
-          <p className="undo-notice" role="status">
-            <span>{notice.text}</span>
-            <button
-              type="button"
-              onClick={() =>
-                void act(async () => {
-                  await notice.undo();
-                  setNotice(null);
-                })
-              }
-            >
-              Undo
-            </button>
-          </p>
-        )}
         {/* Always two columns, so the list keeps its place and width when Up next is not shown
             (acceptance round 1: switching to Reference made the list jump). */}
         <div className="split">
