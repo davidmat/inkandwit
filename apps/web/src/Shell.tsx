@@ -285,7 +285,7 @@ function useCounts(api: Api, me: Me | null | undefined): Partial<Counts> {
   return counts;
 }
 
-/** The width under which riso.css makes the sidebar a drawer behind More (keep the two in step). */
+/** The width under which riso.css makes the sidebar a sheet behind More (keep the two in step). */
 const PHONE = "(max-width: 800px)";
 
 export function Shell({

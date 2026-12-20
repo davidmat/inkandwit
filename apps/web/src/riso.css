@@ -446,7 +446,7 @@ div.cards > .card,
 }
 
 /* App shell (Shell.tsx): the plate sidebar on desktop; on phones a top bar, a tab bar and the
-   sidebar as a drawer behind "More". */
+   sidebar as a sheet behind "More". */
 
 .app {
   display: grid;
@@ -769,18 +769,25 @@ a.nav-group:hover {
     color: #10163a;
   }
 
+  /* More's panel is a sheet that rises from the tab bar, where More is (#391, decision 904): it
+     slid in from the left, across the screen from the button that opened it. It is as tall as
+     what it holds, and scrolls under the top bar's height on a short screen. */
   .sidebar {
+    border-radius: 20px 20px 0 0;
     bottom: 0;
+    gap: 6px;
+    height: auto;
     left: 0;
+    max-height: calc(100dvh - 56px - var(--safe-top));
     position: fixed;
-    top: 0;
-    transform: translateX(-105%);
+    right: 0;
+    top: auto;
+    transform: translateY(105%);
     /* Hidden once it has slid away, so nothing in it can be reached by Tab or read (#276). */
     transition:
       transform 0.2s ease,
       visibility 0s linear 0.2s;
     visibility: hidden;
-    width: min(300px, 86vw);
     z-index: 30;
   }
 
@@ -791,13 +798,32 @@ a.nav-group:hover {
   }
 
   .sidebar {
-    padding: calc(22px + var(--safe-top)) 14px calc(16px + var(--safe-bottom))
+    padding: 14px calc(14px + var(--safe-right)) calc(16px + var(--safe-bottom))
       calc(14px + var(--safe-left));
     scroll-padding-bottom: calc(16px + var(--safe-bottom));
   }
 
+  /* The top bar behind the sheet has the name, Add and Search: the sheet holds what it lacks, and
+     its Close stands at the end of its first row. */
+  .sidebar-head .wordmark,
+  .sidebar-head .offline-badge,
+  .sidebar .sidebar-actions {
+    display: none;
+  }
+
+  .sidebar-head {
+    padding: 0;
+    position: absolute;
+    right: calc(14px + var(--safe-right));
+    top: 14px;
+  }
+
   .sidebar-head .drawer-close {
     display: inline-flex;
+  }
+
+  .sidebar .account {
+    margin-top: 8px;
   }
 
   .app[data-drawer="open"] .scrim {
@@ -1567,6 +1593,23 @@ footer {
   margin: 12px 0 20px;
 }
 
+/* On a phone the All view's three filters are one row that scrolls sideways and runs to the
+   screen's edges, as Search's are (decision 838): they stood in two rows (#391). The row's own
+   padding keeps a field's ring and its 44 pixels whole where the row cuts what scrolls. */
+@media (max-width: 800px) {
+  .filters.all-filters {
+    flex-wrap: nowrap;
+    margin: 6px calc(-16px - var(--safe-right)) 14px calc(-16px - var(--safe-left));
+    overflow-x: auto;
+    padding: 6px calc(16px + var(--safe-right)) 6px calc(16px + var(--safe-left));
+    scrollbar-width: none;
+  }
+
+  .filters.all-filters select {
+    flex: none;
+  }
+}
+
 /* Two columns on wide screens: the main list, and a narrower side column for managing it. */
 
 .content > :has(> .split) {
@@ -1814,6 +1857,29 @@ textarea.draft-body {
   display: grid;
   gap: 8px;
   padding-left: 18px;
+}
+
+/* A source of an answer is one line (#388): its title is cut, what is counted beside it is not. */
+.citations > li {
+  min-width: 0;
+}
+
+.citation-line {
+  align-items: baseline;
+  display: flex;
+  gap: 0.35em;
+  min-width: 0;
+}
+
+.citation-line > a {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.citation-line > small {
+  flex: none;
 }
 
 /* A draft's sources under their numbers: the passage or the note is a line under the title. */
@@ -2531,8 +2597,23 @@ button.link {
   padding-left: 14px;
 }
 
+/* Who said it and when, on one line: a long name is cut before its time is pushed under it. */
+.chat-author {
+  align-items: baseline;
+  display: flex;
+  gap: 0.4em;
+}
+
+.chat-author strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .chat-author time {
   color: var(--ink-muted);
+  flex: none;
   font-size: var(--text-small);
 }
 
@@ -2625,10 +2706,19 @@ button.link {
   position: sticky;
 }
 
+/* The field grows with what is written in it, in script (#388), and scrolls past its ceiling. */
 .chat-compose textarea {
   flex: 1 1 14rem;
   font: inherit;
-  resize: vertical;
+  max-height: min(40vh, 15rem);
+  overflow-y: auto;
+  resize: none;
+}
+
+/* A day of the conversation, said once over its first message. */
+.chat-day .day-label {
+  margin: 4px 0 0;
+  text-align: center;
 }
 
 /* Media captures (milestone 14): captured images in the list, figures on Encyclopedia pages. */
@@ -5968,6 +6058,7 @@ kbd {
   .cards.compact > li > a:first-child::after,
   .card-refs > li > a::after,
   .citations > li > a::after,
+  .citation-line > a::after,
   .feed-files > li > a::after,
   .rail-links > li > div:first-child > a::after {
     content: "";
@@ -6005,6 +6096,12 @@ kbd {
   .feed-files > li,
   .rail-links > li > div:first-child {
     padding-block: 11px;
+  }
+
+  /* An Acquisition's title is a row of one line on its card: in its middle too, where it stood
+     at the row's top with the rest of the row empty under it (#388). */
+  .bulletin-card > .item-row {
+    align-items: center;
   }
 
   /* The entry's title is a link to the original: all of the heading is. */

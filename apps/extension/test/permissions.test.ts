@@ -42,7 +42,7 @@ describe("site access", () => {
       expect(await clickSave(session, page)).toBeTruthy();
       await expect
         .poll(() => ui.locator(".confirmation").textContent())
-        .toContain("Saved to Ink & Wit");
+        .toContain("Saved to Ink\u00a0&\u00a0Wit");
     } finally {
       await session.close();
     }

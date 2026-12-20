@@ -13,14 +13,23 @@ import {
   type Citation,
   WEBMCP_AGENT_NAME,
 } from "@library/schema";
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type FormEvent,
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { type ActivityGroup, activityDays } from "./activity-days";
 import type { Api } from "./api";
 import { ChatText } from "./ChatText";
 import { cardsChanged } from "./events";
 import { Empty, Failure, Loading, PageHeader } from "./Layout";
 import { useCardsSeen } from "./seen";
-import { Time, timeOfDay } from "./when";
+import { dayHeading, Time, timeOfDay } from "./when";
 
 export const KIND_LABEL: Record<Card["kind"], string> = {
   recommendation: "Recommendation",
@@ -536,13 +545,17 @@ function CitationList({ citations }: { citations: Citation[] }) {
     <ol aria-label="Sources" className="citations">
       {[...sources.entries()].map(([key, source]) => (
         <li key={key}>
-          <a href={source.href}>{source.title}</a>
-          {source.highlights ? (
-            <small className="meta">
-              {" "}
-              · {source.highlights} {source.highlights === 1 ? "highlight" : "highlights"}
-            </small>
-          ) : null}
+          {/* One line a source (#388): a long title is cut, and whole under the pointer. */}
+          <span className="citation-line">
+            <a href={source.href} title={source.title}>
+              {source.title}
+            </a>
+            {source.highlights ? (
+              <small className="meta">
+                · {source.highlights} {source.highlights === 1 ? "highlight" : "highlights"}
+              </small>
+            ) : null}
+          </span>
         </li>
       ))}
     </ol>
@@ -578,7 +591,7 @@ function Message({
   return (
     <li className={`chat-message from-${message.author}`} aria-label={`${author} said`}>
       <div className="chat-author">
-        <strong>{author}</strong> <Time at={message.createdAt} />
+        <strong>{author}</strong> <Time at={message.createdAt} say="time" />
       </div>
       {message.subject ? (
         <p className="chat-subject">
@@ -670,6 +683,22 @@ export function ChatPage({
     input.current?.focus();
     onAsk?.();
   }, [ask]);
+  // The field is as tall as what is written in it (#388), up to the height its rule allows, where
+  // it scrolls: it was two lines with the browser's grip for dragging it taller.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measured again when the words change.
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (!field) return;
+    const grow = () => {
+      field.style.height = "auto";
+      // Where nothing is laid out (a test without a browser) the rule's own height stands.
+      if (!field.scrollHeight) return;
+      field.style.height = `${field.scrollHeight + field.offsetHeight - field.clientHeight}px`;
+    };
+    grow();
+    window.addEventListener("resize", grow);
+    return () => window.removeEventListener("resize", grow);
+  }, [draft]);
   const [busy, setBusy] = useState(false);
   const [error, run] = useAction();
   const end = useRef<HTMLDivElement>(null);
@@ -787,9 +816,21 @@ export function ChatPage({
         </Empty>
       ) : null}
       <ol className="chat-messages" aria-label="Conversation">
-        {messages?.map((m) => (
-          <Message key={m.id} message={m} api={api} onChange={put} />
-        ))}
+        {messages?.map((m, i) => {
+          // A day is said once, over its first message (#388): each message then says its time.
+          const day = dayHeading(m.createdAt);
+          const before = messages[i - 1];
+          return (
+            <Fragment key={m.id}>
+              {!before || dayHeading(before.createdAt) !== day ? (
+                <li className="chat-day">
+                  <h2 className="day-label">{day}</h2>
+                </li>
+              ) : null}
+              <Message message={m} api={api} onChange={put} />
+            </Fragment>
+          );
+        })}
       </ol>
       <div ref={end} className="chat-end" />
       <form className="chat-compose" onSubmit={send}>
@@ -809,7 +850,7 @@ export function ChatPage({
           <textarea
             id="chat-input"
             ref={input}
-            rows={2}
+            rows={1}
             placeholder="What have I saved about…"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}

@@ -46,6 +46,8 @@ export class FakeApi {
   readonly collections: Collection[] = [];
   /** What `GET /collections?for=` suggests. */
   suggested: string[] = [];
+  /** While set, no Collection can be made: the API answers that it is unavailable. */
+  refuseCollections = false;
   readonly memberships = new Map<string, string[]>();
   /** Captures the extension sent (decision 217). */
   readonly captures: { itemId: string; body: CreateCapture }[] = [];
@@ -261,6 +263,7 @@ export class FakeApi {
       });
     }
     if (method === "POST" && path === "/collections") {
+      if (this.refuseCollections) return send(res, 503, { error: "unavailable" });
       const name = String((body as { name: string }).name);
       const existing = this.collections.find((c) => c.name.toLowerCase() === name.toLowerCase());
       return send(res, existing ? 200 : 201, existing ?? this.addCollection(name));

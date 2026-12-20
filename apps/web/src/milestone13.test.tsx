@@ -558,6 +558,89 @@ describe("Chat", () => {
     expect(onAsk).toHaveBeenCalledTimes(1);
   });
 
+  it("says a day once over its first message, and each message its time of day (#388)", async () => {
+    // Noon where the test runs, so a day earlier is yesterday whatever the time zone.
+    const today = new Date();
+    today.setHours(12, 0, 0, 0);
+    const noon = today.getTime();
+    const DAY = 24 * 60 * 60 * 1000;
+    const api: Api = {
+      ...emptyApi(),
+      chat: vi.fn(async () => ({
+        messages: [
+          message({ id: "m1", createdAt: noon - DAY, body: "What have I saved about retries?" }),
+          message({ id: "m2", author: "librarian", createdAt: noon - DAY + 60_000, body: "Two." }),
+          message({ id: "m3", createdAt: noon, body: "And about undo?" }),
+        ],
+        keepDays: 7,
+      })),
+    };
+    render(<ChatPage api={api} />);
+    const list = await screen.findByRole("list", { name: "Conversation" });
+    await within(list).findByText("And about undo?");
+    // Two days, each said once, in the order of the conversation.
+    expect(
+      within(list)
+        .getAllByRole("heading", { level: 2 })
+        .map((h) => h.textContent),
+    ).toEqual(["Yesterday", "Today"]);
+    const rows = [...list.children].map((row) => row.className.split(" ")[0]);
+    expect(rows).toEqual(["chat-day", "chat-message", "chat-message", "chat-day", "chat-message"]);
+    // A message says its time of day, with the exact moment under the pointer; no age, no date.
+    const times = [...list.querySelectorAll("time")];
+    expect(times).toHaveLength(3);
+    for (const time of times) {
+      expect(time.textContent).toMatch(/^\d{1,2}[:.]\d{2}/);
+      expect(time.textContent).not.toMatch(/ago|just now/);
+      expect(time.getAttribute("title")).toBeTruthy();
+    }
+  });
+
+  it("lists a source of an answer on one line, its whole title under the pointer (#388)", async () => {
+    const long =
+      "A very long title of a saved article that went on for three underlined lines in an answer's sources";
+    const api: Api = {
+      ...emptyApi(),
+      chat: vi.fn(async () => ({
+        messages: [
+          message({
+            id: "m2",
+            author: "librarian",
+            body: "It argues for small tools [highlight:h1].",
+            citations: [
+              { type: "highlight", id: "h1", itemId: "i1", title: long, quote: "small tools" },
+            ],
+          }),
+        ],
+        keepDays: 7,
+      })),
+    };
+    render(<ChatPage api={api} />);
+    const sources = await screen.findByRole("list", { name: "Sources" });
+    const link = within(sources).getByRole("link", { name: long });
+    expect(link.getAttribute("title")).toBe(long);
+    // The line holds the title, which is what is cut, and the count beside it, which is not.
+    const line = link.parentElement as HTMLElement;
+    expect(line.className).toBe("citation-line");
+    expect(line.textContent).toBe(`${long}· 1 highlight`);
+  });
+
+  it("keeps the field one line until more is written (#388)", async () => {
+    const api: Api = { ...emptyApi(), chat: vi.fn(async () => ({ messages: [], keepDays: 7 })) };
+    render(<ChatPage api={api} />);
+    const field = (await screen.findByLabelText("Message the Librarian")) as HTMLTextAreaElement;
+    expect(field.rows).toBe(1);
+    // Its height follows what is written in it: as tall as the text, and its edges.
+    const scrollHeight = vi.spyOn(field, "scrollHeight", "get").mockReturnValue(72);
+    vi.spyOn(field, "offsetHeight", "get").mockReturnValue(28);
+    vi.spyOn(field, "clientHeight", "get").mockReturnValue(24);
+    fireEvent.change(field, { target: { value: "one\ntwo\nthree" } });
+    expect(field.style.height).toBe("76px");
+    scrollHeight.mockReturnValue(24);
+    fireEvent.change(field, { target: { value: "" } });
+    expect(field.style.height).toBe("28px");
+  });
+
   it("opens about a card (Discuss), and shows cards asked for in Chat with their actions", async () => {
     const asked = card({
       id: "c5",

@@ -520,11 +520,13 @@ A dashed frame with one line on what the page is for and its first action, as [d
 |---|---|
 | Extension name | Ink & Wit |
 | Toolbar button title and context menu | Save to Ink & Wit |
-| Popup heading after a save | Saved to Reading. |
-| Popup when signed out | Sign in to Ink & Wit |
+| The card's heading after a save | Saved to Ink & Wit |
+| The same for a video or a thread | Video saved to Ink & Wit, Thread saved to Ink & Wit |
+| The card when the extension is not connected | Connect the extension to Ink & Wit to save. |
+| The connect page's heading | Connect to Ink & Wit, then Connected to Ink & Wit |
 | Toolbar icon | The app mark |
 
-The popup is a small `paper` sheet with the wordmark in one ink at the top, Collection chips and a note field. The save itself is one click and asks nothing.
+The extension has no popup: a save answers with a card on the page, a small `paper` sheet with its heading, Collection chips, a note field and Open in Ink & Wit (decision 905). The save itself is one click and asks nothing. On a page the extension writes the name with non-breaking spaces, so it stays on one line.
 
 ### Assistants
 

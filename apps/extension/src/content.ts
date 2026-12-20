@@ -9,7 +9,7 @@ import { capturePage } from "./capture";
 import { WEB_URL } from "./config";
 import { findOnPage, paint, readPageText, selectorForRange } from "./live-text";
 import type { Command, PageHighlights, Reply, Request } from "./messages";
-import { PageUi } from "./ui";
+import { PageUi, selectionEnd } from "./ui";
 
 // The script can be injected again into a page that already has it (see background.ts).
 const marker = "__libraryExtension";
@@ -133,6 +133,8 @@ function start(): void {
   // Selecting text on a saved page offers the highlight button.
   document.addEventListener("mouseup", (event) => {
     if (ui.contains(event.target as Node)) return;
+    // Where the pointer let go: the button appears there (decision 905).
+    const x = event.clientX;
     setTimeout(() => {
       const selection = document.getSelection();
       if (!itemId || !selection || selection.isCollapsed || selection.rangeCount === 0) {
@@ -141,7 +143,7 @@ function start(): void {
       }
       const range = selection.getRangeAt(0);
       if (ui.contains(range.commonAncestorContainer)) return;
-      ui.showHighlightButton(range.getBoundingClientRect(), () => void highlight(range));
+      ui.showHighlightButton(selectionEnd(selection, x), () => void highlight(range));
     }, 0);
   });
 

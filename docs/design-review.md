@@ -92,7 +92,7 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 - Interaction: the composer is at the end of the conversation, not fixed; on a phone it sits under the tab bar. Steps are invisible; Save as a page is a pill on every answer.
 - Hierarchy: owner and Librarian messages have the same weight, told apart by a coloured rule.
 - Feel: the Spectral answers read well.
-- Design: the conversation scrolls in a column with the composer fixed at the bottom (Enter sends, Shift+Enter breaks the line). The owner's messages are compact right-aligned notes; the Librarian's answers are full width with citations as numbered links and a list of sources under them, the steps it took shown while it works, the outside part in its dashed box, and Save as a page as a quiet text button (decision 303). Phone: Chat and Bulletin share the Librarian tab with a switch at the top.
+- Design: the conversation scrolls in a column with the composer fixed at the bottom (Enter sends, Shift+Enter breaks the line). The owner's messages are compact right-aligned notes; the Librarian's answers are full width with citations as numbered links and a list of sources under them, the steps it took shown while it works, the outside part in its dashed box, and Save as a page as a quiet text button (decision 303). Each day of the conversation is said once over its first message, and a message says its time of day; a source is one line, its title cut where it is too long; the field is one line and grows with what is written in it, to a ceiling (decision 903). Phone: Chat and Bulletin share the Librarian tab with a switch at the top.
 
 ### The Bulletin
 
@@ -132,7 +132,7 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 ### The extension
 
 - Interaction: the popup saves at once and offers Collection chips and a note (capture flow), which is right.
-- Design: the popup gets the same quiet rows and buttons: the saved title, Collections as chips with suggestions first, the note field, and Open in Library. The highlight button on pages keeps the pink fill and its single Highlight action; notes are written in the reader (decision 305).
+- Design: the popup gets the same quiet rows and buttons: the saved title, Collections as chips with suggestions first, the note field, and Open in Library. The highlight button on pages keeps the pink fill and its single Highlight action; notes are written in the reader (decision 305). Since decision 905 the button appears where the pointer let go, a card with more than eight Collections finds them by name, and nothing on the card is dashed.
 
 ## What milestone 17 added (milestone 18)
 
