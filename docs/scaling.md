@@ -9,7 +9,7 @@ Limits and prices are Cloudflare's as documented on 20/12/2026. They move, mostl
 - **Money is the first limit, not machines.** Models are nearly all of what a member costs, and the Librarian is 88% of that. A member who uses the app daily costs about 35 euros a month without the allowance, and 10 with it. Cloudflare itself costs a few euros until well past 1,000 members.
 - **The database is the first technical limit, and it comes early.** One D1 database holds 10 GB and Cloudflare does not raise that. At today's weight per item that is about 40,000 items for everyone together: fewer than 100 members.
 - **The scheduled work is the second.** The cron tick walks members and feeds with fixed caps that 40 to 400 members use up.
-- **Up to 1,000 members the architecture holds**, with the database slimmed and the schedules moved to the queue. **Beyond that the library has to live with its member**, in the Durable Object each member already has, and the shared database shrinks to accounts and bookkeeping. That is the one real change of architecture on this path.
+- **Up to about 250 members the architecture holds**, with the database slimmed and the schedules moved to the queue. **Beyond that the library has to live with its member**, in the Durable Object each member already has, and the shared database shrinks to accounts and bookkeeping. That is the one real change of architecture on this path, and it has to be decided during stage 100 and built on the way to 1,000.
 - Workers, R2, Queues and Durable Objects themselves need nothing at any stage.
 
 ## What was measured
@@ -77,19 +77,20 @@ So each stage is also a question of what a member's month may cost and who pays 
 
 **Same services, same shape, but each shared thing is made to carry many.** Without work, 100 typical members need 15 to 25 GB of a 10 GB database and 5,000 feed checks an hour of a possible 2,000.
 
-- The database holds what is queried and R2 what is read whole ([#439](https://github.com/davidmat/inkandwit/issues/439)); the logs stop growing ([#440](https://github.com/davidmat/inkandwit/issues/440)). Together they should bring an item under 40 KB, which makes 10 GB last for 250,000 items.
+- The database holds what is queried and R2 what is read whole ([#439](https://github.com/davidmat/inkandwit/issues/439)); the logs stop growing ([#440](https://github.com/davidmat/inkandwit/issues/440)). Together they should bring an item under 40 KB, which makes 10 GB last for 250,000 items: about 250 typical members, so this buys the stage and not the next one.
 - The cron tick only chooses who is due; the queue does the work, a member at a time ([#441](https://github.com/davidmat/inkandwit/issues/441)). A feed is fetched once for all its followers ([#442](https://github.com/davidmat/inkandwit/issues/442)).
 - A save never waits behind background work or another member's import ([#443](https://github.com/davidmat/inkandwit/issues/443), with the dead-letter queue of [#64](https://github.com/davidmat/inkandwit/issues/64)).
 - Read replicas, once a member lives far from Europe ([#444](https://github.com/davidmat/inkandwit/issues/444)).
 - Half the cost of a member's month ([#445](https://github.com/davidmat/inkandwit/issues/445)), and patience when a provider says slow down ([#446](https://github.com/davidmat/inkandwit/issues/446)).
 - Search that depends on the member's library only ([#447](https://github.com/davidmat/inkandwit/issues/447)).
+- The decision on where a library lives, taken here while the database has room ([#449](https://github.com/davidmat/inkandwit/issues/449)); the ways are compared under stage 1,000.
 - Already filed: one request starting every account's re-embedding ([#435](https://github.com/davidmat/inkandwit/issues/435)), unsafe migrations ([#69](https://github.com/davidmat/inkandwit/issues/69)), the Members page's 500 ([#422](https://github.com/davidmat/inkandwit/issues/422)). `scripts/move-database.ts` copies the whole database inside a deploy and stops being usable somewhere in this stage.
 
 ## Stage 1,000: a service
 
-**The last stage the single database can serve, and the one in which its replacement is built.** Even at 40 KB an item, 1,000 typical members are 40 GB. Vectors (2 million of 20 million) and throughput are still comfortable.
+**The stage the single database cannot reach: its replacement is built on the way here.** Even at 40 KB an item, 1,000 typical members are 40 GB of a possible 10, and the wall is at about 250. Vectors (2 million of 20 million) and throughput are still comfortable.
 
-The decision of this stage is where a library lives. Three ways:
+What has to be decided before this stage, in stage 100, is where a library lives. Three ways:
 
 | Way | For | Against |
 |---|---|---|
@@ -97,7 +98,7 @@ The decision of this stage is where a library lives. Three ways:
 | Several D1 databases, members assigned to one | Smallest change to the code | Bindings are fixed at deploy, so a few hundred databases at most; still shared tables; moving a member is a copy |
 | Postgres through Hyperdrive, the escape route `docs/architecture.md` names | One database, ordinary tools | A second vendor and a server to size; 1,000,000 members are 40 TB and need sharding again |
 
-The recommendation is the first: it is the only one that also serves the two stages after this, the member's object exists already, and the isolation tests of milestone 19 (decision 760) turn from a rule into a property. It should start as a decision record and a design, then move one kind of data at a time behind an interface (`Library` is already most of one), with both stores readable while members are moved in groups.
+The recommendation is the first: it is the only one that also serves the two stages after this, the member's object exists already, and the isolation tests of milestone 19 (decision 760) turn from a rule into a property. It starts as a decision record and a design in stage 100 ([#449](https://github.com/davidmat/inkandwit/issues/449)), then moves one kind of data at a time behind an interface (`Library` is already most of one), with both stores readable while members are moved in groups, and is finished before the database reaches 70% of its 10 GB.
 
 Also in this stage:
 
@@ -132,6 +133,6 @@ Also in this stage:
 
 1. Now, inside milestone 19 and the hardening milestone: the three stage 10 issues, with #427, #65 and #63.
 2. Before inviting past a few dozen members: the stage 100 issues, starting with #439, #441 and #442, which are the three walls that come first.
-3. At a few hundred members, with measurements from the rig: the decision record on where a library lives.
+3. Before 100 members, with measurements from the rig: the decision on where a library lives (#449), so that it is built before the slimmed database fills at about 250.
 
 The issues: [label `scaling`](https://github.com/davidmat/inkandwit/issues?q=label%3Ascaling).
