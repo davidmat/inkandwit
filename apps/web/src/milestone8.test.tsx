@@ -293,11 +293,19 @@ describe("Membership", () => {
     const offline = await screen.findByText(/Not saved: You are offline/);
     expect(offline.getAttribute("role")).toBe("alert");
     expect((budget as HTMLInputElement).value).toBe("25");
+    // Another field is saved meanwhile: "Saved" is its own, and the budget still says that it
+    // was not saved, and why.
     online = true;
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    fireEvent.change(screen.getByLabelText(/How bold/), { target: { value: "cautious" } });
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Saved"));
-    expect(updateMembership).toHaveBeenLastCalledWith({ budgetEur: 25 });
-    expect(screen.queryByText(/Not saved/)).toBeNull();
+    expect(updateMembership).toHaveBeenLastCalledWith({ settings: { boldness: "cautious" } });
+    expect(screen.getByText(/Not saved: You are offline/).getAttribute("role")).toBe("alert");
+    const field = budget.closest(".field") as HTMLElement;
+    expect(within(field).getByText("Not saved")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(updateMembership).toHaveBeenLastCalledWith({ budgetEur: 25 }));
+    await waitFor(() => expect(screen.queryByText(/Not saved/)).toBeNull());
+    expect(within(field).getByText("Saved")).toBeTruthy();
   });
 
   it("shows the learned interest profile and takes the owner's corrections", async () => {

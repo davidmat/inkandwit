@@ -175,7 +175,18 @@ export class Members {
   /** The owner edits settings, the budget or the Notes to the Librarian. */
   async update(update: MembershipUpdate): Promise<Membership> {
     const current = await this.get();
-    const settings = MembershipSettings.parse({ ...current.settings, ...update.settings });
+    // Only what the change names is changed: a setting, one of the Publicist's, or one field of
+    // one connector. The rest keeps the value it has (decision 825).
+    const sent = update.settings ?? {};
+    const connectors = { ...current.settings.connectors };
+    for (const [kind, values] of Object.entries(sent.connectors ?? {}))
+      connectors[kind] = { ...connectors[kind], ...values };
+    const settings = MembershipSettings.parse({
+      ...current.settings,
+      ...sent,
+      connectors,
+      publicist: { ...current.settings.publicist, ...sent.publicist },
+    });
     if (update.settings?.connectors) {
       // Only known connectors' declared account fields are kept.
       const sections = new Map(current.connectorSections.map((s) => [s.kind, s.fields]));

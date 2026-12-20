@@ -222,8 +222,9 @@ describe("Membership", () => {
     // A box saves as it is ticked; the number and the notes when their field is left (#368).
     fireEvent.click(within(section).getByLabelText("LinkedIn post"));
     await waitFor(() => expect(api.updateMembership).toHaveBeenCalledTimes(1));
+    // Only what changed is sent, so a setting changed on another device is not put back.
     expect(vi.mocked(api.updateMembership).mock.calls[0]?.[0]).toEqual({
-      settings: { publicist: { formats: ["x", "article"], pitchesPerWeek: 3, notes: "" } },
+      settings: { publicist: { formats: ["x", "article"] } },
     });
     fireEvent.change(within(section).getByLabelText("Most pitches a week"), {
       target: { value: "1" },
@@ -232,10 +233,8 @@ describe("Membership", () => {
     fireEvent.change(notes, { target: { value: "For engineers." } });
     fireEvent.blur(notes);
     await waitFor(() => expect(api.updateMembership).toHaveBeenCalledTimes(2));
-    expect(vi.mocked(api.updateMembership).mock.calls[1]?.[0].settings?.publicist).toEqual({
-      formats: ["x", "article"],
-      pitchesPerWeek: 1,
-      notes: "For engineers.",
+    expect(vi.mocked(api.updateMembership).mock.calls[1]?.[0]).toEqual({
+      settings: { publicist: { pitchesPerWeek: 1, notes: "For engineers." } },
     });
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   });

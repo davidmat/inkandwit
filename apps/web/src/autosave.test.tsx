@@ -93,24 +93,76 @@ describe("fields that save themselves (decision 825)", () => {
       if (refuse) throw new Error("You are offline.");
     });
     const { result } = renderHook(() => useAutosave(send));
+    expect(result.current.failures).toEqual([]);
     act(() => result.current.changed("budget", "typing"));
     act(() => result.current.leave());
     await pass(0);
-    expect(result.current.mark).toEqual({
-      fields: ["budget"],
-      state: "failed",
-      message: "You are offline.",
-    });
+    expect(result.current.failures).toEqual([{ fields: ["budget"], message: "You are offline." }]);
+    // Nothing is on its way, and nothing was saved.
+    expect(result.current.mark).toBeNull();
     // Another field saved meanwhile fails too: both are named, and both go again.
     act(() => result.current.changed("notes", "typing"));
     act(() => result.current.leave());
     await pass(0);
-    expect(result.current.mark?.fields).toEqual(["budget", "notes"]);
+    expect(result.current.failures.map((failure) => failure.fields)).toEqual([
+      ["budget"],
+      ["notes"],
+    ]);
     refuse = false;
     act(() => result.current.retry());
     await pass(0);
     expect(send).toHaveBeenLastCalledWith(["budget", "notes"]);
+    expect(result.current.failures).toEqual([]);
     expect(result.current.mark).toEqual({ fields: ["budget", "notes"], state: "saved" });
+  });
+
+  it("keeps saying a field was not saved while another field is saved after it", async () => {
+    // An empty budget is refused; every other field saves.
+    const send = vi.fn(async (fields: string[]) => {
+      if (fields.includes("budget")) throw new Error("Give the budget as an amount in euros.");
+    });
+    const { result } = renderHook(() => useAutosave(send));
+    act(() => result.current.changed("budget", "typing"));
+    act(() => result.current.leave());
+    await pass(0);
+    const refused = [{ fields: ["budget"], message: "Give the budget as an amount in euros." }];
+    expect(result.current.failures).toEqual(refused);
+    act(() => result.current.changed("frequency", "now"));
+    await pass(0);
+    // "Saved" is the other field's; the budget still says it was not saved, and why.
+    expect(result.current.mark).toEqual({ fields: ["frequency"], state: "saved" });
+    expect(result.current.failures).toEqual(refused);
+    // Sent again, it is no longer the one that failed; it is when it fails again.
+    act(() => result.current.changed("budget", "typing"));
+    act(() => result.current.leave());
+    expect(result.current.failures).toEqual([]);
+    expect(result.current.mark).toEqual({ fields: ["budget"], state: "saving" });
+    await pass(0);
+    expect(result.current.failures).toEqual(refused);
+    expect(result.current.mark).toBeNull();
+  });
+
+  it("drops a failure when a later save of the same field goes through", async () => {
+    // The first save is still on its way when the field is sent again.
+    const ends: ((error?: Error) => void)[] = [];
+    const send = vi.fn(
+      (_fields: string[]) =>
+        new Promise<void>((resolve, reject) => {
+          ends.push((error) => (error ? reject(error) : resolve()));
+        }),
+    );
+    const { result } = renderHook(() => useAutosave(send));
+    act(() => result.current.changed("notes", "typing"));
+    act(() => result.current.leave());
+    await pass(0);
+    act(() => result.current.changed("notes", "typing"));
+    act(() => result.current.leave());
+    await pass(0);
+    await act(async () => ends[0]?.(new Error("You are offline.")));
+    expect(result.current.failures).toEqual([{ fields: ["notes"], message: "You are offline." }]);
+    await act(async () => ends[1]?.());
+    expect(result.current.failures).toEqual([]);
+    expect(result.current.mark).toEqual({ fields: ["notes"], state: "saved" });
   });
 
   it("sends what still waits when the page is left", async () => {

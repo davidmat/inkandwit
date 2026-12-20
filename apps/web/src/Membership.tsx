@@ -12,6 +12,7 @@ import {
   type LibrarianRunList,
   type Membership,
   type MembershipSettings,
+  type MembershipSettingsUpdate,
   type MembershipUpdate,
   type OwnerMemory,
   type OwnerMemoryKind,
@@ -576,25 +577,27 @@ function ShortcutList({ shortcuts }: { shortcuts: [string, string][] }) {
  * a screen reader, so they are kept out of the field's name.
  */
 function SaveMark({ save, field }: { save: Autosave<string>; field: string }) {
-  const { mark } = save;
-  if (!mark?.fields.includes(field)) return null;
+  const failed = save.failures.some((failure) => failure.fields.includes(field));
+  const mark = save.mark?.fields.includes(field) ? save.mark : null;
+  if (!failed && !mark) return null;
   return (
     <small className="save-mark" aria-hidden="true">
-      {mark.state === "saving" ? "Saving…" : mark.state === "saved" ? "Saved" : "Not saved"}
+      {failed ? "Not saved" : mark?.state === "saving" ? "Saving…" : "Saved"}
     </small>
   );
 }
 
 /**
  * A save that failed: the reason, and a way to try again. Fields sent together failed together,
- * so the reason is given once, under the first of them.
+ * so the reason is given once, under the first of them. It stays until the field is sent again,
+ * whatever else is saved meanwhile.
  */
 function SaveFailure({ save, field }: { save: Autosave<string>; field: string }) {
-  const { mark } = save;
-  if (mark?.state !== "failed" || mark.fields[0] !== field) return null;
+  const failure = save.failures.find((f) => f.fields[0] === field);
+  if (!failure) return null;
   return (
     <p className="save-failure" role="alert">
-      Not saved: {mark.message}{" "}
+      Not saved: {failure.message}{" "}
       <button type="button" className="quiet-action" onClick={save.retry}>
         Try again
       </button>
@@ -670,6 +673,9 @@ const SECTIONS: [string, string][] = [
   ["delete-account-section", "Delete your account"],
 ];
 
+/** The start of the name of a connector's field among the form's fields. */
+const CONNECTOR = "connector.";
+
 /** Membership settings, notes and the interest profile. */
 export function MembershipPage({ api }: { api: Api }) {
   const [membership, setMembership] = useState<Membership | null>(null);
@@ -713,12 +719,14 @@ export function MembershipPage({ api }: { api: Api }) {
   }, [api, show, attempt]);
 
   /**
-   * Saves the named fields as they stand (decision 825). Only they are sent, so a change made on
-   * another device to a field this page did not touch is kept. The form keeps what was typed:
-   * the answer is not shown again, or it would rewrite a field that is still being written in.
+   * Saves the named fields as they stand (decision 825). Only they are sent, down to one of the
+   * Publicist's settings and one field of one connector, and the API changes nothing else, so a
+   * change made on another device to a field this page did not touch is kept. The form keeps what
+   * was typed: the answer is not shown again, or it would rewrite a field that is still being
+   * written in.
    */
   const save = useAutosave<string>(async (fields) => {
-    const settings: Partial<MembershipSettings> = {};
+    const settings: MembershipSettingsUpdate = {};
     const update: MembershipUpdate = {};
     for (const field of fields) {
       if (field === "interests") settings.interests = lines(interests);
@@ -733,8 +741,23 @@ export function MembershipPage({ api }: { api: Api }) {
         if (budget.trim() === "" || !Number.isFinite(budgetEur) || budgetEur < 0)
           throw new Error("Give the budget as an amount in euros.");
         update.budgetEur = budgetEur;
-      } else if (field.startsWith("publicist.")) settings.publicist = publicist;
-      else if (field.startsWith("connector.")) settings.connectors = connectors;
+      } else if (field === "publicist.formats")
+        settings.publicist = { ...settings.publicist, formats: publicist.formats };
+      else if (field === "publicist.pitches")
+        settings.publicist = { ...settings.publicist, pitchesPerWeek: publicist.pitchesPerWeek };
+      else if (field === "publicist.notes")
+        settings.publicist = { ...settings.publicist, notes: publicist.notes };
+      else if (field.startsWith(CONNECTOR)) {
+        // "connector.<kind>.<field>": a connector's kind has no dot in it.
+        const [kind = "", ...name] = field.slice(CONNECTOR.length).split(".");
+        settings.connectors = {
+          ...settings.connectors,
+          [kind]: {
+            ...settings.connectors?.[kind],
+            [name.join(".")]: connectors[kind]?.[name.join(".")] ?? "",
+          },
+        };
+      }
     }
     if (Object.keys(settings).length > 0) update.settings = settings;
     if (Object.keys(update).length > 0) await api.updateMembership(update);
@@ -974,7 +997,7 @@ export function MembershipPage({ api }: { api: Api }) {
                       <Field
                         key={field.name}
                         save={save}
-                        name={`connector.${section.kind}.${field.name}`}
+                        name={`${CONNECTOR}${section.kind}.${field.name}`}
                         label={field.label}
                         {...(field.help ? { help: field.help } : {})}
                       >
@@ -989,7 +1012,7 @@ export function MembershipPage({ api }: { api: Api }) {
                                 [field.name]: e.target.value,
                               },
                             }));
-                            save.changed(`connector.${section.kind}.${field.name}`, "typing");
+                            save.changed(`${CONNECTOR}${section.kind}.${field.name}`, "typing");
                           }}
                         />
                       </Field>

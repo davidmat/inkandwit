@@ -1093,6 +1093,63 @@ describe("Membership and the interest profile", () => {
     });
   });
 
+  it("changes only what a change names, and keeps every other setting (decision 825)", async () => {
+    // A connector with two account fields, to change one of them.
+    const pair = {
+      ...counterConnector,
+      kind: "pair",
+      label: "Pair",
+      accountFields: [
+        { name: "first", label: "First", type: "text" as const, required: false },
+        { name: "second", label: "Second", type: "text" as const, required: false },
+      ],
+    };
+    const unregister = [registerConnector(counterConnector), registerConnector(pair)];
+    try {
+      const { cookie } = await createUser();
+      const change = (body: unknown) =>
+        json("/membership", cookie, Membership, { method: "PATCH", body: JSON.stringify(body) });
+      const set = {
+        interests: ["distributed systems"],
+        exclusions: ["sponsored"],
+        boldness: "bold",
+        bulletinFrequency: "weekly",
+        recall: true,
+        pushNotifications: true,
+        connectors: { counter: { prefix: "№ " }, pair: { first: "one", second: "two" } },
+        publicist: { formats: ["article"], pitchesPerWeek: 5, notes: "For engineers." },
+      };
+      const whole = await change({ settings: set, notes: "Short answers.", budgetEur: 30 });
+      expect(whole.settings).toEqual(set);
+      // One box is ticked: no other setting goes back to its default.
+      const box = await change({ settings: { recall: false } });
+      expect(box.settings).toEqual({ ...set, recall: false });
+      expect(box).toMatchObject({ notes: "Short answers.", budgetEur: 30 });
+      // One of the Publicist's settings, and one field of one connector.
+      const parts = await change({
+        settings: {
+          publicist: { notes: "For designers." },
+          connectors: { pair: { second: "2" } },
+        },
+      });
+      expect(parts.settings).toEqual({
+        ...set,
+        recall: false,
+        connectors: { counter: { prefix: "№ " }, pair: { first: "one", second: "2" } },
+        publicist: { formats: ["article"], pitchesPerWeek: 5, notes: "For designers." },
+      });
+      // The notes alone, then the budget alone.
+      expect((await change({ notes: "Longer answers." })).settings).toEqual(parts.settings);
+      const budget = await change({ budgetEur: 12 });
+      expect(budget).toMatchObject({ notes: "Longer answers.", budgetEur: 12 });
+      expect(budget.settings).toEqual(parts.settings);
+      // A list that is emptied is a change too.
+      expect((await change({ settings: { exclusions: [] } })).settings.exclusions).toEqual([]);
+    } finally {
+      for (const done of unregister) done();
+    }
+  });
+
   it("holds connectors' account settings as their own section (decision 147)", async () => {
     const unregister = registerConnector(counterConnector);
     try {
