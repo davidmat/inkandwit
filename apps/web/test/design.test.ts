@@ -1169,6 +1169,7 @@ describe("Membership saves by itself, a part at a time, and shows the strongest 
           "The Publicist",
           "The Librarian's runs",
           "Invitations",
+          "Extension and assistants",
           "Account",
           "This device",
         ]);
