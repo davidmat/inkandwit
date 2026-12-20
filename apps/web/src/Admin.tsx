@@ -19,6 +19,7 @@ import type { Api } from "./api";
 import { BackgroundJobs } from "./BackgroundJobs";
 import { config } from "./config";
 import { Failure, Loading, PageHeader } from "./Layout";
+import { ago, day, exact } from "./when";
 
 /** What each workload is called on the page and what it does, in the product's words. */
 export const FEATURES: Record<AiWorkload, { name: string; does: string }> = {
@@ -282,9 +283,7 @@ function FeatureSection({
               state.current.model}
           </strong>
           <small className="muted">
-            {state.changed
-              ? `changed ${new Date(state.changed.at).toLocaleString()}`
-              : "the default"}
+            {state.changed ? `changed ${ago(state.changed.at)}` : "the default"}
           </small>
         </p>
       </div>
@@ -549,7 +548,7 @@ function ReembedStatus({ settings, onRestart }: { settings: AiSettings; onRestar
       ) : (
         <>
           Library re-embedded with {label}
-          {run.finishedAt ? `, ${new Date(run.finishedAt).toLocaleString()}` : ""}.
+          {run.finishedAt ? `, ${ago(run.finishedAt)}` : ""}.
         </>
       )}
     </p>
@@ -643,7 +642,7 @@ function inviteState(invite: Invite, at: number): string {
   if (invite.usedAt !== null) return `Used by ${invite.usedBy ?? "a deleted account"}`;
   if (invite.revoked) return "Withdrawn";
   if (invite.expiresAt <= at) return "Expired";
-  return `Open until ${new Date(invite.expiresAt).toLocaleDateString()}`;
+  return `Open until ${day(invite.expiresAt)}`;
 }
 
 /**
@@ -734,7 +733,7 @@ export function Invites({ api }: { api: Api }) {
         <div role="status" style={{ marginTop: 12 }}>
           <p style={{ margin: "0 0 4px" }}>
             Copy this link now; it will not be shown again. It works once and expires{" "}
-            {new Date(created.invite.expiresAt).toLocaleString()}.
+            {exact(created.invite.expiresAt)}.
           </p>
           <code data-testid="invite-link" style={{ wordBreak: "break-all" }}>
             {created.link}

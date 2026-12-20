@@ -63,3 +63,24 @@ describe("the web app's boundary", () => {
     expect(NETWORK.test('await fetch("/items")')).toBe(true);
   });
 });
+
+describe("every date in the app (decision 831)", () => {
+  // A date written out by the browser: only `when.tsx` asks for one, so the app says dates and
+  // ages one way. A number's `toLocaleString()` is not a date, and
+  // `Intl.DateTimeFormat().resolvedOptions()` only reads the time zone.
+  const FORMATS =
+    /toLocaleDateString\(|toLocaleTimeString\(|new Intl\.DateTimeFormat\(|Intl\.RelativeTimeFormat|new Date\([^)]*\)\s*\.toLocaleString\(|toDateString\(|toUTCString\(/;
+
+  it("goes through the one formatter", () => {
+    const offenders = sources(root)
+      .filter((file) => relative(root, file) !== "when.tsx")
+      .flatMap((file) =>
+        readFileSync(file, "utf8")
+          .split("\n")
+          .flatMap((line, index) =>
+            FORMATS.test(line) ? [`${relative(root, file)}:${index + 1}: ${line.trim()}`] : [],
+          ),
+      );
+    expect(offenders).toEqual([]);
+  });
+});

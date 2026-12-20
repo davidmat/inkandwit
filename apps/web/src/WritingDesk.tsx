@@ -21,8 +21,7 @@ import { Dialog, Empty, Failure, Loading, PageHeader } from "./Layout";
 import { notify } from "./notify";
 import { shareOut } from "./share";
 import { usePageTitle } from "./title";
-
-const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+import { Time } from "./when";
 
 const itemHref = (itemId: string) => `/items/${encodeURIComponent(itemId)}`;
 const draftHref = (id: string) => `/desk/drafts/${encodeURIComponent(id)}`;
@@ -76,7 +75,7 @@ function PitchCard({ pitch, api, onChange }: { pitch: Pitch; api: Api; onChange:
           {FORMAT_LABEL[pitch.format]} · {pitch.topic}
         </span>
         <small className="card-time">
-          {DATE.format(pitch.createdAt)}
+          <Time at={pitch.createdAt} />
           {pitch.state === "published" ? " · published" : null}
         </small>
       </div>
@@ -432,7 +431,7 @@ export function DraftPage({ api, draftId }: { api: Api; draftId: string }) {
             <h2 className="rail-heading">Published</h2>
             {draft.publishedAt ? (
               <p>
-                Published {DATE.format(draft.publishedAt)}
+                Published <Time at={draft.publishedAt} />
                 {draft.publishedUrl ? (
                   <>
                     {" "}

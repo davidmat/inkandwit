@@ -5,6 +5,7 @@
  * those words are this app's own, so nothing an address says is shown as written.
  */
 import { GOOGLE_OUTCOMES, type GoogleOutcome } from "@library/schema";
+import { dayInWords as inWords } from "./when";
 
 export interface GoogleReturn {
   outcome: GoogleOutcome;
@@ -12,13 +13,9 @@ export interface GoogleReturn {
   until: string | null;
 }
 
-const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "long", timeZone: "UTC" });
-
-/** A day written as `2027-01-08`, in words; null for anything else. */
+/** A day written as `2027-01-08`, in words for a sentence; null for anything else. */
 export function dayInWords(day: string | null): string | null {
-  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
-  const at = Date.parse(`${day}T00:00:00Z`);
-  return Number.isNaN(at) ? null : DAY.format(at);
+  return inWords(day);
 }
 
 /** What a round trip to Google came to, from the address the API sent the browser back to. */

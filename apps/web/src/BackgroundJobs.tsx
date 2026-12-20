@@ -7,6 +7,7 @@
 import type { JobName, JobRun, JobState } from "@library/schema";
 import { useCallback, useEffect, useState } from "react";
 import type { Api } from "./api";
+import { ago } from "./when";
 
 /** What each job is called on the page, what it does, and how its counts read. */
 export const JOBS: Record<
@@ -112,9 +113,6 @@ export const JOBS: Record<
   },
 };
 
-const time = (at: number) =>
-  new Date(at).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
-
 /** "3 sources checked, nothing expired": what a run did, in words. */
 export function describeResult(job: JobName, result: Record<string, number> | null): string {
   if (!result) return "";
@@ -128,7 +126,7 @@ export function describeResult(job: JobName, result: Record<string, number> | nu
 function lastRun(job: JobName, run: JobRun | null): string {
   if (!run) return "Not run yet.";
   const who = run.trigger === "cron" ? "on schedule" : `by ${run.by ?? "an admin"}`;
-  const at = time(run.finishedAt ?? run.queuedAt);
+  const at = ago(run.finishedAt ?? run.queuedAt);
   if (run.status === "failed") return `Failed ${at}, ${who}: ${run.error ?? "no reason given"}.`;
   return `Ran ${at}, ${who}: ${describeResult(job, run.result)}.`;
 }
