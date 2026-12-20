@@ -1,8 +1,9 @@
 /**
- * Reading preferences kept on this browser, like Appearance (decision 195). One so far: whether
- * selecting text in the reader highlights it at once (decision 362).
+ * Reading preferences kept on this browser, like Appearance (decision 195): whether selecting text
+ * in the reader highlights it at once (decision 362), and the size of the text and the length of
+ * its lines (decision 834).
  */
-import { useState } from "react";
+import { useId, useState } from "react";
 
 export const AUTO_HIGHLIGHT_KEY = "library-auto-highlight";
 
@@ -24,11 +25,119 @@ export function storeAutoHighlight(on: boolean) {
   }
 }
 
+export type ReadingSize = "small" | "medium" | "large";
+export type ReadingWidth = "narrow" | "wide";
+export type ReadingText = { size: ReadingSize; width: ReadingWidth };
+
+export const READING_SIZE_KEY = "library-reading-size";
+export const READING_WIDTH_KEY = "library-reading-width";
+
+export const READING_SIZES: [ReadingSize, string][] = [
+  ["small", "Small"],
+  ["medium", "Medium"],
+  ["large", "Large"],
+];
+export const READING_WIDTHS: [ReadingWidth, string][] = [
+  ["narrow", "Narrow"],
+  ["wide", "Wide"],
+];
+
+/** The text of an article as the owner set it: medium, in narrow lines, unless they chose. */
+export function readReadingText(): ReadingText {
+  try {
+    const size = localStorage.getItem(READING_SIZE_KEY);
+    const width = localStorage.getItem(READING_WIDTH_KEY);
+    return {
+      size: size === "small" || size === "large" ? size : "medium",
+      width: width === "wide" ? "wide" : "narrow",
+    };
+  } catch {
+    return { size: "medium", width: "narrow" };
+  }
+}
+
+/**
+ * Puts the choice on the page (`riso.css` reads it from the root element, so every text for
+ * reading follows at once) and keeps it on this browser. What is the default is not stored.
+ */
+export function applyReadingText(text: ReadingText, { store = true } = {}) {
+  const root = document.documentElement;
+  if (text.size === "medium") delete root.dataset.readingSize;
+  else root.dataset.readingSize = text.size;
+  if (text.width === "narrow") delete root.dataset.readingWidth;
+  else root.dataset.readingWidth = text.width;
+  if (!store) return;
+  try {
+    if (text.size === "medium") localStorage.removeItem(READING_SIZE_KEY);
+    else localStorage.setItem(READING_SIZE_KEY, text.size);
+    if (text.width === "narrow") localStorage.removeItem(READING_WIDTH_KEY);
+    else localStorage.setItem(READING_WIDTH_KEY, text.width);
+  } catch {
+    // Storage can be off (private windows); the choice then lasts for this page only.
+  }
+}
+
+/** The choice and a way to change it, for a control that shows which one is chosen. */
+export function useReadingText(): [ReadingText, (change: Partial<ReadingText>) => void] {
+  const [text, setText] = useState(readReadingText);
+  return [
+    text,
+    (change) => {
+      const next = { ...readReadingText(), ...change };
+      setText(next);
+      applyReadingText(next);
+    },
+  ];
+}
+
 export function ReadingSetting() {
   const [auto, setAuto] = useState(readAutoHighlight);
+  const [text, setText] = useReadingText();
+  const sizeLabel = useId();
+  const linesLabel = useId();
   return (
     <fieldset aria-label="Reading">
       <legend>Reading</legend>
+      <div className="choice-row" role="radiogroup" aria-labelledby={sizeLabel}>
+        <span className="choice-label" id={sizeLabel}>
+          Text size
+        </span>
+        {READING_SIZES.map(([value, label]) => (
+          <label key={value}>
+            <input
+              type="radio"
+              name="reading-size"
+              value={value}
+              checked={text.size === value}
+              onChange={() => setText({ size: value })}
+            />{" "}
+            {label}
+          </label>
+        ))}
+      </div>
+      <div className="choice-row" role="radiogroup" aria-labelledby={linesLabel}>
+        <span className="choice-label" id={linesLabel}>
+          Lines
+        </span>
+        {READING_WIDTHS.map(([value, label]) => (
+          <label key={value}>
+            <input
+              type="radio"
+              name="reading-width"
+              value={value}
+              checked={text.width === value}
+              onChange={() => setText({ width: value })}
+            />{" "}
+            {label}
+          </label>
+        ))}
+      </div>
+      <p>
+        <small>
+          For articles in the reader and in Periodicals. Narrow lines hold about 66 characters, wide
+          ones about 80, where the window has room for them. Also under More in the reader.
+        </small>
+      </p>
       <label className="check">
         <input
           type="checkbox"

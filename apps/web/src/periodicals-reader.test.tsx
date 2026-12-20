@@ -1041,6 +1041,36 @@ describe("Periodicals: panes from the room beside the sidebar (#357, #376)", () 
     expect(screen.getByRole("link", { name: /Why queues beat cron jobs/ })).toBeTruthy();
   });
 
+  it("folds the entry's toolbar by what it holds: at the reader's measure, only once the entry is saved (#385)", async () => {
+    // An upright tablet's article is the reader's column, 570 pixels at the default text size.
+    pageWidth(570);
+    const open = render(<Periodicals api={api({})} at="/periodicals/entries/e1" />);
+    const bar = within(await screen.findByRole("navigation", { name: "Entry" }));
+    await bar.findByRole("button", { name: "Save" });
+    expect(bar.getByRole("button", { name: /^Mark as (un)?read$/ })).toBeTruthy();
+    expect(bar.queryByRole("button", { name: "More for this entry" })).toBeNull();
+    open.unmount();
+
+    // "Saved · Open in the library" takes 107 pixels more than Save, which the row has not got.
+    pageWidth(570);
+    render(
+      <Periodicals
+        at="/periodicals/entries/e1"
+        api={api({
+          entries: async () => ({
+            entries: [entry({ state: "saved", itemId: "i1", readAt: 5 })],
+            next: null,
+          }),
+        })}
+      />,
+    );
+    const saved = within(await screen.findByRole("navigation", { name: "Entry" }));
+    await saved.findByText("Saved");
+    expect(saved.queryByRole("button", { name: /^Mark as (un)?read$/ })).toBeNull();
+    fireEvent.click(saved.getByRole("button", { name: "More for this entry" }));
+    expect(saved.getByRole("link", { name: "Open in the library" })).toBeTruthy();
+  });
+
   it("goes back to the list on Escape only where the entry is the one pane shown", async () => {
     pageWidth(900);
     const two = render(<Periodicals api={api({})} at="/periodicals/entries/e1" />);

@@ -60,10 +60,21 @@
   --text-title: 16px; /* an item's title in a list; a field under a finger */
   --text-prose: 17px; /* the Librarian's words and quotes, in the reading face */
   --text-reading: 19px; /* an article, an Encyclopedia page, a draft */
+  --text-reading-l: 22px; /* an article whose reader chose Large; Small is `--text-prose` */
   --text-heading: 20px; /* a section of a page */
   --text-display-s: clamp(24px, 2.4vw, 32px); /* an entry's title, in a pane */
   --text-display-m: 32px; /* a page's title where room is short; a draft's title */
   --text-display-l: clamp(32px, 4.5vw, 44px); /* a page's title, and an article's */
+
+  /*
+   * The measure (decision 834): how wide a column of text for reading is. It is counted in the
+   * text's own size, so a line holds about 66 characters at each of the three sizes (570 px at the
+   * medium one), and about 80 where the reader chose wide lines (680 px). `Reading.tsx` puts the
+   * choice on this element.
+   */
+  --reading-size: var(--text-reading);
+  --reading-ems: 30;
+  --measure: calc(var(--reading-size) * var(--reading-ems));
 
   --radius-note: 10px;
   --radius-card: 14px;
@@ -1026,14 +1037,40 @@ html:active-view-transition-type(screen) .content {
   line-height: 0.98;
 }
 
+/* The item's facts, with a dot between two of them and never one where a row ends or begins
+   (#385). Each fact carries its dot before it, and the line is drawn a dot's width to the left
+   and cut off there, so the dot that would begin a row is not seen. The cut leaves room for a
+   link's focus ring and, above and below, for its 44 pixels under a finger. */
 .item-header .meta-line {
-  align-items: center;
+  --dot: 1.2em;
+  clip-path: inset(-14px -4px -14px calc(var(--dot) - 4px));
   color: var(--ink-muted);
   display: flex;
   flex-wrap: wrap;
   font-size: var(--text-label);
   font-weight: 600;
-  gap: 4px 6px;
+  margin-left: calc(-1 * var(--dot));
+  row-gap: 4px;
+}
+
+.item-header .meta-line > span {
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.item-header .meta-line > span::before {
+  content: "·";
+  display: inline-block;
+  text-align: center;
+  width: var(--dot);
+}
+
+/* A long byline gives way before the line's other facts do. */
+.item-header .meta-line > .meta-author {
+  flex: 0 1 auto;
+  min-width: 4em;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* A page shared with the admin (Report a problem, decision 847): a line under the header for as
@@ -1051,6 +1088,18 @@ html:active-view-transition-type(screen) .content {
 
 /* Reader: Spectral at a calm measure, Riso highlights. Overrides @library/reader's variables. */
 
+:root[data-reading-size="small"] {
+  --reading-size: var(--text-prose);
+}
+
+:root[data-reading-size="large"] {
+  --reading-size: var(--text-reading-l);
+}
+
+:root[data-reading-width="wide"] {
+  --reading-ems: 35.8;
+}
+
 .content .reader {
   --reader-text: var(--ink-reading);
   --reader-muted: var(--ink-muted);
@@ -1061,7 +1110,15 @@ html:active-view-transition-type(screen) .content {
   font-family: var(--font-reading);
   font-size: var(--text-reading);
   line-height: 1.65;
-  max-width: 680px;
+  max-width: var(--measure);
+}
+
+:root[data-reading-size="small"] .content .reader {
+  font-size: var(--text-prose);
+}
+
+:root[data-reading-size="large"] .content .reader {
+  font-size: var(--text-reading-l);
 }
 
 .content .reader h1,
@@ -1119,6 +1176,17 @@ html:active-view-transition-type(screen) .content {
 
 .content .reader code {
   font-family: var(--font-mono);
+}
+
+/* Copy is a small pill like every other one (#385); the reader's own look is for other pages. */
+.content .reader .reader-copy {
+  border: 1.5px solid var(--ink-line);
+  border-radius: var(--radius-pill);
+  color: var(--ink);
+  font: 600 var(--text-meta) / 1 var(--font-display);
+  margin: 0;
+  min-height: 28px;
+  padding: 0 12px;
 }
 
 /* Floating panels: the selection toolbar and the highlight sheet. */
@@ -2593,8 +2661,30 @@ button.link {
 }
 
 .menu-items > hr {
+  border: 0;
   border-top: 1px solid var(--hairline);
   margin: 4px 0;
+  width: 100%;
+}
+
+/* A choice among a few, made in the menu (the reader's text, decision 834): its name, then its
+   values side by side. The chosen one is filled, as a chosen chip is. */
+.menu-choice {
+  align-items: center;
+  color: var(--ink);
+  display: flex;
+  font: 600 var(--text-label) / 1.2 var(--font-display);
+  gap: 16px;
+  justify-content: space-between;
+  min-height: 36px;
+  padding: 4px 10px;
+}
+
+/* Under 700 pixels a column of text is as wide as the window: there is no line to make longer. */
+@media (max-width: 699px) {
+  .menu-choice.lines {
+    display: none;
+  }
 }
 
 /* Signed out: no shell, a card on the plate (decision 297). */
@@ -3017,7 +3107,7 @@ input.title-input {
   align-items: start;
   display: grid;
   gap: 56px;
-  grid-template-columns: minmax(0, 680px) minmax(260px, 340px);
+  grid-template-columns: minmax(0, var(--measure)) minmax(260px, 340px);
   justify-content: space-between;
 }
 
@@ -3234,7 +3324,7 @@ input.title-input {
    beside it where there is room for both, otherwise a sheet over the right edge. */
 .content > .reader-page[data-details="closed"] {
   margin-left: auto;
-  max-width: 680px;
+  max-width: var(--measure);
 }
 
 .reader-page[data-details="closed"] .reader-layout {
@@ -3266,7 +3356,7 @@ input.title-input {
 
   .content > .reader-page[data-details="open"] {
     margin-left: auto;
-    max-width: 680px;
+    max-width: var(--measure);
   }
 
   .reader-page[data-details] .reader-rail {
@@ -3327,6 +3417,12 @@ input.title-input {
 @media (max-width: 800px) {
   .reader-bar {
     top: calc(56px + var(--safe-top));
+  }
+
+  /* On a phone the bar's gap alone is between its controls, so five of them fit in 360 pixels;
+     under that, `ItemPage` keeps the first move and puts the others under More (#385). */
+  .reader-bar > button {
+    margin: 0;
   }
 
   /* While a page for reading scrolls down, the phone's bars step away, and the first scroll up
@@ -3399,7 +3495,7 @@ input.title-input {
 }
 
 .reader-page > div:not(.reader-layout, .dialog-backdrop) {
-  max-width: 680px;
+  max-width: var(--measure);
 }
 
 .reader-rail .chip-form {
@@ -4076,7 +4172,12 @@ button.quiet-action {
 }
 
 .segmented button {
+  border-radius: 0;
   margin: 0;
+}
+
+.segmented button + button {
+  border-left: 0;
 }
 
 .segmented button:first-child {
@@ -4084,7 +4185,6 @@ button.quiet-action {
 }
 
 .segmented button:last-child {
-  border-left: 0;
   border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
 }
 
@@ -4095,7 +4195,7 @@ button.quiet-action {
 
 .feed-article-header {
   margin: 8px 0 20px;
-  max-width: 680px;
+  max-width: var(--measure);
 }
 
 .feed-article-header h1 {
@@ -4127,7 +4227,7 @@ button.quiet-action {
   display: grid;
   gap: 10px;
   margin: 0 0 24px;
-  max-width: 680px;
+  max-width: var(--measure);
 }
 
 .feed-media audio,
@@ -4142,7 +4242,7 @@ button.quiet-action {
 
 .feed-note {
   margin: 0 0 16px;
-  max-width: 680px;
+  max-width: var(--measure);
 }
 
 .feed-selection {
@@ -4157,7 +4257,7 @@ button.quiet-action {
   font-size: var(--text-label);
   gap: 8px 12px;
   margin-top: 16px;
-  max-width: 680px;
+  max-width: var(--measure);
   padding: 10px 14px;
   position: sticky;
 }
@@ -4254,7 +4354,7 @@ button.quiet-action {
 /* On an upright tablet the article is the reader's column, in the middle of the page. */
 .periodicals[data-panes="1"] .feed-article {
   margin: 0 auto;
-  max-width: 680px;
+  max-width: var(--measure);
   padding: 0 0 64px;
 }
 
@@ -5028,6 +5128,25 @@ kbd {
   margin: 8px 20px 8px 0;
 }
 
+/* A choice among a few in a fieldset of several things (Reading's text size and lines): its name,
+   then its values in a row, spaced as Appearance's are. */
+.settings-page .choice-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.settings-page .choice-row .choice-label {
+  font-weight: 600;
+  min-width: 6em;
+}
+
+.settings-page .choice-row label {
+  display: inline-flex;
+  gap: 6px;
+  margin: 8px 20px 8px 0;
+}
+
 /* Text inside a chosen chip takes the chip's own colour, never the muted ink. */
 .chip.filled small,
 .chip.filled .muted {
@@ -5189,6 +5308,14 @@ kbd {
   outline-offset: 1px;
 }
 
+/* In code, the break between two marked lines and the next line's indentation belong to the
+   highlight but are not drawn (#385): no fill, no dots of a note, no outline of one that waits. */
+.content .reader mark.reader-highlight.reader-highlight-gap {
+  background: none;
+  outline: 0;
+  text-decoration: none;
+}
+
 .waiting-label {
   color: var(--ink-muted);
   font-size: 0.85em;
@@ -5337,6 +5464,11 @@ kbd {
   .menu-items > a,
   .source-pick,
   .sources-toggle {
+    min-height: 44px;
+  }
+
+  /* A choice in a menu (the reader's text): each value is 44 pixels tall. */
+  .menu-choice .segmented button {
     min-height: 44px;
   }
 
