@@ -21,6 +21,7 @@ import {
 import { type Api, ApiError } from "../src/api";
 import { NO_ANSWER, NOT_THERE } from "../src/failures";
 import { OFFLINE_MESSAGE } from "../src/offline-rules";
+import { waiting } from "../src/outbox";
 import * as F from "./fixtures";
 
 type State =
@@ -87,7 +88,23 @@ const boardCards = (): Card[] =>
     c.state === "new" && seenCards.has(c.id) ? { ...c, state: "seen" } : c,
   );
 
+/**
+ * The outbox (decision 484) is the app's own storage with nothing behind it: a screen of what
+ * waits to be sent fills it and asks for it with `localStorage["screens.outbox"]`. Nothing is
+ * ever sent from here, so what waits goes on waiting.
+ */
+const queued = localStorage.getItem("screens.outbox") !== null;
+
 export const demoApi: Api = {
+  ...(queued
+    ? {
+        outbox: {
+          signedIn: async () => {},
+          send: async () => {},
+          waitingCount: async () => (await waiting("u1")).length,
+        },
+      }
+    : {}),
   me: () =>
     ok(
       state === "signed-out" || state === "leaving"

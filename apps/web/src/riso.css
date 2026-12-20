@@ -826,6 +826,13 @@ a.nav-group:hover {
     margin-top: 8px;
   }
 
+  /* While More's sheet is open a notice lies under it and its scrim (decision 913): a notice
+     that stays until it is closed stood over the sheet's last rows, Sign out among them. It is
+     there again when the sheet closes. */
+  .app[data-drawer="open"] .notices {
+    z-index: 22;
+  }
+
   .app[data-drawer="open"] .scrim {
     background: rgba(16, 22, 58, 0.45);
     border: 0;
@@ -929,8 +936,9 @@ a.nav-group:hover {
     gap: 14px;
     padding: calc(18px + var(--safe-top)) 0 calc(14px + var(--safe-bottom));
     /* The account menu opens out of the rail, over the page: the rail and what opens from it
-       lie above whatever the page positions (a card, a row's hit area). */
-    z-index: 30;
+       lie above whatever the page positions (a card, a row's hit area), a notice at the page's
+       foot too (decision 913), which stood over the menu's last rows. */
+    z-index: 46;
   }
 
   .sidebar-head .wordmark,
