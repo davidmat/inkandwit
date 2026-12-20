@@ -50,14 +50,17 @@ export function AddDialog({
   const [found, setFound] = useState<ReadonlyMap<string, FoundSource | null>>(new Map());
   // The owner's own choices, which win over what Add offers first.
   const [chosen, setChosen] = useState<ReadonlyMap<string, LinkChoice["what"]>>(new Map());
-  const choiceFor = (link: string): LinkChoice => {
-    const offered = firstChoice(link, found.get(link));
+  // Links whose check failed (offline, refused): shown as pages, and asked again on Save.
+  const guessed = useRef(new Set<string>());
+  const choiceIn = (known: ReadonlyMap<string, FoundSource | null>, link: string): LinkChoice => {
+    const offered = firstChoice(link, known.get(link));
     const what = chosen.get(link);
-    const source = found.get(link);
+    const source = known.get(link);
     if (!what || what === offered.what) return offered;
     if (what === "subscribe") return source ? { what, source } : offered;
     return { what };
   };
+  const choiceFor = (link: string) => choiceIn(found, link);
   const unchecked = links.filter((link) => !found.has(link)).slice(0, MAX_LINK_CHECKS);
   const uncheckedKey = unchecked.join("\n");
   // Links are checked a moment after typing stops, a list at a time; one that cannot be checked
@@ -71,7 +74,10 @@ export function AddDialog({
         .then(() => api.checkLinks(urls))
         .then(
           (answer) => answer.links.map((l) => [l.url, l.source] as const),
-          () => urls.map((url) => [url, null] as const),
+          () => {
+            for (const url of urls) guessed.current.add(url);
+            return urls.map((url) => [url, null] as const);
+          },
         )
         .then((pairs) => {
           if (live) setFound((current) => new Map([...current, ...pairs]));
@@ -132,12 +138,28 @@ export function AddDialog({
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
+    // Save does not go ahead on a guess: links not checked yet, or whose check failed, are asked
+    // now, so a feed saved at once is still subscribed to. If that fails too, they are pages.
+    const known = new Map(found);
+    const ask = links
+      .filter((link) => !known.has(link) || guessed.current.has(link))
+      .slice(0, MAX_LINK_CHECKS);
+    if (ask.length) {
+      const answer = await Promise.resolve()
+        .then(() => api.checkLinks(ask))
+        .catch(() => null);
+      for (const l of answer?.links ?? []) {
+        known.set(l.url, l.source);
+        guessed.current.delete(l.url);
+      }
+      if (answer) setFound(known);
+    }
     const outcome = await saveAll(
       api,
       links,
       files,
       undefined,
-      new Map(links.map((link) => [link, choiceFor(link)])),
+      new Map(links.map((link) => [link, choiceIn(known, link)])),
     );
     setBusy(false);
     setResult(describe(outcome));

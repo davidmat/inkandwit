@@ -166,6 +166,32 @@ describe("AddDialog", () => {
     expect(status.textContent).not.toContain("could not be saved");
   });
 
+  it("checks a link Save is pressed on before its check ran, and subscribes to a feed", async () => {
+    const feed = "https://example.org/feed.xml";
+    const api = {
+      checkLinks: vi.fn(async (urls: string[]) => ({
+        links: urls.map((url) => ({
+          url,
+          source: {
+            kind: "k1",
+            label: "Feed",
+            title: "A feed",
+            settings: { address: url },
+            self: true,
+          },
+        })),
+      })),
+      save: vi.fn(),
+      subscribe: vi.fn(async () => ({ title: "A feed", address: feed })),
+    } as unknown as Api;
+    render(<AddDialog api={api} onClose={() => undefined} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: feed } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("status");
+    expect(api.subscribe).toHaveBeenCalledWith("k1", { address: feed });
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
   it("saves as before when the links cannot be checked", async () => {
     const api = {
       checkLinks: vi.fn(async () => {
