@@ -2,7 +2,15 @@ import { contentText, formatTime, ReaderView, type Selector } from "@library/rea
 import { OUTBOX_SENT } from "./outbox";
 import { shareOut } from "./share";
 import "@library/reader/reader.css";
-import type { CreateCapture, Highlight, Item, ItemContent, Note } from "@library/schema";
+import {
+  type CreateCapture,
+  type Highlight,
+  type Item,
+  type ItemContent,
+  type ItemReport,
+  type Note,
+  REPORT_DAYS,
+} from "@library/schema";
 import { youtubeVideoId } from "@library/schema/urls";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Api } from "./api";
@@ -19,6 +27,7 @@ import { type PageRenderer, PdfView, pdfRenderer } from "./PdfView";
 import { Popover } from "./Popover";
 import { detailsAsSheet, readAutoHighlight, readDetailsOpen, storeDetailsOpen } from "./Reading";
 import { countWords, fractionRead, ReadingPosition } from "./ReadingPosition";
+import { ReportDialog, SharedLine } from "./ReportProblem";
 import { usePageTitle } from "./title";
 
 /** Quiet time after scrolling before the reading position is saved. */
@@ -84,6 +93,9 @@ export function ItemPage({
   usePageTitle(item ? (item.title ?? item.site ?? hostOf(item.url)) : null);
   useBarsAway();
   const [deleted, setDeleted] = useState(false);
+  /** The page's share with the admin (Report a problem), and whether its dialog is open. */
+  const [report, setReport] = useState<ItemReport | null>(null);
+  const [reporting, setReporting] = useState(false);
   // The item on the page, and none once the page was left: an Undo pressed in a notice after
   // that, or for an item opened before this one, changes nothing here.
   const showing = useRef<string | null>(null);
@@ -756,6 +768,50 @@ export function ItemPage({
     }
   }
 
+  // Whether the page is shared with the admin: asked beside the page, and never in its way. A
+  // page read offline shows no line, since the answer is not kept on the device.
+  useEffect(() => {
+    let cancelled = false;
+    setReport(null);
+    setReporting(false);
+    api.itemReport(itemId).then(
+      (shared) => {
+        if (!cancelled) setReport(shared);
+      },
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [api, itemId]);
+
+  /** The page was shared: say so, with the way to take it back from wherever the notice is read. */
+  function shared(made: ItemReport) {
+    setReport(made);
+    setReporting(false);
+    notify({
+      name: `report:${itemId}`,
+      text: `Shared with the admin for ${REPORT_DAYS} days.`,
+      action: {
+        label: "Undo",
+        run: async () => {
+          await api.stopItemReport(itemId);
+          if (showing.current === itemId) setReport(null);
+        },
+      },
+    });
+  }
+
+  async function stopSharing() {
+    try {
+      await api.stopItemReport(itemId);
+      setReport(null);
+      notify({ name: `report:${itemId}`, text: "No longer shared with the admin." });
+    } catch (e) {
+      fail(e);
+    }
+  }
+
   const isReadingOrReference = (shelf: Item["shelf"]) =>
     shelf === "reading" || shelf === "reference";
 
@@ -1063,6 +1119,15 @@ export function ItemPage({
                 Share
               </button>
             ) : null}
+            {report ? (
+              <button type="button" onClick={() => void stopSharing()}>
+                Stop sharing with the admin
+              </button>
+            ) : (
+              <button type="button" onClick={() => setReporting(true)}>
+                Report a problem…
+              </button>
+            )}
             <button type="button" className="danger" onClick={() => void removeItem()}>
               Delete
             </button>
@@ -1109,6 +1174,7 @@ export function ItemPage({
                   </>
                 )}
               </p>
+              {report ? <SharedLine report={report} onStop={() => void stopSharing()} /> : null}
             </header>
             {item.status === "ready" && (item.type === "video" || item.type === "audio") && (
               <div className="reader-media">
@@ -1143,6 +1209,12 @@ export function ItemPage({
                       Open original
                     </a>
                   ) : null}
+                  {/* A page that cannot be read is what the admin can help with, once it is shared. */}
+                  {report ? null : (
+                    <button type="button" onClick={() => setReporting(true)}>
+                      Report a problem…
+                    </button>
+                  )}
                   <button type="button" className="danger" onClick={() => void removeItem()}>
                     Delete
                   </button>
@@ -1348,6 +1420,14 @@ export function ItemPage({
           </div>
         </Popover>
       )}
+      {reporting ? (
+        <ReportDialog
+          api={api}
+          itemId={itemId}
+          onShared={shared}
+          onClose={() => setReporting(false)}
+        />
+      ) : null}
     </article>
   );
 }

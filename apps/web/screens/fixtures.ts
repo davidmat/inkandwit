@@ -21,6 +21,7 @@ import type {
   Invite,
   Item,
   ItemEnrichment,
+  ItemReport,
   JobState,
   LibrarianRunList,
   Link,
@@ -217,6 +218,16 @@ export const ITEMS: Item[] = [
     createdAt: NOW - 12 * DAY,
   }),
 ];
+
+/** A page its member shared with the admin two days ago (Report a problem), opened since. */
+export const SHARED_ITEM = "a2";
+export const REPORT: ItemReport = {
+  id: "rp1",
+  note: "The footnotes are missing.",
+  createdAt: NOW - 2 * DAY,
+  until: NOW + 28 * DAY,
+  openedAt: NOW - DAY,
+};
 
 export const DELETED: Item[] = [
   item({

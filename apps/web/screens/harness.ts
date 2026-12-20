@@ -132,6 +132,18 @@ export const SCREENS: Screen[] = [
   },
   { name: "reader-video", path: "/items/v1", states: ["ready"] },
   { name: "reader-failed", path: "/items/f1", states: ["ready"] },
+  {
+    // Report a problem (decision 847): what is shared is said before anything is.
+    name: "reader-report",
+    path: "/items/f1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Report a problem…" }).click();
+      await page.getByRole("dialog", { name: "Report a problem" }).waitFor();
+    },
+  },
+  // A page that is shared with the admin says so under its title, with the way to stop.
+  { name: "reader-shared", path: "/items/a2", states: ["ready"] },
   { name: "encyclopedia", path: "/encyclopedia", states: ["ready", "empty", "loading", "error"] },
   { name: "encyclopedia-kind", path: "/encyclopedia?kind=concept", states: ["ready"] },
   { name: "encyclopedia-page", path: "/encyclopedia/pg1", states: ["ready", "loading", "error"] },

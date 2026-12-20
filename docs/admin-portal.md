@@ -1,11 +1,11 @@
 # Admin portal
 
-The admin portal is where an admin runs Ink & Wit for everyone who uses it: the accounts, the invites, the model behind each thing the app does with AI, the background jobs, and a log of what admins did. It is its own site, `admin.inkandwit.app` (staging: `admin.stage.inkandwit.app`), served by its own Worker, `apps/admin` (decision 762). It shows nothing from anyone's library (decision 763).
+The admin portal is where an admin runs Ink & Wit for everyone who uses it: the accounts, the invites, the model behind each thing the app does with AI, the background jobs, and a log of what admins did. It is its own site, `admin.inkandwit.app` (staging: `admin.stage.inkandwit.app`), served by its own Worker, `apps/admin` (decision 762). It shows nothing from anyone's library (decision 763), but a page its member shared to have a problem looked at ([Reports](#reports)).
 
 It was built in milestone 19 ([#55](https://github.com/davidmat/inkandwit/issues/55)). Two things about its state today:
 
 - The web app's admin page and the API's `/admin` routes still exist beside it. They do the same things through the same functions and write to the same audit log. They are removed in the pull request that follows, once the owner has signed in to the portal on production (decision 778).
-- Planned in later pull requests of the milestone, and not in the portal yet: a limit on what a member stores, and problems a member reported.
+- Planned in a later pull request of the milestone, and not in the portal yet: a limit on what a member stores.
 
 ## Opening the portal
 
@@ -20,13 +20,14 @@ Only an account with the admin role gets in. The first account of an environment
 
 | Page | What you see and do there |
 |---|---|
-| Overview | How many members and admins there are and how much room is left under the ceiling on members, how many accounts are paused or being removed, how many invites are open, how many requests for an invitation wait (when any do), how many background jobs failed on their last run, and the latest records of the audit log |
+| Overview | How many members and admins there are and how much room is left under the ceiling on members, how many accounts are paused or being removed, how many invites are open, how many requests for an invitation wait (when any do), how many pages members shared to have a problem looked at (when any are), how many background jobs failed on their last run, and the latest records of the audit log |
 | Members | Every account: its name, its e-mail address (with "Not confirmed" beside one that is not), its role, when it joined, how many passkeys it has, whether a Google account signs in to it (never which one), when it last signed in, and whether it is open, paused or being removed (with the day, and whether the admin or the member closed it). **Invitations left**: the number of invitations the member can still send, with **Set** to change it. **Pause** and **Resume**; **Remove**, which asks once more on its own page, and **Reopen the account** until the day of deletion. An admin's account can be neither paused nor removed ([Accounts](accounts.md)). **Ways to sign in**, under the list: passkeys are always on, and signing in with Google is turned on or off here for everybody. It is off until turned on, and can be turned on only once the environment has a Google client ([Accounts](accounts.md#turn-signing-in-with-google-on)) |
 | Invites | Invite someone by e-mail address: the invitation is e-mailed, and the portal never shows its link unless the mail service did not take the message, in which case the link is shown once to pass on. **Limits**: the ceiling on members and the number of invitations a new member starts with. The list shows every invite, the admin's and each member's: who it is for, who sent it, and whether it is open, used, expired or withdrawn, with **Withdraw** for an open one. A link back into an account, which a member asks for with **Lost your passkey?**, is not an invite and is not on the list: the admin does not see who asked for one and cannot withdraw one. To shut that door for an account, pause it |
 | Fair use | What everyone spent this month against the ceiling, and every account with what it spent, its monthly allowance (with **Set**) and what waits for it now: nothing, the Librarian's own initiatives, work on request, or everything that costs. The accounts are listed oldest first, 500 to a page, with the count of all of them and links to the next and the first page; the month's total is everyone's on every page. **Settings**: the allowance a new member starts with, the ceiling for everyone, and a member's saves and X posts a day ([Accounts](accounts.md#fair-use)). Figures of accounts only: nothing here says what a member saved or asked |
 | Statistics | How the app is used and what it costs, for everyone together and a day at a time, over the last 7, 30 or 90 days: six headline figures, each with a line of one value a day, and tables for members, libraries, the pipeline, the Librarian, spend, the other services and the background jobs, with the days themselves at the end ([Statistics](#statistics)). Sums over every account: no figure is of one member |
 | Integrations | The four outside services the app calls: X, web search, page rendering and transcripts. For each: whether it is on, with a button that turns it off or on; how it answers (when a call last succeeded, or since when every call has failed and the kind of the last failure); the calls made today and in the last seven days, how many failed and their average time; and for X the posts read today against the number the app allows itself in a day ([Integrations](#integrations)). X says **Not set up** in an environment that has no X API token |
 | Requests | The requests for an invitation made on the landing page, oldest first: the address, the line its sender wrote, when it was asked and the day it is deleted unanswered. **Approve** e-mails an invite to the address (the link is shown once if the message was not taken); **Decline** deletes the request and sends nothing. An address that already has an account or an open invite can only be declined. **Close the form** stops the landing page taking requests, and **Open the form** starts it again ([Accounts](accounts.md#requests-for-an-invitation)) |
+| Reports | The pages members shared with **Report a problem**, newest first: the day each was shared, its member, the page, what the member said is wrong, whether the page was read, the day the share ends and the day you first opened it. A page opens on what the member said, its address, each stage of the pipeline with its tries and its error, the saved copy as a file to download, and the text as the reader shows it ([Reports](#reports)) |
 | Models | For each workload, the model in use, its fallback and its price; choose another from the catalogue or type one that is not listed, reset to the default, try the web search provider, and restart re-embedding |
 | Background jobs | Every step of the 15-minute schedule with its last run, and **Run now** |
 | Audit log | What admins did, newest first, with the value before and after |
@@ -35,7 +36,7 @@ A link in the menu leads to the [model test bench](test-bench.md), which stays i
 
 ## What it never shows
 
-The admin sees accounts, settings and counts. No answer the portal gets from the API carries a title, an address of a saved page, a site name, a passage of text or a search word from a library (decision 763). Two places need care for that:
+The admin sees accounts, settings and counts. No answer the portal gets from the API carries a title, an address of a saved page, a site name, a passage of text or a search word from a library (decision 763). The one exception is a member's to make: a page they shared with **Report a problem**, for as long as they share it ([Reports](#reports)). These places need care for the rule:
 
 - **Members** are listed by what an account is, not by what it holds: there is no count of items and no "last saved". An account's e-mail address is part of the account, and the admin sees it, as they see the address an invite is for: they are who a person is to the admin, not what the person reads.
 - **A background job's error** can quote a page's address or a feed's title. The portal gets the text with every address replaced by `[address]`, every quoted passage by `[text]` and every host name by `[site]` (`withoutLibraryWords` in `apps/api/src/admin-jobs.ts`). The whole text stays in the Worker's log.
@@ -43,7 +44,7 @@ The admin sees accounts, settings and counts. No answer the portal gets from the
 
 - **A failed call to an outside service** is shown as its kind: the service said too much was asked of it, refused the app's key, answered with an error of its own, gave no answer, or failed in another way. The error's words are kept nowhere but the Worker's log, because they can hold a saved page's address or what was searched for (decision 844).
 
-A test seeds a library whose every field carries one made-up word, calls every method of the service, and fails if the word comes back (`apps/api/test/admin-service.test.ts`). The statistics are counted over that library first, with a failed stage and a failed call to a service whose errors hold the word.
+A test seeds a library whose every field carries one made-up word, calls every method of the service, and fails if the word comes back (`apps/api/test/admin-service.test.ts`). The statistics are counted over that library first, with a failed stage and a failed call to a service whose errors hold the word. The test then shares one page of that library and calls every method again: the word may come back from the three methods of Reports and from no other, and the audit log holds the share's id and nothing of the page. Once the share is stopped it calls them a third time, and the word is gone from all of them.
 
 ## Statistics
 
@@ -77,6 +78,25 @@ Each card says how the service is doing: when the last call succeeded and, if on
 For X the card also shows the posts read today against the number the app allows itself in a day (the Worker's `X_DAILY_POST_LIMIT`). That number is for everyone together; a member's own number of posts a day is under [Fair use](accounts.md#fair-use).
 
 The model test bench does not go through these switches. It is the admin's own instrument, with its own binding: a provider that fails can be switched off here and still be compared with another there.
+
+## Reports
+
+A member who has a problem with a page (it could not be read, its text is wrong, a picture is missing) can press **Report a problem** on it. That shares the one page with the admin, so that the problem can be looked at without the admin seeing anything else of the library (decisions 763 and 847).
+
+1. **Reports** lists the pages that are shared now, newest first. The Overview counts them when there are any. No e-mail is sent.
+2. Open a page. You see what the member said, the page's address, its kind and its error, each stage of the pipeline with its tries and the error it ended on, when and how the copy was saved (by the member's browser, or by the app from the address), and the text as the reader shows it, the first 20,000 characters.
+3. **Download the saved copy** hands the copy out as a file. Open it in an editor, or in a browser profile with nothing signed in: it is a web page somebody else wrote. Delete the file when the problem is found.
+
+What to know about a share:
+
+- **It lasts 30 days**, and ends sooner when its member presses **Stop sharing** on the page, undoes it in their activity log, or deletes the page for good. A page in Deleted is not shown while it is there, and neither is a page of an account that is being removed. A share that ended answers "This page is not shared, or no longer."
+- **The member sees that you looked.** The first time you open a shared page is kept, and the member's page says "The admin first opened it on" with the day.
+- **Opening and downloading are in the audit log**, as `report.read` and `report.copy`, with the share's id and nothing of the page. The list writes no record.
+- **Everything on the page is drawn as text.** The member's words, the address and the text were written by somebody else, so nothing of them runs: only a web address (`http` or `https`) is a link, and the saved copy is never shown in the portal. It is sent as a download in answer to the page's own form, under a name made of the share's id, and a link to it from anywhere else answers "Not found".
+- **A copy over 25 MiB** is not handed out: one call between the two Workers carries 32 MiB at most.
+- **What is kept.** A share's row holds the item, the member's words, the day it ends and when it was first opened. Stopping a share empties its words at once, and the background job **Account removals** deletes the rows of shares that ended or ran out. The line in the member's activity log stays theirs.
+
+The code is `apps/api/src/reports.ts`: every statement that reads a library for the portal is there, and reads through a share that is open at that moment.
 
 ## How signing in works
 
@@ -127,8 +147,9 @@ Every change an admin makes is written to `admin_audit`, whichever door it came 
 | `member.pause`, `member.resume` | A member's account is paused or opened again |
 | `member.remove`, `member.restore` | A member's account is closed with its day of deletion, or that is taken back |
 | `job.run` | A background job is started with Run now |
+| `report.read`, `report.copy` | An admin opened a page its member shared, or downloaded its saved copy. The record holds the share's id and nothing of the page or of what the member wrote |
 
-A change and its record go to the database in one batch, so neither exists without the other. A change that is made only when a condition holds (an invite not yet used, no run of the job under way) writes its record under the same condition in that batch, so a second press that changes nothing leaves no record. Two actions are more than one write to the database: a web search trial is a paid call to the provider, and a restart of re-embedding writes a row and queues a message for every library. Their record is written first, as what was asked for, so neither happens without one; such a record can stand for a search or a restart that then failed. A `job.run` record names the run, and how the run went is on the run itself. A test gives each change a record the table refuses and checks that nothing was changed.
+A change and its record go to the database in one batch, so neither exists without the other. The two records of Reports are of something read, the one thing of a library an admin can read: opening a shared page writes its record in the batch that notes the first opening, and a download writes its record before the copy is fetched, so a copy is never handed out without one. A change that is made only when a condition holds (an invite not yet used, no run of the job under way) writes its record under the same condition in that batch, so a second press that changes nothing leaves no record. Two actions are more than one write to the database: a web search trial is a paid call to the provider, and a restart of re-embedding writes a row and queues a message for every library. Their record is written first, as what was asked for, so neither happens without one; such a record can stand for a search or a restart that then failed. A `job.run` record names the run, and how the run went is on the run itself. A test gives each change a record the table refuses and checks that nothing was changed.
 
 A record holds ids, settings and times. It holds no name but the admin's own and no text a person typed: the address and the note of an invite are kept with the invite and not copied into its record, which says when the invite ends and whether it was e-mailed (decision 800). The log outlives every account, so what it says about a deleted member is the account's id and what the admin did.
 

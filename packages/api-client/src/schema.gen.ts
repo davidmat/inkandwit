@@ -449,6 +449,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/items/{id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the item is shared with the admin (Report a problem, decision 763) */
+        get: operations["getItemReport"];
+        put?: never;
+        /** Reports a problem: shares the item's address and saved copy with the admin for 30 days */
+        post: operations["reportItem"];
+        /** Stops sharing the item with the admin */
+        delete: operations["endItemReport"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/items/{id}/shelf": {
         parameters: {
             query?: never;
@@ -2259,7 +2278,7 @@ export interface components {
             role?: components["schemas"]["ActivityRole"];
         };
         /** @enum {string} */
-        ActivityRole: "librarian" | "publicist" | "assistant";
+        ActivityRole: "librarian" | "publicist" | "assistant" | "owner";
         AddToCollection: {
             itemId: string;
         };
@@ -3020,6 +3039,16 @@ export interface components {
             /** @constant */
             view?: "deleted";
         };
+        ItemReport: {
+            id: string;
+            note: string;
+            createdAt: number;
+            until: number;
+            openedAt: number | null;
+        };
+        ItemReportState: {
+            report: components["schemas"]["ItemReport"] | null;
+        };
         ItemsOfTopic: {
             topic: components["schemas"]["Topic"];
             items: components["schemas"]["Item"][];
@@ -3583,6 +3612,10 @@ export interface components {
         };
         /** @enum {string} */
         RenditionKind: "summary" | "key_points" | "why_it_matters" | "transcript" | "visual" | "page_layout";
+        ReportProblem: {
+            /** @default  */
+            note: string;
+        };
         ResolvedSource: {
             type: components["schemas"]["SourceRefType"];
             id: string;
@@ -4770,6 +4803,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Item"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getItemReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemReportState"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    reportItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @default  */
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemReportState"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    endItemReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemReportState"];
                 };
             };
             /** @description The request failed; `error` says why. */
@@ -6775,7 +6908,7 @@ export interface operations {
             query?: {
                 before?: string;
                 about?: "library" | "encyclopedia" | "periodicals" | "writing";
-                role?: "librarian" | "publicist" | "assistant";
+                role?: "librarian" | "publicist" | "assistant" | "owner";
             };
             header?: never;
             path?: never;

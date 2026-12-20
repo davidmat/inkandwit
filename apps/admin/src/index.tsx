@@ -47,6 +47,7 @@ import {
   RequestsPage,
   type Section,
 } from "./pages";
+import { copyName, ReportGonePage, ReportPage, ReportsPage } from "./reports";
 import { secure } from "./security";
 import { StatisticsPage } from "./statistics";
 
@@ -300,6 +301,41 @@ app.post("/integrations/:id", async (c) => {
     <IntegrationsPage integrations={integrations} error={{ id, message: set.error }} />,
     { status: 404 },
   );
+});
+
+// Reports (decisions 763 and 847): the pages members shared to have a problem looked at.
+app.get("/reports", async (c) => {
+  const reports = need(await library(c.env).reports(c.var.token));
+  return page(c, "Reports", "reports", <ReportsPage reports={reports} />);
+});
+
+app.get("/reports/:id", async (c) => {
+  const report = need(await library(c.env).report(c.var.token, c.req.param("id")));
+  if (isFailed(report))
+    return page(c, "Reports", "reports", <ReportGonePage message={report.error} />, {
+      status: 404,
+    });
+  return page(
+    c,
+    report.title?.trim() || "A shared page",
+    "reports",
+    <ReportPage report={report} />,
+  );
+});
+
+// The saved copy, as a file: a member's page is never drawn on the portal's own address. Asked
+// for with a form, so that only the portal's own page can start the download and its record.
+app.post("/reports/:id/copy", async (c) => {
+  const id = c.req.param("id");
+  const copy = need(await library(c.env).reportCopy(c.var.token, id));
+  if (isFailed(copy))
+    return page(c, "Reports", "reports", <ReportGonePage message={copy.error} />, {
+      status: 404,
+    });
+  return c.body(copy.bytes, 200, {
+    "Content-Type": "application/octet-stream",
+    "Content-Disposition": `attachment; filename="${copyName(id, copy.contentType)}"`,
+  });
 });
 
 /** The invites page with what it needs, and whatever the last form answered. */

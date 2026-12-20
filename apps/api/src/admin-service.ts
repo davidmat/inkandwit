@@ -33,10 +33,13 @@ import type {
   PortalIntegration,
   PortalMember,
   PortalOverview,
+  PortalReport,
+  PortalReportDetail,
   PortalSession,
   PortalStatistics,
   PortalWays,
   Refused,
+  ReportCopy,
   WebSearchTrial,
 } from "@library/schema";
 import { MEMBER_CHANGES } from "@library/schema";
@@ -71,6 +74,7 @@ import { setInvitesLeft } from "./invites";
 import { memberLimits, OPEN_INVITE, setMemberLimits } from "./limits";
 import { changeMember, type MemberChanged, stateOf, tellClosed } from "./members";
 import { reembedProgress } from "./reembed";
+import { listReports, openReports, readReport, readReportCopy } from "./reports";
 import { statistics } from "./statistics";
 import { now, randomToken, sha256Hex } from "./util";
 
@@ -234,6 +238,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
       openInvites: counts?.open_invites ?? 0,
       memberCeiling: (await memberLimits(this.env.DB)).memberCeiling,
       waitingRequests: await waitingRequests(this.env.DB),
+      openReports: await openReports(this.env.DB, at),
       failedJobs: jobs.filter((job) => job.last?.status === "failed").length,
       reembedding: reembed?.running ?? false,
       latest: (await auditPage(this.env.DB, undefined, 8)).entries,
@@ -452,6 +457,23 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     const actor = await this.#actor(token);
     if (!actor) return REFUSED;
     return setRequestsOpen(this.env.DB, actor, open === true);
+  }
+
+  async reports(token: string): Promise<Answer<PortalReport[]>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return listReports(this.env.DB);
+  }
+
+  async report(token: string, id: string): Promise<Answer<PortalReportDetail | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return readReport(this.env.DB, actor, String(id));
+  }
+
+  async reportCopy(token: string, id: string): Promise<Answer<ReportCopy | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return readReportCopy(this.env, actor, String(id));
   }
 
   async ways(token: string): Promise<Answer<PortalWays>> {

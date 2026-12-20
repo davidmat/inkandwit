@@ -839,8 +839,12 @@ export function useRevealed(text: string, writing: boolean): string {
   return writing ? shown : text;
 }
 
-/** Who took an action: an agent role, an assistant connected over MCP, or the browser's agent. */
+/**
+ * Who took an action: an agent role, an assistant connected over MCP, the browser's agent, or the
+ * library's owner, whose one line is a page shared with the admin (decision 847).
+ */
 export function actorOf(activity: Activity): string {
+  if (activity.role === "owner") return "You";
   if (activity.origin?.via === "webmcp") return `${WEBMCP_AGENT_NAME} (WebMCP)`;
   if (activity.role === "assistant")
     return `${activity.origin?.via === "mcp" ? activity.origin.clientName : "An assistant"} (connected assistant)`;
@@ -863,9 +867,13 @@ const ROLES: [Activity["role"] | "", string][] = [
   ["librarian", "By the Librarian"],
   ["publicist", "By the Publicist"],
   ["assistant", "By assistants"],
+  ["owner", "By you"],
 ];
 
-/** Every action the Librarian, the Publicist or a connected assistant took, with its reason and one-tap undo. */
+/**
+ * Every action the Librarian, the Publicist or a connected assistant took, and every page the
+ * owner shared with the admin, each with its reason and one-tap undo.
+ */
 export function ActivityPage({ api }: { api: Api }) {
   return (
     <div className="activity-page">
@@ -1065,7 +1073,8 @@ function ActivityLog({ api }: { api: Api }) {
       {activities?.length === 0 && !filtered ? (
         <Empty>
           Everything the Librarian, the Publicist and connected assistants change appears here, with
-          the reason, and any of it can be undone. Nothing has been changed for you yet.
+          the reason, and any of it can be undone. So does a page you share with the admin. Nothing
+          has been changed for you yet.
         </Empty>
       ) : null}
       {activities?.length === 0 && filtered ? (

@@ -213,6 +213,48 @@ describe("the portal in a browser", () => {
     expect(called("setRequestsOpen")).toEqual([["setRequestsOpen", false]]);
   });
 
+  it("shows a shared page as text and hands out its copy as a file, never as a page", async () => {
+    const page = await open();
+    const refused: string[] = [];
+    page.on("console", (message) => {
+      if (/Content Security Policy|Refused to/i.test(message.text())) refused.push(message.text());
+    });
+    await page.getByRole("link", { name: "Reports", exact: true }).first().click();
+    await page.getByRole("link", { name: "On saving things" }).click();
+    await page.getByRole("heading", { level: 1, name: "On saving things" }).waitFor();
+    // The page's text holds a script's markup: it is on the page as words, and nothing ran.
+    const text = page.getByRole("region", { name: "The text read from the page" });
+    expect(await text.textContent()).toContain("<script>alert(2)</script>");
+    expect(await page.locator("script").count()).toBe(0);
+
+    // The copy comes as a download, named by the share, and the portal's page stays where it is.
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Download the saved copy" }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe("shared-page-rep-2.html");
+    const saved = await readFile(await download.path());
+    expect(new Uint8Array(saved)).toEqual(library.copyBytes);
+    expect(called("reportCopy")).toEqual([["reportCopy", "rep-2"]]);
+    expect(new URL(page.url()).pathname).toBe("/reports/rep-2");
+    expect(context.pages()).toHaveLength(1);
+    expect(refused).toEqual([]);
+
+    // A link to the download from the app, which carries the portal's cookie, starts nothing.
+    const app = await context.newPage();
+    await app.goto(APP);
+    await app.evaluate(`(() => {
+      const link = document.createElement("a");
+      link.href = ${JSON.stringify(`${PORTAL}/reports/rep-2/copy`)};
+      link.textContent = "A planted link";
+      document.body.append(link);
+    })()`);
+    await app.getByRole("link", { name: "A planted link" }).click();
+    await app.waitForLoadState();
+    expect(await app.locator("body").textContent()).toBe("Not found.");
+    expect(called("reportCopy").length).toBe(1);
+  });
+
   it("draws the statistics' lines from its stylesheet alone, and its policy refuses nothing of the page", async () => {
     const page = await open();
     // A style or a script the policy refuses is an error in the console, and a line not drawn.
