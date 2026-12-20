@@ -18,7 +18,7 @@ import { makeEpub, sampleBook } from "../../../packages/extractor/test/make-epub
 import { samplePaper } from "../../../packages/extractor/test/make-pdf";
 import { workloadConfig } from "../src/ai";
 import { pageTranscript } from "../src/media";
-import type { StageDeps } from "../src/pipeline";
+import { recoverStalledJobs, STALLED_AFTER_MS, type StageDeps } from "../src/pipeline";
 import {
   call,
   createUser,
@@ -279,6 +279,63 @@ describe("video and audio", () => {
       .bind(userId)
       .first<{ seconds: number }>();
     expect(usage?.seconds).toBe(35);
+  });
+
+  it("a resting account's transcript waits, with no try counted, and is made once the month has turned", async () => {
+    // Past twice its allowance an account rests (fair use, decision 840): the file is kept and
+    // plays, and the transcript, an essential model call, waits like a new save's summary.
+    const { id: userId, cookie } = await createUser();
+    await env.DB.batch([
+      env.DB.prepare("UPDATE users SET monthly_budget_micro_eur = 10000000 WHERE id = ?").bind(
+        userId,
+      ),
+      env.DB.prepare(
+        "INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at) VALUES (?, ?, 'agent', 'standard', 0, 0, 20000000, ?)",
+      ).bind(crypto.randomUUID(), userId, Date.now()),
+    ]);
+    const audio = new TextEncoder().encode("A sentence spoken while the Librarian rests. ");
+    const url = "https://pod.example/episodes/resting.mp3";
+    const deps = files({
+      [url]: () =>
+        new Response(audio, {
+          headers: { "Content-Type": "audio/mpeg", "Content-Length": String(audio.byteLength) },
+        }),
+    });
+    const id = await save(cookie, url);
+    const outcomes = await drainQueue(deps);
+    // Acknowledged, not retried: the queue would only refuse it again.
+    expect(outcomes.find((o) => o.body.stage === "transcribe")?.result).toBe("ack");
+    expect(gateway.callsFor("transcribe")).toHaveLength(0);
+    const job = () =>
+      env.DB.prepare(
+        "SELECT status, attempts, error FROM jobs WHERE user_id = ? AND item_id = ? AND stage = 'transcribe'",
+      )
+        .bind(userId, id)
+        .first<{ status: string; attempts: number; error: string | null }>();
+    expect(await job()).toEqual({ status: "queued", attempts: 0, error: null });
+    // The file is there to play, and nothing was summarised without its transcript.
+    expect((await call(`/items/${id}/file`, { cookie })).status).toBe(200);
+    expect(gateway.callsFor("summarise")).toHaveLength(0);
+
+    // The month turns: the sweep for stalled jobs queues the transcript, and the summary follows.
+    const monthStart = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE usage SET created_at = ? WHERE user_id = ?").bind(
+        monthStart - 1,
+        userId,
+      ),
+      env.DB.prepare("UPDATE jobs SET updated_at = ? WHERE user_id = ?").bind(
+        Date.now() - STALLED_AFTER_MS - 1000,
+        userId,
+      ),
+    ]);
+    await recoverStalledJobs(testEnv);
+    await drainQueue(deps);
+    expect(gateway.callsFor("transcribe")).toHaveLength(1);
+    expect(await job()).toMatchObject({ status: "done" });
+    const media = await json(`/items/${id}/media`, cookie, ItemMedia);
+    expect(media.transcript.source).toBe("transcribe");
+    expect(gateway.callsFor("summarise")).toHaveLength(1);
   });
 
   it("a podcast page is an audio item, and its audio file is fetched and transcribed", async () => {

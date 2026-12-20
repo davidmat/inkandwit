@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { type Block, LinkList, SaveResponse } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { threadArticleLinks } from "../src/captures";
-import { call, createUser, drainQueue, queued, resetModels } from "./helpers";
+import { call, createUser, drainQueue, queued, resetModels, withPortalSetting } from "./helpers";
 
 beforeEach(() => {
   resetModels();
@@ -90,6 +90,26 @@ describe("a saved thread's linked articles", () => {
       { url: "https://example.com/essay", text: "the essay" },
       { url: "https://t.co/abc", text: "Analytical engines, revisited" },
     ]);
+  });
+
+  it("are not saved past the member's saves for the day, and the thread is kept all the same", async () => {
+    const { id: userId, cookie } = await createUser();
+    await withPortalSetting("daily_saves", "1", async () => {
+      const response = await call("/items", {
+        method: "POST",
+        cookie,
+        body: JSON.stringify({ url: THREAD[0]?.url, html: capture(THREAD) }),
+      });
+      expect(response.status).toBe(202);
+      // The thread was the day's one save: its two articles would be more, and are left as links.
+      await drainQueue();
+      const { results } = await env.DB.prepare(
+        "SELECT url, status FROM items WHERE user_id = ? ORDER BY created_at",
+      )
+        .bind(userId)
+        .all<{ url: string; status: string }>();
+      expect(results).toEqual([{ url: THREAD[0]?.url, status: "ready" }]);
+    });
   });
 
   it("are saved as items of their own and linked to the thread", async () => {

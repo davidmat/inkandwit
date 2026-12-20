@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { WORKLOADS } from "@library/ai";
+import { NO_TEXT_KEPT, WORKLOADS } from "@library/ai";
 import { describe, expect, it } from "vitest";
 import { workloadConfig } from "../src/ai";
 
@@ -51,6 +51,45 @@ describe("workload aliases", () => {
     // Only src/ai.ts touches the AI binding; everything else goes through Models.
     for (const [file, text] of Object.entries(sources))
       if (/\.AI\.run\(/.test(text)) expect(file).toMatch(/src\/ai\.ts$/);
+  });
+
+  it("no call through the AI Gateway leaves its text there (criterion 15)", () => {
+    // A request's and an answer's text is a member's library. The gateway is told, with every
+    // call, to keep the call's figures and none of its text (decision 842); the Librarian's
+    // adapter takes no header for a session's calls, so its calls are not logged there at all.
+    const sources: Record<string, string> = {
+      ...import.meta.glob("../src/**/*.ts", { query: "?raw", import: "default", eager: true }),
+      ...import.meta.glob("../../{bench,mcp,admin}/src/**/*.{ts,tsx}", {
+        query: "?raw",
+        import: "default",
+        eager: true,
+      }),
+      ...import.meta.glob("../../../packages/*/src/**/*.ts", {
+        query: "?raw",
+        import: "default",
+        eager: true,
+      }),
+    };
+    const files = (pattern: RegExp) =>
+      Object.entries(sources)
+        .filter(([file, text]) => !file.endsWith(".d.ts") && pattern.test(text))
+        .map(([file]) => file.replace(/^(\.\.\/)+/, ""))
+        .sort();
+    // Every place that names the gateway for a call. A new one is listed here once it sends the
+    // header too.
+    const naming = files(/\bgateway: \{/);
+    expect(naming).toEqual(["bench/src/runner.ts", "src/ai.ts"]);
+    for (const [file, text] of Object.entries(sources))
+      if (/\bgateway: \{/.test(text) && !file.endsWith(".d.ts")) {
+        const calls = text.split(/\bgateway: \{/).length - 1;
+        const headers = text.split("...NO_TEXT_KEPT").length - 1;
+        expect(headers, file).toBe(calls);
+      }
+    expect(files(/\bcreateAI\(\{/)).toEqual(["src/agent/pi.ts"]);
+    expect(sources["../src/agent/pi.ts"]).toMatch(
+      /createAI\(\{\s*binding: this\.env\.AI,\s*id: this\.env\.AI_GATEWAY_ID,\s*collectLog: false,\s*\}\)/,
+    );
+    expect(NO_TEXT_KEPT).toEqual({ "cf-aig-collect-log-payload": "false" });
   });
 
   it("the deployed configuration names a model and a price for every alias", () => {

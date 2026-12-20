@@ -6,7 +6,13 @@
  */
 
 import { env } from "cloudflare:test";
-import { ADMIN_API_METHODS, type AdminApi, type AuditVia, isRefused } from "@library/schema";
+import {
+  ADMIN_API_METHODS,
+  type AdminApi,
+  type AuditVia,
+  FAIR_USE_DEFAULTS,
+  isRefused,
+} from "@library/schema";
 import { afterEach, describe, expect, it } from "vitest";
 import * as changes from "../src/admin";
 import { runJobNow, withoutLibraryWords } from "../src/admin-jobs";
@@ -19,6 +25,7 @@ import {
 import { forgetSettings, workloadConfig } from "../src/ai";
 import { NOT_VERIFIED } from "../src/auth";
 import { BenchService } from "../src/bench-service";
+import { fairUse, fairUseFigures, setAllowance, setFairUse } from "../src/fair-use";
 import {
   approveRequest,
   declineRequest,
@@ -366,6 +373,9 @@ describe("the portal's sign-in hand-off", () => {
   });
 });
 
+/** Fair use as the test database has it (`apply-migrations.ts`): the defaults under a far ceiling. */
+const TEST_FAIR_USE = { ...FAIR_USE_DEFAULTS, ceilingEur: 100_000 };
+
 /** One call of every method that needs a session, with arguments that would work. */
 const CALLS: Record<
   Exclude<(typeof ADMIN_API_METHODS)[number], "signIn" | "session" | "signOut">,
@@ -378,6 +388,10 @@ const CALLS: Record<
   limits: (api, token) => api.limits(token),
   // The test database's own ceiling: every file makes accounts in it.
   setLimits: (api, token) => api.setLimits(token, { memberCeiling: 10_000, newMemberInvites: 3 }),
+  fairUse: (api, token) => api.fairUse(token),
+  // The test database's own ceiling on spend, for the same reason.
+  setFairUse: (api, token) => api.setFairUse(token, TEST_FAIR_USE),
+  setAllowance: (api, token) => api.setAllowance(token, "no-such-member", 10),
   models: (api, token) => api.models(token),
   setModel: (api, token) =>
     api.setModel(token, "summarise", {
@@ -564,6 +578,7 @@ describe("the audit log", () => {
       "overview",
       "members",
       "limits",
+      "fairUse",
       "models",
       "invites",
       "requests",
@@ -581,6 +596,7 @@ describe("the audit log", () => {
       revokeInvite: (api, session) => api.revokeInvite(session, made.invite.id),
       changeMember: (api, session) => api.changeMember(session, "pause", member.id),
       setInvites: (api, session) => api.setInvites(session, member.id, 2),
+      setAllowance: (api, session) => api.setAllowance(session, member.id, 20),
       approveRequest: async (api, session) =>
         api.approveRequest(session, await requestFrom("approve")),
       declineRequest: async (api, session) =>
@@ -644,9 +660,17 @@ describe("the audit log", () => {
     ).rejects.toThrow();
     expect(await memberLimits(env.DB)).toEqual(limits);
 
+    const fair = await fairUse(env.DB);
+    await expect(setFairUse(env.DB, lost, { ...fair, ceilingEur: 7 })).rejects.toThrow();
+    expect(await fairUse(env.DB)).toEqual(fair);
+
     const member = await createUser("Member");
     await expect(setInvitesLeft(env.DB, lost, member.id, 5)).rejects.toThrow();
     expect(await count("users WHERE id = ? AND invites_granted = 0", member.id)).toBe(1);
+    await expect(setAllowance(env.DB, lost, member.id, 77)).rejects.toThrow();
+    expect(
+      await count("users WHERE id = ? AND monthly_budget_micro_eur = 77000000", member.id),
+    ).toBe(0);
     for (const change of ["pause", "remove"] as const) {
       await expect(changeMember(env.DB, lost, change, member.id)).rejects.toThrow();
       expect(await count("users WHERE id = ? AND paused_at IS NULL", member.id)).toBe(1);
@@ -672,6 +696,112 @@ describe("the audit log", () => {
 
     expect(queued.length).toBe(messages);
     expect(await count("admin_audit WHERE admin_id = ?", admin.id)).toBe(records);
+  });
+
+  it("lists the accounts of fair use a page at a time, with the count of all of them", async () => {
+    const { token } = await signedIn("Pages through");
+    const api = service();
+    for (const name of ["Paged one", "Paged two", "Paged three"]) await createUser(name);
+    const at = Date.now();
+    const first = await fairUseFigures(env.DB, at, 0, 2);
+    expect(first.from).toBe(0);
+    expect(first.members).toHaveLength(2);
+    expect(first.total).toBeGreaterThan(4);
+    const second = await fairUseFigures(env.DB, at, 2, 2);
+    expect(second.from).toBe(2);
+    expect(second.total).toBe(first.total);
+    // Oldest first, no account twice and none passed over: two pages are the first four of all.
+    const all = await fairUseFigures(env.DB, at, 0, first.total);
+    expect(all.members).toHaveLength(first.total);
+    expect([...first.members, ...second.members]).toEqual(all.members.slice(0, 4));
+    // The month's total and the ceiling are everyone's on every page.
+    expect(second.spentEur).toBe(first.spentEur);
+    expect(second.atCeiling).toBe(first.atCeiling);
+    // The last account is reached, and past it there is none.
+    const last = await api.fairUse(token, first.total - 1);
+    if (isRefused(last)) throw new Error("refused");
+    expect(last.members).toEqual(all.members.slice(-1));
+    expect(["Paged one", "Paged two", "Paged three"]).toContain(last.members[0]?.name);
+    expect((await fairUseFigures(env.DB, at, first.total, 2)).members).toEqual([]);
+    // A start that is no count of accounts is the start.
+    for (const from of [-1, 1.5, Number.NaN])
+      expect(await fairUseFigures(env.DB, at, from, 2)).toEqual(first);
+  });
+
+  it("shows each account's spend against its allowance, and sets the allowance and fair use", async () => {
+    const { admin, token } = await signedIn("Treasurer");
+    const api = service();
+    const member = await createUser("Spends");
+    const month = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1);
+    const usage = (cost: number, at: number) =>
+      env.DB.prepare(
+        "INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at) VALUES (?, ?, 'agent', 'standard', 0, 0, ?, ?)",
+      ).bind(newId(), member.id, cost, at);
+    // 12 euros this month, and 30 last month, which count no more.
+    await env.DB.batch([usage(12_000_000, Date.now()), usage(30_000_000, month - 1)]);
+
+    const row = async () => {
+      const figures = await api.fairUse(token);
+      if (isRefused(figures)) throw new Error("refused");
+      expect(figures.settings).toEqual(TEST_FAIR_USE);
+      expect(figures.monthStart).toBe(month);
+      expect(figures.atCeiling).toBe(false);
+      return figures.members.find((m) => m.id === member.id);
+    };
+    // An account made by hand has the column's 50 euros: an existing member keeps theirs.
+    expect(await row()).toEqual({
+      id: member.id,
+      name: "Spends",
+      allowanceEur: 50,
+      spentEur: 12,
+      level: "normal",
+    });
+    expect(await api.setAllowance(token, member.id, 12)).toEqual({ allowanceEur: 12 });
+    expect(await row()).toMatchObject({ allowanceEur: 12, level: "essential-only" });
+    expect(await api.setAllowance(token, member.id, 5)).toEqual({ allowanceEur: 5 });
+    expect(await row()).toMatchObject({ allowanceEur: 5, level: "resting" });
+    // Raising it lets the Librarian work again at once.
+    expect(await api.setAllowance(token, member.id, 100)).toEqual({ allowanceEur: 100 });
+    expect(await row()).toMatchObject({ allowanceEur: 100, level: "normal" });
+
+    // What cannot be an allowance, and whom it cannot be set for, changes and records nothing.
+    const records = (await auditOf(admin.id)).length;
+    for (const eur of [-1, 1001, Number.NaN])
+      expect(await api.setAllowance(token, member.id, eur)).toEqual({
+        error: "An allowance is from 0 to 1000 euros a month.",
+      });
+    expect(await api.setAllowance(token, "no-such-member", 5)).toEqual({ error: "no such member" });
+    expect(await api.setFairUse(token, { ...TEST_FAIR_USE, dailySaves: 1.5 })).toMatchObject({
+      error: expect.stringContaining("whole numbers"),
+    });
+    expect(await row()).toMatchObject({ allowanceEur: 100 });
+    expect((await auditOf(admin.id)).length).toBe(records);
+
+    // The settings, with a record of what they were and what they are.
+    const set = { ...TEST_FAIR_USE, newMemberAllowanceEur: 4, dailyXPosts: 50 };
+    try {
+      expect(await api.setFairUse(token, set)).toEqual(set);
+      expect(await fairUse(env.DB)).toEqual(set);
+    } finally {
+      expect(await api.setFairUse(token, TEST_FAIR_USE)).toEqual(TEST_FAIR_USE);
+    }
+    const log = await auditOf(admin.id);
+    const allowances = log.filter((record) => record.action === "member.allowance");
+    expect(allowances.map((record) => [record.subject, record.before, record.after])).toEqual([
+      [member.id, { eur: 50 }, { eur: 12 }],
+      [member.id, { eur: 12 }, { eur: 5 }],
+      [member.id, { eur: 5 }, { eur: 100 }],
+    ]);
+    expect(log.at(-2)).toMatchObject({
+      action: "fair-use.set",
+      subject: null,
+      before: TEST_FAIR_USE,
+      after: set,
+    });
+    // Ids and figures only: never the member's name (decision 800).
+    expect(JSON.stringify(log.map(({ admin_name: _name, ...record }) => record))).not.toContain(
+      "Spends",
+    );
   });
 
   it("records a run only when it starts one, and a search before it is made", async () => {
@@ -874,6 +1004,7 @@ describe("what the portal can see", () => {
       overview: await api.overview(token),
       members: await api.members(token),
       limits: await api.limits(token),
+      fairUse: await api.fairUse(token),
       models: await api.models(token),
       invites: await api.invites(token),
       jobs: await api.jobs(token),

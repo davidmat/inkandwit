@@ -960,9 +960,10 @@ describe("web search", () => {
     gateway.webSearchStatus = 200;
     await setSpent(userId, 0.85);
     const refused = await execute(search("discover"), "too late");
-    expect(refused.output[0]?.text).toMatch(/budget no longer allows discovery/);
-    expect((await runtime.run(userId, { kind: "discover" }, "discover:budget")).reason).toMatch(
-      /budget/,
+    // What the Librarian reads, and what its run says: no share and no amount (decision 840).
+    expect(refused.output[0]?.text).toBe("Not done: discovery waits for now.");
+    expect((await runtime.run(userId, { kind: "discover" }, "discover:budget")).reason).toBe(
+      "fair use: discovery waits",
     );
   });
 
@@ -1004,7 +1005,10 @@ describe("Membership and the interest profile", () => {
       pushNotifications: false,
       bulletinFrequency: "daily",
     });
-    expect(membership.budgetEur).toBe(50);
+    // What the Librarian may use is the admin's to set and to see: a member's answer says only
+    // whether it is resting (decision 840).
+    expect(membership.rest).toBeNull();
+    expect(Object.keys(membership)).not.toContain("budgetEur");
     const updated = await json("/membership", cookie, Membership, {
       method: "PATCH",
       body: JSON.stringify({
@@ -1014,13 +1018,20 @@ describe("Membership and the interest profile", () => {
           boldness: "cautious",
         },
         notes: "Prefer primary sources over blog summaries.",
+        // A member cannot set what they may use: the field is no part of the request any more.
         budgetEur: 30,
       }),
     });
     expect(updated).toMatchObject({
       notes: "Prefer primary sources over blog summaries.",
-      budgetEur: 30,
+      rest: null,
     });
+    const allowance = await env.DB.prepare(
+      "SELECT monthly_budget_micro_eur AS allowance FROM users WHERE id = ?",
+    )
+      .bind(userId)
+      .first<{ allowance: number }>();
+    expect(allowance?.allowance).toBe(50_000_000);
     const corrected = await call("/interests", {
       method: "PUT",
       cookie,
@@ -1120,12 +1131,12 @@ describe("Membership and the interest profile", () => {
         connectors: { counter: { prefix: "№ " }, pair: { first: "one", second: "two" } },
         publicist: { formats: ["article"], pitchesPerWeek: 5, notes: "For engineers." },
       };
-      const whole = await change({ settings: set, notes: "Short answers.", budgetEur: 30 });
+      const whole = await change({ settings: set, notes: "Short answers." });
       expect(whole.settings).toEqual(set);
       // One box is ticked: no other setting goes back to its default.
       const box = await change({ settings: { recall: false } });
       expect(box.settings).toEqual({ ...set, recall: false });
-      expect(box).toMatchObject({ notes: "Short answers.", budgetEur: 30 });
+      expect(box).toMatchObject({ notes: "Short answers." });
       // One of the Publicist's settings, and one field of one connector.
       const parts = await change({
         settings: {
@@ -1139,11 +1150,10 @@ describe("Membership and the interest profile", () => {
         connectors: { counter: { prefix: "№ " }, pair: { first: "one", second: "2" } },
         publicist: { formats: ["article"], pitchesPerWeek: 5, notes: "For designers." },
       });
-      // The notes alone, then the budget alone.
-      expect((await change({ notes: "Longer answers." })).settings).toEqual(parts.settings);
-      const budget = await change({ budgetEur: 12 });
-      expect(budget).toMatchObject({ notes: "Longer answers.", budgetEur: 12 });
-      expect(budget.settings).toEqual(parts.settings);
+      // The notes alone.
+      const notes = await change({ notes: "Longer answers." });
+      expect(notes).toMatchObject({ notes: "Longer answers." });
+      expect(notes.settings).toEqual(parts.settings);
       // A list that is emptied is a change too.
       expect((await change({ settings: { exclusions: [] } })).settings.exclusions).toEqual([]);
     } finally {
@@ -1156,7 +1166,7 @@ describe("Membership and the interest profile", () => {
     const change = (body: unknown) =>
       json("/membership", cookie, Membership, { method: "PATCH", body: JSON.stringify(body) });
     await change({ settings: { interests: ["distributed systems"], boldness: "bold" }, notes: "" });
-    // Seven saves at once, each of something else. A save that wrote back the row it had read
+    // Six saves at once, each of something else. A save that wrote back the row it had read
     // would put back what another had just changed.
     await Promise.all([
       change({ settings: { recall: false } }),
@@ -1165,7 +1175,6 @@ describe("Membership and the interest profile", () => {
       change({ settings: { publicist: { notes: "For designers." } } }),
       change({ settings: { publicist: { pitchesPerWeek: 5 } } }),
       change({ notes: "Short answers." }),
-      change({ budgetEur: 12 }),
     ]);
     const after = await json("/membership", cookie, Membership);
     expect(after.settings).toMatchObject({
@@ -1175,19 +1184,18 @@ describe("Membership and the interest profile", () => {
       recall: false,
       publicist: { notes: "For designers.", pitchesPerWeek: 5 },
     });
-    expect(after).toMatchObject({ notes: "Short answers.", budgetEur: 12 });
-    // The change row of a save holds the row as the save left it, and the budget when it changed.
-    const budget = await change({ budgetEur: 14 });
+    expect(after).toMatchObject({ notes: "Short answers." });
+    // The change row of a save holds the row as the save left it, and nothing of money.
+    const last = await change({ settings: { recall: true } });
     const row = await env.DB.prepare(
       "SELECT fields FROM changes WHERE user_id = ? AND entity = 'membership' ORDER BY cursor DESC LIMIT 1",
     )
       .bind(userId)
       .first<{ fields: string }>();
     expect(JSON.parse(row?.fields ?? "{}")).toEqual({
-      settings: budget.settings,
+      settings: last.settings,
       notes: "Short answers.",
-      budgetEur: 14,
-      updatedAt: budget.updatedAt,
+      updatedAt: last.updatedAt,
     });
   });
 
@@ -1255,9 +1263,11 @@ describe("the budget", () => {
     await addEntries(userId, [{ title: "Queues at scale", url: "https://h.example/q" }]);
     await addItem(userId, "Something forgotten", { ageDays: 45 });
     const before = faux.state.callCount;
-    expect((await runtime.run(userId, { kind: "periodicals" }, "b1")).reason).toMatch(/budget/);
+    expect((await runtime.run(userId, { kind: "periodicals" }, "b1")).reason).toMatch(
+      /^fair use: /,
+    );
     const review = await runtime.run(userId, { kind: "review" }, "b2");
-    expect(review).toMatchObject({ status: "done", reason: expect.stringMatching(/budget/) });
+    expect(review).toMatchObject({ status: "done", reason: expect.stringMatching(/fair use: /) });
     expect(faux.state.callCount).toBe(before);
     // The daily review itself needs no model and still ran.
     expect(

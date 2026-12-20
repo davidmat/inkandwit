@@ -27,6 +27,7 @@ import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { confirmEmail } from "./account-email";
+import { NEW_MEMBER_ALLOWANCE_SQL } from "./fair-use";
 import { finishGoogle, signInOffer, startGoogle } from "./google-sign-in";
 import { CONFIRMED, memberLimits } from "./limits";
 import { closedAccount, stay, tellWays } from "./members";
@@ -156,11 +157,14 @@ export function newAccount(
       )
       .bind(account.inviteId, at),
     // The account takes the address its invite was made for, unless an account has confirmed it
-    // as its own. The address is confirmed when the invite was e-mailed.
+    // as its own. The address is confirmed when the invite was e-mailed. It starts with the
+    // allowance the admin set for new members (fair use, decision 840), read as it is written.
     db
       .prepare(
-        `INSERT INTO users (id, name, invite_id, email, email_verified_at, invites_granted, created_at, updated_at)
-       SELECT ?1, ?2, ?3, known.email, CASE WHEN known.sent_at IS NOT NULL THEN ?4 END, ?5, ?4, ?4
+        `INSERT INTO users (id, name, invite_id, email, email_verified_at, invites_granted,
+           monthly_budget_micro_eur, created_at, updated_at)
+       SELECT ?1, ?2, ?3, known.email, CASE WHEN known.sent_at IS NOT NULL THEN ?4 END, ?5,
+         ${NEW_MEMBER_ALLOWANCE_SQL}, ?4, ?4
        FROM (SELECT 1) one LEFT JOIN (
          SELECT i.email, i.sent_at FROM invites i
          WHERE i.id = ?3 AND i.email IS NOT NULL

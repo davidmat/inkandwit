@@ -1,0 +1,357 @@
+/**
+ * Fair use (milestone 19, criteria 13 and 14; decisions 767 and 840). The owner pays for every
+ * model call and every post read from X, so the admin sets what each member may use: a monthly
+ * allowance per member, a ceiling for everyone together, and limits for a day. This file holds
+ * the settings, the level an account is at, and the one thing a member is told about it.
+ *
+ * - Below 80% of the allowance everything runs. From 80% the Librarian's own initiatives wait,
+ *   from 100% work on request waits too, and from 200% so does the enrichment of new saves
+ *   (`budgetLevel` in `@library/ai`). At the ceiling every account behaves as at 100%.
+ * - Saving, reading and search by keyword never ask here.
+ * - A member is shown no amount, no share and no setting: only that the Librarian is resting,
+ *   and until when (`librarianRest`). The admin sees the figures in the portal.
+ */
+import { type BudgetLevel, budgetLevel, monthStart, nextMonthStart, worse } from "@library/ai";
+import {
+  ALLOWANCE_MAX_EUR,
+  FAIR_USE_DEFAULTS,
+  FAIR_USE_PAGE,
+  FairUse,
+  type LibrarianRest,
+  type PortalFairUse,
+} from "@library/schema";
+import { type Actor, auditRecord } from "./admin-audit";
+import { newId, now } from "./util";
+
+const KEYS: Record<keyof FairUse, string> = {
+  newMemberAllowanceEur: "new_member_allowance_eur",
+  ceilingEur: "spend_ceiling_eur",
+  dailySaves: "daily_saves",
+  dailyXPosts: "daily_x_posts",
+};
+const NAMES = Object.keys(KEYS) as (keyof FairUse)[];
+
+const MICRO = 1_000_000;
+/** Euros as the ledger counts them. */
+export const microEur = (eur: number) => Math.round(eur * MICRO);
+
+/**
+ * The allowance a new account starts with, in the ledger's units, as part of the statement that
+ * makes the account: the admin's setting, or the default while none is stored.
+ */
+export const NEW_MEMBER_ALLOWANCE_SQL = `CAST(ROUND(COALESCE(
+  (SELECT CAST(value AS REAL) FROM portal_settings WHERE key = '${KEYS.newMemberAllowanceEur}'),
+  ${FAIR_USE_DEFAULTS.newMemberAllowanceEur}) * ${MICRO}) AS INTEGER)`;
+
+/** One stored setting, or its default when none is stored or what is stored is no number. */
+const setting = (name: keyof FairUse, stored: string | null | undefined): number => {
+  const value = stored === null || stored === undefined ? Number.NaN : Number(stored);
+  return Number.isFinite(value) && value >= 0 ? value : FAIR_USE_DEFAULTS[name];
+};
+
+/** The admin's settings, over the defaults. */
+export async function fairUse(db: D1Database): Promise<FairUse> {
+  const { results } = await db
+    .prepare("SELECT key, value FROM portal_settings WHERE key IN (?, ?, ?, ?)")
+    .bind(...NAMES.map((name) => KEYS[name]))
+    .all<{ key: string; value: string }>();
+  const stored = new Map(results.map((row) => [row.key, row.value]));
+  const settings = FairUse.safeParse(
+    Object.fromEntries(NAMES.map((name) => [name, setting(name, stored.get(KEYS[name]))])),
+  );
+  return settings.success ? settings.data : FAIR_USE_DEFAULTS;
+}
+
+/** Sets them all, with the audit record in the same batch. */
+export async function setFairUse(
+  db: D1Database,
+  actor: Actor,
+  input: unknown,
+): Promise<FairUse | { error: string; status: 400 }> {
+  const settings = FairUse.safeParse(input);
+  if (!settings.success)
+    return {
+      error: `An allowance is from 0 to ${ALLOWANCE_MAX_EUR} euros, the ceiling from 0 to 100,000 euros, and a day's limits are whole numbers from 0 to 100,000.`,
+      status: 400,
+    };
+  const before = await fairUse(db);
+  const at = now();
+  await db.batch([
+    ...NAMES.map((name) =>
+      db
+        .prepare(
+          `INSERT INTO portal_settings (key, value, updated_at) VALUES (?, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+        )
+        .bind(KEYS[name], String(settings.data[name]), at),
+    ),
+    auditRecord(db, actor, "fair-use.set", null, { before, after: settings.data }, at),
+  ]);
+  return settings.data;
+}
+
+/** Sets one member's monthly allowance, in euros, with the audit record in the same batch. */
+export async function setAllowance(
+  db: D1Database,
+  actor: Actor,
+  id: string,
+  eur: number,
+): Promise<{ allowanceEur: number } | { error: string }> {
+  if (typeof id !== "string" || !Number.isFinite(eur) || eur < 0 || eur > ALLOWANCE_MAX_EUR)
+    return { error: `An allowance is from 0 to ${ALLOWANCE_MAX_EUR} euros a month.` };
+  const after = microEur(eur);
+  const at = now();
+  const before = await db
+    .prepare(
+      "SELECT monthly_budget_micro_eur AS allowance FROM users WHERE id = ? AND removal_at IS NULL",
+    )
+    .bind(id)
+    .first<{ allowance: number }>();
+  if (!before) return { error: "no such member" };
+  await db.batch([
+    db
+      .prepare(
+        "UPDATE users SET monthly_budget_micro_eur = ?, updated_at = ? WHERE id = ? AND removal_at IS NULL",
+      )
+      .bind(after, at, id),
+    auditRecord(
+      db,
+      actor,
+      "member.allowance",
+      id,
+      { before: { eur: before.allowance / MICRO }, after: { eur: after / MICRO } },
+      at,
+    ),
+  ]);
+  return { allowanceEur: after / MICRO };
+}
+
+/**
+ * The level an account is at now: its own spend this month against its allowance, and never
+ * better than "essential-only" once everyone together has reached the ceiling.
+ */
+export async function fairUseLevel(
+  db: D1Database,
+  userId: string,
+  at = now(),
+): Promise<BudgetLevel> {
+  const row = await db
+    .prepare(
+      `SELECT
+         (SELECT COALESCE(SUM(cost_micro_eur), 0) FROM usage
+            WHERE user_id = ?1 AND created_at >= ?2) AS spent,
+         (SELECT monthly_budget_micro_eur FROM users WHERE id = ?1) AS allowance,
+         (SELECT micro_eur FROM spend_months WHERE month = ?2) AS everyone,
+         (SELECT value FROM portal_settings WHERE key = ?3) AS ceiling`,
+    )
+    .bind(userId, monthStart(at), KEYS.ceilingEur)
+    .first<{
+      spent: number;
+      allowance: number | null;
+      everyone: number | null;
+      ceiling: string | null;
+    }>();
+  return levelFrom(
+    row?.spent ?? 0,
+    row?.allowance ?? 0,
+    row?.everyone ?? 0,
+    microEur(setting("ceilingEur", row?.ceiling)),
+  );
+}
+
+/** The level, from the figures: the account's own, and never better than 100% at the ceiling. */
+function levelFrom(
+  spent: number,
+  allowance: number,
+  everyone: number,
+  ceiling: number,
+): BudgetLevel {
+  const own = budgetLevel(spent, allowance);
+  return everyone >= ceiling ? worse(own, "essential-only") : own;
+}
+
+/**
+ * Fair use for the admin's portal: the settings, the month so far and the accounts that are not
+ * leaving, with each one's allowance, spend and level. Figures of accounts: nothing of a library.
+ * The accounts come a page at a time, oldest first, after the first `from` of them; the month's
+ * total and the count are of every account, whatever the page.
+ */
+export async function fairUseFigures(
+  db: D1Database,
+  at = now(),
+  from = 0,
+  size = FAIR_USE_PAGE,
+): Promise<PortalFairUse> {
+  const month = monthStart(at);
+  const skip = Number.isInteger(from) && from > 0 ? from : 0;
+  const [settings, everyone, total, members] = await Promise.all([
+    fairUse(db),
+    db
+      .prepare("SELECT micro_eur FROM spend_months WHERE month = ?")
+      .bind(month)
+      .first<{ micro_eur: number }>(),
+    db.prepare("SELECT COUNT(*) AS n FROM users WHERE removal_at IS NULL").first<{ n: number }>(),
+    db
+      .prepare(
+        `SELECT u.id, u.name, u.monthly_budget_micro_eur AS allowance,
+           (SELECT COALESCE(SUM(g.cost_micro_eur), 0) FROM usage g
+              WHERE g.user_id = u.id AND g.created_at >= ?1) AS spent
+         FROM users u WHERE u.removal_at IS NULL ORDER BY u.created_at, u.id LIMIT ?2 OFFSET ?3`,
+      )
+      .bind(month, size, skip)
+      .all<{ id: string; name: string; allowance: number; spent: number }>(),
+  ]);
+  const spent = everyone?.micro_eur ?? 0;
+  const ceiling = microEur(settings.ceilingEur);
+  return {
+    settings,
+    monthStart: month,
+    spentEur: spent / MICRO,
+    atCeiling: spent >= ceiling,
+    total: total?.n ?? 0,
+    from: skip,
+    members: members.results.map((row) => ({
+      id: row.id,
+      name: row.name,
+      allowanceEur: row.allowance / MICRO,
+      spentEur: row.spent / MICRO,
+      level: levelFrom(row.spent, row.allowance, spent, ceiling),
+    })),
+  };
+}
+
+/**
+ * What a member is told: nothing while the Librarian works, and otherwise that it rests until
+ * the month turns. Resting begins where work on request waits, at 100% or at the ceiling.
+ */
+export async function librarianRest(
+  db: D1Database,
+  userId: string,
+  at = now(),
+): Promise<LibrarianRest> {
+  const level = await fairUseLevel(db, userId, at);
+  return level === "essential-only" || level === "resting" ? { until: nextMonthStart(at) } : null;
+}
+
+/** The words for a member, wherever work is refused: no amount, no share, no setting. */
+export function restingWords(until: number): string {
+  const day = new Date(until).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  });
+  return `The Librarian is resting until ${day}. Saving, reading and search go on as always.`;
+}
+
+/** Those words now: the Librarian rests until the month turns. */
+export const restingNow = (at = now()): string => restingWords(nextMonthStart(at));
+
+/** The first moment of the UTC day `at` falls in: a day's limits turn with it. */
+export function dayStart(at: number): number {
+  const date = new Date(at);
+  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+}
+
+/**
+ * The ledger's name for a save: a row of `usage` that costs nothing. A day's saves are counted
+ * from these rows and not from the items, because an item can be deleted for good the moment it
+ * was saved: counted by its items, a member who saves and deletes would never reach the number.
+ */
+export const SAVE_WORKLOAD = "save";
+
+/** Books one save. It belongs in the batch that makes the item, so one is never without the other. */
+export const saveBooking = (db: D1Database, userId: string, at: number): D1PreparedStatement =>
+  db
+    .prepare(
+      `INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at)
+       VALUES (?, ?, ?, 'essential', 1, 0, 0, ?)`,
+    )
+    .bind(newId(), userId, SAVE_WORKLOAD, at);
+
+/** What a member is told past the day's saves: no number, and when to come back. */
+export const DAY_FULL =
+  "The library has taken in as much as it does in one day. Save this again tomorrow.";
+
+/**
+ * Thrown where a new item would be made past the day's saves (`Library.createItem`). The limit is
+ * asked there and not at the door, because only there is a save known to be new: a save of a page
+ * the member already keeps makes no item, costs nothing and is answered with that item on any day.
+ */
+export class DayFull extends Error {
+  constructor() {
+    super(DAY_FULL);
+    this.name = "DayFull";
+  }
+}
+
+/** Whether the member may make one more save today. */
+export async function withinDailySaves(
+  db: D1Database,
+  userId: string,
+  at = now(),
+): Promise<boolean> {
+  const row = await db
+    .prepare(
+      `SELECT
+         (SELECT COALESCE(SUM(input_units), 0) FROM usage
+            WHERE user_id = ?1 AND workload = ?2 AND created_at >= ?3) AS saved,
+         (SELECT value FROM portal_settings WHERE key = ?4) AS most`,
+    )
+    .bind(userId, SAVE_WORKLOAD, dayStart(at), KEYS.dailySaves)
+    .first<{ saved: number; most: string | null }>();
+  return (row?.saved ?? 0) < setting("dailySaves", row?.most);
+}
+
+/** The ledger's name for a post read from X: a row of `usage`, as a model call is. */
+export const X_WORKLOAD = "x";
+
+/**
+ * Holds posts of a member's day for a read of X that is about to be made: a row of `usage`, at no
+ * cost yet, written only while the day's number has room. The count and the row are one
+ * statement, so reads made at once (an import, several queue consumers) cannot pass the number
+ * between them, as reads that each looked first and booked after could. Its id comes back for the
+ * settling (`Ledger.settleX`), which gives the row what X really returned.
+ *
+ * The hold is `posts`, or what is left of the day when that is less, so the day's last posts stay
+ * usable; a long thread can then return more than was held, and that one read is all the number
+ * can be passed by. Null when the day is full, or the account rests: nothing is spent for a
+ * resting account, and its saves of X links read the page. A read that never settles (the Worker
+ * stopped under it) leaves its hold, which costs the member posts of that day and nobody money.
+ */
+export async function holdXPosts(
+  db: D1Database,
+  userId: string,
+  posts: number,
+  at = now(),
+): Promise<string | null> {
+  if (posts <= 0) return null;
+  if ((await fairUseLevel(db, userId, at)) === "resting") return null;
+  const stored = await db
+    .prepare("SELECT value FROM portal_settings WHERE key = ?")
+    .bind(KEYS.dailyXPosts)
+    .first<{ value: string }>();
+  const id = newId();
+  const held = await db
+    .prepare(
+      `INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at)
+       SELECT ?1, ?2, ?3, 'essential', MIN(?4, ?7 - today.posts), 0, 0, ?5
+       FROM (SELECT COALESCE(SUM(input_units), 0) AS posts FROM usage
+               WHERE user_id = ?2 AND workload = ?3 AND created_at >= ?6) AS today
+       WHERE today.posts < ?7`,
+    )
+    .bind(id, userId, X_WORKLOAD, posts, at, dayStart(at), setting("dailyXPosts", stored?.value))
+    .run();
+  return held.meta.changes > 0 ? id : null;
+}
+
+/** Whether everyone together has reached the month's ceiling: the app's own upkeep waits then. */
+export async function atCeiling(db: D1Database, at = now()): Promise<boolean> {
+  const row = await db
+    .prepare(
+      `SELECT (SELECT micro_eur FROM spend_months WHERE month = ?1) AS everyone,
+              (SELECT value FROM portal_settings WHERE key = ?2) AS ceiling`,
+    )
+    .bind(monthStart(at), KEYS.ceilingEur)
+    .first<{ everyone: number | null; ceiling: string | null }>();
+  return (row?.everyone ?? 0) >= microEur(setting("ceilingEur", row?.ceiling));
+}

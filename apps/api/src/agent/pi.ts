@@ -37,6 +37,7 @@ import { compilePrompt, planCompile, planUpkeep, upkeepPrompt } from "../encyclo
 import { Encyclopedia } from "../encyclopedia/pages";
 import { giveBackUnfinishedStyle, givePendingBack, takePending } from "../encyclopedia/pending";
 import { scoreRun } from "../encyclopedia/scores";
+import { restingNow } from "../fair-use";
 import { Highlights } from "../highlights";
 import { Ledger } from "../ledger";
 import { excludedBy } from "../librarian";
@@ -357,7 +358,15 @@ export class Librarian extends DurableObject<Env> {
         model: { provider: test.model.provider, modelId: test.model.id },
       };
     this.gateway ??= import("agents/models/pi-ai").then(({ createAI }) => {
-      const ai = createAI({ binding: this.env.AI, id: this.env.AI_GATEWAY_ID });
+      // The Librarian's calls hold the most of a library, and none may leave its text in the
+      // gateway's log (criterion 15, decision 842). The adapter takes no header for a session's
+      // calls, only whether the gateway logs them at all: so it logs nothing of them. Their
+      // figures are in the app's own ledger and run scores.
+      const ai = createAI({
+        binding: this.env.AI,
+        id: this.env.AI_GATEWAY_ID,
+        collectLog: false,
+      });
       return { provider: ai.provider, model: (name: string) => ai(name) };
     });
     const gateway = await this.gateway;
@@ -987,7 +996,7 @@ export class Librarian extends DurableObject<Env> {
     const already = this.submittedFor(operationId);
     if (already) return already;
     if (!(await this.admits("compile")))
-      return { runId: "", status: "skipped", reason: "budget: page writing waits for next month" };
+      return { runId: "", status: "skipped", reason: "fair use: page writing waits" };
     // Marks a compile took before the object was evicted, with no run to cover them, come back.
     const interrupted = this.ctx.storage.kv.get<{ ids: string[]; at: number }>(TAKING);
     if (interrupted) {
@@ -1032,7 +1041,7 @@ export class Librarian extends DurableObject<Env> {
     const already = this.submittedFor(operationId);
     if (already) return already;
     if (!(await this.admits("upkeep")))
-      return { runId: "", status: "skipped", reason: "budget: no upkeep above 80%" };
+      return { runId: "", status: "skipped", reason: "fair use: upkeep waits" };
     const user = await env.DB.prepare("SELECT encyclopedia_upkeep_at FROM users WHERE id = ?")
       .bind(userId)
       .first<{ encyclopedia_upkeep_at: number | null }>();
@@ -1064,7 +1073,7 @@ export class Librarian extends DurableObject<Env> {
     if (!comment || comment.state === "answered")
       return { runId: "", status: "skipped", reason: "nothing to answer" };
     if (!(await this.admits("comment")))
-      return { runId: "", status: "skipped", reason: "budget: the monthly budget is used up" };
+      return { runId: "", status: "skipped", reason: "fair use: the Librarian is resting" };
     const page = await new Encyclopedia(env.DB, userId).row(comment.pageId);
     if (!page) return { runId: "", status: "skipped", reason: "the page is gone" };
     const thread = comment.messages
@@ -1099,7 +1108,7 @@ export class Librarian extends DurableObject<Env> {
     const result = await dailyReview(env.DB, this.userId(), { runId });
     this.ctx.storage.kv.put(`review:${operationId}`, { runId, at: now() } satisfies ReviewRecord);
     if (!(await this.admits("insights")))
-      return { runId, status: "done", reason: "budget: no insights above 80%" };
+      return { runId, status: "done", reason: "fair use: insights wait" };
     const moved = result.moved.map((m) => `- [item:${m.itemId}] ${m.title}`).join("\n");
     const evidence = await libraryEvidence(
       env.DB,
@@ -1129,7 +1138,7 @@ export class Librarian extends DurableObject<Env> {
     const already = this.submittedFor(operationId);
     if (already) return already;
     if (!(await this.admits("periodicals")))
-      return { runId: "", status: "skipped", reason: "budget: no discovery above 80%" };
+      return { runId: "", status: "skipped", reason: "fair use: discovery waits" };
     const at = now();
     const { results } = await env.DB.prepare(
       `SELECT e.id, e.url, e.title, e.author, e.summary, s.title AS source FROM entries e JOIN sources s ON s.id = e.source_id
@@ -1230,7 +1239,7 @@ export class Librarian extends DurableObject<Env> {
     const env = this.hostEnv();
     const userId = this.userId();
     if (!(await this.admits("discover")))
-      return { runId: "", status: "skipped", reason: "budget: no discovery above 80%" };
+      return { runId: "", status: "skipped", reason: "fair use: discovery waits" };
     const members = new Members(env.DB, userId);
     const [membership, interests, largest] = await Promise.all([
       members.get(),
@@ -1284,7 +1293,7 @@ export class Librarian extends DurableObject<Env> {
     const fresh = await freshReferences(env.DB, userId, highlightId);
     if (!fresh.length) return { runId: "", status: "skipped", reason: "no new references" };
     if (!(await this.admits("references")))
-      return { runId: "", status: "skipped", reason: "budget: no discovery above 80%" };
+      return { runId: "", status: "skipped", reason: "fair use: discovery waits" };
     return this.submit(
       "references",
       operationId,
@@ -1313,11 +1322,8 @@ export class Librarian extends DurableObject<Env> {
     const question = await chat.row(answer.reply_to);
     if (!question) return { runId: "", status: "skipped", reason: "the message is gone" };
     if (!(await this.admits("chat"))) {
-      await chat.fail(
-        answerId,
-        "The monthly model budget is used up, so the Librarian cannot answer until next month.",
-      );
-      return { runId: "", status: "skipped", reason: "budget: the monthly budget is used up" };
+      await chat.fail(answerId, restingNow());
+      return { runId: "", status: "skipped", reason: "fair use: the Librarian is resting" };
     }
     const earlier = await chat.before(question.id);
     const who = (m: { author: string; author_name: string | null }) =>
@@ -1445,7 +1451,7 @@ export class Librarian extends DurableObject<Env> {
         reason: "quiet period: the last seven days' reading and highlighting earn no pitch",
       };
     if (!(await this.admits("pitches")))
-      return { runId: "", status: "skipped", reason: "budget: no pitches above 80%" };
+      return { runId: "", status: "skipped", reason: "fair use: pitches wait" };
     if (quota.remaining === 0)
       return { runId: "", status: "skipped", reason: "this week's pitches are written" };
     const since = at - MATERIAL_WINDOW_MS;
@@ -1522,7 +1528,7 @@ export class Librarian extends DurableObject<Env> {
       return { runId: "id" in result ? result.activityId : "", status: "done", reason: problem };
     }
     if (!(await this.admits("grounding")))
-      return { runId: "", status: "skipped", reason: "budget: no pitches above 80%" };
+      return { runId: "", status: "skipped", reason: "fair use: pitches wait" };
     const claims = pitch.claims
       .map(
         (claim, i) =>
@@ -1566,7 +1572,7 @@ export class Librarian extends DurableObject<Env> {
     if (!shown) return { failed: "no such pitch" };
     const existing = await desk.draftOfPitch(pitchId);
     if (existing) return existing;
-    if (!(await this.admits("draft"))) return { refused: "the monthly model budget is used up" };
+    if (!(await this.admits("draft"))) return { refused: restingNow() };
     const material = [...shown.support, ...shown.claims.flatMap((c) => c.sources)];
     const seen = new Set<string>();
     const sources = material
@@ -1608,7 +1614,7 @@ export class Librarian extends DurableObject<Env> {
     asker: { name: string },
   ): Promise<LibrarianAnswer | { refused: string }> {
     this.remember(userId);
-    if (!(await this.admits("chat"))) return { refused: "the monthly model budget is used up" };
+    if (!(await this.admits("chat"))) return { refused: restingNow() };
     const chat = new Chat(this.hostEnv().DB, userId);
     const { answer } = await chat.send("assistant", question, { authorName: asker.name });
     const operationId = `chat:${answer.id}`;

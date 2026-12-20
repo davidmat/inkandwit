@@ -973,7 +973,7 @@ describe("starter drafts", () => {
     expect(draft.body).toMatch(/^# Backpressure/);
   });
 
-  it("are not written when the budget is used up", async () => {
+  it("are not written when the allowance is used up", async () => {
     const { id: userId, cookie } = await createUser();
     const { highlightIds } = await busyWeek(userId);
     const pitchId = await shownPitch(userId, { highlightId: highlightIds[0] as string });
@@ -987,8 +987,8 @@ describe("starter drafts", () => {
     ]);
     expect((await call(`/pitches/${pitchId}/draft`, { method: "POST", cookie })).status).toBe(429);
     // Pitching is discovery: it stops at 80% (here, 100%).
-    expect((await runtime.run(userId, { kind: "pitches" }, "pitches:budget")).reason).toMatch(
-      /budget/,
+    expect((await runtime.run(userId, { kind: "pitches" }, "pitches:budget")).reason).toBe(
+      "fair use: pitches wait",
     );
   });
 });

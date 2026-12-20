@@ -64,7 +64,6 @@ import {
   SearchQuery,
   SearchResponse,
   TopicList,
-  UsageSummary,
 } from "./knowledge";
 import {
   Acquisition,
@@ -777,13 +776,6 @@ export const CONTRACT: Operation[] = [
     summary: "Hybrid search over the library",
     query: SearchQuery,
     response: SearchResponse,
-  }),
-  op({
-    id: "usage",
-    method: "get",
-    path: "/usage",
-    summary: "Model spend this month",
-    response: UsageSummary,
   }),
   op({
     id: "changes",

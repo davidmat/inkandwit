@@ -65,7 +65,6 @@ export const NOT_KEPT = [
   "/search",
   "/chat",
   "/chat/{id}/stream",
-  "/usage",
   "/changes",
   "/connectors",
   "/membership",

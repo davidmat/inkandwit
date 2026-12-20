@@ -75,6 +75,7 @@ import { connectorList } from "@library/sources";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie } from "hono/cookie";
 import { cors } from "hono/cors";
+import { HTTPException } from "hono/http-exception";
 import { accountEmail, askEmailChange } from "./account-email";
 import { acceptAcquisition, saveEntry } from "./acquire";
 import { highlightQuote, startProcessing } from "./actions";
@@ -118,6 +119,7 @@ import { Encyclopedia } from "./encyclopedia/pages";
 import { itemEnrichment } from "./enrichment";
 import { entryContent } from "./entry-content";
 import { endExtensionSession, extensionSession, extensionSignIn } from "./extension-sign-in";
+import { DayFull, restingNow } from "./fair-use";
 import { Highlights } from "./highlights";
 import { idempotency } from "./idempotency";
 import { requestInvite } from "./invite-requests";
@@ -142,7 +144,7 @@ import {
 import { WritingDesk } from "./publicist";
 import { push } from "./push";
 import { type R2Part, servedRange } from "./ranges";
-import { savingAllowed, tooMany } from "./rate-limits";
+import { dayFull, refuseSave, savingRefused, tooMany } from "./rate-limits";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
 import { search } from "./search";
@@ -160,6 +162,18 @@ import { webmcp } from "./webmcp";
 import { xArticleLacksText } from "./x-api";
 
 const app = new Hono<AppEnv>();
+
+/**
+ * A save past the member's saves for the day is refused where its item would be made (`DayFull`
+ * from `Library.createItem`), so it is answered here for every route at once, and no door can
+ * forget it. Anything else that is thrown is answered as Hono answers it by default.
+ */
+app.onError((error, c) => {
+  if (error instanceof DayFull) return refuseSave(c, dayFull(error));
+  if (error instanceof HTTPException) return error.getResponse();
+  console.error(error);
+  return c.text("Internal Server Error", 500);
+});
 
 // The landing page's form for asking for an invitation (decision 810). Before the checks below,
 // which let in only the web app and the extension: this route takes the landing page's origin
@@ -244,7 +258,8 @@ api.get("/me", async (c) => {
 api.post("/items", async (c) => {
   const body = SaveRequest.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
-  if (!(await savingAllowed(c.env, c.var.userId))) return tooMany(c);
+  const refusal = await savingRefused(c.env, c.var.userId);
+  if (refusal) return refuseSave(c, refusal);
   // A page sent while a bot check showed is refused before it can replace or become an item.
   const wall = body.data.html !== undefined ? botWall(body.data.html) : null;
   if (wall)
@@ -326,7 +341,8 @@ api.post("/uploads", async (c) => {
   if (length > MAX_UPLOAD_BYTES) return c.json({ error: "the file is too large" }, 413);
   const body = c.req.raw.body;
   if (!body) return c.json({ error: "the file is empty" }, 400);
-  if (!(await savingAllowed(c.env, c.var.userId))) return tooMany(c);
+  const refusal = await savingRefused(c.env, c.var.userId);
+  if (refusal) return refuseSave(c, refusal);
   const library = new Library(c.env.DB, c.var.userId);
   const type = contentType === "application/pdf" ? "pdf" : "epub";
   const item = await library.createItem(uploadUrl(name), {
@@ -1121,7 +1137,8 @@ api.post("/entries/:id/read", async (c) => {
  * save from the extension without page content. Saving it again returns the same item.
  */
 api.post("/entries/:id/save", async (c) => {
-  if (!(await savingAllowed(c.env, c.var.userId))) return tooMany(c);
+  const refusal = await savingRefused(c.env, c.var.userId);
+  if (refusal) return refuseSave(c, refusal);
   const result = await saveEntry(c.env, c.var.userId, c.req.param("id"));
   if (result === "missing") return c.json({ error: "not found" }, 404);
   if ("error" in result) return c.json({ error: result.error, id: result.itemId }, 503);
@@ -1218,7 +1235,7 @@ api.post("/chat", async (c) => {
   const body = ChatSend.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
   if (!(await new Ledger(c.env.DB, c.var.userId).admit("agent", "standard")))
-    return c.json({ error: "the monthly model budget is used up" }, 429);
+    return c.json({ error: restingNow() }, 429);
   const cards = new Cards(c.env.DB, c.var.userId);
   if (body.data.cardId) {
     if (!(await cards.get(body.data.cardId))) return c.json({ error: "no such card" }, 404);
@@ -1357,7 +1374,8 @@ api.post("/acquisitions/:id/accept", async (c) => {
     return c.json({ acquisition, itemId: acquisition.itemId } satisfies AcquisitionAccepted);
   if (acquisition.state !== "pending")
     return c.json({ error: `already ${acquisition.state}` }, 409);
-  if (!(await savingAllowed(c.env, c.var.userId))) return tooMany(c);
+  const refusal = await savingRefused(c.env, c.var.userId);
+  if (refusal) return refuseSave(c, refusal);
   const accepted = await acceptAcquisition(c.env, c.var.userId, acquisition);
   if (accepted === "taken") return c.json({ error: "already being accepted" }, 409);
   if (accepted === "gone") return c.json({ error: "the entry is gone" }, 410);
@@ -1641,11 +1659,8 @@ api.delete("/drafts/:id/publish", async (c) => {
   return c.json(result);
 });
 
-/** The Librarian's latest runs with their cost and scores (decision 322). */
+/** The Librarian's latest runs with their scores (decision 322). */
 api.get("/librarian/runs", async (c) => c.json(await librarianRuns(c.env.DB, c.var.userId)));
-
-/** This month's model spend against the budget. */
-api.get("/usage", async (c) => c.json(await new Ledger(c.env.DB, c.var.userId).summary()));
 
 /** Sync pull: every change after `cursor`, oldest first. */
 api.get("/changes", async (c) => {

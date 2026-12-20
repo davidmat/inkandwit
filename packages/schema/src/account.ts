@@ -81,6 +81,9 @@ export type MyInvites = z.infer<typeof MyInvites>;
 export const SendInvite = z.object({ email: EmailAddress });
 export type SendInvite = z.infer<typeof SendInvite>;
 
+/** The largest monthly allowance an admin can give one member, in euros. */
+export const ALLOWANCE_MAX_EUR = 1_000;
+
 /** The limits on membership an admin sets in the portal. */
 export const MemberLimits = z.object({
   /** No invitation is made, and no account, once members and open invitations reach this. */
@@ -91,6 +94,29 @@ export const MemberLimits = z.object({
 export type MemberLimits = z.infer<typeof MemberLimits>;
 
 export const MEMBER_LIMIT_DEFAULTS: MemberLimits = { memberCeiling: 25, newMemberInvites: 3 };
+
+/**
+ * Fair use, as an admin sets it in the portal (decisions 767 and 840). Amounts are euros a month.
+ * A member is shown none of it: see `LibrarianRest` in `librarian.ts`.
+ */
+export const FairUse = z.object({
+  /** The allowance a new member starts with. The admin changes a member's own in the portal. */
+  newMemberAllowanceEur: z.number().min(0).max(ALLOWANCE_MAX_EUR),
+  /** What everyone together may spend in a month. From there every account is as at 100%. */
+  ceilingEur: z.number().min(0).max(100_000),
+  /** Saves a member may make in a UTC day. */
+  dailySaves: z.number().int().min(0).max(100_000),
+  /** Posts read from X for one member in a UTC day. */
+  dailyXPosts: z.number().int().min(0).max(100_000),
+});
+export type FairUse = z.infer<typeof FairUse>;
+
+export const FAIR_USE_DEFAULTS: FairUse = {
+  newMemberAllowanceEur: 10,
+  ceilingEur: 150,
+  dailySaves: 300,
+  dailyXPosts: 200,
+};
 
 /** The most invitations an admin can leave a member with. */
 export const INVITES_LEFT_MAX = 100;

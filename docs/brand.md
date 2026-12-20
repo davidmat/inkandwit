@@ -156,7 +156,7 @@ Errors:
 | This page could not be read: the site asked for a sign-in. Open original | Oops! Something went wrong. |
 | You are offline, and this is not kept on this device. | Network error (ERR_FAILED). |
 | That link is not a feed. Paste the address of an RSS, Atom or JSON feed. | Invalid input. |
-| The Librarian has reached this month's budget. New saves are still filed; pages are written again on the 1st. | AI quota exceeded. Upgrade to continue. |
+| The Librarian is resting until 1 January. Saving, reading and search go on as always. | AI quota exceeded. Upgrade to continue. |
 
 The Librarian. It reports what it did and why, cites what it rests on, and leaves the conclusion to the reader:
 

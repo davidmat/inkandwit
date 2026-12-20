@@ -11,6 +11,7 @@ import type {
   AuditEntry,
   AuditPage as AuditLogPage,
   CreatedInvite,
+  FairUseLevel,
   Invite,
   InviteRequest,
   InviteRequests,
@@ -19,17 +20,26 @@ import type {
   JobState,
   MemberLimits,
   PortalAdmin,
+  PortalFairUse,
   PortalMember,
   PortalOverview,
   PortalWays,
   WebSearchTrial,
 } from "@library/schema";
-import { INVITE_DAYS, INVITES_LEFT_MAX, REQUEST_DAYS } from "@library/schema";
+import { ALLOWANCE_MAX_EUR, INVITE_DAYS, INVITES_LEFT_MAX, REQUEST_DAYS } from "@library/schema";
 import type { Child, FC } from "hono/jsx";
 import { modelOption, PRICE_UNIT, rankedModels } from "./models";
 import { FEATURES, JOBS } from "./words";
 
-export type Section = "overview" | "members" | "invites" | "requests" | "models" | "jobs" | "audit";
+export type Section =
+  | "overview"
+  | "members"
+  | "invites"
+  | "requests"
+  | "fair-use"
+  | "models"
+  | "jobs"
+  | "audit";
 
 export interface Chrome {
   environment: string;
@@ -84,6 +94,7 @@ export const Layout: FC<{ title: string; chrome: Chrome; refresh?: number; child
             {nav("/members", "Members", "members")}
             {nav("/invites", "Invites", "invites")}
             {nav("/requests", "Requests", "requests")}
+            {nav("/fair-use", "Fair use", "fair-use")}
             {nav("/models", "Models", "models")}
             {nav("/jobs", "Background jobs", "jobs")}
             {nav("/audit", "Audit log", "audit")}
@@ -142,6 +153,8 @@ const ACTIONS: Record<string, string> = {
   "member.restore": "Took back a member's removal",
   "member.invites": "Set a member's invitations",
   "limits.set": "Changed the limits on membership",
+  "member.allowance": "Set a member's monthly allowance",
+  "fair-use.set": "Changed the fair-use settings",
 };
 const VIA: Record<AuditEntry["via"], string> = {
   portal: "Portal",
@@ -460,6 +473,194 @@ export const MembersPage: FC<{
             <button type="submit">Turn Google on</button>
           </>
         )}
+      </fieldset>
+    </form>
+  </>
+);
+
+const EUROS = new Intl.NumberFormat("en-IE", {
+  style: "currency",
+  currency: "EUR",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+const MONTH = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+
+/** What an account's level means, in the words the page explains above the table. */
+const LEVEL: Record<FairUseLevel, string> = {
+  normal: "Everything runs",
+  reduced: "Its own initiatives wait",
+  "essential-only": "Work on request waits",
+  resting: "Everything that costs waits",
+};
+
+/**
+ * Fair use (decisions 767 and 840): what everyone spent this month against the ceiling, each
+ * member's spend and allowance, and the settings. A member is shown none of it.
+ */
+export const FairUsePage: FC<{
+  fairUse: PortalFairUse;
+  error?: string;
+  settingsError?: string;
+}> = ({ fairUse, error, settingsError }) => (
+  <>
+    <header class="head">
+      <div>
+        <h1>Fair use</h1>
+        <p class="lede">
+          What each member may use in a month, and what was used so far. A member is shown none of
+          it: only that the Librarian is resting, when it is.
+        </p>
+      </div>
+    </header>
+    <p>
+      <strong>
+        {MONTH.format(fairUse.monthStart)}: {EUROS.format(fairUse.spentEur)} of{" "}
+        {EUROS.format(fairUse.settings.ceilingEur)}
+      </strong>{" "}
+      spent by everyone together on model calls and posts read from X.
+      {fairUse.atCeiling
+        ? " The ceiling is reached: every account is held as at its whole allowance, until the month turns or you raise the ceiling."
+        : ""}
+    </p>
+    <p class="muted">
+      Below 80% of its allowance an account runs everything. From 80% the Librarian's own
+      initiatives wait: suggestions, discovery and insight cards. From 100% work on request waits
+      too: Chat, page writing, drafts and search by meaning. From 200% so do the summaries and
+      transcripts of new saves. Saving, reading and search by keyword always go on, and what waited
+      is taken up when the month turns or when you raise the allowance.
+    </p>
+    {error ? (
+      <p class="error" role="alert">
+        {error}
+      </p>
+    ) : null}
+    <section class="table-wrap" aria-label="Fair use by member" tabindex={0}>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Member</th>
+            <th scope="col" class="num">
+              Spent this month
+            </th>
+            <th scope="col">Allowance a month, in euros</th>
+            <th scope="col">Now</th>
+          </tr>
+        </thead>
+        <tbody>
+          {fairUse.members.map((member) => (
+            <tr>
+              <td>{member.name}</td>
+              <td class="num">{EUROS.format(member.spentEur)}</td>
+              <td>
+                <form
+                  class="inline"
+                  method="post"
+                  action={`/fair-use/${encodeURIComponent(member.id)}/allowance`}
+                >
+                  <input
+                    type="number"
+                    name="eur"
+                    min="0"
+                    max={ALLOWANCE_MAX_EUR}
+                    step="0.01"
+                    value={member.allowanceEur}
+                    required
+                    aria-label={`Allowance in euros: ${member.name}`}
+                  />
+                  {fairUse.from ? <input type="hidden" name="from" value={fairUse.from} /> : null}
+                  <button type="submit" aria-label={`Set allowance: ${member.name}`}>
+                    Set
+                  </button>
+                </form>
+              </td>
+              <td>
+                {member.level === "normal" ? (
+                  <span class="muted">{LEVEL.normal}</span>
+                ) : (
+                  <span class="chip">{LEVEL[member.level]}</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+    {fairUse.total > fairUse.members.length ? (
+      <p class="pager row">
+        <span class="muted">
+          {fairUse.members.length
+            ? `Accounts ${fairUse.from + 1} to ${fairUse.from + fairUse.members.length} of ${fairUse.total}, oldest first.`
+            : `No account from here on: there are ${fairUse.total}.`}
+        </span>
+        {fairUse.from ? <a href="/fair-use">The first accounts</a> : null}
+        {fairUse.from + fairUse.members.length < fairUse.total ? (
+          <a href={`/fair-use?from=${fairUse.from + fairUse.members.length}`}>The next accounts</a>
+        ) : null}
+      </p>
+    ) : null}
+    <form method="post" action="/fair-use" id="settings">
+      <fieldset>
+        <legend>Settings</legend>
+        <p class="muted">
+          A new member starts with the allowance set here; changing it changes no account that
+          exists. A day's limits turn at midnight, UTC. Past the day's saves a member is asked to
+          save again tomorrow, and past the day's X posts their saves of X links read the page.
+        </p>
+        {settingsError ? (
+          <p class="error" role="alert">
+            {settingsError}
+          </p>
+        ) : null}
+        <div class="row">
+          <label>
+            A new member's allowance, in euros a month
+            <input
+              type="number"
+              name="newMemberAllowanceEur"
+              min="0"
+              max={ALLOWANCE_MAX_EUR}
+              step="0.01"
+              value={fairUse.settings.newMemberAllowanceEur}
+              required
+            />
+          </label>
+          <label>
+            Ceiling for everyone, in euros a month
+            <input
+              type="number"
+              name="ceilingEur"
+              min="0"
+              max="100000"
+              step="0.01"
+              value={fairUse.settings.ceilingEur}
+              required
+            />
+          </label>
+          <label>
+            Saves a member may make in a day
+            <input
+              type="number"
+              name="dailySaves"
+              min="0"
+              max="100000"
+              value={fairUse.settings.dailySaves}
+              required
+            />
+          </label>
+          <label>
+            X posts read for a member in a day
+            <input
+              type="number"
+              name="dailyXPosts"
+              min="0"
+              max="100000"
+              value={fairUse.settings.dailyXPosts}
+              required
+            />
+          </label>
+          <button type="submit">Save settings</button>
+        </div>
       </fieldset>
     </form>
   </>

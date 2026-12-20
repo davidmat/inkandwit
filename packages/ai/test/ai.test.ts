@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { admits, budgetLevel } from "../src/budget.ts";
+import { admits, budgetLevel, nextMonthStart, worse } from "../src/budget.ts";
 import { cascade } from "../src/cascade.ts";
 import { applySettings, settingOf, type WorkloadConfig } from "../src/config.ts";
 import { decideEnrichment } from "../src/enrich.ts";
@@ -270,6 +270,16 @@ describe("budget", () => {
     expect(admits("reduced", "standard")).toBe(true);
     expect(admits("essential-only", "standard")).toBe(false);
     expect(admits("essential-only", "essential")).toBe(true);
+    // From twice the allowance the account rests: a new save's summary waits too (decision 767).
+    expect(budgetLevel(199, 100)).toBe("essential-only");
+    expect(budgetLevel(200, 100)).toBe("resting");
+    expect(admits("resting", "essential")).toBe(false);
+    expect(admits("resting", "standard")).toBe(false);
+    // No allowance is no spend at all.
+    expect(budgetLevel(0, 0)).toBe("resting");
+    expect(worse("reduced", "essential-only")).toBe("essential-only");
+    expect(worse("resting", "normal")).toBe("resting");
+    expect(nextMonthStart(Date.UTC(2026, 11, 19, 10))).toBe(Date.UTC(2027, 0, 1));
   });
 });
 

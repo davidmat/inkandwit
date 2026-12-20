@@ -3,9 +3,10 @@
  * article as its own item and links the thread to it (decision 14), as a `links_to` link decided
  * by the capture itself, not by a model.
  */
-import type { Block, Inline } from "@library/schema";
+import type { Block, Inline, Item } from "@library/schema";
 import { retryIfFailed, startProcessing } from "./actions";
 import { changeRow } from "./changes";
+import { DayFull } from "./fair-use";
 import type { Library } from "./library";
 import { newId, now } from "./util";
 
@@ -67,7 +68,15 @@ export async function saveThreadArticles(
     if (kept) await retryIfFailed(env, library, kept);
     let articleId = kept?.item.id;
     if (!articleId) {
-      const item = await library.createItem(url, { origin: { via: "thread", itemId: threadId } });
+      let item: Item;
+      try {
+        item = await library.createItem(url, { origin: { via: "thread", itemId: threadId } });
+      } catch (error) {
+        // Past the member's saves for the day the thread keeps its links, and no more of its
+        // articles are saved: they count as saves like any other.
+        if (error instanceof DayFull) break;
+        throw error;
+      }
       await startProcessing(env, library, item.id);
       articleId = item.id;
     }

@@ -53,34 +53,23 @@ export async function enrichItem(
   const input = await enrichInput(db, library, item);
   const owner = await ownerContext(db, userId);
 
-  // A new save's summary is essential enrichment: at the monthly cap it is still written, and
-  // only Encyclopedia page writing waits (decision 230).
-  let renditions: Renditions | null = null;
-  try {
-    renditions = Renditions.parse(
-      await models.chatJson("summarise", summariseMessages(input, owner), "essential", {
-        maxTokens: 1_200,
-        lists: RENDITION_LISTS,
-      }),
-    );
-  } catch (error) {
-    if (!(error instanceof BudgetRefused)) throw error;
-  }
+  // A new save's summary is essential enrichment: past the allowance it is still written, while
+  // page writing waits (decision 230). Only a resting account's is refused (decision 840), and
+  // the refusal leaves this stage waiting: the pipeline queues it again when the account works.
+  const renditions = Renditions.parse(
+    await models.chatJson("summarise", summariseMessages(input, owner), "essential", {
+      maxTokens: 1_200,
+      lists: RENDITION_LISTS,
+    }),
+  );
 
   const allTopics = await topicsByUse(db, userId);
-  const proposed = renditions?.topics ?? [];
+  const proposed = renditions.topics;
   const candidates = pickTopicCandidates(allTopics, proposed, input.text);
   const decision = await decideEnrichment(
     models,
     input,
-    renditions ?? {
-      summary: input.title ?? "",
-      keyPoints: [],
-      whyItMatters: "",
-      language: input.language ?? "und",
-      tags: [],
-      topics: [],
-    },
+    renditions,
     candidates.map((t) => t.name),
     owner,
   );
@@ -96,10 +85,7 @@ export async function enrichItem(
   if (!chosen.size)
     for (const name of proposed.slice(0, NEW_TOPICS_PER_ITEM)) chosen.set(name.toLowerCase(), name);
 
-  const [vector] = await models.embed(
-    [itemEmbeddingText(input, renditions?.summary ?? null)],
-    "essential",
-  );
+  const [vector] = await models.embed([itemEmbeddingText(input, renditions.summary)], "essential");
   // The vector is written before the job is marked done, with the type the write below gives the
   // item: if writing it fails, the stage is tried again; once done, nothing would write it.
   if (vector)
@@ -252,7 +238,7 @@ export async function rewriteSummary(
   if (!(await library.getContent(itemId))) return false;
   const input = await enrichInput(db, library, item);
   const owner = await ownerContext(db, library.userId);
-  // Background work: at the monthly cap it stops (BudgetRefused), unlike a new save's summary.
+  // Background work: past the allowance it stops (BudgetRefused), unlike a new save's summary.
   const renditions = Renditions.parse(
     await models.chatJson("summarise", summariseMessages(input, owner), "standard", {
       maxTokens: 1_200,
@@ -348,7 +334,7 @@ export async function rewriteOldSummaries(
       }
     } catch (error) {
       if (error instanceof BudgetRefused) {
-        // This account is at its cap: all its waiting items go to the back, so the next runs
+        // This account is past its allowance: all its waiting items go to the back, so the next runs
         // reach other accounts first, and the rest of this run skips it.
         atCap.add(row.user_id);
         await env.DB.prepare(

@@ -1,6 +1,10 @@
 import { env } from "cloudflare:test";
+import { monthStart } from "@library/ai";
 import { SaveResponse } from "@library/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { effectiveConfig } from "../src/ai";
+import { holdXPosts } from "../src/fair-use";
+import { Ledger } from "../src/ledger";
 import {
   type ApiAnswer,
   type ApiPost,
@@ -14,9 +18,19 @@ import {
   xApiFor,
   xCapture,
 } from "../src/x-api";
+import { X_USD_A_POST, xReader } from "../src/x-booking";
 import { REMOVED_BLOCKS, removedIds, runXCompliance } from "../src/x-compliance";
 import { refreshOldXArticles } from "../src/x-refresh";
-import { call, createUser, drainQueue, noFetch, queued, resetModels, testEnv } from "./helpers";
+import {
+  call,
+  createUser,
+  drainQueue,
+  noFetch,
+  queued,
+  resetModels,
+  testEnv,
+  withPortalSetting,
+} from "./helpers";
 
 beforeEach(() => {
   resetModels();
@@ -59,12 +73,49 @@ function fakeX(routes: (url: URL) => ApiAnswer | Response | null) {
   return { api: new XApi("token", fetchImpl), calls, fetchImpl };
 }
 
+async function itemsOf(userId: string): Promise<string[]> {
+  const { results } = await env.DB.prepare(
+    "SELECT id FROM items WHERE user_id = ? ORDER BY created_at",
+  )
+    .bind(userId)
+    .all<{ id: string }>();
+  return results.map((row) => row.id);
+}
+
 async function blocksOf(itemId: string): Promise<string> {
   const row = await env.DB.prepare("SELECT blocks FROM contents WHERE item_id = ?")
     .bind(itemId)
     .first<{ blocks: string }>();
   return row?.blocks ?? "";
 }
+
+/** What the ledger holds of posts read from X for a member (criterion 14). */
+async function booked(userId: string) {
+  const row = await env.DB.prepare(
+    "SELECT COUNT(*) AS rows, COALESCE(SUM(input_units), 0) AS posts, COALESCE(SUM(cost_micro_eur), 0) AS cost FROM usage WHERE user_id = ? AND workload = 'x'",
+  )
+    .bind(userId)
+    .first<{ rows: number; posts: number; cost: number }>();
+  return row ?? { rows: 0, posts: 0, cost: 0 };
+}
+
+/** What everyone together spent this month, which the ceiling is read from. */
+const everyone = async () =>
+  (
+    await env.DB.prepare("SELECT micro_eur FROM spend_months WHERE month = ?")
+      .bind(monthStart(Date.now()))
+      .first<{ micro_eur: number }>()
+  )?.micro_eur ?? 0;
+
+/** X answering any post by its id, and a thread search with the post it was asked about. */
+const anyPost = () =>
+  fakeX((url) => {
+    const id =
+      url.searchParams.get("ids") ??
+      /conversation_id:(\d+)/.exec(url.searchParams.get("query") ?? "")?.[1] ??
+      "0";
+    return { data: [apiPost(id, `Post ${id}`)], includes: { users: [ADA] } };
+  });
 
 async function saveLink(cookie: string, url: string): Promise<SaveResponse> {
   const response = await call("/items", { method: "POST", cookie, body: JSON.stringify({ url }) });
@@ -216,6 +267,240 @@ describe("saving a link to an X post", () => {
     expect(await blocksOf(again.id)).toContain("And the follow-up.");
     expect(await blocksOf(later.id)).toContain("A thread about engines.");
     expect(x.calls).toHaveLength(2);
+  });
+
+  it("books every post read to the member whose save caused it, and none to a member served from the kept copy", async () => {
+    const id = newPostId();
+    const x = anyPost();
+    const deps = { ...noFetch, xApi: x.api };
+    const ada = await createUser();
+    const grace = await createUser();
+    await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    // The post, and the same post from the thread search: X bills for both.
+    const read = x.api.postsRead;
+    expect(read).toBe(2);
+    const { eurPerUsd } = await effectiveConfig(testEnv);
+    expect(await booked(ada.id)).toEqual({
+      rows: 1,
+      posts: read,
+      cost: Math.round(read * X_USD_A_POST * eurPerUsd * 1_000_000),
+    });
+    // It counts in her month as a model call does: fair use sees it.
+    const spent = await env.DB.prepare(
+      "SELECT priority, cost_micro_eur AS cost FROM usage WHERE user_id = ? AND workload = 'x'",
+    )
+      .bind(ada.id)
+      .first<{ priority: string; cost: number }>();
+    expect(spent?.cost).toBeGreaterThan(0);
+
+    // Grace saves the same post: it comes from the kept copy, X is not asked, nothing is booked.
+    await saveLink(grace.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    expect(await blocksOf((await itemsOf(grace.id))[0] ?? "")).toContain(`Post ${id}`);
+    expect(x.api.postsRead).toBe(read);
+    expect(await booked(grace.id)).toEqual({ rows: 0, posts: 0, cost: 0 });
+    expect(await booked(ada.id)).toMatchObject({ rows: 1, posts: read });
+  });
+
+  it("reads no post past a member's number for the day, while another member's are still read", async () => {
+    const first = newPostId();
+    const second = newPostId();
+    const x = anyPost();
+    const fetched: string[] = [];
+    const deps = {
+      ...noFetch,
+      xApi: x.api,
+      fetchPage: async (url: string) => {
+        fetched.push(url);
+        return "<html><body><p>The page as anybody is served it.</p></body></html>";
+      },
+    };
+    const ada = await createUser();
+    const grace = await createUser();
+    await withPortalSetting("daily_x_posts", "2", async () => {
+      await saveLink(ada.cookie, `https://x.com/adalovelace/status/${first}`);
+      await drainQueue(deps);
+      expect(await booked(ada.id)).toMatchObject({ posts: 2 });
+      const calls = x.calls.length;
+      // Her day's posts are read: the next save reads the page, and X is not asked.
+      await saveLink(ada.cookie, `https://x.com/adalovelace/status/${second}`);
+      await drainQueue(deps);
+      expect(x.calls).toHaveLength(calls);
+      expect(fetched).toEqual([`https://x.com/adalovelace/status/${second}`]);
+      expect(await booked(ada.id)).toMatchObject({ rows: 1, posts: 2 });
+      // The number is each member's own.
+      await saveLink(grace.cookie, `https://x.com/adalovelace/status/${second}`);
+      await drainQueue(deps);
+      expect(x.calls.length).toBeGreaterThan(calls);
+      expect(await booked(grace.id)).toMatchObject({ rows: 1, posts: 2 });
+    });
+  });
+
+  it("holds a member's posts for the day before X is asked, so saves at once cannot pass the number", async () => {
+    const x = anyPost();
+    const ada = await createUser();
+    const reader = xReader(testEnv, ada.id);
+    const read = (id: string) =>
+      xCapture(env.DB, x.api, `https://x.com/adalovelace/status/${id}`, { reader });
+    await withPortalSetting("daily_x_posts", "10", async () => {
+      // Four saves of different posts in the same moment, as an import or several queue
+      // consumers make them: each would find the day still empty if it only looked.
+      const captures = await Promise.all([1, 2, 3, 4].map(() => read(newPostId())));
+      // One read held the day's ten posts; the others found no room, and X was asked once.
+      expect(captures.filter((capture) => capture !== null)).toHaveLength(1);
+      expect(x.api.postsRead).toBe(2);
+      // The hold is settled at what X returned, and a refused read left nothing behind.
+      expect(await booked(ada.id)).toMatchObject({ rows: 1, posts: 2 });
+      // So the rest of the day is hers again.
+      expect(await read(newPostId())).not.toBeNull();
+      expect(await booked(ada.id)).toMatchObject({ rows: 2, posts: 4 });
+    });
+  });
+
+  it("gives a member's hold back when the deployment has read its posts for the day", async () => {
+    const x = anyPost();
+    const ada = await createUser();
+    // A day of its own, on which everyone together has already read all the deployment may.
+    const day = Date.now() + 700 * 24 * 3600_000;
+    const api = new XApi("token", x.fetchImpl, 5);
+    await env.DB.prepare("INSERT INTO x_reads (day, posts) VALUES (?, ?)")
+      .bind(new Date(day).toISOString().slice(0, 10), 5)
+      .run();
+    expect(
+      await xCapture(env.DB, api, `https://x.com/adalovelace/status/${newPostId()}`, {
+        now: day,
+        reader: xReader(testEnv, ada.id),
+      }),
+    ).toBeNull();
+    // Her posts were held first, then given back: X was not asked, and nothing is left of it.
+    expect(x.calls).toEqual([]);
+    expect(await booked(ada.id)).toEqual({ rows: 0, posts: 0, cost: 0 });
+  });
+
+  it("keeps what a read answered when its booking fails, and a failed read its own error", async () => {
+    const away = {
+      hold: async () => async () => {
+        throw new Error("the ledger is away");
+      },
+    };
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      // The read was made and kept, and the booking after it failed: the save has its capture.
+      const x = anyPost();
+      const id = newPostId();
+      const url = `https://x.com/adalovelace/status/${id}`;
+      expect(await xCapture(env.DB, x.api, url, { reader: away })).toContain(`Post ${id}`);
+      expect(logged).toHaveBeenCalledWith(
+        "X read: booking the reader's posts failed",
+        expect.objectContaining({ message: "the ledger is away" }),
+      );
+      // It is kept for everyone and its claim is released, so no save pays for the post again.
+      const calls = x.calls.length;
+      expect(await xCapture(env.DB, x.api, url)).toContain(`Post ${id}`);
+      expect(x.calls).toHaveLength(calls);
+      const claims = await env.DB.prepare(
+        "SELECT COUNT(*) AS n FROM x_capture_claims WHERE post_id = ?",
+      )
+        .bind(id)
+        .first<{ n: number }>();
+      expect(claims?.n).toBe(0);
+
+      // A read that failed says why it failed, not what went wrong after it.
+      const busy = fakeX(() => new Response("busy", { status: 503 }));
+      await expect(
+        xCapture(env.DB, busy.api, `https://x.com/adalovelace/status/${newPostId()}`, {
+          reader: away,
+        }),
+      ).rejects.toThrow("503");
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("settles a hold once, however often it is settled", async () => {
+    const ada = await createUser();
+    // A month of its own, so the sum for everyone is this test's alone.
+    const at = Date.UTC(2007, 3, 3, 12);
+    const month = () =>
+      env.DB.prepare("SELECT micro_eur FROM spend_months WHERE month = ?")
+        .bind(monthStart(at))
+        .first<{ micro_eur: number }>();
+    const ledger = new Ledger(env.DB, ada.id, { clock: () => at });
+    const held = await holdXPosts(env.DB, ada.id, 10, at);
+    expect(held).not.toBeNull();
+    expect(await booked(ada.id)).toEqual({ rows: 1, posts: 10, cost: 0 });
+    await ledger.settleX(held ?? "", 3, 13_500);
+    await ledger.settleX(held ?? "", 3, 13_500);
+    expect(await booked(ada.id)).toEqual({ rows: 1, posts: 3, cost: 13_500 });
+    expect(await month()).toEqual({ micro_eur: 13_500 });
+  });
+
+  it("tries a booking the database refused once more, so the posts are not left unbooked", async () => {
+    const x = anyPost();
+    const ada = await createUser();
+    // A database whose next batch fails as D1 does when a connection is lost: the settle's.
+    let failures = 0;
+    const once = new Proxy(env.DB, {
+      get(target, property) {
+        if (property === "batch" && failures === 0)
+          return async () => {
+            failures++;
+            throw new Error("D1_ERROR: Network connection lost.");
+          };
+        const value = Reflect.get(target, property);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const { eurPerUsd } = await effectiveConfig(testEnv);
+    const settle = await xReader({ ...testEnv, DB: once }, ada.id).hold(10);
+    await settle?.(2);
+    expect(failures).toBe(1);
+    expect(await booked(ada.id)).toEqual({
+      rows: 1,
+      posts: 2,
+      cost: Math.round(2 * X_USD_A_POST * eurPerUsd * 1_000_000),
+    });
+    // The read itself is unharmed by a booking that fails for good.
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const down = new Proxy(env.DB, {
+        get(target, property) {
+          if (property === "batch")
+            return async () => {
+              throw new Error("D1_ERROR: Network connection lost.");
+            };
+          const value = Reflect.get(target, property);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+      const id = newPostId();
+      expect(
+        await xCapture(env.DB, x.api, `https://x.com/adalovelace/status/${id}`, {
+          reader: xReader({ ...testEnv, DB: down }, ada.id),
+        }),
+      ).toContain(`Post ${id}`);
+      expect(logged).toHaveBeenCalledWith(
+        "X read: booking the reader's posts failed",
+        expect.any(Error),
+      );
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("books a dollar as a euro when the Worker's own rate cannot be read", async () => {
+    const ada = await createUser();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const settle = await xReader({ DB: env.DB, WORKLOADS: "{" as never }, ada.id).hold(10);
+      await settle?.(3);
+      // Three posts at half a cent, and not nothing.
+      expect(await booked(ada.id)).toEqual({ rows: 1, posts: 3, cost: 15_000 });
+      expect(logged).toHaveBeenCalledTimes(1);
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it("reads an X Article's text with a request of its own", async () => {
@@ -492,8 +777,14 @@ describe("saving a link to an X post", () => {
       .bind(id)
       .run();
     text = "The second reading.";
+    const before = await booked(ada.id);
+    const month = await everyone();
     const first = await refreshOldXArticles(testEnv, x.api);
     expect(first.refreshed).toBeGreaterThanOrEqual(1);
+    // The read that brings her item up to date is the app's own upkeep: she saved nothing just
+    // now, so it is in nobody's allowance and nobody's day, only in the month for everyone.
+    expect(await booked(ada.id)).toEqual(before);
+    expect(await everyone()).toBeGreaterThan(month);
     await drainQueue(deps);
     expect(await blocksOf(saved.id)).toContain("The second reading.");
     // Now current, it is not picked again.
@@ -501,6 +792,60 @@ describe("saving a link to an X post", () => {
       .bind(id)
       .first<{ thread: string }>();
     expect(row?.thread).toContain('"layout":2');
+  });
+
+  it("brings an old Article up to date for every member who holds it, whatever any of them has left", async () => {
+    const id = newPostId();
+    const post = apiPost(id, "https://t.co/art", {
+      entities: { urls: [{ start: 0, end: 16, expanded_url: `https://x.com/i/article/${id}` }] },
+    });
+    let text = "The first reading.";
+    const x = fakeX((url) => {
+      if (url.pathname === `/2/tweets/${id}`)
+        return { data: { id, text: post.text, article: { title: "Musings", plain_text: text } } };
+      return { data: [post], includes: { users: [ADA] } };
+    });
+    const deps = { ...noFetch, xApi: x.api };
+    const ada = await createUser();
+    const grace = await createUser();
+    const adas = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    const graces = await saveLink(grace.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    // Both rest: each is at twice the allowance, so nothing more is spent for either of them.
+    const { allowance } = (await env.DB.prepare(
+      "SELECT monthly_budget_micro_eur AS allowance FROM users WHERE id = ?",
+    )
+      .bind(ada.id)
+      .first<{ allowance: number }>()) ?? { allowance: 0 };
+    for (const member of [ada, grace])
+      await env.DB.prepare(
+        "INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at) VALUES (?, ?, 'relate', 'optional', 0, 0, ?, ?)",
+      )
+        .bind(crypto.randomUUID(), member.id, allowance * 2, Date.now())
+        .run();
+    await env.DB.prepare(
+      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":2', '') WHERE post_id = ?",
+    )
+      .bind(id)
+      .run();
+    text = "The second reading.";
+    const before = [await booked(ada.id), await booked(grace.id)];
+
+    // While everyone together is at the month's ceiling, the app's own upkeep waits.
+    const calls = x.calls.length;
+    await withPortalSetting("spend_ceiling_eur", "0", async () => {
+      await refreshOldXArticles(testEnv, x.api);
+    });
+    expect(x.calls).toHaveLength(calls);
+    expect(await blocksOf(adas.id)).toContain("The first reading.");
+
+    // Below it the Article is read once, for both, and booked to neither.
+    await refreshOldXArticles(testEnv, x.api);
+    await drainQueue(deps);
+    expect(await blocksOf(adas.id)).toContain("The second reading.");
+    expect(await blocksOf(graces.id)).toContain("The second reading.");
+    expect([await booked(ada.id), await booked(grace.id)]).toEqual(before);
   });
 
   it("leaves an item its text when the refresh read comes back with only the title (#346)", async () => {
@@ -761,28 +1106,25 @@ describe("saving a link to an X post", () => {
     });
     const api = new XApi("token", x.fetchImpl, 2);
     const day = Date.now() + 200 * 24 * 3600_000;
-    expect(await xCapture(env.DB, api, `https://x.com/adalovelace/status/${first}`, day)).toContain(
-      `Post ${first}`,
-    );
+    expect(
+      await xCapture(env.DB, api, `https://x.com/adalovelace/status/${first}`, { now: day }),
+    ).toContain(`Post ${first}`);
     expect(api.postsRead).toBe(2);
     const calls = x.calls.length;
     // The limit is reached: the next post is not read from X, and the save reads the page.
     expect(
-      await xCapture(env.DB, api, `https://x.com/adalovelace/status/${second}`, day),
+      await xCapture(env.DB, api, `https://x.com/adalovelace/status/${second}`, { now: day }),
     ).toBeNull();
     expect(x.calls).toHaveLength(calls);
     // A kept post is still served from the cache.
-    expect(await xCapture(env.DB, api, `https://x.com/adalovelace/status/${first}`, day)).toContain(
-      `Post ${first}`,
-    );
+    expect(
+      await xCapture(env.DB, api, `https://x.com/adalovelace/status/${first}`, { now: day }),
+    ).toContain(`Post ${first}`);
     // The next day reads again.
     expect(
-      await xCapture(
-        env.DB,
-        api,
-        `https://x.com/adalovelace/status/${second}`,
-        day + 24 * 3600_000,
-      ),
+      await xCapture(env.DB, api, `https://x.com/adalovelace/status/${second}`, {
+        now: day + 24 * 3600_000,
+      }),
     ).toContain(`Post ${second}`);
   });
 
@@ -795,7 +1137,7 @@ describe("saving a link to an X post", () => {
     const day = Date.now() + 300 * 24 * 3600_000;
     const results = await Promise.all(
       [newPostId(), newPostId()].map((id) =>
-        xCapture(env.DB, api, `https://x.com/adalovelace/status/${id}`, day),
+        xCapture(env.DB, api, `https://x.com/adalovelace/status/${id}`, { now: day }),
       ),
     );
     expect(results.filter((r) => r === null)).toHaveLength(1);
@@ -809,9 +1151,9 @@ describe("saving a link to an X post", () => {
     await env.DB.prepare("INSERT INTO x_reads (day, posts) VALUES (?, ?)")
       .bind(new Date(day).toISOString().slice(0, 10), api.dailyPostLimit - 10)
       .run();
-    expect(await xCapture(env.DB, api, `https://x.com/adalovelace/status/${id}`, day)).toContain(
-      "Near the limit.",
-    );
+    expect(
+      await xCapture(env.DB, api, `https://x.com/adalovelace/status/${id}`, { now: day }),
+    ).toContain("Near the limit.");
     const row = await env.DB.prepare("SELECT posts FROM x_reads WHERE day = ?")
       .bind(new Date(day).toISOString().slice(0, 10))
       .first<{ posts: number }>();
@@ -838,7 +1180,7 @@ describe("saving a link to an X post", () => {
       .run();
     const x = fakeX(() => null);
     await expect(
-      xCapture(env.DB, x.api, `https://x.com/adalovelace/status/${id}`, Date.now(), 600),
+      xCapture(env.DB, x.api, `https://x.com/adalovelace/status/${id}`, { waitMs: 600 }),
     ).rejects.toBeInstanceOf(XReadInProgress);
     expect(x.calls).toEqual([]);
     const claim = await env.DB.prepare("SELECT token FROM x_capture_claims WHERE post_id = ?")

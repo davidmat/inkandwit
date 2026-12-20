@@ -143,7 +143,7 @@ export async function search(
         usedMeaning = true;
       }
     } catch (error) {
-      // At 100% of the budget, search is reduced to keywords (decision 32).
+      // While the Librarian rests, search goes by keyword (decisions 32 and 840).
       if (!(error instanceof BudgetRefused)) throw error;
     }
   }

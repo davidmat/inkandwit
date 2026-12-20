@@ -268,7 +268,7 @@ describe("automatic work", () => {
     expect(await cards.repeats("insight", [ref("highlight", "h1")])).toBeNull();
   });
 
-  it("stops insight and discovery cards at 80% of the budget; questions go on", async () => {
+  it("stops insight and discovery cards at 80% of the allowance; questions go on", async () => {
     const { id: userId, cookie } = await createUser();
     await setSpent(userId, 0.85);
     const outage = await addItem(userId, "The Kinesis outage, hour by hour");
@@ -282,7 +282,11 @@ describe("automatic work", () => {
       ],
       notability: 0.9,
     });
-    expect(insight).toMatchObject({ error: true, text: expect.stringMatching(/80%/) });
+    // The Librarian reads no share and no amount, so it has none to pass on (decision 840).
+    expect(insight).toEqual({
+      error: true,
+      text: "Not posted: discovery and insight cards wait for now.",
+    });
     const tools = await addItem(userId, "Tools for the Reference shelf", "reference");
     const question = await tool(userId, "post_card", {
       kind: "question",

@@ -246,6 +246,12 @@ export const SCREENS: Screen[] = [
   // Membership shows one part at a time, named in the address (decision 826): the card first.
   { name: "membership", path: "/membership", states: ["ready"] },
   { name: "membership-librarian", path: "/membership?section=librarian", states: ["ready"] },
+  {
+    // The one line a member sees while the Librarian rests (decision 840).
+    name: "membership-resting",
+    path: "/membership?section=librarian",
+    states: ["member"],
+  },
   { name: "membership-publicist", path: "/membership?section=publicist", states: ["ready"] },
   {
     // What the Librarian knows about the member, then the interest profile.
@@ -254,9 +260,9 @@ export const SCREENS: Screen[] = [
     states: ["ready", "empty"],
   },
   {
-    // The budget, then what the Librarian's runs cost.
+    // What the Librarian's runs did, with no cost (decision 840).
     name: "membership-runs",
-    path: "/membership?section=budget",
+    path: "/membership?section=runs",
     states: ["ready", "empty"],
   },
   { name: "membership-device", path: "/membership?section=device", states: ["ready"] },

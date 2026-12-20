@@ -192,7 +192,7 @@ describe("the compile run", () => {
     ).toBe("The owner's highlight and the article");
   });
 
-  it("at the budget cap still summarises a save and finds it, while page writing waits", async () => {
+  it("at the allowance still summarises a save and finds it, while page writing waits", async () => {
     const { id, cookie } = await createUser();
     await spend(id, 1);
     const itemId = await saveAndProcess(cookie, "https://example.com/capped", ARCHIVING);
@@ -201,7 +201,7 @@ describe("the compile run", () => {
     const found = await json("/search?q=archiving", cookie, SearchResponse);
     expect(found.results.map((r) => r.id)).toContain(itemId);
     const receipt = await runtime.run(id, { kind: "compile" }, "compile:capped");
-    expect(receipt).toMatchObject({ status: "skipped", reason: expect.stringContaining("budget") });
+    expect(receipt).toMatchObject({ status: "skipped", reason: "fair use: page writing waits" });
     const waiting = await env.DB.prepare(
       "SELECT COUNT(*) AS n FROM encyclopedia_pending WHERE user_id = ? AND taken_at IS NULL",
     )

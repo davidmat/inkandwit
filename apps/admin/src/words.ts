@@ -55,7 +55,7 @@ export const JOBS: Record<
 > = {
   stalled: {
     name: "Stalled saves",
-    does: "Queues again the steps of a save (snapshot, transcript, summary…) that have stopped moving for 20 minutes, gives up on one that has failed six times, and starts again a re-embedding of the library that has stopped moving.",
+    does: "Queues again the steps of a save (snapshot, transcript, summary…) that have stopped moving for 20 minutes, gives up on one that has failed six times, and starts again a re-embedding of the library that has stopped moving. A summary or a transcript that waits because its account is past twice its allowance is left waiting, and queued once it may be made.",
     counts: {
       requeued: ["step queued again", "steps queued again"],
       failed: ["step given up", "steps given up"],
@@ -100,12 +100,12 @@ export const JOBS: Record<
   },
   summaries: {
     name: "Summaries",
-    does: "Rewrites the summaries an older prompt wrote, a dozen items at a time, as a short English gist and key points. Tags, Topics and triage stay as they are. Stops at the monthly AI budget.",
+    does: "Rewrites the summaries an older prompt wrote, a dozen items at a time, as a short English gist and key points. Tags, Topics and triage stay as they are. Stops for an account at its allowance.",
     counts: {
       rewritten: ["summary rewritten", "summaries rewritten"],
       left: ["still to rewrite", "still to rewrite"],
       failed: ["rewrite failed", "rewrites failed"],
-      refused: ["account at its AI budget", "accounts at their AI budget"],
+      refused: ["account at its allowance", "accounts at their allowance"],
     },
   },
   push: {

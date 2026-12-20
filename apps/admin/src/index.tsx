@@ -34,6 +34,7 @@ import {
   AuditPage,
   type Chrome,
   Door,
+  FairUsePage,
   InvitesPage,
   JobsPage,
   Layout,
@@ -204,6 +205,62 @@ app.post("/members/:id/:change", async (c) => {
   const done = need(await library(c.env).changeMember(c.var.token, change, c.req.param("id")));
   if (!isFailed(done)) return c.redirect("/members", 303);
   return membersPage(c, { error: done.error, member: c.req.param("id"), status: 409 });
+});
+
+/** A number box's value. An empty box is no number: `Number("")` would read it as zero. */
+const amount = (value: unknown): number =>
+  typeof value === "string" && value.trim() ? Number(value) : Number.NaN;
+
+/** Where a page of accounts begins: a whole number that is not negative, and otherwise the start. */
+const start = (value: unknown): number => {
+  const from = typeof value === "string" && /^\d{1,9}$/.test(value) ? Number(value) : 0;
+  return Number.isSafeInteger(from) ? from : 0;
+};
+const fairUseAt = (from: number) => (from ? `/fair-use?from=${from}` : "/fair-use");
+
+/** The fair-use page from the account at `from` on, and whatever the last form answered. */
+async function fairUsePage(
+  c: Context<PortalEnv>,
+  from: number,
+  refused?: { error?: string; settingsError?: string; member?: string },
+) {
+  const fairUse = need(await library(c.env).fairUse(c.var.token, from));
+  const known = !refused?.member || fairUse.members.some((m) => m.id === refused.member);
+  const { member: _member, ...shown } = refused ?? {};
+  return page(
+    c,
+    "Fair use",
+    "fair-use",
+    <FairUsePage fairUse={fairUse} {...shown} />,
+    refused ? { status: known ? 400 : 404 } : {},
+  );
+}
+
+app.get("/fair-use", (c) => fairUsePage(c, start(c.req.query("from"))));
+
+app.post("/fair-use", async (c) => {
+  const form = await c.req.parseBody();
+  const set = need(
+    await library(c.env).setFairUse(c.var.token, {
+      newMemberAllowanceEur: amount(form.newMemberAllowanceEur),
+      ceilingEur: amount(form.ceilingEur),
+      dailySaves: amount(form.dailySaves),
+      dailyXPosts: amount(form.dailyXPosts),
+    }),
+  );
+  if (isFailed(set)) return fairUsePage(c, 0, { settingsError: set.error });
+  return c.redirect("/fair-use#settings", 303);
+});
+
+// The form says which page of accounts it was on, so the answer comes back to that page.
+app.post("/fair-use/:id/allowance", async (c) => {
+  const form = await c.req.parseBody();
+  const from = start(form.from);
+  const set = need(
+    await library(c.env).setAllowance(c.var.token, c.req.param("id"), amount(form.eur)),
+  );
+  if (!isFailed(set)) return c.redirect(fairUseAt(from), 303);
+  return fairUsePage(c, from, { error: set.error, member: c.req.param("id") });
 });
 
 /** The invites page with what it needs, and whatever the last form answered. */

@@ -50,7 +50,8 @@ export class BudgetRefused extends Error {
   readonly priority: Priority;
 
   constructor(workload: Workload, priority: Priority) {
-    super(`the monthly model budget does not allow ${priority} ${workload} calls now`);
+    // Words a member may come to read as a stage's error: no amount, no share (decision 840).
+    super(`${priority} ${workload} calls wait for now (fair use)`);
     this.workload = workload;
     this.priority = priority;
   }

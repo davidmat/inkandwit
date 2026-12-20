@@ -245,7 +245,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   "account-email.ts: DELETE FROM email_confirmations WHERE created_at <= ? #942a12ce": "secret",
   "account-removal.ts: DELETE FROM invites WHERE created_by = ?1 AND used_at IS NULL AND EXISTS (SELECT 1 FROM us #35d58080":
     "removal",
-  "auth.ts: INSERT INTO users (id, name, invite_id, email, email_verified_at, invites_granted, created #a6b0247e":
+  "auth.ts: INSERT INTO users (id, name, invite_id, email, email_verified_at, invites_granted, monthly #04b6de4c":
     "secret",
   "auth.ts: UPDATE users SET email = NULL, updated_at = ?2 WHERE email_verified_at IS NULL AND email = #0e937d0d":
     "secret",

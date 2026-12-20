@@ -159,7 +159,7 @@ describe("the tab's title (#361)", () => {
     ["/membership?section=librarian", "The Librarian · Membership · Ink & Wit"],
     ["/membership?section=about-you", "About you · Membership · Ink & Wit"],
     ["/membership?section=publicist", "The Publicist · Membership · Ink & Wit"],
-    ["/membership?section=budget", "Budget · Membership · Ink & Wit"],
+    ["/membership?section=runs", "The Librarian's runs · Membership · Ink & Wit"],
     ["/membership?section=invitations", "Invitations · Membership · Ink & Wit"],
     ["/membership?section=account", "Account · Membership · Ink & Wit"],
     ["/membership?section=device", "This device · Membership · Ink & Wit"],
@@ -1007,12 +1007,11 @@ describe("the activity log is read by day and by place (#369)", () => {
 
 describe("Membership saves by itself, a part at a time, and shows the strongest interests (#368)", () => {
   it("has no Save button: a changed field says Saved after its own words, and nothing moves", async () => {
-    // Every field of the three parts that save by themselves, at the widest column and the
-    // narrowest.
+    // Every field of the two parts that save by themselves, at the widest column and the
+    // narrowest. (There were three until the member's budget went, decision 840.)
     const forms: [screen: string, fields: number][] = [
       ["membership-librarian", 7],
       ["membership-publicist", 3],
-      ["membership-runs", 1],
     ];
     for (const [size, [screen, expected]] of (["desktop", "phone"] as const).flatMap((size) =>
       forms.map((form) => [size, form] as const),
@@ -1132,7 +1131,7 @@ describe("Membership saves by itself, a part at a time, and shows the strongest 
       await page.locator("#interest-profile-section").scrollIntoViewIfNeeded();
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
-      await contents.getByRole("link", { name: "The Librarian" }).click();
+      await contents.getByRole("link", { name: "The Librarian", exact: true }).click();
       await page.getByLabel("Notes to the Librarian").waitFor();
       expect(new URL(page.url()).search).toBe("?section=librarian");
       expect(await page.evaluate(() => window.scrollY)).toBe(0);
@@ -1140,8 +1139,8 @@ describe("Membership saves by itself, a part at a time, and shows the strongest 
       expect(await page.title()).toBe("The Librarian · Membership · Ink & Wit");
       // Words typed in a part are kept while another is looked at, and Back returns to it.
       await page.getByLabel("Notes to the Librarian").fill("Short answers.");
-      await contents.getByRole("link", { name: "Budget" }).click();
-      await page.getByLabel(/Monthly budget/).waitFor();
+      await contents.getByRole("link", { name: "The Librarian's runs" }).click();
+      await page.locator("#librarian-runs-section").waitFor();
       await page.goBack();
       await expect
         .poll(() => page.getByRole("textbox", { name: "Notes to the Librarian" }).inputValue())
@@ -1163,7 +1162,7 @@ describe("Membership saves by itself, a part at a time, and shows the strongest 
           "The Librarian",
           "About you",
           "The Publicist",
-          "Budget",
+          "The Librarian's runs",
           "Invitations",
           "Account",
           "This device",

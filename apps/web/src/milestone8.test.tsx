@@ -1,17 +1,9 @@
-import {
-  type Activity,
-  BUDGET_MOST_EUR,
-  type Interest,
-  type Membership,
-  type MembershipCard,
-  MembershipUpdate,
-} from "@library/schema";
+import type { Activity, Interest, Membership, MembershipCard } from "@library/schema";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
 import { ActivityPage } from "./Librarian";
 import {
-  budgetRefused,
   INTERESTS_SHOWN,
   interestLevel,
   MembershipPage,
@@ -50,7 +42,7 @@ const membership = (over: Partial<Membership> = {}): Membership => ({
     connectors: {},
     publicist: { formats: ["x", "linkedin", "article"], pitchesPerWeek: 3, notes: "" },
   },
-  budgetEur: 10,
+  rest: null,
   notes: "",
   connectorSections: [
     {
@@ -432,42 +424,45 @@ describe("Membership", () => {
       membership: vi.fn(async () => membership()),
       updateMembership,
     };
-    const view = render(<MembershipPage api={api} search="?section=budget" />);
-    const budget = await screen.findByLabelText(/Monthly budget/);
-    // An empty budget is not an amount: nothing is sent, and the field says so.
-    fireEvent.change(budget, { target: { value: "" } });
-    fireEvent.blur(budget);
-    const refused = await screen.findByText(/Not saved: Give the budget as an amount in euros/);
-    expect(refused.getAttribute("role")).toBe("alert");
-    expect(updateMembership).not.toHaveBeenCalled();
-    fireEvent.change(budget, { target: { value: "25" } });
-    fireEvent.blur(budget);
+    const view = render(<MembershipPage api={api} search="?section=librarian" />);
+    const notes = await screen.findByLabelText("Notes to the Librarian");
+    fireEvent.change(notes, { target: { value: "Prefer primary sources." } });
+    fireEvent.blur(notes);
     const offline = await screen.findByText(/Not saved: You are offline/);
     expect(offline.getAttribute("role")).toBe("alert");
-    expect((budget as HTMLInputElement).value).toBe("25");
-    // Another part is opened: it says that a change under Budget was not saved, and why.
+    expect((notes as HTMLTextAreaElement).value).toBe("Prefer primary sources.");
+    // Another part is opened: it says that a change under The Librarian was not saved, and why.
     online = true;
-    view.rerender(<MembershipPage api={api} search="?section=librarian" />);
+    view.rerender(<MembershipPage api={api} search="?section=publicist" />);
     const elsewhere = screen.getByRole("alert");
     expect(elsewhere.textContent).toContain(
-      "A change under Budget was not saved: You are offline.",
+      "A change under The Librarian was not saved: You are offline.",
     );
-    expect(within(elsewhere).getByRole("link", { name: "Budget" }).getAttribute("href")).toBe(
-      "/membership?section=budget",
-    );
-    // Another field is saved meanwhile: "Saved" is its own, and the budget is still not saved.
-    fireEvent.change(screen.getByLabelText(/How bold/), { target: { value: "cautious" } });
+    expect(
+      within(elsewhere).getByRole("link", { name: "The Librarian" }).getAttribute("href"),
+    ).toBe("/membership?section=librarian");
+    // Another field is saved meanwhile: "Saved" is its own, and the notes are still not saved.
+    const pitch = screen.getByLabelText("Notes to the Publicist");
+    fireEvent.change(pitch, { target: { value: "For engineers." } });
+    fireEvent.blur(pitch);
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Saved"));
-    expect(updateMembership).toHaveBeenLastCalledWith({ settings: { boldness: "cautious" } });
-    expect(screen.getByRole("alert").textContent).toContain("A change under Budget was not saved");
-    // Back in its part the field says so itself, once, with the amount that was typed.
-    view.rerender(<MembershipPage api={api} search="?section=budget" />);
+    expect(updateMembership).toHaveBeenLastCalledWith({
+      settings: { publicist: { notes: "For engineers." } },
+    });
+    expect(screen.getByRole("alert").textContent).toContain(
+      "A change under The Librarian was not saved",
+    );
+    // Back in its part the field says so itself, once, with the words that were typed.
+    view.rerender(<MembershipPage api={api} search="?section=librarian" />);
     expect(screen.getByRole("alert").textContent).toContain("Not saved: You are offline.");
-    const field = screen.getByLabelText(/Monthly budget/).closest(".field") as HTMLElement;
-    expect((screen.getByLabelText(/Monthly budget/) as HTMLInputElement).value).toBe("25");
+    const again = screen.getByLabelText(/Notes to the Librarian/) as HTMLTextAreaElement;
+    const field = again.closest(".field") as HTMLElement;
+    expect(again.value).toBe("Prefer primary sources.");
     expect(within(field).getByText("Not saved")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(updateMembership).toHaveBeenLastCalledWith({ budgetEur: 25 }));
+    await waitFor(() =>
+      expect(updateMembership).toHaveBeenLastCalledWith({ notes: "Prefer primary sources." }),
+    );
     await waitFor(() => expect(screen.queryByText(/Not saved/)).toBeNull());
     expect(within(field).getByText("Saved")).toBeTruthy();
   });
@@ -503,67 +498,35 @@ describe("Membership", () => {
     expect(updateMembership).toHaveBeenCalledTimes(2);
   });
 
-  it("saves what waits beside a budget that is no amount, which alone is not saved (#368)", async () => {
-    let online = false;
-    const updateMembership = vi.fn(async () => {
-      if (!online) throw new Error("You are offline.");
-      return membership();
-    });
+  it("says in one line that the Librarian is resting, with no amount and no budget", async () => {
     const api: Api = {
       ...emptyApi(),
-      membership: vi.fn(async () => membership()),
+      membership: vi.fn(async () => membership({ rest: { until: Date.UTC(2027, 0, 1) } })),
       membershipCard: vi.fn(async () => CARD),
-      updateMembership,
     };
-    const view = render(<MembershipPage api={api} search="?section=budget" />);
-    fireEvent.change(await screen.findByLabelText(/Monthly budget/), { target: { value: "" } });
-    // The page turns to the Librarian's part: an empty budget is no amount, and is not sent.
-    view.rerender(<MembershipPage api={api} search="?section=librarian" />);
-    const elsewhere = await screen.findByRole("alert");
-    expect(elsewhere.textContent).toContain(
-      "A change under Budget was not saved: Give the budget as an amount in euros.",
+    const view = render(<MembershipPage api={api} search="?section=librarian" />);
+    const note = await screen.findByRole("note");
+    expect(note.textContent).toMatch(
+      /^The Librarian is resting until .*1.*\. Saving, reading and search go on as always\.$/,
     );
-    expect(updateMembership).not.toHaveBeenCalled();
-    // A choice fails too, offline. Asked again, both go together: the choice is saved, and the
-    // budget, still no amount, is left out with its own reason.
-    fireEvent.change(screen.getByLabelText(/How bold/), { target: { value: "cautious" } });
-    const offline = await screen.findByText(/Not saved: You are offline/);
-    online = true;
-    fireEvent.click(within(offline).getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(screen.queryByText(/Not saved: You are offline/)).toBeNull());
-    expect(updateMembership).toHaveBeenCalledTimes(2);
-    expect(updateMembership).toHaveBeenLastCalledWith({ settings: { boldness: "cautious" } });
-    expect(screen.getByRole("alert").textContent).toContain(
-      "A change under Budget was not saved: Give the budget as an amount in euros.",
-    );
+    // Fair use is the admin's to see (decision 840): no field or figure of it in this part,
+    expect(screen.queryByLabelText(/budget/i)).toBeNull();
+    expect(view.container.textContent).not.toMatch(/budget|allowance|€|EUR|\d\s?%/i);
+    // and no part of Membership names money, in its name, its line or what it shows.
+    for (const part of PARTS) {
+      view.rerender(<MembershipPage api={api} search={`?section=${part.id}`} />);
+      await waitFor(() => expect(view.container.textContent).not.toBe(""));
+      expect(`${part.label} ${part.about}`, part.id).not.toMatch(/budget|allowance|cost|€|EUR/i);
+      expect(view.container.textContent, part.id).not.toMatch(/budget|allowance|€|EUR/i);
+    }
+    expect(partFrom("?section=budget")).toBe("card");
   });
 
-  it("refuses a budget the API would not take, in the page's own words (#368)", async () => {
-    expect(budgetRefused("")).toBe("Give the budget as an amount in euros.");
-    expect(budgetRefused("  ")).toBe("Give the budget as an amount in euros.");
-    expect(budgetRefused("-1")).toBe("Give the budget as an amount in euros.");
-    expect(budgetRefused("ten")).toBe("Give the budget as an amount in euros.");
-    expect(budgetRefused("10000.01")).toBe("The budget can be 10,000 euros a month at most.");
-    // Any amount up to the most, cents and all, is one.
-    for (const amount of ["0", "12.30", "25", "10000"]) expect(budgetRefused(amount)).toBeNull();
-    // The page's limit is the API's own.
-    expect(MembershipUpdate.safeParse({ budgetEur: BUDGET_MOST_EUR }).success).toBe(true);
-    expect(MembershipUpdate.safeParse({ budgetEur: BUDGET_MOST_EUR + 0.01 }).success).toBe(false);
-
-    const updateMembership = vi.fn(async () => membership());
-    const api: Api = {
-      ...emptyApi(),
-      membership: vi.fn(async () => membership()),
-      updateMembership,
-    };
-    render(<MembershipPage api={api} search="?section=budget" />);
-    const budget = await screen.findByLabelText(/Monthly budget/);
-    expect(budget.getAttribute("max")).toBe(String(BUDGET_MOST_EUR));
-    fireEvent.change(budget, { target: { value: "20000" } });
-    fireEvent.blur(budget);
-    const refused = await screen.findByText(/Not saved: The budget can be 10,000 euros a month/);
-    expect(refused.getAttribute("role")).toBe("alert");
-    expect(updateMembership).not.toHaveBeenCalled();
+  it("shows no line about resting while the Librarian works", async () => {
+    const api: Api = { ...emptyApi(), membership: vi.fn(async () => membership()) };
+    render(<MembershipPage api={api} search="?section=librarian" />);
+    await screen.findByLabelText(/Interests/);
+    expect(screen.queryByText(/resting/)).toBeNull();
   });
 
   it("shows the learned interest profile and takes the owner's corrections", async () => {
