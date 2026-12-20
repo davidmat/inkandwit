@@ -1964,12 +1964,15 @@ html:has(.dialog-backdrop) {
 }
 
 .add-dialog .link-plan-row label {
+  flex: 0 1 auto;
   margin: 0;
   max-width: 100%;
+  min-width: 0;
 }
 
 .link-plan-row select {
   max-width: 100%;
+  width: 100%;
 }
 
 .drop-area {

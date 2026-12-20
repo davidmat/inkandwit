@@ -68,6 +68,25 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    name: "add-links",
+    path: "/",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: /^Add/ }).first().click();
+      await page
+        .getByRole("textbox")
+        .first()
+        .fill(
+          [
+            "https://example.com/essays/local-first",
+            "https://github.com/example/tool",
+            "https://example.org/feed.xml",
+          ].join("\n"),
+        );
+      await page.getByRole("list", { name: "What Save does with each link" }).waitFor();
+    },
+  },
+  {
     name: "library-add-to-collection",
     path: "/",
     states: ["ready"],
