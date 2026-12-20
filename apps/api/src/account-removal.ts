@@ -16,6 +16,7 @@
  * The connector Worker keeps its own grants: it refuses a closed account's token at once and
  * revokes the grants of an account that is gone when one is next used (`apps/mcp/src/oauth.ts`).
  */
+import { countRemoval, rollUp } from "./statistics";
 import { now } from "./util";
 import { deleteVectors, type VectorKind } from "./vectors";
 
@@ -150,10 +151,19 @@ export async function runRemovals(
     .all<{ id: string }>();
   const budget = new Budget(calls);
   const failures: string[] = [];
+  // A day that has ended is counted and closed before these accounts' rows go, so its totals
+  // hold them (criterion 18): without this, a deletion in the half hour after midnight would
+  // take an account out of the day before. Statistics never hold up a deletion.
+  if (results.length)
+    await rollUp(env.DB, at, false, true).catch((error) =>
+      console.error("Statistics before removals", error),
+    );
   for (const { id } of results) {
     try {
-      if (!budget.spent && (await removeAccount(env, id, at, budget, counts))) counts.removed++;
-      else counts.unfinished++;
+      if (!budget.spent && (await removeAccount(env, id, at, budget, counts))) {
+        counts.removed++;
+        await countRemoval(env.DB, at).catch(() => {});
+      } else counts.unfinished++;
     } catch (error) {
       counts.unfinished++;
       failures.push((error as Error).message);

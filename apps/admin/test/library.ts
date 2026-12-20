@@ -19,9 +19,11 @@ import type {
   PortalAdmin,
   PortalFairUse,
   PortalMember,
+  PortalStatistics,
   PortalWays,
 } from "@library/schema";
 import { FairUse, REMOVAL_GRACE_DAYS } from "@library/schema";
+import { demoStatistics } from "./statistics-demo";
 
 const REFUSED = { refused: true } as const;
 export const T0 = Date.UTC(2026, 11, 19, 9, 30);
@@ -88,6 +90,8 @@ export class Library implements AdminApi {
     owner: { allowanceEur: 50, spentEur: 12.4, level: "normal" },
     m2: { allowanceEur: 10, spentEur: 10.25, level: "essential-only" },
   };
+  /** The roll-up's figures, or null before the first count. Tests may put their own here. */
+  figures: ((days: number) => PortalStatistics) | null = (days) => demoStatistics(days, T0);
   /** Whether the mail service takes an invite's message. */
   mail = true;
   inviteList: Invite[] = [
@@ -415,6 +419,15 @@ export class Library implements AdminApi {
       this.spend[id] = { ...now, allowanceEur: eur };
       return { allowanceEur: eur };
     });
+  }
+  async statistics(token: string, days: number) {
+    return this.#call(
+      token,
+      "statistics",
+      [days],
+      (): PortalStatistics =>
+        this.figures?.(days) ?? { days: [], closed: [], rolledAt: null, figures: {} },
+    );
   }
   async models(token: string) {
     return this.#call(token, "models", [], () => this.settings);

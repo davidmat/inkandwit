@@ -2,7 +2,7 @@
  * The portal's names for workloads and background jobs, in the product's words. The web app's
  * admin page holds the same words until it goes (decision 778).
  */
-import type { AiWorkload, JobName } from "@library/schema";
+import type { AiWorkload, FailureKind, JobName, StatStage } from "@library/schema";
 
 /** What each workload is called on the page and what it does, in the product's words. */
 export const FEATURES: Record<AiWorkload, { name: string; does: string }> = {
@@ -127,6 +127,14 @@ export const JOBS: Record<
       failed: ["check failed at X", "checks failed at X"],
     },
   },
+  statistics: {
+    name: "Statistics",
+    does: "Counts the day so far for the Statistics page, about once an hour, and closes each day half an hour after it ends. A closed day is never counted again, so its totals stay when an account is removed. Run now counts today at once.",
+    counts: {
+      days: ["day counted", "days counted"],
+      closed: ["day closed", "days closed"],
+    },
+  },
   removals: {
     name: "Account removals",
     does: "Deletes what is past its day: the accounts whose 30 days to undo have passed (every row, stored file, vector and the Librarian's own state), requests for an invitation that waited 90 days, invites nobody used, 30 days after they expired or were withdrawn, links back into an account, a day after they were made, and round trips to Google that were given up. A large library takes more than one run. Run now deletes nothing sooner.",
@@ -142,4 +150,43 @@ export const JOBS: Record<
       trips: ["round trip to Google forgotten", "round trips to Google forgotten"],
     },
   },
+};
+
+/** What each stage of the pipeline is called on the Statistics page, and what it does. */
+export const STAGES: Record<StatStage, { name: string; does: string }> = {
+  snapshot: { name: "Snapshot", does: "Fetches the page or file and keeps the original." },
+  extract: { name: "Extraction", does: "Turns the original into text to read." },
+  transcribe: { name: "Transcript", does: "Writes down what is said in audio and video." },
+  enrich: { name: "Summary and Topics", does: "Writes the summary and suggests tags and Topics." },
+  connect: { name: "Links", does: "Embeds the text and links related highlights." },
+  visual: { name: "Visual pass", does: "Watches a video for slides, code and diagrams." },
+};
+
+/** Why a stage failed, as the Statistics page says it: a kind, never the error's own words. */
+export const FAILURES: Record<FailureKind, string> = {
+  blocked: "The site answered with a bot check",
+  address: "The address is no public web page",
+  "too-large": "The page or the media was over a limit",
+  file: "A stored file was missing or incomplete",
+  nothing: "There was nothing to work on: no text, no captions, nothing said",
+  fetch: "The page or the media could not be fetched",
+  model: "A model call failed or was held",
+  other: "Something else",
+};
+
+/** What the Librarian's and the Publicist's kinds of run are called. Another kind keeps its word. */
+export const RUNS: Record<string, string> = {
+  review: "Daily review",
+  periodicals: "Periodicals read",
+  discover: "Discovery",
+  references: "References followed",
+  chat: "Chat answer",
+  comment: "Comment answered",
+  compile: "Pages written",
+  upkeep: "Encyclopedia upkeep",
+  insights: "Insights",
+  pitches: "Pitches",
+  grounding: "Pitch check",
+  draft: "Draft",
+  other: "Other",
 };

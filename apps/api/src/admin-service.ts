@@ -33,6 +33,7 @@ import type {
   PortalMember,
   PortalOverview,
   PortalSession,
+  PortalStatistics,
   PortalWays,
   Refused,
   WebSearchTrial,
@@ -68,6 +69,7 @@ import { setInvitesLeft } from "./invites";
 import { memberLimits, OPEN_INVITE, setMemberLimits } from "./limits";
 import { changeMember, type MemberChanged, stateOf, tellClosed } from "./members";
 import { reembedProgress } from "./reembed";
+import { statistics } from "./statistics";
 import { now, randomToken, sha256Hex } from "./util";
 
 /** How old the session's passkey check may be when the portal is opened. */
@@ -346,6 +348,11 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     const actor = await this.#actor(token);
     if (!actor) return REFUSED;
     return setAllowance(this.env.DB, actor, id, eur);
+  }
+
+  async statistics(token: string, days: number): Promise<Answer<PortalStatistics>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return statistics(this.env.DB, days);
   }
 
   async models(token: string): Promise<Answer<AiSettings>> {

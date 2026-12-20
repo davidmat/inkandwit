@@ -213,6 +213,46 @@ describe("the portal in a browser", () => {
     expect(called("setRequestsOpen")).toEqual([["setRequestsOpen", false]]);
   });
 
+  it("draws the statistics' lines from its stylesheet alone, and its policy refuses nothing of the page", async () => {
+    const page = await open();
+    // A style or a script the policy refuses is an error in the console, and a line not drawn.
+    const refused: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error") refused.push(message.text());
+    });
+    await page.getByRole("link", { name: "Statistics", exact: true }).first().click();
+    await page.getByRole("heading", { level: 1, name: "Statistics" }).waitFor();
+    expect(called("statistics")).toEqual([["statistics", 30]]);
+    const drawn = (await page.evaluate(`[...document.querySelectorAll("svg.spark")].map((svg) => {
+      const line = getComputedStyle(svg.querySelector(".spark-line"));
+      const dot = getComputedStyle(svg.querySelector(".spark-now"));
+      const box = svg.getBoundingClientRect();
+      return {
+        wide: box.width > 100,
+        high: Math.round(svg.querySelector(".spark-line").getBoundingClientRect().height) > 0,
+        line: line.strokeWidth,
+        kept: line.vectorEffect,
+        inked: line.stroke !== "none" && line.fill === "none",
+        dot: dot.strokeWidth,
+        days: svg.querySelectorAll(".spark-day title").length,
+      };
+    })`)) as Record<string, unknown>[];
+    // Six headline figures, each a line of thirty days that keeps its width however wide its tile.
+    expect(drawn).toHaveLength(6);
+    for (const spark of drawn)
+      expect(spark).toEqual({
+        wide: true,
+        high: true,
+        line: "2px",
+        kept: "non-scaling-stroke",
+        inked: true,
+        dot: "9px",
+        days: 30,
+      });
+    expect(await page.evaluate(`document.querySelectorAll("script, [style]").length`)).toBe(0);
+    expect(refused).toEqual([]);
+  });
+
   it("signs out with its own form, and the session is gone", async () => {
     const page = await open();
     await page.getByRole("button", { name: "Sign out" }).click();

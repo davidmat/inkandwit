@@ -12,6 +12,7 @@ import {
   type AuditVia,
   FAIR_USE_DEFAULTS,
   isRefused,
+  type PortalStatistics,
 } from "@library/schema";
 import { afterEach, describe, expect, it } from "vitest";
 import * as changes from "../src/admin";
@@ -35,6 +36,7 @@ import {
 import { setInvitesLeft } from "../src/invites";
 import { memberLimits, setMemberLimits } from "../src/limits";
 import { changeMember } from "../src/members";
+import { rollUp } from "../src/statistics";
 import { newId, sha256Hex } from "../src/util";
 import { SoftwareAuthenticator } from "./authenticator";
 import {
@@ -392,6 +394,7 @@ const CALLS: Record<
   // The test database's own ceiling on spend, for the same reason.
   setFairUse: (api, token) => api.setFairUse(token, TEST_FAIR_USE),
   setAllowance: (api, token) => api.setAllowance(token, "no-such-member", 10),
+  statistics: (api, token) => api.statistics(token, 30),
   models: (api, token) => api.models(token),
   setModel: (api, token) =>
     api.setModel(token, "summarise", {
@@ -579,6 +582,7 @@ describe("the audit log", () => {
       "members",
       "limits",
       "fairUse",
+      "statistics",
       "models",
       "invites",
       "requests",
@@ -998,6 +1002,24 @@ describe("what the portal can see", () => {
         Date.now(),
       )
       .run();
+    // A stage of the pipeline that failed on one of her pages: its error names the page too.
+    await env.DB.prepare(
+      `INSERT INTO jobs (id, user_id, item_id, stage, status, error, created_at, updated_at)
+       VALUES (?, ?, ?, 'snapshot', 'failed', ?, ?, ?)
+       ON CONFLICT (item_id, stage, target_id) DO UPDATE SET
+         status = excluded.status, error = excluded.error, updated_at = excluded.updated_at`,
+    )
+      .bind(
+        newId(),
+        alice.id,
+        library.item,
+        `https://${CANARY}.example/keeping is not on a public host`,
+        Date.now(),
+        Date.now(),
+      )
+      .run();
+    // Counted for the statistics, as the schedule does.
+    await rollUp(env.DB, Date.now(), true);
     const { token } = await signedIn();
     const api = service();
     const answers: Record<string, unknown> = {
@@ -1005,6 +1027,7 @@ describe("what the portal can see", () => {
       members: await api.members(token),
       limits: await api.limits(token),
       fairUse: await api.fairUse(token),
+      statistics: await api.statistics(token, 90),
       models: await api.models(token),
       invites: await api.invites(token),
       jobs: await api.jobs(token),
@@ -1025,6 +1048,10 @@ describe("what the portal can see", () => {
     expect(JSON.stringify(answers.members)).toContain(alice.id);
     expect(JSON.stringify(answers.members)).toContain(addressOf(library));
     expect(JSON.stringify(answers.invites)).toContain(addressOf(library, "friend"));
+    // Her library is in the statistics as numbers: what was saved, and a failure by its kind.
+    const { figures } = answers.statistics as PortalStatistics;
+    expect(figures["items.saved"]?.at(-1)).toBeGreaterThanOrEqual(1);
+    expect(figures["failures.address"]?.at(-1)).toBeGreaterThanOrEqual(1);
     const jobs = answers.jobs as { job: string; last: { error: string | null } | null }[];
     expect(jobs.find((j) => j.job === "periodicals")?.last?.error).toBe(
       "could not read [address] for [text] at [site]",

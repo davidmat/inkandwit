@@ -13,6 +13,7 @@ import {
   type Workload,
 } from "@library/ai";
 import { fairUseLevel } from "./fair-use";
+import { upkeepRead } from "./statistics";
 import { newId, now } from "./util";
 
 const USAGE_ROW =
@@ -114,9 +115,19 @@ export class Ledger implements Gate {
 }
 
 /**
- * Books what the app spent on its own upkeep, for no member: it counts in the month for everyone,
- * which the ceiling is read from, and in nobody's allowance.
+ * Books the posts the app read from X for its own upkeep, for no member: their cost counts in the
+ * month for everyone, which the ceiling is read from, and in nobody's allowance.
  */
-export async function bookUpkeep(db: D1Database, costMicroEur: number, at = now()): Promise<void> {
-  if (costMicroEur > 0) await db.prepare(MONTH_ROW).bind(monthStart(at), costMicroEur).run();
+export async function bookUpkeep(
+  db: D1Database,
+  posts: number,
+  costMicroEur: number,
+  at = now(),
+): Promise<void> {
+  if (posts <= 0) return;
+  await db.batch([
+    db.prepare(MONTH_ROW).bind(monthStart(at), Math.max(0, costMicroEur)),
+    // No row of `usage` says this read was made, so the Statistics page is told here.
+    ...upkeepRead(db, posts, costMicroEur, at),
+  ]);
 }
