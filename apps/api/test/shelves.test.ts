@@ -249,8 +249,33 @@ describe("shelves", () => {
       stacks: 1,
       done: 1,
       all: 5,
+      deleted: 0,
     });
     expect((await call("/items?shelf=queue", { cookie })).status).toBe(400);
+  });
+
+  it("counts what waits in Deleted apart, so an emptied library is not a new one (decision 848)", async () => {
+    const { id: userId, cookie } = await createUser();
+    const nothing = { reading: 0, reference: 0, stacks: 0, done: 0, all: 0 };
+    // A new member's library holds nothing at all: the web app welcomes them.
+    expect(await json("/shelves", cookie, ShelfCounts)).toEqual({ ...nothing, deleted: 0 });
+    const first = await addItem(userId, "Read once");
+    const second = await addItem(userId, "Kept to look up", { shelf: "reference" });
+    expect((await send(`/items/${first}`, cookie, "DELETE")).status).toBe(204);
+    expect(await json("/shelves", cookie, ShelfCounts)).toEqual({
+      ...nothing,
+      reference: 1,
+      all: 1,
+      deleted: 1,
+    });
+    // Everything in Deleted: no view counts it, and it is still there to restore.
+    expect((await send(`/items/${second}`, cookie, "DELETE")).status).toBe(204);
+    expect(await json("/shelves", cookie, ShelfCounts)).toEqual({ ...nothing, deleted: 2 });
+    // Deleted for good, the library holds nothing again.
+    for (const id of [first, second]) {
+      expect((await send(`/items/${id}?permanently=true`, cookie, "DELETE")).status).toBe(204);
+    }
+    expect(await json("/shelves", cookie, ShelfCounts)).toEqual({ ...nothing, deleted: 0 });
   });
 
   it("makes Done and Archive owner actions that can be undone", async () => {

@@ -9,6 +9,7 @@
  * with a parameter means Alice owns a thing of that kind (`OWNED`), and for a route with a body
  * means a body that points at Alice's things (`BODIES`).
  */
+import { ExtensionSession, Me, SaveResponse } from "@library/schema";
 import { CONTRACT, type Operation } from "@library/schema/contract";
 import { beforeAll, describe, expect, it } from "vitest";
 import { AssistantService } from "../src/assistant-service";
@@ -253,8 +254,15 @@ describe("every library stays private", () => {
     expect(without).toEqual(NO_TEXT);
   });
 
-  it("Bob reaches nothing of Alice's through any route", async () => {
-    const before = await everythingOf(alice.id);
+  /**
+   * Every personal route, asked as Bob for Alice's things, through one of Bob's doors: what went
+   * wrong, as a list. `door` is what makes a request his.
+   */
+  async function reach(
+    door: RequestInit & { cookie?: string },
+    /** Routes this door is refused at whoever asks, before anything is looked up. */
+    shut: string[] = [],
+  ): Promise<string[]> {
     const problems: string[] = [];
     const secrets = [CANARY, ...Object.values(library), alice.id];
     // With a push key, so the push routes get as far as looking for the device.
@@ -268,18 +276,23 @@ describe("every library stays private", () => {
         path + (QUERIES[o.id]?.(library) ?? ""),
         {
           method: o.method.toUpperCase(),
-          cookie: bob.cookie,
+          ...door,
           ...(sent && sent.body !== null ? { body: JSON.stringify(sent.body) } : {}),
         },
         environment,
       );
       const text = await textOf(response);
       await response.body?.cancel().catch(() => {});
-      if (names && response.status !== 404)
-        problems.push(
-          `${o.id}: ${response.status} for Alice's thing, not 404: ${text.slice(0, 200)}`,
-        );
-      if (response.status === 403) problems.push(`${o.id}: 403 tells Bob the thing exists`);
+      if (shut.includes(o.id)) {
+        if (response.status !== 403)
+          problems.push(`${o.id}: ${response.status} through a door that is shut there, not 403`);
+      } else {
+        if (names && response.status !== 404)
+          problems.push(
+            `${o.id}: ${response.status} for Alice's thing, not 404: ${text.slice(0, 200)}`,
+          );
+        if (response.status === 403) problems.push(`${o.id}: 403 tells Bob the thing exists`);
+      }
       if (response.status >= 500)
         problems.push(`${o.id}: ${response.status} ${text.slice(0, 200)}`);
       for (const secret of secrets)
@@ -290,15 +303,77 @@ describe("every library stays private", () => {
     }
     await settleBackground();
     queued.length = 0;
-    expect(problems).toEqual([]);
+    return problems;
+  }
 
+  it("Bob reaches nothing of Alice's through any route", async () => {
+    const before = await everythingOf(alice.id);
+    expect(await reach({ cookie: bob.cookie })).toEqual([]);
     expect(await everythingOf(alice.id), "nothing of Alice's changed").toEqual(before);
     await expectNothingOfAlice();
   });
 
+  /**
+   * What only the web app's own session may do (`webSession` in index.ts): change the account's
+   * address or its ways to sign in, close it, or send an invitation. The extension's session is
+   * answered 403 there before anything is looked up, for its own account too, so that answer says
+   * nothing about anyone's things.
+   */
+  const WEB_APP_ONLY = [
+    "leaveMembership",
+    "changeEmail",
+    "newPasskeyOptions",
+    "addPasskey",
+    "removePasskey",
+    "removeGoogle",
+    "sendInvite",
+  ];
+
+  // Criterion 20: a second member's extension reaches only their own library. The extension has
+  // a door of its own, a session it is handed at its Connect page and sends as a bearer token
+  // from its own origin (decision 507), so every route is tried through that door too. By a
+  // member who has done nothing yet: what Bob typed in the walk above is in his own answers.
+  it("another member's extension reaches nothing of Alice's through any route", async () => {
+    const carol = await createUser("Carol");
+    const extension = testEnv.EXTENSION_ORIGINS.split(",")[0] as string;
+    const page = await call(
+      `/extension-sign-in?extension=${extension.replace("chrome-extension://", "")}`,
+      { cookie: carol.cookie, redirect: "manual" },
+    );
+    const code = (await page.text()).match(/"code":"([^"]+)"/)?.[1];
+    expect(code, "the hand-off page holds a code").toBeTruthy();
+    const session = await call("/extension/sessions", {
+      method: "POST",
+      headers: { Origin: extension },
+      body: JSON.stringify({ code }),
+    });
+    expect(session.status).toBe(201);
+    const { token } = ExtensionSession.parse(await session.json());
+    const door = { headers: { Origin: extension, Authorization: `Bearer ${token}` } };
+    // The door is Carol's: it answers with her account, and what it saves lands in her library.
+    expect(Me.parse(await (await call("/me", door)).json()).id).toBe(carol.id);
+
+    const before = await everythingOf(alice.id);
+    expect(await reach(door, WEB_APP_ONLY)).toEqual([]);
+    expect(await everythingOf(alice.id), "nothing of Alice's changed").toEqual(before);
+    await expectNothingOfAlice(carol.id);
+
+    const saved = await call("/items", {
+      method: "POST",
+      ...door,
+      body: JSON.stringify({ url: "https://example.com/bobs-extension-saved-this" }),
+    });
+    expect(saved.status).toBe(202);
+    const { id } = SaveResponse.parse(await saved.json());
+    expect((await call(`/items/${id}`, { cookie: carol.cookie })).status).toBe(200);
+    expect((await call(`/items/${id}`, { cookie: alice.cookie })).status).toBe(404);
+    await settleBackground();
+    queued.length = 0;
+  });
+
   /** Bob's own library holds no id of Alice's, and the canary only where Bob typed it himself. */
-  async function expectNothingOfAlice() {
-    const his = await everythingOf(bob.id);
+  async function expectNothingOfAlice(who = bob.id) {
+    const his = await everythingOf(who);
     const typed = new Set(["chat_messages", "idempotency_keys", "librarian_runs", "events"]);
     for (const [table, all] of Object.entries(his)) {
       if (!typed.has(table))

@@ -168,18 +168,33 @@ export class Library {
     return { items, next: results.length > limit && last ? `${last.createdAt}.${last.id}` : null };
   }
 
-  /** How many items each Library view holds. */
+  /**
+   * How many items each Library view holds, and how many wait in Deleted. Those are in no view,
+   * but a library whose items are all there is not one that holds nothing (decision 848). One
+   * statement, over the rows the count of the shelves read already.
+   */
   async shelfCounts(): Promise<ShelfCounts> {
     const { results } = await this.db
       .prepare(
-        "SELECT shelf, COUNT(*) AS n FROM items WHERE user_id = ? AND deleted_at IS NULL GROUP BY shelf",
+        "SELECT shelf, deleted_at IS NOT NULL AS gone, COUNT(*) AS n FROM items WHERE user_id = ? GROUP BY shelf, gone",
       )
       .bind(this.userId)
-      .all<{ shelf: Shelf; n: number }>();
-    const counts: ShelfCounts = { reading: 0, reference: 0, stacks: 0, done: 0, all: 0 };
+      .all<{ shelf: Shelf; gone: number; n: number }>();
+    const counts: ShelfCounts = {
+      reading: 0,
+      reference: 0,
+      stacks: 0,
+      done: 0,
+      all: 0,
+      deleted: 0,
+    };
     for (const row of results) {
-      counts[row.shelf] = row.n;
-      counts.all += row.n;
+      if (row.gone) {
+        counts.deleted += row.n;
+      } else {
+        counts[row.shelf] = row.n;
+        counts.all += row.n;
+      }
     }
     return counts;
   }

@@ -151,6 +151,7 @@ import { endItemReport, itemReport, reportItem } from "./reports";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
 import { search } from "./search";
+import { setup } from "./setup";
 import {
   addPasskey,
   newPasskeyOptions,
@@ -252,6 +253,8 @@ api.get("/me", async (c) => {
     .first<{ id: string; name: string; admin: number }>();
   return c.json(Me.parse(user ? { ...user, admin: user.admin === 1 } : null));
 });
+
+api.get("/setup", (c) => c.json(setup(c.env)));
 
 /**
  * Save. Only the work needed to answer is on the request path: the client's page (if any) goes to

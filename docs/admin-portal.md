@@ -30,7 +30,7 @@ Only an account with the admin role gets in. The first account of an environment
 | Reports | The pages members shared with **Report a problem**, newest first: the day each was shared, its member, the page, what the member said is wrong, whether the page was read, the day the share ends and the day you first opened it. A page opens on what the member said, its address, each stage of the pipeline with its tries and its error, the saved copy as a file to download, and the text as the reader shows it ([Reports](#reports)) |
 | Models | For each workload, the model in use, its fallback and its price; choose another from the catalogue or type one that is not listed, reset to the default, try the web search provider, and restart re-embedding |
 | Background jobs | Every step of the 15-minute schedule with its last run, and **Run now** |
-| Audit log | What admins did, newest first, with the value before and after |
+| Audit log | What admins did, newest first, with the value before and after. Under the newest records, **A reading outside the portal**: a form of two choices to write down that the database or the saved files were read with Cloudflare's own tools, and why ([The audit log](#the-audit-log)) |
 
 A link in the menu leads to the [model test bench](test-bench.md), which stays its own site.
 
@@ -45,6 +45,16 @@ The admin sees accounts, settings and counts. No answer the portal gets from the
 - **A failed call to an outside service** is shown as its kind: the service said too much was asked of it, refused the app's key, answered with an error of its own, gave no answer, or failed in another way. The error's words are kept nowhere but the Worker's log, because they can hold a saved page's address or what was searched for (decision 844).
 
 A test seeds a library whose every field carries one made-up word, calls every method of the service, and fails if the word comes back (`apps/api/test/admin-service.test.ts`). The statistics are counted over that library first, with a failed stage and a failed call to a service whose errors hold the word. The test then shares one page of that library and calls every method again: the word may come back from the three methods of Reports and from no other, and the audit log holds the share's id and nothing of the page. Once the share is stopped it calls them a third time, and the word is gone from all of them.
+
+## What the Workers' logs keep
+
+The portal is not the only place an operator can look. Cloudflare keeps the Workers' logs for up to seven days, and the admin reads them in the Cloudflare dashboard to find faults. What they hold is set in each Worker's `wrangler.jsonc` and said on the privacy page (decision 849):
+
+- **A line for each request**: when, the address asked for, the request's headers with the internet address and the browser, and how it ended. `redact_query_string` takes the values out of what follows the `?` of the address before the line is kept (Wrangler's schema says the query string is removed, Cloudflare's Workers Logs page that its values are redacted: in both readings no value is kept, and a parameter's name is the app's own word), because that is where search words (`GET /search?q=`), an uploaded file's name and a title for suggested Collections travel. A path can hold an id, never a title. Bodies are not logged.
+- **The lines the app writes when something fails**: ids, counts and the error's own words, which can hold a saved page's address or a feed's title. That is why the portal shows such an error only with its addresses and quoted words replaced.
+- **No traces.** A trace's span of a `fetch` holds the whole address fetched, and the API Worker fetches the pages its members save, so tracing is off for every Worker. A trace that started in the MCP Worker would go on into the API Worker, so it is off there too.
+
+A test reads every `wrangler.jsonc` and fails when a Worker logs without `redact_query_string`, or turns traces on, at the top or in an environment (`scripts/logs.test.ts`). A new route must not carry a library's words in its path.
 
 ## Statistics
 
@@ -148,12 +158,15 @@ Every change an admin makes is written to `admin_audit`, whichever door it came 
 | `member.remove`, `member.restore` | A member's account is closed with its day of deletion, or that is taken back |
 | `job.run` | A background job is started with Run now |
 | `report.read`, `report.copy` | An admin opened a page its member shared, or downloaded its saved copy. The record holds the share's id and nothing of the page or of what the member wrote |
+| `outside.read` | An admin wrote down that a library's data was read outside the portal: the store (`database` or `files`) and one of two reasons (`legal`, `security`). The admin writes it; nothing else can |
 
 A change and its record go to the database in one batch, so neither exists without the other. The two records of Reports are of something read, the one thing of a library an admin can read: opening a shared page writes its record in the batch that notes the first opening, and a download writes its record before the copy is fetched, so a copy is never handed out without one. A change that is made only when a condition holds (an invite not yet used, no run of the job under way) writes its record under the same condition in that batch, so a second press that changes nothing leaves no record. Two actions are more than one write to the database: a web search trial is a paid call to the provider, and a restart of re-embedding writes a row and queues a message for every library. Their record is written first, as what was asked for, so neither happens without one; such a record can stand for a search or a restart that then failed. A `job.run` record names the run, and how the run went is on the run itself. A test gives each change a record the table refuses and checks that nothing was changed.
 
 A record holds ids, settings and times. It holds no name but the admin's own and no text a person typed: the address and the note of an invite are kept with the invite and not copied into its record, which says when the invite ends and whether it was e-mailed (decision 800). The log outlives every account, so what it says about a deleted member is the account's id and what the admin did.
 
 The log only grows. Three triggers on the table refuse an `UPDATE`, a `DELETE` and an `INSERT` that would replace a record (SQLite's `INSERT OR REPLACE` removes the old row without firing a delete trigger). Records are read newest first by `seq`, the order they were written in, 50 to a page.
+
+**A reading outside the portal.** Whoever runs the service can read its database and its saved files with Cloudflare's own tools, and no code of the app sees that happen. The privacy policy allows it where the law requires it or to deal with a security incident, and says that each time is written into this log (decisions 763 and 849). So the audit page has a form for it, under the newest records: what was read and which of the two reasons, as two choices. It takes no words, because the log holds nothing a person typed, and `recordOutsideRead` refuses anything but the form's own values. The record is a rule kept by hand: write it on the day.
 
 `ai_settings_changes`, the older record of model changes, is still written beside it: for a change made from the bench it holds the run, its score and its dataset (decision 338).
 

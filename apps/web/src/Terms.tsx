@@ -1,0 +1,28 @@
+/**
+ * Where the terms of use and the privacy policy are (milestone 19, criterion 21): pages of the
+ * landing site, the same for every environment. They are named where an account is made, and
+ * kept under Account in Membership.
+ */
+export const TERMS = "https://inkandwit.app/terms";
+export const PRIVACY = "https://inkandwit.app/privacy";
+
+const outside = { rel: "noopener noreferrer", target: "_blank" } as const;
+
+/** One line with both. `joining` is said to a person about to make their account. */
+export function TermsLine({ joining = false }: { joining?: boolean }) {
+  return (
+    <p className="muted terms-line">
+      <small>
+        {joining ? "Making an account means agreeing to the " : "Your membership is under the "}
+        <a href={TERMS} {...outside}>
+          terms of use
+        </a>
+        . The{" "}
+        <a href={PRIVACY} {...outside}>
+          privacy policy
+        </a>{" "}
+        says what is kept and who can see it.
+      </small>
+    </p>
+  );
+}

@@ -13,7 +13,7 @@ This page holds everything the store asks for, so the listing can be pasted in a
 
 The workflow also runs once a day, and can be run by hand from `main` (Actions, "Chrome Web Store", Run workflow). Every run keeps the package it built as an artifact, `inkandwit-extension-store-<version>.zip`, the zip itself. Until the secrets below exist, it builds the package, says in the run's summary that the store is not set up, and uploads nothing.
 
-The store item has an ID of its own, different from the unpacked build's (`oggkbdkhnammeockkocgfbfnegonbold`). The production API accepts both: the store item's origin is listed in production's `EXTENSION_ORIGINS` (decision 509), and the deploy also passes the repository variable `CHROME_WEB_STORE_ITEM_ID` as `EXTENSION_STORE_ID` (decision 501).
+The store item has an ID of its own, different from the unpacked build's (`oggkbdkhnammeockkocgfbfnegonbold`). The production API accepts both: the store item's origin is listed in production's `EXTENSION_ORIGINS` (decision 509). Production's `EXTENSION_STORE_ID` in `apps/api/wrangler.jsonc` names the item too: it is where the app sends a new member to install the extension (`https://chromewebstore.google.com/detail/<id>`, decision 848). The deploy passes the repository variable `CHROME_WEB_STORE_ITEM_ID` in its place only when that variable is set (decision 501); the upload below still needs the variable.
 
 ## Setting it up (the owner, once)
 

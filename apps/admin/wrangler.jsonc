@@ -8,7 +8,8 @@
   "main": "src/index.tsx",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
-  "observability": { "enabled": true },
+  // Logs without what follows the `?` of an address (decision 849), as for every Worker here.
+  "observability": { "enabled": true, "redact_query_string": true },
   // The stylesheet and its font are copied into dist/assets before every deploy and dev run.
   "build": { "command": "pnpm run assets" },
   "assets": { "directory": "./dist/assets", "binding": "ASSETS" },

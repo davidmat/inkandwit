@@ -15,6 +15,7 @@ import { askToAdd, CHANGED, libraryChanged } from "./events";
 import { ItemCollections } from "./ItemCollections";
 import { Dialog, Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
 import { notify } from "./notify";
+import { Welcome } from "./Setup";
 import { usePageTitle } from "./title";
 import { useMedia } from "./use-media";
 import { Time } from "./when";
@@ -712,6 +713,13 @@ export function Library({
               <Failure message={loadError} onRetry={() => void refresh()} />
             ) : items === null ? (
               <Loading rows={6} />
+            ) : items.length === 0 &&
+              view === "reading" &&
+              counts?.all === 0 &&
+              counts.deleted === 0 ? (
+              // Nothing saved at all, and nothing waiting in Deleted: a new member's first screen
+              // (decision 848). A member who emptied their library gets the shelf's own line.
+              <Welcome api={api} />
             ) : items.length === 0 ? (
               <Empty
                 action={

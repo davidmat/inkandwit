@@ -28,6 +28,8 @@ import type {
   JobState,
   MemberChange,
   MemberLimits,
+  OutsideReason,
+  OutsideStore,
   PortalAdmin,
   PortalFairUse,
   PortalIntegration,
@@ -58,7 +60,7 @@ import {
   setModel,
   tryWebSearch,
 } from "./admin";
-import { type Actor, auditPage, auditRecord } from "./admin-audit";
+import { type Actor, auditPage, auditRecord, recordOutsideRead } from "./admin-audit";
 import { portalJobs, runJobNow } from "./admin-jobs";
 import { type AppEnv, forgetSessions, SESSION_COOKIE } from "./auth";
 import { fairUseFigures, setAllowance, setFairUse } from "./fair-use";
@@ -506,5 +508,16 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
   async audit(token: string, before?: string): Promise<Answer<AuditPage>> {
     if (!(await this.#actor(token))) return REFUSED;
     return auditPage(this.env.DB, typeof before === "string" ? before : undefined);
+  }
+
+  async recordOutsideRead(
+    token: string,
+    reason: OutsideReason,
+    store: OutsideStore,
+  ): Promise<Answer<{ ok: true } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const recorded = await recordOutsideRead(this.env.DB, actor, reason, store);
+    return isProblem(recorded) ? failed(recorded) : recorded;
   }
 }

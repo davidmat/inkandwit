@@ -9,7 +9,9 @@
   // global_fetch_strictly_public: fetches always leave through the public internet, which the
   // OAuth server needs to fetch MCP clients' metadata documents safely (decision 171).
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
-  "observability": { "enabled": true, "traces": { "enabled": true } },
+  // Logs without what follows the `?` of an address, and no traces (decision 849): a trace that
+  // starts here would go on into the API Worker, whose fetches are of the pages members save.
+  "observability": { "enabled": true, "redact_query_string": true },
   "vars": {
     "ENVIRONMENT": "local",
     "COMMIT": "local",

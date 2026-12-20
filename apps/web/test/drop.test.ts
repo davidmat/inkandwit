@@ -81,7 +81,7 @@ async function open(hash = ""): Promise<{ page: Page; calls: Call[] }> {
     if (url.pathname === "/items" && request.method() === "GET")
       return json({ items: [], next: null });
     if (url.pathname === "/shelves")
-      return json({ reading: 0, reference: 0, done: 0, stacks: 0, all: 0 });
+      return json({ reading: 0, reference: 0, done: 0, stacks: 0, all: 0, deleted: 0 });
     if (url.pathname === "/up-next") return json({ entries: [] });
     if (url.pathname === "/encyclopedia")
       return json({ kinds: [], topics: [], recent: [], total: 0 });

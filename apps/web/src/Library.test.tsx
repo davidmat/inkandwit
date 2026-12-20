@@ -236,7 +236,14 @@ describe("Library views", () => {
     const listItems = vi.fn(async () => ({ items: [], next: null }));
     const api = fakeApi({
       listItems,
-      shelves: vi.fn(async () => ({ reading: 3, reference: 2, done: 4, stacks: 1, all: 10 })),
+      shelves: vi.fn(async () => ({
+        reading: 3,
+        reference: 2,
+        done: 4,
+        stacks: 1,
+        all: 10,
+        deleted: 0,
+      })),
     });
     render(<Library api={api} me={me} view="stacks" />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Reading");
@@ -433,7 +440,14 @@ describe("Library views", () => {
     }));
     const api = fakeApi({
       listItems: vi.fn(async () => ({ items: entries.map((e) => e.item), next: null })),
-      shelves: vi.fn(async () => ({ reading: 3, reference: 2, stacks: 1, done: 0, all: 6 })),
+      shelves: vi.fn(async () => ({
+        reading: 3,
+        reference: 2,
+        stacks: 1,
+        done: 0,
+        all: 6,
+        deleted: 0,
+      })),
       upNext: vi.fn(async () => ({ entries })),
     });
     const tabs = (container: HTMLElement) =>
@@ -554,7 +568,17 @@ describe("Library views", () => {
     const asked = vi.fn();
     window.addEventListener(ADD, asked);
     try {
-      render(<Library api={fakeApi()} me={me} view="reading" />);
+      // The library holds something, on another shelf: one that holds nothing at all welcomes
+      // its member instead (decision 848, `Setup.test.tsx`).
+      const elsewhere = vi.fn(async () => ({
+        reading: 0,
+        reference: 1,
+        stacks: 0,
+        done: 0,
+        all: 1,
+        deleted: 0,
+      }));
+      render(<Library api={fakeApi({ shelves: elsewhere })} me={me} view="reading" />);
       await screen.findByText(/Nothing to read\./);
       const add = screen.getByRole("button", { name: "Add a link or a file" });
       expect(add.getAttribute("aria-haspopup")).toBe("dialog");
@@ -610,6 +634,15 @@ describe("Library views", () => {
         <Library
           api={fakeApi({
             listItems: vi.fn(async () => ({ items, next: null })),
+            // The one item stays in the library when it is Done, so the library is never empty.
+            shelves: vi.fn(async () => ({
+              reading: items.length,
+              reference: 0,
+              done: 1 - items.length,
+              stacks: 0,
+              all: 1,
+              deleted: 0,
+            })),
             moveToShelf,
             upNext,
           })}
@@ -952,7 +985,8 @@ describe("Home", () => {
     // No second question, and no bare skeleton before the tabs: they are there in the first draw.
     expect(screen.getByRole("navigation", { name: "Reading views" })).toBeTruthy();
     expect(api.me).not.toHaveBeenCalled();
-    await screen.findByText(/Nothing to read\./);
+    // This library holds nothing, so what arrives is the welcome (decision 848).
+    await screen.findByRole("heading", { name: "Welcome to your library" });
     cleanup();
     // Signed out, the shell says so, and the card is drawn without asking either.
     render(
