@@ -708,14 +708,26 @@ export function ItemPage({
    * 466), and the page then waits for it as for any item that is still being read.
    */
   const [retrying, setRetrying] = useState(false);
+  /**
+   * The item the save answered with when it is not this one: the address is kept as another item
+   * (an older copy of it, or one made because this one was deleted elsewhere), so nothing was read
+   * again here, and the page says where the address is kept.
+   */
+  const [keptAs, setKeptAs] = useState<{ for: string; id: string } | null>(null);
   async function retry() {
     if (!item || retrying) return;
     setRetrying(true);
     setError(null);
     try {
       const saved = await api.save(item.url);
-      if (saved.id === itemId) setItem({ ...item, status: saved.status, error: null });
-      setAttempt((n) => n + 1);
+      if (saved.id === itemId) {
+        setKeptAs(null);
+        setItem({ ...item, status: saved.status, error: null });
+        setAttempt((n) => n + 1);
+      } else {
+        setKeptAs({ for: itemId, id: saved.id });
+        libraryChanged();
+      }
     } catch (e) {
       fail(e);
     } finally {
@@ -1135,6 +1147,13 @@ export function ItemPage({
                     Delete
                   </button>
                 </p>
+                {keptAs?.for === itemId ? (
+                  <p role="status">
+                    This address is kept as another item, so nothing was read again here.{" "}
+                    <a href={`/items/${encodeURIComponent(keptAs.id)}`}>Open that item</a>, and
+                    delete this one if it is no longer needed.
+                  </p>
+                ) : null}
               </div>
             ) : item.status !== "ready" ? (
               <p className="muted" role="status">

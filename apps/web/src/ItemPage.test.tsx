@@ -836,6 +836,32 @@ describe("reader states (milestone 15)", () => {
     );
   });
 
+  it("says where the address is kept when Retry is answered with another item", async () => {
+    // An older copy of the page, or this item deleted on another device: the save answers with
+    // the one item for the address (decision 752), and nothing is read again for this one.
+    const failed = { ...ITEM, status: "failed" as const, error: "The page answered 403." };
+    const getItem = vi.fn(async () => failed);
+    const save = vi.fn(async () => ({
+      id: "item 2",
+      type: "article" as const,
+      status: "ready" as const,
+    }));
+    render(<ItemPage api={fakeApi({ getItem, save })} itemId="item1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    const said = await screen.findByRole("status");
+    expect(said.textContent).toContain("This address is kept as another item");
+    expect(within(said).getByRole("link", { name: "Open that item" }).getAttribute("href")).toBe(
+      "/items/item%202",
+    );
+    // This item is as it was: still failed, with its moves, and not loaded again.
+    expect(screen.getByText("Couldn't read this page.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Retry" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+    expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();
+    expect(getItem).toHaveBeenCalledTimes(1);
+  });
+
   it("offers Try again when the item cannot be loaded, and loads it again", async () => {
     let calls = 0;
     const getItem = vi.fn(async () => {

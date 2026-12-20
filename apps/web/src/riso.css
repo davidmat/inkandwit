@@ -3102,6 +3102,12 @@ input.title-input {
   margin: 8px 0 24px;
 }
 
+/* What Retry found when the address is kept as another item: a line of its own under the moves. */
+.item-failed [role="status"] {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 .failure-actions {
   align-items: center;
   display: flex;
