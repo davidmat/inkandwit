@@ -3,6 +3,8 @@ import { monthStart } from "@library/ai";
 import { SaveResponse } from "@library/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectiveConfig } from "../src/ai";
+import { holdXPosts } from "../src/fair-use";
+import { Ledger } from "../src/ledger";
 import {
   type ApiAnswer,
   type ApiPost,
@@ -374,6 +376,131 @@ describe("saving a link to an X post", () => {
     // Her posts were held first, then given back: X was not asked, and nothing is left of it.
     expect(x.calls).toEqual([]);
     expect(await booked(ada.id)).toEqual({ rows: 0, posts: 0, cost: 0 });
+  });
+
+  it("keeps what a read answered when its booking fails, and a failed read its own error", async () => {
+    const away = {
+      hold: async () => async () => {
+        throw new Error("the ledger is away");
+      },
+    };
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      // The read was made and kept, and the booking after it failed: the save has its capture.
+      const x = anyPost();
+      const id = newPostId();
+      const url = `https://x.com/adalovelace/status/${id}`;
+      expect(await xCapture(env.DB, x.api, url, { reader: away })).toContain(`Post ${id}`);
+      expect(logged).toHaveBeenCalledWith(
+        "X read: booking the reader's posts failed",
+        expect.objectContaining({ message: "the ledger is away" }),
+      );
+      // It is kept for everyone and its claim is released, so no save pays for the post again.
+      const calls = x.calls.length;
+      expect(await xCapture(env.DB, x.api, url)).toContain(`Post ${id}`);
+      expect(x.calls).toHaveLength(calls);
+      const claims = await env.DB.prepare(
+        "SELECT COUNT(*) AS n FROM x_capture_claims WHERE post_id = ?",
+      )
+        .bind(id)
+        .first<{ n: number }>();
+      expect(claims?.n).toBe(0);
+
+      // A read that failed says why it failed, not what went wrong after it.
+      const busy = fakeX(() => new Response("busy", { status: 503 }));
+      await expect(
+        xCapture(env.DB, busy.api, `https://x.com/adalovelace/status/${newPostId()}`, {
+          reader: away,
+        }),
+      ).rejects.toThrow("503");
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("settles a hold once, however often it is settled", async () => {
+    const ada = await createUser();
+    // A month of its own, so the sum for everyone is this test's alone.
+    const at = Date.UTC(2007, 3, 3, 12);
+    const month = () =>
+      env.DB.prepare("SELECT micro_eur FROM spend_months WHERE month = ?")
+        .bind(monthStart(at))
+        .first<{ micro_eur: number }>();
+    const ledger = new Ledger(env.DB, ada.id, { clock: () => at });
+    const held = await holdXPosts(env.DB, ada.id, 10, at);
+    expect(held).not.toBeNull();
+    expect(await booked(ada.id)).toEqual({ rows: 1, posts: 10, cost: 0 });
+    await ledger.settleX(held ?? "", 3, 13_500);
+    await ledger.settleX(held ?? "", 3, 13_500);
+    expect(await booked(ada.id)).toEqual({ rows: 1, posts: 3, cost: 13_500 });
+    expect(await month()).toEqual({ micro_eur: 13_500 });
+  });
+
+  it("tries a booking the database refused once more, so the posts are not left unbooked", async () => {
+    const x = anyPost();
+    const ada = await createUser();
+    // A database whose next batch fails as D1 does when a connection is lost: the settle's.
+    let failures = 0;
+    const once = new Proxy(env.DB, {
+      get(target, property) {
+        if (property === "batch" && failures === 0)
+          return async () => {
+            failures++;
+            throw new Error("D1_ERROR: Network connection lost.");
+          };
+        const value = Reflect.get(target, property);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const { eurPerUsd } = await effectiveConfig(testEnv);
+    const settle = await xReader({ ...testEnv, DB: once }, ada.id).hold(10);
+    await settle?.(2);
+    expect(failures).toBe(1);
+    expect(await booked(ada.id)).toEqual({
+      rows: 1,
+      posts: 2,
+      cost: Math.round(2 * X_USD_A_POST * eurPerUsd * 1_000_000),
+    });
+    // The read itself is unharmed by a booking that fails for good.
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const down = new Proxy(env.DB, {
+        get(target, property) {
+          if (property === "batch")
+            return async () => {
+              throw new Error("D1_ERROR: Network connection lost.");
+            };
+          const value = Reflect.get(target, property);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+      const id = newPostId();
+      expect(
+        await xCapture(env.DB, x.api, `https://x.com/adalovelace/status/${id}`, {
+          reader: xReader({ ...testEnv, DB: down }, ada.id),
+        }),
+      ).toContain(`Post ${id}`);
+      expect(logged).toHaveBeenCalledWith(
+        "X read: booking the reader's posts failed",
+        expect.any(Error),
+      );
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("books a dollar as a euro when the Worker's own rate cannot be read", async () => {
+    const ada = await createUser();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const settle = await xReader({ DB: env.DB, WORKLOADS: "{" as never }, ada.id).hold(10);
+      await settle?.(3);
+      // Three posts at half a cent, and not nothing.
+      expect(await booked(ada.id)).toEqual({ rows: 1, posts: 3, cost: 15_000 });
+      expect(logged).toHaveBeenCalledTimes(1);
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it("reads an X Article's text with a request of its own", async () => {

@@ -66,6 +66,10 @@ export class Ledger implements Gate {
    * Settles the posts held for a read of X (`holdXPosts`) with what X returned: the row takes the
    * posts and their cost, a row like a model call's (criterion 14), and the cost is added to what
    * everyone spent this month. A read that asked X for nothing gives its hold back.
+   *
+   * Safe to do twice, so a caller may try again after a failure it cannot tell from a lost
+   * answer: the month is added to only while the hold has no cost yet, in the batch that gives
+   * it one.
    */
   async settleX(holdId: string, posts: number, costMicroEur: number): Promise<void> {
     if (posts <= 0) {
@@ -78,10 +82,17 @@ export class Ledger implements Gate {
     await this.db.batch([
       this.db
         .prepare(
+          `INSERT INTO spend_months (month, micro_eur)
+           SELECT ?1, ?2 WHERE NOT EXISTS
+             (SELECT 1 FROM usage WHERE user_id = ?3 AND id = ?4 AND cost_micro_eur > 0)
+           ON CONFLICT(month) DO UPDATE SET micro_eur = micro_eur + excluded.micro_eur`,
+        )
+        .bind(monthStart(this.clock()), costMicroEur, this.userId, holdId),
+      this.db
+        .prepare(
           "UPDATE usage SET input_units = ?, cost_micro_eur = ? WHERE user_id = ? AND id = ?",
         )
         .bind(posts, costMicroEur, this.userId, holdId),
-      this.db.prepare(MONTH_ROW).bind(monthStart(this.clock()), costMicroEur),
     ]);
   }
 

@@ -761,7 +761,7 @@ export async function xCapture(
     const settle = reader ? await reader.hold(reserved) : undefined;
     if (settle === null) return null;
     if (!(await reserve(db, api, now, reserved))) {
-      await settle?.(0);
+      await afterRead("giving the reader's hold back", () => settle?.(0));
       console.warn(`X daily read limit (${api.dailyPostLimit} posts) reached; reading the page`);
       return null;
     }
@@ -770,15 +770,30 @@ export async function xCapture(
       return await readAndKeep(db, api, target.id, url, now);
     } finally {
       const read = api.postsRead - before;
-      await spend(db, now, read - reserved);
+      // Each by itself: the day's count failing must not keep the reader's posts from being
+      // booked, and neither may replace what the read answered.
+      await afterRead("settling the day's count", () => spend(db, now, read - reserved));
       // X bills what it returned, also when the read then failed: booked either way.
-      await settle?.(read);
+      await afterRead("booking the reader's posts", () => settle?.(read));
     }
   } finally {
     await db
       .prepare("DELETE FROM x_capture_claims WHERE post_id = ? AND token = ?")
       .bind(target.id, token)
       .run();
+  }
+}
+
+/**
+ * The bookkeeping around a read. A failure of it is logged and goes no further: thrown from the
+ * `finally` of a read it would turn a capture that was read and kept into a failed save, and
+ * hide the error of a read that failed. The log names no post and no member.
+ */
+async function afterRead(what: string, step: () => Promise<void> | undefined): Promise<void> {
+  try {
+    await step();
+  } catch (error) {
+    console.error(`X read: ${what} failed`, error);
   }
 }
 

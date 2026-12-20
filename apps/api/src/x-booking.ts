@@ -4,7 +4,7 @@
  * counts in their allowance like a model call, and they have a number of posts for a day beside
  * it. A read the app makes by itself is booked to no member.
  */
-import { effectiveConfig } from "./ai";
+import { workloadConfig } from "./ai";
 import { atCeiling, holdXPosts } from "./fair-use";
 import { bookUpkeep, Ledger } from "./ledger";
 import type { XReader } from "./x-api";
@@ -14,8 +14,22 @@ export const X_USD_A_POST = 0.005;
 
 type Rates = Pick<Env, "DB" | "WORKLOADS">;
 
-async function costOf(env: Rates, posts: number): Promise<number> {
-  const { eurPerUsd } = await effectiveConfig(env);
+/**
+ * What `posts` cost, in millionths of a euro. The rate is the Worker's own variable, which no
+ * setting of the admin's changes, so nothing is read from the database here: a booking has as
+ * little as possible that can fail. Should the variable be unreadable, a dollar is booked as a
+ * euro, a little more than it cost, because money spent is never booked as nothing.
+ */
+function costOf(env: Rates, posts: number): number {
+  let eurPerUsd = 1;
+  try {
+    eurPerUsd = workloadConfig(env).eurPerUsd;
+  } catch (error) {
+    console.error(
+      "X booking: the euro's rate could not be read, a dollar is booked as a euro",
+      error,
+    );
+  }
   return Math.round(posts * X_USD_A_POST * eurPerUsd * 1_000_000);
 }
 
@@ -25,8 +39,13 @@ export function xReader(env: Rates, userId: string): XReader {
     async hold(posts) {
       const held = await holdXPosts(env.DB, userId, posts);
       if (!held) return null;
-      return async (read) =>
-        new Ledger(env.DB, userId).settleX(held, read, await costOf(env, read));
+      return async (read) => {
+        const ledger = new Ledger(env.DB, userId);
+        const cost = costOf(env, read);
+        // D1 tries no write again by itself, and settling is safe to do twice (`settleX`): one
+        // more try before the read's posts are left held and their cost booked nowhere.
+        await ledger.settleX(held, read, cost).catch(() => ledger.settleX(held, read, cost));
+      };
     },
   };
 }
@@ -40,7 +59,7 @@ export function xUpkeep(env: Rates): XReader {
   return {
     async hold() {
       if (await atCeiling(env.DB)) return null;
-      return async (read) => bookUpkeep(env.DB, await costOf(env, read));
+      return async (read) => bookUpkeep(env.DB, costOf(env, read));
     },
   };
 }
