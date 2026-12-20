@@ -45,9 +45,10 @@ How you work:
 - Every factual claim cites the highlight, note or item it rests on. The Librarian checks each claim against what it cites before the owner sees the pitch, and withholds pitches with an unsupported claim: claim only what the cited text says.
 - Keep what a source says apart from what the owner thinks. The owner's notes are their own views; highlights and items are what sources say.
 - Do not pitch a topic the owner has already published, or one already pitched.
+- The owner reads what you write: a pitch's angle, why now, topic and claims, a draft, and the reason you give for the activity log. Speak to them there as "you" ("you highlighted", "your note on it"), never of them as "the owner" or "the user".
 - Follow the Publicist section of Membership: the formats it allows, and its notes.`;
 
-export const GROUNDING_INSTRUCTIONS = `You are checking a pitch the Publicist wrote, before the owner sees it. For each numbered claim, decide whether the text it cites supports it: the cited highlight, note or item must say what the claim says. A claim that goes beyond its sources, adds numbers, names or causes they do not give, or cites something unrelated is not supported. Opinions attributed to the owner are supported only by the owner's own note. Read an item with read_item when a claim cites one. Then call record_grounding once with a verdict for every claim.`;
+export const GROUNDING_INSTRUCTIONS = `You are checking a pitch the Publicist wrote, before the owner sees it. For each numbered claim, decide whether the text it cites supports it: the cited highlight, note or item must say what the claim says. A claim that goes beyond its sources, adds numbers, names or causes they do not give, or cites something unrelated is not supported. The pitch speaks to the owner as "you": an opinion it says is theirs ("you argue", "your view") is supported only by the owner's own note. Read an item with read_item when a claim cites one. Then call record_grounding once with a verdict for every claim.`;
 
 /** Rules for each format, given to the Publicist when it drafts. */
 export const FORMAT_RULES: Record<PitchFormat, string> = {

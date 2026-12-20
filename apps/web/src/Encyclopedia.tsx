@@ -45,9 +45,38 @@ const CAUSES: Record<string, string> = {
   chat: "revised from Chat",
   deletion: "a source was deleted",
   restore: "a source was restored",
-  split: "split",
-  merge: "merged",
+  // Said of the page that was split and of each page split out of it; a merge likewise.
+  split: "after a split",
+  merge: "after a merge",
 };
+
+/**
+ * How a relation reads from each end (#384). A link says "this page implements that one", so on
+ * the other page the same link is listed under what it is from there, "Implemented by", never
+ * under the relation's name with "(from)" after it. The catalogue's own relations have both
+ * readings here; one the Librarian added has its name, which reads from the page it starts on,
+ * and is said whole from the other end ("influenced this page").
+ */
+const RELATIONS: Record<string, [out: string, back: string]> = {
+  supports: ["Supports", "Supported by"],
+  contradicts: ["Contradicts", "Contradicted by"],
+  extends: ["Extends", "Extended by"],
+  example_of: ["Example of", "Examples"],
+  implements: ["Implements", "Implemented by"],
+  part_of: ["Part of", "Parts"],
+  made_by: ["Made by", "Makes"],
+  links_to: ["Links to", "Linked from"],
+};
+
+export function relationLabel(
+  relation: { key: string; name: string },
+  direction: "in" | "out",
+): string {
+  const known = RELATIONS[relation.key];
+  if (known) return known[direction === "out" ? 0 : 1];
+  const name = relation.name.charAt(0).toUpperCase() + relation.name.slice(1);
+  return direction === "out" ? name : `${name} this page`;
+}
 
 type Changed = EncyclopediaIndex["recent"][number];
 
@@ -988,18 +1017,7 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
 
   const groups = new Map<string, Page["links"]>();
   for (const link of page?.links ?? []) {
-    const name =
-      link.relation.key === "part_of"
-        ? link.direction === "out"
-          ? "Part of"
-          : "Parts"
-        : link.relation.key === "made_by"
-          ? link.direction === "out"
-            ? "Made by"
-            : "Makes"
-          : link.direction === "out"
-            ? link.relation.name
-            : `${link.relation.name} (from)`;
+    const name = relationLabel(link.relation, link.direction);
     groups.set(name, [...(groups.get(name) ?? []), link]);
   }
 

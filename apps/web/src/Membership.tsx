@@ -49,7 +49,8 @@ const lines = (text: string) =>
 
 const RUN_LABEL: Record<string, string> = {
   compile: "Pages written",
-  upkeep: "Upkeep",
+  // The Encyclopedia says "tidied up" of the same work (#384).
+  upkeep: "Pages tidied",
   comment: "Comment answered",
   chat: "Chat answer",
   insights: "Insights",
