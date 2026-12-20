@@ -21,6 +21,7 @@ import { runSchedule } from "./periodicals";
 import { recoverStalledJobs } from "./pipeline";
 import { sendDuePushes } from "./push";
 import { forgetRecoveryLinks } from "./recovery";
+import { rollUp } from "./statistics";
 import { newId, now } from "./util";
 import { xApiFor } from "./x-api";
 import { runXCompliance } from "./x-compliance";
@@ -80,6 +81,9 @@ export async function runJob(env: Env, job: JobName, force: boolean): Promise<Co
       }
       return { ...counts, ...refreshed };
     }
+    case "statistics":
+      // Counts the day so far and closes the days that are over (criterion 18, decision 843).
+      return rollUp(env.DB, at, force);
     case "removals": {
       // Deletes what is past its day: requests for an invitation that waited 90 days (criterion
       // 8), invites nobody used 30 days after they closed (decision 812), links back into an

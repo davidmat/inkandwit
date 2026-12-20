@@ -125,6 +125,59 @@ export interface PortalFairUse {
   members: FairUseMember[];
 }
 
+/**
+ * Statistics for the admin (criterion 18, decision 843): counts, sums and durations, one value a
+ * day, from the daily roll-up. A figure's name is built from the app's own lists (a stage of the
+ * pipeline, a kind of run, a workload, a background job), never from anything in a library.
+ */
+export const STAT_STAGES = [
+  "snapshot",
+  "extract",
+  "transcribe",
+  "enrich",
+  "connect",
+  "visual",
+] as const;
+export type StatStage = (typeof STAT_STAGES)[number];
+
+/**
+ * Why a stage of the pipeline failed, as the portal says it. A kind and never the error's own
+ * words, which can hold the address of a saved page (decision 763).
+ */
+export const FAILURE_KINDS = [
+  /** The site answered with a bot check instead of the page. */
+  "blocked",
+  /** The address is no public web page, or redirects to none. */
+  "address",
+  /** The page or the media is over a size or length limit. */
+  "too-large",
+  /** A stored file was missing or incomplete. */
+  "file",
+  /** There was nothing to work on: no text, no captions, nothing said. */
+  "nothing",
+  /** The page or the media could not be fetched. */
+  "fetch",
+  /** A model call failed or was refused. */
+  "model",
+  "other",
+] as const;
+export type FailureKind = (typeof FAILURE_KINDS)[number];
+
+/** The periods the Statistics page offers, in days, and the longest the roll-up is read for. */
+export const STAT_PERIODS = [7, 30, 90] as const;
+export const STAT_DAYS_MAX = 90;
+
+export interface PortalStatistics {
+  /** The first moment of each day shown, UTC, oldest first. The last one is today. */
+  days: number[];
+  /** Whether each day is over and its figures final. Today's are what was counted so far. */
+  closed: boolean[];
+  /** When the figures were last counted; null before the first roll-up. */
+  rolledAt: number | null;
+  /** One value a day for every figure counted in the period. A figure never counted is absent. */
+  figures: Record<string, number[]>;
+}
+
 /** Where an admin's action came from. `app` is the web app's admin page, until it goes. */
 export const AUDIT_VIAS = ["portal", "app", "bench"] as const;
 export type AuditVia = (typeof AUDIT_VIAS)[number];
@@ -247,6 +300,9 @@ export interface AdminApi {
     eur: number,
   ): Promise<Answer<{ allowanceEur: number } | Failed>>;
 
+  /** Statistics from the daily roll-up, for the last `days` days through today (at most 90). */
+  statistics(token: string, days: number): Promise<Answer<PortalStatistics>>;
+
   models(token: string): Promise<Answer<AiSettings>>;
   /** Sets a workload's model. The setting is an `AiSetting` of the workload's kind. */
   setModel(
@@ -312,6 +368,7 @@ export const ADMIN_API_METHODS = [
   "fairUse",
   "setFairUse",
   "setAllowance",
+  "statistics",
   "models",
   "setModel",
   "resetModel",

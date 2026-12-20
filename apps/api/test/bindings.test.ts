@@ -50,6 +50,7 @@ describe("bindings", () => {
       "0050_recovery_links.sql",
       "0051_google_sign_in.sql",
       "0052_fair_use.sql",
+      "0053_statistics.sql",
     ]);
   });
 

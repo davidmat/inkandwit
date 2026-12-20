@@ -59,7 +59,7 @@ export function xUpkeep(env: Rates): XReader {
   return {
     async hold() {
       if (await atCeiling(env.DB)) return null;
-      return async (read) => bookUpkeep(env.DB, costOf(env, read));
+      return async (read) => bookUpkeep(env.DB, read, costOf(env, read));
     },
   };
 }

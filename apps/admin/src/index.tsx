@@ -14,6 +14,7 @@ import {
   MEMBER_CHANGES,
   type MemberChange,
   REMOVAL_GRACE_DAYS,
+  STAT_PERIODS,
   type WebSearchTrial,
 } from "@library/schema";
 import type { Context } from "hono";
@@ -46,6 +47,7 @@ import {
   type Section,
 } from "./pages";
 import { secure } from "./security";
+import { StatisticsPage } from "./statistics";
 
 export const app = new Hono<PortalEnv>();
 
@@ -261,6 +263,19 @@ app.post("/fair-use/:id/allowance", async (c) => {
   );
   if (!isFailed(set)) return c.redirect(fairUseAt(from), 303);
   return fairUsePage(c, from, { error: set.error, member: c.req.param("id") });
+});
+
+// Statistics (decision 843): one of the page's own periods, thirty days when none is named.
+app.get("/statistics", async (c) => {
+  const asked = Number(c.req.query("days"));
+  const days = STAT_PERIODS.find((period) => period === asked) ?? 30;
+  const statistics = need(await library(c.env).statistics(c.var.token, days));
+  return page(
+    c,
+    "Statistics",
+    "statistics",
+    <StatisticsPage statistics={statistics} days={days} />,
+  );
 });
 
 /** The invites page with what it needs, and whatever the last form answered. */

@@ -87,6 +87,14 @@ export const JOBS: Record<
       failed: ["check failed at X", "checks failed at X"],
     },
   },
+  statistics: {
+    name: "Statistics",
+    does: "Counts the day so far for the admin portal's Statistics page, about once an hour, and closes each day half an hour after it ends. A closed day is never counted again, so its totals stay when an account is removed. Run now counts today at once.",
+    counts: {
+      days: ["day counted", "days counted"],
+      closed: ["day closed", "days closed"],
+    },
+  },
   removals: {
     name: "Account removals",
     does: "Deletes what is past its day: the accounts whose 30 days to undo have passed (every row, stored file, vector and the Librarian's own state), requests for an invitation that waited 90 days, invites nobody used, 30 days after they expired or were withdrawn, links back into an account, a day after they were made, and round trips to Google that were given up. A large library takes more than one run. Run now deletes nothing sooner.",

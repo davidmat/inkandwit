@@ -10,7 +10,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { sessionCookie, stateCookie } from "../src/auth";
 import { app } from "../src/index";
 import { SECURITY_HEADERS } from "../src/security";
-import { Library } from "./library";
+import { duration, size } from "../src/statistics";
+import { Library, T0 } from "./library";
 
 const ORIGIN = new URL(env.ADMIN_ORIGIN).origin;
 const WEB = new URL(env.WEB_ORIGIN).origin;
@@ -455,7 +456,18 @@ describe("what every answer carries", () => {
       startedAt: Date.now(),
       finishedAt: null,
     };
-    const pages = ["/", "/members", "/invites", "/models", "/jobs", "/audit", "/signed-out"];
+    const pages = [
+      "/",
+      "/members",
+      "/invites",
+      "/fair-use",
+      "/statistics",
+      "/statistics?days=90",
+      "/models",
+      "/jobs",
+      "/audit",
+      "/signed-out",
+    ];
     for (const path of pages) {
       const html = await (await get(path, cookie)).text();
       expect(html, path).not.toMatch(/<script/i);
@@ -810,6 +822,160 @@ describe("the pages", () => {
     expect(bad.status).toBe(400);
     expect(await bad.text()).toContain("An allowance is from 0 to 1000 euros.");
     expect(library.fairUseSettings.dailySaves).toBe(100);
+  });
+
+  /** A week of figures ending on the stand-in's day, as the roll-up would answer them. */
+  const week =
+    (figures: Record<string, number[]>, counted = 7) =>
+    () => {
+      const today = T0 - (T0 % 86_400_000);
+      return {
+        days: Array.from({ length: 7 }, (_, i) => today - (6 - i) * 86_400_000),
+        closed: [true, true, true, true, true, true, false],
+        rolledAt: T0,
+        figures: {
+          // The count of members is what says a day was counted.
+          members: Array.from({ length: 7 }, (_, i) => (i >= 7 - counted ? 4 : 0)),
+          ...figures,
+        },
+      };
+    };
+
+  it("shows counts, sums and durations from the roll-up", async () => {
+    const cookie = await signIn();
+    library.figures = week(
+      {
+        "members.joined": [0, 0, 0, 0, 1, 0, 0],
+        "members.active": [0, 0, 2, 3, 4, 1, 1],
+        "members.removed": [0, 0, 0, 1, 0, 0, 0],
+        items: [0, 0, 90, 92, 96, 99, 101],
+        "items.saved": [0, 0, 3, 2, 4, 3, 2],
+        bytes: [0, 0, 0, 0, 0, 0, 1_500_000_000],
+        "pipeline.snapshot.done": [0, 0, 3, 2, 3, 1, 1],
+        "pipeline.snapshot.timed": [0, 0, 3, 2, 3, 1, 1],
+        "pipeline.snapshot.ms": [0, 0, 7_500, 5_000, 7_500, 2_500, 2_500],
+        "pipeline.snapshot.failed": [0, 0, 0, 0, 1, 1, 0],
+        "failures.blocked": [0, 0, 0, 0, 1, 1, 0],
+        "runs.review": [0, 0, 1, 1, 1, 0, 0],
+        "runs.sweep": [0, 0, 0, 0, 0, 1, 0],
+        "runs.all.failed": [0, 0, 0, 0, 1, 0, 0],
+        "runs.all.ms": [0, 0, 30_000, 30_000, 30_000, 30_000, 0],
+        "runs.all.calls": [0, 0, 4, 4, 4, 4, 0],
+        "calls.summarise": [0, 0, 3, 2, 3, 1, 1],
+        "spend.summarise": [0, 0, 300_000, 200_000, 300_000, 100_000, 100_000],
+        "calls.x": [0, 0, 0, 0, 1, 1, 0],
+        "x.posts": [0, 0, 0, 0, 2, 3, 0],
+        "spend.x": [0, 0, 0, 0, 100_000, 150_000, 0],
+        // The app brought an old Article up to date by itself: no member's, and in the sums.
+        "upkeep.x.reads": [0, 0, 1, 0, 0, 0, 0],
+        "upkeep.x.posts": [0, 0, 4, 0, 0, 0, 0],
+        "upkeep.x.spend": [0, 0, 200_000, 0, 0, 0, 0],
+        "calls.transcribe": [0, 0, 0, 0, 0, 1, 0],
+        "transcribe.seconds": [0, 0, 0, 0, 0, 754, 0],
+        "spend.transcribe": [0, 0, 0, 0, 0, 2_000, 0],
+        "jobs.stalled.ok": [0, 0, 96, 96, 96, 95, 38],
+        "jobs.stalled.failed": [0, 0, 0, 0, 0, 1, 0],
+        "jobs.stalled.ms": [0, 0, 24_000, 24_000, 24_000, 24_000, 9_500],
+      },
+      5,
+    );
+    const html = await (await get("/statistics?days=7", cookie)).text();
+    expect(called("statistics")).toEqual([["statistics", 7]]);
+    // The headline figures, each with its line a day and what the line says in words.
+    expect(html).toContain("<b>4</b>members now, 1 joined in these 7 days");
+    expect(html).toContain("<b>14</b>items saved, of 101 kept in every library together");
+    expect(html).toContain("<b>€1.45</b>spent on model calls and posts read from X");
+    expect(html).toContain("<b>4</b>runs of the Librarian and the Publicist, 1 of them failed");
+    expect(html).toContain("<b>2</b>of 12 stages of the pipeline failed");
+    expect(html).toContain("<b>2.5</b>members used their library on an average day");
+    expect(html.match(/<svg class="spark"/g)).toHaveLength(6);
+    expect(html).toContain(
+      'aria-label="Items saved, a day, 13 Dec to 19 Dec: from 0 to 4, today 2 so far."',
+    );
+    expect(html).toContain("<title>17 Dec: 4</title>");
+    expect(html).toContain("<title>19 Dec: €0.10 so far</title>");
+    // Members: use of a day is a mean over the days that are over and counted, never a sum.
+    const row = (name: string, ...cells: string[]) =>
+      `<th scope="row">${name}</th>${cells.map((cell) => `<td class="num">${cell}</td>`).join("")}`;
+    expect(html).toContain(row("Accounts deleted", "1"));
+    expect(html).toContain(row("Used their library, on an average day", "2.5"));
+    expect(html).toContain(row("Used their library, on the busiest day", "4"));
+    expect(html).toContain(row("Saved copies of pages now", "1.5 GB"));
+    // The pipeline: a stage's count, its failures and its mean time; a stage that never ran.
+    expect(html).toMatch(
+      /Snapshot<div class="muted">[^<]*<\/div><\/th><td class="num">10<\/td><td class="num">2<\/td><td class="num">2\.5 s<\/td>/,
+    );
+    expect(html).toMatch(
+      /Visual pass<div class="muted">[^<]*<\/div><\/th><td class="num">0<\/td><td class="num">0<\/td><td class="num">–<\/td>/,
+    );
+    expect(html).toContain(row("The site answered with a bot check", "2"));
+    expect(html).not.toContain("A model call failed or was held");
+    // The Librarian: by kind, most first; a kind the page has no words for keeps its own.
+    expect(html).toContain("A run took 30 s on average and made 4.0 model calls.");
+    expect(html.indexOf(row("Daily review", "3"))).toBeGreaterThan(0);
+    expect(html.indexOf(row("sweep", "1"))).toBeGreaterThan(html.indexOf(row("Daily review", "3")));
+    // Spend and the other services.
+    expect(html).toContain(row("Summaries and Topics", "10", "€1.00"));
+    expect(html).toContain(row("Posts read from X", "2", "€0.25"));
+    expect(html).toContain(row("Transcripts", "1", "under €0.01"));
+    expect(html).toContain(row("Articles from X brought up to date", "1", "€0.20"));
+    expect(html).toContain(row("Everything", "14", "€1.45"));
+    expect(html).toContain(row("X", "3", "9 posts", "€0.45"));
+    expect(html).toContain(row("Transcripts", "1", "12 min 34 s of sound", "under €0.01"));
+    expect(html).toContain(row("Stalled saves", "422", "1", "250 ms"));
+    // Day by day, newest first: today so far, a day that is over, and one not counted yet.
+    expect(html).toMatch(
+      /19 Dec<\/time><span class="muted"> so far<\/span><\/th><td class="num">4<\/td><td class="num">1<\/td><td class="num">2<\/td>/,
+    );
+    expect(html).toMatch(
+      /17 Dec<\/time><\/th><td class="num">4<\/td><td class="num">4<\/td><td class="num">4<\/td><td class="num">3<\/td><td class="num">1<\/td><td class="num">1<\/td><td class="num">4<\/td><td class="num">€0\.40<\/td>/,
+    );
+    expect(html).toMatch(/14 Dec<\/time><\/th><td colspan="8" class="muted">Not counted yet<\/td>/);
+    expect(html.indexOf("19 Dec</time>")).toBeLessThan(html.indexOf("18 Dec</time>"));
+  });
+
+  it("offers three periods, and reads thirty days when none of them is asked for", async () => {
+    const cookie = await signIn();
+    const html = await (await get("/statistics", cookie)).text();
+    expect(html).toContain('<a class="button" href="/statistics?days=7">7 days</a>');
+    expect(html).toContain(
+      '<a class="button" href="/statistics?days=30" aria-current="true">30 days</a>',
+    );
+    expect(html).toContain("In these 30 days");
+    await get("/statistics?days=90", cookie);
+    for (const asked of ["5000", "-7", "7.5", "abc", ""])
+      await get(`/statistics?days=${asked}`, cookie);
+    expect(called("statistics").map((call) => call[1])).toEqual([30, 90, 30, 30, 30, 30, 30]);
+  });
+
+  it("says so when nothing has been counted yet", async () => {
+    const cookie = await signIn();
+    library.figures = null;
+    const html = await (await get("/statistics", cookie)).text();
+    expect(html).toContain("Nothing has been counted yet.");
+    expect(html).not.toContain("<table");
+    expect(html).not.toContain("<svg");
+  });
+
+  it("says a length of time and a size in the units that fit", () => {
+    expect([0, 999, 2_500, 9_960, 59_600, 90_000, 3_599_600, 5_400_000].map(duration)).toEqual([
+      "–",
+      "999 ms",
+      "2.5 s",
+      "10 s",
+      "1 min",
+      "1 min 30 s",
+      "1 h",
+      "1 h 30 min",
+    ]);
+    expect(duration(Number.NaN)).toBe("–");
+    expect([0, 999, 1_500, 550_800_000, 1_200_000_000].map(size)).toEqual([
+      "0 bytes",
+      "999 bytes",
+      "1.5 kB",
+      "551 MB",
+      "1.2 GB",
+    ]);
   });
 
   it("withdraws an open invite, and offers that only for open ones", async () => {
