@@ -5,6 +5,7 @@ import { api, config } from "./config";
 import { watchInstall } from "./install";
 import { watchLaunchQueue } from "./launch";
 import { handleAppLinks } from "./links";
+import { WHEN_NOT_HERE } from "./NotHere";
 import { applyReadingText, readReadingText } from "./Reading";
 import { routeTree } from "./routeTree.gen";
 import { registerServiceWorker, removeServiceWorker, startGate } from "./service-worker";
@@ -19,6 +20,8 @@ import "./riso.css";
 const router = createRouter({
   routeTree,
   scrollRestoration: true,
+  // An address with no page, and a page that broke, are said in the app's own words (decision 906).
+  ...WHEN_NOT_HERE,
   defaultViewTransition: config.viewTransitions ? { types: screenTransition } : false,
 });
 handleAppLinks({

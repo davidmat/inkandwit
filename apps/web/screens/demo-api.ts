@@ -19,6 +19,7 @@ import {
   type Shelf,
 } from "@library/schema";
 import { type Api, ApiError } from "../src/api";
+import { NO_ANSWER, NOT_THERE } from "../src/failures";
 import { OFFLINE_MESSAGE } from "../src/offline-rules";
 import * as F from "./fixtures";
 
@@ -38,9 +39,7 @@ const state = (localStorage.getItem("screens.state") ?? "ready") as State;
 const never = <T>() => new Promise<T>(() => {});
 const fail = () =>
   Promise.reject(
-    state === "offline"
-      ? new ApiError(503, OFFLINE_MESSAGE)
-      : new ApiError(500, "The server did not answer. Try again."),
+    state === "offline" ? new ApiError(503, OFFLINE_MESSAGE) : new ApiError(500, NO_ANSWER),
   );
 
 /** Asked on every read, unlike the state: it is set while the app is open. */
@@ -72,7 +71,7 @@ const counts = () => ({
 
 const found = (id: string): Item => {
   const item = F.itemById(id);
-  if (!item) throw new ApiError(404, "Not found");
+  if (!item) throw new ApiError(404, NOT_THERE);
   return item;
 };
 
@@ -161,9 +160,9 @@ export const demoApi: Api = {
           },
           { entries: [] },
         ),
-  moveToShelf: (id, shelf) => ok({ ...found(id), shelf }),
+  moveToShelf: async (id, shelf) => ({ ...found(id), shelf }),
   deleteItem: () => ok(undefined),
-  restoreItem: (id) => ok(found(id)),
+  restoreItem: async (id) => found(id),
   deleteItemPermanently: () => ok(undefined),
   itemReport: (id) => ok(shares.get(id) ?? null),
   reportItem: (id, note) => {
@@ -186,7 +185,7 @@ export const demoApi: Api = {
       ? never()
       : state === "error" || state === "offline"
         ? fail()
-        : ok(found(id)),
+        : (async () => found(id))(),
   getContent: (id) =>
     ok({
       itemId: id,
@@ -194,8 +193,8 @@ export const demoApi: Api = {
       extractor: { name: "defuddle", version: "1" },
       quality: 0.9,
     }),
-  saveProgress: (id) => ok(found(id)),
-  opened: (id) => ok(found(id)),
+  saveProgress: async (id) => found(id),
+  opened: async (id) => found(id),
   listHighlights: (id) =>
     ok(
       id === "a1" && state !== "empty"
@@ -226,7 +225,7 @@ export const demoApi: Api = {
   addNote: () => fail(),
   editNote: () => fail(),
   deleteNote: () => ok(undefined),
-  updateItem: (id) => ok(found(id)),
+  updateItem: async (id) => found(id),
   getEnrichment: (id) =>
     ok(
       id === "a1"
@@ -354,7 +353,7 @@ export const demoApi: Api = {
       (id === "en9" && F.ENTRIES[0]
         ? { ...F.ENTRIES[0], id, title: "Datasette 1.0 is out", state: "expired" as const }
         : undefined);
-    return found ? data(found, found) : Promise.reject(new ApiError(404, "Not found"));
+    return found ? data(found, found) : Promise.reject(new ApiError(404, NOT_THERE));
   },
   // en9 has expired while it was open.
   entryContent: (id, origin = "auto") =>

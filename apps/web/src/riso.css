@@ -2841,8 +2841,9 @@ button.link {
   margin: 0;
 }
 
-/* Offline, and the page is not kept on this device: nothing went wrong, so no red (#382). */
-.failure.offline {
+/* Offline or out of reach, or the thing is not there: nothing went wrong, so no red (#382,
+   decision 906). */
+.failure.calm {
   border-color: var(--ink-line);
   color: var(--ink-muted);
 }

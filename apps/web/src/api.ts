@@ -130,6 +130,8 @@ import {
   startRegistration,
 } from "@simplewebauthn/browser";
 
+import { plainAnswer, UNREACHABLE } from "./failures";
+import { OFFLINE_MESSAGE } from "./offline-rules";
 import type { OutboxControl } from "./outbox-api";
 
 export { ApiError };
@@ -428,11 +430,18 @@ export function createApi(
   // Opening an item is the exception: the reader sends it beside its first reads and merges
   // the shelf it answers with into the item, so it must not spoil the item it is opening.
   const warm = new Map<string, { at: number; response: Promise<Response> }>();
+  // A read that got no answer at all says so in plain words (decision 906). With a service
+  // worker the worker answers for a device that is offline; this is for where there is none.
+  const unreachable = (error: unknown): never => {
+    if (error instanceof TypeError)
+      throw new ApiError(503, navigator.onLine === false ? OFFLINE_MESSAGE : UNREACHABLE);
+    throw error;
+  };
   const send = (request: Request) => {
     if (request.method !== "GET") {
       if (!new URL(request.url).pathname.endsWith("/opened")) warm.clear();
       // A change that cannot go out says that the app is offline (decision 484).
-      return fetchImpl(request).catch((error: unknown) => {
+      return fetchImpl(request).then(plainAnswer, (error: unknown) => {
         if (error instanceof TypeError) throw new ApiError(503, OFFLINE_CHANGE);
         throw error;
       });
@@ -440,8 +449,8 @@ export function createApi(
     const ahead = warm.get(request.url);
     warm.delete(request.url);
     if (ahead && Date.now() - ahead.at < PREFETCH_MS)
-      return ahead.response.catch(() => fetchImpl(request));
-    return fetchImpl(request);
+      return ahead.response.catch(() => fetchImpl(request)).then(plainAnswer, unreachable);
+    return fetchImpl(request).then(plainAnswer, unreachable);
   };
   const ask = (request: Request) => {
     const ahead = warm.get(request.url);

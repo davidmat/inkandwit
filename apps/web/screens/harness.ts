@@ -431,6 +431,9 @@ export const SCREENS: Screen[] = [
       await page.getByRole("dialog").waitFor();
     },
   },
+  // An address the app has no page for, and an item that is not in the library (decision 906).
+  { name: "not-found", path: "/nowhere", states: ["ready"] },
+  { name: "item-not-found", path: "/items/none", states: ["ready"] },
   { name: "activity", path: "/activity", states: ["ready", "empty"] },
   { name: "deleted", path: "/deleted", states: ["ready", "empty"] },
   { name: "admin", path: "/admin", states: ["ready"] },
