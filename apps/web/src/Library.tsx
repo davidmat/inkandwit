@@ -490,8 +490,9 @@ export function Library({
   // answers late is dropped.
   const latest = useRef(0);
   // The view the list on screen was read for: from one view to another the list of the view
-  // before stays until the new one answers, and Up next's room is not measured from that.
-  const answered = useRef<LibraryView | null>(null);
+  // before stays until the new one answers. Up next's room is not measured from that, and until
+  // Reading's own list is here its place is held, as when the Library is opened again (#382).
+  const [answered, setAnswered] = useState<LibraryView | null>(null);
 
   const refresh = useCallback(async () => {
     const request = ++latest.current;
@@ -503,7 +504,7 @@ export function Library({
         view === "reading" ? api.upNext() : Promise.resolve({ entries: [] }),
       ]);
       if (request !== latest.current) return;
-      answered.current = view;
+      setAnswered(view);
       setItems(page.items);
       setNext(page.next);
       setCounts(shelfCounts);
@@ -518,7 +519,7 @@ export function Library({
   // The room Up next takes is measured once it is drawn, for its place the next time (#382).
   const upNextBlock = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    if (view !== "reading" || items === null || answered.current !== "reading") return;
+    if (view !== "reading" || items === null || answered !== "reading") return;
     const block = upNextBlock.current;
     last.upNext = block
       ? {
@@ -527,7 +528,7 @@ export function Library({
           width: window.innerWidth,
         }
       : null;
-  }, [view, items, upNext, last]);
+  }, [view, items, answered, upNext, last]);
 
   // This page reads its list again after its own changes (`act`); a change made elsewhere, such
   // as Undo pressed in a notice once the page was left and opened again, is read here.
@@ -739,7 +740,7 @@ export function Library({
               </p>
             ) : null}
           </div>
-          {view !== "reading" ? null : items !== null ? (
+          {view !== "reading" ? null : items !== null && answered === "reading" ? (
             <UpNextBlock entries={upNext} measure={upNextBlock} />
           ) : last.upNext && !loadError ? (
             <UpNextPlace was={last.upNext} />

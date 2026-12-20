@@ -476,6 +476,48 @@ describe("Library views", () => {
     expect(other.container.querySelector(".up-next")).toBeNull();
   });
 
+  it("holds Up next's room on the way from another shelf to Reading (#382, PR 450 review)", async () => {
+    const entries = [1, 2].map((n) => ({
+      rank: n,
+      reason: `Reason ${n}.`,
+      item: item({ id: `${n}`, title: `Item ${n}`, status: "ready" }),
+    }));
+    const reference = item({ id: "r", title: "A manual", status: "ready", shelf: "reference" });
+    let hold = false;
+    let answer: (() => void) | null = null;
+    const api = fakeApi({
+      listItems: vi.fn(async (query?: { shelf?: string }) => {
+        if (hold && query?.shelf === "reading") await new Promise<void>((done) => (answer = done));
+        return {
+          items: query?.shelf === "reference" ? [reference] : entries.map((e) => e.item),
+          next: null,
+        };
+      }),
+      upNext: vi.fn(async () => ({ entries })),
+    });
+    const drawn = render(<Library api={api} me={me} view="reading" />);
+    await screen.findByRole("region", { name: "Up next" });
+    // The same Library goes to Reference, which has no Up next and no place for one.
+    drawn.rerender(<Library api={api} me={me} view="reference" />);
+    await screen.findByRole("link", { name: "A manual" });
+    expect(drawn.container.querySelector(".up-next")).toBeNull();
+    // And back: Reference's list stays until Reading's answers, with Up next's room held, so
+    // nothing moves when it does.
+    hold = true;
+    drawn.rerender(<Library api={api} me={me} view="reading" />);
+    await waitFor(() => expect(answer).not.toBeNull());
+    expect(screen.getByRole("link", { name: "A manual" })).toBeTruthy();
+    const place = drawn.container.querySelector(".up-next");
+    expect(place?.getAttribute("aria-hidden")).toBe("true");
+    expect(place?.querySelectorAll(".skeleton-row")).toHaveLength(2);
+    await act(async () => {
+      answer?.();
+    });
+    const block = await screen.findByRole("region", { name: "Up next" });
+    expect(within(block).getAllByRole("listitem")).toHaveLength(2);
+    expect(drawn.container.querySelectorAll(".up-next")).toHaveLength(1);
+  });
+
   it("keeps no place for Up next once the shelf has none (#382)", async () => {
     const one = {
       rank: 1,
