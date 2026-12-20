@@ -2756,6 +2756,8 @@ export interface components {
             recent: {
                 page: components["schemas"]["PageSummary"];
                 cause: components["schemas"]["PageRevisionCause"];
+                causes: components["schemas"]["PageRevisionCause"][];
+                changes: number;
                 createdAt: number;
             }[];
             total: number;

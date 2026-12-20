@@ -77,6 +77,11 @@ export function toSummary(row: PageRow & { unread_only?: number }): PageSummary 
   };
 }
 
+/** How many changed pages the home lists. */
+const RECENT_PAGES = 20;
+/** "This week", for the count of a page's changes: the last seven days. */
+export const RECENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
 /**
  * The weight a source carries as evidence (decision 214 and the owner's answers of 08/12/2026):
  * the owner's highlights and notes first, then the key points of Done items, then Reference
@@ -378,12 +383,17 @@ export class Encyclopedia {
         )
         .bind(this.userId)
         .all<PageRow & { unread_only: number; items: number }>(),
+      // The pages changed latest, each once (decision 829): the pages last written to, read in
+      // that order through `pages_user_updated`, each with why and when its current revision was
+      // written. However often the Librarian revises one page, it is one row here and leaves the
+      // others their place.
       this.db
         .prepare(
-          `SELECT ${pageColumns("p")}, 0 AS unread_only, v.cause, v.created_at AS changed_at
-           FROM page_revisions v JOIN pages p ON p.id = v.page_id
-           WHERE v.user_id = ? AND p.deleted_at IS NULL AND p.status = 'active'
-           ORDER BY v.created_at DESC LIMIT 15`,
+          `SELECT ${pageColumns("p")}, 0 AS unread_only, r.cause, r.created_at AS changed_at
+           FROM pages p
+           JOIN page_revisions r ON r.user_id = p.user_id AND r.page_id = p.id AND r.revision = p.revision
+           WHERE p.user_id = ? AND p.deleted_at IS NULL AND p.status = 'active'
+           ORDER BY p.updated_at DESC, p.id LIMIT ${RECENT_PAGES}`,
         )
         .bind(this.userId)
         .all<PageRow & { unread_only: number; cause: PageRevision["cause"]; changed_at: number }>(),
@@ -395,6 +405,19 @@ export class Encyclopedia {
         .first<{ n: number }>(),
     ]);
     const count = new Map(counts.results.map((c) => [c.kind, c.n]));
+    // How often and why each of those pages changed this week: every revision of the week is
+    // counted, grouped by its cause, the cause of the newest revision first.
+    const changes = recent.results.length
+      ? await this.db
+          .prepare(
+            `SELECT page_id, cause, COUNT(*) AS n FROM page_revisions
+             WHERE user_id = ? AND created_at >= ?
+               AND page_id IN (${recent.results.map(() => "?").join(", ")})
+             GROUP BY page_id, cause ORDER BY MAX(revision) DESC`,
+          )
+          .bind(this.userId, Date.now() - RECENT_WINDOW_MS, ...recent.results.map((row) => row.id))
+          .all<{ page_id: string; cause: PageRevision["cause"]; n: number }>()
+      : { results: [] };
     const filed = topics.results.length
       ? await this.db
           .prepare(
@@ -412,19 +435,30 @@ export class Encyclopedia {
       kinds: kinds
         .filter((k) => k.status === "active" || count.has(k.key))
         .map((k) => ({ key: k.key, name: k.name, pages: count.get(k.key) ?? 0 })),
-      topics: topics.results.map((t) => ({
-        page: toSummary(t),
-        items: t.items,
-        pages: filed.results
-          .filter((p) => p.topic_page === t.id)
-          .slice(0, 12)
-          .map(toSummary),
-      })),
-      recent: recent.results.map((r) => ({
-        page: toSummary(r),
-        cause: r.cause,
-        createdAt: r.changed_at,
-      })),
+      topics: topics.results
+        .map((t) => ({
+          page: toSummary(t),
+          items: t.items,
+          pages: filed.results
+            .filter((p) => p.topic_page === t.id)
+            .slice(0, 12)
+            .map(toSummary),
+        }))
+        // A Topic nothing is filed under yet has nothing to show on the home.
+        .filter((t) => t.items > 0 || t.pages.length > 0),
+      recent: recent.results
+        .map((row) => {
+          const week = changes.results.filter((c) => c.page_id === row.id);
+          return {
+            page: toSummary(row),
+            cause: row.cause,
+            causes: week.map((c) => c.cause),
+            changes: week.reduce((sum, c) => sum + c.n, 0),
+            createdAt: row.changed_at,
+          };
+        })
+        // By when the text last changed, which is the day the home says.
+        .sort((a, b) => b.createdAt - a.createdAt),
       total: total?.n ?? 0,
     };
   }
