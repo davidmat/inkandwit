@@ -680,6 +680,39 @@ describe("item page", () => {
     await vi.waitFor(() => expect(api.deleteNote).toHaveBeenCalledWith("n2"));
   });
 
+  it("puts a row's note field away with the note that More removed (#385)", async () => {
+    const text = "Why sums matter\nAdding numbers is the ";
+    const api = fakeApi({
+      listHighlights: vi.fn(async () => ({
+        highlights: [
+          highlight({ id: "h1", position: { start: text.length, end: text.length + 14 } }),
+        ],
+        notes: [note({ id: "n1", targetId: "h1", body: "First program ever" })],
+      })),
+    });
+    await open(api);
+    fireEvent.click(screen.getByRole("button", { name: "Details" }));
+    const row = within(
+      within(screen.getByRole("region", { name: "Highlights and notes" })).getByRole("list", {
+        name: "Highlights",
+      }),
+    ).getByRole("listitem");
+    const more = () =>
+      fireEvent.click(within(row).getByRole("button", { name: "More for this highlight" }));
+    more();
+    fireEvent.click(within(row).getByRole("button", { name: "Edit note" }));
+    expect(within(row).getByRole("textbox", { name: "Note" })).toBeTruthy();
+    // The field is open, and the note is removed from the menu beside it.
+    more();
+    fireEvent.click(within(row).getByRole("button", { name: "Remove note" }));
+    await vi.waitFor(() => expect(api.deleteNote).toHaveBeenCalledWith("n1"));
+    // No empty field is left offering to save what was removed, and the row asks anew.
+    await vi.waitFor(() => expect(within(row).queryByRole("textbox")).toBeNull());
+    expect(within(row).queryByText("First program ever")).toBeNull();
+    more();
+    expect(within(row).getByRole("button", { name: "Add note" })).toBeTruthy();
+  });
+
   it("puts the sheet of details away before it shows a quote in the text (#385)", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("1279px") }));
     try {

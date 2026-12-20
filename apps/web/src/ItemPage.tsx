@@ -716,6 +716,9 @@ export function ItemPage({
     try {
       await api.deleteNote(note.id);
       setNotes((list) => list.filter((n) => n.id !== note.id));
+      // The row's field goes with its note: left open it would stand empty and offer to save
+      // the note that was just removed. A highlight's row is open under the highlight's id.
+      setNoting((open) => (open === note.id || open === note.targetId ? null : open));
     } catch (e) {
       fail(e);
     }
