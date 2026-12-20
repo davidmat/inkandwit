@@ -54,7 +54,6 @@ const KIND_CHIPS: [SearchKind | "", string][] = [
   ["page", "Encyclopedia pages"],
 ];
 
-/** One search box over items, highlights, notes and Encyclopedia pages, with filters. */
 /**
  * Why a result was found: it holds the words that were typed, it means what was asked, or both.
  * It is said only where the results differ in it (#384): the same line under every result says
@@ -70,6 +69,7 @@ export function foundBy(matchedBy: readonly ("keyword" | "meaning")[]): string {
       : "Matches the meaning";
 }
 
+/** One search box over items, highlights, notes and Encyclopedia pages, with filters. */
 export function Search({ api }: { api: Api }) {
   // The query is kept in the address, so Back and a shared link come back to the same results.
   const [q, setQ] = useState(() =>
