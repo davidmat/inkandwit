@@ -7,6 +7,7 @@ import {
   SaveResponse,
 } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
+import { Collections } from "../src/collections";
 import { call, createUser, queued } from "./helpers";
 
 beforeEach(() => {
@@ -145,6 +146,28 @@ describe("Collections end to end", () => {
       await (await call("/collections", { cookie: other.cookie })).json(),
     );
     expect(theirs.collections.map((each) => each.itemCount)).toEqual([0]);
+  });
+
+  it("counts only for the page that shows the number: a save and a tool get the plain list (#389)", async () => {
+    const { id, cookie } = await createUser();
+    const item = await save(cookie, "https://example.com/plain-list");
+    const first = await create(cookie, "Plain, first");
+    const second = await create(cookie, "Plain, second");
+    await call(`/collections/${second.id}/items`, {
+      method: "POST",
+      cookie,
+      ...json({ itemId: item }),
+    });
+    const collections = new Collections(env.DB, id);
+    const [plain, counted] = [await collections.list(), await collections.listWithCounts()];
+    // The same Collections in the same order, and the count only where it was asked for.
+    expect(plain.map((each) => each.id)).toEqual(counted.map((each) => each.id));
+    expect(new Set(plain.map((each) => each.id))).toEqual(new Set([first.id, second.id]));
+    for (const each of plain) expect(each).not.toHaveProperty("itemCount");
+    expect(Object.fromEntries(counted.map((each) => [each.name, each.itemCount]))).toEqual({
+      "Plain, first": 0,
+      "Plain, second": 1,
+    });
   });
 
   it("keeps other users out", async () => {

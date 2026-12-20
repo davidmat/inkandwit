@@ -35,10 +35,25 @@ export class Collections {
   ) {}
 
   /**
-   * Most recently used first, then by name, each with how many items it holds. An item in Deleted
-   * is not counted: the Collection's page does not show it either.
+   * Most recently used first, then by name. This is the list every save and every tool of the
+   * Librarian and the assistants asks for, so it counts nothing.
    */
-  async list(): Promise<ListedCollection[]> {
+  async list(): Promise<Collection[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT id, name, not_for_publication, created_at, updated_at FROM collections
+         WHERE user_id = ? AND deleted_at IS NULL ORDER BY used_at DESC, name COLLATE NOCASE`,
+      )
+      .bind(this.userId)
+      .all<CollectionRow>();
+    return results.map(toCollection);
+  }
+
+  /**
+   * The same list in the same order, each with how many items it holds, for the pages that show
+   * the number. An item in Deleted is not counted: the Collection's page does not show it either.
+   */
+  async listWithCounts(): Promise<ListedCollection[]> {
     const { results } = await this.db
       .prepare(
         `SELECT c.id, c.name, c.not_for_publication, c.created_at, c.updated_at,
