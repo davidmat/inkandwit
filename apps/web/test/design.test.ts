@@ -165,6 +165,7 @@ describe("the tab's title (#361)", () => {
     ["/membership?section=publicist", "The Publicist · Membership · Ink & Wit"],
     ["/membership?section=runs", "The Librarian's runs · Membership · Ink & Wit"],
     ["/membership?section=invitations", "Invitations · Membership · Ink & Wit"],
+    ["/membership?section=connections", "Extension and assistants · Membership · Ink & Wit"],
     ["/membership?section=account", "Account · Membership · Ink & Wit"],
     ["/membership?section=device", "This device · Membership · Ink & Wit"],
     ["/activity", "Activity · Ink & Wit"],

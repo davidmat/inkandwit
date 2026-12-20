@@ -1,0 +1,167 @@
+/**
+ * The ways into a library that are not this app (milestone 19, criterion 20; decision 848): the
+ * Chrome extension, and the connector an assistant is given. A new member is shown both on the
+ * empty Library, beside Add, and Membership keeps them for later.
+ *
+ * Where each is found comes from the API (`GET /setup`), because it differs by environment: only
+ * production has the extension in the Chrome Web Store. Without that answer (offline, on a first
+ * visit) the guides are offered instead, which say the same.
+ */
+import type { Setup } from "@library/schema";
+import { useEffect, useState } from "react";
+import type { Api } from "./api";
+import { notify } from "./notify";
+
+/** The guides on the docs site, the same pages for every environment (decision 631). */
+export const EXTENSION_GUIDE =
+  "https://docs.inkandwit.app/getting-started#from-chrome-the-extension";
+export const CONNECTOR_GUIDE = "https://docs.inkandwit.app/assistants";
+
+/** Where the extension and the connector are found; null until the API has said, or if it cannot. */
+export function useSetup(api: Api): Setup | null {
+  const [setup, setSetup] = useState<Setup | null>(null);
+  useEffect(() => {
+    let shown = true;
+    api
+      .setup()
+      .then((answer) => {
+        if (shown) setSetup(answer);
+      })
+      // The guides stand in: this is help, and its failure is no error of the page's.
+      .catch(() => {});
+    return () => {
+      shown = false;
+    };
+  }, [api]);
+  return setup;
+}
+
+/** The Chrome extension: what it is for, and where to get it. */
+export function ExtensionWay({ setup }: { setup: Setup | null }) {
+  return (
+    <>
+      <p>
+        The extension saves a page as you see it, with what a paywall or a sign-in keeps from a
+        link, and lets you highlight on the page itself.
+      </p>
+      <p className="way-action">
+        {setup?.extensionStore ? (
+          <a
+            className="button"
+            href={setup.extensionStore}
+            rel="noopener noreferrer"
+            target="_blank"
+          >
+            Get the extension
+          </a>
+        ) : (
+          <a className="button" href={EXTENSION_GUIDE} rel="noopener noreferrer" target="_blank">
+            How to install the extension
+          </a>
+        )}
+      </p>
+      <p className="muted">
+        <small>
+          Once it is installed, press Connect on the page it opens. It then saves to your library,
+          and to no one else's.
+        </small>
+      </p>
+    </>
+  );
+}
+
+/** The connector: what an assistant can do with it, and the address it is added with. */
+export function ConnectorWay({ setup }: { setup: Setup | null }) {
+  const address = setup?.connector;
+  return (
+    <>
+      <p>
+        Claude, ChatGPT and other assistants can search your library and add to it. They cannot
+        archive or delete anything, and every change they make is in your activity log.
+      </p>
+      {address ? (
+        <p className="way-action copy-row">
+          <span className="visually-hidden">The connector's address: </span>
+          <code>{address}</code>
+          <button
+            type="button"
+            className="small"
+            onClick={() =>
+              void navigator.clipboard.writeText(address).then(
+                () => notify({ name: "connector-copied", text: "Copied the connector's address." }),
+                () =>
+                  notify({
+                    name: "connector-copied",
+                    text: "Could not copy the address. Select it and copy it by hand.",
+                  }),
+              )
+            }
+          >
+            Copy
+          </button>
+        </p>
+      ) : null}
+      <p className="way-action">
+        <a className="button" href={CONNECTOR_GUIDE} rel="noopener noreferrer" target="_blank">
+          How to connect an assistant
+        </a>
+      </p>
+      <p className="muted">
+        <small>
+          Add the address as a custom connector in your assistant, and sign in with your account
+          when it asks. It then reaches your library, and no one else's.
+        </small>
+      </p>
+    </>
+  );
+}
+
+/**
+ * What a new member sees first: the Library while it holds nothing. Three ways to fill it, each
+ * with the one thing to press. It is gone once anything is saved.
+ */
+export function Welcome({ api }: { api: Api }) {
+  const setup = useSetup(api);
+  return (
+    <section className="first-ways" aria-labelledby="first-ways-title">
+      <h2 id="first-ways-title">Welcome to your library</h2>
+      <p>It is empty, and yours alone. There are three ways to fill it.</p>
+      <ol className="ways">
+        <li>
+          <h3>Add a link or a file</h3>
+          <p>Paste one or more links, or drop a PDF or an EPUB anywhere on this page.</p>
+          <p className="way-action">
+            <a className="button primary" href="/share">
+              Add
+            </a>
+          </p>
+        </li>
+        <li>
+          <h3>Save from Chrome</h3>
+          <ExtensionWay setup={setup} />
+        </li>
+        <li>
+          <h3>Connect an assistant</h3>
+          <ConnectorWay setup={setup} />
+        </li>
+      </ol>
+    </section>
+  );
+}
+
+/** Membership's part for the same two ways, for a member whose library is no longer empty. */
+export function ConnectionsSection({ api }: { api: Api }) {
+  const setup = useSetup(api);
+  return (
+    <>
+      <section aria-labelledby="extension-way" className="settings-section">
+        <h2 id="extension-way">The Chrome extension</h2>
+        <ExtensionWay setup={setup} />
+      </section>
+      <section aria-labelledby="connector-way" className="settings-section">
+        <h2 id="connector-way">Assistants</h2>
+        <ConnectorWay setup={setup} />
+      </section>
+    </>
+  );
+}

@@ -285,6 +285,11 @@ export const SCREENS: Screen[] = [
     states: ["ready", "empty"],
   },
   {
+    name: "membership-connections",
+    path: "/membership?section=connections",
+    states: ["ready"],
+  },
+  {
     // A confirmed address (`ready`), one waiting for its link (`member`), none yet (`empty`).
     name: "membership-email",
     path: "/membership?section=account",

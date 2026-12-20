@@ -12,6 +12,9 @@
  */
 export const KEPT = [
   "/me",
+  // Where the extension and the connector are found: the same for every member, and what the
+  // welcome of an empty library shows, also when it is opened offline.
+  "/setup",
   "/items",
   "/shelves",
   "/up-next",

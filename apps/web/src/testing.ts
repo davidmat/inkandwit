@@ -44,6 +44,10 @@ export function emptyApi(): Api {
     });
   return {
     me: vi.fn(async () => null),
+    setup: vi.fn(async () => ({
+      extensionStore: null,
+      connector: "https://mcp.example.test/mcp",
+    })),
     health: fail("health"),
     aiSettings: fail("aiSettings"),
     setAiSetting: fail("setAiSetting"),

@@ -86,6 +86,7 @@ export const demoApi: Api = {
         ? null
         : { id: "u1", name: "David", admin: state !== "member" && state !== "google" },
     ),
+  setup: () => ok(F.SETUP),
   health: () => ok({ status: "ok", commit: "demo", environment: "local" }),
   upload: () => ok({ id: "new", type: "pdf", status: "queued" }),
   save: () => ok({ id: "new", type: "article", status: "queued" }),

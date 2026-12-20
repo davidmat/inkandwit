@@ -610,6 +610,14 @@ describe("Library views", () => {
         <Library
           api={fakeApi({
             listItems: vi.fn(async () => ({ items, next: null })),
+            // The one item stays in the library when it is Done, so the library is never empty.
+            shelves: vi.fn(async () => ({
+              reading: items.length,
+              reference: 0,
+              done: 1 - items.length,
+              stacks: 0,
+              all: 1,
+            })),
             moveToShelf,
             upNext,
           })}
