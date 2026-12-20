@@ -131,8 +131,10 @@ Also in this stage:
 
 ## Order of work
 
+The database's size, as the portal will show it (#436), sets the pace, not the number of members.
+
 1. Now, inside milestone 19 and the hardening milestone: the three stage 10 issues, with #427, #65 and #63.
-2. Before inviting past a few dozen members: the stage 100 issues, starting with #439, #441 and #442, which are the three walls that come first.
-3. Before the database passes 50% of its 10 GB, with measurements from the rig: the decision on where a library lives (#449), so that it is built before the database passes 70%. Unslimmed, 50% is about 20 typical members; slimmed to 40 KB an item, about 125. The portal's capacity figures (#436) show which is near.
+2. Before the database passes 25% of its 10 GB, which at today's 245 KB an item is about 10 typical members: the slimming (#439, #440). The schedules and feeds (#441, #442) before inviting past a few dozen members, then the rest of stage 100.
+3. Once the slimming is in and the size per item is measured: the decision on where a library lives (#449). It is due before the database passes 50%, which slimmed to 40 KB an item is about 125 typical members, and its build before 70%, about 175. If 50% comes into sight before the slimming is done (about 20 typical members), the slimming is late and comes first; the decision does not wait for it.
 
 The issues: [label `scaling`](https://github.com/davidmat/inkandwit/issues?q=label%3Ascaling).
