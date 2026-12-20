@@ -23,6 +23,7 @@ import {
 } from "@library/schema";
 import { changeRow } from "./changes";
 import { pendingStatements, sourcePageInsert } from "./encyclopedia/pending";
+import { saveBooking } from "./fair-use";
 import { Highlights } from "./highlights";
 import { indexStatements } from "./search";
 import { touchStatements } from "./touch";
@@ -323,6 +324,8 @@ export class Library {
       ...sourcePageInsert(this.db, this.userId, item.id, item.title?.trim() || url, at),
       changeRow(this.db, this.userId, "item", item.id, itemFields(item)),
       this.jobRow(item.id, "snapshot", "queued", at),
+      // The save is booked with its item, so the day's number holds it when the item is gone.
+      saveBooking(this.db, this.userId, at),
       this.db
         .prepare(
           "INSERT INTO events (id, user_id, kind, target_type, target_id, data, created_at) VALUES (?, ?, 'saved', 'item', ?, ?, ?)",

@@ -741,6 +741,45 @@ describe("the pages", () => {
     expect((await post("/fair-use/nobody/allowance", cookie, { eur: "1" })).status).toBe(404);
   });
 
+  it("pages through the accounts when one answer does not hold them all", async () => {
+    const cookie = await signIn();
+    // One answer lists everybody: there is nothing to page through.
+    const whole = await (await get("/fair-use", cookie)).text();
+    expect(whole).not.toContain("The next accounts");
+    expect(whole).not.toContain('name="from"');
+    library.fairUsePage = 1;
+    const first = await (await get("/fair-use", cookie)).text();
+    expect(first).toContain("Accounts 1 to 1 of 2, oldest first.");
+    expect(first).toContain('<a href="/fair-use?from=1">The next accounts</a>');
+    expect(first).not.toContain("The first accounts");
+    expect(first).not.toContain('action="/fair-use/m2/allowance"');
+    // The month's total is everyone's on every page.
+    expect(first).toContain("December 2026: €22.65 of €150.00");
+    const second = await (await get("/fair-use?from=1", cookie)).text();
+    expect(second).toContain("Accounts 2 to 2 of 2, oldest first.");
+    expect(second).toContain('<a href="/fair-use">The first accounts</a>');
+    expect(second).not.toContain("The next accounts");
+    expect(second).toContain("December 2026: €22.65 of €150.00");
+    // A change on a later page comes back to that page, taken or refused.
+    expect(second).toMatch(/action="\/fair-use\/m2\/allowance"[\s\S]*?name="from" value="1"/);
+    const set = await post("/fair-use/m2/allowance", cookie, { eur: "12", from: "1" });
+    expect(set.status).toBe(303);
+    expect(set.headers.get("Location")).toBe("/fair-use?from=1");
+    const bad = await post("/fair-use/m2/allowance", cookie, { eur: "5000", from: "1" });
+    expect(bad.status).toBe(400);
+    const refused = await bad.text();
+    expect(refused).toContain("from 0 to 1000 euros a month");
+    expect(refused).toContain("Accounts 2 to 2 of 2");
+    // Past the last account, and a start that is no count of accounts.
+    expect(await (await get("/fair-use?from=7", cookie)).text()).toContain(
+      "No account from here on: there are 2.",
+    );
+    library.calls = [];
+    for (const from of ["-1", "1.5", "abc", "99999999999999999999", ""])
+      await get(`/fair-use?from=${from}`, cookie);
+    expect(called("fairUse").map((call) => call[1])).toEqual([0, 0, 0, 0, 0]);
+  });
+
   it("sets the allowance of a new member, the ceiling and a day's limits", async () => {
     const cookie = await signIn();
     const html = await (await get("/fair-use", cookie)).text();

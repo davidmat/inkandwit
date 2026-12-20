@@ -401,12 +401,48 @@ describe("the day's limit on saving", () => {
       expect((await save(other.cookie, 1)).status).toBeLessThan(300);
     });
     // Yesterday's saves count no more.
-    await env.DB.prepare("UPDATE items SET created_at = created_at - 86400000 WHERE user_id = ?")
+    await env.DB.prepare(
+      "UPDATE usage SET created_at = created_at - 86400000 WHERE user_id = ? AND workload = 'save'",
+    )
       .bind(member.id)
       .run();
     await withPortalSetting("daily_saves", "2", async () => {
       expect((await save(member.cookie, 4)).status).toBeLessThan(300);
     });
+  });
+
+  it("counts a save whose item was deleted for good the same day", async () => {
+    const member = await createUser("Saves and deletes");
+    await withPortalSetting("daily_saves", "2", async () => {
+      for (const n of [1, 2]) {
+        const saved = await save(member.cookie, 10 + n);
+        expect(saved.status).toBeLessThan(300);
+        const { id } = (await saved.json()) as { id: string };
+        // To Deleted, and from there for good: no row of the item is left.
+        expect(
+          (await call(`/items/${id}`, { method: "DELETE", cookie: member.cookie })).status,
+        ).toBe(204);
+        expect(
+          (await call(`/items/${id}?permanently=true`, { method: "DELETE", cookie: member.cookie }))
+            .status,
+        ).toBe(204);
+      }
+      const left = await env.DB.prepare("SELECT COUNT(*) AS n FROM items WHERE user_id = ?")
+        .bind(member.id)
+        .first<{ n: number }>();
+      expect(left?.n).toBe(0);
+      // The day's two saves were made all the same.
+      const refused = await save(member.cookie, 13);
+      expect(refused.status).toBe(403);
+      expect(await refused.json()).toEqual({ error: DAY_FULL });
+    });
+    // What was booked costs nothing and moves nobody's month.
+    const booked = await env.DB.prepare(
+      "SELECT COUNT(*) AS n, COALESCE(SUM(cost_micro_eur), 0) AS cost FROM usage WHERE user_id = ? AND workload = 'save'",
+    )
+      .bind(member.id)
+      .first<{ n: number; cost: number }>();
+    expect(booked).toEqual({ n: 2, cost: 0 });
   });
 
   it("holds at every door a save comes through", async () => {

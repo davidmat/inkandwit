@@ -326,9 +326,9 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     return "error" in set ? { error: set.error } : set;
   }
 
-  async fairUse(token: string): Promise<Answer<PortalFairUse>> {
+  async fairUse(token: string, from = 0): Promise<Answer<PortalFairUse>> {
     if (!(await this.#actor(token))) return REFUSED;
-    return fairUseFigures(this.env.DB);
+    return fairUseFigures(this.env.DB, now(), Number(from));
   }
 
   async setFairUse(token: string, input: unknown): Promise<Answer<FairUse | Failed>> {

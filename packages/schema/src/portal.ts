@@ -103,7 +103,13 @@ export interface FairUseMember {
   level: FairUseLevel;
 }
 
-/** Fair use for the admin: the settings, the month so far, and every account that is not leaving. */
+/** The most accounts one answer of fair use lists. The portal pages through the rest. */
+export const FAIR_USE_PAGE = 500;
+
+/**
+ * Fair use for the admin: the settings, the month so far, and the accounts that are not leaving,
+ * a page of them at a time, oldest first.
+ */
 export interface PortalFairUse {
   settings: FairUse;
   /** The first moment of the month the figures are for, UTC. */
@@ -112,6 +118,10 @@ export interface PortalFairUse {
   spentEur: number;
   /** Whether that reached the ceiling, so every account is held as at its whole allowance. */
   atCeiling: boolean;
+  /** How many accounts are not leaving, on every page together. */
+  total: number;
+  /** How many accounts come before the first one listed here. */
+  from: number;
   members: FairUseMember[];
 }
 
@@ -226,7 +236,8 @@ export interface AdminApi {
   setLimits(token: string, input: unknown): Promise<Answer<MemberLimits | Failed>>;
 
   /** Fair use: the settings, what was spent this month, and each member's allowance and level. */
-  fairUse(token: string): Promise<Answer<PortalFairUse>>;
+  /** `from` is the number of accounts to pass over: 0, or a page's `from` plus its length. */
+  fairUse(token: string, from?: number): Promise<Answer<PortalFairUse>>;
   /** Sets the settings. The input is a `FairUse`. */
   setFairUse(token: string, input: unknown): Promise<Answer<FairUse | Failed>>;
   /** Sets what one member may use in a month, in euros, from 0 to 1,000. */

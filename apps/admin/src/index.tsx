@@ -211,12 +211,20 @@ app.post("/members/:id/:change", async (c) => {
 const amount = (value: unknown): number =>
   typeof value === "string" && value.trim() ? Number(value) : Number.NaN;
 
-/** The fair-use page, and whatever the last form answered. */
+/** Where a page of accounts begins: a whole number that is not negative, and otherwise the start. */
+const start = (value: unknown): number => {
+  const from = typeof value === "string" && /^\d{1,9}$/.test(value) ? Number(value) : 0;
+  return Number.isSafeInteger(from) ? from : 0;
+};
+const fairUseAt = (from: number) => (from ? `/fair-use?from=${from}` : "/fair-use");
+
+/** The fair-use page from the account at `from` on, and whatever the last form answered. */
 async function fairUsePage(
   c: Context<PortalEnv>,
+  from: number,
   refused?: { error?: string; settingsError?: string; member?: string },
 ) {
-  const fairUse = need(await library(c.env).fairUse(c.var.token));
+  const fairUse = need(await library(c.env).fairUse(c.var.token, from));
   const known = !refused?.member || fairUse.members.some((m) => m.id === refused.member);
   const { member: _member, ...shown } = refused ?? {};
   return page(
@@ -228,7 +236,7 @@ async function fairUsePage(
   );
 }
 
-app.get("/fair-use", (c) => fairUsePage(c));
+app.get("/fair-use", (c) => fairUsePage(c, start(c.req.query("from"))));
 
 app.post("/fair-use", async (c) => {
   const form = await c.req.parseBody();
@@ -240,17 +248,19 @@ app.post("/fair-use", async (c) => {
       dailyXPosts: amount(form.dailyXPosts),
     }),
   );
-  if (isFailed(set)) return fairUsePage(c, { settingsError: set.error });
+  if (isFailed(set)) return fairUsePage(c, 0, { settingsError: set.error });
   return c.redirect("/fair-use#settings", 303);
 });
 
+// The form says which page of accounts it was on, so the answer comes back to that page.
 app.post("/fair-use/:id/allowance", async (c) => {
   const form = await c.req.parseBody();
+  const from = start(form.from);
   const set = need(
     await library(c.env).setAllowance(c.var.token, c.req.param("id"), amount(form.eur)),
   );
-  if (!isFailed(set)) return c.redirect("/fair-use", 303);
-  return fairUsePage(c, { error: set.error, member: c.req.param("id") });
+  if (!isFailed(set)) return c.redirect(fairUseAt(from), 303);
+  return fairUsePage(c, from, { error: set.error, member: c.req.param("id") });
 });
 
 /** The invites page with what it needs, and whatever the last form answered. */

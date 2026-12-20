@@ -25,7 +25,7 @@ import {
 import { forgetSettings, workloadConfig } from "../src/ai";
 import { NOT_VERIFIED } from "../src/auth";
 import { BenchService } from "../src/bench-service";
-import { fairUse, setAllowance, setFairUse } from "../src/fair-use";
+import { fairUse, fairUseFigures, setAllowance, setFairUse } from "../src/fair-use";
 import {
   approveRequest,
   declineRequest,
@@ -696,6 +696,36 @@ describe("the audit log", () => {
 
     expect(queued.length).toBe(messages);
     expect(await count("admin_audit WHERE admin_id = ?", admin.id)).toBe(records);
+  });
+
+  it("lists the accounts of fair use a page at a time, with the count of all of them", async () => {
+    const { token } = await signedIn("Pages through");
+    const api = service();
+    for (const name of ["Paged one", "Paged two", "Paged three"]) await createUser(name);
+    const at = Date.now();
+    const first = await fairUseFigures(env.DB, at, 0, 2);
+    expect(first.from).toBe(0);
+    expect(first.members).toHaveLength(2);
+    expect(first.total).toBeGreaterThan(4);
+    const second = await fairUseFigures(env.DB, at, 2, 2);
+    expect(second.from).toBe(2);
+    expect(second.total).toBe(first.total);
+    // Oldest first, no account twice and none passed over: two pages are the first four of all.
+    const all = await fairUseFigures(env.DB, at, 0, first.total);
+    expect(all.members).toHaveLength(first.total);
+    expect([...first.members, ...second.members]).toEqual(all.members.slice(0, 4));
+    // The month's total and the ceiling are everyone's on every page.
+    expect(second.spentEur).toBe(first.spentEur);
+    expect(second.atCeiling).toBe(first.atCeiling);
+    // The last account is reached, and past it there is none.
+    const last = await api.fairUse(token, first.total - 1);
+    if (isRefused(last)) throw new Error("refused");
+    expect(last.members).toEqual(all.members.slice(-1));
+    expect(["Paged one", "Paged two", "Paged three"]).toContain(last.members[0]?.name);
+    expect((await fairUseFigures(env.DB, at, first.total, 2)).members).toEqual([]);
+    // A start that is no count of accounts is the start.
+    for (const from of [-1, 1.5, Number.NaN])
+      expect(await fairUseFigures(env.DB, at, from, 2)).toEqual(first);
   });
 
   it("shows each account's spend against its allowance, and sets the allowance and fair use", async () => {

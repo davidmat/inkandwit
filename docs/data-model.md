@@ -78,7 +78,7 @@ As built in milestone 13 (migration 0017, decisions 268 to 278): cards are the t
 | Event | Behaviour signal | kind (saved, opened, progress, highlighted, done, archived, aged, returned to Reading, accepted, declined); target; time |
 | Change | Sync change log | per-user cursor, entity, field-level change |
 | Job | Pipeline stage state | item, stage, status, attempts, error |
-| Usage | The ledger of what a member's use cost: one row for each model call, and one for each read of posts from X (workload `x`, units: the posts X returned) | user, workload alias, tokens or units, cost, time |
+| Usage | The ledger of what a member used: one row for each model call, one for each read of posts from X (workload `x`, units: the posts X returned), and one for each save (workload `save`, no cost), from which a day's saves are counted, so a save still counts when its item is deleted | user, workload alias, tokens or units, cost, time |
 | Spend month | What everyone spent in a calendar month, in sum: read for the ceiling on fair use, added to with every ledger row, and kept when an account is removed (decision 840) | month, amount |
 | AI setting | The model behind a workload alias, set in the admin portal or on the app's admin page; applies to every account | workload alias, model and request options, price, changed by, time |
 | AI setting change | Every change of a workload's model, from the admin page or the model test bench (decision 338) | workload, setting before and after (after empty: back to the default), changed by, source (admin, or the bench run with its score, case count and dataset version), time |

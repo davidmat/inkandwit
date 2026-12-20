@@ -568,6 +568,7 @@ export const FairUsePage: FC<{
                     required
                     aria-label={`Allowance in euros: ${member.name}`}
                   />
+                  {fairUse.from ? <input type="hidden" name="from" value={fairUse.from} /> : null}
                   <button type="submit" aria-label={`Set allowance: ${member.name}`}>
                     Set
                   </button>
@@ -585,6 +586,19 @@ export const FairUsePage: FC<{
         </tbody>
       </table>
     </section>
+    {fairUse.total > fairUse.members.length ? (
+      <p class="pager row">
+        <span class="muted">
+          {fairUse.members.length
+            ? `Accounts ${fairUse.from + 1} to ${fairUse.from + fairUse.members.length} of ${fairUse.total}, oldest first.`
+            : `No account from here on: there are ${fairUse.total}.`}
+        </span>
+        {fairUse.from ? <a href="/fair-use">The first accounts</a> : null}
+        {fairUse.from + fairUse.members.length < fairUse.total ? (
+          <a href={`/fair-use?from=${fairUse.from + fairUse.members.length}`}>The next accounts</a>
+        ) : null}
+      </p>
+    ) : null}
     <form method="post" action="/fair-use" id="settings">
       <fieldset>
         <legend>Settings</legend>

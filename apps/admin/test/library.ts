@@ -81,6 +81,8 @@ export class Library implements AdminApi {
     dailySaves: 300,
     dailyXPosts: 200,
   };
+  /** How many accounts one answer of fair use lists: 500 when deployed. */
+  fairUsePage = 500;
   /** What each member spent this month, and may: by member id. */
   spend: Record<string, { allowanceEur: number; spentEur: number; level: FairUseLevel }> = {
     owner: { allowanceEur: 50, spentEur: 12.4, level: "normal" },
@@ -374,8 +376,8 @@ export class Library implements AdminApi {
       return this.memberLimits;
     });
   }
-  async fairUse(token: string) {
-    return this.#call(token, "fairUse", [], (): PortalFairUse => {
+  async fairUse(token: string, from = 0) {
+    return this.#call(token, "fairUse", [from], (): PortalFairUse => {
       const members = this.membersList
         .filter((m) => m.state !== "leaving")
         .map((m) => ({
@@ -389,7 +391,9 @@ export class Library implements AdminApi {
         monthStart: Date.UTC(2026, 11, 1),
         spentEur,
         atCeiling: spentEur >= this.fairUseSettings.ceilingEur,
-        members,
+        total: members.length,
+        from,
+        members: members.slice(from, from + this.fairUsePage),
       };
     });
   }

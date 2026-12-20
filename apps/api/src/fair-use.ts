@@ -15,12 +15,13 @@ import { type BudgetLevel, budgetLevel, monthStart, nextMonthStart, worse } from
 import {
   ALLOWANCE_MAX_EUR,
   FAIR_USE_DEFAULTS,
+  FAIR_USE_PAGE,
   FairUse,
   type LibrarianRest,
   type PortalFairUse,
 } from "@library/schema";
 import { type Actor, auditRecord } from "./admin-audit";
-import { now } from "./util";
+import { newId, now } from "./util";
 
 const KEYS: Record<keyof FairUse, string> = {
   newMemberAllowanceEur: "new_member_allowance_eur",
@@ -170,25 +171,34 @@ function levelFrom(
 }
 
 /**
- * Fair use for the admin's portal: the settings, the month so far and every account that is not
- * leaving, with its allowance, its spend and its level. Figures of accounts: nothing of a library.
+ * Fair use for the admin's portal: the settings, the month so far and the accounts that are not
+ * leaving, with each one's allowance, spend and level. Figures of accounts: nothing of a library.
+ * The accounts come a page at a time, oldest first, after the first `from` of them; the month's
+ * total and the count are of every account, whatever the page.
  */
-export async function fairUseFigures(db: D1Database, at = now()): Promise<PortalFairUse> {
+export async function fairUseFigures(
+  db: D1Database,
+  at = now(),
+  from = 0,
+  size = FAIR_USE_PAGE,
+): Promise<PortalFairUse> {
   const month = monthStart(at);
-  const [settings, everyone, members] = await Promise.all([
+  const skip = Number.isInteger(from) && from > 0 ? from : 0;
+  const [settings, everyone, total, members] = await Promise.all([
     fairUse(db),
     db
       .prepare("SELECT micro_eur FROM spend_months WHERE month = ?")
       .bind(month)
       .first<{ micro_eur: number }>(),
+    db.prepare("SELECT COUNT(*) AS n FROM users WHERE removal_at IS NULL").first<{ n: number }>(),
     db
       .prepare(
         `SELECT u.id, u.name, u.monthly_budget_micro_eur AS allowance,
            (SELECT COALESCE(SUM(g.cost_micro_eur), 0) FROM usage g
-              WHERE g.user_id = u.id AND g.created_at >= ?) AS spent
-         FROM users u WHERE u.removal_at IS NULL ORDER BY u.created_at, u.id LIMIT 500`,
+              WHERE g.user_id = u.id AND g.created_at >= ?1) AS spent
+         FROM users u WHERE u.removal_at IS NULL ORDER BY u.created_at, u.id LIMIT ?2 OFFSET ?3`,
       )
-      .bind(month)
+      .bind(month, size, skip)
       .all<{ id: string; name: string; allowance: number; spent: number }>(),
   ]);
   const spent = everyone?.micro_eur ?? 0;
@@ -198,6 +208,8 @@ export async function fairUseFigures(db: D1Database, at = now()): Promise<Portal
     monthStart: month,
     spentEur: spent / MICRO,
     atCeiling: spent >= ceiling,
+    total: total?.n ?? 0,
+    from: skip,
     members: members.results.map((row) => ({
       id: row.id,
       name: row.name,
@@ -240,6 +252,22 @@ export function dayStart(at: number): number {
   return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
 }
 
+/**
+ * The ledger's name for a save: a row of `usage` that costs nothing. A day's saves are counted
+ * from these rows and not from the items, because an item can be deleted for good the moment it
+ * was saved: counted by its items, a member who saves and deletes would never reach the number.
+ */
+export const SAVE_WORKLOAD = "save";
+
+/** Books one save. It belongs in the batch that makes the item, so one is never without the other. */
+export const saveBooking = (db: D1Database, userId: string, at: number): D1PreparedStatement =>
+  db
+    .prepare(
+      `INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at)
+       VALUES (?, ?, ?, 'essential', 1, 0, 0, ?)`,
+    )
+    .bind(newId(), userId, SAVE_WORKLOAD, at);
+
 /** Whether the member may make one more save today. */
 export async function withinDailySaves(
   db: D1Database,
@@ -249,10 +277,11 @@ export async function withinDailySaves(
   const row = await db
     .prepare(
       `SELECT
-         (SELECT COUNT(*) FROM items WHERE user_id = ?1 AND created_at >= ?2) AS saved,
-         (SELECT value FROM portal_settings WHERE key = ?3) AS most`,
+         (SELECT COALESCE(SUM(input_units), 0) FROM usage
+            WHERE user_id = ?1 AND workload = ?2 AND created_at >= ?3) AS saved,
+         (SELECT value FROM portal_settings WHERE key = ?4) AS most`,
     )
-    .bind(userId, dayStart(at), KEYS.dailySaves)
+    .bind(userId, SAVE_WORKLOAD, dayStart(at), KEYS.dailySaves)
     .first<{ saved: number; most: string | null }>();
   return (row?.saved ?? 0) < setting("dailySaves", row?.most);
 }
