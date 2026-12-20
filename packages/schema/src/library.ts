@@ -116,7 +116,13 @@ export type UploadMediaType = keyof typeof UPLOAD_TYPES;
 /** The largest upload the API takes (Workers accept request bodies up to 100 MB). */
 export const MAX_UPLOAD_BYTES = 95 * 1024 * 1024;
 
-export const SaveResponse = z.object({ id: z.string(), type: ItemType, status: ItemStatus });
+export const SaveResponse = z.object({
+  id: z.string(),
+  type: ItemType,
+  status: ItemStatus,
+  /** The shelf the item is on now: where the API filed a new one, or where a kept one is. */
+  shelf: Shelf.optional(),
+});
 export type SaveResponse = z.infer<typeof SaveResponse>;
 
 /** What plays an item's media, for `GET /items/:id/media`. */

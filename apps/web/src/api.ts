@@ -70,6 +70,7 @@ import {
   Leaving,
   LibrarianAnswer,
   LibrarianRunList,
+  LinkChecks,
   LinkList,
   type ListedCollection,
   type MarkAllRead,
@@ -262,6 +263,8 @@ export interface Api {
   connectors(): Promise<ConnectorList>;
   sources(): Promise<SourceList>;
   subscribe(kind: string, settings: Record<string, string>): Promise<Source>;
+  /** What each pasted link is, before Add saves it (decision 851). */
+  checkLinks(urls: string[]): Promise<LinkChecks>;
   unsubscribe(id: string): Promise<void>;
   checkSource(id: string): Promise<void>;
   entries(query?: Partial<EntryQuery>): Promise<EntryList>;
@@ -760,6 +763,9 @@ export function createApi(
     },
     async subscribe(kind, settings) {
       return Source.parse(await unwrap(client.POST("/sources", { body: { kind, settings } })));
+    },
+    async checkLinks(urls) {
+      return LinkChecks.parse(await unwrap(client.POST("/links/check", { body: { urls } })));
     },
     async unsubscribe(sourceId) {
       await unwrap(client.DELETE("/sources/{id}", id(sourceId)));

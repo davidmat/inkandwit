@@ -4,6 +4,7 @@ import {
   connectorFor,
   connectorList,
   readFields,
+  recognise,
   registerConnector,
   SourceError,
   type SourceIo,
@@ -111,6 +112,49 @@ describe("feed connector", () => {
     const { checked, entries } = await checkAndMap(source(null, SITE), io);
     expect(checked).toMatchObject({ unchanged: false, address: FEED });
     expect(entries).toHaveLength(2);
+  });
+
+  it("recognises a feed, a page that names one, and a page that names none (decision 851)", async () => {
+    const SITE = "https://fieldnotes.example.org/";
+    const { io } = web({
+      [SITE]: { body: fixture("site-page.html"), headers: { "Content-Type": "text/html" } },
+      [FEED]: { body: fixture("wordpress-rss2.xml") },
+      "https://x.example.com/": { body: fixture("page-without-feed.html") },
+    });
+    expect(await recognise(FEED, io)).toMatchObject({
+      kind: "feed",
+      label: "Feed",
+      settings: { address: FEED },
+      self: true,
+    });
+    expect(await recognise(SITE, io)).toEqual({
+      kind: "feed",
+      label: "Feed",
+      settings: { address: FEED },
+      title: "Field Notes on Software",
+      self: false,
+    });
+    expect(await recognise("https://x.example.com/", io)).toBeNull();
+    // An address that does not answer is nothing to subscribe to, not an error.
+    expect(await recognise("https://gone.example.com/", io)).toBeNull();
+    expect(await recognise("http://127.0.0.1/feed", io)).toBeNull();
+  });
+
+  it("keeps a page's feed when its title has an entity that names no character", async () => {
+    const SITE = "https://odd.example.org/";
+    const page = fixture("site-page.html").replace(
+      /<title>[^<]*<\/title>/i,
+      "<title>Notes &#x110000; &#55296; &amp; more</title>",
+    );
+    const { io } = web({
+      [SITE]: { body: page, headers: { "Content-Type": "text/html" } },
+      [`${SITE}feed/`]: { body: fixture("wordpress-rss2.xml") },
+    });
+    expect(await recognise(SITE, io)).toMatchObject({
+      settings: { address: `${SITE}feed/` },
+      title: "Notes &#x110000; &#55296; & more",
+      self: false,
+    });
   });
 
   it("says when a page names no feed, and that checking again will not help", async () => {

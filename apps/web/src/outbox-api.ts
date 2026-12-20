@@ -241,7 +241,7 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
           label: `Save ${url}`,
         },
         (body) => SaveResponse.parse(body),
-        () => ({ id: temp, type: "article", status: "queued" }) satisfies SaveResponse,
+        (): SaveResponse => ({ id: temp, type: "article", status: "queued" }),
       );
     },
 

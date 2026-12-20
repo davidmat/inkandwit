@@ -2182,6 +2182,45 @@ html:has(.dialog-backdrop) {
   width: 100%;
 }
 
+/* What Save does with each link (decision 851): the link, then its choice. */
+.link-plan {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  max-height: 40vh;
+  overflow-y: auto;
+  padding: 0;
+}
+
+.link-plan-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.link-plan-link {
+  flex: 1 1 12em;
+  font-size: var(--text-label);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.add-dialog .link-plan-row label {
+  flex: 0 1 auto;
+  margin: 0;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.link-plan-row select {
+  max-width: 100%;
+  width: 100%;
+}
+
 .drop-area {
   border: 2px dashed var(--ink-line);
   border-radius: var(--radius-note);

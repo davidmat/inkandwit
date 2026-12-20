@@ -20,7 +20,8 @@ afterAll(async () => {
   await app?.close();
 });
 
-const changes = () => app.calls.filter((c) => c.method !== "GET");
+/** Calls that change something: a link check is a POST that only reads (decision 851). */
+const changes = () => app.calls.filter((c) => c.method !== "GET" && c.path !== "/links/check");
 
 async function open(path: string, setup?: (context: BrowserContext) => Promise<void>) {
   app.signIn("u1");

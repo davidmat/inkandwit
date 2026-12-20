@@ -59,6 +59,15 @@ export interface EntryEnclosure {
   length: number | null;
 }
 
+/** An address a connector recognised: the settings to subscribe with, and what it is called. */
+export interface Recognised {
+  settings: Record<string, string>;
+  /** The source's name, or the page's when the page only names a source. */
+  title: string | null;
+  /** True when the address is the source itself; false when it is a page that names one. */
+  self: boolean;
+}
+
 /** One incoming piece in the common entry format (docs/data-model.md, "Entry"). */
 export interface EntryDraft {
   /** Stable identity within the source: the same piece always maps to the same key. */
@@ -140,6 +149,11 @@ export interface Connector<Raw = unknown, Cursor = unknown> {
   map(raw: Raw, source: SourceState<Cursor>): EntryDraft | null;
   /** The cursor the next check starts from. */
   cursor(previous: Cursor | null, checked: Checked<Raw>, entries: EntryDraft[]): Cursor;
+  /**
+   * What an address pasted into Add is to this kind of source (decision 851): the source itself,
+   * a page that names one, or neither (null). Never throws: an address it cannot read is null.
+   */
+  recognise?(address: string, io: SourceIo): Promise<Recognised | null>;
   /**
    * Reads a list of subscriptions in this kind's own format (OPML for feeds). Throws a
    * `SourceError` when the file is not one. Optional.

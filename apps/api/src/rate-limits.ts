@@ -14,7 +14,8 @@ export type Limit =
   | "REGISTER_LIMIT"
   | "REQUEST_LIMIT"
   | "RECOVER_LIMIT"
-  | "SAVE_LIMIT";
+  | "SAVE_LIMIT"
+  | "CHECK_LIMIT";
 type Limits = Pick<Env, Limit>;
 
 /**
@@ -35,6 +36,17 @@ export const TOO_MANY = "Too many tries in a short time. Wait a minute and try a
 
 /** The refusal: 429, with when to try again. The outbox sends a queued change again after it. */
 export const tooMany = (c: Context) => c.json({ error: TOO_MANY }, 429, { "Retry-After": "60" });
+
+/**
+ * Whether a member may have these many links read for Add this minute (decision 851): each link
+ * counts once, on a limit of its own, so a check never uses up the allowance for saving.
+ */
+export async function checksWithin(env: Limits, userId: string, links: number): Promise<boolean> {
+  const counted = await Promise.all(
+    Array.from({ length: links }, () => env.CHECK_LIMIT.limit({ key: userId })),
+  );
+  return counted.every((answer) => answer.success);
+}
 
 /** Refuses a caller whose address is past this limit, before the route does any work. */
 export const limitByAddress =

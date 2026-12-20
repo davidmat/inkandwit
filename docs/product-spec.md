@@ -65,7 +65,7 @@ The app has four sections (decision 850): Reading, Reference, Periodicals and th
 
 | Section | Entry | What it is |
 |---|---|---|
-| | Add | One dialog: paste one or more links, or drop or choose a PDF or EPUB |
+| | Add | One dialog: paste one or more links, or drop or choose a PDF or EPUB; a feed is subscribed to, a repo or tool goes to Reference, anything else to Reading |
 | | Search | One box across items, highlights, notes, transcripts and pages |
 | Reading | Reading | The Reading shelf with Up next, and two more views: Stacks and All (`/`) |
 | Reference | Reference | The Reference shelf, a list of its own (`/reference`) |
@@ -110,7 +110,7 @@ Each shelf is a signal to the Librarian. Every item is evidence for the Encyclop
 
 - **Surfaces:** Chrome extension, iOS share sheet, macOS share sheet, and the web app.
 - **Flow:** one tap, no questions. A brief confirmation offers optional Collection chips (with suggestions) and a note field, then disappears. Saves made offline queue and sync. In the extension's card a library of eight Collections or fewer shows each as a chip; a larger one shows the page's own, the suggested ones and the three used most recently, and one field finds any other by name or makes a new one (decision 905).
-- **Add dialog (web):** one field for links, a drop area and a file picker. Several links pasted at once are each saved. A file chosen again is listed once, and the dialog says it was already listed. A click beside the dialog closes it, unless it holds links or files that would be lost (decision 830).
+- **Add dialog (web):** one field for links, a drop area and a file picker. Several links pasted at once are each saved. As links are pasted, Add asks what each one is and lists them with what Save will do (decision 851): a feed's own address is subscribed to in Periodicals, and so is a site's front page that names a feed; a repo or tool goes to Reference; anything else goes to Reading. Each link's choice can be changed before Save, between Reading, Reference and, where the link is or names a feed, subscribing to it. A link that cannot be checked (offline, a site that does not answer within eight seconds) is saved as before. After Save the dialog says what went where, with a link to Reference or Periodicals. A file chosen again is listed once, and the dialog says it was already listed. A click beside the dialog closes it, unless it holds links or files that would be lost (decision 830).
 - **Drag and drop (web):** dragging a link, a list of links or a file over the Library, the Encyclopedia or a Collection shows a full-page drop overlay; releasing saves. Dropping on a Collection also adds the item to it.
 - **Page capture:** the client sends the rendered page where it can, so paywalled and script-heavy pages are captured as the owner saw them. The server fetches only as a fallback.
 - **Snapshot:** every item gets a permanent snapshot.

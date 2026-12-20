@@ -142,6 +142,8 @@ import {
   EntryList,
   EntryQuery,
   EntrySaved,
+  LinkCheckRequest,
+  LinkChecks,
   MarkAllRead,
   MarkedRead,
   MarkRead,
@@ -411,6 +413,15 @@ export const CONTRACT: Operation[] = [
     body: SaveRequest,
     status: 202,
     response: SaveResponse,
+  }),
+  op({
+    id: "checkLinks",
+    method: "post",
+    path: "/links/check",
+    summary:
+      "What each pasted link is before Add saves it: a feed, a page that names one, or a page",
+    body: LinkCheckRequest,
+    response: LinkChecks,
   }),
   op({
     id: "upload",
