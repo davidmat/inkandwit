@@ -96,8 +96,8 @@ export function DeletedPage({ api }: { api: Api }) {
       {items === null && !error ? <Loading rows={3} /> : null}
       {items?.length === 0 ? (
         <Empty>
-          Nothing deleted. Deleted items are out of the library, search and the agents' reach until
-          you restore them or delete them permanently.
+          Nothing deleted. Deleted items are out of the library, out of search and out of the
+          Librarian's reach until you restore them or delete them permanently.
         </Empty>
       ) : null}
       {items?.length ? (

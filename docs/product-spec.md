@@ -155,13 +155,13 @@ The three ways in are the owner's own saves, Periodicals, and the Librarian's Ac
 
 - **Collections** are created, named, filled and emptied only by the owner. The Librarian treats a Collection as a signal of what the owner is working on, and may suggest: Collection chips at save, and Bulletin cards that add items when accepted.
 - **Topics and tags** are automatic.
-- **Search:** one box combining keyword and meaning-based matching across items, highlights and captures, notes, transcripts and pages, with filters for type, Topic and Collection. Asking the Librarian a question is a separate action.
+- **Search:** one box combining keyword and meaning-based matching across items, highlights and captures, notes, transcripts and pages, with filters for type, Topic and Collection. A result says why it was found ("Matches your words", "Matches the meaning") only where the results differ in it (decision 833). Asking the Librarian a question is a separate action.
 
 ## Intelligence on every save
 
 Each saved item receives (unless marked "do not process"): extraction, summary, key points, "why this matters to you", tags, Topics, an embedding, a shelf, a triage score for Up next, and a source page in the Encyclopedia.
 
-Each highlight is linked to related highlights, items and pages. Links are typed from an evolving catalogue that starts with: supports, contradicts, extends, example of, implements, part of, made by. Every link carries a one-sentence explanation and the quotes it rests on. The Librarian may add a relation type when a pattern recurs.
+Each highlight is linked to related highlights, items and pages. Links are typed from an evolving catalogue that starts with: supports, contradicts, extends, example of, implements, part of, made by. Every link carries a one-sentence explanation and the quotes it rests on. The Librarian may add a relation type when a pattern recurs. A page lists a link under how it reads from that page: "Implements" on the page it starts on, "Implemented by" on the other (decision 833).
 
 ## The Encyclopedia
 
@@ -241,7 +241,7 @@ Membership shows one part at a time, and the address names it, so a reload, a co
 - Invitations: how many the member has left, a field for the e-mail address of the person they invite, and what became of each invitation they sent. An invitation is e-mailed, says which member it is from, works once and stays open for 14 days; one that expires or is withdrawn comes back. The admin sets each member's supply (decision 808, [Accounts](accounts.md)).
 - E-mail address: the account's address and whether it is confirmed. It is changed by a link sent to the new address, and is used only for messages about the account itself (decision 807).
 - Ways to sign in: the account's passkeys, each with the day it was made, when it last signed in and whether it is kept in a passkey manager or on one device, and the Google account that opens the account, where it has one. A member adds a passkey or, where the admin turned Google on, a Google account, and removes one while another way in remains, which signs out their other devices. A change asks for the passkey first while the account has one; an account that signs in with Google alone continues with Google instead. It also says what gets them back in if every way is lost: a link sent to the confirmed address, asked for with "Lost your passkey?" on the sign-in card (decisions 813, 814, 816 and 817, [Accounts](accounts.md)).
-- This device: whether the Library is installed on the device in use, with Install where the browser lets a page offer it (Chrome and Edge) and one line on how elsewhere (Safari: Share, then Add to Home Screen; on the Mac, File, then Add to Dock). The app never offers to install by itself (decision 521).
+- This device: whether Ink & Wit is installed on the device in use, with Install where the browser lets a page offer it (Chrome and Edge) and one line on how elsewhere (Safari: Share, then Add to Home Screen; on the Mac, File, then Add to Dock). The app never offers to install by itself (decision 521).
 - Delete your account, at the end of Account: a member types the account's name, the account closes at once and everything in it is deleted 30 days later. Signing in within those days offers to keep it. An admin's account cannot be deleted there (decision 803, [Accounts](accounts.md)).
 
 ## The installed app

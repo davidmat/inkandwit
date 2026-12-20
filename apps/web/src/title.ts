@@ -37,7 +37,7 @@ const PLACES: [string, string][] = [
   ["/membership", "Membership"],
   ["/activity", "Activity"],
   ["/deleted", "Deleted"],
-  ["/admin", "AI settings"],
+  ["/admin", "Admin"],
   ["/confirm", "Confirm it is you"],
   ["/confirm-email", "Confirm your e-mail address"],
   ["/recover", "Lost your passkey?"],
