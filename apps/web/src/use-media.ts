@@ -9,8 +9,9 @@ export function useMedia(media: string): boolean {
     const list = query();
     if (!list) return;
     const change = () => setMatches(list.matches);
-    list.addEventListener("change", change);
-    return () => list.removeEventListener("change", change);
+    // A browser of some years ago has no events on a query's answer: it then keeps the first one.
+    list.addEventListener?.("change", change);
+    return () => list.removeEventListener?.("change", change);
   }, []);
   return matches;
 }

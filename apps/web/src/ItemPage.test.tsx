@@ -13,7 +13,14 @@ import {
 import { Notices } from "./Notices";
 import { clearNotices } from "./notify";
 import { Popover, place } from "./Popover";
-import { AUTO_HIGHLIGHT_KEY, DETAILS_KEY } from "./Reading";
+import {
+  AUTO_HIGHLIGHT_KEY,
+  applyReadingText,
+  DETAILS_KEY,
+  READING_SIZE_KEY,
+  READING_WIDTH_KEY,
+  readReadingText,
+} from "./Reading";
 import { emptyApi } from "./testing";
 import { day } from "./when";
 
@@ -163,6 +170,10 @@ beforeEach(() => {
 });
 afterEach(() => {
   localStorage.removeItem(DETAILS_KEY);
+  localStorage.removeItem(READING_SIZE_KEY);
+  localStorage.removeItem(READING_WIDTH_KEY);
+  delete document.documentElement.dataset.readingSize;
+  delete document.documentElement.dataset.readingWidth;
   cleanup();
   clearNotices();
   document.getSelection()?.removeAllRanges();
@@ -614,7 +625,8 @@ describe("shelf moves in the reader", () => {
     const moveToShelf = vi.fn(async (_id: string, shelf: Item["shelf"]) => ({ ...ITEM, shelf }));
     await open(fakeApi({ moveToShelf }));
     expect(screen.getByTestId("shelf").textContent).toBe("Reading");
-    // The toolbar shows the moves; Keep as reference, Open original and Delete are under More.
+    // The toolbar shows the moves; Keep as reference, Open original and Delete are under More,
+    // with the text's size and its lines before Delete (decision 834).
     const actions = screen.getByRole("navigation", { name: "Item" });
     fireEvent.click(within(actions).getByRole("button", { name: "More for this item" }));
     expect(
@@ -628,6 +640,11 @@ describe("shelf moves in the reader", () => {
       "",
       "Keep as reference",
       "Share",
+      "Small",
+      "Medium",
+      "Large",
+      "Narrow",
+      "Wide",
       "Report a problem…",
       "Delete",
     ]);
@@ -950,6 +967,110 @@ describe("reader states (milestone 15)", () => {
     expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull();
     expect(button.getAttribute("aria-expanded")).toBe("false");
     expect(localStorage.getItem(DETAILS_KEY)).toBeNull();
+  });
+
+  it("sets the text's size and its lines under More, and keeps them on this browser (#385)", async () => {
+    await open(fakeApi());
+    const bar = screen.getByRole("navigation", { name: "Item" });
+    fireEvent.click(within(bar).getByRole("button", { name: "More for this item" }));
+    const size = within(bar).getByRole("group", { name: "Text size" });
+    const lines = within(bar).getByRole("group", { name: "Lines" });
+    const pressed = (group: HTMLElement) =>
+      within(group)
+        .getAllByRole("button")
+        .filter((b) => b.getAttribute("aria-pressed") === "true")
+        .map((b) => b.textContent);
+    // Medium text in narrow lines until the reader chooses, and nothing is stored for that.
+    expect(pressed(size)).toEqual(["Medium"]);
+    expect(pressed(lines)).toEqual(["Narrow"]);
+    fireEvent.click(within(size).getByRole("button", { name: "Large" }));
+    expect(document.documentElement.dataset.readingSize).toBe("large");
+    expect(localStorage.getItem(READING_SIZE_KEY)).toBe("large");
+    // The menu stays open, so the text is seen to change and the next choice is one press away.
+    fireEvent.click(within(lines).getByRole("button", { name: "Wide" }));
+    expect(document.documentElement.dataset.readingWidth).toBe("wide");
+    expect(localStorage.getItem(READING_WIDTH_KEY)).toBe("wide");
+    expect(pressed(size)).toEqual(["Large"]);
+    expect(pressed(lines)).toEqual(["Wide"]);
+    // Back to what it was: nothing on the page or in storage says so.
+    fireEvent.click(within(size).getByRole("button", { name: "Medium" }));
+    fireEvent.click(within(lines).getByRole("button", { name: "Narrow" }));
+    expect(document.documentElement.dataset.readingSize).toBeUndefined();
+    expect(document.documentElement.dataset.readingWidth).toBeUndefined();
+    expect(localStorage.getItem(READING_SIZE_KEY)).toBeNull();
+    expect(localStorage.getItem(READING_WIDTH_KEY)).toBeNull();
+    // Any other item of the menu still closes it.
+    expect(within(bar).getByRole("button", { name: "Delete" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(within(bar).queryByRole("group", { name: "Text size" })).toBeNull();
+  });
+
+  it("opens with the text as this browser's reader left it (#385)", async () => {
+    localStorage.setItem(READING_SIZE_KEY, "small");
+    localStorage.setItem(READING_WIDTH_KEY, "wide");
+    expect(readReadingText()).toEqual({ size: "small", width: "wide" });
+    // What `main.tsx` does at the start, before anything is drawn.
+    applyReadingText(readReadingText(), { store: false });
+    expect(document.documentElement.dataset).toMatchObject({
+      readingSize: "small",
+      readingWidth: "wide",
+    });
+    await open(fakeApi());
+    const bar = screen.getByRole("navigation", { name: "Item" });
+    fireEvent.click(within(bar).getByRole("button", { name: "More for this item" }));
+    expect(
+      within(within(bar).getByRole("group", { name: "Text size" }))
+        .getByRole("button", { name: "Small" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    // A value nobody offers is read as the default.
+    localStorage.setItem(READING_SIZE_KEY, "huge");
+    localStorage.setItem(READING_WIDTH_KEY, "");
+    expect(readReadingText()).toEqual({ size: "medium", width: "narrow" });
+  });
+
+  it("names each fact under the title as a piece of its own, with no dot written between them (#385)", async () => {
+    await open(fakeApi());
+    const line = document.querySelector(".item-header .meta-line") as HTMLElement;
+    // The dots are drawn by the stylesheet before each piece, so none can end or begin a row.
+    expect(Array.from(line.children).map((piece) => piece.textContent)).toEqual([
+      "example.com",
+      "Ada",
+      "Reading",
+      "Unread",
+    ]);
+    expect(line.textContent).not.toContain("·");
+    expect(line.querySelector("a")?.getAttribute("href")).toBe(ITEM.url);
+  });
+
+  it("keeps the bar inside the narrowest phones: the first move stays, the others are under More (#385)", async () => {
+    const queries = (matching: string[]) =>
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: matching.some((part) => query.includes(part)),
+      }));
+    try {
+      // 320 pixels: Done stays in the bar, and Archive is the menu's first item.
+      queries(["800px", "359px", "1279px"]);
+      await open(fakeApi());
+      let bar = screen.getByRole("navigation", { name: "Item" });
+      expect(within(bar).getByRole("button", { name: "Done" })).toBeTruthy();
+      expect(within(bar).queryByRole("button", { name: "Archive" })).toBeNull();
+      fireEvent.click(within(bar).getByRole("button", { name: "More for this item" }));
+      const items = Array.from(bar.querySelectorAll(".menu-items > button, .menu-items > a"));
+      expect(items.map((item) => item.textContent).slice(0, 2)).toEqual([
+        "Archive",
+        "Keep as reference",
+      ]);
+      cleanup();
+      // Any other phone: both moves are in the bar, as on a desk.
+      queries(["800px", "1279px"]);
+      await open(fakeApi());
+      bar = screen.getByRole("navigation", { name: "Item" });
+      expect(within(bar).getByRole("button", { name: "Done" })).toBeTruthy();
+      expect(within(bar).getByRole("button", { name: "Archive" })).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("as a sheet on a narrow screen, never reopens by itself and closes on a press outside", async () => {

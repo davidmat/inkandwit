@@ -25,10 +25,19 @@ import { NoteEditor } from "./NoteEditor";
 import { notify } from "./notify";
 import { type PageRenderer, PdfView, pdfRenderer } from "./PdfView";
 import { Popover } from "./Popover";
-import { detailsAsSheet, readAutoHighlight, readDetailsOpen, storeDetailsOpen } from "./Reading";
+import {
+  detailsAsSheet,
+  READING_SIZES,
+  READING_WIDTHS,
+  readAutoHighlight,
+  readDetailsOpen,
+  storeDetailsOpen,
+  useReadingText,
+} from "./Reading";
 import { countWords, fractionRead, ReadingPosition } from "./ReadingPosition";
 import { ReportDialog, SharedLine } from "./ReportProblem";
 import { usePageTitle } from "./title";
+import { useMedia } from "./use-media";
 
 /** Quiet time after scrolling before the reading position is saved. */
 export const PROGRESS_SAVE_MS = 1000;
@@ -136,6 +145,12 @@ export function ItemPage({
   const [capturingRegion, setCapturingRegion] = useState(false);
   /** Details (summary, Topics, highlights, links) are shown only when asked for: text first. */
   const [detailsOpen, setDetailsOpen] = useState(readDetailsOpen);
+  const [readingText, setReadingText] = useReadingText();
+  // What the bar has no room for is under More (#385): on a phone a PDF's region capture, and on
+  // the narrowest phones every move but the first. At 320 pixels the bar ran 31 past the window,
+  // and a PDF's bar 50 past it on any phone.
+  const phone = useMedia("(max-width: 800px)");
+  const tight = useMedia("(max-width: 359px)");
   const detailsButton = useRef<HTMLButtonElement>(null);
   const railRef = useRef<HTMLElement>(null);
   const showDetails = useCallback((open: boolean) => {
@@ -1027,6 +1042,7 @@ export function ItemPage({
     : movesFor(item.shelf)
         // Reading and Reference swap from the More menu.
         .filter((m) => !(isReadingOrReference(item.shelf) && isReadingOrReference(m.to)));
+  const canCapture = isPdf && item.status === "ready" && !deleted;
   // Where the reader is in the text, at any depth (decision 828). Video and audio have their
   // player's own line, and Reference is looked up, not read through (acceptance round 1).
   const showsPosition =
@@ -1058,7 +1074,7 @@ export function ItemPage({
         )}
         {deleted
           ? null
-          : bar.map((m) => (
+          : (tight ? bar.slice(0, 1) : bar).map((m) => (
               <button
                 key={m.to}
                 type="button"
@@ -1068,7 +1084,7 @@ export function ItemPage({
                 {m.label}
               </button>
             ))}
-        {isPdf && item.status === "ready" && !deleted ? (
+        {canCapture && !phone ? (
           <button
             type="button"
             className="small"
@@ -1092,6 +1108,18 @@ export function ItemPage({
         ) : null}
         {deleted ? null : (
           <Menu label="More for this item">
+            {tight
+              ? bar.slice(1).map((m) => (
+                  <button key={m.to} type="button" onClick={() => void moveTo(m.to)}>
+                    {m.label}
+                  </button>
+                ))
+              : null}
+            {canCapture && phone ? (
+              <button type="button" onClick={toggleRegionCapture}>
+                {capturingRegion ? "Cancel region capture" : "Capture a region"}
+              </button>
+            ) : null}
             {isReadingOrReference(item.shelf) && !failed ? (
               <button
                 type="button"
@@ -1118,6 +1146,54 @@ export function ItemPage({
               >
                 Share
               </button>
+            ) : null}
+            {/* The text's size and its lines (decision 834): set once, so under More, where the
+                bar stays as it is. A choice keeps the menu open, to see the text change. */}
+            {item.status === "ready" ? (
+              <>
+                <hr />
+                {/* biome-ignore lint/a11y/useSemanticElements: a group of buttons, not a form's fieldset. */}
+                <div className="menu-choice" role="group" aria-label="Text size">
+                  <span aria-hidden="true">Text</span>
+                  <span className="segmented">
+                    {READING_SIZES.map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className="small"
+                        aria-pressed={readingText.size === value}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setReadingText({ size: value });
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </span>
+                </div>
+                {/* biome-ignore lint/a11y/useSemanticElements: a group of buttons, not a form's fieldset. */}
+                <div className="menu-choice lines" role="group" aria-label="Lines">
+                  <span aria-hidden="true">Lines</span>
+                  <span className="segmented">
+                    {READING_WIDTHS.map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        className="small"
+                        aria-pressed={readingText.width === value}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setReadingText({ width: value });
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </span>
+                </div>
+                <hr />
+              </>
             ) : null}
             {report ? (
               <button type="button" onClick={() => void stopSharing()}>
@@ -1155,23 +1231,24 @@ export function ItemPage({
           <div className="reader-main">
             <header className="item-header">
               <h1>{heading}</h1>
+              {/* Each fact is one piece that stays whole, and the dot between two of them is
+                  drawn before the second, so no row of the line ends or begins with one (#385). */}
               <p className="meta-line">
-                {canOpenOriginal ? (
-                  <a href={item.url} rel="noopener noreferrer">
-                    {item.site ?? hostOf(item.url)}
-                  </a>
-                ) : (
-                  <span>Uploaded file</span>
-                )}
-                {item.author ? ` · ${item.author}` : ""} ·{" "}
-                <span data-testid="shelf">{SHELF_LABEL[item.shelf]}</span>
+                <span>
+                  {canOpenOriginal ? (
+                    <a href={item.url} rel="noopener noreferrer">
+                      {item.site ?? hostOf(item.url)}
+                    </a>
+                  ) : (
+                    "Uploaded file"
+                  )}
+                </span>{" "}
+                {item.author ? <span className="meta-author">{item.author}</span> : null}{" "}
+                <span data-testid="shelf">{SHELF_LABEL[item.shelf]}</span>{" "}
                 {/* Reference is looked up, not read through: no progress (acceptance round 1).
                     Neither has a page that could not be read. */}
                 {item.shelf === "reference" || failed ? null : (
-                  <>
-                    {" · "}
-                    <span data-testid="progress">{PROGRESS_LABEL[item.progress]}</span>
-                  </>
+                  <span data-testid="progress">{PROGRESS_LABEL[item.progress]}</span>
                 )}
               </p>
               {report ? <SharedLine report={report} onStop={() => void stopSharing()} /> : null}

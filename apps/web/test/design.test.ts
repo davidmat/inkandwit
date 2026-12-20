@@ -492,7 +492,8 @@ describe("Periodicals has room to read (#357, #376)", () => {
         expect(shown.panes, size).toBe("1");
         expect(await entry.locator(".feed-list").isVisible(), `${size}: the list`).toBe(false);
         expect(await entry.getByRole("link", { name: "Back to the list" }).isVisible()).toBe(true);
-        if (size === "tablet") expect(shown.text, "tablet: the text column").toBe(680);
+        // The reader's column: the measure, 30 times the text's 19 pixels (decision 834).
+        if (size === "tablet") expect(shown.text, "tablet: the text column").toBe(570);
       } finally {
         await entry.close();
       }
@@ -708,6 +709,22 @@ describe("the phone gives its screen to the page (#360)", () => {
       expect(await bar.getByRole("button", { name: "More for this entry" }).count()).toBe(0);
     } finally {
       await tablet.close();
+    }
+    // A saved entry's row says where the item is, which the reader's measure has no room for
+    // beside the rest (618 pixels in 570, #385): it folds, and stays one row.
+    const saved = await harness.open(
+      { name: "periodicals-saved", path: "/periodicals/entries/en3?view=all", states: ["ready"] },
+      "tablet",
+      "light",
+      "ready",
+    );
+    try {
+      const bar = saved.locator(".feed-bar");
+      await bar.getByText("Saved", { exact: true }).waitFor();
+      expect((await bar.boundingBox())?.height).toBeLessThan(60);
+      expect(await bar.getByRole("button", { name: "More for this entry" }).count()).toBe(1);
+    } finally {
+      await saved.close();
     }
   });
 
@@ -2257,6 +2274,7 @@ describe("type sizes are tokens, and metadata steps back by its ink (#372)", () 
         "--text-title",
         "--text-prose",
         "--text-reading",
+        "--text-reading-l",
         "--text-heading",
         "--text-display-s",
         "--text-display-m",
@@ -2410,6 +2428,21 @@ describe("the stylesheet keeps the design system's word (#383)", () => {
     tall: number;
     /** Every moment the screen names: what it says, and what it holds for a pointer and a machine. */
     times: { text: string; title: string | null; machine: string | null; lines: number }[];
+    /** An item's text for reading, where the screen is the reader (#385). */
+    reading: {
+      /** The text's size and its column's width, in pixels. */
+      size: number;
+      column: number;
+      /** Characters in each full line of its paragraphs. */
+      lines: number[];
+      /** Marks in code over a line break and indentation, and those of them that are painted. */
+      gaps: number;
+      painted: number;
+      /** The radius of the code block's Copy button, against its height. */
+      copy: { radius: number; height: number } | null;
+      /** The facts under the title: what is written between them, and where each row starts. */
+      meta: { written: string; rows: number; starts: number[]; title: number; cut: boolean };
+    } | null;
   }
 
   /** What one screen shows of the three things this group holds the stylesheet to. */
@@ -2473,6 +2506,81 @@ describe("the stylesheet keeps the design system's word (#383)", () => {
             machine: time.getAttribute("datetime"),
             lines: time.getClientRects().length,
           })),
+        reading: (() => {
+          const text = document.querySelector<HTMLElement>(".reader-main .reader");
+          const line = document.querySelector<HTMLElement>(".item-header .meta-line");
+          const first = text?.querySelector<HTMLElement>(":scope > p");
+          if (!text || !line || !first) return null;
+          // Characters in every line of a paragraph but its last, which is as short as it ends.
+          const lines: number[] = [];
+          const range = document.createRange();
+          for (const p of text.querySelectorAll(":scope > p")) {
+            const rows = new Map<number, number>();
+            const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+              const length = (node as Text).data.length;
+              for (let at = 0; at < length; at++) {
+                range.setStart(node, at);
+                range.setEnd(node, at + 1);
+                const box = range.getClientRects()[0];
+                if (box) rows.set(Math.round(box.top), (rows.get(Math.round(box.top)) ?? 0) + 1);
+              }
+            }
+            lines.push(
+              ...[...rows.entries()]
+                .sort(([a], [b]) => a - b)
+                .map(([, count]) => count)
+                .slice(0, -1),
+            );
+          }
+          const gaps = [...text.querySelectorAll("pre mark.reader-highlight-gap")];
+          const copy = text.querySelector<HTMLElement>(".reader-copy");
+          const pieces = [...line.children].map((piece) => piece.getBoundingClientRect());
+          const tops = [...new Set(pieces.map((box) => Math.round(box.top)))];
+          return {
+            size: Number.parseFloat(getComputedStyle(text).fontSize),
+            column: Math.round(first.getBoundingClientRect().width * 10) / 10,
+            lines,
+            gaps: gaps.length,
+            painted: gaps.filter((mark) => {
+              const style = getComputedStyle(mark);
+              return (
+                style.backgroundColor !== "rgba(0, 0, 0, 0)" ||
+                style.textDecorationLine !== "none" ||
+                style.outlineStyle !== "none"
+              );
+            }).length,
+            copy: copy
+              ? {
+                  radius: Number.parseFloat(getComputedStyle(copy).borderTopLeftRadius),
+                  height: copy.getBoundingClientRect().height,
+                }
+              : null,
+            meta: {
+              written: line.textContent ?? "",
+              rows: tops.length,
+              // Where each row's first piece starts, from the line's own left edge.
+              starts: tops.map(
+                (top) =>
+                  Math.round(
+                    (Math.min(
+                      ...pieces.filter((box) => Math.round(box.top) === top).map((box) => box.left),
+                    ) -
+                      line.getBoundingClientRect().left) *
+                      10,
+                  ) / 10,
+              ),
+              // Where the title starts, from where the first fact's words do.
+              title: Math.round(
+                (document.querySelector(".item-header h1")?.getBoundingClientRect().left ?? 0) -
+                  (line.querySelector("a, span")?.getBoundingClientRect().left ?? 0) -
+                  Number.parseFloat(getComputedStyle(line, null).getPropertyValue("--dot") || "0") *
+                    Number.parseFloat(getComputedStyle(line).fontSize),
+              ),
+              cut: getComputedStyle(line).clipPath.startsWith("inset("),
+            },
+          };
+        })(),
       }),
       [name],
     );
@@ -2583,6 +2691,113 @@ describe("the stylesheet keeps the design system's word (#383)", () => {
           `${size}: ${place}`,
         ).toBe(true);
     }
+  });
+
+  it("sets an article in lines of 60 to 70 characters, at each size the reader may choose (#385)", async () => {
+    // The review counted the lines of the 680-pixel column: they ran to 79 characters on average,
+    // and the design system asks for 60 to 70.
+    const { desktop, phone } = await walk();
+    const reading = (screens: [string, Seen][], name: string) => {
+      const seen = screens.find(([screen]) => screen === name)?.[1].reading;
+      if (!seen) throw new Error(`${name} shows no text for reading`);
+      return seen;
+    };
+    const mean = (lines: number[]) => lines.reduce((sum, n) => sum + n, 0) / lines.length;
+    const article = reading(desktop, "reader-article");
+    expect(article.size).toBe(19);
+    expect(article.column).toBe(570);
+    expect(article.lines.length).toBeGreaterThan(30);
+    expect(mean(article.lines)).toBeGreaterThanOrEqual(60);
+    expect(mean(article.lines)).toBeLessThanOrEqual(70);
+    // With its details open the text keeps its column.
+    expect(reading(desktop, "reader-details").column).toBe(570);
+    // Large, in wide lines: the column grows with the text, so a line holds as much as today's
+    // 680 pixels did at 19, about 80 characters, which is what "wide" is asked for.
+    const large = reading(desktop, "reader-text");
+    expect(large.size).toBe(22);
+    expect(large.column).toBeCloseTo(787.6, 0);
+    expect(mean(large.lines)).toBeGreaterThan(74);
+    expect(mean(large.lines)).toBeLessThan(84);
+    // On a phone the column is the window: the size is the reader's, and no line is made longer.
+    expect(reading(phone, "reader-text").size).toBe(22);
+    expect(reading(phone, "reader-text").column).toBe(reading(phone, "reader-article").column);
+  });
+
+  it("marks code and not the room before it, and draws Copy as a pill (#385)", async () => {
+    const { desktop } = await walk();
+    const seen = desktop.find(([screen]) => screen === "reader-article")?.[1].reading;
+    // The demo article's highlight runs over three lines of code: two breaks with indentation.
+    expect(seen?.gaps).toBeGreaterThanOrEqual(2);
+    expect(seen?.painted).toBe(0);
+    expect(seen?.copy?.radius).toBeGreaterThanOrEqual((seen?.copy?.height ?? 0) / 2);
+  });
+
+  it("never ends or begins a row of an item's facts with a dot (#385)", async () => {
+    const screens = await walk();
+    for (const size of ["desktop", "phone"] as const) {
+      const seen = screens[size].find(([screen]) => screen === "reader-article")?.[1].reading;
+      if (!seen) throw new Error("the reader shows no facts");
+      // No dot is written: each is drawn before its fact, and the line is cut where a row's first
+      // dot falls, so every row starts with words, under the title's first letter.
+      expect(seen.meta.written, size).not.toContain("·");
+      expect(seen.meta.cut, size).toBe(true);
+      expect(seen.meta.starts, size).toEqual(seen.meta.starts.map(() => 0));
+      expect(Math.abs(seen.meta.title), size).toBeLessThanOrEqual(1);
+    }
+    // On the phone the four facts take two rows; on the review's phone the first ended in a dot.
+    expect(
+      screens.phone.find(([screen]) => screen === "reader-article")?.[1].reading?.meta.rows,
+    ).toBe(2);
+  });
+
+  it("keeps the reader's bar inside a phone 320 pixels wide, and a PDF's inside any phone (#385)", async () => {
+    // The review's 320-pixel phone scrolled sideways under the bar, and a PDF's bar, with its
+    // region capture, ran 50 pixels past a phone of 390.
+    const sideways = async (path: string, width?: number) => {
+      const page = await harness.open(
+        { name: path, path, states: ["ready"] },
+        "phone",
+        "light",
+        "ready",
+        async (page) => {
+          if (width) await page.setViewportSize({ width, height: 700 });
+        },
+      );
+      try {
+        await page.locator("nav.reader-bar").waitFor();
+        return await page.evaluate(() => {
+          const bar = document.querySelector("nav.reader-bar") as HTMLElement;
+          const edge = bar.getBoundingClientRect().right;
+          return {
+            page: document.documentElement.scrollWidth - innerWidth,
+            past: Math.max(
+              0,
+              ...[...bar.children].map((el) => Math.round(el.getBoundingClientRect().right - edge)),
+            ),
+            buttons: [...bar.querySelectorAll(":scope > button")].map((b) =>
+              (b.textContent ?? "").trim(),
+            ),
+          };
+        });
+      } finally {
+        await page.close();
+      }
+    };
+    expect(await sideways("/items/a1", 320)).toEqual({
+      page: 0,
+      past: 0,
+      buttons: ["Done", "Details"],
+    });
+    expect(await sideways("/items/a1", 360)).toEqual({
+      page: 0,
+      past: 0,
+      buttons: ["Done", "Archive", "Details"],
+    });
+    expect(await sideways("/items/p1")).toEqual({
+      page: 0,
+      past: 0,
+      buttons: ["Done", "Archive", "Details"],
+    });
   });
 
   it("keeps every part of Membership under 3,500 pixels, with the one way back on a phone (#368)", async () => {

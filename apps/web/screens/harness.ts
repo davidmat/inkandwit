@@ -134,6 +134,19 @@ export const SCREENS: Screen[] = [
       await page.getByRole("heading", { name: "Summary" }).waitFor();
     },
   },
+  {
+    // The text's size and its lines are chosen under More (decision 834): here Large, in wide
+    // lines where the window has room for them, with the menu still open.
+    name: "reader-text",
+    path: "/items/a1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "More for this item" }).click();
+      await page.getByRole("button", { name: "Large", exact: true }).click();
+      const wide = page.getByRole("button", { name: "Wide", exact: true });
+      if (await wide.isVisible()) await wide.click();
+    },
+  },
   { name: "reader-video", path: "/items/v1", states: ["ready"] },
   { name: "reader-failed", path: "/items/f1", states: ["ready"] },
   {
