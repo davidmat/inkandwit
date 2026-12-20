@@ -236,7 +236,10 @@ export type PageList = z.infer<typeof PageList>;
 export const EncyclopediaIndex = z.object({
   /** Active pages by kind, every kind in the catalogue. */
   kinds: z.array(z.object({ key: z.string(), name: z.string(), pages: z.number().int() })),
-  /** Topic pages, largest first, with how many pages are filed under each. */
+  /**
+   * Topic pages, largest first, with how many pages are filed under each. A Topic with no item
+   * and no page is left out: its tile would only say "0 items · 0 pages".
+   */
   topics: z.array(
     z.object({
       page: PageSummary,
@@ -244,8 +247,20 @@ export const EncyclopediaIndex = z.object({
       pages: z.array(PageSummary),
     }),
   ),
-  /** The latest revisions, newest first. */
-  recent: z.array(z.object({ page: PageSummary, cause: PageRevisionCause, createdAt: z.number() })),
+  /**
+   * The pages changed latest, each once, newest first (decision 829): a page revised five times
+   * in a day is one entry. `changes` counts its revisions of the last seven days and `causes`
+   * says what they were, the newest first; `cause` and `createdAt` are its latest revision's.
+   */
+  recent: z.array(
+    z.object({
+      page: PageSummary,
+      cause: PageRevisionCause,
+      causes: z.array(PageRevisionCause),
+      changes: z.number().int().nonnegative(),
+      createdAt: z.number(),
+    }),
+  ),
   total: z.number().int(),
 });
 export type EncyclopediaIndex = z.infer<typeof EncyclopediaIndex>;

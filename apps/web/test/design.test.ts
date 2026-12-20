@@ -1446,6 +1446,101 @@ describe("the reader says where the reader is, and a failed page is no dead end 
   });
 });
 
+describe("the Encyclopedia's home shows the Encyclopedia (#377)", () => {
+  // The harness's home: seven changed pages, the first of them changed five times this week, and
+  // two Topics, which do not fill a row of tiles.
+  it("leads with what the changed pages say, each page once", async () => {
+    for (const size of ["desktop", "phone"] as const) {
+      const page = await harness.open(named("encyclopedia"), size, "light", "ready");
+      try {
+        const home = await page.evaluate(() => {
+          const top = (el: Element | null | undefined) => el?.getBoundingClientRect().top ?? -1;
+          const bottom = (el: Element | null | undefined) =>
+            el?.getBoundingClientRect().bottom ?? -1;
+          const recent = document.querySelector('section[aria-label="Recent changes"]') as Element;
+          const earlier = document.querySelector('section[aria-label="Earlier changes"]');
+          const topics = document.querySelector('section[aria-label="Topics"] .tiles') as Element;
+          const tiles = [...recent.querySelectorAll(".tiles > li")];
+          // What the phone's bars leave of the first screen.
+          const bar = document.querySelector(".tabbar");
+          const floor =
+            bar && getComputedStyle(bar).display !== "none" ? top(bar) : window.innerHeight;
+          return {
+            sections: [...document.querySelectorAll(".content section > h2")].map(
+              (heading) => heading.textContent,
+            ),
+            said: tiles.map((tile) => tile.querySelector(".summary")?.textContent ?? ""),
+            saidOnFirstScreen: tiles.filter(
+              (tile) => bottom(tile.querySelector(".summary")) < floor,
+            ).length,
+            titles: [...recent.querySelectorAll(".tile-title")]
+              .concat([...(earlier?.querySelectorAll(".item-title") ?? [])])
+              .map((title) => title.textContent),
+            first: tiles[0]?.querySelector(".meta")?.textContent,
+            // A tile's sentence starts under its name, and its last line stands on the tile's foot.
+            gaps: tiles.map(
+              (tile) => top(tile.querySelector(".summary")) - bottom(tile.querySelector("a")),
+            ),
+            feet: tiles.map((tile) =>
+              Math.round(bottom(tile) - bottom(tile.querySelector(".meta"))),
+            ),
+            // The rule under a grid of tiles runs as far as the rule above it.
+            ruled: getComputedStyle(topics).borderBottomWidth,
+            lastTile: bottom(topics.lastElementChild) - bottom(topics),
+          };
+        });
+        expect(home.sections, size).toEqual(["Recent changes", "Topics", "Earlier changes"]);
+        expect(home.said, size).toHaveLength(6);
+        // "The home shows text from at least three pages": here, before anything is scrolled.
+        expect(home.said.filter((text) => text.length > 20).length, size).toBe(6);
+        expect(home.saidOnFirstScreen, size).toBeGreaterThanOrEqual(3);
+        // "A page revised five times in a day takes one row."
+        expect(new Set(home.titles).size, size).toBe(home.titles.length);
+        expect(home.titles, size).toHaveLength(7);
+        // The count's spaces are the kind that hold, so the line never breaks inside it (#387).
+        expect(home.first, size).toContain("5\u00a0changes\u00a0this\u00a0week");
+        for (const gap of home.gaps) {
+          expect(gap, size).toBeGreaterThanOrEqual(0);
+          expect(gap, size).toBeLessThanOrEqual(12);
+        }
+        expect(new Set(home.feet).size, `${size}: ${home.feet.join(" ")}`).toBe(1);
+        expect(home.ruled, size).toBe("1px");
+        expect(home.lastTile, size).toBeCloseTo(0, 0);
+        // A grid of tiles is clipped above its first row and under its last, where its rules are.
+        // The ring of a link that has the keyboard must lie inside that: a tile's padding is its
+        // room, in the first row and the last.
+        const rings = await page.evaluate(() => {
+          let least = Number.POSITIVE_INFINITY;
+          let controls = 0;
+          for (const grid of document.querySelectorAll(".cards.tiles")) {
+            const style = getComputedStyle(grid);
+            for (const control of grid.querySelectorAll<HTMLElement>("a[href], button")) {
+              control.focus({ focusVisible: true } as FocusOptions);
+              const ring = getComputedStyle(control);
+              if (ring.outlineStyle === "none") continue;
+              const reach = parseFloat(ring.outlineWidth) + parseFloat(ring.outlineOffset);
+              // Read after the focus, which may have scrolled the page.
+              const box = grid.getBoundingClientRect();
+              const at = control.getBoundingClientRect();
+              controls += 1;
+              least = Math.min(
+                least,
+                at.top - reach - (box.top + parseFloat(style.borderTopWidth)),
+                box.bottom - parseFloat(style.borderBottomWidth) - (at.bottom + reach),
+              );
+            }
+          }
+          return { controls, least };
+        });
+        expect(rings.controls, size).toBeGreaterThanOrEqual(8);
+        expect(rings.least, size).toBeGreaterThanOrEqual(2);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+});
+
 describe("the phone's tab bar says where something is new (#378)", () => {
   it("marks Periodicals and the Librarian with a dot that stands out from the bar", async () => {
     for (const theme of THEMES) {

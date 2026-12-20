@@ -1456,19 +1456,40 @@ footer {
 
 .cards.tiles {
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  /* The hairline above a grid of tiles runs its full width, as above a list (issue #105). */
+  /* The hairlines above and under a grid of tiles run its full width, as around a list (issue
+     #105, #377): the grid draws both, and the last row's own line falls on the grid's and is cut
+     off there, so a row with room to spare is not ruled half-way. */
+  border-bottom: 1px solid var(--hairline);
   border-top: 1px solid var(--hairline);
+  overflow-y: clip;
 }
 
 .cards.tiles > li:first-child {
   border-top: 0;
 }
 
+/* Tiles that carry a sentence to read (the Encyclopedia's changed pages) are wider: three across
+   on a desktop, two on a tablet. */
+.cards.tiles.wide {
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+}
+
+/* A tile's name leads, what it says follows at once, and its last line sits at the tile's foot:
+   beside a taller tile, the text does not float between the two (#377). */
 .cards.tiles > li {
   display: grid;
-  align-content: space-between;
   gap: 10px;
+  grid-template-rows: auto 1fr;
+  margin-bottom: -1px;
   min-height: 72px;
+}
+
+.cards.tiles > li > :last-child:not(:first-child) {
+  align-self: end;
+}
+
+.cards.tiles > li > .summary {
+  margin: 0;
 }
 
 .tile-title {

@@ -2663,6 +2663,17 @@
                 "cause": {
                   "$ref": "#/components/schemas/PageRevisionCause"
                 },
+                "causes": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PageRevisionCause"
+                  }
+                },
+                "changes": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
                 "createdAt": {
                   "type": "number"
                 }
@@ -2670,6 +2681,8 @@
               "required": [
                 "page",
                 "cause",
+                "causes",
+                "changes",
                 "createdAt"
               ],
               "additionalProperties": false
