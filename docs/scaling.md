@@ -6,7 +6,7 @@ Limits and prices are Cloudflare's as documented on 20/12/2026. They move, mostl
 
 ## The short answer
 
-- **Money is the first limit, not machines.** Models are nearly all of what a member costs, and the Librarian is 88% of that. A member who uses the app daily costs about 35 euros a month without the allowance, and 10 with it. Cloudflare itself costs a few euros until well past 1,000 members.
+- **Money is the first limit, not machines.** Models are nearly all of what a member costs, and the Librarian is 88% of that. The one member measured cost 1.69 euros a day, about 50 euros a month, before the allowance held anything back; with it a member costs 10. Cloudflare itself costs a few euros until well past 1,000 members.
 - **The database is the first technical limit, and it comes early.** One D1 database holds 10 GB and Cloudflare does not raise that. At today's weight per item that is about 40,000 items for everyone together: fewer than 100 members.
 - **The scheduled work is the second.** The cron tick walks members and feeds with fixed caps that 40 to 400 members use up.
 - **Up to about 250 members the architecture holds**, with the database slimmed and the schedules moved to the queue. **Beyond that the library has to live with its member**, in the Durable Object each member already has, and the shared database shrinks to accounts and bookkeeping. That is the one real change of architecture on this path, and it has to be decided before the database passes 50% of its 10 GB, then built before it passes 70%.
@@ -14,7 +14,7 @@ Limits and prices are Cloudflare's as documented on 20/12/2026. They move, mostl
 
 ## What was measured
 
-Production on 20/12/2026: one member, twelve days of real use.
+Production on 20/12/2026: one member, thirteen days of real use.
 
 | What | Figure |
 |---|---|
@@ -23,7 +23,7 @@ Production on 20/12/2026: one member, twelve days of real use.
 | Of which canonical blocks | 0.94 MB, about 20 KB an item |
 | `changes` rows | 3,264, or 68 an item |
 | Vectors | 94, about 2 an item |
-| Spend, 8 to 20/12 | 21.95 euros |
+| Spend, 8 to 20/12 (13 days) | 21.95 euros, 1.69 a day |
 | Of which the `agent` workload | 19.39 euros (88%) |
 | Summaries, relations, decisions, embeddings together | 1.15 euros, about 2 cents an item |
 
@@ -51,7 +51,7 @@ Not limits at any stage: Workers requests, R2 (about 1 MB an item to keep, 15 do
 
 ## What a member costs
 
-A member's Librarian, left alone, runs upkeep and insights every day whether or not anything changed: 0.61 euros a day, 18 a month, for an account nobody opens. A daily reader adds compiles and Periodicals readings and reaches about 35. The allowance of 10 euros (decision 840) holds this: from 8 euros the Librarian's own initiatives wait, which today happens in the first week of the month.
+A member's Librarian, left alone, runs upkeep and insights every day whether or not anything changed: 0.61 euros a day, 18 a month, for an account nobody opens. A daily reader adds compiles, Periodicals readings and Chat: the member measured spent 21.95 euros in 13 days, 1.69 a day, about 50 a month. Those days included the owner's acceptance walks, so an ordinary daily member is probably lower, somewhere between the idle 18 and that 50; nobody else has been measured. The allowance of 10 euros (decision 840) holds this: from 8 euros the Librarian's own initiatives wait, which today happens in the first week of the month.
 
 | Members | Models, at a full allowance | Cloudflare, about |
 |---|---|---|
