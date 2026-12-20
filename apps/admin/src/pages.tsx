@@ -37,6 +37,7 @@ export type Section =
   | "invites"
   | "requests"
   | "fair-use"
+  | "statistics"
   | "models"
   | "jobs"
   | "audit";
@@ -50,7 +51,7 @@ export interface Chrome {
 }
 
 /** A time as the page shows it. The pages run no script, so every time is UTC and says so. */
-const When: FC<{ at: number | null }> = ({ at }) =>
+export const When: FC<{ at: number | null }> = ({ at }) =>
   at === null ? (
     <>–</>
   ) : (
@@ -95,6 +96,7 @@ export const Layout: FC<{ title: string; chrome: Chrome; refresh?: number; child
             {nav("/invites", "Invites", "invites")}
             {nav("/requests", "Requests", "requests")}
             {nav("/fair-use", "Fair use", "fair-use")}
+            {nav("/statistics", "Statistics", "statistics")}
             {nav("/models", "Models", "models")}
             {nav("/jobs", "Background jobs", "jobs")}
             {nav("/audit", "Audit log", "audit")}
@@ -478,7 +480,7 @@ export const MembersPage: FC<{
   </>
 );
 
-const EUROS = new Intl.NumberFormat("en-IE", {
+export const EUROS = new Intl.NumberFormat("en-IE", {
   style: "currency",
   currency: "EUR",
   minimumFractionDigits: 2,

@@ -26,6 +26,7 @@
   --mark: #ff9cc8;
   --mark-ink: #1a2f80;
   --offset: 3px 3px 0 #1f3fb0;
+  --now: #d6337a;
   --display: "Bricolage Grotesque", system-ui, sans-serif;
   --system: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
 }
@@ -46,6 +47,7 @@
     --mark: #5a2a5c;
     --mark-ink: #ffffff;
     --offset: 3px 3px 0 #8fa2ff;
+    --now: #ff9cc8;
   }
 }
 * {
@@ -302,6 +304,74 @@ textarea {
 }
 .stat a {
   font-size: 13px;
+}
+/* Statistics: a row's name reads as text, and a tile's line is one value a day. */
+tbody th,
+tfoot th {
+  color: var(--ink);
+  font-size: inherit;
+  font-weight: 400;
+}
+tfoot th,
+tfoot td {
+  font-weight: 700;
+  border-bottom: 0;
+}
+.button[aria-current] {
+  background: var(--pink);
+  color: var(--on-pink);
+}
+/* Six tiles: three to a row, two, or one, so that no row is left with one. */
+.grid.tiles {
+  grid-template-columns: repeat(3, 1fr);
+}
+@media (max-width: 1000px) {
+  .grid.tiles {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 720px) {
+  .grid.tiles {
+    grid-template-columns: 1fr;
+  }
+}
+/* A tile's line is stretched to the tile, and its strokes keep their width. */
+.spark {
+  display: block;
+  width: 100%;
+  height: 48px;
+  /* At the foot of its tile, so the lines of a row of tiles stand on one level. */
+  margin-top: auto;
+  padding-top: 8px;
+  box-sizing: content-box;
+  overflow: visible;
+}
+.spark-line,
+.spark-ring,
+.spark-now {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.spark-line {
+  stroke: var(--ink-line);
+  stroke-width: 2;
+}
+/* Today, which is still being counted: a dot of 9 pixels, ringed in the card's own colour. */
+.spark-ring {
+  stroke: var(--paper-raised);
+  stroke-width: 13;
+}
+.spark-now {
+  stroke: var(--now);
+  stroke-width: 9;
+}
+.spark-day {
+  fill: transparent;
+}
+.spark-day:hover {
+  fill: var(--hairline);
 }
 .workload {
   display: flex;

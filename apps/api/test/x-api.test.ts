@@ -107,6 +107,17 @@ const everyone = async () =>
       .first<{ micro_eur: number }>()
   )?.micro_eur ?? 0;
 
+/** What the Statistics page is told of the app's own reads today, as they happen. */
+const upkeepToday = async () => {
+  const { results } = await env.DB.prepare(
+    "SELECT metric, value FROM stat_days WHERE day = ? AND metric LIKE 'upkeep.x.%'",
+  )
+    .bind(Math.floor(Date.now() / 86_400_000) * 86_400_000)
+    .all<{ metric: string; value: number }>();
+  const of = (metric: string) => results.find((row) => row.metric === metric)?.value ?? 0;
+  return { reads: of("upkeep.x.reads"), posts: of("upkeep.x.posts"), spend: of("upkeep.x.spend") };
+};
+
 /** X answering any post by its id, and a thread search with the post it was asked about. */
 const anyPost = () =>
   fakeX((url) => {
@@ -779,12 +790,18 @@ describe("saving a link to an X post", () => {
     text = "The second reading.";
     const before = await booked(ada.id);
     const month = await everyone();
+    const upkeep = await upkeepToday();
     const first = await refreshOldXArticles(testEnv, x.api);
     expect(first.refreshed).toBeGreaterThanOrEqual(1);
     // The read that brings her item up to date is the app's own upkeep: she saved nothing just
     // now, so it is in nobody's allowance and nobody's day, only in the month for everyone.
     expect(await booked(ada.id)).toEqual(before);
     expect(await everyone()).toBeGreaterThan(month);
+    // No row of the ledger says it was made, so the day's statistics are told as it happens.
+    const told = await upkeepToday();
+    expect(told.reads).toBeGreaterThan(upkeep.reads);
+    expect(told.posts).toBeGreaterThan(upkeep.posts);
+    expect(told.spend).toBeGreaterThan(upkeep.spend);
     await drainQueue(deps);
     expect(await blocksOf(saved.id)).toContain("The second reading.");
     // Now current, it is not picked again.

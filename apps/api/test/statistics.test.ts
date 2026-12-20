@@ -1,0 +1,404 @@
+/**
+ * Statistics (milestone 19, criterion 18; decision 843): the daily roll-up counts what happened
+ * over every account together, names nobody, and keeps a closed day's totals when the rows they
+ * came from are deleted with their member.
+ *
+ * The test files share one database, so each test counts days of a year of its own, long before
+ * anything another file writes.
+ */
+import { env } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import { runRemovals } from "../src/account-removal";
+import { runJob } from "../src/jobs";
+import { bookUpkeep } from "../src/ledger";
+import { REMOVAL_GRACE_MS } from "../src/members";
+import { CLOSES_AFTER_MS, OPEN_EVERY_MS, rollUp, statistics } from "../src/statistics";
+import { newId } from "../src/util";
+import { createUser, testEnv } from "./helpers";
+
+const DAY = 86_400_000;
+const HOUR = 3_600_000;
+const CANARY = "quokkastat";
+
+/** A member whose account was made at `at`. */
+async function memberAt(name: string, at: number) {
+  const user = await createUser(name);
+  await env.DB.prepare("UPDATE users SET created_at = ? WHERE id = ?").bind(at, user.id).run();
+  return user;
+}
+
+async function item(userId: string, at: number): Promise<string> {
+  const id = newId();
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO items (id, user_id, url, title, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'ready', ?, ?)",
+    ).bind(id, userId, `https://${CANARY}.example/${id}`, `${CANARY} on counting`, at, at),
+    env.DB.prepare(
+      "INSERT INTO events (id, user_id, kind, target_type, target_id, created_at) VALUES (?, ?, 'saved', 'item', ?, ?)",
+    ).bind(newId(), userId, id, at),
+  ]);
+  return id;
+}
+
+const job = (
+  userId: string,
+  itemId: string,
+  stage: string,
+  status: "done" | "failed",
+  queuedAt: number,
+  endedAt: number,
+  error: string | null = null,
+) =>
+  env.DB.prepare(
+    "INSERT INTO jobs (id, user_id, item_id, stage, status, error, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  )
+    .bind(newId(), userId, itemId, stage, status, error, queuedAt, endedAt)
+    .run();
+
+/** The figures of one day, each by its name. */
+async function figuresOn(day: number, at: number): Promise<Record<string, number>> {
+  const answer = await statistics(env.DB, 1, at);
+  expect(answer.days).toEqual([day]);
+  return Object.fromEntries(
+    Object.entries(answer.figures).map(([name, values]) => [name, values[0] ?? 0]),
+  );
+}
+
+/** Runs the step until it finds nothing left to count. */
+async function settle(at: number): Promise<void> {
+  while ((await rollUp(env.DB, at)).days > 0) {}
+}
+
+describe("the daily roll-up", () => {
+  it("counts what happened in a day over every account, and names nobody", async () => {
+    const day = Date.UTC(2001, 4, 20);
+    const noon = day + 12 * HOUR;
+    const ann = await memberAt("Ann", day + HOUR);
+    const bob = await memberAt("Bob", day - 40 * DAY);
+    const first = await item(ann.id, day + 2 * HOUR);
+    const second = await item(ann.id, day + 3 * HOUR);
+    const third = await item(bob.id, day + 4 * HOUR);
+    // The day before: not this day's.
+    await item(bob.id, day - HOUR);
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO highlights (id, user_id, item_id, quote, prefix, suffix, created_at, updated_at) VALUES (?, ?, ?, ?, '', '', ?, ?)",
+      ).bind(newId(), ann.id, first, `${CANARY} is marked`, noon - HOUR, noon - HOUR),
+      env.DB.prepare(
+        "INSERT INTO notes (id, user_id, item_id, target_type, target_id, body, created_at, updated_at) VALUES (?, ?, ?, 'item', ?, ?, ?, ?)",
+      ).bind(newId(), ann.id, first, first, `${CANARY} noted`, noon - HOUR, noon - HOUR),
+      env.DB.prepare(
+        `INSERT INTO run_scores (run_id, user_id, kind, status, started_at, finished_at, model_calls)
+         VALUES (?, ?, 'compile', 'done', ?, ?, 5), (?, ?, 'chat', 'failed', ?, ?, 2)`,
+      ).bind(newId(), ann.id, noon - 60_000, noon, newId(), bob.id, noon - 30_000, noon),
+      env.DB.prepare(
+        `INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at)
+         VALUES (?1, ?6, 'summarise', 'essential', 900, 100, 1500, ?8),
+                (?2, ?7, 'summarise', 'essential', 800, 90, 2500, ?8),
+                (?3, ?7, 'x', 'essential', 7, 0, 35000, ?8),
+                (?4, ?6, 'transcribe', 'essential', 754, 0, 2000, ?8),
+                (?5, ?6, 'save', 'essential', 1, 0, 0, ?8)`,
+      ).bind(newId(), newId(), newId(), newId(), newId(), ann.id, bob.id, noon),
+      env.DB.prepare(
+        `INSERT INTO job_runs (id, job, trigger, status, queued_at, started_at, finished_at)
+         VALUES (?4, 'periodicals', 'cron', 'ok', ?1, ?1, ?2),
+                (?5, 'periodicals', 'cron', 'failed', ?1, ?1, ?3)`,
+      ).bind(noon - 3000, noon, noon - 2000, newId(), newId()),
+    ]);
+    // Stages of the pipeline: two done, of which one queued again long after its item was
+    // saved, and three that failed, each with an error that holds an address.
+    await job(ann.id, first, "extract", "done", noon - 4000, noon);
+    await job(ann.id, second, "extract", "done", noon - 40 * DAY, noon);
+    await job(
+      ann.id,
+      first,
+      "snapshot",
+      "failed",
+      noon - 1000,
+      noon,
+      `${CANARY}.example answered the Library's server with a bot check (Wall) instead of the page.`,
+    );
+    await job(
+      bob.id,
+      third,
+      "snapshot",
+      "failed",
+      noon - 1000,
+      noon,
+      `https://${CANARY}.example/a is not on a public host`,
+    );
+    await job(bob.id, third, "enrich", "failed", noon - 1000, noon, `something about ${CANARY}`);
+
+    await rollUp(env.DB, noon);
+    const figures = await figuresOn(day, noon);
+    // What there was at the day's end is counted over the whole database, which other files
+    // write to: Bob's save of the day before is in it, and is not one of the day's saves.
+    const { members, items, ...daily } = figures;
+    expect(members).toBeGreaterThanOrEqual(2);
+    expect(items).toBeGreaterThanOrEqual(4);
+    delete daily.pages;
+    delete daily.bytes;
+    expect(daily).toEqual({
+      "members.joined": 1,
+      "members.active": 2,
+      "items.saved": 3,
+      "highlights.made": 1,
+      "notes.written": 1,
+      "pipeline.extract.done": 2,
+      // Only the one that was timed: the other was queued again 40 days on.
+      "pipeline.extract.timed": 1,
+      "pipeline.extract.ms": 4000,
+      "pipeline.snapshot.failed": 2,
+      "pipeline.enrich.failed": 1,
+      "failures.blocked": 1,
+      "failures.address": 1,
+      "failures.other": 1,
+      "runs.compile": 1,
+      "runs.chat": 1,
+      "runs.all.failed": 1,
+      "runs.all.ms": 90_000,
+      "runs.all.calls": 7,
+      "calls.summarise": 2,
+      "spend.summarise": 4000,
+      "calls.x": 1,
+      "spend.x": 35_000,
+      "x.posts": 7,
+      // A transcript's units are the seconds of sound. The save the ledger holds for the day's
+      // limit is no call: it is in neither count.
+      "calls.transcribe": 1,
+      "spend.transcribe": 2000,
+      "transcribe.seconds": 754,
+      "jobs.periodicals.ok": 1,
+      "jobs.periodicals.failed": 1,
+      "jobs.periodicals.ms": 4000,
+    });
+    // Nobody is named and nothing of a library is there: figures by the app's own names.
+    const all = JSON.stringify(await statistics(env.DB, 90, noon));
+    for (const word of [CANARY, ann.id, bob.id, first, third]) expect(all).not.toContain(word);
+    const stored = await env.DB.prepare("SELECT metric FROM stat_days WHERE day = ?")
+      .bind(day)
+      .all<{ metric: string }>();
+    for (const { metric } of stored.results) expect(metric).toMatch(/^[a-z][a-z0-9.-]*$/);
+  });
+
+  it("counts a day under way again by the hour, and a day that is over one last time", async () => {
+    const day = Date.UTC(2002, 7, 10);
+    const noon = day + 12 * HOUR;
+    const cy = await memberAt("Cy", day - DAY);
+    await item(cy.id, day + HOUR);
+    // The first runs also count the ninety days behind, a month of them a run.
+    await settle(noon);
+    expect((await figuresOn(day, noon))["items.saved"]).toBe(1);
+
+    // Within the hour nothing is counted again, unless the admin asks.
+    await item(cy.id, day + 2 * HOUR);
+    expect(await rollUp(env.DB, noon + OPEN_EVERY_MS - 1)).toEqual({ days: 0, closed: 0 });
+    expect((await figuresOn(day, noon))["items.saved"]).toBe(1);
+    expect(await rollUp(env.DB, noon + 60_000, true)).toEqual({ days: 1, closed: 0 });
+    expect((await figuresOn(day, noon))["items.saved"]).toBe(2);
+    await item(cy.id, day + 3 * HOUR);
+    expect(await rollUp(env.DB, noon + 60_000 + OPEN_EVERY_MS)).toEqual({ days: 1, closed: 0 });
+    expect((await figuresOn(day, noon))["items.saved"]).toBe(3);
+    expect((await statistics(env.DB, 1, noon)).closed).toEqual([false]);
+
+    // Just after midnight the day is still open: a stage that ended at the last moment is in.
+    const next = day + DAY;
+    await rollUp(env.DB, next + CLOSES_AFTER_MS - 1, true);
+    expect((await statistics(env.DB, 2, next)).closed).toEqual([false, false]);
+    // Half an hour on it is closed, and nothing counts it again: not the hour, not the admin.
+    await item(cy.id, day + 4 * HOUR);
+    expect(await rollUp(env.DB, next + CLOSES_AFTER_MS, true)).toEqual({ days: 2, closed: 1 });
+    expect((await statistics(env.DB, 2, next)).closed).toEqual([true, false]);
+    expect((await figuresOn(day, noon))["items.saved"]).toBe(4);
+    await item(cy.id, day + 5 * HOUR);
+    await env.DB.prepare("DELETE FROM items WHERE user_id = ? AND created_at = ?")
+      .bind(cy.id, day + HOUR)
+      .run();
+    expect(await rollUp(env.DB, next + 3 * HOUR, true)).toEqual({ days: 1, closed: 0 });
+    expect((await figuresOn(day, noon))["items.saved"]).toBe(4);
+    // Run twice, it does the same as once.
+    const once = await statistics(env.DB, 2, next + 3 * HOUR);
+    await rollUp(env.DB, next + 3 * HOUR, true);
+    expect(await statistics(env.DB, 2, next + 3 * HOUR)).toEqual({
+      ...once,
+      rolledAt: next + 3 * HOUR,
+    });
+  });
+
+  it("keeps a day's totals when a member is removed, and counts the removal", async () => {
+    const day = Date.UTC(2003, 2, 3);
+    const dee = await memberAt("Dee", day - DAY);
+    const saved = await item(dee.id, day + HOUR);
+    await item(dee.id, day + 2 * HOUR);
+    await job(dee.id, saved, "extract", "done", day + HOUR, day + HOUR + 2000);
+    // Her account is closed and past its day when the next day has begun. Nothing was counted
+    // yet: the removals step counts first.
+    const later = day + DAY + HOUR;
+    await env.DB.prepare("UPDATE users SET paused_at = ?1, removal_at = ?1 WHERE id = ?2")
+      .bind(later - 1, dee.id)
+      .run();
+    expect(await runRemovals(testEnv, later)).toMatchObject({ removed: 1, unfinished: 0 });
+    const left = await env.DB.prepare(
+      "SELECT (SELECT COUNT(*) FROM users WHERE id = ?1) + (SELECT COUNT(*) FROM items WHERE user_id = ?1) AS n",
+    )
+      .bind(dee.id)
+      .first<{ n: number }>();
+    expect(left?.n).toBe(0);
+
+    const answer = await statistics(env.DB, 2, later);
+    expect(answer.closed).toEqual([true, false]);
+    expect(answer.figures["items.saved"]).toEqual([2, 0]);
+    expect(answer.figures["pipeline.extract.done"]).toEqual([1, 0]);
+    expect(answer.figures["pipeline.extract.ms"]).toEqual([2000, 0]);
+    expect(answer.figures["members.removed"]).toEqual([0, 1]);
+    // Counted again, the day of the removal keeps the removal, and the day before its totals.
+    await rollUp(env.DB, later + 2 * HOUR, true);
+    const again = await statistics(env.DB, 2, later);
+    expect(again.figures["items.saved"]).toEqual([2, 0]);
+    expect(again.figures["members.removed"]).toEqual([0, 1]);
+    expect(JSON.stringify(again)).not.toContain(dee.id);
+  });
+
+  it("closes a day that has just ended before an account's rows go", async () => {
+    const day = Date.UTC(2005, 5, 6);
+    const eve = await memberAt("Eve", day - DAY);
+    await item(eve.id, day + HOUR);
+    // Counted in the evening: the day has its figures and is still open.
+    const evening = day + 23 * HOUR;
+    await settle(evening);
+    const before = await figuresOn(day, evening);
+    expect(before["items.saved"]).toBe(1);
+    // Ten minutes into the next day her account is past its day, and the day before is not
+    // closed yet: its last count would come after her rows are gone.
+    const later = day + DAY + 10 * 60_000;
+    expect(later).toBeLessThan(day + DAY + CLOSES_AFTER_MS);
+    await env.DB.prepare("UPDATE users SET paused_at = ?1, removal_at = ?1 WHERE id = ?2")
+      .bind(later - 1, eve.id)
+      .run();
+    expect(await runRemovals(testEnv, later)).toMatchObject({ removed: 1, unfinished: 0 });
+    const answer = await statistics(env.DB, 2, later);
+    expect(answer.closed).toEqual([true, false]);
+    expect(answer.figures.members?.[0]).toBe(before.members);
+    expect(answer.figures.items?.[0]).toBe(before.items);
+    expect(answer.figures["items.saved"]).toEqual([1, 0]);
+    // The half hour passes and the admin asks for a count: the closed day stays as it was.
+    await rollUp(env.DB, day + DAY + CLOSES_AFTER_MS, true);
+    const again = await statistics(env.DB, 2, later);
+    expect(again.figures.members?.[0]).toBe(before.members);
+    // Today, she is no longer among the members.
+    expect(again.figures.members?.[1]).toBe((before.members ?? 0) - 1);
+    expect(again.figures["members.removed"]).toEqual([0, 1]);
+  });
+
+  it("deletes an account only when every day it used is closed", async () => {
+    // A day still under way is counted from the tables as they stand, so the day an account's
+    // rows go would lose whatever the account did in it. It did nothing in it: an account waits,
+    // closed, before it is deleted, and every door sets that wait (`members.test.ts`). A wait
+    // under a day and more would let a deletion take an account's own last day out of the totals,
+    // so a way to delete an account sooner has to carry its figures first.
+    expect(REMOVAL_GRACE_MS).toBeGreaterThanOrEqual(2 * DAY);
+
+    const day = Date.UTC(2008, 1, 4);
+    const gail = await memberAt("Gail", day - DAY);
+    const hugo = await memberAt("Hugo", day - DAY);
+    const saved = await item(gail.id, day + HOUR);
+    await job(gail.id, saved, "extract", "done", day + HOUR, day + HOUR + 3000);
+    // She closes her account at noon, and it waits its days.
+    const closedAt = day + 12 * HOUR;
+    const due = closedAt + REMOVAL_GRACE_MS;
+    await env.DB.prepare("UPDATE users SET paused_at = ?, removal_at = ? WHERE id = ?")
+      .bind(closedAt, due, gail.id)
+      .run();
+    // On the day her rows go somebody else saves, and the step has counted as it does all along.
+    const lastDay = due - (due % DAY);
+    await item(hugo.id, lastDay + HOUR);
+    await settle(due - HOUR);
+    const span = (lastDay - day) / DAY + 1;
+    const before = await statistics(env.DB, span, due);
+    expect(before.days[0]).toBe(day);
+    expect(before.closed[0]).toBe(true);
+    expect(before.figures["items.saved"]?.[0]).toBe(1);
+    expect(before.figures["pipeline.extract.ms"]?.[0]).toBe(3000);
+    expect(before.figures["items.saved"]?.at(-1)).toBe(1);
+
+    expect(await runRemovals(testEnv, due)).toMatchObject({ removed: 1, unfinished: 0 });
+    // Counted again with her rows gone: no day lost anything that happened in it.
+    await rollUp(env.DB, due + 2 * HOUR, true);
+    const after = await statistics(env.DB, span, due + 2 * HOUR);
+    const atDaysEnd = ["members", "items", "pages", "bytes"];
+    for (const [name, values] of Object.entries(before.figures)) {
+      if (!atDaysEnd.includes(name)) expect(after.figures[name], name).toEqual(values);
+    }
+    expect(after.figures["members.removed"]?.at(-1)).toBe(1);
+    // What there is at a day's end is without her from the day she went, and not before.
+    expect(after.figures.members?.[0]).toBe(before.figures.members?.[0]);
+    expect(after.figures.members?.at(-1)).toBe((before.figures.members?.at(-1) ?? 0) - 1);
+    expect(after.figures.items?.at(-1)).toBe((before.figures.items?.at(-1) ?? 0) - 1);
+  });
+
+  it("counts what the app read by itself as it happens, and keeps it through every count", async () => {
+    const day = Date.UTC(2006, 8, 9);
+    const noon = day + 12 * HOUR;
+    const fay = await memberAt("Fay", day - DAY);
+    // A member's save read four posts: a row of the ledger, hers.
+    await env.DB.prepare(
+      "INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at) VALUES (?, ?, 'x', 'essential', 4, 0, 18000, ?)",
+    )
+      .bind(newId(), fay.id, day + HOUR)
+      .run();
+    // The app brought two old Articles up to date: nobody's rows, only the month's and the day's.
+    const month = () =>
+      env.DB.prepare("SELECT micro_eur FROM spend_months WHERE month = ?")
+        .bind(Date.UTC(2006, 8, 1))
+        .first<{ micro_eur: number }>();
+    expect(await month()).toBeNull();
+    await bookUpkeep(env.DB, 3, 13_500, day + 2 * HOUR);
+    await bookUpkeep(env.DB, 6, 27_000, day + 3 * HOUR);
+    // A read X answered with nothing is no read to count.
+    await bookUpkeep(env.DB, 0, 0, day + 4 * HOUR);
+    expect(await month()).toEqual({ micro_eur: 40_500 });
+    const upkeep = { "upkeep.x.reads": 2, "upkeep.x.posts": 9, "upkeep.x.spend": 40_500 };
+    // Before the first count of the day they are there already.
+    expect(await figuresOn(day, noon)).toEqual(upkeep);
+
+    await settle(noon);
+    expect(await figuresOn(day, noon)).toMatchObject({
+      ...upkeep,
+      "calls.x": 1,
+      "x.posts": 4,
+      "spend.x": 18_000,
+    });
+    // Counted again and closed, the day keeps them: no count can find them in a table.
+    await rollUp(env.DB, noon + 60_000, true);
+    await rollUp(env.DB, day + DAY + CLOSES_AFTER_MS, true);
+    expect((await statistics(env.DB, 1, noon)).closed).toEqual([true]);
+    expect(await figuresOn(day, noon)).toMatchObject({ ...upkeep, "x.posts": 4 });
+    expect(
+      await env.DB.prepare(
+        "SELECT COUNT(*) AS n FROM usage WHERE created_at >= ? AND created_at < ?",
+      )
+        .bind(day, day + DAY)
+        .first<{ n: number }>(),
+    ).toEqual({ n: 1 });
+  });
+
+  it("reads at most ninety days, oldest first, with today last", async () => {
+    const at = Date.UTC(2004, 0, 15, 9);
+    const answer = await statistics(env.DB, 1000, at);
+    expect(answer.days.length).toBe(90);
+    expect(answer.days.at(-1)).toBe(Date.UTC(2004, 0, 15));
+    expect(answer.days[0]).toBe(Date.UTC(2004, 0, 15) - 89 * DAY);
+    expect((await statistics(env.DB, 0, at)).days).toEqual([Date.UTC(2004, 0, 15)]);
+    expect((await statistics(env.DB, Number.NaN, at)).days.length).toBe(1);
+  });
+
+  it("is a step of the schedule, which counts today", async () => {
+    const counts = await runJob(testEnv, "statistics", true);
+    expect(counts.days).toBeGreaterThanOrEqual(1);
+    const today = Math.floor(Date.now() / DAY) * DAY;
+    const roll = await env.DB.prepare("SELECT closed FROM stat_rolls WHERE day = ?")
+      .bind(today)
+      .first<{ closed: number }>();
+    expect(roll).toEqual({ closed: 0 });
+  });
+});

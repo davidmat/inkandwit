@@ -669,6 +669,9 @@ describe("the removals step", () => {
       "portal_settings",
       // What everyone spent in a month, in sum: it names nobody, and outlives every account.
       "spend_months",
+      // The statistics' daily figures: sums over every account, which name nobody either.
+      "stat_days",
+      "stat_rolls",
       "users",
       "x_capture_claims",
       "x_capture_posts",

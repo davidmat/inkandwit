@@ -15,6 +15,8 @@ export const JOB_NAMES = [
   "summaries",
   "push",
   "x-compliance",
+  // Before the removals: the day is counted with a leaving account's rows still there.
+  "statistics",
   "removals",
 ] as const;
 export const JobName = z.enum(JOB_NAMES);
