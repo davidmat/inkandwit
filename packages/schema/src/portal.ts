@@ -273,6 +273,17 @@ export interface AuditEntry {
   after: unknown;
 }
 
+/**
+ * A reading outside the portal (decisions 763 and 849): whoever runs the service can read what it
+ * stores with Cloudflare's own tools, which no code here can see. The rule is that it is done for
+ * one of these reasons only, and written into the audit log each time, by the admin's own hand.
+ */
+export const OUTSIDE_REASONS = ["legal", "security"] as const;
+export type OutsideReason = (typeof OUTSIDE_REASONS)[number];
+/** What was read that way: the database, or the files kept beside it. */
+export const OUTSIDE_STORES = ["database", "files"] as const;
+export type OutsideStore = (typeof OUTSIDE_STORES)[number];
+
 export interface AuditPage {
   entries: AuditEntry[];
   /** Pass as `before` for the next, older page; null when this is the last. */
@@ -509,6 +520,15 @@ export interface AdminApi {
 
   /** The audit log, newest first, 50 records a page. */
   audit(token: string, before?: string): Promise<Answer<AuditPage>>;
+  /**
+   * Writes into the audit log that a library's data was read outside the portal: which store, and
+   * for which of the two reasons. Nothing else is taken: no name, and no words of the admin's.
+   */
+  recordOutsideRead(
+    token: string,
+    reason: OutsideReason,
+    store: OutsideStore,
+  ): Promise<Answer<{ ok: true } | Failed>>;
 }
 
 /** Every method of `AdminApi`, for tests that must try each one. */
@@ -548,4 +568,5 @@ export const ADMIN_API_METHODS = [
   "report",
   "reportCopy",
   "audit",
+  "recordOutsideRead",
 ] as const satisfies readonly (keyof AdminApi)[];

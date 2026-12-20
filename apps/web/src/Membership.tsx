@@ -33,7 +33,9 @@ import { Failure, Loading, PageHeader } from "./Layout";
 import { MembershipCardSection } from "./MembershipCard";
 import { ReadingSetting } from "./Reading";
 import { restingLine } from "./rest";
+import { ConnectionsSection } from "./Setup";
 import { SignInWaysSection } from "./SignInWays";
+import { TermsLine } from "./Terms";
 import { ThisDeviceSection } from "./ThisDevice";
 import { usePageTitle } from "./title";
 import { useMedia } from "./use-media";
@@ -679,6 +681,11 @@ export const PARTS = [
   },
   { id: "invitations", label: "Invitations", about: "Invite someone, and see who joined." },
   {
+    id: "connections",
+    label: "Extension and assistants",
+    about: "Save from Chrome, and let an assistant use your library.",
+  },
+  {
     id: "account",
     label: "Account",
     about: "Your e-mail address, your ways to sign in, and deleting your account.",
@@ -1100,8 +1107,10 @@ export function MembershipPage({
         <EmailSection api={api} />
         <SignInWaysSection api={api} />
         <DeleteAccountSection api={api} />
+        <TermsLine />
       </>
     ),
+    connections: <ConnectionsSection api={api} />,
     device: (
       <>
         <ThisDeviceSection api={api} pushOn={push} />

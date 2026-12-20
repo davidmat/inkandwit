@@ -16,6 +16,8 @@ import type {
   MemberChange,
   MemberLimits,
   MemberState,
+  OutsideReason,
+  OutsideStore,
   PortalAdmin,
   PortalFairUse,
   PortalIntegration,
@@ -24,7 +26,7 @@ import type {
   PortalStatistics,
   PortalWays,
 } from "@library/schema";
-import { FairUse, REMOVAL_GRACE_DAYS } from "@library/schema";
+import { FairUse, OUTSIDE_REASONS, OUTSIDE_STORES, REMOVAL_GRACE_DAYS } from "@library/schema";
 import { demoStatistics } from "./statistics-demo";
 
 const REFUSED = { refused: true } as const;
@@ -745,5 +747,27 @@ export class Library implements AdminApi {
       entries: this.log,
       next: before ? null : "41",
     }));
+  }
+  /** As the service does: the form's own values, or nothing is written. */
+  async recordOutsideRead(token: string, reason: OutsideReason, store: OutsideStore) {
+    return this.#call(token, "recordOutsideRead", [reason, store], () => {
+      if (!OUTSIDE_REASONS.includes(reason) || !OUTSIDE_STORES.includes(store))
+        return { error: "Choose what was read and why." };
+      this.log = [
+        {
+          id: `outside-${this.log.length}`,
+          at: Date.UTC(2026, 11, 20, 9),
+          adminId: "admin",
+          adminName: "Owner",
+          via: "portal",
+          action: "outside.read",
+          subject: store,
+          before: null,
+          after: { reason },
+        },
+        ...this.log,
+      ];
+      return { ok: true as const };
+    });
   }
 }

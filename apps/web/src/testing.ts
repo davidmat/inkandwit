@@ -44,6 +44,10 @@ export function emptyApi(): Api {
     });
   return {
     me: vi.fn(async () => null),
+    setup: vi.fn(async () => ({
+      extensionStore: null,
+      connector: "https://mcp.example.test/mcp",
+    })),
     health: fail("health"),
     aiSettings: fail("aiSettings"),
     setAiSetting: fail("setAiSetting"),
@@ -56,7 +60,14 @@ export function emptyApi(): Api {
     jobs: vi.fn(async () => ({ jobs: [] })),
     runJob: fail("runJob"),
     upload: fail("upload"),
-    shelves: vi.fn(async () => ({ reading: 0, reference: 0, done: 0, stacks: 0, all: 0 })),
+    shelves: vi.fn(async () => ({
+      reading: 0,
+      reference: 0,
+      done: 0,
+      stacks: 0,
+      all: 0,
+      deleted: 0,
+    })),
     upNext: vi.fn(async () => ({ entries: [] })),
     moveToShelf: fail("moveToShelf"),
     addToCollection: fail("addToCollection"),

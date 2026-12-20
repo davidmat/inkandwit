@@ -8,6 +8,8 @@ import type {
   Integration,
   IntegrationFailure,
   JobName,
+  OutsideReason,
+  OutsideStore,
   StatStage,
 } from "@library/schema";
 
@@ -241,4 +243,17 @@ export const INTEGRATION_FAILURE_WORDS: Record<IntegrationFailure, string> = {
   down: "the service answered with an error of its own",
   unreachable: "no answer came",
   other: "it failed in another way",
+};
+
+/**
+ * A reading outside the portal (decisions 763 and 849): the two reasons it may be done for, and
+ * the two stores it can be of, as the audit log's form and its table say them.
+ */
+export const OUTSIDE_REASON_WORDS: Record<OutsideReason, string> = {
+  legal: "The law required it",
+  security: "A security incident",
+};
+export const OUTSIDE_STORE_WORDS: Record<OutsideStore, string> = {
+  database: "The database",
+  files: "The saved files",
 };

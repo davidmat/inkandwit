@@ -101,6 +101,7 @@ import {
   SaveResponse,
   type SearchQuery,
   SearchResponse,
+  Setup,
   type Shelf,
   ShelfCounts,
   SignInOffer,
@@ -142,6 +143,8 @@ export interface Api {
   /** The outbox the changes go through (decision 484); stand-in APIs have none. */
   outbox?: OutboxControl;
   me(): Promise<Me | null>;
+  /** Where the Chrome extension and the connector for an assistant are found (decision 848). */
+  setup(): Promise<Setup>;
   /**
    * Asks for an item, its content and its highlights ahead of the reader, which takes the answers
    * if it opens within a few seconds (decision 411). Stand-in APIs can leave it out.
@@ -496,6 +499,9 @@ export function createApi(
         if (error instanceof ApiError && error.status === 401) return null;
         throw error;
       }
+    },
+    async setup() {
+      return Setup.parse(await unwrap(client.GET("/setup")));
     },
     async listItems(page = {}) {
       return ItemList.parse(await unwrap(client.GET("/items", { params: { query: page } })));

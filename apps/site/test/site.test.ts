@@ -17,7 +17,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
 /** Where the API sends a browser after the request slip: `REQUEST_PAGES` in the API. */
 const ANSWERS = ["requested", "requests-closed", "request-again"];
-const PAGES = ["index.html", "privacy.html", "404.html", ...ANSWERS.map((name) => `${name}.html`)];
+const PAGES = [
+  "index.html",
+  "privacy.html",
+  "terms.html",
+  "404.html",
+  ...ANSWERS.map((name) => `${name}.html`),
+];
 const html = (page: string) => readFileSync(join(DIST, page), "utf8");
 const repo = (path: string) =>
   readFileSync(fileURLToPath(new URL(`../../../${path}`, import.meta.url)), "utf8");
@@ -123,9 +129,14 @@ describe("built pages", () => {
       expect(readFileSync(join(DIST, file), "utf8"), file).not.toContain("data:");
   });
 
-  it("links to the privacy page and the docs", () => {
+  it("links to the privacy page, the terms and the docs", () => {
     const text = html("index.html");
     expect(text).toContain('href="/privacy"');
+    // Every page's foot leads to both, and each of the two to the other.
+    for (const page of PAGES) {
+      expect(html(page), page).toContain('href="/privacy"');
+      expect(html(page), page).toContain('href="/terms"');
+    }
     expect(text).toContain("https://docs.inkandwit.app/");
     expect(text).not.toContain("davidmat.github.io");
   });
@@ -199,7 +210,7 @@ describe("accessibility", () => {
     server?.close();
   });
 
-  const ROUTES = ["/", "/privacy", "/not-a-page", ...ANSWERS.map((name) => `/${name}`)];
+  const ROUTES = ["/", "/privacy", "/terms", "/not-a-page", ...ANSWERS.map((name) => `/${name}`)];
 
   it.each(ROUTES)("%s loads under its content security policy", async (path) => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });

@@ -1302,6 +1302,86 @@ footer {
   margin-top: 14px;
 }
 
+/* A new member's first screen (decision 848): the Library while it holds nothing. Three ways to
+   fill it, each a card with the one thing to press. The lines are solid: these are things to do,
+   and a dashed frame says that something is not here (decision 793). */
+.first-ways {
+  margin: 0 0 24px;
+}
+
+/* It takes the Library's whole width, the column of Up next too, which an empty library has
+   nothing for: three cards then stand in one row on a desktop. */
+.split > div:has(> .first-ways) {
+  grid-column: 1 / -1;
+}
+
+.first-ways > p {
+  max-width: 560px;
+}
+
+.ways {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+}
+
+.ways > li {
+  background: var(--paper-raised);
+  border: 2px solid var(--ink-line);
+  border-radius: var(--radius-card);
+  min-width: 0;
+  padding: 16px 18px;
+}
+
+.ways > li > h3 {
+  margin-top: 0;
+}
+
+.ways > li > :last-child {
+  margin-bottom: 0;
+}
+
+.way-action {
+  margin: 12px 0;
+}
+
+/* Add is the app's pink wherever it stands (decision 794). */
+.first-ways button.primary {
+  background: var(--pink);
+  border-color: var(--ink-line);
+  color: var(--on-pink);
+}
+
+.first-ways button.primary:hover {
+  box-shadow: var(--offset);
+}
+
+/* An address to copy: shown whole, breaking where it must, with Copy beside it. */
+.copy-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.copy-row code {
+  background: var(--paper);
+  border: 1px solid var(--hairline);
+  border-radius: 8px;
+  font-size: var(--text-small);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 6px 10px;
+  user-select: all;
+}
+
+.copy-row button {
+  margin: 0;
+}
+
 .chip {
   border: 2px solid var(--ink-line);
   border-radius: var(--radius-pill);
@@ -4624,8 +4704,9 @@ button.small {
 }
 
 /* Where a part is a page of its own, its name is the page's title: the heading of its first
-   section says the same and is not drawn. */
-.settings-part.named > section:first-child > h2:first-child,
+   section says the same and is not drawn. A part of two things named apart keeps both headings
+   (`own-heading`). */
+.settings-part.named > section:first-child:not(.own-heading) > h2:first-child,
 .settings-part.named > form:first-child > fieldset:first-of-type > legend {
   border: 0;
   clip-path: inset(50%);

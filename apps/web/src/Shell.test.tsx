@@ -183,7 +183,14 @@ describe("Shell", () => {
   it("counts Reading, unread entries and new cards beside their places", async () => {
     const a = {
       ...api(),
-      shelves: vi.fn(async () => ({ reading: 12, reference: 0, stacks: 0, done: 0, all: 12 })),
+      shelves: vi.fn(async () => ({
+        reading: 12,
+        reference: 0,
+        stacks: 0,
+        done: 0,
+        all: 12,
+        deleted: 0,
+      })),
       sources: vi.fn(async () => ({
         sources: [{ unreadCount: 3 }, { unreadCount: 4 }] as never,
       })),
@@ -210,7 +217,14 @@ describe("Shell", () => {
     expect(tabs.getByRole("link", { name: "Reading" }).querySelector(".tab-dot")).toBeNull();
     expect(tabs.getByRole("link", { name: "Reference" }).querySelector(".tab-dot")).toBeNull();
     // A move elsewhere in the app (Archive, Done, Delete) updates the count at once.
-    a.shelves.mockResolvedValue({ reading: 11, reference: 0, stacks: 1, done: 0, all: 12 });
+    a.shelves.mockResolvedValue({
+      reading: 11,
+      reference: 0,
+      stacks: 1,
+      done: 0,
+      all: 12,
+      deleted: 0,
+    });
     act(() => libraryChanged());
     expect(await screen.findByRole("link", { name: /^Reading\s*11\s*reading$/ })).toBeTruthy();
     // The board showed its cards, so none is new: only the count of cards is read again (#367).

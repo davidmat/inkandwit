@@ -552,6 +552,35 @@ describe("Membership", () => {
     expect(partFrom("?section=budget")).toBe("card");
   });
 
+  it("keeps the extension and the connector in a part of their own (decision 848)", async () => {
+    const store = "https://chromewebstore.google.com/detail/abcdefghijklmnopabcdefghijklmnop";
+    const api: Api = {
+      ...emptyApi(),
+      membership: vi.fn(async () => membership()),
+      setup: vi.fn(async () => ({ extensionStore: store, connector: "https://mcp.test/mcp" })),
+    };
+    expect(PARTS.find((part) => part.id === "connections")?.label).toBe("Extension and assistants");
+    expect(partHref("connections")).toBe("/membership?section=connections");
+    render(<MembershipPage api={api} search="?section=connections" />);
+    expect(await screen.findByRole("heading", { name: "The Chrome extension" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Assistants" })).toBeTruthy();
+    expect(
+      (await screen.findByRole("link", { name: "Get the extension" })).getAttribute("href"),
+    ).toBe(store);
+    expect(screen.getByText("https://mcp.test/mcp").tagName).toBe("CODE");
+  });
+
+  it("keeps the terms of use and the privacy policy under Account", async () => {
+    const api: Api = { ...emptyApi(), membership: vi.fn(async () => membership()) };
+    render(<MembershipPage api={api} search="?section=account" />);
+    expect((await screen.findByRole("link", { name: "terms of use" })).getAttribute("href")).toBe(
+      "https://inkandwit.app/terms",
+    );
+    expect(screen.getByRole("link", { name: "privacy policy" }).getAttribute("href")).toBe(
+      "https://inkandwit.app/privacy",
+    );
+  });
+
   it("shows no line about resting while the Librarian works", async () => {
     const api: Api = { ...emptyApi(), membership: vi.fn(async () => membership()) };
     render(<MembershipPage api={api} search="?section=librarian" />);

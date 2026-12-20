@@ -36,6 +36,7 @@ import type {
   Pitch,
   PushDevice,
   SearchResult,
+  Setup,
   SignInWays,
   Source,
 } from "@library/schema";
@@ -222,6 +223,12 @@ export const ITEMS: Item[] = [
 
 /** A page its member shared with the admin two days ago (Report a problem), opened since. */
 export const SHARED_ITEM = "a2";
+/** Where the extension and the connector are found, as production answers (decision 848). */
+export const SETUP: Setup = {
+  extensionStore: "https://chromewebstore.google.com/detail/abcdefghijklmnopabcdefghijklmnop",
+  connector: "https://mcp.inkandwit.app/mcp",
+};
+
 export const REPORT: ItemReport = {
   id: "rp1",
   note: "The footnotes are missing.",
