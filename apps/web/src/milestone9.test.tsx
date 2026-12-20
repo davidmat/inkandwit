@@ -214,7 +214,7 @@ describe("Membership", () => {
     };
     api.membership = vi.fn(async () => current);
     api.updateMembership = vi.fn(async () => current);
-    render(<MembershipPage api={api} />);
+    render(<MembershipPage api={api} search="?section=publicist" />);
     const section = await screen.findByRole("group", { name: "Publicist" });
     // No screen shows the build commits (decisions 600 and 601).
     expect(screen.queryByText("About this build")).toBeNull();

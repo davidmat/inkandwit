@@ -1,9 +1,10 @@
 /**
- * Membership: the owner's settings for the Librarian, the Notes to the Librarian, connectors'
- * account-level settings, what the Librarian knows about the owner, and the learned interest
- * profile with the owner's corrections.
- * All of it is loaded on every run of the Librarian, except what it knows about the owner, which only
- * Chat and comment runs answering the owner load.
+ * Membership: the owner's card, their settings for the Librarian and the Publicist with the notes
+ * to each, connectors' account-level settings, what the Librarian knows about the owner, the
+ * learned interest profile with the owner's corrections, the Librarian's runs, invitations, the
+ * account and this device. The page shows one part at a time (decision 826, `PARTS`).
+ * The Librarian loads the settings, notes and profile on every run, except what it knows about the
+ * owner, which only Chat and comment runs answering the owner load.
  */
 import {
   FORMAT_LABEL,
@@ -26,6 +27,7 @@ import { AppearanceSetting } from "./Appearance";
 import type { Api } from "./api";
 import { type Autosave, useAutosave } from "./autosave";
 import { DeleteAccountSection } from "./DeleteAccount";
+import { Icon } from "./Icon";
 import { InvitationsSection } from "./Invitations";
 import { Failure, Loading, PageHeader } from "./Layout";
 import { MembershipCardSection } from "./MembershipCard";
@@ -33,6 +35,8 @@ import { ReadingSetting } from "./Reading";
 import { restingLine } from "./rest";
 import { SignInWaysSection } from "./SignInWays";
 import { ThisDeviceSection } from "./ThisDevice";
+import { usePageTitle } from "./title";
+import { useMedia } from "./use-media";
 
 const lines = (text: string) =>
   text
@@ -227,7 +231,7 @@ function OwnerMemorySection({ api }: { api: Api }) {
         <small>
           Facts, events and tasks you mentioned in Chat or a comment, or wrote here. The Librarian
           reads the current ones when it answers you in Chat or a comment. Standing instructions
-          belong in the Notes above.
+          belong in your <a href={partHref("librarian")}>Notes to the Librarian</a>.
         </small>
       </p>
       {error ? <p role="alert">{error}</p> : null}
@@ -648,29 +652,125 @@ function Field({
   );
 }
 
-const SECTIONS: [string, string][] = [
-  ["card-section", "Your card"],
-  ["appearance-section", "Appearance"],
-  ["reading-section", "Reading"],
-  ["librarian-section", "The Librarian"],
-  ["publicist-section", "The Publicist"],
-  ["connectors-section", "Connectors"],
-  ["owner-memory-section", "About you"],
-  ["interest-profile-section", "Interest profile"],
-  ["librarian-runs-section", "The Librarian's runs"],
-  ["invitations-section", "Invitations"],
-  ["email-section", "E-mail address"],
-  ["ways-section", "Ways to sign in"],
-  ["this-device-section", "This device"],
-  ["shortcuts-section", "Keyboard shortcuts"],
-  ["delete-account-section", "Delete your account"],
-];
+/**
+ * The parts of Membership (decision 826). The page shows one at a time, and the address names
+ * it, so a reload, a copied link and Back open the same one. The card is Membership itself.
+ * `about` is the line under a part's name where the parts are a list (a phone, an upright tablet).
+ */
+export const PARTS = [
+  { id: "card", label: "Your card", about: "" },
+  {
+    id: "librarian",
+    label: "The Librarian",
+    about: "What it looks for, how often it writes to you, and your notes to it.",
+  },
+  {
+    id: "about-you",
+    label: "About you",
+    about: "What the Librarian knows about you, and your interest profile.",
+  },
+  {
+    id: "publicist",
+    label: "The Publicist",
+    about: "What it may pitch, how often, and your notes to it.",
+  },
+  {
+    id: "runs",
+    label: "The Librarian's runs",
+    about: "What each run did, and how much of what it wrote is found in its sources.",
+  },
+  { id: "invitations", label: "Invitations", about: "Invite someone, and see who joined." },
+  {
+    id: "account",
+    label: "Account",
+    about: "Your e-mail address, your ways to sign in, and deleting your account.",
+  },
+  {
+    id: "device",
+    label: "This device",
+    about: "Notifications, offline copies, appearance, reading and keyboard shortcuts.",
+  },
+] as const;
+
+export type PartId = (typeof PARTS)[number]["id"];
+
+/** A part's address. */
+export const partHref = (id: PartId): string =>
+  id === "card" ? "/membership" : `/membership?section=${id}`;
+
+/** The part an address names; the card for none, or for a name this page does not know. */
+export function partFrom(search: string): PartId {
+  const named = new URLSearchParams(search).get("section");
+  return PARTS.find((part) => part.id === named)?.id ?? "card";
+}
+
+/**
+ * The width under which the parts are a list of their own and a part is a page of its own, with
+ * a way back; above it the list stays beside the part. Nothing in riso.css repeats the number.
+ */
+const NARROW = "(max-width: 900px)";
+
+/**
+ * The settings of a part that save by themselves (decision 825): the fields, and one line that
+ * says "Saved" to a screen reader. Leaving a field, or the form, sends what was typed.
+ */
+function SavedForm({ save, children }: { save: Autosave<string>; children: ReactNode }) {
+  return (
+    <form
+      className="settings"
+      onSubmit={(event) => {
+        event.preventDefault();
+        save.leave();
+      }}
+      onBlur={save.leave}
+    >
+      <p className="visually-hidden" role="status">
+        {save.mark?.state === "saved" ? "Saved" : ""}
+      </p>
+      {children}
+    </form>
+  );
+}
 
 /** The start of the name of a connector's field among the form's fields. */
 const CONNECTOR = "connector.";
 
-/** Membership settings, notes and the interest profile. */
-export function MembershipPage({ api }: { api: Api }) {
+/** The part a field that saves itself is in. */
+function partOf(field: string): PartId {
+  return field.startsWith("publicist.") ? "publicist" : "librarian";
+}
+
+/**
+ * A save that failed in a part that is not the one shown. Words typed in a part are sent as the
+ * page turns to another, so the answer can come when their field is out of sight: it is said
+ * here, once for each part, with the way to that part and to try again.
+ */
+function FailedElsewhere({ save, shown }: { save: Autosave<string>; shown: PartId }) {
+  const parts = new Map<PartId, string>();
+  for (const failure of save.failures) {
+    const part = partOf(failure.fields[0] ?? "");
+    if (part !== shown && !parts.has(part)) parts.set(part, failure.message);
+  }
+  return [...parts].map(([part, message]) => (
+    <p key={part} className="save-failure elsewhere" role="alert">
+      A change under <a href={partHref(part)}>{PARTS.find((p) => p.id === part)?.label}</a> was not
+      saved: {message}{" "}
+      <button type="button" className="quiet-action" onClick={save.retry}>
+        Try again
+      </button>
+    </p>
+  ));
+}
+
+/** Membership: the card, and the settings, notes, account and device, a part at a time. */
+export function MembershipPage({
+  api,
+  search,
+}: {
+  api: Api;
+  /** The address's query string, from the router; a new one (a link, Back) shows another part. */
+  search?: string;
+}) {
   const [membership, setMembership] = useState<Membership | null>(null);
   const [interests, setInterestsText] = useState("");
   const [exclusions, setExclusions] = useState("");
@@ -749,266 +849,335 @@ export function MembershipPage({ api }: { api: Api }) {
     if (Object.keys(update).length > 0) await api.updateMembership(update);
   });
 
+  const narrow = useMedia(NARROW);
+  const id = partFrom(search ?? (typeof window === "undefined" ? "" : window.location.search));
+  const part = PARTS.find((p) => p.id === id) ?? PARTS[0];
+  usePageTitle(id === "card" ? null : part.label);
+  // What was typed in a part is sent when the page turns to another, whatever took it there.
+  const leave = save.leave;
+  useEffect(() => {
+    void id;
+    return leave;
+  }, [id, leave]);
+
+  /** Where the parts are a list of their own, a part is a page: its name, and the way back. */
+  const paged = narrow && id !== "card";
+  const head = (
+    <>
+      {paged ? (
+        <nav className="reader-bar page-bar" aria-label="Section">
+          <a className="icon-button" href={partHref("card")} aria-label="Back to Membership">
+            <Icon name="back" size={18} />
+          </a>
+        </nav>
+      ) : null}
+      <PageHeader title={paged ? part.label : "Membership"} />
+    </>
+  );
   if (!membership)
     return (
       <div className="settings-page">
-        <PageHeader title="Membership" />
+        {head}
         {error ? <Failure message={error} onRetry={() => setAttempt((n) => n + 1)} /> : <Loading />}
+      </div>
+    );
+
+  const librarian = (
+    <SavedForm save={save}>
+      <fieldset aria-label="Librarian" id="librarian-section">
+        <legend>The Librarian</legend>
+        {membership.rest ? (
+          <p className="notice" role="note">
+            {restingLine(membership.rest.until)}
+          </p>
+        ) : null}
+        <p className="muted">
+          <small>
+            The Librarian reads these on every run. A change is saved as you make it, and it follows
+            it from its next run.
+          </small>
+        </p>
+        <Field save={save} name="interests" label="Interests (one per line)">
+          <textarea
+            rows={3}
+            value={interests}
+            onChange={(e) => {
+              setInterestsText(e.target.value);
+              save.changed("interests", "typing");
+            }}
+          />
+        </Field>
+        <Field
+          save={save}
+          name="exclusions"
+          label="Exclusions (one per line)"
+          help="Subjects, sites or authors never to suggest."
+        >
+          <textarea
+            rows={3}
+            value={exclusions}
+            onChange={(e) => {
+              setExclusions(e.target.value);
+              save.changed("exclusions", "typing");
+            }}
+          />
+        </Field>
+        <div className="field-row">
+          <Field save={save} name="boldness" label="How bold it may be">
+            <select
+              value={boldness}
+              onChange={(e) => {
+                setBoldness(e.target.value as MembershipSettings["boldness"]);
+                save.changed("boldness", "now");
+              }}
+            >
+              <option value="cautious">Cautious</option>
+              <option value="balanced">Balanced</option>
+              <option value="bold">Bold</option>
+            </select>
+          </Field>
+          <Field save={save} name="frequency" label="Bulletin frequency">
+            <select
+              value={frequency}
+              onChange={(e) => {
+                setFrequency(e.target.value as MembershipSettings["bulletinFrequency"]);
+                save.changed("frequency", "now");
+              }}
+            >
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+            </select>
+          </Field>
+        </div>
+        <Field save={save} name="push" label="At most one push notification a day" check>
+          <input
+            type="checkbox"
+            checked={push}
+            onChange={(e) => {
+              setPush(e.target.checked);
+              save.changed("push", "now");
+            }}
+          />
+        </Field>
+        <Field
+          save={save}
+          name="recall"
+          label="Recall cards"
+          help="Up to two questions a day on what you highlighted."
+          check
+        >
+          <input
+            type="checkbox"
+            checked={recall}
+            onChange={(e) => {
+              setRecall(e.target.checked);
+              save.changed("recall", "now");
+            }}
+          />
+        </Field>
+        <Field save={save} name="notes" label="Notes to the Librarian">
+          <textarea
+            rows={6}
+            value={notes}
+            onChange={(e) => {
+              setNotes(e.target.value);
+              save.changed("notes", "typing");
+            }}
+          />
+        </Field>
+      </fieldset>
+      {membership.connectorSections.map((section) => (
+        <fieldset key={section.kind}>
+          <legend>{section.label}</legend>
+          {section.fields.map((field) => (
+            <Field
+              key={field.name}
+              save={save}
+              name={`${CONNECTOR}${section.kind}.${field.name}`}
+              label={field.label}
+              {...(field.help ? { help: field.help } : {})}
+            >
+              <input
+                type={field.type === "url" ? "url" : "text"}
+                value={connectors[section.kind]?.[field.name] ?? ""}
+                onChange={(e) => {
+                  setConnectors((all) => ({
+                    ...all,
+                    [section.kind]: {
+                      ...all[section.kind],
+                      [field.name]: e.target.value,
+                    },
+                  }));
+                  save.changed(`${CONNECTOR}${section.kind}.${field.name}`, "typing");
+                }}
+              />
+            </Field>
+          ))}
+        </fieldset>
+      ))}
+    </SavedForm>
+  );
+
+  const publicistPart = (
+    <SavedForm save={save}>
+      <fieldset aria-label="Publicist" id="publicist-section">
+        <legend>The Publicist</legend>
+        <p className="muted">
+          <small>
+            Pitches follow how much you read and highlight: none in a quiet week, up to the number
+            below in a busy one. A change is saved as you make it.
+          </small>
+        </p>
+        {/* biome-ignore lint/a11y/useSemanticElements: a fieldset inside a fieldset would need a legend's layout. */}
+        <div className="field" role="group" aria-labelledby="pitch-formats">
+          <span id="pitch-formats" className="field-words">
+            What it may pitch <SaveMark save={save} field="publicist.formats" />
+          </span>
+          <div className="check-row">
+            {(Object.keys(FORMAT_LABEL) as PitchFormat[]).map((format) => (
+              <label key={format} className="check">
+                <input
+                  type="checkbox"
+                  checked={publicist.formats.includes(format)}
+                  disabled={publicist.formats.length === 1 && publicist.formats.includes(format)}
+                  onChange={(e) => {
+                    setPublicist((p) => ({
+                      ...p,
+                      formats: e.target.checked
+                        ? [...p.formats, format]
+                        : p.formats.filter((f) => f !== format),
+                    }));
+                    save.changed("publicist.formats", "now");
+                  }}
+                />
+                {FORMAT_LABEL[format]}
+              </label>
+            ))}
+          </div>
+          <SaveFailure save={save} field="publicist.formats" />
+        </div>
+        <Field save={save} name="publicist.pitches" label="Most pitches a week" narrow>
+          <input
+            type="number"
+            min={0}
+            max={10}
+            value={publicist.pitchesPerWeek}
+            onChange={(e) => {
+              setPublicist((p) => ({
+                ...p,
+                pitchesPerWeek: Math.max(0, Math.min(10, Math.round(Number(e.target.value) || 0))),
+              }));
+              save.changed("publicist.pitches", "typing");
+            }}
+          />
+        </Field>
+        <Field save={save} name="publicist.notes" label="Notes to the Publicist">
+          <textarea
+            rows={3}
+            value={publicist.notes}
+            onChange={(e) => {
+              setPublicist((p) => ({ ...p, notes: e.target.value }));
+              save.changed("publicist.notes", "typing");
+            }}
+          />
+        </Field>
+      </fieldset>
+    </SavedForm>
+  );
+
+  const shown: Record<PartId, ReactNode> = {
+    card: <MembershipCardSection api={api} />,
+    librarian,
+    "about-you": (
+      <>
+        <OwnerMemorySection api={api} />
+        <InterestProfileSection api={api} />
+      </>
+    ),
+    publicist: publicistPart,
+    runs: <LibrarianRunsSection api={api} />,
+    invitations: <InvitationsSection api={api} />,
+    account: (
+      <>
+        <EmailSection api={api} />
+        <SignInWaysSection api={api} />
+        <DeleteAccountSection api={api} />
+      </>
+    ),
+    device: (
+      <>
+        <ThisDeviceSection api={api} pushOn={push} />
+        <div id="appearance-section">
+          <AppearanceSetting />
+        </div>
+        <div id="reading-section">
+          <ReadingSetting />
+        </div>
+        <section aria-labelledby="shortcuts" id="shortcuts-section" className="settings-section">
+          <h2 id="shortcuts">Keyboard shortcuts</h2>
+          <p className="muted">
+            <small>They work anywhere except while typing in a field.</small>
+          </p>
+          <ShortcutList shortcuts={SHORTCUTS} />
+          <h3>In Periodicals</h3>
+          <ShortcutList shortcuts={PERIODICALS_SHORTCUTS} />
+        </section>
+      </>
+    ),
+  };
+
+  if (narrow)
+    return (
+      <div className="settings-page">
+        {head}
+        {paged ? (
+          // The part's name is the page's title here, so the heading that repeats it is not drawn.
+          <>
+            <FailedElsewhere save={save} shown={id} />
+            <div className="settings-part named" key={id}>
+              {shown[id]}
+            </div>
+          </>
+        ) : (
+          <>
+            <FailedElsewhere save={save} shown={id} />
+            {shown.card}
+            <nav aria-label="Membership sections" className="settings-parts">
+              <ul>
+                {PARTS.filter((p) => p.id !== "card").map((p) => (
+                  <li key={p.id}>
+                    <a href={partHref(p.id)}>
+                      <strong>{p.label}</strong>
+                      <small>{p.about}</small>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          </>
+        )}
       </div>
     );
   return (
     <div className="settings-page">
-      <PageHeader title="Membership" />
+      {head}
       <div className="settings-layout">
         <nav aria-label="Membership sections" className="settings-contents">
           <ul>
-            {SECTIONS.filter(
-              ([id]) => id !== "connectors-section" || membership.connectorSections.length > 0,
-            ).map(([id, label]) => (
-              <li key={id}>
-                <a href={`#${id}`}>{label}</a>
+            {PARTS.map((p) => (
+              <li key={p.id}>
+                <a href={partHref(p.id)} aria-current={p.id === id ? "page" : undefined}>
+                  {p.label}
+                </a>
               </li>
             ))}
           </ul>
         </nav>
         <div className="settings-main">
-          <MembershipCardSection api={api} />
-          <p className="muted settings-intro">
-            Your preferences and notes to the Librarian and the Publicist. They read your notes on
-            every run; what the Librarian knows about you, only when it answers you. A change is
-            saved as you make it, and they follow it from their next run.
-          </p>
-          <div id="appearance-section">
-            <AppearanceSetting />
+          <FailedElsewhere save={save} shown={id} />
+          <div className="settings-part" key={id}>
+            {shown[id]}
           </div>
-          <div id="reading-section">
-            <ReadingSetting />
-          </div>
-          <form
-            className="settings"
-            onSubmit={(event) => {
-              event.preventDefault();
-              save.leave();
-            }}
-            onBlur={save.leave}
-          >
-            <p className="visually-hidden" role="status">
-              {save.mark?.state === "saved" ? "Saved" : ""}
-            </p>
-            <fieldset aria-label="Librarian" id="librarian-section">
-              <legend>The Librarian</legend>
-              {membership.rest ? (
-                <p className="notice" role="note">
-                  {restingLine(membership.rest.until)}
-                </p>
-              ) : null}
-              <Field save={save} name="interests" label="Interests (one per line)">
-                <textarea
-                  rows={3}
-                  value={interests}
-                  onChange={(e) => {
-                    setInterestsText(e.target.value);
-                    save.changed("interests", "typing");
-                  }}
-                />
-              </Field>
-              <Field
-                save={save}
-                name="exclusions"
-                label="Exclusions (one per line)"
-                help="Subjects, sites or authors never to suggest."
-              >
-                <textarea
-                  rows={3}
-                  value={exclusions}
-                  onChange={(e) => {
-                    setExclusions(e.target.value);
-                    save.changed("exclusions", "typing");
-                  }}
-                />
-              </Field>
-              <div className="field-row">
-                <Field save={save} name="boldness" label="How bold it may be">
-                  <select
-                    value={boldness}
-                    onChange={(e) => {
-                      setBoldness(e.target.value as MembershipSettings["boldness"]);
-                      save.changed("boldness", "now");
-                    }}
-                  >
-                    <option value="cautious">Cautious</option>
-                    <option value="balanced">Balanced</option>
-                    <option value="bold">Bold</option>
-                  </select>
-                </Field>
-                <Field save={save} name="frequency" label="Bulletin frequency">
-                  <select
-                    value={frequency}
-                    onChange={(e) => {
-                      setFrequency(e.target.value as MembershipSettings["bulletinFrequency"]);
-                      save.changed("frequency", "now");
-                    }}
-                  >
-                    <option value="daily">Daily</option>
-                    <option value="weekly">Weekly</option>
-                  </select>
-                </Field>
-              </div>
-              <Field save={save} name="push" label="At most one push notification a day" check>
-                <input
-                  type="checkbox"
-                  checked={push}
-                  onChange={(e) => {
-                    setPush(e.target.checked);
-                    save.changed("push", "now");
-                  }}
-                />
-              </Field>
-              <Field
-                save={save}
-                name="recall"
-                label="Recall cards"
-                help="Up to two questions a day on what you highlighted."
-                check
-              >
-                <input
-                  type="checkbox"
-                  checked={recall}
-                  onChange={(e) => {
-                    setRecall(e.target.checked);
-                    save.changed("recall", "now");
-                  }}
-                />
-              </Field>
-              <Field save={save} name="notes" label="Notes to the Librarian">
-                <textarea
-                  rows={6}
-                  value={notes}
-                  onChange={(e) => {
-                    setNotes(e.target.value);
-                    save.changed("notes", "typing");
-                  }}
-                />
-              </Field>
-            </fieldset>
-            <fieldset aria-label="Publicist" id="publicist-section">
-              <legend>The Publicist</legend>
-              <p className="muted">
-                <small>
-                  Pitches follow how much you read and highlight: none in a quiet week, up to the
-                  number below in a busy one.
-                </small>
-              </p>
-              {/* biome-ignore lint/a11y/useSemanticElements: a fieldset inside a fieldset would need a legend's layout. */}
-              <div className="field" role="group" aria-labelledby="pitch-formats">
-                <span id="pitch-formats" className="field-words">
-                  What it may pitch <SaveMark save={save} field="publicist.formats" />
-                </span>
-                <div className="check-row">
-                  {(Object.keys(FORMAT_LABEL) as PitchFormat[]).map((format) => (
-                    <label key={format} className="check">
-                      <input
-                        type="checkbox"
-                        checked={publicist.formats.includes(format)}
-                        disabled={
-                          publicist.formats.length === 1 && publicist.formats.includes(format)
-                        }
-                        onChange={(e) => {
-                          setPublicist((p) => ({
-                            ...p,
-                            formats: e.target.checked
-                              ? [...p.formats, format]
-                              : p.formats.filter((f) => f !== format),
-                          }));
-                          save.changed("publicist.formats", "now");
-                        }}
-                      />
-                      {FORMAT_LABEL[format]}
-                    </label>
-                  ))}
-                </div>
-                <SaveFailure save={save} field="publicist.formats" />
-              </div>
-              <Field save={save} name="publicist.pitches" label="Most pitches a week" narrow>
-                <input
-                  type="number"
-                  min={0}
-                  max={10}
-                  value={publicist.pitchesPerWeek}
-                  onChange={(e) => {
-                    setPublicist((p) => ({
-                      ...p,
-                      pitchesPerWeek: Math.max(
-                        0,
-                        Math.min(10, Math.round(Number(e.target.value) || 0)),
-                      ),
-                    }));
-                    save.changed("publicist.pitches", "typing");
-                  }}
-                />
-              </Field>
-              <Field save={save} name="publicist.notes" label="Notes to the Publicist">
-                <textarea
-                  rows={3}
-                  value={publicist.notes}
-                  onChange={(e) => {
-                    setPublicist((p) => ({ ...p, notes: e.target.value }));
-                    save.changed("publicist.notes", "typing");
-                  }}
-                />
-              </Field>
-            </fieldset>
-            {membership.connectorSections.length > 0 ? (
-              <div id="connectors-section">
-                {membership.connectorSections.map((section) => (
-                  <fieldset key={section.kind}>
-                    <legend>{section.label}</legend>
-                    {section.fields.map((field) => (
-                      <Field
-                        key={field.name}
-                        save={save}
-                        name={`${CONNECTOR}${section.kind}.${field.name}`}
-                        label={field.label}
-                        {...(field.help ? { help: field.help } : {})}
-                      >
-                        <input
-                          type={field.type === "url" ? "url" : "text"}
-                          value={connectors[section.kind]?.[field.name] ?? ""}
-                          onChange={(e) => {
-                            setConnectors((all) => ({
-                              ...all,
-                              [section.kind]: {
-                                ...all[section.kind],
-                                [field.name]: e.target.value,
-                              },
-                            }));
-                            save.changed(`${CONNECTOR}${section.kind}.${field.name}`, "typing");
-                          }}
-                        />
-                      </Field>
-                    ))}
-                  </fieldset>
-                ))}
-              </div>
-            ) : null}
-          </form>
-          <OwnerMemorySection api={api} />
-          <InterestProfileSection api={api} />
-          <LibrarianRunsSection api={api} />
-          <InvitationsSection api={api} />
-          <EmailSection api={api} />
-          <SignInWaysSection api={api} />
-          <ThisDeviceSection api={api} pushOn={push} />
-          <section aria-labelledby="shortcuts" id="shortcuts-section" className="settings-section">
-            <h2 id="shortcuts">Keyboard shortcuts</h2>
-            <p className="muted">
-              <small>They work anywhere except while typing in a field.</small>
-            </p>
-            <ShortcutList shortcuts={SHORTCUTS} />
-            <h3>In Periodicals</h3>
-            <ShortcutList shortcuts={PERIODICALS_SHORTCUTS} />
-          </section>
-          <DeleteAccountSection api={api} />
         </div>
       </div>
     </div>

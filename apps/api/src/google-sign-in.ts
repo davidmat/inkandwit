@@ -198,12 +198,16 @@ export async function forgetRoundTrips(db: D1Database, at = now()): Promise<numb
   return gone.meta.changes ?? 0;
 }
 
-/** Where in the web app a round trip ends, by what it was for. */
+/**
+ * Where in the web app a round trip ends, by what it was for. A change to an account ends in the
+ * part of Membership that holds the ways to sign in, which the address names (decision 826): it
+ * is where the page says what came of the round trip.
+ */
 const PLACE: Record<GooglePurpose, string> = {
   "sign-in": "/",
   register: "/",
-  add: "/membership",
-  check: "/membership",
+  add: "/membership?section=account",
+  check: "/membership?section=account",
 };
 
 /** Sends the browser back to the web app. What came of the round trip is one fixed word. */
@@ -216,7 +220,6 @@ function back(
   const url = new URL(PLACE[purpose], c.env.WEB_ORIGIN);
   if (outcome) url.searchParams.set("google", outcome);
   for (const [key, value] of Object.entries(more)) url.searchParams.set(key, value);
-  if (PLACE[purpose] === "/membership") url.hash = "ways-section";
   // The address that came back from Google held a code: it is kept nowhere and sent nowhere.
   c.header("Cache-Control", "no-store");
   c.header("Referrer-Policy", "no-referrer");

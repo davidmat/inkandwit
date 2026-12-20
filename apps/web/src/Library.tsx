@@ -15,6 +15,7 @@ import { libraryChanged } from "./events";
 import { ItemCollections } from "./ItemCollections";
 import { Dialog, Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
 import { usePageTitle } from "./title";
+import { useMedia } from "./use-media";
 
 const STATUS_LABEL: Record<Item["status"], string> = {
   queued: "Saving…",
@@ -333,21 +334,6 @@ function UpNextBlock({ entries }: { entries: UpNextEntry[] }) {
 
 /** The width under which riso.css hides a row's main move (keep the two in step). */
 const NARROW = "(max-width: 800px)";
-
-/** Whether a media query holds, kept current as the window or the pointer changes. */
-function useMedia(media: string): boolean {
-  const query = () => (typeof window.matchMedia === "function" ? window.matchMedia(media) : null);
-  const [matches, setMatches] = useState(() => query()?.matches ?? false);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the query is fixed.
-  useEffect(() => {
-    const list = query();
-    if (!list) return;
-    const change = () => setMatches(list.matches);
-    list.addEventListener("change", change);
-    return () => list.removeEventListener("change", change);
-  }, []);
-  return matches;
-}
 
 /** The address's host, for items saved without a site name. */
 function hostOf(url: string): string {

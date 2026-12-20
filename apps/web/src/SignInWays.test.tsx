@@ -276,12 +276,11 @@ describe("Google among the ways to sign in", () => {
       ["off", "alert", "not available"],
       ["failed", "alert", "did not finish"],
     ] as const) {
-      window.history.replaceState(null, "", `/membership?google=${outcome}#ways-section`);
+      window.history.replaceState(null, "", `/membership?section=account&google=${outcome}`);
       const view = render(<SignInWaysSection api={withWays(both)} />);
       expect((await screen.findByRole(role)).textContent, outcome).toContain(words);
-      // The address no longer says it, so a reload does not either.
-      expect(window.location.search).toBe("");
-      expect(window.location.hash).toBe("#ways-section");
+      // The address no longer says it, so a reload does not either, and still names the part.
+      expect(window.location.search).toBe("?section=account");
       view.unmount();
     }
     // A word the app does not know is not shown, whatever it is.

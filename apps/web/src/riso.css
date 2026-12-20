@@ -4186,6 +4186,72 @@ button.small {
   background: var(--paper-raised);
 }
 
+/* The part that is shown (decision 826), marked as the source that is open in Periodicals is. */
+.settings-contents a[aria-current="page"] {
+  background: var(--paper-raised);
+  box-shadow: inset 0 0 0 2px var(--ink-line);
+}
+
+/* A part starts where the list beside it does: its first section has no rule over it. */
+.settings-page .settings-part > :first-child,
+.settings-page .settings-part > form:first-child > fieldset:first-of-type,
+.settings-page .settings-part > div:first-child > fieldset {
+  border-top: 0;
+  padding-top: 0;
+}
+
+/* Where a part is a page of its own, its name is the page's title: the heading of its first
+   section says the same and is not drawn. */
+.settings-part.named > section:first-child > h2:first-child,
+.settings-part.named > form:first-child > fieldset:first-of-type > legend {
+  border: 0;
+  clip-path: inset(50%);
+  float: none;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  padding: 0;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}
+
+/* Where the parts are a list of their own (a phone, an upright tablet): quiet rows on hairlines
+   under the card, each with a line on what is in it. */
+.settings-parts {
+  margin-top: 24px;
+}
+
+.settings-parts ul {
+  border-top: 1px solid var(--hairline);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.settings-parts li {
+  border-bottom: 1px solid var(--hairline);
+}
+
+.settings-parts a {
+  color: var(--ink);
+  display: grid;
+  gap: 2px;
+  padding: 12px 4px;
+  text-decoration: none;
+}
+
+.settings-parts strong {
+  font-family: var(--font-display);
+  font-size: var(--text-title);
+  font-weight: 800;
+}
+
+.settings-parts small {
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+}
+
 .settings-page fieldset,
 .settings-page .settings-section,
 .admin-page .settings-section {
@@ -4304,6 +4370,12 @@ button.small {
 .settings-page fieldset .save-failure {
   font-size: var(--text-small);
   margin: 0;
+}
+
+/* A save that failed in a part that is not shown, said over the part that is (decision 826). */
+.save-failure.elsewhere {
+  font-size: var(--text-small);
+  margin: 0 0 16px;
 }
 
 .narrow-field input {
@@ -4733,27 +4805,6 @@ kbd {
 }
 
 @media (max-width: 900px) {
-  .settings-layout {
-    display: block;
-  }
-
-  .settings-contents {
-    margin: 0 0 8px;
-    overflow-x: auto;
-    position: static;
-  }
-
-  .settings-contents ul {
-    display: flex;
-    gap: 6px;
-  }
-
-  .settings-contents a {
-    border: 2px solid var(--ink-line);
-    font-size: var(--text-small);
-    white-space: nowrap;
-  }
-
   .workload-model {
     text-align: left;
   }
@@ -5063,8 +5114,7 @@ kbd {
   }
 
   /* Tabs, the drawer's places, menu items and the sources of Periodicals are 44 tall. */
-  .view-tabs a,
-  .settings-contents a {
+  .view-tabs a {
     align-items: center;
     display: inline-flex;
     gap: 4px;
@@ -5073,6 +5123,13 @@ kbd {
     min-height: 46px;
     /* A tab of one short word ("All", before its count arrives) is still a finger wide. */
     min-width: 44px;
+  }
+
+  /* Membership's parts, where they are a list beside the part (a tablet on its side). */
+  .settings-contents a {
+    align-items: center;
+    display: flex;
+    min-height: 44px;
   }
 
   .sidebar .nav,

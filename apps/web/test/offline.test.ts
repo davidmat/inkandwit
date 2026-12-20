@@ -361,7 +361,7 @@ describe("offline reading", () => {
     app.signIn("u1");
     const { context, page } = await openControlled(app);
     await readAhead(page);
-    await page.goto(`${app.origin}/membership`);
+    await page.goto(`${app.origin}/membership?section=device`);
     await page.getByRole("heading", { name: "Offline copies" }).waitFor();
     await expect
       .poll(() => page.locator(".offline-copies p").first().textContent())

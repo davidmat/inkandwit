@@ -711,7 +711,7 @@ describe("Google as a way to sign in, in Membership", () => {
     const who = person("ned");
     const back = await roundTrip(google, ned.browser, { purpose: "add" }, who);
     expect(back.outcome).toBe("added");
-    expect(back.url.href).toBe(`${WEB_ORIGIN}/membership?google=added#ways-section`);
+    expect(back.url.href).toBe(`${WEB_ORIGIN}/membership?section=account&google=added`);
     const listed = await ways(ned.browser);
     expect(listed.google).toMatchObject({ label: who.email, lastUsedAt: null });
     // The passkey stays the check, and the list shows nothing of Google's id.
@@ -898,7 +898,7 @@ describe("the check a change asks for", () => {
     // The account's own is, in the session that asked, for ten minutes.
     const back = await roundTrip(google, wes.browser, { purpose: "check" }, wes.who);
     expect(back.outcome).toBe("checked");
-    expect(back.url.href).toBe(`${WEB_ORIGIN}/membership?google=checked#ways-section`);
+    expect(back.url.href).toBe(`${WEB_ORIGIN}/membership?section=account&google=checked`);
     expect((await wes.browser.post("/membership/passkeys/options", {})).status).toBe(200);
     expect((await wes.browser.post("/membership/email", { email: address("wes") })).status).toBe(
       202,
