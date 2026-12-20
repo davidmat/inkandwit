@@ -192,6 +192,31 @@ describe("AddDialog", () => {
     expect(api.save).not.toHaveBeenCalled();
   });
 
+  it("checks every link on Save, more than one list at a time when it must", async () => {
+    const feeds = Array.from({ length: 21 }, (_, i) => `https://example.org/${i}/feed.xml`);
+    const api = {
+      checkLinks: vi.fn(async (urls: string[]) => ({
+        links: urls.map((url) => ({
+          url,
+          source: { kind: "k1", label: "Feed", title: url, settings: { address: url }, self: true },
+        })),
+      })),
+      save: vi.fn(),
+      subscribe: vi.fn(async (_kind: string, settings: Record<string, string>) => ({
+        title: settings.address,
+        address: settings.address,
+      })),
+    } as unknown as Api;
+    render(<AddDialog api={api} onClose={() => undefined} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: feeds.join("\n") } });
+    fireEvent.click(screen.getByRole("button", { name: "Save 21" }));
+    await screen.findByRole("status");
+    const asked = (api.checkLinks as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0].length);
+    expect(asked).toEqual([20, 1]);
+    expect(api.subscribe).toHaveBeenCalledTimes(21);
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
   it("saves as before when the links cannot be checked", async () => {
     const api = {
       checkLinks: vi.fn(async () => {

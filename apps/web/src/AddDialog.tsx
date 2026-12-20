@@ -141,19 +141,24 @@ export function AddDialog({
     // Save does not go ahead on a guess: links not checked yet, or whose check failed, are asked
     // now, so a feed saved at once is still subscribed to. If that fails too, they are pages.
     const known = new Map(found);
-    const ask = links
-      .filter((link) => !known.has(link) || guessed.current.has(link))
-      .slice(0, MAX_LINK_CHECKS);
-    if (ask.length) {
-      const answer = await Promise.resolve()
-        .then(() => api.checkLinks(ask))
-        .catch(() => null);
+    const ask = links.filter((link) => !known.has(link) || guessed.current.has(link));
+    // In lists of as many as the API takes, side by side, until every link has its answer.
+    const lists: string[][] = [];
+    for (let i = 0; i < ask.length; i += MAX_LINK_CHECKS)
+      lists.push(ask.slice(i, i + MAX_LINK_CHECKS));
+    const answers = await Promise.all(
+      lists.map((list) =>
+        Promise.resolve()
+          .then(() => api.checkLinks(list))
+          .catch(() => null),
+      ),
+    );
+    for (const answer of answers)
       for (const l of answer?.links ?? []) {
         known.set(l.url, l.source);
         guessed.current.delete(l.url);
       }
-      if (answer) setFound(known);
-    }
+    if (answers.some(Boolean)) setFound(known);
     const outcome = await saveAll(
       api,
       links,
