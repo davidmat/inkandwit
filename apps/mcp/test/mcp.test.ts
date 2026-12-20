@@ -263,6 +263,18 @@ describe("OAuth", () => {
     expect(page).not.toContain("<script>");
     expect(page).toContain("127.0.0.1");
     expect(page).toContain("Owner");
+    // Both permissions carry the same mark (#469): reading's box is ticked and fixed, and the
+    // form still sends it; adding's can be unticked.
+    expect(page).toContain('<input type="checkbox" checked disabled> Search and read');
+    expect(page).toContain('<input type="hidden" name="scope" value="library:read">');
+    expect(page).toContain(
+      '<input type="checkbox" name="scope" value="library:write" checked> Add to your library',
+    );
+    // A `font` shorthand whose family is `inherit` is no valid value: the browser dropped it and
+    // drew Allow and Deny in its own small type. The type is set a property at a time.
+    const style = /<style>([\s\S]*?)<\/style>/.exec(page)?.[1] ?? "";
+    expect(style).toContain("font-weight:600");
+    expect(style).not.toMatch(/font:[^;}]*inherit/);
 
     const read = await client.callTool({ name: "read_item", arguments: { itemId: "mine" } });
     expect(jsonOf<{ title: string }>(read).title).toBe("Ponds in winter");
