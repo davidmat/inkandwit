@@ -157,8 +157,8 @@ export async function routeOAuth(
  * The Riso look (decision 194, docs/design/riso-tokens.json), inline because these pages allow no
  * other style source. The web fonts are not served here, so the system font stands in.
  */
-const RISO = `:root{--paper:#f7f3ea;--raised:#fff;--ink:#1f3fb0;--muted:#3a55b8;--line:#1f3fb0;--pink:#ff7fb6;--on-pink:#1f3fb0;--danger:#c4271f;--focus:#d6337a;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--paper:#10163a;--raised:#18205a;--ink:#f7f3ea;--muted:#c9c6e8;--line:#8fa2ff;--on-pink:#10163a;--danger:#ff8a7a;--focus:#ff9cc8;color-scheme:dark}}
+const RISO = `:root{--paper:#f7f3ea;--raised:#fff;--ink:#1f3fb0;--muted:#4d66c2;--line:#1f3fb0;--pink:#ff7fb6;--on-pink:#10163a;--danger:#c4271f;--focus:#d6337a;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--paper:#10163a;--raised:#18205a;--ink:#f7f3ea;--muted:#aab0e0;--line:#8fa2ff;--danger:#ff8a7a;--focus:#ff9cc8;color-scheme:dark}}
 body{background:var(--paper);color:var(--ink);font:16px/1.5 "Bricolage Grotesque",system-ui,sans-serif;max-width:34rem;margin:3rem auto;padding:0 1rem}
 h1{font-size:28px;line-height:1.15;letter-spacing:-.01em;text-shadow:3px 2px 0 var(--pink)}
 .box{background:var(--raised);border:2px solid var(--line);border-radius:14px;box-shadow:3px 3px 0 var(--line);padding:1rem;margin:1rem 0}

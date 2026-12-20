@@ -295,6 +295,77 @@ describe("the portal in a browser", () => {
     expect(refused).toEqual([]);
   });
 
+  it("prints its quiet ink and its links where they can be read, in light and in dark (#408)", async () => {
+    // The muted ink is the lighter one of decision 797, 4.5 to 1 on paper and on a card and less
+    // on a tint, and a link in the dark theme is the light ink of decision 794: every line of
+    // either is measured against what is drawn behind it.
+    const inks = {
+      light: ["rgb(77, 102, 194)", "rgb(31, 63, 176)"],
+      dark: ["rgb(170, 176, 224)", "rgb(169, 184, 255)"],
+    };
+    for (const scheme of ["light", "dark"] as const) {
+      await context.close();
+      context = await browser.newContext({ colorScheme: scheme });
+      const page = await open();
+      let measured = 0;
+      for (const path of [
+        "/",
+        "/members",
+        "/fair-use",
+        "/statistics",
+        "/integrations",
+        "/reports",
+        "/invites",
+        "/requests",
+        "/models",
+        "/jobs",
+        "/audit",
+      ]) {
+        await page.goto(`${PORTAL}${path}`);
+        await page.getByRole("heading", { level: 1 }).waitFor();
+        const read = (await page.evaluate(`(() => {
+          const rgb = (colour) => (colour.match(/[\\d.]+/g) || []).map(Number);
+          const luminance = ([r, g, b]) =>
+            [r, g, b]
+              .map((c) => c / 255)
+              .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+              .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i], 0);
+          const behind = (element) => {
+            for (let at = element; at; at = at.parentElement) {
+              const [r, g, b, a = 1] = rgb(getComputedStyle(at).backgroundColor);
+              if (a === 1) return [r, g, b];
+              if (a > 0) return null;
+            }
+            return null;
+          };
+          const inks = ${JSON.stringify(inks[scheme])};
+          const out = [];
+          for (const element of document.querySelectorAll("main *")) {
+            const own = [...element.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+            const colour = getComputedStyle(element).color;
+            if (!own || !inks.includes(colour)) continue;
+            const ground = behind(element);
+            const [light, dark] = ground
+              ? [luminance(rgb(colour)), luminance(ground)].sort((a, b) => b - a)
+              : [0, 0];
+            out.push({
+              words: element.textContent.trim().slice(0, 40),
+              ratio: ground ? Math.round(((light + 0.05) / (dark + 0.05)) * 100) / 100 : 0,
+            });
+          }
+          return out;
+        })()`)) as { words: string; ratio: number }[];
+        measured += read.length;
+        expect(
+          read.filter((line) => line.ratio < 4.5),
+          `${path} in ${scheme}`,
+        ).toEqual([]);
+      }
+      // The inks are the tokens' own, or nothing was measured and the test says nothing.
+      expect(measured, scheme).toBeGreaterThan(40);
+    }
+  });
+
   it("signs out with its own form, and the session is gone", async () => {
     const page = await open();
     await page.getByRole("button", { name: "Sign out" }).click();
