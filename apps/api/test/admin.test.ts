@@ -33,6 +33,25 @@ async function createAdmin() {
   return user;
 }
 
+/**
+ * Keeps the re-embedding runs of these accounts only, and drops the others' runs and messages.
+ * A change of embedding model starts a run for every account, and the test files share one
+ * database: by the time this file runs, hundreds of accounts of other tests are in it, and four
+ * messages for each of them took a test of this file to the time limit on a slow runner.
+ */
+async function keepRunsOf(...accounts: string[]) {
+  queued.splice(
+    0,
+    queued.length,
+    ...queued.filter((m) => m.stage !== "reembed" || accounts.includes(m.userId)),
+  );
+  await env.DB.prepare(
+    `DELETE FROM reembeds WHERE user_id NOT IN (${accounts.map(() => "?").join(", ")})`,
+  )
+    .bind(...accounts)
+    .run();
+}
+
 async function settings(cookie: string) {
   const response = await call("/admin/ai", { cookie });
   expect(response.status).toBe(200);
@@ -238,7 +257,7 @@ describe("admin page for AI settings", () => {
   });
 
   it("re-embeds every library when the embedding model changes, searching by keyword meanwhile", async () => {
-    const { cookie } = await createAdmin();
+    const { cookie, id: admin } = await createAdmin();
     const member = await createUser();
     const item = await saveAndProcess(
       member.cookie,
@@ -265,7 +284,10 @@ describe("admin page for AI settings", () => {
     const started = AiSettings.parse(await response.json()).reembed;
     expect(started).toMatchObject({ model: "new-embedding", running: true, done: 0 });
     expect(started?.total).toBeGreaterThanOrEqual(3); // the item, the highlight and its note
-    expect(queued.some((m) => m.stage === "reembed" && m.userId === member.id)).toBe(true);
+    // Every account has a run of its own, one with nothing to embed too.
+    for (const account of [member.id, admin])
+      expect(queued.some((m) => m.stage === "reembed" && m.userId === account)).toBe(true);
+    await keepRunsOf(member.id, admin);
 
     // Until the run ends, search does not compare old vectors with new ones.
     const during = SearchResponse.parse(
@@ -332,10 +354,9 @@ describe("admin page for AI settings", () => {
       price: { input: 0.02, output: 0 },
     });
     expect(response.status).toBe(200);
-    // Every message of the run is dropped, as after its retries ran out. (Only this member's run
-    // is kept: the other test accounts' runs are not what this test is about.)
+    // Every message of the run is dropped, as after its retries ran out.
+    await keepRunsOf(member.id);
     clearQueue();
-    await env.DB.prepare("DELETE FROM reembeds WHERE user_id <> ?").bind(member.id).run();
     const at = Date.now();
     expect(await recoverStalledReembeds(testEnv, STALLED_AFTER_MS, at)).toBe(0);
     const later = at + STALLED_AFTER_MS + 1;

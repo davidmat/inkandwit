@@ -55,7 +55,7 @@ describe("What the Librarian knows about you", () => {
     render(<MembershipPage api={api} search="?section=about-you" />);
     const task = await screen.findByLabelText("Task: Send the tree chapter to the editor.");
     // Days are written out, and an open task past its day says so (decision 510).
-    expect(task.textContent).toMatch(/(Due|Overdue since) .*18.*2026/);
+    expect(task.textContent).toMatch(/(Due|Overdue since) Dec 18/);
     expect(task.textContent).toContain("You said “send the tree chapter to my editor”");
     expect(screen.getByLabelText("Task: Renew the library card.").textContent).toContain("Done");
     // The list speaks to the owner: "The owner is" reads "You are".

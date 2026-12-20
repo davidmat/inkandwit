@@ -17,6 +17,7 @@ import { Dialog, Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
 import { notify } from "./notify";
 import { usePageTitle } from "./title";
 import { useMedia } from "./use-media";
+import { Time } from "./when";
 
 const STATUS_LABEL: Record<Item["status"], string> = {
   queued: "Saving…",
@@ -303,18 +304,6 @@ export function ProgressBar({ item }: { item: Item }) {
       {item.progress === "finished" ? <span className="finished">Finished?</span> : null}
     </span>
   );
-}
-
-/** "Saved 3 hours ago": how long ago something happened, in the owner's words. */
-export function ago(at: number, now = Date.now()): string {
-  const minutes = Math.round((now - at) / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
-  const days = Math.round(hours / 24);
-  if (days < 30) return `${days} d ago`;
-  return new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
 /** Up next: the Librarian's five from the Reading shelf, a quiet rail with the first one marked. */
@@ -752,7 +741,10 @@ function LibraryRow({
               · <span data-testid="status">{STATUS_LABEL[item.status]}</span>
             </>
           ) : (
-            <> · {ago(item.createdAt)}</>
+            <>
+              {" "}
+              · <Time at={item.createdAt} />
+            </>
           )}{" "}
           <ProgressBar item={item} />
         </small>

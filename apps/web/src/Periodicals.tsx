@@ -20,10 +20,10 @@ import {
 import { type Api, ApiError } from "./api";
 import { Icon } from "./Icon";
 import { Dialog, Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
-import { ago } from "./Library";
 import { type ArticleActions, PeriodicalsArticle, SourceIcon } from "./PeriodicalsArticle";
 import { type Place, placeHref, rememberView, sameList } from "./periodicals-place";
 import { usePageTitle } from "./title";
+import { Time } from "./when";
 
 function sourceName(source: Source): string {
   return source.title ?? source.address;
@@ -850,7 +850,7 @@ export function PeriodicalsPage({
                   <small className="meta">
                     <SourceIcon url={source?.iconUrl ?? null} name={name} />
                     <span className="entry-source">{name}</span>
-                    <span className="entry-age">{ago(entry.publishedAt ?? entry.createdAt)}</span>
+                    <Time className="entry-age" at={entry.publishedAt ?? entry.createdAt} />
                   </small>
                   <a
                     className="item-title"

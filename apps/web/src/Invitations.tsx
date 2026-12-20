@@ -6,9 +6,7 @@
 import { INVITE_DAYS, type MyInvite, type MyInvites } from "@library/schema";
 import { type FormEvent, useEffect, useState } from "react";
 import type { Api } from "./api";
-
-const day = (at: number) =>
-  new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+import { day } from "./when";
 
 function stateOf(invite: MyInvite): string {
   if (invite.state === "open") return `Open until ${day(invite.expiresAt)}`;

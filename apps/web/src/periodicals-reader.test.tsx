@@ -230,6 +230,8 @@ describe("Periodicals as a feed reader", () => {
       within(article).getByRole("heading", { level: 1 }).querySelector("a")?.getAttribute("href"),
     ).toBe("https://fieldnotes.example.org/a");
     expect(within(article).getByText(/Ana Lima/)).toBeTruthy();
+    // The day it was published dates the article: with its year, while its row says its age.
+    expect(article.querySelector(".meta-line time")?.textContent).toMatch(/^Dec \d, 2026$/);
     // Mark as unread keeps it unread until it is opened again.
     fireEvent.click(within(article).getByRole("button", { name: "Mark as unread" }));
     await waitFor(() => expect(markEntryRead).toHaveBeenLastCalledWith("e1", false));
