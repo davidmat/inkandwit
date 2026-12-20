@@ -13,13 +13,13 @@ import type { Api } from "./api";
 import { DropZone } from "./DropZone";
 import { askToAdd, CHANGED, libraryChanged } from "./events";
 import { ItemCollections } from "./ItemCollections";
+import { ItemRow, rowTitle } from "./ItemRow";
 import { Dialog, Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
 import { notify } from "./notify";
 import { usePageTitle } from "./title";
 import { useMedia } from "./use-media";
-import { Time } from "./when";
 
-const STATUS_LABEL: Record<Item["status"], string> = {
+export const STATUS_LABEL: Record<Item["status"], string> = {
   queued: "Saving…",
   extracting: "Extracting…",
   ready: "Ready",
@@ -387,7 +387,7 @@ function UpNextPlace({ was }: { was: NonNullable<Kept["upNext"]> }) {
 const NARROW = "(max-width: 800px)";
 
 /** The address's host, for items saved without a site name. */
-function hostOf(url: string): string {
+export function hostOf(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
   } catch {
@@ -780,8 +780,8 @@ export function Library({
 }
 
 /**
- * One quiet row: title, source, age, state and progress; the primary move, then More. A save that
- * failed says why on its meta line and offers Retry, which is the row's one button (#378).
+ * One quiet row: the item as every list draws it (`ItemRow`), the primary move, then More. A save
+ * that failed offers Retry, which is the row's one button (#378).
  */
 function LibraryRow({
   item,
@@ -800,57 +800,14 @@ function LibraryRow({
 }) {
   const failed = item.status === "failed";
   const upload = item.url.startsWith("upload:");
-  const title = item.title ?? (failed && !upload ? addressTitle(item.url) : item.url);
+  const title = rowTitle(item);
   const [primary, ...rest] = movesFor(item.shelf);
   // On a phone the row's main move lives in its menu.
   const narrow = useMedia(NARROW);
   return (
     <li className="card-row lib-row">
-      <div className="grow item-row">
-        <a className="item-title" href={`/items/${encodeURIComponent(item.id)}`}>
-          {title}
-        </a>
-        <small className="meta">
-          {failed ? (
-            // The title already names the address; the line says what went wrong.
-            <>
-              <span data-testid="status" className="failed">
-                {upload ? "Couldn't read this file." : "Couldn't read this page."}
-              </span>
-              {item.error ? ` ${item.error.replace(/\.$/, "")}` : ""}
-            </>
-          ) : upload ? (
-            "Uploaded file"
-          ) : (
-            // Text, not a second link under the title's: the reader and the row's menu open the
-            // original (decision 820).
-            (item.site ?? hostOf(item.url))
-          )}
-          {item.type !== "article" && (
-            <>
-              {" "}
-              · <span data-testid="type">{TYPE_LABEL[item.type]}</span>
-            </>
-          )}
-          {showShelf && (
-            <>
-              {" "}
-              · <span data-testid="shelf">{SHELF_LABEL[item.shelf]}</span>
-            </>
-          )}
-          {item.status === "queued" || item.status === "extracting" ? (
-            <>
-              {" "}
-              · <span data-testid="status">{STATUS_LABEL[item.status]}</span>
-            </>
-          ) : (
-            <>
-              {" "}
-              · <Time at={item.createdAt} />
-            </>
-          )}{" "}
-          <ProgressBar item={item} />
-        </small>
+      <div className="grow">
+        <ItemRow item={item} showShelf={showShelf} />
       </div>
       <div className="row-actions">
         {failed && !upload ? (

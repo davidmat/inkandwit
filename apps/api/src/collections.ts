@@ -4,7 +4,7 @@
  *
  * Every query filters on the user, and every write is in a D1 batch with its change-log row.
  */
-import type { Collection, CollectionUpdate, Item } from "@library/schema";
+import type { Collection, CollectionUpdate, Item, ListedCollection } from "@library/schema";
 import { CHANGED_ROW, changeRow } from "./changes";
 import { ITEM_COLUMNS, type ItemRow, toItem } from "./library";
 import { touchStatements } from "./touch";
@@ -34,16 +34,25 @@ export class Collections {
     readonly userId: string,
   ) {}
 
-  /** Most recently used first, then by name. */
-  async list(): Promise<Collection[]> {
+  /**
+   * Most recently used first, then by name, each with how many items it holds. An item in Deleted
+   * is not counted: the Collection's page does not show it either.
+   */
+  async list(): Promise<ListedCollection[]> {
     const { results } = await this.db
       .prepare(
-        `SELECT id, name, not_for_publication, created_at, updated_at FROM collections
-         WHERE user_id = ? AND deleted_at IS NULL ORDER BY used_at DESC, name COLLATE NOCASE`,
+        `SELECT c.id, c.name, c.not_for_publication, c.created_at, c.updated_at,
+           (SELECT COUNT(*) FROM collection_items ci
+            JOIN items i ON i.id = ci.item_id AND i.user_id = ci.user_id AND i.deleted_at IS NULL
+            WHERE ci.user_id = c.user_id AND ci.collection_id = c.id AND ci.deleted_at IS NULL)
+           AS item_count
+         FROM collections c
+         WHERE c.user_id = ? AND c.deleted_at IS NULL
+         ORDER BY c.used_at DESC, c.name COLLATE NOCASE`,
       )
       .bind(this.userId)
-      .all<CollectionRow>();
-    return results.map(toCollection);
+      .all<CollectionRow & { item_count: number }>();
+    return results.map((row) => ({ ...toCollection(row), itemCount: row.item_count }));
   }
 
   /**

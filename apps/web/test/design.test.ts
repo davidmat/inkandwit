@@ -141,6 +141,7 @@ describe("the tab's title (#361)", () => {
     ["/encyclopedia/pg2", "AI agents · Encyclopedia · Ink & Wit"],
     ["/collections", "Collections · Ink & Wit"],
     ["/collections/c1", "Agent design · Collections · Ink & Wit"],
+    ["/collections/c3", "Home renovation · Collections · Ink & Wit"],
     ["/chat", "Chat · Ink & Wit"],
     ["/bulletin", "Bulletin · Ink & Wit"],
     ["/bulletin?history=true", "Bulletin · Ink & Wit"],
@@ -1782,6 +1783,105 @@ describe("the Library's states keep their place (#382)", () => {
   });
 });
 
+describe("a Collection reads like a page of the Library (#389)", () => {
+  /** Each row's title and the line under it, as drawn. */
+  const rows = (page: Page) =>
+    page.evaluate(() =>
+      [...document.querySelectorAll(".content .item-row")].map((row) => ({
+        title: row.querySelector(".item-title")?.textContent ?? "",
+        // The age counts from now, so two pages drawn a moment apart may differ in it.
+        line: (row.querySelector(".meta")?.textContent ?? "").replace(/\s+/g, " ").trim(),
+        dated: row.querySelector(".meta time") !== null,
+      })),
+    );
+
+  it("says what each tile holds, on one line under its name", async () => {
+    for (const size of ["desktop", "phone"] as const) {
+      const page = await harness.open(named("collections"), size, "light", "ready");
+      try {
+        const tiles = await page.evaluate(() =>
+          [...document.querySelectorAll(".tiles > li")].map((tile) => {
+            const line = tile.querySelector(".meta") as HTMLElement;
+            return {
+              words: line.textContent ?? "",
+              // One line of its own text, not a wrapped one.
+              lines: Math.round(
+                line.getBoundingClientRect().height /
+                  Number.parseFloat(getComputedStyle(line).lineHeight),
+              ),
+            };
+          }),
+        );
+        expect(
+          tiles.map((tile) => tile.words),
+          size,
+        ).toEqual(["4 items", "2 items", "1 item · Not for publication"]);
+        expect(
+          tiles.map((tile) => tile.lines),
+          size,
+        ).toEqual([1, 1, 1]);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  it("titles its page with its name, and draws its rows as the Library draws them", async () => {
+    for (const size of ["desktop", "phone"] as const) {
+      const library = await harness.open(named("library-all"), size, "light", "ready");
+      const collection = await harness.open(named("collection"), size, "light", "ready");
+      try {
+        // A title to read: no field on the page, and what it holds on the line under it.
+        expect(await collection.locator(".content input, .content textarea").count(), size).toBe(0);
+        expect(await collection.locator(".page-header h1").textContent(), size).toBe(
+          "Agent design",
+        );
+        expect(await collection.locator(".page-header .lede").textContent(), size).toBe("4 items");
+        const inLibrary = new Map((await rows(library)).map((row) => [row.title, row]));
+        const inCollection = await rows(collection);
+        expect(inCollection, size).toHaveLength(4);
+        for (const row of inCollection) {
+          expect(row.dated, `${row.title} on a ${size}`).toBe(true);
+          expect(row.line, `${row.title} on a ${size}`).toBe(inLibrary.get(row.title)?.line);
+        }
+      } finally {
+        await library.close();
+        await collection.close();
+      }
+    }
+  });
+
+  it("keeps what a Collection has besides its items under More, with a tick while it is on", async () => {
+    const page = await harness.open(named("collection-menu"), "phone", "light", "ready");
+    try {
+      const menu = page.locator(".menu-items");
+      expect(await menu.locator("button").allTextContents()).toEqual([
+        "Rename…",
+        "Not for publication",
+        "Remove Collection",
+      ]);
+      const kept = menu.getByRole("button", { name: "Not for publication" });
+      expect(await kept.getAttribute("aria-pressed")).toBe("true");
+      // The tick is drawn at the row's end, and the row's words do not wrap for it.
+      const drawn = await kept.evaluate((button) => {
+        const tick = button.querySelector("svg") as SVGElement;
+        return {
+          tick: tick.getBoundingClientRect().right,
+          row: button.getBoundingClientRect().right,
+          height: button.getBoundingClientRect().height,
+        };
+      });
+      expect(drawn.row - drawn.tick).toBeLessThanOrEqual(16);
+      expect(drawn.height).toBeLessThanOrEqual(48);
+      expect(await page.getByTestId("not-for-publication").textContent()).toBe(
+        "Not for publication: the Publicist never uses these items",
+      );
+    } finally {
+      await page.close();
+    }
+  });
+});
+
 describe("the phone's tab bar says where something is new (#378)", () => {
   it("marks Periodicals and the Librarian with a dot that stands out from the bar", async () => {
     for (const theme of THEMES) {
@@ -2169,12 +2269,16 @@ describe("every page starts at one left edge (#362)", () => {
   });
 
   it("starts the words of a title edited in place at that edge too", async () => {
-    // A Collection's name and a draft's title are fields, 10 px of border and padding wide.
-    for (const name of ["collection", "draft"]) {
+    // A draft's title is a field, 10 px of border and padding wide. A Collection's name was one
+    // until #389: it is a title now, and starts there like every other.
+    for (const [name, fields] of [
+      ["draft", 1],
+      ["collection", 0],
+    ] as const) {
       const page = await harness.open(named(name), "desktop", "light", "ready");
       try {
         const at = await edge(page);
-        expect(await page.locator("input.title-input").count(), name).toBe(1);
+        expect(await page.locator("input.title-input").count(), name).toBe(fields);
         expect(at.title, name).toBe(at.left);
         expect(at.left, name).toBe(312);
       } finally {
@@ -2216,22 +2320,23 @@ describe("every page starts at one left edge (#362)", () => {
 
 describe("a title edited in place stays a title on a touch screen (#359)", () => {
   it("draws a Collection's name and a draft's title at a title's size on a phone and an iPad", async () => {
-    // The rule that keeps the iPhone from zooming into a field (16px) once caught the first. A
-    // draft's title is one line, so it is smaller on a phone, and still a title.
-    for (const [name, least] of [
-      ["collection", { phone: 32, tablet: 32, desktop: 32 }],
-      ["draft", { phone: 20, tablet: 28, desktop: 28 }],
+    // The rule that keeps the iPhone from zooming into a field (16px) once caught a Collection's
+    // name, which is a title to read since #389. A draft's title is still a field: one line, so
+    // it is smaller on a phone, and still a title.
+    for (const [name, title, least] of [
+      ["collection", ".page-header h1", { phone: 28, tablet: 32, desktop: 32 }],
+      ["draft", "input.title-input", { phone: 20, tablet: 28, desktop: 28 }],
     ] as const) {
       for (const size of ["phone", "tablet", "desktop"] as const) {
         const page = await harness.open(named(name), size, "light", "ready");
         try {
-          const title = await page.locator("input.title-input").evaluate((input) => ({
-            size: Number.parseFloat(getComputedStyle(input).fontSize),
-            height: input.getBoundingClientRect().height,
+          const drawn = await page.locator(title).evaluate((element) => ({
+            size: Number.parseFloat(getComputedStyle(element).fontSize),
+            height: element.getBoundingClientRect().height,
           }));
-          expect(title.size, `${name} on a ${size}`).toBeGreaterThanOrEqual(least[size]);
-          if (size !== "desktop")
-            expect(title.height, `${name} on a ${size}`).toBeGreaterThanOrEqual(44);
+          expect(drawn.size, `${name} on a ${size}`).toBeGreaterThanOrEqual(least[size]);
+          if (size !== "desktop" && name === "draft")
+            expect(drawn.height, `${name} on a ${size}`).toBeGreaterThanOrEqual(44);
         } finally {
           await page.close();
         }

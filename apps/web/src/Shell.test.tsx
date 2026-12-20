@@ -16,6 +16,7 @@ const collection = (id: string, name: string) => ({
   notForPublication: false,
   createdAt: 1,
   updatedAt: 1,
+  itemCount: 0,
 });
 
 function api(admin = false) {

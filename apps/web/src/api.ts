@@ -71,6 +71,7 @@ import {
   LibrarianAnswer,
   LibrarianRunList,
   LinkList,
+  type ListedCollection,
   type MarkAllRead,
   MarkedRead,
   Me,
@@ -215,7 +216,9 @@ export interface Api {
   itemLinks(id: string): Promise<LinkList>;
   dismissLink(id: string): Promise<void>;
   /** Collections, most recently used first; for an item, with up to three that fit it. */
-  listCollections(forItem?: string): Promise<{ collections: Collection[]; suggested?: string[] }>;
+  listCollections(
+    forItem?: string,
+  ): Promise<{ collections: ListedCollection[]; suggested?: string[] }>;
   createCollection(name: string): Promise<Collection>;
   getCollection(id: string): Promise<CollectionDetail>;
   updateCollection(id: string, update: CollectionUpdate): Promise<Collection>;

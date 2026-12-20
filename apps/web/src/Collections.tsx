@@ -1,15 +1,20 @@
-import type { Collection, CollectionDetail } from "@library/schema";
+import type { CollectionDetail, ListedCollection } from "@library/schema";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import type { Api } from "./api";
 import { DropZone } from "./DropZone";
 import { Icon } from "./Icon";
-import { ItemRow } from "./ItemRow";
-import { Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
+import { ItemRow, rowTitle } from "./ItemRow";
+import { Dialog, Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
+import { notify } from "./notify";
 import { usePageTitle } from "./title";
+
+/** How many items a Collection holds, in words. */
+export const itemsIn = (count: number) =>
+  count === 0 ? "No items" : count === 1 ? "1 item" : `${count} items`;
 
 /** Every Collection, most recently used first, and a form to create one. */
 export function CollectionsPage({ api }: { api: Api }) {
-  const [collections, setCollections] = useState<Collection[] | null>(null);
+  const [collections, setCollections] = useState<ListedCollection[] | null>(null);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -71,11 +76,16 @@ export function CollectionsPage({ api }: { api: Api }) {
               <a className="tile-title" href={`/collections/${encodeURIComponent(c.id)}`}>
                 {c.name}
               </a>
-              {c.notForPublication && (
-                <small data-testid="not-for-publication" className="chip">
-                  Not for publication
-                </small>
-              )}
+              {/* What a tile holds, and the one setting a Collection has, on one quiet line. */}
+              <small className="meta">
+                {itemsIn(c.itemCount)}
+                {c.notForPublication ? (
+                  <>
+                    {" · "}
+                    <span data-testid="not-for-publication">Not for publication</span>
+                  </>
+                ) : null}
+              </small>
             </li>
           ))}
         </ul>
@@ -84,21 +94,22 @@ export function CollectionsPage({ api }: { api: Api }) {
   );
 }
 
-/** One Collection: its items, renaming, the "not for publication" switch and removal. */
+/**
+ * One Collection: its name and what it holds, then its items. Renaming it, keeping it from
+ * publication and removing it are in its More menu (#389): its name is a title to read, not a
+ * field, and its one setting does not sit beside it.
+ */
 export function CollectionPage({ api, collectionId }: { api: Api; collectionId: string }) {
   const [detail, setDetail] = useState<CollectionDetail | null>(null);
   usePageTitle(detail?.collection.name);
-  const [name, setName] = useState("");
+  const [renaming, setRenaming] = useState(false);
   const [removed, setRemoved] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(
     () =>
       api.getCollection(collectionId).then(
-        (loaded) => {
-          setDetail(loaded);
-          setName(loaded.collection.name);
-        },
+        (loaded) => setDetail(loaded),
         (e: Error) => setError(e.message),
       ),
     [api, collectionId],
@@ -124,6 +135,7 @@ export function CollectionPage({ api, collectionId }: { api: Api; collectionId: 
         <a href="/collections">All Collections</a>
       </p>
     );
+  const kept = detail?.collection.notForPublication ?? false;
   const page = (
     <section>
       {/* Back and the Collection's own menu sit in a bar, as on every page opened from a list. */}
@@ -134,6 +146,29 @@ export function CollectionPage({ api, collectionId }: { api: Api; collectionId: 
         <span className="grow" />
         {detail ? (
           <Menu label="More for this Collection">
+            <button type="button" onClick={() => setRenaming(true)}>
+              Rename…
+            </button>
+            <button
+              type="button"
+              className="menu-check"
+              aria-pressed={kept}
+              onClick={() =>
+                void act(async () => {
+                  await api.updateCollection(collectionId, { notForPublication: !kept });
+                  notify({
+                    name: "collection",
+                    text: kept
+                      ? "For publication again. The Publicist may use these items."
+                      : "Not for publication. The Publicist never uses these items.",
+                  });
+                })
+              }
+            >
+              Not for publication
+              {kept ? <Icon name="check" size={16} /> : null}
+            </button>
+            <hr />
             <button
               type="button"
               className="danger"
@@ -157,40 +192,32 @@ export function CollectionPage({ api, collectionId }: { api: Api; collectionId: 
         !error && <Loading rows={4} />
       ) : (
         <>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (name.trim() && name.trim() !== detail.collection.name)
-                void act(() => api.updateCollection(collectionId, { name: name.trim() }));
-            }}
-            className="title-form"
-          >
-            <input
-              aria-label="Collection name"
-              className="title-input"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
+          <PageHeader
+            title={detail.collection.name}
+            lede={
+              <>
+                {itemsIn(detail.items.length)}
+                {kept ? (
+                  <>
+                    {" · "}
+                    <span data-testid="not-for-publication">
+                      Not for publication: the Publicist never uses these items
+                    </span>
+                  </>
+                ) : null}
+              </>
+            }
+          />
+          {renaming ? (
+            <Rename
+              name={detail.collection.name}
+              onClose={() => setRenaming(false)}
+              rename={async (name) => {
+                await api.updateCollection(collectionId, { name });
+                await refresh();
+              }}
             />
-            {name.trim() && name.trim() !== detail.collection.name ? (
-              <button type="submit" className="small">
-                Rename
-              </button>
-            ) : null}
-          </form>
-          <div className="page-actions collection-settings">
-            <label className="toggle">
-              <input
-                type="checkbox"
-                checked={detail.collection.notForPublication}
-                onChange={(e) =>
-                  void act(() =>
-                    api.updateCollection(collectionId, { notForPublication: e.target.checked }),
-                  )
-                }
-              />{" "}
-              Not for publication (the Publicist never uses these items)
-            </label>
-          </div>
+          ) : null}
           {detail.items.length === 0 ? (
             <Empty>
               No items in this Collection yet. Drop links or files on this page, or add items from
@@ -204,7 +231,7 @@ export function CollectionPage({ api, collectionId }: { api: Api; collectionId: 
                     <ItemRow item={item} />
                   </div>
                   <div className="row-actions">
-                    <Menu label={`More for ${item.title ?? item.url}`}>
+                    <Menu label={`More for ${rowTitle(item)}`}>
                       <button
                         type="button"
                         onClick={() =>
@@ -232,5 +259,57 @@ export function CollectionPage({ api, collectionId }: { api: Api; collectionId: 
     >
       {page}
     </DropZone>
+  );
+}
+
+/**
+ * The dialog that renames a Collection: its name, selected so that typing replaces it, and one
+ * button. A name another Collection has is said here, beside the field it is about.
+ */
+function Rename({
+  name,
+  onClose,
+  rename,
+}: {
+  name: string;
+  onClose: () => void;
+  rename: (name: string) => Promise<void>;
+}) {
+  const [value, setValue] = useState(name);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const wanted = value.trim();
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!wanted || busy) return;
+    if (wanted === name) return onClose();
+    setBusy(true);
+    setError(null);
+    try {
+      await rename(wanted);
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog title="Rename Collection" onClose={onClose}>
+      <form onSubmit={submit} className="stack-form">
+        <input
+          aria-label="Collection name"
+          maxLength={100}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onFocus={(e) => e.currentTarget.select()}
+        />
+        {error ? <p role="alert">{error}</p> : null}
+        <div className="page-actions">
+          <button type="submit" className="primary" disabled={!wanted || busy}>
+            Rename
+          </button>
+        </div>
+      </form>
+    </Dialog>
   );
 }

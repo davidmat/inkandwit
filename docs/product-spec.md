@@ -155,7 +155,7 @@ The three ways in are the owner's own saves, Periodicals, and the Librarian's Ac
 
 ## Organisation and search
 
-- **Collections** are created, named, filled and emptied only by the owner. The Librarian treats a Collection as a signal of what the owner is working on, and may suggest: Collection chips at save, and Bulletin cards that add items when accepted.
+- **Collections** are created, named, filled and emptied only by the owner. The list of Collections says how many items each holds. A Collection's page is its name, what it holds and its items, as rows like the Library's; Rename, Not for publication and Remove Collection are in its More menu (decision 837). The Librarian treats a Collection as a signal of what the owner is working on, and may suggest: Collection chips at save, and Bulletin cards that add items when accepted.
 - **Topics and tags** are automatic.
 - **Search:** one box combining keyword and meaning-based matching across items, highlights and captures, notes, transcripts and pages, with filters for type, Topic and Collection. A result says why it was found ("Matches your words", "Matches the meaning") only where the results differ in it (decision 833). Asking the Librarian a question is a separate action.
 

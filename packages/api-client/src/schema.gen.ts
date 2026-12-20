@@ -2587,7 +2587,7 @@ export interface components {
             items: components["schemas"]["Item"][];
         };
         CollectionList: {
-            collections: components["schemas"]["Collection"][];
+            collections: components["schemas"]["ListedCollection"][];
             /** @default [] */
             suggested: string[];
         };
@@ -3160,6 +3160,14 @@ export interface components {
         };
         LinkUpdate: {
             dismissed: boolean;
+        };
+        ListedCollection: {
+            id: string;
+            name: string;
+            notForPublication: boolean;
+            createdAt: number;
+            updatedAt: number;
+            itemCount: number;
         };
         /** @enum {string} */
         Mark: "bold" | "italic" | "code" | "strike" | "sub" | "sup";

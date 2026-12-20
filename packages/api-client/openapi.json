@@ -1844,7 +1844,7 @@
           "collections": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/Collection"
+              "$ref": "#/components/schemas/ListedCollection"
             }
           },
           "suggested": {
@@ -4582,6 +4582,40 @@
         },
         "required": [
           "dismissed"
+        ],
+        "additionalProperties": false
+      },
+      "ListedCollection": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notForPublication": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "type": "number"
+          },
+          "itemCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "notForPublication",
+          "createdAt",
+          "updatedAt",
+          "itemCount"
         ],
         "additionalProperties": false
       },
