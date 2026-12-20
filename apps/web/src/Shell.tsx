@@ -15,6 +15,7 @@ import { CARDS_CHANGED, CHANGED } from "./events";
 import { SignIn } from "./Home";
 import { Icon, type IconName } from "./Icon";
 import { Failure } from "./Layout";
+import { libraryPlace } from "./Library";
 import { onLaunchedFiles } from "./launch";
 import { Notices } from "./Notices";
 import { newestAction, runNotice } from "./notify";
@@ -77,8 +78,14 @@ const TABS: {
   },
 ];
 
-export function isCurrent(path: string, href: string) {
-  if (href === "/") return path === "/" || path.startsWith("/items/");
+/**
+ * Whether an address is in a place. An item is in the section it was opened from, Reading or
+ * Reference (the place its Back button returns to, `from`).
+ */
+export function isCurrent(path: string, href: string, from = libraryPlace()) {
+  const item = path.startsWith("/items/");
+  if (href === "/") return path === "/" || (item && !from.startsWith("/reference"));
+  if (href === "/reference" && item) return from.startsWith("/reference");
   return path === href || path.startsWith(`${href}/`);
 }
 

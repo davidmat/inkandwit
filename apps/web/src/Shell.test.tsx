@@ -406,7 +406,11 @@ describe("Shell", () => {
   });
 
   it("treats the reader as part of the Library", () => {
-    expect(isCurrent("/items/abc", "/")).toBe(true);
+    expect(isCurrent("/items/abc", "/", "/?shelf=stacks")).toBe(true);
+    // An item opened from Reference is in Reference (decision 850).
+    expect(isCurrent("/items/abc", "/", "/reference")).toBe(false);
+    expect(isCurrent("/items/abc", "/reference", "/reference")).toBe(true);
+    expect(isCurrent("/items/abc", "/reference", "/")).toBe(false);
     expect(isCurrent("/bulletin", "/")).toBe(false);
     expect(isCurrent("/collections/c1", "/collections")).toBe(true);
   });

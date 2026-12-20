@@ -1695,7 +1695,8 @@ textarea.draft-body {
   outline-offset: 2px;
 }
 
-/* Library views (milestone 11): tabs for Reading, Reference, Stacks and All, with counts. */
+/* Reading's views (milestone 11, decision 850): tabs for Reading, Stacks and All, with counts; also
+   the Librarian's switch and other rows of tabs. */
 
 .view-tabs {
   border-bottom: 2px solid var(--ink-line);
