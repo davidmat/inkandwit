@@ -9,7 +9,7 @@ Limits and prices are Cloudflare's as documented on 20/12/2026. They move, mostl
 - **Money is the first limit, not machines.** Models are nearly all of what a member costs, and the Librarian is 88% of that. A member who uses the app daily costs about 35 euros a month without the allowance, and 10 with it. Cloudflare itself costs a few euros until well past 1,000 members.
 - **The database is the first technical limit, and it comes early.** One D1 database holds 10 GB and Cloudflare does not raise that. At today's weight per item that is about 40,000 items for everyone together: fewer than 100 members.
 - **The scheduled work is the second.** The cron tick walks members and feeds with fixed caps that 40 to 400 members use up.
-- **Up to about 250 members the architecture holds**, with the database slimmed and the schedules moved to the queue. **Beyond that the library has to live with its member**, in the Durable Object each member already has, and the shared database shrinks to accounts and bookkeeping. That is the one real change of architecture on this path, and it has to be decided during stage 100 and built on the way to 1,000.
+- **Up to about 250 members the architecture holds**, with the database slimmed and the schedules moved to the queue. **Beyond that the library has to live with its member**, in the Durable Object each member already has, and the shared database shrinks to accounts and bookkeeping. That is the one real change of architecture on this path, and it has to be decided before the database passes 50% of its 10 GB, then built before it passes 70%.
 - Workers, R2, Queues and Durable Objects themselves need nothing at any stage.
 
 ## What was measured
@@ -83,7 +83,7 @@ So each stage is also a question of what a member's month may cost and who pays 
 - Read replicas, once a member lives far from Europe ([#444](https://github.com/davidmat/inkandwit/issues/444)).
 - Half the cost of a member's month ([#445](https://github.com/davidmat/inkandwit/issues/445)), and patience when a provider says slow down ([#446](https://github.com/davidmat/inkandwit/issues/446)).
 - Search that depends on the member's library only ([#447](https://github.com/davidmat/inkandwit/issues/447)).
-- The decision on where a library lives, taken here while the database has room ([#449](https://github.com/davidmat/inkandwit/issues/449)); the ways are compared under stage 1,000.
+- The decision on where a library lives, taken before the database passes 50% of its 10 GB ([#449](https://github.com/davidmat/inkandwit/issues/449)); the ways are compared under stage 1,000.
 - Already filed: one request starting every account's re-embedding ([#435](https://github.com/davidmat/inkandwit/issues/435)), unsafe migrations ([#69](https://github.com/davidmat/inkandwit/issues/69)), the Members page's 500 ([#422](https://github.com/davidmat/inkandwit/issues/422)). `scripts/move-database.ts` copies the whole database inside a deploy and stops being usable somewhere in this stage.
 
 ## Stage 1,000: a service
@@ -133,6 +133,6 @@ Also in this stage:
 
 1. Now, inside milestone 19 and the hardening milestone: the three stage 10 issues, with #427, #65 and #63.
 2. Before inviting past a few dozen members: the stage 100 issues, starting with #439, #441 and #442, which are the three walls that come first.
-3. Before 100 members, with measurements from the rig: the decision on where a library lives (#449), so that it is built before the slimmed database fills at about 250.
+3. Before the database passes 50% of its 10 GB, with measurements from the rig: the decision on where a library lives (#449), so that it is built before the database passes 70%. Unslimmed, 50% is about 20 typical members; slimmed to 40 KB an item, about 125. The portal's capacity figures (#436) show which is near.
 
 The issues: [label `scaling`](https://github.com/davidmat/inkandwit/issues?q=label%3Ascaling).
