@@ -1350,13 +1350,24 @@ footer {
   max-width: 560px;
 }
 
+/* One column as wide as the line above it, and three cards in a row only where each has the
+   room for its address and its buttons on one line (decision 911): a row of three at a
+   tablet's width broke both in two. */
 .ways {
   display: grid;
   gap: 14px;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   list-style: none;
   margin: 16px 0 0;
+  max-width: 560px;
   padding: 0;
+}
+
+@media (min-width: 1280px) {
+  .ways {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-width: none;
+  }
 }
 
 .ways > li {
@@ -1410,6 +1421,18 @@ footer {
 }
 
 .copy-row button {
+  margin: 0;
+}
+
+/* What is done with the address stands under it: buttons of one height in one row. */
+.way-buttons {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.way-buttons > * {
   margin: 0;
 }
 
@@ -2191,26 +2214,30 @@ html:has(.dialog-backdrop) {
   width: 100%;
 }
 
-/* What Save does with each link (decision 851): the link, then its choice. */
+/* What Save does with each link (decision 851): the link, then its choice. The choices are one
+   column, as wide as the longest of them and never more than most of the dialog, so they stand
+   under one another whatever each says (decision 911). */
 .link-plan {
+  column-gap: 10px;
   display: grid;
-  gap: 6px;
+  grid-template-columns: minmax(0, 1fr) fit-content(62%);
   list-style: none;
   margin: 0;
   max-height: 40vh;
   overflow-y: auto;
   padding: 0;
+  row-gap: 6px;
 }
 
 .link-plan-row {
   align-items: center;
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: 4px 10px;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
 }
 
 .link-plan-link {
-  flex: 1 1 12em;
   font-size: var(--text-label);
   min-width: 0;
   overflow: hidden;
@@ -2219,15 +2246,27 @@ html:has(.dialog-backdrop) {
 }
 
 .add-dialog .link-plan-row label {
-  flex: 0 1 auto;
   margin: 0;
-  max-width: 100%;
   min-width: 0;
 }
 
 .link-plan-row select {
-  max-width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
   width: 100%;
+}
+
+/* What is said of a link's check has the row's whole width, under the link. */
+.link-plan-row > .meta {
+  grid-column: 1 / -1;
+}
+
+/* On a phone each link has a line and its choice the next, both the dialog's width. */
+@media (max-width: 480px) {
+  .link-plan {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 12px;
+  }
 }
 
 .drop-area {
@@ -2242,6 +2281,15 @@ html:has(.dialog-backdrop) {
 .drop-area[data-over="true"] {
   background: var(--paper);
   border-color: var(--focus);
+}
+
+/* Nothing is dropped where nothing hovers: the files are a button, and the frame that says
+   where a dropped file lands is not drawn (decision 911). */
+@media (any-hover: none) {
+  .drop-area {
+    border: 0;
+    padding: 0;
+  }
 }
 
 .item-actions {
@@ -6081,9 +6129,11 @@ kbd {
     position: absolute;
   }
 
-  /* Buttons are drawn a little taller than with a mouse: 40 pixels, a small one 36. */
+  /* Buttons are drawn a little taller than with a mouse: 40 pixels, a small one 36. So is the
+     button that chooses files, which stands alone where nothing is dropped (decision 911). */
   button,
-  a.button {
+  a.button,
+  .upload {
     min-height: 40px;
   }
 

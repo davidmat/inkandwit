@@ -12,6 +12,7 @@ import {
 } from "./capture";
 import { Icon } from "./Icon";
 import { useBackdropClose } from "./Layout";
+import { NO_HOVER, useMedia } from "./use-media";
 
 /**
  * The Add dialog (decision 209): paste one or more links, or drop or choose PDF and EPUB files.
@@ -44,6 +45,7 @@ export function AddDialog({
   const [toReference, setToReference] = useState(false);
   const [toPeriodicals, setToPeriodicals] = useState(false);
   const [over, setOver] = useState(false);
+  const touch = useMedia(NO_HOVER);
   const field = useRef<HTMLTextAreaElement>(null);
   const links = linksIn(text);
   // What the API found each link to be: a source, null for a page, missing while not yet known.
@@ -259,10 +261,16 @@ export function AddDialog({
             ))}
           </ul>
         ) : null}
+        {/* Nothing is dropped on a phone: there the files are one button, with no frame to
+            drop them in (decision 911). */}
         <div className="drop-area" data-over={over ? "true" : undefined}>
-          <span>Drop PDF or EPUB files here, or</span>{" "}
+          {touch ? null : (
+            <>
+              <span>Drop PDF or EPUB files here, or</span>{" "}
+            </>
+          )}
           <label className="upload">
-            <span>choose files</span>
+            <span>{touch ? "Choose PDF or EPUB files" : "choose files"}</span>
             <input
               type="file"
               accept=".pdf,.epub,application/pdf,application/epub+zip"
