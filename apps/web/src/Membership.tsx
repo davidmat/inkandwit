@@ -545,6 +545,7 @@ const SHORTCUTS: [string, string][] = [
   ["Enter", "Open the focused row"],
   ["e", "Mark the focused Reading row Done"],
   ["a", "Archive the focused row to the Stacks"],
+  ["z", "Undo a move or a delete, while its notice shows"],
   ["Escape", "Close a menu or dialog"],
 ];
 

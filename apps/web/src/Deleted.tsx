@@ -5,6 +5,7 @@ import { libraryChanged } from "./events";
 import { ItemRow } from "./ItemRow";
 import { Empty, Failure, Loading, PageHeader } from "./Layout";
 import { SHELF_LABEL } from "./Library";
+import { notify } from "./notify";
 
 /**
  * Deleted items (decision 197): restore one, or delete it permanently, which also removes its
@@ -15,7 +16,6 @@ export function DeletedPage({ api }: { api: Api }) {
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   // What Restore did, so the row leaving the list is not the only sign (acceptance round 1).
-  const [restored, setRestored] = useState<Item | null>(null);
 
   const run = useCallback(async (action: () => Promise<unknown>) => {
     try {
@@ -38,7 +38,10 @@ export function DeletedPage({ api }: { api: Api }) {
     run(async () => {
       const back = await api.restoreItem(item.id);
       drop([item.id]);
-      setRestored(back);
+      notify({
+        text: `Restored “${back.title ?? back.url}” to ${SHELF_LABEL[back.shelf]}.`,
+        link: { label: "Open it", href: `/items/${encodeURIComponent(back.id)}` },
+      });
       // Shelf counts and the sidebar read the library again (#275).
       libraryChanged();
     });
@@ -89,14 +92,6 @@ export function DeletedPage({ api }: { api: Api }) {
         <Failure message={error} onRetry={() => void load()} />
       ) : error ? (
         <p role="alert">{error}</p>
-      ) : null}
-      {restored ? (
-        <p className="undo-notice" role="status">
-          <span>
-            Restored “{restored.title ?? restored.url}” to {SHELF_LABEL[restored.shelf]}.
-          </span>
-          <a href={`/items/${encodeURIComponent(restored.id)}`}>Open it</a>
-        </p>
       ) : null}
       {items === null && !error ? <Loading rows={3} /> : null}
       {items?.length === 0 ? (

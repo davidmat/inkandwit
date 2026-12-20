@@ -1,10 +1,14 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cardsChanged, libraryChanged } from "./events";
+import { clearNotices, notify } from "./notify";
 import { isCurrent, Shell } from "./Shell";
 import { emptyApi } from "./testing";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  clearNotices();
+});
 
 const collection = (id: string, name: string) => ({
   id,
@@ -234,6 +238,41 @@ describe("Shell", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.keyDown(document.body, { key: "n" });
     expect(screen.getByRole("dialog", { name: "Add to your Library" })).toBeTruthy();
+    input.remove();
+  });
+
+  it("undoes with z what the newest notice offers, but not while typing (decision 827)", async () => {
+    await renderShell("/");
+    const first = vi.fn(async () => {});
+    const second = vi.fn(async () => {});
+    act(() => {
+      notify({ text: "Marked “One” Done.", action: { label: "Undo", run: first } });
+      notify({ text: "Archived “Two” to the Stacks.", action: { label: "Undo", run: second } });
+    });
+    // The notices are in the page's content, where the shell draws them.
+    const content = document.getElementById("content") as HTMLElement;
+    expect(within(content).getAllByRole("button", { name: "Undo" })).toHaveLength(2);
+    const input = document.createElement("input");
+    document.body.append(input);
+    fireEvent.keyDown(input, { key: "z" });
+    expect(second).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: "z" });
+    });
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
+    expect(within(content).getAllByRole("button", { name: "Undo" })).toHaveLength(1);
+    // A key held down repeats: that undoes nothing more, and the key is still the notice's.
+    await act(async () => {
+      expect(fireEvent.keyDown(document.body, { key: "z", repeat: true })).toBe(false);
+    });
+    expect(first).not.toHaveBeenCalled();
+    // Once more, and the one before it is undone; with none left, z is the page's own key.
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: "z" });
+    });
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(fireEvent.keyDown(document.body, { key: "z" })).toBe(true);
     input.remove();
   });
 

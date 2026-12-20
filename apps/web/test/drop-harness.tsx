@@ -8,15 +8,20 @@ import { createApi } from "../src/api";
 import { CollectionPage } from "../src/Collections";
 import { EncyclopediaHome } from "../src/Encyclopedia";
 import { Library } from "../src/Library";
+import { Notices } from "../src/Notices";
 
 const api = createApi("https://api.library.test");
 const collection = new URLSearchParams(location.hash.slice(1)).get("collection");
 createRoot(document.getElementById("root") as HTMLElement).render(
-  collection ? (
-    <CollectionPage api={api} collectionId={collection} />
-  ) : location.hash === "#encyclopedia" ? (
-    <EncyclopediaHome api={api} />
-  ) : (
-    <Library api={api} view="reading" />
-  ),
+  <>
+    {collection ? (
+      <CollectionPage api={api} collectionId={collection} />
+    ) : location.hash === "#encyclopedia" ? (
+      <EncyclopediaHome api={api} />
+    ) : (
+      <Library api={api} view="reading" />
+    )}
+    {/* The shell's place for notices: what a drop saved is said there (decision 827). */}
+    <Notices />
+  </>,
 );

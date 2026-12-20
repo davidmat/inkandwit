@@ -66,7 +66,10 @@ function useOutboxValue<T>(read: () => Promise<T>, initial: T, user: string | nu
   return value;
 }
 
-/** "2 changes could not be applied", with what they were, until the owner closes it. */
+/**
+ * "2 changes could not be applied", with what they were, until the owner closes it. It is a card
+ * of the one place for notices (`Notices.tsx`, decision 827).
+ */
 export function OutboxNotice({ api, user }: { api: Api; user: string | null }) {
   const refused = useOutboxValue<Refused[]>(
     () => (api.outbox && user ? refusedList(user) : Promise.resolve([])),
@@ -76,11 +79,11 @@ export function OutboxNotice({ api, user }: { api: Api; user: string | null }) {
   if (!user || refused.length === 0) return null;
   const count = refused.length;
   return (
-    <div className="update-notice outbox-notice" role="status">
+    <div className="notice-card outbox-notice" role="status">
       <div>
-        <span>
+        <strong>
           {count === 1 ? "1 change could not be applied" : `${count} changes could not be applied`}
-        </span>
+        </strong>
         <ul>
           {refused.map((item) => (
             <li key={item.id}>
@@ -91,7 +94,7 @@ export function OutboxNotice({ api, user }: { api: Api; user: string | null }) {
       </div>
       <button
         type="button"
-        className="icon-button"
+        className="icon-button notice-close"
         aria-label="Close the notice"
         onClick={() => void clearRefused(user)}
       >
