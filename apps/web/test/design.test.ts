@@ -1899,6 +1899,102 @@ describe("a Collection reads like a page of the Library (#389)", () => {
   });
 });
 
+describe("Periodicals, screen by screen (#469)", () => {
+  it("says once that nothing could be loaded, and keeps an imported feed's name whole on a phone", async () => {
+    // Nothing of Periodicals answers: its title over one failure with one Try again, at the
+    // list's address and at an entry's. The pass found the failure up to three times side by side.
+    for (const name of ["periodicals", "periodicals-entry"]) {
+      for (const size of ["desktop", "phone"] as const) {
+        const page = await harness.open(named(name), size, "light", "error");
+        try {
+          const drawn = await page.evaluate(() => ({
+            alerts: document.querySelectorAll('#content [role="alert"]').length,
+            again: [...document.querySelectorAll("#content button")].filter(
+              (button) => button.textContent?.trim() === "Try again",
+            ).length,
+            title: document.querySelector<HTMLElement>("#content h1")?.checkVisibility() ?? false,
+            buttons: document.querySelectorAll("#content .page-actions button").length,
+          }));
+          expect(drawn, `${name} ${size}`).toEqual({
+            alerts: 1,
+            again: 1,
+            title: true,
+            buttons: 0,
+          });
+        } finally {
+          await page.close();
+        }
+      }
+    }
+
+    // What an import did, on a phone: a feed's name keeps its line, and a long answer goes under
+    // it. The pass found a name squeezed to one letter a line beside a long answer.
+    const page = await harness.open(named("periodicals-import"), "phone", "light", "ready");
+    try {
+      const rows = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>(".import-report li")].map((row) => {
+          const name = row.querySelector<HTMLElement>(".grow");
+          const answer = row.querySelector<HTMLElement>("small");
+          const box = name?.getBoundingClientRect();
+          const said = answer?.getBoundingClientRect();
+          return {
+            name: (name?.textContent ?? "").trim(),
+            lines: box
+              ? Math.round(
+                  box.height / Number.parseFloat(getComputedStyle(name as Element).lineHeight),
+                )
+              : 0,
+            // The answer stands beside the name or under it, never over it.
+            clear: box && said ? said.left >= box.right - 1 || said.top >= box.bottom - 1 : false,
+            inside: said ? said.right <= row.getBoundingClientRect().right + 1 : false,
+          };
+        }),
+      );
+      expect(rows.length).toBe(3);
+      for (const row of rows) {
+        expect(row.lines, row.name).toBe(1);
+        expect(row.clear, row.name).toBe(true);
+        expect(row.inside, row.name).toBe(true);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("says an entry that is gone, and a page that could not be read, calmly and in one frame", async () => {
+    for (const name of ["periodicals-expired", "periodicals-page-failed"]) {
+      const page = await harness.open(named(name), "desktop", "light", "ready");
+      try {
+        const drawn = await page.evaluate(() => {
+          const box = document.querySelector<HTMLElement>("#content .failure");
+          const style = box ? getComputedStyle(box) : null;
+          // The red of a fault, as the page resolves it.
+          const probe = document.createElement("span");
+          probe.style.color = "var(--danger)";
+          document.body.append(probe);
+          const danger = getComputedStyle(probe).color;
+          probe.remove();
+          return {
+            calm: box?.classList.contains("calm") ?? false,
+            frame: style?.borderTopColor,
+            words: style?.color,
+            danger,
+            alerts: document.querySelectorAll('#content [role="alert"]').length,
+          };
+        });
+        expect(drawn.calm, name).toBe(true);
+        expect(drawn.alerts, name).toBe(0);
+        // Not the red of a fault: nothing here went wrong that trying again would mend.
+        expect(drawn.danger, name).toMatch(/^rgb/);
+        expect(drawn.frame, name).not.toBe(drawn.danger);
+        expect(drawn.words, name).not.toBe(drawn.danger);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+});
+
 describe("the Writing desk and Search say a thing once (#389)", () => {
   it("heads a pitch with its few words, and names each item under it once", async () => {
     for (const size of ["desktop", "phone"] as const) {

@@ -428,7 +428,9 @@ export function PeriodicalsArticle({
       </nav>
       {actionError ? <p role="alert">{actionError}</p> : null}
       {expired ? (
-        <div className="failure" role="alert">
+        // Nothing went wrong: an entry leaves after its 30 days. Said calmly, as a thing that is
+        // no longer here (decision 906), not in the red of a fault.
+        <div className="failure calm" role="status">
           <p>
             <strong>This entry has expired.</strong> Entries leave Periodicals 30 days after they
             arrive unless you save them.
@@ -442,8 +444,8 @@ export function PeriodicalsArticle({
       ) : loadError ? (
         <Failure message={loadError} onRetry={() => setAttempt((n) => n + 1)} />
       ) : !entry && entryError === "gone" ? (
-        <div className="failure">
-          <p role="alert">
+        <div className="failure calm">
+          <p role="status">
             This entry is not in Periodicals: it was removed, or the link is wrong.
           </p>
           <a className="button" href={listHref}>
@@ -488,7 +490,9 @@ export function PeriodicalsArticle({
             </p>
           ) : null}
           {pageFailed && content?.origin === "feed" ? (
-            <div className="feed-note failure" role="status">
+            // The site kept its page to itself; the feed's own text follows. A thing that is
+            // away, said calmly (decision 906).
+            <div className="feed-note failure calm" role="status">
               <p>
                 <strong>The full page could not be read.</strong> {pageFailed}
               </p>
