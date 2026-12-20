@@ -113,6 +113,8 @@ describe("capturing an image in the reading view", () => {
     const shown = within(list).getByRole("img") as HTMLImageElement;
     expect(shown.src).toBe("https://api.test/highlights/c1/media");
     expect(within(list).getByTestId("capture-description").textContent).toBe("Describing…");
+    // Deleting it is behind the row's More (decision 835).
+    fireEvent.click(within(list).getByRole("button", { name: "More for this highlight" }));
     expect(within(list).getByText("Delete capture")).toBeTruthy();
     // The captured image is marked in the content.
     await waitFor(() =>
