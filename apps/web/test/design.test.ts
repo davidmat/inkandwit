@@ -1592,6 +1592,147 @@ describe("a dialog holds the page still, and a click beside it closes it (#379)"
   });
 });
 
+describe("the Library's states keep their place (#382)", () => {
+  it("keeps the tabs' counts and Up next's room when it is opened again while it loads", async () => {
+    for (const size of ["desktop", "tablet", "phone"] as const) {
+      const page = await harness.open(named("library-reading"), size, "light", "ready");
+      try {
+        const drawn = () =>
+          page.evaluate(() => {
+            const box = (selector: string) => {
+              const rect = document.querySelector(selector)?.getBoundingClientRect();
+              return rect ? [rect.left, rect.top, rect.width, rect.height].map(Math.round) : null;
+            };
+            return {
+              tabs: [...document.querySelectorAll(".view-tabs a")].map((a) => a.textContent),
+              upNext: box(".up-next"),
+              place: document.querySelector(".up-next")?.getAttribute("aria-hidden") === "true",
+              cards: document.querySelectorAll(".up-next-list > li").length,
+              firstCard: box(".up-next-list > li"),
+              // Where the list starts: its first row, or the first bar standing in for one.
+              list: box(".lib-rows > li")?.[1] ?? box(".loading .skeleton-row")?.[1] ?? -1,
+              loading: !!document.querySelector(".loading"),
+              links: document.querySelectorAll(".up-next a").length,
+            };
+          });
+        await page.locator(".lib-rows > li").first().waitFor();
+        const ready = await drawn();
+        expect(ready.tabs, size).toEqual(["Reading 9", "Reference 3", "Stacks 2", "All 15"]);
+        expect(ready.place, size).toBe(false);
+        expect(ready.cards, size).toBe(5);
+
+        // An item is opened and left again, and this time the Library's data is on the way.
+        await page.locator(".lib-rows a.item-title").first().click();
+        await page.locator(".reader-bar").waitFor();
+        await page.evaluate(() => localStorage.setItem("screens.hold", "1"));
+        await page.goBack();
+        await page.locator(".loading").waitFor();
+        const again = await drawn();
+        expect(again.loading, size).toBe(true);
+        // The counts the review saw vanish are still on the tabs.
+        expect(again.tabs, size).toEqual(ready.tabs);
+        // Up next's place is bars and nothing else, in the room Up next had: so on one column the
+        // list starts where it started (it was 150 pixels higher, and jumped), and beside the
+        // list the rail does not come and go.
+        expect(again.place, size).toBe(true);
+        expect(again.links, size).toBe(0);
+        expect(again.cards, size).toBe(ready.cards);
+        expect(again.upNext, size).toEqual(ready.upNext);
+        expect(
+          Math.abs((again.firstCard?.[3] ?? 0) - (ready.firstCard?.[3] ?? 0)),
+          size,
+        ).toBeLessThan(3);
+        expect(again.list, size).toBe(ready.list);
+      } finally {
+        await page.evaluate(() => localStorage.removeItem("screens.hold")).catch(() => {});
+        await page.close();
+      }
+    }
+  });
+
+  it("keeps no place for Up next the first time, when nothing is known of it", async () => {
+    const page = await harness.open(named("library-reading"), "phone", "light", "loading");
+    try {
+      await page.locator(".loading").waitFor();
+      expect(await page.locator(".up-next").count()).toBe(0);
+      expect(await page.locator(".view-tabs .count").count()).toBe(0);
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("says offline calmly, and offers Add on the shelf that says to add", async () => {
+    for (const theme of THEMES) {
+      const offline = await harness.open(named("library-reading"), "phone", theme, "offline");
+      try {
+        const notice = offline.locator(".failure");
+        await notice.waitFor();
+        // Nothing went wrong: a status, in the frame's own ink, not an alert in red.
+        expect(await notice.locator('[role="status"]').count(), theme).toBe(1);
+        expect(await offline.locator('[role="alert"]').count(), theme).toBe(0);
+        const frame = parse(await notice.evaluate((el) => getComputedStyle(el).borderTopColor));
+        expect(frame, theme).toEqual(await token(offline, "--ink-line"));
+        expect(frame, theme).not.toEqual(await token(offline, "--danger"));
+        await expect(notice.getByRole("button", { name: "Try again" }).count()).resolves.toBe(1);
+      } finally {
+        await offline.close();
+      }
+      // A fault keeps its red.
+      const failed = await harness.open(named("library-reading"), "phone", theme, "error");
+      try {
+        const notice = failed.locator(".failure");
+        await notice.waitFor();
+        expect(await notice.locator('[role="alert"]').count(), theme).toBe(1);
+        expect(
+          parse(await notice.evaluate((el) => getComputedStyle(el).borderTopColor)),
+          theme,
+        ).toEqual(await token(failed, "--danger"));
+      } finally {
+        await failed.close();
+      }
+    }
+    for (const size of ["desktop", "phone"] as const) {
+      const page = await harness.open(named("library-reading"), size, "light", "empty");
+      try {
+        await page.getByRole("button", { name: "Add a link or a file" }).click();
+        await page.getByRole("dialog", { name: "Add to your Library" }).waitFor();
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  it("draws the drop overlay over the window, not in the page's column", async () => {
+    for (const size of ["desktop", "tablet"] as const) {
+      const page = await harness.open(named("library-reading"), size, "light", "ready");
+      try {
+        await page.locator(".lib-rows > li").first().waitFor();
+        const data = await page.evaluateHandle(() => {
+          const transfer = new DataTransfer();
+          transfer.setData("text/uri-list", "https://example.com/an-article");
+          transfer.setData("text/plain", "https://example.com/an-article");
+          return transfer;
+        });
+        await page.dispatchEvent("body", "dragenter", { dataTransfer: data });
+        const overlay = page.getByTestId("drop-overlay");
+        await overlay.waitFor();
+        const drawn = await overlay.evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          return {
+            box: [rect.left, rect.top, rect.width, rect.height].map(Math.round),
+            window: [window.innerWidth, window.innerHeight],
+          };
+        });
+        // The review saw a band of 760 pixels in the middle of the page.
+        const [width, height] = drawn.window as [number, number];
+        expect(drawn.box, size).toEqual([12, 12, width - 24, height - 24]);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+});
+
 describe("the phone's tab bar says where something is new (#378)", () => {
   it("marks Periodicals and the Librarian with a dot that stands out from the bar", async () => {
     for (const theme of THEMES) {

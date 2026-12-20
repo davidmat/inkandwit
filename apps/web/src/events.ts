@@ -13,3 +13,11 @@ export const CARDS_CHANGED = "library:cards-changed";
 export function cardsChanged() {
   window.dispatchEvent(new Event(CARDS_CHANGED));
 }
+
+/** Sent by a page that offers Add itself (an empty shelf), so the shell opens its Add dialog. */
+export const ADD = "library:add";
+
+/** Asks the shell for the Add dialog, as its own Add button and the `n` key do. */
+export function askToAdd() {
+  window.dispatchEvent(new Event(ADD));
+}

@@ -8,10 +8,10 @@ import {
   STARTED_FRACTION,
   type UpNextEntry,
 } from "@library/schema";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type Ref, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Api } from "./api";
 import { DropZone } from "./DropZone";
-import { CHANGED, libraryChanged } from "./events";
+import { askToAdd, CHANGED, libraryChanged } from "./events";
 import { ItemCollections } from "./ItemCollections";
 import { Dialog, Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
 import { notify } from "./notify";
@@ -307,10 +307,10 @@ export function ProgressBar({ item }: { item: Item }) {
 }
 
 /** Up next: the Librarian's five from the Reading shelf, a quiet rail with the first one marked. */
-function UpNextBlock({ entries }: { entries: UpNextEntry[] }) {
+function UpNextBlock({ entries, measure }: { entries: UpNextEntry[]; measure?: Ref<HTMLElement> }) {
   if (!entries.length) return null;
   return (
-    <section className="up-next split-side" aria-label="Up next">
+    <section className="up-next split-side" aria-label="Up next" ref={measure}>
       <h2>Up next</h2>
       <ol className="up-next-list">
         {entries.map(({ item, reason, rank }) => (
@@ -323,6 +323,57 @@ function UpNextBlock({ entries }: { entries: UpNextEntry[] }) {
               <small className="meta">{reason}</small>
               <ProgressBar item={item} />
             </div>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/**
+ * What the Library showed last, of its shape only, for the next time it is drawn (#382, decision
+ * 832): the counts on its tabs, and the room Up next took. It is kept in this page's memory, by
+ * the API it was read through and the member it was read for, so it is gone with the tab and is
+ * never shown to another member (decision 760). No title and no item is kept: while the list is
+ * read again, its place holds bars, never something that may no longer be there.
+ */
+interface Kept {
+  user: string | null;
+  counts: ShelfCounts | null;
+  /** Up next as it was drawn: how many it named, and its height at a window of that width. */
+  upNext: { entries: number; height: number; width: number } | null;
+}
+
+const kept = new WeakMap<Api, Kept>();
+
+function keptFor(api: Api, user: string | null): Kept {
+  const found = kept.get(api);
+  if (found?.user === user) return found;
+  const fresh: Kept = { user, counts: null, upNext: null };
+  kept.set(api, fresh);
+  return fresh;
+}
+
+/**
+ * Up next's place while the Library is read again: as many bars as it named last time, at the
+ * height it had, so the list under it (on one column) starts where it will start. Nothing is
+ * drawn the first time, when a place kept for nothing would be the thing that jumps.
+ */
+function UpNextPlace({ was }: { was: NonNullable<Kept["upNext"]> }) {
+  const same = typeof window !== "undefined" && window.innerWidth === was.width;
+  return (
+    <section
+      className="up-next split-side"
+      aria-hidden="true"
+      style={same ? { minHeight: was.height } : undefined}
+    >
+      <h2>Up next</h2>
+      <ol className="up-next-list">
+        {Array.from({ length: was.entries }, (_, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity.
+          <li key={i} className="skeleton-row">
+            <span className="skeleton-line" />
+            <span className="skeleton-line short" />
           </li>
         ))}
       </ol>
@@ -380,6 +431,7 @@ function typing(event: KeyboardEvent) {
  */
 export function Library({
   api,
+  me,
   view = viewFrom(typeof window === "undefined" ? "" : window.location.search),
   initialFilter = filterFrom(typeof window === "undefined" ? "" : window.location.search),
 }: {
@@ -425,7 +477,9 @@ export function Library({
   }, [collections, filter]);
   const [items, setItems] = useState<Item[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
-  const [counts, setCounts] = useState<ShelfCounts | null>(null);
+  // The tabs keep the counts they showed last while the list is read again, and when it cannot be.
+  const last = keptFor(api, me?.id ?? null);
+  const [counts, setCounts] = useState<ShelfCounts | null>(last.counts);
   const [upNext, setUpNext] = useState<UpNextEntry[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -435,6 +489,9 @@ export function Library({
   // Only the latest request may update the list: an older one (another filter, a poll tick) that
   // answers late is dropped.
   const latest = useRef(0);
+  // The view the list on screen was read for: from one view to another the list of the view
+  // before stays until the new one answers, and Up next's room is not measured from that.
+  const answered = useRef<LibraryView | null>(null);
 
   const refresh = useCallback(async () => {
     const request = ++latest.current;
@@ -446,15 +503,31 @@ export function Library({
         view === "reading" ? api.upNext() : Promise.resolve({ entries: [] }),
       ]);
       if (request !== latest.current) return;
+      answered.current = view;
       setItems(page.items);
       setNext(page.next);
       setCounts(shelfCounts);
+      last.counts = shelfCounts;
       setUpNext(ranked.entries);
       setLoadError(null);
     } catch (e) {
       if (request === latest.current) setLoadError((e as Error).message);
     }
-  }, [api, shown, view, filter]);
+  }, [api, shown, view, filter, last]);
+
+  // The room Up next takes is measured once it is drawn, for its place the next time (#382).
+  const upNextBlock = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (view !== "reading" || items === null || answered.current !== "reading") return;
+    const block = upNextBlock.current;
+    last.upNext = block
+      ? {
+          entries: upNext.length,
+          height: block.getBoundingClientRect().height,
+          width: window.innerWidth,
+        }
+      : null;
+  }, [view, items, upNext, last]);
 
   // This page reads its list again after its own changes (`act`); a change made elsewhere, such
   // as Undo pressed in a notice once the page was left and opened again, is read here.
@@ -582,6 +655,9 @@ export function Library({
     return () => document.removeEventListener("keydown", onKey);
   }, [items]);
 
+  /** The All view narrowed by a filter: what is empty then is the filter's answer, not the Library. */
+  const filtered = view === "all" && Boolean(filter.shelf || filter.type || filter.collection);
+
   return (
     <DropZone api={api} onSaved={() => void refresh()}>
       <section>
@@ -625,10 +701,15 @@ export function Library({
                     <a className="button" href="/deleted">
                       Open Deleted
                     </a>
-                  ) : undefined
+                  ) : view === "reference" || filtered ? undefined : (
+                    // The empty shelf says to add a link or a file, so it offers to (#382).
+                    <button type="button" aria-haspopup="dialog" onClick={askToAdd}>
+                      Add a link or a file
+                    </button>
+                  )
                 }
               >
-                {view === "all" && (filter.shelf || filter.type || filter.collection)
+                {filtered
                   ? "Nothing here matches these filters."
                   : VIEWS.find((v) => v.view === view)?.empty}
               </Empty>
@@ -658,7 +739,11 @@ export function Library({
               </p>
             ) : null}
           </div>
-          {view === "reading" ? <UpNextBlock entries={upNext} /> : null}
+          {view !== "reading" ? null : items !== null ? (
+            <UpNextBlock entries={upNext} measure={upNextBlock} />
+          ) : last.upNext && !loadError ? (
+            <UpNextPlace was={last.upNext} />
+          ) : null}
         </div>
         {collecting ? (
           <Dialog title="Add to Collection" onClose={() => setCollecting(null)}>

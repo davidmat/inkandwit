@@ -1,5 +1,6 @@
 import type { Me } from "@library/schema";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import { Account } from "./account";
 import { type Api, ApiError } from "./api";
 import { config } from "./config";
 import {
@@ -67,16 +68,22 @@ export function Home({
   /** The All view's filters; read from the address when not given. */
   filter?: AllFilter;
 }) {
-  const [me, setMe] = useState<Me | null | undefined>(undefined);
+  // Inside the shell the account is known, and the Library is drawn at once; alone, the page asks.
+  const found = useContext(Account);
+  const [me, setMe] = useState<Me | null | undefined>(found);
   const [error, setError] = useState<string | null>(null);
   const next = continueTo(window.location.search);
 
   useEffect(() => {
+    if (found !== undefined) {
+      setMe(found);
+      return;
+    }
     api.me().then(setMe, (e: Error) => {
       setMe(null);
       setError(e.message);
     });
-  }, [api]);
+  }, [api, found]);
 
   // Signed in with somewhere to continue to: back to the app that asked to connect.
   useEffect(() => {
