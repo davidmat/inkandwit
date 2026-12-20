@@ -9,7 +9,8 @@
   "main": "src/index.tsx",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
-  "observability": { "enabled": true },
+  // Logs without what follows the `?` of an address (decision 849), as for every Worker here.
+  "observability": { "enabled": true, "redact_query_string": true },
   // The datasets and fonts are built from the repository before every deploy and dev run
   // (scripts/datasets.ts, decision 334).
   "build": { "command": "pnpm run datasets" },

@@ -9,7 +9,10 @@
   // global_fetch_strictly_public: fetches always leave through the public internet, so fetching a
   // saved page cannot reach Cloudflare-internal addresses.
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
-  "observability": { "enabled": true, "traces": { "enabled": true } },
+  // Logs (decision 849): Cloudflare keeps a line for each request, without what follows the `?` of
+  // its address, which is where search words and a file's name travel. No traces: the span of a
+  // fetch holds its whole address, and this Worker fetches the pages its members save.
+  "observability": { "enabled": true, "redact_query_string": true },
   // Periodicals: queues due source checks and expires entries (decision 150).
   "triggers": { "crons": ["*/15 * * * *"] },
   "vars": {
