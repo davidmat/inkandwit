@@ -646,10 +646,30 @@ function Message({
  * Chat: the one conversation with the Librarian, 7 days of it. Answers stream in as the Librarian
  * works and are stored, so a reload shows them; `cardId` opens it about a card (Discuss).
  */
-export function ChatPage({ api, cardId }: { api: Api; cardId?: string | undefined }) {
+export function ChatPage({
+  api,
+  cardId,
+  ask,
+  onAsk,
+}: {
+  api: Api;
+  cardId?: string | undefined;
+  /** Words to open with in the field (Search's "ask the Librarian"). Nothing is sent. */
+  ask?: string | undefined;
+  /** Called once those words are in the field, so the address can let go of them. */
+  onAsk?: (() => void) | undefined;
+}) {
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
   const [subject, setSubject] = useState<Card | null>(null);
   const [draft, setDraft] = useState("");
+  const input = useRef<HTMLTextAreaElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the words are taken once, as they arrive.
+  useEffect(() => {
+    if (!ask?.trim()) return;
+    setDraft(ask.trim());
+    input.current?.focus();
+    onAsk?.();
+  }, [ask]);
   const [busy, setBusy] = useState(false);
   const [error, run] = useAction();
   const end = useRef<HTMLDivElement>(null);
@@ -788,6 +808,7 @@ export function ChatPage({ api, cardId }: { api: Api; cardId?: string | undefine
         <div className="inline-form" style={{ marginTop: 0 }}>
           <textarea
             id="chat-input"
+            ref={input}
             rows={2}
             placeholder="What have I saved about…"
             value={draft}

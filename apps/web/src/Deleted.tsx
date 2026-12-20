@@ -103,9 +103,9 @@ export function DeletedPage({ api }: { api: Api }) {
       {items?.length ? (
         <ul aria-label="Deleted items" className="cards">
           {items.map((item) => (
-            <li key={item.id} className="card-row">
+            <li key={item.id} className="card-row wide-actions">
               <div className="grow">
-                <ItemRow item={item} link={false} />
+                <ItemRow item={item} link={false} progress={false} />
               </div>
               <div className="row-actions">
                 <button type="button" className="small" onClick={() => void restore(item)}>

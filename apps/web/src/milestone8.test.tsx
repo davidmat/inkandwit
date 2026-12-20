@@ -385,6 +385,34 @@ describe("Membership", () => {
     }
   });
 
+  it("lists no keyboard shortcuts where nothing can point, and does not promise them (#390)", async () => {
+    // A phone: a narrow window, and no pointer that hovers.
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      matches: media === "(max-width: 900px)" || media === "(any-hover: none)",
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    try {
+      const api: Api = {
+        ...emptyApi(),
+        membership: vi.fn(async () => membership()),
+        membershipCard: vi.fn(async () => CARD),
+      };
+      const view = render(<MembershipPage api={api} />);
+      const contents = await screen.findByRole("navigation", { name: "Membership sections" });
+      const device = within(contents).getByRole("link", { name: /This device/ });
+      expect(device.querySelector("small")?.textContent).toBe(
+        "Notifications, offline copies, appearance and reading.",
+      );
+      view.rerender(<MembershipPage api={api} search="?section=device" />);
+      expect(screen.getByRole("group", { name: "Appearance" })).toBeTruthy();
+      expect(screen.queryByRole("heading", { name: "Keyboard shortcuts" })).toBeNull();
+      expect(screen.queryByText("Open the focused row")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("sends what was typed when the page turns to another part (#368)", async () => {
     const updateMembership = vi.fn(async () => membership());
     const api: Api = {

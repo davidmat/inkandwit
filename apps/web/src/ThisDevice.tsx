@@ -153,48 +153,54 @@ function Notifications({ api, pushOn }: { api: Api; pushOn: boolean }) {
         </label>
       )}
       {devices && devices.length > 0 ? (
-        <ul className="push-devices" aria-label="Devices that receive notifications">
+        // A device is a row of the list (#390): its name and when it was last notified, and its
+        // two moves at the row's end, under its name where the row is narrow.
+        <ul className="cards push-devices" aria-label="Devices that receive notifications">
           {devices.map((device) => (
-            <li key={device.id}>
-              <span>
-                {device.name}
-                {device.endpoint === here ? " (this device)" : ""}
-                <span className="muted">
-                  {" "}
-                  ·{" "}
-                  {device.lastPushAt
-                    ? `last notified ${ago(device.lastPushAt)}`
-                    : "not notified yet"}
+            <li key={device.id} className="card-row wide-actions">
+              <div className="grow item-row">
+                <span className="item-title">
+                  {device.name}
+                  {device.endpoint === here ? " (this device)" : ""}
                 </span>
-              </span>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={async () => {
-                  const sent = await api.testPushDevice(device.id).catch(() => null);
-                  setStatus(
-                    sent?.delivered
-                      ? `A test was sent to ${device.name}.`
-                      : `The test could not be sent to ${device.name}.`,
-                  );
-                  await load().catch(() => {});
-                }}
-              >
-                Send a test
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                aria-label={`Remove ${device.name}`}
-                onClick={async () => {
-                  if (device.endpoint === here) await turnOff(api, devices).catch(() => {});
-                  else await api.removePushDevice(device.id).catch(() => {});
-                  setStatus(`${device.name} no longer gets notifications.`);
-                  await load().catch(() => {});
-                }}
-              >
-                Remove
-              </button>
+                <small className="meta">
+                  {device.lastPushAt
+                    ? `Last notified ${ago(device.lastPushAt)}`
+                    : "Not notified yet"}
+                </small>
+              </div>
+              <div className="row-actions">
+                <button
+                  type="button"
+                  className="small"
+                  disabled={busy}
+                  onClick={async () => {
+                    const sent = await api.testPushDevice(device.id).catch(() => null);
+                    setStatus(
+                      sent?.delivered
+                        ? `A test was sent to ${device.name}.`
+                        : `The test could not be sent to ${device.name}.`,
+                    );
+                    await load().catch(() => {});
+                  }}
+                >
+                  Send a test
+                </button>
+                <button
+                  type="button"
+                  className="small"
+                  disabled={busy}
+                  aria-label={`Remove ${device.name}`}
+                  onClick={async () => {
+                    if (device.endpoint === here) await turnOff(api, devices).catch(() => {});
+                    else await api.removePushDevice(device.id).catch(() => {});
+                    setStatus(`${device.name} no longer gets notifications.`);
+                    await load().catch(() => {});
+                  }}
+                >
+                  Remove
+                </button>
+              </div>
             </li>
           ))}
         </ul>

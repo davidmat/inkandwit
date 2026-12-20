@@ -27,16 +27,19 @@ export function rowTitle(item: Pick<Item, "title" | "url" | "status">): string {
  * that line (#378), and one still being read says so in place of its age.
  *
  * `link` false shows the title without a link (an item in Deleted has no reader). `showShelf`
- * false leaves the shelf out, where the list is one shelf.
+ * false leaves the shelf out, where the list is one shelf. `progress` false leaves out how far
+ * along it is, where nothing can be read on (Deleted, #390).
  */
 export function ItemRow({
   item,
   link = true,
   showShelf = true,
+  progress = true,
 }: {
   item: Item;
   link?: boolean;
   showShelf?: boolean;
+  progress?: boolean;
 }) {
   const failed = item.status === "failed";
   const upload = item.url.startsWith("upload:");
@@ -88,8 +91,13 @@ export function ItemRow({
             {" "}
             · <Time at={item.createdAt} />
           </>
-        )}{" "}
-        <ProgressBar item={item} />
+        )}
+        {progress ? (
+          <>
+            {" "}
+            <ProgressBar item={item} />
+          </>
+        ) : null}
       </small>
     </div>
   );

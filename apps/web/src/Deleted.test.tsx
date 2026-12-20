@@ -87,7 +87,11 @@ describe("the Deleted page", () => {
     const api = {
       ...emptyApi(),
       listItems: vi.fn(async () => ({
-        items: [item({ id: "1", title: "Old news" }), item({ id: "2", title: "Duplicate" })],
+        items: [
+          // Half read when it was deleted.
+          item({ id: "1", title: "Old news", progress: "in_progress", readingFraction: 0.5 }),
+          item({ id: "2", title: "Duplicate" }),
+        ],
         next: null,
       })),
       restoreItem: vi.fn(async (id: string) => item({ id, title: "Old news", shelf: "stacks" })),
@@ -104,6 +108,10 @@ describe("the Deleted page", () => {
     const list = await screen.findByRole("list", { name: "Deleted items" });
     expect(api.listItems).toHaveBeenCalledWith({ view: "deleted", limit: 200 });
     const [first, second] = within(list).getAllByRole("listitem") as HTMLElement[];
+    // Nothing in Deleted can be read on, so a row shows no progress (#390), and its two buttons
+    // go under its words on a phone (`wide-actions`).
+    expect(within(list).queryByRole("progressbar")).toBeNull();
+    expect(first?.className).toBe("card-row wide-actions");
 
     fireEvent.click(within(first as HTMLElement).getByRole("button", { name: "Restore" }));
     await vi.waitFor(() => expect(within(list).queryByText("Old news")).toBeNull());

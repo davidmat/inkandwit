@@ -103,13 +103,13 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 ### The Writing desk and a draft
 
 - Interaction: the new draft form is always open; pitches show all their claims.
-- Design: pitches are a list (angle, format, why now) with Write a starter draft as the primary action and the claims behind a disclosure; drafts are a list with format and state. New draft is a button. The draft page is a calm editor column with a live character count and the citations and publishing state in a side rail (decision 304).
+- Design: pitches are a list (angle, format, why now) with Write a starter draft as the primary action and the claims behind a disclosure; drafts are a list with format and state. New draft is a button. The draft page is a calm editor column with a live character count and the citations and publishing state in a side rail (decision 304). Since decision 838 a pitch is headed by its topic with the angle as text under it, each item a pitch rests on is named once, and a draft's citations are numbers: `[source 2]` in the editor, and the same number beside the source in the rail.
 
 ### Search
 
 - Interaction: works; filters are four selects.
 - Hierarchy: each result is a card with a kind badge.
-- Design: results are quiet rows (a small kind label, the title, the snippet with the query's words marked, and how it matched), kept in ranked order rather than grouped by kind (decision 304); the kind filter is a row of chips, the Type, Topic and Collection filters stay compact selects. Before anything is typed the page says what it searches. `/` opens Search from anywhere.
+- Design: results are quiet rows (a small kind label, the title, the snippet with the query's words marked, and how it matched), kept in ranked order rather than grouped by kind (decision 304); the kind filter is a row of chips, the Type, Topic and Collection filters stay compact selects. Before anything is typed the page says what it searches. `/` opens Search from anywhere. Since decision 838 the kinds and the filters are one row that scrolls sideways on a phone, the rows lie on hairlines, and a link under the results hands the words to Chat.
 
 ### Membership
 
