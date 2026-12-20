@@ -88,7 +88,7 @@ A page with a rail beside its text puts the member's own first (decision 822). A
 One way of saying when, for the whole app (decision 831, `apps/web/src/when.tsx`):
 
 - How long ago something happened is relative for a week: "just now", "12 min ago", "3 h ago", "2 d ago". After a week it is the day, "Dec 9", and "Dec 9, 2025" once the year is not this one.
-- A day that is not an age (a deadline, an invitation's last day, the day a task is due) is that same day form. The day that dates what a source says always names its year.
+- A day that is not an age (a deadline, an invitation's last day, the day a task is due) is that same day form. The day that dates what a source says always names its year, this year too ("Dec 9, 2026"): the day a cited source was published, and the day an article was published in the pane that opens it in Periodicals, whose row in the list says its age.
 - A day named in a sentence has its month written out: "It will be gone for good on 18 January 2027.", "The Librarian is resting until 1 January." The API writes the same sentences for Chat and for mail that way.
 - The exact moment ("Dec 9, 2026, 7:00 AM") is the `title` of the `time` element, so a pointer finds it, and its `dateTime` says it to a machine. A date is never broken across two lines.
 - A list under day headings (the activity log) heads each day "Today", "Yesterday" or the day by its name, and its rows say the time of day.

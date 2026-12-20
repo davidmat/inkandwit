@@ -98,6 +98,11 @@ describe("Time", () => {
     const at = new Date(2026, 11, 27, 9, 30).getTime();
     expect(render(<Time at={at} now={noon} say="day" />).container.textContent).toBe("Dec 27");
     cleanup();
+    // The day something was published dates it: with its year, this year too.
+    expect(render(<Time at={at} now={noon} say="dated" />).container.textContent).toBe(
+      "Dec 27, 2026",
+    );
+    cleanup();
     expect(render(<Time at={at} say="time" />).container.textContent).toBe("9:30 AM");
     cleanup();
     expect(render(<Time at={Number.NaN} />).container.innerHTML).toBe("");

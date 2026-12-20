@@ -4,7 +4,8 @@
  *
  * - how long ago something happened is relative for a week ("just now", "12 min ago", "3 h ago",
  *   "2 d ago"), then the day ("Dec 9"), with its year once that is not this year ("Dec 9, 2025");
- * - a day that is not an age (a deadline, the day a source was published) is that same day form;
+ * - a day that is not an age (a deadline) is that same day form, and a day that dates what a
+ *   source says (the day it was published) always names its year ("Dec 9, 2026");
  * - a day named in a sentence has its month written out ("until 1 January"), as the API writes it;
  * - the exact moment ("Dec 9, 2026, 7:00 AM") is in the `title` of the `<time>` element that
  *   `Time` draws, and in its `dateTime` for a machine.
@@ -61,6 +62,11 @@ export function day(at: number, now = Date.now()): string {
   return new Date(at).getFullYear() === new Date(now).getFullYear()
     ? DAY.format(at)
     : DAY_YEAR.format(at);
+}
+
+/** "Dec 9, 2026", this year too: the day that dates something, such as when it was published. */
+export function dated(at: number): string {
+  return DAY_YEAR.format(at);
 }
 
 /**
@@ -146,8 +152,9 @@ export function dayHeading(at: number, now = Date.now()): string {
 }
 
 /**
- * A moment on the page: what `ago` says of it (or its day, for a moment that is not an age, or its
- * time of day under a day's heading), with the exact date and time on hover and for a machine.
+ * A moment on the page: what `ago` says of it (or its day, for a moment that is not an age or that
+ * dates something, or its time of day under a day's heading), with the exact date and time on
+ * hover and for a machine.
  * Nothing for a moment that is no date.
  */
 export function Time({
@@ -159,16 +166,23 @@ export function Time({
   at: number;
   now?: number;
   /**
-   * `ago` for how long ago it happened, `day` for a day that is not an age (a deadline), `time`
-   * for the time of day of a row under its day's heading.
+   * `ago` for how long ago it happened, `day` for a day that is not an age (a deadline), `dated`
+   * for the day something was published, with its year whatever the year, and `time` for the time
+   * of day of a row under its day's heading.
    */
-  say?: "ago" | "day" | "time";
+  say?: "ago" | "day" | "dated" | "time";
   className?: string;
 }) {
   if (!Number.isFinite(at)) return null;
   return (
     <time className={className} dateTime={new Date(at).toISOString()} title={exact(at)}>
-      {say === "day" ? day(at, now) : say === "time" ? timeOfDay(at) : ago(at, now)}
+      {say === "day"
+        ? day(at, now)
+        : say === "dated"
+          ? dated(at)
+          : say === "time"
+            ? timeOfDay(at)
+            : ago(at, now)}
     </time>
   );
 }

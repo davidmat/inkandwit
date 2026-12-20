@@ -446,7 +446,9 @@ export function PeriodicalsArticle({
               {entry.author !== sourceName && entry.author && entry.publishedAt !== null
                 ? " · "
                 : null}
-              {entry.publishedAt !== null ? <Time at={entry.publishedAt} /> : null}
+              {/* The day the article was published dates what it says: with its year, also
+                  this year (decision 831). Its age is on its row in the list. */}
+              {entry.publishedAt !== null ? <Time at={entry.publishedAt} say="dated" /> : null}
             </p>
           </header>
           {video ? (
