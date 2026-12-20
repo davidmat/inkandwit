@@ -1468,6 +1468,32 @@ describe("the pages", () => {
     expect(older).not.toContain(">Older<");
   });
 
+  it("takes a reading outside the portal into the log, as two choices and no words", async () => {
+    const cookie = await signIn();
+    // The form stands under the newest records, and on no older page.
+    const first = await (await get("/audit", cookie)).text();
+    expect(first).toContain('action="/audit/outside"');
+    expect(first).toContain('<option value="database">The database</option>');
+    expect(first).toContain('<option value="security">A security incident</option>');
+    expect(first).not.toMatch(/<(?:input|textarea)\b[^>]*name="(?!reason|store)/);
+    expect(await (await get("/audit?before=41", cookie)).text()).not.toContain("/audit/outside");
+
+    const written = await post("/audit/outside", cookie, { reason: "legal", store: "files" });
+    expect(written.status).toBe(303);
+    expect(written.headers.get("Location")).toBe("/audit");
+    expect(called("recordOutsideRead")).toEqual([["recordOutsideRead", "legal", "files"]]);
+    const after = await (await get("/audit", cookie)).text();
+    expect(after).toContain("Read a library&#39;s data outside the portal");
+    expect(after).toContain("{&quot;reason&quot;:&quot;legal&quot;}");
+
+    // A post that is not the form's own is answered with the page and why, and writes nothing.
+    const records = library.log.length;
+    const refused = await post("/audit/outside", cookie, { reason: "to have a look", store: "" });
+    expect(refused.status).toBe(400);
+    expect(await refused.text()).toContain("Choose what was read and why.");
+    expect(library.log.length).toBe(records);
+  });
+
   it("asks the service for nothing its contract does not name", () => {
     const stand = Object.getOwnPropertyNames(Library.prototype).filter(
       (name) => name !== "constructor" && name !== "ticket",

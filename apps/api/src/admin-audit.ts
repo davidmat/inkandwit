@@ -10,7 +10,13 @@
  * What is not one write to this database (a paid search, re-embedding every library) is recorded
  * first, as asked for, so it never happens without a record.
  */
-import type { AuditEntry, AuditPage, AuditVia } from "@library/schema";
+import {
+  type AuditEntry,
+  type AuditPage,
+  type AuditVia,
+  OUTSIDE_REASONS,
+  OUTSIDE_STORES,
+} from "@library/schema";
 import { newId, now } from "./util";
 
 /** The admin an action is recorded for, and the door it came through. */
@@ -129,4 +135,25 @@ export async function auditPage(
     entries: page.map(entry),
     next: results.length > limit && last ? String(last.seq) : null,
   };
+}
+
+/**
+ * Writes that a library's data was read outside the portal, with Cloudflare's own tools
+ * (decisions 763 and 849). No code can see such a reading, so the record is made by the admin who
+ * did it: the store as its subject, and one of the two reasons. Anything else is refused, so the
+ * log takes no words a person typed (decision 800).
+ */
+export async function recordOutsideRead(
+  db: D1Database,
+  actor: Actor,
+  reason: unknown,
+  store: unknown,
+): Promise<{ ok: true } | { error: string; status: 400 }> {
+  if (
+    !(OUTSIDE_REASONS as readonly unknown[]).includes(reason) ||
+    !(OUTSIDE_STORES as readonly unknown[]).includes(store)
+  )
+    return { error: "Choose what was read and why.", status: 400 };
+  await auditRecord(db, actor, "outside.read", store as string, { after: { reason } }).run();
+  return { ok: true };
 }
