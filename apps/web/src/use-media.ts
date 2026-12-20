@@ -15,3 +15,9 @@ export function useMedia(media: string): boolean {
   }, []);
   return matches;
 }
+
+/**
+ * A device with nothing that hovers: a phone or a tablet without a mouse. It is taken to have no
+ * keyboard, no window beside the app to drag a file from, and no Chrome extension.
+ */
+export const NO_HOVER = "(any-hover: none)";

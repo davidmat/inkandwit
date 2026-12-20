@@ -3,10 +3,27 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AddDialog } from "./AddDialog";
 import type { Api } from "./api";
+import { NO_HOVER } from "./use-media";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("AddDialog", () => {
+  it("asks a phone to choose its files, and a computer to drop or choose them (decision 911)", () => {
+    const computer = render(<AddDialog api={{} as Api} onClose={() => undefined} />);
+    const area = () => document.querySelector(".drop-area") as HTMLElement;
+    expect(area().textContent).toBe("Drop PDF or EPUB files here, or choose files");
+    computer.unmount();
+    // A device with nothing that hovers has no window beside the app to drag a file from.
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === NO_HOVER }));
+    render(<AddDialog api={{} as Api} onClose={() => undefined} />);
+    expect(area().textContent).toBe("Choose PDF or EPUB files");
+    // The same field takes the files, under the same name.
+    expect(screen.getByLabelText("Choose PDF or EPUB files").getAttribute("type")).toBe("file");
+  });
+
   it("keeps focus in the dialog when its parent re-renders, and gives it back on close", () => {
     const opener = document.createElement("button");
     document.body.append(opener);

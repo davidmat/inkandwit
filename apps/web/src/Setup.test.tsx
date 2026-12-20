@@ -11,8 +11,9 @@ import { ADD } from "./events";
 import { Library } from "./Library";
 import { Notices } from "./Notices";
 import { clearNotices } from "./notify";
-import { CONNECTOR_GUIDE, ConnectionsSection, EXTENSION_GUIDE } from "./Setup";
+import { CONNECTOR_GUIDE, ConnectionsSection, EXTENSION_GUIDE, SHARE_GUIDE } from "./Setup";
 import { emptyApi } from "./testing";
+import { NO_HOVER } from "./use-media";
 
 const STORE = "https://chromewebstore.google.com/detail/abcdefghijklmnopabcdefghijklmnop";
 const CONNECTOR = "https://mcp.inkandwit.app/mcp";
@@ -34,7 +35,13 @@ afterEach(() => {
   cleanup();
   clearNotices();
   Reflect.deleteProperty(navigator, "clipboard");
+  vi.unstubAllGlobals();
 });
+
+/** A phone or a tablet: a device with nothing that hovers. */
+function onTouch() {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === NO_HOVER }));
+}
 
 describe("the Library of a member who has saved nothing", () => {
   it("welcomes them with Add, the extension's store page and the connector's address", async () => {
@@ -64,6 +71,41 @@ describe("the Library of a member who has saved nothing", () => {
     ).toBe(CONNECTOR_GUIDE);
     // It stands in for the line an empty shelf says.
     expect(screen.queryByText(/^Nothing to read\./)).toBeNull();
+  });
+
+  it("offers a phone what a phone can do: choosing a file, and sharing from another app (decision 911)", async () => {
+    onTouch();
+    const setup = vi.fn(async () => ({ extensionStore: STORE, connector: CONNECTOR }));
+    render(<Library api={api({ setup })} me={me} view="reading" />);
+    const welcome = (await screen.findByRole("heading", { name: "Welcome to your library" }))
+      .parentElement as HTMLElement;
+    expect(
+      within(welcome)
+        .getAllByRole("heading", { level: 3 })
+        .map((h) => h.textContent),
+    ).toEqual(["Add a link or a file", "Share from another app", "Connect an assistant"]);
+    // No file is dropped on a phone, and no Chrome extension installed on one.
+    expect(welcome.textContent).not.toMatch(/drop|Chrome|extension/i);
+    expect(within(welcome).getByText(/choose a PDF or an EPUB/)).toBeTruthy();
+    const guide = within(welcome).getByRole("link", { name: "How to share to Ink & Wit" });
+    expect(guide.getAttribute("href")).toBe(SHARE_GUIDE);
+    expect(guide.getAttribute("target")).toBe("_blank");
+    expect(guide.getAttribute("rel")).toBe("noopener noreferrer");
+    // The connector is the same on every device.
+    expect(await within(welcome).findByText(CONNECTOR)).toBeTruthy();
+  });
+
+  it("puts what is done with the connector's address in one row under it", async () => {
+    clipboard(vi.fn(async () => {}));
+    render(<Library api={api()} me={me} view="reading" />);
+    const address = await screen.findByText(CONNECTOR);
+    const copy = screen.getByRole("button", { name: "Copy" });
+    const guide = screen.getByRole("link", { name: "How to connect an assistant" });
+    // The address has a line of its own, and Copy stands with the guide, a button of its size.
+    expect(address.parentElement?.contains(copy)).toBe(false);
+    expect(copy.parentElement).toBe(guide.parentElement);
+    expect(copy.parentElement?.classList.contains("way-buttons")).toBe(true);
+    expect(copy.classList.contains("small")).toBe(false);
   });
 
   it("says only that the shelf is empty once the library holds something", async () => {
@@ -185,6 +227,38 @@ describe("the Library of a member who has saved nothing", () => {
     await screen.findByText(/Nothing to read\./);
     expect(screen.getByRole("button", { name: "Add a link or a file" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Welcome to your library" })).toBeNull();
+  });
+
+  it("names dropping and the extension on an empty shelf only where a device has them", async () => {
+    const emptied = () =>
+      api({
+        shelves: vi.fn(async () => ({
+          reading: 0,
+          reference: 0,
+          done: 0,
+          stacks: 0,
+          all: 0,
+          deleted: 2,
+        })),
+      });
+    const first = render(<Library api={emptied()} me={me} view="reading" />);
+    expect((await screen.findByText(/^Nothing to read\./)).textContent).toMatch(
+      /drop one on this page, or save from the browser extension\.$/,
+    );
+    first.unmount();
+    onTouch();
+    const reading = render(<Library api={emptied()} me={me} view="reading" />);
+    expect((await screen.findByText(/^Nothing to read\./)).textContent).toBe(
+      "Nothing to read. What you mean to read, watch or listen to lands here.",
+    );
+    // The button says what to do, on every device.
+    expect(screen.getByRole("button", { name: "Add a link or a file" })).toBeTruthy();
+    reading.unmount();
+    render(<Library api={emptied()} me={me} view="all" />);
+    expect((await screen.findByText(/^Nothing saved yet\./)).textContent).toBe(
+      "Nothing saved yet.",
+    );
+    expect(screen.getByRole("button", { name: "Add a link or a file" })).toBeTruthy();
   });
 });
 

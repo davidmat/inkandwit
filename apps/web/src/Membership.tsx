@@ -38,7 +38,7 @@ import { SignInWaysSection } from "./SignInWays";
 import { TermsLine } from "./Terms";
 import { ThisDeviceSection } from "./ThisDevice";
 import { usePageTitle } from "./title";
-import { useMedia } from "./use-media";
+import { NO_HOVER, useMedia } from "./use-media";
 import { isoDay, Time } from "./when";
 
 const lines = (text: string) =>
@@ -720,7 +720,7 @@ export const PARTS = [
  * keyboard either, so the shortcuts are not listed there (#390). The question is asked of every
  * pointer the device has: an iPad beside a trackpad lists them.
  */
-export const NO_KEYBOARD = "(any-hover: none)";
+export const NO_KEYBOARD = NO_HOVER;
 const DEVICE_WITHOUT_KEYS = "Notifications, offline copies, appearance and reading.";
 
 export type PartId = (typeof PARTS)[number]["id"];
