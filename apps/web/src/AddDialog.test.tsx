@@ -119,6 +119,30 @@ describe("AddDialog", () => {
     );
   });
 
+  it("moves a repo the owner sends to Reading out of Reference", async () => {
+    const api = {
+      checkLinks: vi.fn(async (urls: string[]) => ({
+        links: urls.map((url) => ({ url, source: null })),
+      })),
+      save: vi.fn(async () => ({ id: "r1", type: "repo" as const, status: "queued" as const })),
+      moveToShelf: vi.fn(async () => ({})),
+    } as unknown as Api;
+    render(<AddDialog api={api} onClose={() => undefined} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "https://github.com/a/b" } });
+    const plan = screen.getByRole("list", { name: "What Save does with each link" });
+    const choice = within(plan).getByRole("combobox", {
+      name: "What to do with github.com/a/b",
+    }) as HTMLSelectElement;
+    await waitFor(() => expect(api.checkLinks).toHaveBeenCalledTimes(1));
+    expect(choice.value).toBe("reference");
+    fireEvent.change(choice, { target: { value: "reading" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const status = await screen.findByRole("status");
+    // The API filed it in Reference (decision 205); the owner's choice moves it back.
+    expect(api.moveToShelf).toHaveBeenCalledWith("r1", "reading");
+    expect(status.textContent).not.toContain("Reference");
+  });
+
   it("saves as before when the links cannot be checked", async () => {
     const api = {
       checkLinks: vi.fn(async () => {

@@ -97,17 +97,20 @@ export async function saveAll(
   const keep = async (
     what: string,
     save: () => Promise<{ id: string; type?: string }>,
-    toReference = false,
+    shelf?: "reading" | "reference",
   ) => {
     try {
       const { id, type } = await save();
-      // The API files repos and tools in Reference (decision 205); a link the owner sent there
-      // is moved, as their own move (one waiting offline has no item to move yet).
+      // The API files repos and tools in Reference (decision 205) and the rest in Reading; a link
+      // the owner sent to the other shelf is moved, as their own move (one waiting offline has no
+      // item to move yet).
       const filed = type === "repo" || type === "tool";
-      if (toReference && !filed && !isWaiting(id)) await api.moveToShelf(id, "reference");
+      const waiting = isWaiting(id);
+      const moved = !waiting && shelf !== undefined && (shelf === "reference") !== filed;
+      if (moved) await api.moveToShelf(id, shelf);
       if (collectionId) await api.addToCollection(collectionId, id);
       outcome.saved.push(id);
-      if (filed || (toReference && !isWaiting(id))) outcome.reference++;
+      if (moved ? shelf === "reference" : filed) outcome.reference++;
     } catch (e) {
       outcome.failed.push({ what, error: (e as Error).message });
     }
@@ -121,7 +124,7 @@ export async function saveAll(
       } catch (e) {
         outcome.failed.push({ what: link, error: (e as Error).message });
       }
-    } else await keep(link, () => api.save(link), choice?.what === "reference");
+    } else await keep(link, () => api.save(link), choice?.what);
   }
   for (const file of files)
     if (isDocument(file)) await keep(file.name, () => api.upload(file));

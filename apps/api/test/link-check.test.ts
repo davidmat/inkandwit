@@ -89,11 +89,25 @@ describe("checking links before Add saves them (decision 851)", () => {
       throw new Error("unreachable");
     });
     const { cookie } = await createUser();
-    expect(await check(cookie, ["https://down.example.com/feed", "http://127.0.0.1/feed"])).toEqual([
-      { url: "https://down.example.com/feed", source: null },
-      { url: "http://127.0.0.1/feed", source: null },
-    ]);
+    expect(await check(cookie, ["https://down.example.com/feed", "http://127.0.0.1/feed"])).toEqual(
+      [
+        { url: "https://down.example.com/feed", source: null },
+        { url: "http://127.0.0.1/feed", source: null },
+      ],
+    );
     expect(asked).toEqual(["https://down.example.com/feed"]);
+  });
+
+  it("reads each link with a signal that ends when its check ends, so no fetch stays open", async () => {
+    const signals: (AbortSignal | null | undefined)[] = [];
+    useLinkWeb(async (input, init) => {
+      signals.push(init?.signal);
+      return new Response(WEB[input] ?? "", { headers: { "content-type": "text/html" } });
+    });
+    const { cookie } = await createUser();
+    await check(cookie, [ARTICLE]);
+    expect(signals.length).toBeGreaterThan(0);
+    for (const signal of signals) expect(signal?.aborted).toBe(true);
   });
 
   it("refuses more than twenty links, and anything but web addresses", async () => {

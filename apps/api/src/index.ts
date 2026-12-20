@@ -149,7 +149,7 @@ import {
 import { WritingDesk } from "./publicist";
 import { push } from "./push";
 import { type R2Part, servedRange } from "./ranges";
-import { dayFull, refuseSave, savingRefused, tooMany } from "./rate-limits";
+import { dayFull, refuseSave, savingRefused, tooMany, withinLimit } from "./rate-limits";
 import { endItemReport, itemReport, reportItem } from "./reports";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
@@ -267,6 +267,8 @@ api.get("/me", async (c) => {
 api.post("/links/check", async (c) => {
   const body = LinkCheckRequest.safeParse(await c.req.json().catch(() => null));
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  // It reads public pages on the member's behalf, so it shares the minute's limit on saving.
+  if (!(await withinLimit(c.env, "SAVE_LIMIT", c.var.userId))) return tooMany(c);
   return c.json({ links: await checkLinks(body.data.urls) } satisfies LinkChecks);
 });
 

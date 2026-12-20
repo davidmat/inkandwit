@@ -18,20 +18,28 @@ export function useLinkWeb(fetchImpl: Fetch | null) {
   web = fetchImpl ?? ((input, init) => fetch(input, init));
 }
 
-/** Checks the links side by side; one that fails or is slow is a page with no source. */
+/**
+ * Checks the links side by side; one that fails or is slow is a page with no source. A link's
+ * reads share one signal, aborted when its time is up, so a slow site keeps no fetch open.
+ */
 export async function checkLinks(urls: string[]): Promise<LinkCheck[]> {
-  const io = sourceIo(web);
   return Promise.all(
     urls.map(async (url): Promise<LinkCheck> => {
+      const stop = new AbortController();
+      const io = sourceIo((input, init) => web(input, { ...init, signal: stop.signal }));
       let timer: ReturnType<typeof setTimeout> | undefined;
       const late = new Promise<null>((resolve) => {
-        timer = setTimeout(() => resolve(null), CHECK_MS);
+        timer = setTimeout(() => {
+          stop.abort();
+          resolve(null);
+        }, CHECK_MS);
       });
       try {
         const found = await Promise.race([recognise(url, io).catch(() => null), late]);
         return { url, source: found };
       } finally {
         clearTimeout(timer);
+        stop.abort();
       }
     }),
   );
