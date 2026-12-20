@@ -12,6 +12,7 @@ import {
   useState,
 } from "react";
 import { Icon } from "./Icon";
+import { OFFLINE_MESSAGE } from "./offline-rules";
 
 export function PageHeader({
   title,
@@ -66,11 +67,16 @@ export function Loading({ rows = 5, label = "Loading…" }: { rows?: number; lab
   );
 }
 
-/** A failed load: what went wrong and, when it can be retried, Try again. */
+/**
+ * A failed load: what went wrong and, when it can be retried, Try again. Being offline is no
+ * fault (#382): a page that is not kept on this device says so calmly, as a status and without the
+ * frame of an error, and offers the same Try again for when the network is back.
+ */
 export function Failure({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  const offline = message === OFFLINE_MESSAGE;
   return (
-    <div className="failure">
-      <p role="alert">{message}</p>
+    <div className={offline ? "failure offline" : "failure"}>
+      <p role={offline ? "status" : "alert"}>{message}</p>
       {onRetry ? (
         <button type="button" onClick={onRetry}>
           Try again

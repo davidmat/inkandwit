@@ -574,7 +574,7 @@ export function AdminPage({ api }: { api: Api }) {
   if (!settings)
     return (
       <div className="admin-page">
-        <PageHeader title="AI settings" />
+        <PageHeader title="Admin" />
         {error ? (
           <Failure
             message={error}
@@ -590,7 +590,7 @@ export function AdminPage({ api }: { api: Api }) {
     );
   return (
     <div className="admin-page">
-      <PageHeader title="AI settings" />
+      <PageHeader title="Admin" />
       <p className="muted settings-intro">
         Which model each AI feature uses, for every account. A change is in use within seconds, no
         deploy needed. Every call still goes through AI Gateway, which holds the provider keys and

@@ -5,7 +5,9 @@
  * `signed-out` or `offline` (no network, and page data not kept on the device, as the service
  * worker answers then), `member` (signed in to an account that is not an admin's) or `leaving`
  * (signed out, and signing in finds an account its member deleted and can still keep). The
- * account and its Collections always load, so the shell is drawn.
+ * account and its Collections always load, so the shell is drawn. A test that wants a page drawn
+ * again while its data is on the way sets `localStorage["screens.hold"]` once the first draw is
+ * there: page data asked for after that never arrives.
  */
 import {
   ACTIVITY_TARGETS,
@@ -39,9 +41,12 @@ const fail = () =>
       : new ApiError(500, "The server did not answer. Try again."),
   );
 
+/** Asked on every read, unlike the state: it is set while the app is open. */
+const held = () => localStorage.getItem("screens.hold") !== null;
+
 /** Page data: the fixture, or the state's stand-in for it. */
 function data<T>(ready: T, empty: T): Promise<T> {
-  if (state === "loading") return never();
+  if (state === "loading" || held()) return never();
   if (state === "error" || state === "offline") return fail();
   return Promise.resolve(state === "empty" ? empty : ready);
 }

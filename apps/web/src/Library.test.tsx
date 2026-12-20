@@ -1,8 +1,9 @@
 import type { Item } from "@library/schema";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Account } from "./account";
 import type { Api } from "./api";
-import { libraryChanged } from "./events";
+import { ADD, libraryChanged } from "./events";
 import { Home } from "./Home";
 import { filterFrom, Library, libraryPlace, PAGE_SIZE, POLL_MS, viewFrom } from "./Library";
 import { Notices } from "./Notices";
@@ -424,6 +425,160 @@ describe("Library views", () => {
     expect(upNext).not.toHaveBeenCalled();
   });
 
+  it("keeps the tabs' counts and Up next's room while the list is read again, for the same member only (#382)", async () => {
+    const entries = [1, 2, 3].map((n) => ({
+      rank: n,
+      reason: `Reason ${n}.`,
+      item: item({ id: `${n}`, title: `Item ${n}`, status: "ready" }),
+    }));
+    const api = fakeApi({
+      listItems: vi.fn(async () => ({ items: entries.map((e) => e.item), next: null })),
+      shelves: vi.fn(async () => ({ reading: 3, reference: 2, stacks: 1, done: 0, all: 6 })),
+      upNext: vi.fn(async () => ({ entries })),
+    });
+    const tabs = (container: HTMLElement) =>
+      [...container.querySelectorAll(".view-tabs a")].map((a) => a.textContent);
+    // The first time nothing is known, so nothing is guessed: no count, and no place for Up next.
+    const first = render(<Library api={api} me={me} view="reading" />);
+    expect(tabs(first.container)).toEqual(["Reading", "Stacks", "All"]);
+    expect(first.container.querySelector(".up-next")).toBeNull();
+    await screen.findByRole("region", { name: "Up next" });
+    const counted = tabs(first.container);
+    expect(counted).toEqual(["Reading 3", "Stacks 1", "All 6"]);
+    cleanup();
+
+    // Opened again, with its data on the way: the counts are there, and bars where Up next was.
+    api.listItems = vi.fn(() => new Promise<never>(() => {}));
+    const again = render(<Library api={api} me={me} view="reading" />);
+    expect(tabs(again.container)).toEqual(counted);
+    const place = again.container.querySelector(".up-next");
+    expect(place?.getAttribute("aria-hidden")).toBe("true");
+    expect(place?.querySelectorAll(".skeleton-row")).toHaveLength(3);
+    // The place is bars only: no title, no link, and no region for a screen reader.
+    expect(place?.querySelector("a")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Up next" })).toBeNull();
+    expect(screen.queryByText("Item 1")).toBeNull();
+    cleanup();
+
+    // Another shelf has no Up next, and so no place for it.
+    const stacks = render(<Library api={api} me={me} view="stacks" />);
+    expect(tabs(stacks.container)).toEqual(counted);
+    expect(stacks.container.querySelector(".up-next")).toBeNull();
+    cleanup();
+
+    // A list that cannot be read keeps the counts, and says so without the bars.
+    api.listItems = vi.fn(async () => {
+      throw new Error("The server did not answer. Try again.");
+    });
+    const failed = render(<Library api={api} me={me} view="reading" />);
+    await screen.findByRole("alert");
+    expect(tabs(failed.container)).toEqual(counted);
+    expect(failed.container.querySelector(".up-next")).toBeNull();
+    cleanup();
+
+    // Another member in the same tab is shown nothing of it (decision 760).
+    api.listItems = vi.fn(() => new Promise<never>(() => {}));
+    const other = render(<Library api={api} me={{ ...me, id: "another" }} view="reading" />);
+    expect(tabs(other.container)).toEqual(["Reading", "Stacks", "All"]);
+    expect(other.container.querySelector(".up-next")).toBeNull();
+  });
+
+  it("holds Up next's room on the way from another shelf to Reading (#382, PR 450 review)", async () => {
+    const entries = [1, 2].map((n) => ({
+      rank: n,
+      reason: `Reason ${n}.`,
+      item: item({ id: `${n}`, title: `Item ${n}`, status: "ready" }),
+    }));
+    const archived = item({ id: "r", title: "An old manual", status: "ready", shelf: "stacks" });
+    let hold = false;
+    let answer: (() => void) | null = null;
+    const api = fakeApi({
+      listItems: vi.fn(async (query?: { shelf?: string }) => {
+        if (hold && query?.shelf === "reading") await new Promise<void>((done) => (answer = done));
+        return {
+          items: query?.shelf === "stacks" ? [archived] : entries.map((e) => e.item),
+          next: null,
+        };
+      }),
+      upNext: vi.fn(async () => ({ entries })),
+    });
+    const drawn = render(<Library api={api} me={me} view="reading" />);
+    await screen.findByRole("region", { name: "Up next" });
+    // The same Library goes to the Stacks, which have no Up next and no place for one.
+    drawn.rerender(<Library api={api} me={me} view="stacks" />);
+    await screen.findByRole("link", { name: "An old manual" });
+    expect(drawn.container.querySelector(".up-next")).toBeNull();
+    // And back: the Stacks' list stays until Reading's answers, with Up next's room held, so
+    // nothing moves when it does.
+    hold = true;
+    drawn.rerender(<Library api={api} me={me} view="reading" />);
+    await waitFor(() => expect(answer).not.toBeNull());
+    expect(screen.getByRole("link", { name: "An old manual" })).toBeTruthy();
+    const place = drawn.container.querySelector(".up-next");
+    expect(place?.getAttribute("aria-hidden")).toBe("true");
+    expect(place?.querySelectorAll(".skeleton-row")).toHaveLength(2);
+    await act(async () => {
+      answer?.();
+    });
+    const block = await screen.findByRole("region", { name: "Up next" });
+    expect(within(block).getAllByRole("listitem")).toHaveLength(2);
+    expect(drawn.container.querySelectorAll(".up-next")).toHaveLength(1);
+  });
+
+  it("keeps no place for Up next once the shelf has none (#382)", async () => {
+    const one = {
+      rank: 1,
+      reason: "Reason.",
+      item: item({ id: "1", title: "Item", status: "ready" }),
+    };
+    let entries = [one];
+    const api = fakeApi({
+      listItems: vi.fn(async () => ({ items: [one.item], next: null })),
+      upNext: vi.fn(async () => ({ entries })),
+    });
+    render(<Library api={api} me={me} view="reading" />);
+    await screen.findByRole("region", { name: "Up next" });
+    // The Librarian names nothing now, and the list says so when it is read again.
+    entries = [];
+    await act(async () => {
+      libraryChanged();
+    });
+    expect(screen.queryByRole("region", { name: "Up next" })).toBeNull();
+    cleanup();
+    api.listItems = vi.fn(() => new Promise<never>(() => {}));
+    const again = render(<Library api={api} me={me} view="reading" />);
+    expect(again.container.querySelector(".up-next")).toBeNull();
+  });
+
+  it("offers Add on an empty shelf that says to add, and asks the shell for the dialog (#382)", async () => {
+    const asked = vi.fn();
+    window.addEventListener(ADD, asked);
+    try {
+      render(<Library api={fakeApi()} me={me} view="reading" />);
+      await screen.findByText(/Nothing to read\./);
+      const add = screen.getByRole("button", { name: "Add a link or a file" });
+      expect(add.getAttribute("aria-haspopup")).toBe("dialog");
+      fireEvent.click(add);
+      expect(asked).toHaveBeenCalledTimes(1);
+      cleanup();
+      // All, with nothing saved yet, says the same; a shelf that is filled by a move does not,
+      // and neither does an answer to filters.
+      render(<Library api={fakeApi()} me={me} view="all" />);
+      await screen.findByText(/Nothing saved yet\./);
+      expect(screen.getByRole("button", { name: "Add a link or a file" })).toBeTruthy();
+      cleanup();
+      render(<Library api={fakeApi()} me={me} view="reference" />);
+      await screen.findByText(/No reference items\./);
+      expect(screen.queryByRole("button", { name: "Add a link or a file" })).toBeNull();
+      cleanup();
+      render(<Library api={fakeApi()} me={me} view="all" initialFilter={{ type: "repo" }} />);
+      await screen.findByText("Nothing here matches these filters.");
+      expect(screen.queryByRole("button", { name: "Add a link or a file" })).toBeNull();
+    } finally {
+      window.removeEventListener(ADD, asked);
+    }
+  });
+
   it("reads its list again after a change made elsewhere, and once after its own (decision 827)", async () => {
     const items = [item({ id: "1", title: "Read me", status: "ready" })];
     const listItems = vi.fn(async () => ({ items, next: null }));
@@ -784,6 +939,29 @@ describe("Home", () => {
     });
     expect(api.signIn).toHaveBeenCalled();
     expect(await screen.findByRole("navigation", { name: "Reading views" })).toBeTruthy();
+  });
+
+  it("draws the Library at once inside the shell, which has asked for the account already (#382)", async () => {
+    const api = fakeApi();
+    const me = { id: "u", name: "David", admin: false };
+    render(
+      <Account.Provider value={me}>
+        <Home api={api} />
+      </Account.Provider>,
+    );
+    // No second question, and no bare skeleton before the tabs: they are there in the first draw.
+    expect(screen.getByRole("navigation", { name: "Reading views" })).toBeTruthy();
+    expect(api.me).not.toHaveBeenCalled();
+    await screen.findByText(/Nothing to read\./);
+    cleanup();
+    // Signed out, the shell says so, and the card is drawn without asking either.
+    render(
+      <Account.Provider value={null}>
+        <Home api={api} />
+      </Account.Provider>,
+    );
+    expect(screen.getByRole("button", { name: "Sign in with a passkey" })).toBeTruthy();
+    expect(api.me).not.toHaveBeenCalled();
   });
 
   it("shows why sign-in failed", async () => {

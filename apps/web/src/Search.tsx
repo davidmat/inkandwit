@@ -54,6 +54,21 @@ const KIND_CHIPS: [SearchKind | "", string][] = [
   ["page", "Encyclopedia pages"],
 ];
 
+/**
+ * Why a result was found: it holds the words that were typed, it means what was asked, or both.
+ * It is said only where the results differ in it (#384): the same line under every result says
+ * nothing.
+ */
+export function foundBy(matchedBy: readonly ("keyword" | "meaning")[]): string {
+  const words = matchedBy.includes("keyword");
+  const meaning = matchedBy.includes("meaning");
+  return words && meaning
+    ? "Matches your words and the meaning"
+    : words
+      ? "Matches your words"
+      : "Matches the meaning";
+}
+
 /** One search box over items, highlights, notes and Encyclopedia pages, with filters. */
 export function Search({ api }: { api: Api }) {
   // The query is kept in the address, so Back and a shared link come back to the same results.
@@ -134,6 +149,7 @@ export function Search({ api }: { api: Api }) {
     };
   }, [api, q, type, topic, collection, kind, attempt]);
 
+  const told = new Set(response?.results.map((r) => foundBy(r.matchedBy))).size > 1;
   return (
     <section className="search-page">
       <PageHeader title="Search" />
@@ -219,12 +235,11 @@ export function Search({ api }: { api: Api }) {
                   {result.title ?? "(untitled)"}
                 </a>
                 {result.snippet && <p className="result-snippet">{marked(result.snippet, q)}</p>}
-                <small className="muted" data-testid="matched-by">
-                  {result.matchedBy
-                    .map((m) => (m === "keyword" ? "keyword" : "meaning"))
-                    .join(" and ")}{" "}
-                  match
-                </small>
+                {told ? (
+                  <small className="muted" data-testid="matched-by">
+                    {foundBy(result.matchedBy)}
+                  </small>
+                ) : null}
               </li>
             ))}
           </ol>

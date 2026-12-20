@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cardsChanged, libraryChanged } from "./events";
+import { askToAdd, cardsChanged, libraryChanged } from "./events";
 import { clearNotices, notify } from "./notify";
 import { isCurrent, Shell } from "./Shell";
 import { emptyApi } from "./testing";
@@ -249,6 +249,13 @@ describe("Shell", () => {
     fireEvent.keyDown(document.body, { key: "n" });
     expect(screen.getByRole("dialog", { name: "Add to your Library" })).toBeTruthy();
     input.remove();
+  });
+
+  it("opens Add when a page asks for it, as an empty shelf does (#382)", async () => {
+    await renderShell("/");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => askToAdd());
+    expect(screen.getByRole("dialog", { name: "Add to your Library" })).toBeTruthy();
   });
 
   it("undoes with z what the newest notice offers, but not while typing (decision 827)", async () => {

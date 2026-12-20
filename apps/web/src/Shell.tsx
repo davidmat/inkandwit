@@ -8,10 +8,11 @@
 import type { Collection, Me } from "@library/schema";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { AddDialog } from "./AddDialog";
+import { Account } from "./account";
 import type { Api } from "./api";
 import { ApiCommitMark } from "./BuildInfo";
 import { sharedText } from "./capture";
-import { CARDS_CHANGED, CHANGED } from "./events";
+import { ADD, CARDS_CHANGED, CHANGED } from "./events";
 import { SignIn } from "./Home";
 import { Icon, type IconName } from "./Icon";
 import { Failure } from "./Layout";
@@ -464,6 +465,14 @@ export function Shell({
     if (window.location.pathname === "/share") navigate("/");
   };
 
+  // A page that offers Add itself (an empty shelf) asks for the same dialog.
+  useEffect(() => {
+    if (!me) return;
+    const open = () => setSaving(true);
+    window.addEventListener(ADD, open);
+    return () => window.removeEventListener(ADD, open);
+  }, [me]);
+
   const openSearch = useCallback(() => {
     if (window.location.pathname === "/search") {
       document.querySelector<HTMLInputElement>("input[type='search']")?.focus();
@@ -527,7 +536,7 @@ export function Shell({
           path === "/confirm" ||
           path === "/confirm-email" ||
           path === "/recover" ? (
-            children
+            <Account.Provider value={me}>{children}</Account.Provider>
           ) : (
             <SignIn api={api} />
           )}
@@ -689,7 +698,7 @@ export function Shell({
             Offline: what is kept on this device can be read.
           </p>
         )}
-        {children}
+        <Account.Provider value={me}>{children}</Account.Provider>
         <Notices>
           <OutboxNotice api={api} user={me?.id ?? null} />
         </Notices>

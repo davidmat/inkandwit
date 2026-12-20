@@ -18,6 +18,7 @@ import {
   EncyclopediaPage,
   numberRuns,
   PageBody,
+  relationLabel,
   TopicRedirect,
 } from "./Encyclopedia";
 import { emptyApi } from "./testing";
@@ -251,7 +252,7 @@ describe("the Encyclopedia's home", () => {
         changed({ cause: "merge", causes: [], changes: 0, page: summary({ kind: "essay" }) }),
         INDEX.kinds,
       ),
-    ).toBe("essay · merged");
+    ).toBe("essay · after a merge");
   });
 
   it("lists the pages of one kind", async () => {
@@ -471,6 +472,18 @@ describe("a page", () => {
     const topic = screen.getByRole("region", { name: "Items in this Topic" });
     expect(within(topic).getAllByRole("listitem")).toHaveLength(7);
     expect(within(topic).queryByRole("button")).toBeNull();
+  });
+
+  it('reads a relation from each end, never as its name with "(from)" (#384)', () => {
+    const implementsIt = { key: "implements", name: "implements" };
+    expect(relationLabel(implementsIt, "out")).toBe("Implements");
+    expect(relationLabel(implementsIt, "in")).toBe("Implemented by");
+    expect(relationLabel({ key: "example_of", name: "example of" }, "in")).toBe("Examples");
+    expect(relationLabel({ key: "links_to", name: "links to" }, "in")).toBe("Linked from");
+    // A relation the Librarian added has only its name, which reads from the page it starts on.
+    const added = { key: "influenced", name: "influenced" };
+    expect(relationLabel(added, "out")).toBe("Influenced");
+    expect(relationLabel(added, "in")).toBe("Influenced this page");
   });
 
   it("keeps the owner's notes apart, links pages, and shows comment threads", async () => {

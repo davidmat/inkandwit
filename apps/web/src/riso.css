@@ -1871,6 +1871,8 @@ textarea.draft-body {
 
 /* Drag and drop: a full-page overlay while something savable is dragged over the page. */
 
+/* It is drawn inside the page's content, whose children keep to the page's column: the overlay
+   takes the window instead (#382). */
 .drop-overlay {
   align-items: center;
   background: color-mix(in srgb, var(--paper) 82%, transparent);
@@ -1878,6 +1880,8 @@ textarea.draft-body {
   display: flex;
   inset: 12px;
   justify-content: center;
+  margin: 0;
+  max-width: none;
   pointer-events: none;
   position: fixed;
   z-index: 50;
@@ -2535,8 +2539,15 @@ button.link {
   padding: 12px 16px;
 }
 
-.failure [role="alert"] {
+.failure [role="alert"],
+.failure [role="status"] {
   margin: 0;
+}
+
+/* Offline, and the page is not kept on this device: nothing went wrong, so no red (#382). */
+.failure.offline {
+  border-color: var(--ink-line);
+  color: var(--ink-muted);
 }
 
 /* A menu behind a More button. */
@@ -2814,6 +2825,18 @@ button.large {
   min-width: 0;
 }
 
+/* Up next's place while the Library is read again (#382, decision 832): bars in the shape of what
+   was there, in the room it took, so nothing under or beside it moves when it is back. */
+.up-next[aria-hidden] {
+  grid-template-rows: auto 1fr;
+}
+
+.up-next-list > li.skeleton-row {
+  align-content: start;
+  border-bottom: 0;
+  display: grid;
+}
+
 @media (max-width: 1000px) {
   /* On one column, Up next is a horizontal strip above the list: a label and cards of two lines
      of title and two of reason at most, so the list starts in the first third of a phone
@@ -2826,7 +2849,8 @@ button.large {
     gap: 6px;
   }
 
-  .split:has(> .up-next) .lib-rows {
+  .split:has(> .up-next) .lib-rows,
+  .split:has(> .up-next) .loading {
     margin-top: 0;
   }
 
@@ -2846,7 +2870,8 @@ button.large {
   }
 
   .up-next-list > li,
-  .up-next-list > li.card {
+  .up-next-list > li.card,
+  .up-next-list > li.skeleton-row {
     background: var(--paper-raised);
     border: 2px solid var(--ink-line);
     border-radius: var(--radius-card);
@@ -2854,6 +2879,11 @@ button.large {
     margin: 0;
     padding: 10px 14px;
     scroll-snap-align: start;
+  }
+
+  /* A card that is only a place is framed as lightly as the bars inside it. */
+  .up-next-list > li.skeleton-row {
+    border-color: var(--hairline);
   }
 
   .up-next-list .item-title,

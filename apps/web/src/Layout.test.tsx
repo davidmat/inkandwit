@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Dialog, Menu, menuPlacement } from "./Layout";
+import { Dialog, Failure, Menu, menuPlacement } from "./Layout";
+import { OFFLINE_MESSAGE } from "./offline-rules";
 
 afterEach(cleanup);
 
@@ -121,6 +122,30 @@ describe("Menu", () => {
     fireEvent.click(screen.getByRole("button", { name: "Rename" }));
     expect(onRename).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+  });
+});
+
+describe("Failure", () => {
+  it("says a failed load as an alert, with Try again", () => {
+    const again = vi.fn();
+    render(<Failure message="The server did not answer. Try again." onRetry={again} />);
+    const said = screen.getByRole("alert");
+    expect(said.textContent).toBe("The server did not answer. Try again.");
+    expect(said.parentElement?.className).toBe("failure");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(again).toHaveBeenCalledTimes(1);
+  });
+
+  it("says a page that is not kept offline calmly: a status, not an error (#382)", () => {
+    const again = vi.fn();
+    render(<Failure message={OFFLINE_MESSAGE} onRetry={again} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    const said = screen.getByRole("status");
+    expect(said.textContent).toBe(OFFLINE_MESSAGE);
+    expect(said.parentElement?.className).toBe("failure offline");
+    // The same way on once the network is back.
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(again).toHaveBeenCalledTimes(1);
   });
 });
 

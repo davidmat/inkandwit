@@ -57,7 +57,7 @@ const CONTENT_SETTINGS: { value: SourceContent; label: string; help: string }[] 
     help: "Whole posts open as the feed sends them; openings and links open as their page.",
   },
   { value: "feed", label: "Feed", help: "Always what the feed sends." },
-  { value: "page", label: "Full page", help: "Always the page, read by the Library." },
+  { value: "page", label: "Full page", help: "Always the page, as Ink & Wit reads it." },
 ];
 
 /** Keys that belong to fields, menus and dialogs, not to the reader. */
