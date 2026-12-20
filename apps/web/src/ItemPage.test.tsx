@@ -1065,6 +1065,40 @@ describe("reader states (milestone 15)", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("says so when a page still being read can no longer be checked, and checks again on Try again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      // The item opens while it is read, the next check gets no answer, and after Try again
+      // it is still being read, then ready.
+      const getItem = vi
+        .fn<Api["getItem"]>()
+        .mockResolvedValueOnce({ ...ITEM, status: "extracting" })
+        .mockRejectedValueOnce(new Error("Ink & Wit could not answer just now."))
+        .mockResolvedValueOnce({ ...ITEM, status: "extracting" })
+        .mockResolvedValue(ITEM);
+      render(<ItemPage api={fakeApi({ getItem })} itemId="item1" />);
+      expect(await screen.findByText("Still processing…")).toBeTruthy();
+      await act(() => vi.advanceTimersByTimeAsync(PROCESSING_POLL_MS));
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toBe("Ink & Wit could not answer just now.");
+      // The checks have ended, so the page does not go on saying it waits.
+      expect(screen.queryByText("Still processing…")).toBeNull();
+      const box = alert.closest(".failure") as HTMLElement;
+      expect(box.closest(".reader-main")).not.toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(PROCESSING_POLL_MS * 3));
+      expect(getItem).toHaveBeenCalledTimes(2);
+      fireEvent.click(within(box).getByRole("button", { name: "Try again" }));
+      expect(await screen.findByText("Still processing…")).toBeTruthy();
+      expect(screen.queryByRole("alert")).toBeNull();
+      await act(() => vi.advanceTimersByTimeAsync(PROCESSING_POLL_MS));
+      const reader = await screen.findByTestId("reader");
+      await vi.waitFor(() => expect(reader.textContent).toContain("Adding numbers is the oldest"));
+      expect(getItem).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps a page that is not read yet in the reading column, without a place for highlights", async () => {
     const waiting = { ...ITEM, status: "extracting" as const };
     render(<ItemPage api={fakeApi({ getItem: vi.fn(async () => waiting) })} itemId="item1" />);

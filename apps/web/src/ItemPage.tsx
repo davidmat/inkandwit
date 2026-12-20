@@ -1360,13 +1360,11 @@ export function ItemPage({
                   </p>
                 ) : null}
               </div>
-            ) : item.status !== "ready" ? (
-              <p className="muted" role="status">
-                Still processing…
-              </p>
             ) : error ? (
               // The item is here and its text, or its file, is not: said where the text would
-              // be, and Try again asks for all of it once more.
+              // be, and Try again asks for all of it once more. Before "Still processing…":
+              // a check on a page still being read that got no answer ends the checks, and
+              // the page must not go on saying it waits.
               <Failure
                 message={error}
                 onRetry={() => {
@@ -1374,6 +1372,10 @@ export function ItemPage({
                   setAttempt((n) => n + 1);
                 }}
               />
+            ) : item.status !== "ready" ? (
+              <p className="muted" role="status">
+                Still processing…
+              </p>
             ) : content === null && item.type !== "video" && item.type !== "audio" ? (
               <Loading rows={8} label="Loading the text…" />
             ) : null}
