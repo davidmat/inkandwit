@@ -9,6 +9,11 @@
  *   is counted again about once an hour. Half an hour after a day is over it is counted one last
  *   time and closed: a closed day is never counted again, so its totals stay when the rows they
  *   came from are deleted with their member.
+ * - A day still under way would lose what a deleted account did in it, and it holds nothing of
+ *   one: an account is deleted thirty days after it was closed (`REMOVAL_GRACE_DAYS`), a closed
+ *   account saves and runs nothing, and the removals step closes a day that has just ended
+ *   before it deletes. A way to delete an account sooner than a day after it was closed has to
+ *   carry that day's figures first: a test fails when the wait is cut under two days.
  * - The statements below read across every account on purpose. Each answers counts and sums
  *   only: no row, no id and no text of a member leaves the database, and the reason a stage
  *   failed is turned into a kind inside the statement, because the error's own words can hold

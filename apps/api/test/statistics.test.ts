@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import { runRemovals } from "../src/account-removal";
 import { runJob } from "../src/jobs";
 import { bookUpkeep } from "../src/ledger";
+import { REMOVAL_GRACE_MS } from "../src/members";
 import { CLOSES_AFTER_MS, OPEN_EVERY_MS, rollUp, statistics } from "../src/statistics";
 import { newId } from "../src/util";
 import { createUser, testEnv } from "./helpers";
@@ -287,6 +288,52 @@ describe("the daily roll-up", () => {
     // Today, she is no longer among the members.
     expect(again.figures.members?.[1]).toBe((before.members ?? 0) - 1);
     expect(again.figures["members.removed"]).toEqual([0, 1]);
+  });
+
+  it("deletes an account only when every day it used is closed", async () => {
+    // A day still under way is counted from the tables as they stand, so the day an account's
+    // rows go would lose whatever the account did in it. It did nothing in it: an account waits,
+    // closed, before it is deleted, and every door sets that wait (`members.test.ts`). A wait
+    // under a day and more would let a deletion take an account's own last day out of the totals,
+    // so a way to delete an account sooner has to carry its figures first.
+    expect(REMOVAL_GRACE_MS).toBeGreaterThanOrEqual(2 * DAY);
+
+    const day = Date.UTC(2008, 1, 4);
+    const gail = await memberAt("Gail", day - DAY);
+    const hugo = await memberAt("Hugo", day - DAY);
+    const saved = await item(gail.id, day + HOUR);
+    await job(gail.id, saved, "extract", "done", day + HOUR, day + HOUR + 3000);
+    // She closes her account at noon, and it waits its days.
+    const closedAt = day + 12 * HOUR;
+    const due = closedAt + REMOVAL_GRACE_MS;
+    await env.DB.prepare("UPDATE users SET paused_at = ?, removal_at = ? WHERE id = ?")
+      .bind(closedAt, due, gail.id)
+      .run();
+    // On the day her rows go somebody else saves, and the step has counted as it does all along.
+    const lastDay = due - (due % DAY);
+    await item(hugo.id, lastDay + HOUR);
+    await settle(due - HOUR);
+    const span = (lastDay - day) / DAY + 1;
+    const before = await statistics(env.DB, span, due);
+    expect(before.days[0]).toBe(day);
+    expect(before.closed[0]).toBe(true);
+    expect(before.figures["items.saved"]?.[0]).toBe(1);
+    expect(before.figures["pipeline.extract.ms"]?.[0]).toBe(3000);
+    expect(before.figures["items.saved"]?.at(-1)).toBe(1);
+
+    expect(await runRemovals(testEnv, due)).toMatchObject({ removed: 1, unfinished: 0 });
+    // Counted again with her rows gone: no day lost anything that happened in it.
+    await rollUp(env.DB, due + 2 * HOUR, true);
+    const after = await statistics(env.DB, span, due + 2 * HOUR);
+    const atDaysEnd = ["members", "items", "pages", "bytes"];
+    for (const [name, values] of Object.entries(before.figures)) {
+      if (!atDaysEnd.includes(name)) expect(after.figures[name], name).toEqual(values);
+    }
+    expect(after.figures["members.removed"]?.at(-1)).toBe(1);
+    // What there is at a day's end is without her from the day she went, and not before.
+    expect(after.figures.members?.[0]).toBe(before.figures.members?.[0]);
+    expect(after.figures.members?.at(-1)).toBe((before.figures.members?.at(-1) ?? 0) - 1);
+    expect(after.figures.items?.at(-1)).toBe((before.figures.items?.at(-1) ?? 0) - 1);
   });
 
   it("counts what the app read by itself as it happens, and keeps it through every count", async () => {
