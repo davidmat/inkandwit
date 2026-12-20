@@ -48,6 +48,7 @@ The analysis and specification of an epic, written before it was built, with an 
 | Page | What it holds |
 |---|---|
 | [Architecture](architecture.md) | Services, data flow, platform choices, the API contract, models, the agent roles, MCP and WebMCP |
+| [Scaling](scaling.md) | An analysis, not yet built: what 10, 100, 1,000, 100,000 and a million members need, with measurements, limits and the order of work |
 | [Data model](data-model.md) | Entities and relationships |
 | [Admin portal](admin-portal.md) | The admin's own site: what it holds, how an admin signs in, what guards it, and its audit log |
 
