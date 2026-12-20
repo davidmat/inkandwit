@@ -37,7 +37,7 @@ export function Recover({ api }: { api: Api }) {
           If an account has the confirmed address <strong>{askedFor}</strong>, a link is on its way
           there.
         </p>
-        <p>
+        <p className="welcome-line">
           The link works once, for {LASTS}. Open it on the device you want to sign in on and create
           a new passkey there.
         </p>

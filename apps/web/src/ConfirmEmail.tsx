@@ -6,6 +6,7 @@
  */
 import { useState } from "react";
 import type { Api } from "./api";
+import { TitleInShell } from "./Confirm";
 
 export const tokenFrom = (hash: string) => new URLSearchParams(hash.replace(/^#/, "")).get("token");
 
@@ -17,6 +18,7 @@ export function ConfirmEmail({ api, hash }: { api: Api; hash: string }) {
   if (!token)
     return (
       <section className="sign-in" aria-label="Confirm your e-mail address">
+        <TitleInShell title="Confirm your e-mail address" />
         <p className="welcome-line">There is nothing to confirm here.</p>
         <p>
           <a href="/">Back to the Library</a>
@@ -26,6 +28,7 @@ export function ConfirmEmail({ api, hash }: { api: Api; hash: string }) {
   if (confirmed)
     return (
       <section className="sign-in" aria-label="Confirm your e-mail address">
+        <TitleInShell title="Confirm your e-mail address" />
         <p className="welcome-line" role="status">
           Your account's e-mail address is now <strong>{confirmed}</strong>.
         </p>
@@ -36,6 +39,7 @@ export function ConfirmEmail({ api, hash }: { api: Api; hash: string }) {
     );
   return (
     <section className="sign-in" aria-label="Confirm your e-mail address">
+      <TitleInShell title="Confirm your e-mail address" />
       <p className="welcome-line">
         Confirm that this e-mail address is yours, for your Ink &amp; Wit account.
       </p>

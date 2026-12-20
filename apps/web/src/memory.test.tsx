@@ -174,4 +174,47 @@ describe("The Librarian's runs", () => {
     expect(rows[0]?.textContent).not.toMatch(/\d:\d\d:\d\d/);
     expect(within(rows.at(-1) as HTMLElement).getByText("Failed")).toBeTruthy();
   });
+
+  it("says once that there are no runs yet, with no figures of nothing", async () => {
+    const api: Api = {
+      ...emptyApi(),
+      membership: vi.fn(async () => membership),
+      librarianRuns: vi.fn(async () => ({
+        runs: [],
+        last30Days: { ...LIBRARIAN_RUNS.last30Days, runs: 0, support: null, unsupported: 0 },
+      })),
+    };
+    render(<MembershipPage api={api} search="?section=runs" />);
+    expect(await screen.findByText("No runs yet.")).toBeTruthy();
+    // "0 Runs" over "No runs yet." said one thing twice (decision 910).
+    expect(screen.queryByText("The last 30 days")).toBeNull();
+    expect(document.querySelector("dl.run-figures")).toBeNull();
+  });
+});
+
+describe("A field that adds something", () => {
+  it("says what to write, for the kind that is chosen", async () => {
+    const api: Api = {
+      ...emptyApi(),
+      membership: vi.fn(async () => membership),
+      memories: vi.fn(async () => ({ memories: [] })),
+    };
+    render(<MembershipPage api={api} search="?section=about-you" />);
+    const memory = await screen.findByRole("form", { name: "Tell the Librarian" });
+    const what = within(memory).getByLabelText("What the Librarian should know");
+    expect(what.getAttribute("placeholder")).toBe("About you");
+    fireEvent.change(within(memory).getByLabelText("Kind of memory"), {
+      target: { value: "task" },
+    });
+    expect(what.getAttribute("placeholder")).toBe("To do");
+    const interest = await screen.findByRole("form", { name: "Correct an interest" });
+    const name = within(interest).getByLabelText("Name");
+    expect(name.getAttribute("placeholder")).toBe("A topic");
+    fireEvent.change(within(interest).getByLabelText("Kind"), { target: { value: "site" } });
+    expect(name.getAttribute("placeholder")).toBe("A site's address");
+    // The two answers are kept together, so neither stands alone on a phone's second line.
+    const answers = within(interest).getByRole("button", { name: "Want less" }).parentElement;
+    expect(answers?.className).toBe("settings-add-answers");
+    expect(within(answers as HTMLElement).getByRole("button", { name: "Want more" })).toBeTruthy();
+  });
 });

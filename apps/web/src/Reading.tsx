@@ -102,35 +102,39 @@ export function ReadingSetting() {
         <span className="choice-label" id={sizeLabel}>
           Text size
         </span>
-        {READING_SIZES.map(([value, label]) => (
-          <label key={value}>
-            <input
-              type="radio"
-              name="reading-size"
-              value={value}
-              checked={text.size === value}
-              onChange={() => setText({ size: value })}
-            />{" "}
-            {label}
-          </label>
-        ))}
+        <span className="segments">
+          {READING_SIZES.map(([value, label]) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="reading-size"
+                value={value}
+                checked={text.size === value}
+                onChange={() => setText({ size: value })}
+              />
+              {label}
+            </label>
+          ))}
+        </span>
       </div>
       <div className="choice-row" role="radiogroup" aria-labelledby={linesLabel}>
         <span className="choice-label" id={linesLabel}>
           Lines
         </span>
-        {READING_WIDTHS.map(([value, label]) => (
-          <label key={value}>
-            <input
-              type="radio"
-              name="reading-width"
-              value={value}
-              checked={text.width === value}
-              onChange={() => setText({ width: value })}
-            />{" "}
-            {label}
-          </label>
-        ))}
+        <span className="segments">
+          {READING_WIDTHS.map(([value, label]) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="reading-width"
+                value={value}
+                checked={text.width === value}
+                onChange={() => setText({ width: value })}
+              />
+              {label}
+            </label>
+          ))}
+        </span>
       </div>
       <p>
         <small>
