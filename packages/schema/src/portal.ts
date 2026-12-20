@@ -163,6 +163,16 @@ export const FAILURE_KINDS = [
 ] as const;
 export type FailureKind = (typeof FAILURE_KINDS)[number];
 
+/**
+ * The figures of a read of X the app made by itself, which is booked to no member and so is
+ * counted as it happens (decision 843): the API writes them and the portal's page reads them.
+ */
+export const STAT_UPKEEP = {
+  reads: "upkeep.x.reads",
+  posts: "upkeep.x.posts",
+  spend: "upkeep.x.spend",
+} as const;
+
 /** The periods the Statistics page offers, in days, and the longest the roll-up is read for. */
 export const STAT_PERIODS = [7, 30, 90] as const;
 export const STAT_DAYS_MAX = 90;

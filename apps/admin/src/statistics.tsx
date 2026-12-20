@@ -11,6 +11,7 @@ import {
   type PortalStatistics,
   STAT_PERIODS,
   STAT_STAGES,
+  STAT_UPKEEP,
 } from "@library/schema";
 import type { Child, FC } from "hono/jsx";
 import { EUROS, When } from "./pages";
@@ -80,7 +81,7 @@ const SPENT = [...AI_WORKLOADS, "x", "other"];
  * What the app read from X by itself, to bring an old Article up to date: no member's save caused
  * it, so the ledger has no row for it and it is counted beside the workloads (decision 841).
  */
-const UPKEEP = { reads: "upkeep.x.reads", posts: "upkeep.x.posts", spend: "upkeep.x.spend" };
+const UPKEEP = STAT_UPKEEP;
 const workloadName = (workload: string) =>
   workload === "x"
     ? "Posts read from X"

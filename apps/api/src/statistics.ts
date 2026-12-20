@@ -22,6 +22,7 @@ import {
   type PortalStatistics,
   STAT_DAYS_MAX,
   STAT_STAGES,
+  STAT_UPKEEP,
 } from "@library/schema";
 import { dayStart, SAVE_WORKLOAD, X_WORKLOAD } from "./fair-use";
 import { now } from "./util";
@@ -40,12 +41,7 @@ const DAYS_A_RUN = 31;
  * no row in `usage` (decision 841). The roll-up leaves them alone.
  */
 const REMOVED = "members.removed";
-const UPKEEP = {
-  reads: "upkeep.x.reads",
-  posts: "upkeep.x.posts",
-  spend: "upkeep.x.spend",
-} as const;
-const AS_IT_HAPPENS = [REMOVED, ...Object.values(UPKEEP)];
+const AS_IT_HAPPENS = [REMOVED, ...Object.values(STAT_UPKEEP)];
 const ADD_SQL = `INSERT INTO stat_days (day, metric, value) VALUES (?, ?, ?)
   ON CONFLICT (day, metric) DO UPDATE SET value = value + excluded.value`;
 
@@ -302,9 +298,9 @@ export function upkeepRead(
 ): D1PreparedStatement[] {
   const day = dayStart(at);
   const figures: [string, number][] = [
-    [UPKEEP.reads, 1],
-    [UPKEEP.posts, posts],
-    [UPKEEP.spend, costMicroEur],
+    [STAT_UPKEEP.reads, 1],
+    [STAT_UPKEEP.posts, posts],
+    [STAT_UPKEEP.spend, costMicroEur],
   ];
   return figures
     .filter(([, value]) => value > 0)
