@@ -6,7 +6,7 @@ Limits and prices are Cloudflare's as documented on 20/12/2026. They move, mostl
 
 ## The short answer
 
-- **Money is the first limit, not machines.** Models are nearly all of what a member costs, and the Librarian is 88% of that. The one member measured cost 1.69 euros a day, about 50 euros a month, before the allowance held anything back; with it a member costs 10. Cloudflare itself costs a few euros until well past 1,000 members.
+- **Money is the first limit, not machines.** Models are nearly all of what a member costs, and the Librarian is 88% of that. The one member measured cost 1.69 euros a day, about 50 euros a month, before the allowance held anything back; with it a member costs about 10, and 20 at the very most. Cloudflare itself costs a few euros until well past 1,000 members.
 - **The database is the first technical limit, and it comes early.** One D1 database holds 10 GB and Cloudflare does not raise that. At today's weight per item that is about 40,000 items for everyone together: fewer than 100 members.
 - **The scheduled work is the second.** The cron tick walks members and feeds with fixed caps that 40 to 400 members use up.
 - **Up to about 250 members the architecture holds**, with the database slimmed and the schedules moved to the queue. **Beyond that the library has to live with its member**, in the Durable Object each member already has, and the shared database shrinks to accounts and bookkeeping. That is the one real change of architecture on this path, and it has to be decided before the database passes 50% of its 10 GB, then built before it passes 70%.
@@ -45,13 +45,15 @@ The 245 KB an item includes fixed overhead and a young library's churn, so it wi
 | Vectorize, one index | 20 million vectors, 50,000 namespaces | 10,000 typical members; 50,000 of any kind |
 | Browser Run | 200 browsers at once, 3 new a second | About 500,000 members |
 | Model providers | Requests and tokens a minute, on the owner's keys | Around 100 members whose runs start together |
-| The ceiling on spend | 150 euros a month for everyone | 15 members at a full allowance |
+| The ceiling on spend | 150 euros a month for everyone | 15 members at a full allowance of 10 euros (as few as 8 at the bound of 20) |
 
 Not limits at any stage: Workers requests, R2 (about 1 MB an item to keep, 15 dollars a month per terabyte), Queues throughput (5,000 messages a second), the number of Durable Objects.
 
 ## What a member costs
 
-A member's Librarian, left alone, runs upkeep and insights every day whether or not anything changed: 0.61 euros a day, 18 a month, for an account nobody opens. A daily reader adds compiles, Periodicals readings and Chat: the member measured spent 21.95 euros in 13 days, 1.69 a day, about 50 a month. Those days included the owner's acceptance walks, so an ordinary daily member is probably lower, somewhere between the idle 18 and that 50; nobody else has been measured. The allowance of 10 euros (decision 840) holds this: from 8 euros the Librarian's own initiatives wait, which today happens in the first week of the month.
+A member's Librarian, left alone, runs upkeep and insights every day whether or not anything changed: 0.61 euros a day, 18 a month, for an account nobody opens. A daily reader adds compiles, Periodicals readings and Chat: the member measured spent 21.95 euros in 13 days, 1.69 a day, about 50 a month. Those days included the owner's acceptance walks, so an ordinary daily member is probably lower, somewhere between the idle 18 and that 50; nobody else has been measured. The measured account is the owner's, an admin's, which keeps its own amount and was not held by the 10 euros.
+
+The allowance of 10 euros (decision 840) holds this, in steps and not as one cap: from 8 euros the Librarian's own initiatives wait, from 10 work on request waits too, and the summary and transcript of a new save go on until 20. At the measured rate a member would reach 8 euros on the fifth day of a month. Past 10 only saves cost anything, at about 2 cents each, so 10 is what a member costs in practice and 20 is the bound, reached only by saving several hundred pages after the allowance is used. The table below is at 10; the worst case is twice it.
 
 | Members | Models, at a full allowance | Cloudflare, about |
 |---|---|---|
