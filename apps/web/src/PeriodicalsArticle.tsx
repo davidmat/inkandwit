@@ -8,8 +8,7 @@ import { Icon } from "./Icon";
 import { hideRepeatedTitle } from "./ItemPage";
 import { Failure, Loading, Menu } from "./Layout";
 import { YouTubePlayer } from "./Media";
-
-const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+import { Time } from "./when";
 
 /** What the article pane does for the keyboard (`m`, `s`, `v`, `c`). */
 export interface ArticleActions {
@@ -443,12 +442,13 @@ export function PeriodicalsArticle({
               </a>
             </h1>
             <p className="meta-line">
-              {[
-                entry.author !== sourceName && entry.author,
-                entry.publishedAt !== null && DATE.format(entry.publishedAt),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
+              {entry.author !== sourceName && entry.author ? entry.author : null}
+              {entry.author !== sourceName && entry.author && entry.publishedAt !== null
+                ? " · "
+                : null}
+              {/* The day the article was published dates what it says: with its year, also
+                  this year (decision 831). Its age is on its row in the list. */}
+              {entry.publishedAt !== null ? <Time at={entry.publishedAt} say="dated" /> : null}
             </p>
           </header>
           {video ? (

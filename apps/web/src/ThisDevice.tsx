@@ -11,6 +11,7 @@ import type { Api } from "./api";
 import { isStandalone, useInstall } from "./install";
 import { formatBytes, inSafariTab, removeOfflineCopies, type Storage, storageUse } from "./offline";
 import { currentSubscription, pushSupport, turnOff, turnOn } from "./push";
+import { ago } from "./when";
 
 /** `pushOn`: the account's "At most one push notification a day" (decision 39), the switch for all devices. */
 export function ThisDeviceSection({ api, pushOn }: { api: Api; pushOn: boolean }) {
@@ -162,7 +163,7 @@ function Notifications({ api, pushOn }: { api: Api; pushOn: boolean }) {
                   {" "}
                   ·{" "}
                   {device.lastPushAt
-                    ? `last notified ${new Date(device.lastPushAt).toLocaleDateString()}`
+                    ? `last notified ${ago(device.lastPushAt)}`
                     : "not notified yet"}
                 </span>
               </span>

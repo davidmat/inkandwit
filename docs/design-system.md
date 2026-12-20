@@ -83,6 +83,17 @@ A page that splits into panes counts them from the width it has beside the sideb
 
 A page with a rail beside its text puts the member's own first (decision 822). An Encyclopedia page's text is followed straight by the comment box, and its rail reads, from the top: related pages, the member's notes, the comment threads, the Sources, the revisions. A source is listed once for each item: the numbers it is cited under, its title, where it sits and when it was true, and its highlights and notes folded behind their count ("2 highlights and 1 note"). A list that only supports the page is cut to five with a button for the rest ("Show all 40"), as a Topic's items are. Under 1100 px the rail follows the text in the same order.
 
+## Dates and ages
+
+One way of saying when, for the whole app (decision 831, `apps/web/src/when.tsx`):
+
+- How long ago something happened is relative for a week: "just now", "12 min ago", "3 h ago", "2 d ago". After a week it is the day, "Dec 9", and "Dec 9, 2025" once the year is not this one.
+- A day that is not an age (a deadline, an invitation's last day, the day a task is due) is that same day form. The day that dates what a source says always names its year, this year too ("Dec 9, 2026"): the day a cited source was published, and the day an article was published in the pane that opens it in Periodicals, whose row in the list says its age.
+- A day named in a sentence has its month written out: "It will be gone for good on 18 January 2027.", "The Librarian is resting until 1 January." The API writes the same sentences for Chat and for mail that way.
+- The exact moment ("Dec 9, 2026, 7:00 AM") is the `title` of the `time` element, so a pointer finds it, and its `dateTime` says it to a machine. A date is never broken across two lines.
+- A list under day headings (the activity log) heads each day "Today", "Yesterday" or the day by its name, and its rows say the time of day.
+- The order of a date's parts and the clock (12 or 24 hours) are the reader's own, from the browser. The day in a sentence is the exception: it is day, month, year for everyone, as the API writes it.
+
 ## States
 
 Every page shows exactly one of these while it is not ready (decision 295), from `apps/web/src/Layout.tsx`:

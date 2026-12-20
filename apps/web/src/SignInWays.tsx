@@ -11,9 +11,7 @@ import type { AccountEmail, GoogleOutcome, Me, Passkey, SignInWays } from "@libr
 import { useEffect, useRef, useState } from "react";
 import { type Api, ApiError } from "./api";
 import { forgetGoogleReturn, GoogleMark, googleReturn } from "./google";
-
-const day = (at: number) =>
-  new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+import { day } from "./when";
 
 /** Where a passkey is kept and when it last signed in, in words. */
 function about(passkey: Passkey): string {

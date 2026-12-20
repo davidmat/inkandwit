@@ -14,7 +14,6 @@ import {
   ANSWER_POLL_MS,
   CHANGED_SHOWN,
   changeLine,
-  dayOf,
   EncyclopediaHome,
   EncyclopediaPage,
   numberRuns,
@@ -190,11 +189,12 @@ describe("the Encyclopedia's home", () => {
     const recent = screen.getByRole("region", { name: "Recent changes" });
     expect(within(recent).getByText("Link rot").getAttribute("href")).toBe("/encyclopedia/p1");
     expect(within(recent).getByText(summary().summary)).toBeTruthy();
-    expect(
-      within(recent).getByText(
-        "Concept · tidied up, new material added · 5 changes this week · today",
-      ),
-    ).toBeTruthy();
+    const line = within(recent).getByText(/^Concept · tidied up, new material added · 5 changes/);
+    expect(line.textContent).toBe(
+      "Concept · tidied up, new material added · 5\u00a0changes\u00a0this\u00a0week · just now",
+    );
+    // When it changed is said as every age is, with the exact moment for a pointer (#380).
+    expect(line.querySelector("time")?.getAttribute("title")).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Earlier changes" })).toBeNull();
     const search = screen.getByRole("form", { name: "Search the Encyclopedia" });
     expect(search.getAttribute("action")).toBe("/search");
@@ -231,41 +231,27 @@ describe("the Encyclopedia's home", () => {
     expect(within(earlier).queryByText("What page 6 says.")).toBeNull();
   });
 
-  it("says a change in plain words, with its day by the reader's calendar", () => {
-    const noon = new Date(2026, 11, 20, 12).getTime();
-    expect(dayOf(new Date(2026, 11, 20, 0, 5).getTime(), noon)).toBe("today");
-    expect(dayOf(new Date(2026, 11, 19, 23, 55).getTime(), noon)).toBe("yesterday");
-    expect(dayOf(new Date(2026, 11, 17, 12).getTime(), noon)).toMatch(/17/);
+  it("says a change in plain words", () => {
     const changed = (over: Partial<EncyclopediaIndex["recent"][number]>) => ({
       page: summary(),
       cause: "compile" as const,
       causes: ["compile" as const],
       changes: 1,
-      createdAt: noon - 60_000,
+      createdAt: Date.now() - 60_000,
       ...over,
     });
     // One change needs no count.
-    expect(changeLine(changed({}), INDEX.kinds, noon)).toBe("Concept · new material added · today");
+    expect(changeLine(changed({}), INDEX.kinds)).toBe("Concept · new material added");
+    expect(changeLine(changed({ causes: ["comment", "upkeep"], changes: 3 }), INDEX.kinds)).toBe(
+      "Concept · revised after your comment, tidied up · 3\u00a0changes\u00a0this\u00a0week",
+    );
+    // A page that did not change this week says what its latest change was.
     expect(
-      changeLine(changed({ causes: ["comment", "upkeep"], changes: 3 }), INDEX.kinds, noon),
-    ).toBe(
-      "Concept · revised after your comment, tidied up · 3\u00a0changes\u00a0this\u00a0week · today",
-    );
-    // A page that did not change this week says what its latest change was, and when.
-    const old = changeLine(
-      changed({
-        cause: "merge",
-        causes: [],
-        changes: 0,
-        createdAt: new Date(2026, 10, 2, 9).getTime(),
-        page: summary({ kind: "essay" }),
-      }),
-      INDEX.kinds,
-      noon,
-    );
-    expect(old).toMatch(/^essay · merged · .*2026$/);
-    // A date is not broken in its middle (#387): its spaces are the kind that hold.
-    expect(old.split(" · ")[2]).not.toContain(" ");
+      changeLine(
+        changed({ cause: "merge", causes: [], changes: 0, page: summary({ kind: "essay" }) }),
+        INDEX.kinds,
+      ),
+    ).toBe("essay · merged");
   });
 
   it("lists the pages of one kind", async () => {

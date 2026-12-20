@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Api } from "./api";
 import "./membership-card.css";
 import { Wordmark } from "./Wordmark";
+import { monthOf } from "./when";
 
 /** Codabar, the barcode library cards have used for decades: 4 bars and 3 spaces, 1 is wide. */
 const CODABAR: Record<string, string> = {
@@ -216,7 +217,7 @@ function Front({ card }: { card: Card }) {
         <dl className="mc-facts">
           <div>
             <dt>Member since</dt>
-            <dd>{since.toLocaleDateString(undefined, { month: "short", year: "numeric" })}</dd>
+            <dd>{monthOf(card.memberSince)}</dd>
           </div>
           <div>
             <dt>No.</dt>
