@@ -114,7 +114,7 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 ### Membership
 
 - Interaction: one long form with a floating Save; the build commits are elsewhere.
-- Design: sections on hairlines with a contents list beside them on desktop and a chip row on phones (Appearance, Reading, The Librarian, The Publicist, Budget, Connectors, Interest profile, Keyboard shortcuts; About this build until decision 600 moved it to the admin page and decision 601 removed it). Save sits in a bar at the end of the form that says whether anything changed; with changes it stays at the bottom of the screen, without them Save is off (decision 305).
+- Design: sections on hairlines with a contents list beside them on desktop and a chip row on phones (Appearance, Reading, The Librarian, The Publicist, Connectors, Interest profile, Keyboard shortcuts; Budget until decision 840 made what the Librarian may use the admin's to set; About this build until decision 600 moved it to the admin page and decision 601 removed it). Save sits in a bar at the end of the form that says whether anything changed; with changes it stays at the bottom of the screen, without them Save is off (decision 305).
 
 ### Activity
 
@@ -164,7 +164,7 @@ Milestone 18 brings what milestone 17 added or changed to this design ([#54](htt
 ### The Librarian's runs (Membership)
 
 - Hierarchy: the month's figures were one sentence, and each run's time came in the browser's numeric format with seconds (12/8/2026, 9:00:00 AM), with its details on the same line, so rows of different kinds did not line up.
-- Design: the last 30 days as four figures (runs, cost, cost per article, and the share supported by its sources with the sentences to check), two by two on phones. Each run is a row: its kind as a small label in a column of its own, the day in the app's format with its details under it, a Failed chip when it failed, and the cost on the right.
+- Design: the last 30 days as figures (runs, and the share supported by its sources with the sentences to check; cost and cost per article too until decision 840 took every amount out of a member's view), two by two on phones. Each run is a row: its kind as a small label in a column of its own, and the day in the app's format with its details under it, with a Failed chip when it failed.
 
 ### Dated sources (Encyclopedia)
 

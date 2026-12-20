@@ -49,6 +49,7 @@ describe("bindings", () => {
       "0049_invite_requests.sql",
       "0050_recovery_links.sql",
       "0051_google_sign_in.sql",
+      "0052_fair_use.sql",
     ]);
   });
 

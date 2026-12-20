@@ -19,7 +19,7 @@ Its own Worker, `apps/bench` (`library-bench`), with its own small web front end
 
 | Binding | What it is |
 |---|---|
-| `AI` | Workers AI, called through AI Gateway `library` like the API Worker, with metadata `{ bench: <run id> }` so the gateway's logs tell bench calls apart |
+| `AI` | Workers AI, called through AI Gateway `library` like the API Worker, with metadata `{ bench: <run id> }` so the gateway's logs tell bench calls apart. Like the API's calls they leave their figures there and none of their text (decision 842) |
 | `DB` | Its own D1 database, `library-bench-<env>`: runs, results, sessions, monthly spend. The app's database holds none of it |
 | `MEDIA` | Its own R2 bucket, `library-bench-<env>-media`: audio read aloud for `transcribe` and images for `describe`, made once and kept, so a dataset version never changes under a run |
 | `ASSETS` | Static assets: the site's stylesheet and the datasets, built from the repository at deploy |
@@ -100,7 +100,7 @@ Each result keeps the tokens in and out as the provider reported them (or estima
 
 ## Budget
 
-The bench has its own budget, separate from the app's 50 EUR monthly cap (decision 32): 25 EUR a month and a default of 5 EUR a run, both in the `BENCH` variable. Its calls are metered in the bench's own D1, not in the app's ledger, so a bench run never makes the app refuse a call. The gateway still logs and meters every call (decision 336).
+The bench has its own budget, separate from the app's fair use (a member's allowance and the ceiling for everyone, decision 840): 25 EUR a month and a default of 5 EUR a run, both in the `BENCH` variable. Its calls are metered in the bench's own D1, not in the app's ledger, so a bench run never makes the app refuse a call. The gateway still logs and meters every call (decision 336).
 
 ## Storage
 

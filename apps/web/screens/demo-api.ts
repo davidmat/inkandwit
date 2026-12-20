@@ -226,7 +226,6 @@ export const demoApi: Api = {
     }),
   commentOnPage: () => fail(),
   replyToComment: () => fail(),
-  usage: () => ok(F.USAGE),
   webmcpSave: () => fail(),
   webmcpHighlight: () => fail(),
   webmcpNote: () => fail(),
@@ -237,9 +236,7 @@ export const demoApi: Api = {
       runs: [],
       last30Days: {
         runs: 0,
-        costEur: 0,
         items: 0,
-        costPerItemEur: null,
         support: null,
         unsupported: 0,
       },
@@ -368,7 +365,11 @@ export const demoApi: Api = {
   revokeInvite: () => fail(),
   jobs: () => data({ jobs: F.JOBS }, { jobs: [] }),
   runJob: () => fail(),
-  membership: () => data(F.MEMBERSHIP, F.MEMBERSHIP),
+  // The member's Librarian is resting (`member`): the one line a member sees of fair use.
+  membership: () =>
+    state === "member"
+      ? ok({ ...F.MEMBERSHIP, rest: { until: Date.UTC(2027, 0, 1) } })
+      : data(F.MEMBERSHIP, F.MEMBERSHIP),
   updateMembership: () => ok(F.MEMBERSHIP),
   leave: () => fail(),
   accountEmail: () =>

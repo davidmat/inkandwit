@@ -221,6 +221,17 @@ export const SCREENS: Screen[] = [
   },
   { name: "membership", path: "/membership", states: ["ready"] },
   {
+    // The one line a member sees while the Librarian rests (decision 840).
+    name: "membership-resting",
+    path: "/membership",
+    states: ["member"],
+    act: async (page) => {
+      await page.evaluate(() =>
+        document.querySelector("#librarian-section")?.scrollIntoView({ block: "start" }),
+      );
+    },
+  },
+  {
     name: "membership-memories",
     path: "/membership",
     states: ["ready", "empty"],

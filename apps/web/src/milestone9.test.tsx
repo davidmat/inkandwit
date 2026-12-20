@@ -207,7 +207,7 @@ describe("Membership", () => {
         connectors: {},
         publicist: { formats: ["x", "linkedin", "article"], pitchesPerWeek: 3, notes: "" },
       },
-      budgetEur: 10,
+      rest: null,
       notes: "",
       connectorSections: [],
       updatedAt: AT,

@@ -35,7 +35,7 @@ const membership = (over: Partial<Membership> = {}): Membership => ({
     connectors: {},
     publicist: { formats: ["x", "linkedin", "article"], pitchesPerWeek: 3, notes: "" },
   },
-  budgetEur: 10,
+  rest: null,
   notes: "",
   connectorSections: [
     {
@@ -256,9 +256,30 @@ describe("Membership", () => {
         connectors: { newsletter: { address: "me@in.example" } },
         publicist: { formats: ["x", "linkedin", "article"], pitchesPerWeek: 3, notes: "" },
       },
-      budgetEur: 10,
       notes: "Prefer primary sources.",
     });
+  });
+
+  it("says in one line that the Librarian is resting, with no amount and no budget", async () => {
+    const api: Api = {
+      ...emptyApi(),
+      membership: vi.fn(async () => membership({ rest: { until: Date.UTC(2027, 0, 1) } })),
+    };
+    const { container } = render(<MembershipPage api={api} />);
+    const note = await screen.findByRole("note");
+    expect(note.textContent).toMatch(
+      /^The Librarian is resting until .*1.*\. Saving, reading and search go on as always\.$/,
+    );
+    // Fair use is the admin's to see (decision 840): no section, field or figure of it here.
+    expect(screen.queryByLabelText(/budget/i)).toBeNull();
+    expect(container.textContent).not.toMatch(/budget|allowance|€|EUR|\d\s?%/i);
+  });
+
+  it("shows no line about resting while the Librarian works", async () => {
+    const api: Api = { ...emptyApi(), membership: vi.fn(async () => membership()) };
+    render(<MembershipPage api={api} />);
+    await screen.findByLabelText(/Interests/);
+    expect(screen.queryByText(/resting/)).toBeNull();
   });
 
   it("shows the learned interest profile and takes the owner's corrections", async () => {

@@ -713,6 +713,66 @@ describe("the pages", () => {
     expect((await post("/members/nobody/invites", cookie, { left: "1" })).status).toBe(404);
   });
 
+  it("shows what each member spent against their allowance, and sets one", async () => {
+    const cookie = await signIn();
+    const html = await (await get("/fair-use", cookie)).text();
+    // The month so far, for everyone: 12.40 and 10.25 of the ceiling of 150.
+    expect(html).toContain("December 2026: €22.65 of €150.00");
+    expect(html).not.toContain("The ceiling is reached");
+    expect(html).toMatch(/<td class="num">€12\.40<\/td>/);
+    expect(html).toMatch(/action="\/fair-use\/m2\/allowance"[\s\S]*?name="eur"[^>]*value="10"/);
+    // An account past its allowance is marked; one within it is not.
+    expect(html).toContain('<span class="chip">Work on request waits</span>');
+    expect(html).toContain('<span class="muted">Everything runs</span>');
+    const set = await post("/fair-use/m2/allowance", cookie, { eur: "25.5" });
+    expect(set.status).toBe(303);
+    expect(set.headers.get("Location")).toBe("/fair-use");
+    expect(called("setAllowance")).toEqual([["setAllowance", "m2", 25.5]]);
+    expect(await (await get("/fair-use", cookie)).text()).toMatch(
+      /action="\/fair-use\/m2\/allowance"[\s\S]*?name="eur"[^>]*value="25.5"/,
+    );
+    const bad = await post("/fair-use/m2/allowance", cookie, { eur: "5000" });
+    expect(bad.status).toBe(400);
+    expect(await bad.text()).toContain("from 0 to 1000 euros a month");
+    // An empty box is no amount, and never an allowance of nothing.
+    const empty = await post("/fair-use/m2/allowance", cookie, { eur: "" });
+    expect(empty.status).toBe(400);
+    expect(library.spend.m2?.allowanceEur).toBe(25.5);
+    expect((await post("/fair-use/nobody/allowance", cookie, { eur: "1" })).status).toBe(404);
+  });
+
+  it("sets the allowance of a new member, the ceiling and a day's limits", async () => {
+    const cookie = await signIn();
+    const html = await (await get("/fair-use", cookie)).text();
+    expect(html).toMatch(/name="newMemberAllowanceEur"[^>]*value="10"/);
+    expect(html).toMatch(/name="ceilingEur"[^>]*value="150"/);
+    expect(html).toMatch(/name="dailySaves"[^>]*value="300"/);
+    expect(html).toMatch(/name="dailyXPosts"[^>]*value="200"/);
+    const form = {
+      newMemberAllowanceEur: "5",
+      ceilingEur: "20",
+      dailySaves: "100",
+      dailyXPosts: "50",
+    };
+    const set = await post("/fair-use", cookie, form);
+    expect(set.status).toBe(303);
+    expect(set.headers.get("Location")).toBe("/fair-use#settings");
+    expect(called("setFairUse")).toEqual([
+      [
+        "setFairUse",
+        { newMemberAllowanceEur: 5, ceilingEur: 20, dailySaves: 100, dailyXPosts: 50 },
+      ],
+    ]);
+    // Everyone's 22.65 is now past the ceiling of 20, and the page says what that does.
+    const after = await (await get("/fair-use", cookie)).text();
+    expect(after).toContain("December 2026: €22.65 of €20.00");
+    expect(after).toContain("The ceiling is reached");
+    const bad = await post("/fair-use", cookie, { ...form, dailySaves: "" });
+    expect(bad.status).toBe(400);
+    expect(await bad.text()).toContain("An allowance is from 0 to 1000 euros.");
+    expect(library.fairUseSettings.dailySaves).toBe(100);
+  });
+
   it("withdraws an open invite, and offers that only for open ones", async () => {
     const cookie = await signIn();
     const html = await (await get("/invites", cookie)).text();

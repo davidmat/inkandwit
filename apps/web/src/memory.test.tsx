@@ -23,7 +23,7 @@ const membership: Membership = {
     connectors: {},
     publicist: { formats: ["article"], pitchesPerWeek: 3, notes: "" },
   },
-  budgetEur: 10,
+  rest: null,
   notes: "",
   connectorSections: [],
   updatedAt: null,

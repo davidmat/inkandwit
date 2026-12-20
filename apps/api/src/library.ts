@@ -850,6 +850,32 @@ export class Library {
       .run();
   }
 
+  /**
+   * Puts a claimed stage back to wait, without counting the try that claimed it: its model call
+   * was refused because the account rests (fair use, decision 840).
+   */
+  async releaseWaiting(itemId: string, stage: Stage, target = ""): Promise<void> {
+    await this.db
+      .prepare(
+        "UPDATE jobs SET status = 'queued', attempts = MAX(attempts - 1, 0), updated_at = ? WHERE user_id = ? AND item_id = ? AND stage = ? AND target_id = ? AND status = 'running'",
+      )
+      .bind(now(), this.userId, itemId, stage, target)
+      .run();
+  }
+
+  /**
+   * A resting account's summaries and transcripts that looked stalled wait on: queued, not
+   * counted, and looked at again after as long as a stalled job is.
+   */
+  async keepWaiting(at: number, stalledBefore: number): Promise<void> {
+    await this.db
+      .prepare(
+        "UPDATE jobs SET status = 'queued', updated_at = ? WHERE user_id = ? AND stage IN ('enrich', 'transcribe') AND status IN ('queued', 'running') AND updated_at < ?",
+      )
+      .bind(at, this.userId, stalledBefore)
+      .run();
+  }
+
   /** Queues a stalled stage again and counts it as an attempt (the sweep in pipeline.ts). */
   async releaseStalled(itemId: string, stage: Stage, target: string, at: number): Promise<void> {
     await this.db

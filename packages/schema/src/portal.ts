@@ -8,7 +8,7 @@
  * Nothing here returns anything from a library: no title, address, site name, text or search word
  * (decision 763). A test puts a canary into a library and reads every answer for it.
  */
-import type { MemberLimits } from "./account";
+import type { FairUse, MemberLimits } from "./account";
 import type { AiSettings, CreatedInvite, Invite, InviteList, WebSearchTrial } from "./admin";
 import type { JobRun, JobState } from "./jobs";
 
@@ -83,6 +83,36 @@ export interface PortalMember {
   emailVerified: boolean;
   /** Invitations the member can still send. */
   invitesLeft: number;
+}
+
+/**
+ * What an account's spend this month allows (fair use, decision 840): everything; all but the
+ * Librarian's own initiatives; only the summaries of new saves; nothing that costs.
+ */
+export const FAIR_USE_LEVELS = ["normal", "reduced", "essential-only", "resting"] as const;
+export type FairUseLevel = (typeof FAIR_USE_LEVELS)[number];
+
+/** A member's fair use this month, as the admin sees it: figures of the account only. */
+export interface FairUseMember {
+  id: string;
+  name: string;
+  /** What the member may use in a month, in euros. */
+  allowanceEur: number;
+  /** What model calls and X reads for the member cost so far this month. */
+  spentEur: number;
+  level: FairUseLevel;
+}
+
+/** Fair use for the admin: the settings, the month so far, and every account that is not leaving. */
+export interface PortalFairUse {
+  settings: FairUse;
+  /** The first moment of the month the figures are for, UTC. */
+  monthStart: number;
+  /** What everyone together spent this month, removed accounts included. */
+  spentEur: number;
+  /** Whether that reached the ceiling, so every account is held as at its whole allowance. */
+  atCeiling: boolean;
+  members: FairUseMember[];
 }
 
 /** Where an admin's action came from. `app` is the web app's admin page, until it goes. */
@@ -195,6 +225,17 @@ export interface AdminApi {
   /** Sets them. The input is a `MemberLimits`. */
   setLimits(token: string, input: unknown): Promise<Answer<MemberLimits | Failed>>;
 
+  /** Fair use: the settings, what was spent this month, and each member's allowance and level. */
+  fairUse(token: string): Promise<Answer<PortalFairUse>>;
+  /** Sets the settings. The input is a `FairUse`. */
+  setFairUse(token: string, input: unknown): Promise<Answer<FairUse | Failed>>;
+  /** Sets what one member may use in a month, in euros, from 0 to 1,000. */
+  setAllowance(
+    token: string,
+    id: string,
+    eur: number,
+  ): Promise<Answer<{ allowanceEur: number } | Failed>>;
+
   models(token: string): Promise<Answer<AiSettings>>;
   /** Sets a workload's model. The setting is an `AiSetting` of the workload's kind. */
   setModel(
@@ -257,6 +298,9 @@ export const ADMIN_API_METHODS = [
   "setInvites",
   "limits",
   "setLimits",
+  "fairUse",
+  "setFairUse",
+  "setAllowance",
   "models",
   "setModel",
   "resetModel",

@@ -3014,6 +3014,38 @@
         ],
         "additionalProperties": false
       },
+      "FairUse": {
+        "type": "object",
+        "properties": {
+          "newMemberAllowanceEur": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "ceilingEur": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "dailySaves": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "dailyXPosts": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          }
+        },
+        "required": [
+          "newMemberAllowanceEur",
+          "ceilingEur",
+          "dailySaves",
+          "dailyXPosts"
+        ],
+        "additionalProperties": false
+      },
       "GoogleStart": {
         "type": "object",
         "properties": {
@@ -4205,6 +4237,25 @@
         ],
         "additionalProperties": false
       },
+      "LibrarianRest": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "until": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "until"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "LibrarianRun": {
         "type": "object",
         "properties": {
@@ -4227,18 +4278,6 @@
             "type": "number"
           },
           "finishedAt": {
-            "type": "number"
-          },
-          "modelCalls": {
-            "type": "number"
-          },
-          "inputUnits": {
-            "type": "number"
-          },
-          "outputUnits": {
-            "type": "number"
-          },
-          "costEur": {
             "type": "number"
           },
           "items": {
@@ -4279,10 +4318,6 @@
           "model",
           "startedAt",
           "finishedAt",
-          "modelCalls",
-          "inputUnits",
-          "outputUnits",
-          "costEur",
           "items",
           "revisions",
           "pages",
@@ -4309,17 +4344,8 @@
               "runs": {
                 "type": "number"
               },
-              "costEur": {
-                "type": "number"
-              },
               "items": {
                 "type": "number"
-              },
-              "costPerItemEur": {
-                "type": [
-                  "number",
-                  "null"
-                ]
               },
               "support": {
                 "type": [
@@ -4333,9 +4359,7 @@
             },
             "required": [
               "runs",
-              "costEur",
               "items",
-              "costPerItemEur",
               "support",
               "unsupported"
             ],
@@ -4673,9 +4697,8 @@
           "settings": {
             "$ref": "#/components/schemas/MembershipSettings"
           },
-          "budgetEur": {
-            "type": "number",
-            "minimum": 0
+          "rest": {
+            "$ref": "#/components/schemas/LibrarianRest"
           },
           "notes": {
             "type": "string"
@@ -4715,7 +4738,7 @@
         },
         "required": [
           "settings",
-          "budgetEur",
+          "rest",
           "notes",
           "connectorSections",
           "updatedAt"
@@ -4910,11 +4933,6 @@
               }
             },
             "additionalProperties": false
-          },
-          "budgetEur": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 10000
           },
           "notes": {
             "type": "string",
@@ -7332,59 +7350,6 @@
           "rank",
           "reason",
           "item"
-        ],
-        "additionalProperties": false
-      },
-      "UsageSummary": {
-        "type": "object",
-        "properties": {
-          "monthStart": {
-            "type": "number"
-          },
-          "budgetEur": {
-            "type": "number"
-          },
-          "spentEur": {
-            "type": "number"
-          },
-          "level": {
-            "type": "string",
-            "enum": [
-              "normal",
-              "reduced",
-              "essential-only"
-            ]
-          },
-          "workloads": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "workload": {
-                  "type": "string"
-                },
-                "calls": {
-                  "type": "number"
-                },
-                "spentEur": {
-                  "type": "number"
-                }
-              },
-              "required": [
-                "workload",
-                "calls",
-                "spentEur"
-              ],
-              "additionalProperties": false
-            }
-          }
-        },
-        "required": [
-          "monthStart",
-          "budgetEur",
-          "spentEur",
-          "level",
-          "workloads"
         ],
         "additionalProperties": false
       },
@@ -11252,39 +11217,6 @@
         }
       }
     },
-    "/usage": {
-      "get": {
-        "operationId": "usage",
-        "summary": "Model spend this month",
-        "security": [
-          {
-            "session": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UsageSummary"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "The request failed; `error` says why.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/changes": {
       "get": {
         "operationId": "changes",
@@ -13016,11 +12948,6 @@
                         }
                       }
                     }
-                  },
-                  "budgetEur": {
-                    "type": "number",
-                    "minimum": 0,
-                    "maximum": 10000
                   },
                   "notes": {
                     "type": "string",

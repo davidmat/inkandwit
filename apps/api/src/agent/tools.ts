@@ -205,8 +205,7 @@ export function librarianTools(host: ToolHost): ToolRegistration[] {
           run.kind === "chat" ? "standard" : "optional",
         );
       } catch (error) {
-        if (error instanceof BudgetRefused)
-          return text("Not done: the monthly budget no longer allows discovery.", true);
+        if (error instanceof BudgetRefused) return text("Not done: discovery waits for now.", true);
         return text(`Not done: the search failed (${(error as Error).message}).`, true);
       }
       if (!results.length) return text("No results.");

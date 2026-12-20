@@ -1067,23 +1067,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/usage": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Model spend this month */
-        get: operations["usage"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/changes": {
         parameters: {
             query?: never;
@@ -2849,6 +2832,12 @@ export interface components {
             name: string;
             version: string;
         };
+        FairUse: {
+            newMemberAllowanceEur: number;
+            ceilingEur: number;
+            dailySaves: number;
+            dailyXPosts: number;
+        };
         GoogleStart: {
             /** @enum {string} */
             purpose: "sign-in" | "register" | "add" | "check";
@@ -3079,6 +3068,9 @@ export interface components {
             /** @default null */
             outside: string | null;
         };
+        LibrarianRest: {
+            until: number;
+        } | null;
         LibrarianRun: {
             id: string;
             kind: string;
@@ -3086,10 +3078,6 @@ export interface components {
             model: string | null;
             startedAt: number;
             finishedAt: number;
-            modelCalls: number;
-            inputUnits: number;
-            outputUnits: number;
-            costEur: number;
             items: number;
             revisions: number;
             pages: number;
@@ -3103,9 +3091,7 @@ export interface components {
             runs: components["schemas"]["LibrarianRun"][];
             last30Days: {
                 runs: number;
-                costEur: number;
                 items: number;
-                costPerItemEur: number | null;
                 support: number | null;
                 unsupported: number;
             };
@@ -3186,7 +3172,7 @@ export interface components {
         };
         Membership: {
             settings: components["schemas"]["MembershipSettings"];
-            budgetEur: number;
+            rest: components["schemas"]["LibrarianRest"];
             notes: string;
             connectorSections: {
                 kind: string;
@@ -3252,7 +3238,6 @@ export interface components {
                 };
                 publicist?: components["schemas"]["PublicistSettings"];
             };
-            budgetEur?: number;
             notes?: string;
         };
         MyInvite: {
@@ -3773,18 +3758,6 @@ export interface components {
             rank: number;
             reason: string;
             item: components["schemas"]["Item"];
-        };
-        UsageSummary: {
-            monthStart: number;
-            budgetEur: number;
-            spentEur: number;
-            /** @enum {string} */
-            level: "normal" | "reduced" | "essential-only";
-            workloads: {
-                workload: string;
-                calls: number;
-                spentEur: number;
-            }[];
         };
         VisualScene: {
             start: number;
@@ -6238,35 +6211,6 @@ export interface operations {
             };
         };
     };
-    usage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UsageSummary"];
-                };
-            };
-            /** @description The request failed; `error` says why. */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
-            };
-        };
-    };
     changes: {
         parameters: {
             query?: {
@@ -7357,7 +7301,6 @@ export interface operations {
                             notes?: string;
                         };
                     };
-                    budgetEur?: number;
                     notes?: string;
                 };
             };

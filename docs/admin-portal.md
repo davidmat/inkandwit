@@ -5,7 +5,7 @@ The admin portal is where an admin runs Ink & Wit for everyone who uses it: the 
 It was built in milestone 19 ([#55](https://github.com/davidmat/inkandwit/issues/55)). Two things about its state today:
 
 - The web app's admin page and the API's `/admin` routes still exist beside it. They do the same things through the same functions and write to the same audit log. They are removed in the pull request that follows, once the owner has signed in to the portal on production (decision 778).
-- Planned in later pull requests of the milestone, and not in the portal yet: invite requests to approve, each member's fair-use allowance, statistics, and problems a member reported.
+- Planned in later pull requests of the milestone, and not in the portal yet: statistics, the integrations with their switches, and problems a member reported.
 
 ## Opening the portal
 
@@ -23,6 +23,7 @@ Only an account with the admin role gets in. The first account of an environment
 | Overview | How many members and admins there are and how much room is left under the ceiling on members, how many accounts are paused or being removed, how many invites are open, how many requests for an invitation wait (when any do), how many background jobs failed on their last run, and the latest records of the audit log |
 | Members | Every account: its name, its e-mail address (with "Not confirmed" beside one that is not), its role, when it joined, how many passkeys it has, whether a Google account signs in to it (never which one), when it last signed in, and whether it is open, paused or being removed (with the day, and whether the admin or the member closed it). **Invitations left**: the number of invitations the member can still send, with **Set** to change it. **Pause** and **Resume**; **Remove**, which asks once more on its own page, and **Reopen the account** until the day of deletion. An admin's account can be neither paused nor removed ([Accounts](accounts.md)). **Ways to sign in**, under the list: passkeys are always on, and signing in with Google is turned on or off here for everybody. It is off until turned on, and can be turned on only once the environment has a Google client ([Accounts](accounts.md#turn-signing-in-with-google-on)) |
 | Invites | Invite someone by e-mail address: the invitation is e-mailed, and the portal never shows its link unless the mail service did not take the message, in which case the link is shown once to pass on. **Limits**: the ceiling on members and the number of invitations a new member starts with. The list shows every invite, the admin's and each member's: who it is for, who sent it, and whether it is open, used, expired or withdrawn, with **Withdraw** for an open one. A link back into an account, which a member asks for with **Lost your passkey?**, is not an invite and is not on the list: the admin does not see who asked for one and cannot withdraw one. To shut that door for an account, pause it |
+| Fair use | What everyone spent this month against the ceiling, and every account with what it spent, its monthly allowance (with **Set**) and what waits for it now: nothing, the Librarian's own initiatives, work on request, or everything that costs. **Settings**: the allowance a new member starts with, the ceiling for everyone, and a member's saves and X posts a day ([Accounts](accounts.md#fair-use)). Figures of accounts only: nothing here says what a member saved or asked |
 | Requests | The requests for an invitation made on the landing page, oldest first: the address, the line its sender wrote, when it was asked and the day it is deleted unanswered. **Approve** e-mails an invite to the address (the link is shown once if the message was not taken); **Decline** deletes the request and sends nothing. An address that already has an account or an open invite can only be declined. **Close the form** stops the landing page taking requests, and **Open the form** starts it again ([Accounts](accounts.md#requests-for-an-invitation)) |
 | Models | For each workload, the model in use, its fallback and its price; choose another from the catalogue or type one that is not listed, reset to the default, try the web search provider, and restart re-embedding |
 | Background jobs | Every step of the 15-minute schedule with its last run, and **Run now** |
@@ -83,6 +84,8 @@ Every change an admin makes is written to `admin_audit`, whichever door it came 
 | `ways.google` | Signing in with Google is turned on or off, with what it was before |
 | `member.invites` | The number of invitations a member has left is set |
 | `limits.set` | The ceiling on members or a new member's number of invitations is changed |
+| `member.allowance` | A member's monthly allowance is set, with the amount before and after |
+| `fair-use.set` | The allowance of a new member, the ceiling for everyone or a day's limits are changed, with all four before and after |
 | `member.pause`, `member.resume` | A member's account is paused or opened again |
 | `member.remove`, `member.restore` | A member's account is closed with its day of deletion, or that is taken back |
 | `job.run` | A background job is started with Run now |

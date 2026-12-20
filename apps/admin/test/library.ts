@@ -9,6 +9,7 @@ import type {
   AiSettings,
   Answer,
   AuditEntry,
+  FairUseLevel,
   Invite,
   InviteRequest,
   JobState,
@@ -16,10 +17,11 @@ import type {
   MemberLimits,
   MemberState,
   PortalAdmin,
+  PortalFairUse,
   PortalMember,
   PortalWays,
 } from "@library/schema";
-import { REMOVAL_GRACE_DAYS } from "@library/schema";
+import { FairUse, REMOVAL_GRACE_DAYS } from "@library/schema";
 
 const REFUSED = { refused: true } as const;
 export const T0 = Date.UTC(2026, 11, 19, 9, 30);
@@ -73,6 +75,17 @@ export class Library implements AdminApi {
     },
   ];
   memberLimits: MemberLimits = { memberCeiling: 25, newMemberInvites: 3 };
+  fairUseSettings: FairUse = {
+    newMemberAllowanceEur: 10,
+    ceilingEur: 150,
+    dailySaves: 300,
+    dailyXPosts: 200,
+  };
+  /** What each member spent this month, and may: by member id. */
+  spend: Record<string, { allowanceEur: number; spentEur: number; level: FairUseLevel }> = {
+    owner: { allowanceEur: 50, spentEur: 12.4, level: "normal" },
+    m2: { allowanceEur: 10, spentEur: 10.25, level: "essential-only" },
+  };
   /** Whether the mail service takes an invite's message. */
   mail = true;
   inviteList: Invite[] = [
@@ -359,6 +372,44 @@ export class Library implements AdminApi {
         return { error: "A new member starts with 0 to 100 invitations." };
       this.memberLimits = { memberCeiling, newMemberInvites };
       return this.memberLimits;
+    });
+  }
+  async fairUse(token: string) {
+    return this.#call(token, "fairUse", [], (): PortalFairUse => {
+      const members = this.membersList
+        .filter((m) => m.state !== "leaving")
+        .map((m) => ({
+          id: m.id,
+          name: m.name,
+          ...(this.spend[m.id] ?? { allowanceEur: 10, spentEur: 0, level: "normal" as const }),
+        }));
+      const spentEur = members.reduce((sum, m) => sum + m.spentEur, 0);
+      return {
+        settings: this.fairUseSettings,
+        monthStart: Date.UTC(2026, 11, 1),
+        spentEur,
+        atCeiling: spentEur >= this.fairUseSettings.ceilingEur,
+        members,
+      };
+    });
+  }
+  async setFairUse(token: string, input: unknown) {
+    return this.#call(token, "setFairUse", [input], () => {
+      const settings = FairUse.safeParse(input);
+      if (!settings.success) return { error: "An allowance is from 0 to 1000 euros." };
+      this.fairUseSettings = settings.data;
+      return this.fairUseSettings;
+    });
+  }
+  async setAllowance(token: string, id: string, eur: number) {
+    return this.#call(token, "setAllowance", [id, eur], () => {
+      const member = this.membersList.find((m) => m.id === id && m.state !== "leaving");
+      if (!member) return { error: "no such member" };
+      if (!Number.isFinite(eur) || eur < 0 || eur > 1000)
+        return { error: "An allowance is from 0 to 1000 euros a month." };
+      const now = this.spend[id] ?? { allowanceEur: 10, spentEur: 0, level: "normal" as const };
+      this.spend[id] = { ...now, allowanceEur: eur };
+      return { allowanceEur: eur };
     });
   }
   async models(token: string) {

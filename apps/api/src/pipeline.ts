@@ -4,7 +4,7 @@
  * attempt the item is marked failed and keeps whatever earlier stages produced.
  */
 
-import { Models, REPAIR_PROMPT, type Runner } from "@library/ai";
+import { BudgetRefused, Models, REPAIR_PROMPT, type Runner } from "@library/ai";
 import { findMedia } from "@library/extractor/documents";
 import { botWall, extract, type Repair } from "@library/extractor/server";
 import { itemTypeForUrl, MAX_UPLOAD_BYTES, youtubeVideoId } from "@library/schema";
@@ -17,6 +17,7 @@ import { extractFile, fileItemType, fileSnapshotKey, hashObject } from "./docume
 import { pendingStatements } from "./encyclopedia/pending";
 import { writeSourcePage } from "./encyclopedia/sources";
 import { enrichItem } from "./enrichment";
+import { fairUseLevel } from "./fair-use";
 import { Highlights } from "./highlights";
 import { Ledger } from "./ledger";
 import { Library, STAGE_LEASE_MS, type Stage } from "./library";
@@ -34,6 +35,7 @@ import { dropReembed, type ReembedMessage, recoverStalledReembeds, reembedBatch 
 import { freshReferences } from "./references";
 import { now, sha256Hex } from "./util";
 import { type XApi, xApiFor, xCapture } from "./x-api";
+import { xReader } from "./x-booking";
 
 /**
  * A pipeline queue message. Item stages carry the item; connect carries the new highlight; index
@@ -165,8 +167,9 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
   if (message.stage === "reembed") {
     // Read the settings afresh: the run must embed with the model it was started for.
     const config = await effectiveConfig(env, { fresh: true });
-    const models = new Models(config, runner, new Ledger(env.DB, message.userId));
-    await reembedBatch(env, models, message, config.embed.model);
+    // The admin's change, not the member's work: booked to them, and never refused (decision 840).
+    const ledger = new Ledger(env.DB, message.userId, { exempt: true });
+    await reembedBatch(env, new Models(config, runner, ledger), message, config.embed.model);
     return;
   }
   const models = await modelsFor(env, message.userId, runner);
@@ -184,6 +187,14 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
   }
   const item = await library.getItem(message.itemId);
   if (!item) return; // deleted since it was queued, or not this user's
+
+  // Past twice its allowance an account rests: the summary of a new save waits, queued and not
+  // counted as a try, until the month turns or the admin raises the allowance (decision 840).
+  // The sweep for stalled jobs queues it again then.
+  const resting =
+    (message.stage === "enrich" || message.stage === "extract") &&
+    (await fairUseLevel(env.DB, message.userId)) === "resting";
+  if (resting && message.stage === "enrich") return;
 
   const target = message.stage === "connect" ? message.highlightId : "";
   const claim = await library.claim(item.id, message.stage, target);
@@ -238,8 +249,9 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
       // A link to an X post is read through the X API, once for every member (decision 667).
       const html = incoming
         ? await incoming.text()
-        : ((await xCapture(env.DB, deps.xApi ?? null, item.url)) ??
-          (await deps.fetchPage(item.url)));
+        : ((await xCapture(env.DB, deps.xApi ?? null, item.url, {
+            reader: xReader(env, library.userId),
+          })) ?? (await deps.fetchPage(item.url)));
       const bytes = new TextEncoder().encode(html);
       const hash = await sha256Hex(bytes);
       const key = snapshotKey(library.userId, item.id, hash);
@@ -285,7 +297,8 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
   if (!object) throw new Error(`snapshot ${snapshot.key} is missing from R2`);
   // Repair is a model call: it goes through the metered workload unless a test injects one, and
   // never runs for an item marked "do not process" (decision 33).
-  const repair = item.doNotProcess ? undefined : (deps.repair ?? meteredRepair(models));
+  // A resting account's page is extracted without it: reading goes on, at no cost.
+  const repair = item.doNotProcess || resting ? undefined : (deps.repair ?? meteredRepair(models));
   const html = await object.text();
   // A bot wall the owner's browser was showing when it saved: nothing to extract (decision 466).
   const wall = botWall(html);
@@ -440,6 +453,14 @@ export async function handleBatch(
       }
       const library = new Library(env.DB, messageUser(body));
       const target = body.stage === "connect" ? body.highlightId : "";
+      if (error instanceof BudgetRefused) {
+        // The account came to rest while the stage ran (a transcript's model call, or the
+        // allowance reached between the look and the call). The stage waits as a resting
+        // account's summary does: queued, with this try not counted.
+        await library.releaseWaiting(body.itemId, body.stage, target);
+        message.ack();
+        continue;
+      }
       if (final) {
         await library.recordFailure(body.itemId, body.stage, reason, target);
         // Without a transcript the item is still enriched from what its page said.
@@ -482,9 +503,21 @@ export async function recoverStalledJobs(
     .all<{ user_id: string; item_id: string; stage: Stage; target_id: string; attempts: number }>();
   let requeued = 0;
   let failed = 0;
+  // A resting account's summaries and transcripts are waiting, not stalled (decision 840): they
+  // are neither queued nor counted, and go to the back so they keep no other job out of a sweep.
+  const rests = new Map<string, boolean>();
   for (const job of results) {
     const library = new Library(env.DB, job.user_id);
     const { user_id: userId, item_id: itemId, stage } = job;
+    if (stage === "enrich" || stage === "transcribe") {
+      let resting = rests.get(userId);
+      if (resting === undefined) {
+        resting = (await fairUseLevel(env.DB, userId, at)) === "resting";
+        rests.set(userId, resting);
+        if (resting) await library.keepWaiting(at, at - STALLED_AFTER_MS);
+      }
+      if (resting) continue;
+    }
     if (job.attempts >= MAX_ATTEMPTS) {
       await library.recordFailure(
         itemId,

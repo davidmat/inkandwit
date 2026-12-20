@@ -706,15 +706,33 @@ interface CaptureRow {
 export const ARTICLE_LAYOUT = 2;
 
 /**
+ * The member a read is made for (milestone 19, criterion 14): asked what they may still read
+ * today, and told what X was asked for, so every read is booked to the member whose save caused
+ * it. A capture taken from the shared cache is no read, and is booked to nobody.
+ */
+export interface XReader {
+  /** Posts this member may still have read from X today. */
+  left(): Promise<number>;
+  book(posts: number): Promise<void>;
+}
+
+export interface XCaptureOptions {
+  now?: number;
+  /** How long a save waits for another save's read of the same post. */
+  waitMs?: number;
+  reader?: XReader;
+}
+
+/**
  * The capture document for an X address, from the shared cache or the API; null when the address
- * is not a post, no token is set, or X has nothing to give (the caller then fetches the page).
+ * is not a post, no token is set, the member or the deployment has read its posts for the day, or
+ * X has nothing to give (the caller then fetches the page).
  */
 export async function xCapture(
   db: D1Database,
   api: XApi | null,
   url: string,
-  now = Date.now(),
-  waitMs = WAIT_MS,
+  { now = Date.now(), waitMs = WAIT_MS, reader }: XCaptureOptions = {},
 ): Promise<string | null> {
   const target = xPost(new URL(url));
   if (!target || !api) return null;
@@ -734,6 +752,8 @@ export async function xCapture(
     if (kept) return renderXCapture(kept, url);
     // The budget is reserved before reading, at the most a read can cost, so saves of different
     // posts at once cannot overshoot it; what the read really cost is settled after.
+    // The member's own day first: past it, their saves read the page like anyone's would.
+    if (reader && (await reader.left()) <= 0) return null;
     const reserved = Math.min(RESERVED_A_READ, api.dailyPostLimit);
     if (!(await reserve(db, api, now, reserved))) {
       console.warn(`X daily read limit (${api.dailyPostLimit} posts) reached; reading the page`);
@@ -743,7 +763,10 @@ export async function xCapture(
     try {
       return await readAndKeep(db, api, target.id, url, now);
     } finally {
-      await spend(db, now, api.postsRead - before - reserved);
+      const read = api.postsRead - before;
+      await spend(db, now, read - reserved);
+      // X bills what it returned, also when the read then failed: booked either way.
+      await reader?.book(read);
     }
   } finally {
     await db

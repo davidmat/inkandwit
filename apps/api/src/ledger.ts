@@ -1,103 +1,85 @@
 /**
- * The usage ledger and the monthly budget (docs/architecture.md, "Budget"; decision 32). Every
- * model call is admitted here before it is made and recorded here after, per user: this is the one
- * place the budget is enforced.
+ * The usage ledger (docs/architecture.md, "Fair use"; decisions 32, 767 and 840). Every model call
+ * is admitted here before it is made and recorded here after, per member: this is the one place
+ * fair use is enforced for model calls. What a member's spend allows is `fairUseLevel`.
  */
 import {
   admits,
   type BudgetLevel,
-  budgetLevel,
   type Gate,
   monthStart,
   type Priority,
   type Usage,
   type Workload,
 } from "@library/ai";
-import type { UsageSummary } from "@library/schema";
+import { fairUseLevel, X_WORKLOAD } from "./fair-use";
 import { newId, now } from "./util";
 
+const USAGE_ROW =
+  "INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+/** What everyone spent in a month, kept beside the rows so the ceiling is one row to read. */
+const MONTH_ROW = `INSERT INTO spend_months (month, micro_eur) VALUES (?, ?)
+  ON CONFLICT(month) DO UPDATE SET micro_eur = micro_eur + excluded.micro_eur`;
+
+export interface LedgerOptions {
+  clock?: () => number;
+  /**
+   * Work the admin started for every library (a change of embedding model): it is booked to the
+   * member like any call, and never refused, or search would break for an account at its allowance.
+   */
+  exempt?: boolean;
+}
+
 export class Ledger implements Gate {
+  private readonly clock: () => number;
+  private readonly exempt: boolean;
+
   constructor(
     private readonly db: D1Database,
     readonly userId: string,
-    private readonly clock: () => number = now,
-  ) {}
-
-  async spentThisMonth(): Promise<number> {
-    const row = await this.db
-      .prepare(
-        "SELECT COALESCE(SUM(cost_micro_eur), 0) AS spent FROM usage WHERE user_id = ? AND created_at >= ?",
-      )
-      .bind(this.userId, monthStart(this.clock()))
-      .first<{ spent: number }>();
-    return row?.spent ?? 0;
+    options: LedgerOptions = {},
+  ) {
+    this.clock = options.clock ?? now;
+    this.exempt = options.exempt ?? false;
   }
 
-  async budget(): Promise<number> {
-    const row = await this.db
-      .prepare("SELECT monthly_budget_micro_eur AS budget FROM users WHERE id = ?")
-      .bind(this.userId)
-      .first<{ budget: number }>();
-    return row?.budget ?? 0;
-  }
-
-  async level(): Promise<BudgetLevel> {
-    const [spent, budget] = await Promise.all([this.spentThisMonth(), this.budget()]);
-    return budgetLevel(spent, budget);
+  level(): Promise<BudgetLevel> {
+    return fairUseLevel(this.db, this.userId, this.clock());
   }
 
   async admit(_workload: Workload, priority: Priority): Promise<boolean> {
-    if (priority === "essential") return true;
+    if (this.exempt) return true;
     return admits(await this.level(), priority);
   }
 
-  /** Records one call. */
+  /** Records one call, and adds its cost to what everyone spent this month. */
   async record(
     workload: Workload,
     priority: Priority,
     usage: Usage,
     costMicroEur: number,
   ): Promise<void> {
-    await this.db
-      .prepare(
-        "INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      )
-      .bind(
-        newId(),
-        this.userId,
-        workload,
-        priority,
-        usage.input,
-        usage.output,
-        costMicroEur,
-        this.clock(),
-      )
-      .run();
+    await this.book(workload, priority, usage.input, usage.output, costMicroEur);
   }
 
-  async summary(): Promise<UsageSummary> {
-    const since = monthStart(this.clock());
-    const [budget, { results }] = await Promise.all([
-      this.budget(),
+  /** Records posts read from X for this member: a row like a model call's (criterion 14). */
+  async recordX(posts: number, costMicroEur: number): Promise<void> {
+    if (posts > 0) await this.book(X_WORKLOAD, "essential", posts, 0, costMicroEur);
+  }
+
+  private async book(
+    workload: string,
+    priority: Priority,
+    input: number,
+    output: number,
+    costMicroEur: number,
+  ): Promise<void> {
+    const at = this.clock();
+    await this.db.batch([
       this.db
-        .prepare(
-          `SELECT workload, COUNT(*) AS calls, SUM(cost_micro_eur) AS cost FROM usage
-           WHERE user_id = ? AND created_at >= ? GROUP BY workload ORDER BY workload`,
-        )
-        .bind(this.userId, since)
-        .all<{ workload: string; calls: number; cost: number }>(),
+        .prepare(USAGE_ROW)
+        .bind(newId(), this.userId, workload, priority, input, output, costMicroEur, at),
+      this.db.prepare(MONTH_ROW).bind(monthStart(at), costMicroEur),
     ]);
-    const spent = results.reduce((sum, row) => sum + row.cost, 0);
-    return {
-      monthStart: since,
-      budgetEur: budget / 1_000_000,
-      spentEur: spent / 1_000_000,
-      level: budgetLevel(spent, budget),
-      workloads: results.map((row) => ({
-        workload: row.workload,
-        calls: row.calls,
-        spentEur: row.cost / 1_000_000,
-      })),
-    };
   }
 }

@@ -196,6 +196,13 @@ export function costMicroEur(
   return Math.round(usd * config.eurPerUsd * 1_000_000);
 }
 
+/**
+ * Sent with every model call that goes through AI Gateway (milestone 19, criterion 15; decision
+ * 842): the gateway's log keeps the figures of a call (model, tokens, cost, duration, the
+ * metadata the caller tags it with) and stores no text of its request or its answer.
+ */
+export const NO_TEXT_KEPT = { "cf-aig-collect-log-payload": "false" } as const;
+
 /** A rough token count for text a provider did not count for us (about four characters a token). */
 export function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);

@@ -192,7 +192,7 @@ An always-on agent role, one per user.
 - **No duplication:** a card is one record. Automatic work posts only to the Bulletin. A card the owner asks for in Chat is shown in the chat and on the board, and acting on it in one place updates the other. Plain conversation stays in Chat.
 - **When cards appear:** every addition updates the Encyclopedia, and a card appears only when that update finds something notable. There is no scheduled briefing. Synthesis and upkeep run once a burst of activity settles, not per item. Housekeeping is not a card: the day's changes are recorded together and listed under the Bulletin's Recent changes.
 - **Acquisitions:** suggestions arrive as cards with the reason for each, and the card shows the items, highlights or pages each one builds on. They enter the library only when the owner accepts. A decline is remembered; a card that fades untouched is not a decline.
-- **Budget:** a monthly cap across all model usage, a hard ceiling starting at 50 euros. At 80% the Librarian stops discovery, upkeep passes and optional insights. At 100% only essential enrichment of new saves continues, and page writing waits for the next month.
+- **Fair use:** the owner pays for what the Librarian uses, so the admin sets a monthly allowance for each member and a ceiling for everyone together ([Accounts](accounts.md#fair-use), decisions 767 and 840). At 80% of a member's allowance the Librarian stops discovery, upkeep passes and optional insights. At 100% work on request waits too (Chat, page writing), and only the summary of a new save continues. At 200% that waits as well, until the month turns. Saving, reading and search always go on. A member sees no amount, share or setting, only one line when the Librarian is resting: "The Librarian is resting until 1 January. Saving, reading and search go on as always."
 
 ## Periodicals
 
@@ -224,12 +224,12 @@ A second agent role on the same runtime, with its own instructions and Membershi
 ## Membership
 
 - The membership card at the top: the owner's name, the month they joined, their member number and what the library holds (items, highlights and Encyclopedia pages), with a barcode on the back. It catches the light as the pointer or the phone moves, and turns over (decision 390).
-- Structured settings: interests, exclusions, how bold the Librarian may be, push notifications, budget, followed sources, Publicist preferences.
+- Structured settings: interests, exclusions, how bold the Librarian may be, push notifications, followed sources, Publicist preferences. There is no budget to set: what the Librarian may use is the admin's to decide (fair use, above).
 - A free-text "Notes to the Librarian" box.
 - Recall cards on or off: now and then the Librarian asks a question on something the owner highlighted, and the card's answer is that highlight; how well the owner remembers decides when it is asked again.
 - What the Librarian knows about the owner: facts, events with their dates and tasks with their due dates, kept when the owner mentions them in Chat or a comment (quoting their words) or written here. The owner can mark a task done, and forget any of them. Standing instructions stay in the Notes to the Librarian.
 - A view of the interest profile the system has learned, which the owner can correct.
-- The Librarian's runs: what each cost, the cost per article over the last 30 days, and how much of what it wrote is found in the sources it cites.
+- The Librarian's runs: what each did, and how much of what it wrote is found in the sources it cites. What a run cost is shown to the admin only.
 - "How the Encyclopedia is organised": the conventions the Librarian keeps for its pages, which the owner can read and comment on.
 - Invitations: how many the member has left, a field for the e-mail address of the person they invite, and what became of each invitation they sent. An invitation is e-mailed, says which member it is from, works once and stays open for 14 days; one that expires or is withdrawn comes back. The admin sets each member's supply (decision 808, [Accounts](accounts.md)).
 - E-mail address: the account's address and whether it is confirmed. It is changed by a link sent to the new address, and is used only for messages about the account itself (decision 807).

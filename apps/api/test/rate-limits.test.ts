@@ -12,10 +12,10 @@ import type { AssistantCaller } from "@library/schema";
 import { describe, expect, it } from "vitest";
 import { AssistantService } from "../src/assistant-service";
 import { listRequests } from "../src/invite-requests";
-import { type Limit, TOO_MANY } from "../src/rate-limits";
+import { DAY_FULL, type Limit, TOO_MANY } from "../src/rate-limits";
 import { newId, sha256Hex } from "../src/util";
 import { googleEnv, person, StandInGoogle } from "./google";
-import { call, createUser, settleBackground, testEnv } from "./helpers";
+import { call, createUser, settleBackground, testEnv, withPortalSetting } from "./helpers";
 
 const LIMITS = {
   SIGN_IN_LIMIT: 20,
@@ -268,6 +268,62 @@ describe("the limit on the landing page's request form", () => {
   });
 });
 
+/** Every door a save comes through, for a member with two suggestions waiting, one on a card. */
+async function everyDoor(member: { id: string; cookie: string }) {
+  const at = Date.now();
+  const acquisition = newId();
+  const carded = newId();
+  const card = newId();
+  const suggestion = (id: string, n: number) =>
+    env.DB.prepare(
+      `INSERT INTO acquisitions (id, user_id, url, reason, origin, state, created_at, updated_at)
+       VALUES (?, ?, ?, 'Worth reading', 'web_search', 'pending', ?, ?)`,
+    ).bind(id, member.id, `https://example.com/suggested-${n}-${id}`, at, at);
+  await env.DB.batch([
+    suggestion(acquisition, 1),
+    suggestion(carded, 2),
+    env.DB.prepare(
+      `INSERT INTO cards (id, user_id, kind, body, data, state, subject_type, subject_id, fades_at, created_at, updated_at)
+       VALUES (?, ?, 'acquisition', 'Read this', '{}', 'new', 'acquisition', ?, ?, ?, ?)`,
+    ).bind(card, member.id, carded, at + 86_400_000, at, at),
+  ]);
+  const pdf = "%PDF-1.4";
+  const json =
+    (path: string, body: unknown = {}) =>
+    () =>
+      call(path, { method: "POST", body: JSON.stringify(body), cookie: member.cookie });
+  const doors: Record<string, () => Promise<Response>> = {
+    "a save": json("/items", { url: "https://example.com/one-more" }),
+    "an upload": () =>
+      call("/uploads?name=paper.pdf", {
+        method: "POST",
+        body: pdf,
+        cookie: member.cookie,
+        headers: { "Content-Type": "application/pdf", "Content-Length": String(pdf.length) },
+      }),
+    "an entry saved": json("/entries/no-such-entry/save"),
+    "a suggestion accepted": json(`/acquisitions/${acquisition}/accept`),
+    "a suggestion's card accepted": json(`/cards/${card}/act`, { action: "accept" }),
+    "a save by a tool in the page": json("/webmcp/items", { url: "https://example.com/tool" }),
+  };
+  // A connected assistant's saves are the member's too.
+  const ctx = { waitUntil() {}, passThroughOnException() {}, props: {} };
+  const service = new AssistantService(ctx as unknown as ExecutionContext, testEnv);
+  const who: AssistantCaller = { userId: member.id, clientId: "c", clientName: "Claude" };
+  const tools: Record<string, () => Promise<object>> = {
+    save: () => service.save(who, { url: "https://example.com/assistant" }),
+    acceptAcquisition: () => service.acceptAcquisition(who, { acquisitionId: acquisition }),
+    saveEntry: () => service.saveEntry(who, { entryId: "no-such-entry" }),
+  };
+  const count = async (sql: string) =>
+    (
+      await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${sql}`)
+        .bind(member.id)
+        .first<{ n: number }>()
+    )?.n;
+  return { doors, tools, count };
+}
+
 describe("the limit on saving", () => {
   const save = (cookie: string, url = "https://example.com/saved-in-a-hurry") =>
     call("/items", { method: "POST", body: JSON.stringify({ url }), cookie });
@@ -289,42 +345,7 @@ describe("the limit on saving", () => {
 
   it("holds at every door a save comes through", async () => {
     const member = await createUser("Every door");
-    const at = Date.now();
-    const acquisition = newId();
-    const carded = newId();
-    const card = newId();
-    const suggestion = (id: string, n: number) =>
-      env.DB.prepare(
-        `INSERT INTO acquisitions (id, user_id, url, reason, origin, state, created_at, updated_at)
-         VALUES (?, ?, ?, 'Worth reading', 'web_search', 'pending', ?, ?)`,
-      ).bind(id, member.id, `https://example.com/suggested-${n}-${id}`, at, at);
-    await env.DB.batch([
-      suggestion(acquisition, 1),
-      suggestion(carded, 2),
-      env.DB.prepare(
-        `INSERT INTO cards (id, user_id, kind, body, data, state, subject_type, subject_id, fades_at, created_at, updated_at)
-         VALUES (?, ?, 'acquisition', 'Read this', '{}', 'new', 'acquisition', ?, ?, ?, ?)`,
-      ).bind(card, member.id, carded, at + 86_400_000, at, at),
-    ]);
-    const pdf = "%PDF-1.4";
-    const json =
-      (path: string, body: unknown = {}) =>
-      () =>
-        call(path, { method: "POST", body: JSON.stringify(body), cookie: member.cookie });
-    const doors: Record<string, () => Promise<Response>> = {
-      "a save": json("/items", { url: "https://example.com/one-more" }),
-      "an upload": () =>
-        call("/uploads?name=paper.pdf", {
-          method: "POST",
-          body: pdf,
-          cookie: member.cookie,
-          headers: { "Content-Type": "application/pdf", "Content-Length": String(pdf.length) },
-        }),
-      "an entry saved": json("/entries/no-such-entry/save"),
-      "a suggestion accepted": json(`/acquisitions/${acquisition}/accept`),
-      "a suggestion's card accepted": json(`/cards/${card}/act`, { action: "accept" }),
-      "a save by a tool in the page": json("/webmcp/items", { url: "https://example.com/tool" }),
-    };
+    const { doors, tools, count } = await everyDoor(member);
     for (const [name, door] of Object.entries(doors)) {
       const response = await pastLimit(
         "SAVE_LIMIT",
@@ -336,15 +357,6 @@ describe("the limit on saving", () => {
       expect(response.headers.get("Retry-After"), name).toBe("60");
     }
 
-    // A connected assistant's saves are the member's too.
-    const ctx = { waitUntil() {}, passThroughOnException() {}, props: {} };
-    const service = new AssistantService(ctx as unknown as ExecutionContext, testEnv);
-    const who: AssistantCaller = { userId: member.id, clientId: "c", clientName: "Claude" };
-    const tools: Record<string, () => Promise<object>> = {
-      save: () => service.save(who, { url: "https://example.com/assistant" }),
-      acceptAcquisition: () => service.acceptAcquisition(who, { acquisitionId: acquisition }),
-      saveEntry: () => service.saveEntry(who, { entryId: "no-such-entry" }),
-    };
     for (const [name, tool] of Object.entries(tools)) {
       const answer = await pastLimit(
         "SAVE_LIMIT",
@@ -356,12 +368,60 @@ describe("the limit on saving", () => {
     }
 
     // Nothing of it was saved or accepted.
-    const count = async (sql: string) =>
-      (
-        await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${sql}`)
-          .bind(member.id)
-          .first<{ n: number }>()
-      )?.n;
+    expect(await count("items WHERE user_id = ?")).toBe(0);
+    expect(await count("acquisitions WHERE user_id = ? AND state = 'pending'")).toBe(2);
+    expect(await count("cards WHERE user_id = ? AND state = 'new'")).toBe(1);
+  });
+});
+
+describe("the day's limit on saving", () => {
+  // Fair use (criterion 13, decision 840): the admin's number of saves a member makes in a day,
+  // counted in the database, beside the minute's limit above.
+  const save = (cookie: string, n: number) =>
+    call("/items", {
+      method: "POST",
+      body: JSON.stringify({ url: `https://example.com/of-the-day-${n}` }),
+      cookie,
+    });
+
+  it("refuses a member's saves past the day's number, for good, and no other member's", async () => {
+    const member = await createUser("Saves all day");
+    const other = await createUser("Saves one");
+    await withPortalSetting("daily_saves", "2", async () => {
+      expect((await save(member.cookie, 1)).status).toBeLessThan(300);
+      expect((await save(member.cookie, 2)).status).toBeLessThan(300);
+      const refused = await save(member.cookie, 3);
+      // Not 429: sent again today it would be refused again, and hold back what waits behind it.
+      expect(refused.status).toBe(403);
+      expect(refused.headers.get("Retry-After")).toBeNull();
+      expect(await refused.json()).toEqual({ error: DAY_FULL });
+      expect(DAY_FULL).not.toMatch(/\d/);
+      // Reading goes on, and the limit is the member's own.
+      expect((await call("/items", { cookie: member.cookie })).status).toBe(200);
+      expect((await save(other.cookie, 1)).status).toBeLessThan(300);
+    });
+    // Yesterday's saves count no more.
+    await env.DB.prepare("UPDATE items SET created_at = created_at - 86400000 WHERE user_id = ?")
+      .bind(member.id)
+      .run();
+    await withPortalSetting("daily_saves", "2", async () => {
+      expect((await save(member.cookie, 4)).status).toBeLessThan(300);
+    });
+  });
+
+  it("holds at every door a save comes through", async () => {
+    const member = await createUser("Every door, all day");
+    const { doors, tools, count } = await everyDoor(member);
+    await withPortalSetting("daily_saves", "0", async () => {
+      for (const [name, door] of Object.entries(doors)) {
+        const response = await door();
+        expect(response.status, name).toBe(403);
+        expect(await response.json(), name).toEqual({ error: DAY_FULL });
+      }
+      for (const [name, tool] of Object.entries(tools))
+        expect(await tool(), name).toEqual({ error: DAY_FULL });
+    });
+    // Nothing of it was saved or accepted.
     expect(await count("items WHERE user_id = ?")).toBe(0);
     expect(await count("acquisitions WHERE user_id = ? AND state = 'pending'")).toBe(2);
     expect(await count("cards WHERE user_id = ? AND state = 'new'")).toBe(1);

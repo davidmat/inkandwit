@@ -198,10 +198,7 @@ export function Search({ api }: { api: Api }) {
       {error && <Failure message={error} onRetry={() => setAttempt((n) => n + 1)} />}
       {response && !response.meaning && (
         <p className="muted">
-          <small>
-            Meaning-based search is paused while the monthly model budget is used up; keyword
-            matches only.
-          </small>
+          <small>Meaning-based search is resting for now; these are keyword matches only.</small>
         </p>
       )}
       {!q.trim() && (

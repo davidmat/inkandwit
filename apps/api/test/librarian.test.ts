@@ -959,9 +959,10 @@ describe("web search", () => {
     gateway.webSearchStatus = 200;
     await setSpent(userId, 0.85);
     const refused = await execute(search("discover"), "too late");
-    expect(refused.output[0]?.text).toMatch(/budget no longer allows discovery/);
-    expect((await runtime.run(userId, { kind: "discover" }, "discover:budget")).reason).toMatch(
-      /budget/,
+    // What the Librarian reads, and what its run says: no share and no amount (decision 840).
+    expect(refused.output[0]?.text).toBe("Not done: discovery waits for now.");
+    expect((await runtime.run(userId, { kind: "discover" }, "discover:budget")).reason).toBe(
+      "fair use: discovery waits",
     );
   });
 
@@ -1003,7 +1004,10 @@ describe("Membership and the interest profile", () => {
       pushNotifications: false,
       bulletinFrequency: "daily",
     });
-    expect(membership.budgetEur).toBe(50);
+    // What the Librarian may use is the admin's to set and to see: a member's answer says only
+    // whether it is resting (decision 840).
+    expect(membership.rest).toBeNull();
+    expect(Object.keys(membership)).not.toContain("budgetEur");
     const updated = await json("/membership", cookie, Membership, {
       method: "PATCH",
       body: JSON.stringify({
@@ -1013,13 +1017,20 @@ describe("Membership and the interest profile", () => {
           boldness: "cautious",
         },
         notes: "Prefer primary sources over blog summaries.",
+        // A member cannot set what they may use: the field is no part of the request any more.
         budgetEur: 30,
       }),
     });
     expect(updated).toMatchObject({
       notes: "Prefer primary sources over blog summaries.",
-      budgetEur: 30,
+      rest: null,
     });
+    const allowance = await env.DB.prepare(
+      "SELECT monthly_budget_micro_eur AS allowance FROM users WHERE id = ?",
+    )
+      .bind(userId)
+      .first<{ allowance: number }>();
+    expect(allowance?.allowance).toBe(50_000_000);
     const corrected = await call("/interests", {
       method: "PUT",
       cookie,
@@ -1132,9 +1143,11 @@ describe("the budget", () => {
     await addEntries(userId, [{ title: "Queues at scale", url: "https://h.example/q" }]);
     await addItem(userId, "Something forgotten", { ageDays: 45 });
     const before = faux.state.callCount;
-    expect((await runtime.run(userId, { kind: "periodicals" }, "b1")).reason).toMatch(/budget/);
+    expect((await runtime.run(userId, { kind: "periodicals" }, "b1")).reason).toMatch(
+      /^fair use: /,
+    );
     const review = await runtime.run(userId, { kind: "review" }, "b2");
-    expect(review).toMatchObject({ status: "done", reason: expect.stringMatching(/budget/) });
+    expect(review).toMatchObject({ status: "done", reason: expect.stringMatching(/fair use: /) });
     expect(faux.state.callCount).toBe(before);
     // The daily review itself needs no model and still ran.
     expect(

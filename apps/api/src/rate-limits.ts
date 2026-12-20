@@ -1,11 +1,13 @@
 /**
  * What one caller may ask of the API in a minute (milestone 19, criterion 17; decision 811):
  * sign-in, registration and recovery by the caller's address, the landing page's request form by
- * address, saving by member. Each limit is a Workers Rate Limiting binding (`ratelimits` in
+ * address, saving by member (with the day's limit on saves beside it, which is the admin's
+ * setting and counted in the database). Each limit is a Workers Rate Limiting binding (`ratelimits` in
  * `wrangler.jsonc`), which counts per Cloudflare location and approximately: it stops a caller
  * who hammers a door, and promises no exact number.
  */
 import type { Context, MiddlewareHandler } from "hono";
+import { withinDailySaves } from "./fair-use";
 
 export type Limit =
   | "SIGN_IN_LIMIT"
@@ -42,9 +44,31 @@ export const limitByAddress =
     return next();
   };
 
+/** Why a save is refused: past the minute's limit (try again), or past the day's (final). */
+export interface SaveRefusal {
+  error: string;
+  status: 429 | 403;
+}
+
+export const DAY_FULL =
+  "The library has taken in as much as it does in one day. Save this again tomorrow.";
+
 /**
- * Whether this member may save one more thing now. Every door a save comes through asks: the
- * web app and the extension, an upload, an entry or a suggestion saved, and an assistant.
+ * Why this member may not save one more thing now, or null when they may. Every door a save
+ * comes through asks: the web app and the extension, an upload, an entry or a suggestion saved,
+ * and an assistant. Past the minute's limit the answer is 429, which a client sends again. Past
+ * the day's (fair use, decision 840) it is 403, a refusal that is final: sent again it would
+ * hold the outbox's other changes back until tomorrow.
  */
-export const savingAllowed = (env: Limits, userId: string): Promise<boolean> =>
-  withinLimit(env, "SAVE_LIMIT", userId);
+export async function savingRefused(
+  env: Limits & Pick<Env, "DB">,
+  userId: string,
+): Promise<SaveRefusal | null> {
+  if (!(await withinLimit(env, "SAVE_LIMIT", userId))) return { error: TOO_MANY, status: 429 };
+  if (!(await withinDailySaves(env.DB, userId))) return { error: DAY_FULL, status: 403 };
+  return null;
+}
+
+/** The refusal of a save, as a route answers it. */
+export const refuseSave = (c: Context, refusal: SaveRefusal) =>
+  refusal.status === 429 ? tooMany(c) : c.json({ error: refusal.error }, 403);

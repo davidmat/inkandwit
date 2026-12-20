@@ -10,6 +10,7 @@ import { xPost } from "@library/schema/urls";
 import { Library } from "./library";
 import type { PipelineMessage } from "./pipeline";
 import { ARTICLE_LAYOUT, type XApi, xArticleLacksText, xCapture } from "./x-api";
+import { xReader } from "./x-booking";
 
 /**
  * Most captures looked at in one run. Only captures kept before the layout was marked match, a
@@ -27,7 +28,7 @@ const REFRESH_A_RUN = 50;
 const READS_A_RUN = 3;
 
 export async function refreshOldXArticles(
-  env: Pick<Env, "DB" | "INGEST">,
+  env: Pick<Env, "DB" | "INGEST" | "WORKLOADS">,
   api: XApi,
 ): Promise<Record<string, number>> {
   const rows = await env.DB.prepare(
@@ -75,7 +76,12 @@ export async function refreshOldXArticles(
     reads++;
     const address = `https://x.com/i/status/${postId}`;
     try {
-      await xCapture(env.DB, api, address);
+      // Booked to the member whose item it brings up to date: the first of them, when several
+      // hold the post, as one read serves them all.
+      const first = held[0];
+      await xCapture(env.DB, api, address, {
+        ...(first ? { reader: xReader(env, first.user_id) } : {}),
+      });
     } catch (error) {
       console.error("Reading an X Article again failed; trying on the next run", error);
       continue;

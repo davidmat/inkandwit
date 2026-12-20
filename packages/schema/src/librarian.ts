@@ -265,10 +265,18 @@ export const MembershipSettings = z.object({
 });
 export type MembershipSettings = z.infer<typeof MembershipSettings>;
 
+/**
+ * All a member learns about fair use (decision 840): whether the Librarian is resting, and until
+ * when, in milliseconds. Null while it works. No amount, share or setting is ever part of an
+ * answer to a member.
+ */
+export const LibrarianRest = z.object({ until: z.number() }).nullable();
+export type LibrarianRest = z.infer<typeof LibrarianRest>;
+
 export const Membership = z.object({
   settings: MembershipSettings,
-  /** The monthly model budget in euros (decision 32). */
-  budgetEur: z.number().nonnegative(),
+  /** Whether the Librarian is resting, and until when: all a member learns of fair use. */
+  rest: LibrarianRest,
   /** Notes to the Librarian: free text loaded on every run. */
   notes: z.string(),
   /** Connectors with account-level settings, with their forms. */
@@ -301,7 +309,6 @@ export type MembershipCard = z.infer<typeof MembershipCard>;
 export const MembershipUpdate = z
   .object({
     settings: MembershipSettings.partial(),
-    budgetEur: z.number().nonnegative().max(10_000),
     notes: z.string().max(20_000),
   })
   .partial()
@@ -497,7 +504,10 @@ export type ChatSent = z.infer<typeof ChatSent>;
 export const ChatSaved = z.object({ pageId: z.string(), message: ChatMessage });
 export type ChatSaved = z.infer<typeof ChatSaved>;
 
-/** One Librarian run's cost and scores (milestone 17, decision 322). */
+/**
+ * One Librarian run's scores (milestone 17, decision 322). What a run cost is the admin's to see,
+ * in the portal: no answer to a member holds an amount (decision 840).
+ */
 export const LibrarianRun = z.object({
   id: z.string(),
   kind: z.string(),
@@ -505,10 +515,6 @@ export const LibrarianRun = z.object({
   model: z.string().nullable(),
   startedAt: z.number(),
   finishedAt: z.number(),
-  modelCalls: z.number(),
-  inputUnits: z.number(),
-  outputUnits: z.number(),
-  costEur: z.number(),
   /** Items the run took in (compile runs). */
   items: z.number(),
   revisions: z.number(),
@@ -529,10 +535,7 @@ export const LibrarianRunList = z.object({
   runs: z.array(LibrarianRun),
   last30Days: z.object({
     runs: z.number(),
-    costEur: z.number(),
     items: z.number(),
-    /** What one article taken into the Encyclopedia cost, or null when none was. */
-    costPerItemEur: z.number().nullable(),
     support: z.number().nullable(),
     unsupported: z.number(),
   }),

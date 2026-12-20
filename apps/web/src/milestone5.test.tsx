@@ -197,7 +197,7 @@ describe("search", () => {
     expect(screen.getByText(/Search everything you saved/)).toBeTruthy();
   });
 
-  it("says when meaning-based search is paused by the budget", async () => {
+  it("says when meaning-based search rests, with no word about money", async () => {
     const api: Api = {
       ...emptyApi(),
       search: vi.fn(async () => ({ meaning: false, results: [] })),

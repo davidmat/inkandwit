@@ -12,6 +12,7 @@ import {
 } from "@library/schema";
 import { connectorList } from "@library/sources";
 import { changeRow } from "./changes";
+import { librarianRest } from "./fair-use";
 import { newId, now } from "./util";
 
 interface MembershipRow {
@@ -121,19 +122,16 @@ export class Members {
   }
 
   async get(): Promise<Membership> {
-    const [row, user] = await Promise.all([
+    const [row, rest] = await Promise.all([
       this.db
         .prepare("SELECT settings, notes, updated_at FROM memberships WHERE user_id = ?")
         .bind(this.userId)
         .first<MembershipRow>(),
-      this.db
-        .prepare("SELECT monthly_budget_micro_eur AS budget FROM users WHERE id = ?")
-        .bind(this.userId)
-        .first<{ budget: number }>(),
+      librarianRest(this.db, this.userId),
     ]);
     return {
       settings: MembershipSettings.parse(row ? JSON.parse(row.settings) : {}),
-      budgetEur: (user?.budget ?? 0) / 1_000_000,
+      rest,
       notes: row?.notes ?? "",
       connectorSections: connectorList()
         .filter((c) => c.accountFields?.length)
@@ -143,13 +141,8 @@ export class Members {
   }
 
   /** Statements that store settings and notes, with their change row. */
-  writeStatements(
-    settings: MembershipSettings,
-    notes: string,
-    at: number,
-    budgetEur?: number,
-  ): D1PreparedStatement[] {
-    const statements = [
+  writeStatements(settings: MembershipSettings, notes: string, at: number): D1PreparedStatement[] {
+    return [
       this.db
         .prepare(
           `INSERT INTO memberships (user_id, settings, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
@@ -159,20 +152,12 @@ export class Members {
       changeRow(this.db, this.userId, "membership", this.userId, {
         settings,
         notes,
-        ...(budgetEur !== undefined ? { budgetEur } : {}),
         updatedAt: at,
       }),
     ];
-    if (budgetEur !== undefined)
-      statements.push(
-        this.db
-          .prepare("UPDATE users SET monthly_budget_micro_eur = ?, updated_at = ? WHERE id = ?")
-          .bind(Math.round(budgetEur * 1_000_000), at, this.userId),
-      );
-    return statements;
   }
 
-  /** The owner edits settings, the budget or the Notes to the Librarian. */
+  /** The owner edits settings or the Notes to the Librarian. */
   async update(update: MembershipUpdate): Promise<Membership> {
     const current = await this.get();
     const settings = MembershipSettings.parse({ ...current.settings, ...update.settings });
@@ -187,9 +172,7 @@ export class Members {
         }),
       );
     }
-    await this.db.batch(
-      this.writeStatements(settings, update.notes ?? current.notes, now(), update.budgetEur),
-    );
+    await this.db.batch(this.writeStatements(settings, update.notes ?? current.notes, now()));
     return this.get();
   }
 

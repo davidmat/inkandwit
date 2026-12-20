@@ -108,7 +108,6 @@ import {
   type SourceUpdate,
   TopicList,
   UpNext,
-  UsageSummary,
   type WebMcpComment,
   WebMcpCommented,
   type WebMcpHighlight,
@@ -228,7 +227,6 @@ export interface Api {
   commentOnPage(pageId: string, comment: CreateComment): Promise<PageComment>;
   /** Replies to a comment's thread, which reopens it. */
   replyToComment(commentId: string, body: string): Promise<PageComment>;
-  usage(): Promise<UsageSummary>;
   librarianRuns(): Promise<LibrarianRunList>;
   /** What the Librarian knows about the owner (decision 325). */
   memories(): Promise<OwnerMemoryList>;
@@ -663,9 +661,6 @@ export function createApi(
       return PageComment.parse(
         await unwrap(client.POST("/comments/{id}/replies", { ...id(commentId), body: { body } })),
       );
-    },
-    async usage() {
-      return UsageSummary.parse(await unwrap(client.GET("/usage")));
     },
     async webmcpSave(body) {
       return WebMcpSaved.parse(await unwrap(client.POST("/webmcp/items", { body: json(body) })));

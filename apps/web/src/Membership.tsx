@@ -27,6 +27,7 @@ import { InvitationsSection } from "./Invitations";
 import { Failure, Loading, PageHeader } from "./Layout";
 import { MembershipCardSection } from "./MembershipCard";
 import { ReadingSetting } from "./Reading";
+import { restingLine } from "./rest";
 import { SignInWaysSection } from "./SignInWays";
 import { ThisDeviceSection } from "./ThisDevice";
 
@@ -71,12 +72,11 @@ export function spoken(body: string): string {
 }
 
 const percent = (n: number | null) => (n === null ? "–" : `${Math.round(n * 100)}%`);
-const euros = (n: number) =>
-  n < 0.01 && n > 0 ? `€${n.toFixed(4)}` : `€${n.toFixed(n < 1 ? 3 : 2)}`;
 
 /**
- * What the Librarian's runs cost and how well the pages they wrote rest on the library (decision
- * 322): the last 30 days in sum, then the latest runs.
+ * How well the pages the Librarian's runs wrote rest on the library (decision 322): the last 30
+ * days in sum, then the latest runs. What a run cost is the admin's to see, in the portal, and no
+ * amount is shown here (decision 840).
  */
 function LibrarianRunsSection({ api }: { api: Api }) {
   const [list, setList] = useState<LibrarianRunList | null>(null);
@@ -94,7 +94,7 @@ function LibrarianRunsSection({ api }: { api: Api }) {
       <h2 id="librarian-runs">The Librarian's runs</h2>
       <p className="muted">
         <small>
-          What each run cost, and how much of what it wrote is found in the sources it cites.
+          What each run did, and how much of what it wrote is found in the sources it cites.
         </small>
       </p>
       {error ? <p role="alert">{error}</p> : null}
@@ -108,16 +108,6 @@ function LibrarianRunsSection({ api }: { api: Api }) {
               <dt>Runs</dt>
               <dd>{sum.runs}</dd>
             </div>
-            <div>
-              <dt>Cost</dt>
-              <dd>{euros(sum.costEur)}</dd>
-            </div>
-            {sum.costPerItemEur !== null ? (
-              <div>
-                <dt>Per article</dt>
-                <dd>{euros(sum.costPerItemEur)}</dd>
-              </div>
-            ) : null}
             {sum.support !== null ? (
               <div>
                 <dt>
@@ -153,7 +143,6 @@ function LibrarianRunsSection({ api }: { api: Api }) {
                   ) : null}
                   {details.length ? <small className="muted">{details.join(" · ")}</small> : null}
                 </span>
-                <span className="interest-weight">{euros(r.costEur)}</span>
               </li>
             );
           })}
@@ -528,7 +517,6 @@ const SECTIONS: [string, string][] = [
   ["reading-section", "Reading"],
   ["librarian-section", "The Librarian"],
   ["publicist-section", "The Publicist"],
-  ["budget-section", "Budget"],
   ["connectors-section", "Connectors"],
   ["owner-memory-section", "About you"],
   ["interest-profile-section", "Interest profile"],
@@ -550,7 +538,6 @@ export function MembershipPage({ api }: { api: Api }) {
   const [frequency, setFrequency] = useState<MembershipSettings["bulletinFrequency"]>("daily");
   const [push, setPush] = useState(false);
   const [recall, setRecall] = useState(true);
-  const [budget, setBudget] = useState("");
   const [notes, setNotes] = useState("");
   const [connectors, setConnectors] = useState<Record<string, Record<string, string>>>({});
   const [publicist, setPublicist] = useState<PublicistSettings>({
@@ -572,7 +559,6 @@ export function MembershipPage({ api }: { api: Api }) {
     setFrequency(m.settings.bulletinFrequency);
     setPush(m.settings.pushNotifications);
     setRecall(m.settings.recall);
-    setBudget(String(m.budgetEur));
     setNotes(m.notes);
     setConnectors(m.settings.connectors);
     setPublicist(m.settings.publicist);
@@ -592,7 +578,6 @@ export function MembershipPage({ api }: { api: Api }) {
     try {
       setError(null);
       setStatus(null);
-      const budgetEur = Number(budget);
       show(
         await api.updateMembership({
           settings: {
@@ -605,7 +590,6 @@ export function MembershipPage({ api }: { api: Api }) {
             connectors,
             publicist,
           },
-          ...(Number.isFinite(budgetEur) && budget !== "" ? { budgetEur } : {}),
           notes,
         }),
       );
@@ -622,7 +606,6 @@ export function MembershipPage({ api }: { api: Api }) {
     frequency,
     push,
     recall,
-    budget,
     notes,
     connectors,
     publicist,
@@ -669,6 +652,11 @@ export function MembershipPage({ api }: { api: Api }) {
           <form onSubmit={save} className="settings">
             <fieldset aria-label="Librarian" id="librarian-section">
               <legend>The Librarian</legend>
+              {membership.rest ? (
+                <p className="notice" role="note">
+                  {restingLine(membership.rest.until)}
+                </p>
+              ) : null}
               <label>
                 Interests (one per line)
                 <textarea
@@ -783,25 +771,6 @@ export function MembershipPage({ api }: { api: Api }) {
                   onChange={(e) => setPublicist((p) => ({ ...p, notes: e.target.value }))}
                 />
               </label>
-            </fieldset>
-            <fieldset aria-label="Budget" id="budget-section">
-              <legend>Budget</legend>
-              <label className="narrow-field">
-                Monthly budget (EUR)
-                <input
-                  type="number"
-                  min={0}
-                  step="0.5"
-                  value={budget}
-                  onChange={(e) => setBudget(e.target.value)}
-                />
-              </label>
-              <p className="muted">
-                <small>
-                  At the limit, saves are still summarised and Encyclopedia pages wait for the next
-                  month.
-                </small>
-              </p>
             </fieldset>
             {membership.connectorSections.length > 0 ? (
               <div id="connectors-section">
