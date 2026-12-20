@@ -23,6 +23,7 @@ const LIMITS = {
   REQUEST_LIMIT: 3,
   RECOVER_LIMIT: 5,
   SAVE_LIMIT: 60,
+  CHECK_LIMIT: 120,
 };
 
 /** An address no other test calls from (documentation range, RFC 5737 and 3849). */
@@ -408,9 +409,10 @@ describe("the limit on saving", () => {
 });
 
 describe("the check of links before a save", () => {
-  // Add reads the pasted links for the member (decision 851), so the check shares the minute's
-  // limit on saving; it makes no item, so the day's limit is not its business.
-  it("is refused past the minute's limit on saving", async () => {
+  // Add reads the pasted links for the member (decision 851). Each link counts against a limit of
+  // its own, so checking never uses up the allowance for saving; it makes no item, so the day's
+  // limit is not its business.
+  it("is refused past its own limit, counted per link, and leaves saving alone", async () => {
     const member = await createUser("Checks links");
     const check = () =>
       call("/links/check", {
@@ -418,8 +420,9 @@ describe("the check of links before a save", () => {
         body: JSON.stringify({ urls: ["http://127.0.0.1/feed"] }),
         cookie: member.cookie,
       });
-    const response = await pastLimit("SAVE_LIMIT", member.id, check, (r) => r.status === 429);
+    const response = await pastLimit("CHECK_LIMIT", member.id, check, (r) => r.status === 429);
     await tooMany(response);
+    expect((await env.SAVE_LIMIT.limit({ key: member.id })).success).toBe(true);
   });
 });
 
