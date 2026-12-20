@@ -70,6 +70,8 @@ type Outcome =
 const BODIES: Record<string, (a: Library) => { body: unknown; outcome?: Outcome; query?: string }> =
   {
     save: () => ({ body: { url: "https://example.com/bobs-own" } }),
+    // Reads the links and keeps nothing: there is nothing of Alice's to point at.
+    checkLinks: () => ({ body: { urls: ["https://example.com/bobs-own"] } }),
     upload: () => ({ body: null }),
     updateItem: () => ({ body: { doNotProcess: true } }),
     moveToShelf: () => ({ body: { shelf: "reference" } }),

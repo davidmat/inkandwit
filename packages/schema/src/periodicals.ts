@@ -45,6 +45,39 @@ export const Subscribe = z.object({
 });
 export type Subscribe = z.infer<typeof Subscribe>;
 
+/** Most links one look in the Add dialog checks: a pasted list beyond it is saved as links. */
+export const MAX_LINK_CHECKS = 20;
+
+/** Links pasted into Add, to ask what each one is before anything is saved (decision 851). */
+export const LinkCheckRequest = z.object({
+  urls: z
+    .array(z.url({ protocol: /^https?$/ }).max(8_000))
+    .min(1)
+    .max(MAX_LINK_CHECKS),
+});
+export type LinkCheckRequest = z.infer<typeof LinkCheckRequest>;
+
+/**
+ * What a link is to Periodicals: a source to subscribe to (`self`), a page that names one, or
+ * neither (`source` null). `settings` subscribe to it as they are; `label` names its kind.
+ */
+export const LinkCheck = z.object({
+  url: z.string(),
+  source: z
+    .object({
+      kind: z.string(),
+      label: z.string(),
+      title: z.string().nullable(),
+      settings: boundedRecord(z.string().max(2000)),
+      self: z.boolean(),
+    })
+    .nullable(),
+});
+export type LinkCheck = z.infer<typeof LinkCheck>;
+
+export const LinkChecks = z.object({ links: z.array(LinkCheck) });
+export type LinkChecks = z.infer<typeof LinkChecks>;
+
 /**
  * Whether checks work: `pending` until the first check, `failing` after a failed one (the
  * Source is checked again later, less often).

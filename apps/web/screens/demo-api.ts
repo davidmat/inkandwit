@@ -279,6 +279,27 @@ export const demoApi: Api = {
   connectors: () => ok({ connectors: F.CONNECTORS }),
   sources: () => data({ sources: F.SOURCES }, { sources: [] }),
   subscribe: () => fail(),
+  // A feed's own address, and a site's front page that names one (decision 851).
+  checkLinks: (urls) =>
+    ok({
+      links: urls.map((url) => {
+        const { pathname } = new URL(url);
+        const self = /feed|rss|atom/.test(pathname);
+        return {
+          url,
+          source:
+            self || pathname === "/"
+              ? {
+                  kind: "feed",
+                  label: "Feed",
+                  title: self ? "Field Notes on Software" : "Ink & Switch",
+                  settings: { address: self ? url : new URL("/feed.xml", url).href },
+                  self,
+                }
+              : null,
+        };
+      }),
+    }),
   unsubscribe: () => ok(undefined),
   checkSource: () => ok(undefined),
   entries: (query = {}) => {

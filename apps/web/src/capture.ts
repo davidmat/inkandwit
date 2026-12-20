@@ -1,10 +1,51 @@
 /**
  * Saving from the Add dialog and from drag and drop (decision 209): one or more links, and PDF or
  * EPUB files. Dropping on a Collection also adds what was saved to it. Every save goes through
- * the API, which decides the shelf.
+ * the API, which decides the shelf, unless the owner chose one in Add; Add can also subscribe to a
+ * feed instead of saving the link (decision 851).
  */
+import type { LinkCheck } from "@library/schema";
+import { itemTypeForUrl } from "@library/schema/urls";
 import type { Api } from "./api";
 import { isWaiting } from "./outbox";
+
+/** A source a link is, or names, as the API's check found it. */
+export type FoundSource = NonNullable<LinkCheck["source"]>;
+
+/** What Add does with one link (decision 851). */
+export type LinkChoice =
+  | { what: "reading" }
+  | { what: "reference" }
+  | { what: "subscribe"; source: FoundSource };
+
+/** Where the API files a save by itself: repos and tools in Reference, the rest in Reading. */
+export function shelfOfLink(link: string): "reading" | "reference" {
+  try {
+    const type = itemTypeForUrl(link);
+    return type === "repo" || type === "tool" ? "reference" : "reading";
+  } catch {
+    return "reading";
+  }
+}
+
+/** A site's front page: its address has no path. */
+export function isFrontPage(link: string): boolean {
+  try {
+    const url = new URL(link);
+    return (url.pathname === "/" || url.pathname === "") && !url.search;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * What Add offers first for a link: a feed's own address and a site's front page that names a
+ * feed are subscribed to; anything else is saved, to the shelf the API would choose.
+ */
+export function firstChoice(link: string, source: FoundSource | null | undefined): LinkChoice {
+  if (source && (source.self || isFrontPage(link))) return { what: "subscribe", source };
+  return { what: shelfOfLink(link) };
+}
 
 /** Every http(s) link in a pasted or dropped text, each once, in order. */
 export function linksIn(text: string): string[] {
@@ -40,6 +81,8 @@ export interface SaveOutcome {
   failed: { what: string; error: string }[];
   /** Files that are not PDF or EPUB, and so were not sent. */
   skipped: string[];
+  /** The names of the sources subscribed to instead of saving their links. */
+  subscribed: string[];
 }
 
 /** Saves links and files one by one, and adds each saved item to a Collection when given one. */
@@ -48,24 +91,43 @@ export async function saveAll(
   links: string[],
   files: File[],
   collectionId?: string,
+  choices: ReadonlyMap<string, LinkChoice> = new Map(),
 ): Promise<SaveOutcome> {
-  const outcome: SaveOutcome = { saved: [], reference: 0, failed: [], skipped: [] };
-  const keep = async (what: string, save: () => Promise<{ id: string; type?: string }>) => {
+  const outcome: SaveOutcome = { saved: [], reference: 0, failed: [], skipped: [], subscribed: [] };
+  const keep = async (
+    what: string,
+    save: () => Promise<{ id: string; type?: string }>,
+    toReference = false,
+  ) => {
     try {
       const { id, type } = await save();
+      // The API files repos and tools in Reference (decision 205); a link the owner sent there
+      // is moved, as their own move (one waiting offline has no item to move yet).
+      const filed = type === "repo" || type === "tool";
+      if (toReference && !filed && !isWaiting(id)) await api.moveToShelf(id, "reference");
       if (collectionId) await api.addToCollection(collectionId, id);
       outcome.saved.push(id);
-      // The API files repos and tools in Reference (decision 205); say so where they went.
-      if (type === "repo" || type === "tool") outcome.reference++;
+      if (filed || (toReference && !isWaiting(id))) outcome.reference++;
     } catch (e) {
       outcome.failed.push({ what, error: (e as Error).message });
     }
   };
-  for (const link of links) await keep(link, () => api.save(link));
+  for (const link of links) {
+    const choice = choices.get(link);
+    if (choice?.what === "subscribe") {
+      try {
+        const source = await api.subscribe(choice.source.kind, choice.source.settings);
+        outcome.subscribed.push(source.title ?? choice.source.title ?? source.address);
+      } catch (e) {
+        outcome.failed.push({ what: link, error: (e as Error).message });
+      }
+    } else await keep(link, () => api.save(link), choice?.what === "reference");
+  }
   for (const file of files)
     if (isDocument(file)) await keep(file.name, () => api.upload(file));
     else outcome.skipped.push(file.name);
-  if (outcome.saved.length) window.dispatchEvent(new Event("library:saved"));
+  if (outcome.saved.length || outcome.subscribed.length)
+    window.dispatchEvent(new Event("library:saved"));
   return outcome;
 }
 
@@ -101,6 +163,8 @@ export function describe(outcome: SaveOutcome): string {
           ? `Saved ${n === 1 ? "it" : `${n} items`} to Reference.`
           : `Saved ${n} items, ${outcome.reference} of them to Reference.`,
     );
+  if (outcome.subscribed.length)
+    parts.push(`Subscribed to ${outcome.subscribed.map((name) => `“${name}”`).join(", ")}.`);
   if (outcome.failed.length)
     parts.push(
       `${outcome.failed.length} could not be saved: ${outcome.failed.map((f) => `${f.what} (${f.error})`).join(", ")}.`,
