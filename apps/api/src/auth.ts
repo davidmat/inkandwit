@@ -27,6 +27,7 @@ import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { confirmEmail } from "./account-email";
+import { finishGoogle, signInOffer, startGoogle } from "./google-sign-in";
 import { CONFIRMED, memberLimits } from "./limits";
 import { closedAccount, stay, tellWays } from "./members";
 import { limitByAddress } from "./rate-limits";
@@ -50,8 +51,8 @@ const Name = z.string().trim().min(1).max(100);
 const RegisterOptionsBody = z.object({ token: z.string().min(1).max(200), name: Name.optional() });
 // The contract's bounded shape: anyone may post here, so the response's map is bounded (#252).
 const VerifyBody = PasskeyVerifyRequest;
-const NO_NAME = "Type the name your account should have.";
-const NOT_VALID_INVITE = "This link no longer works. Ask for a new one.";
+export const NO_NAME = "Type the name your account should have.";
+export const NOT_VALID_INVITE = "This link no longer works. Ask for a new one.";
 const REGISTERED_ALREADY = "This passkey is registered already.";
 /** What a link is told for an account that holds every passkey a link may add. */
 export const NO_ROOM_FOR_A_PASSKEY =
@@ -91,7 +92,7 @@ const SENT_TO_THE_ADDRESS_IT_HAS =
   "(invites.recovery = 0 OR u.email_verified_at <= invites.created_at)";
 
 /** Looks up an invite that can still be used. */
-async function usableInvite(db: D1Database, token: string) {
+export async function usableInvite(db: D1Database, token: string) {
   return db
     .prepare(
       `SELECT invites.id, invites.user_id, u.name FROM invites LEFT JOIN users u ON u.id = invites.user_id
@@ -102,6 +103,79 @@ async function usableInvite(db: D1Database, token: string) {
     )
     .bind(await sha256Hex(token), now())
     .first<{ id: string; user_id: string | null; name: string | null }>();
+}
+
+/**
+ * Holds an invite for the account that is being made with it, or for the passkey a link adds:
+ * the conditional update makes a second use of the same invite fail. Null when it can no longer
+ * be used. Until the account, or the passkey, is written the invite is only held: the function
+ * this returns gives it back, so that a way to sign in the database refuses does not spend the
+ * invite (#264).
+ */
+export async function claimInvite(
+  db: D1Database,
+  inviteId: string,
+  userId: string,
+  at: number,
+): Promise<(() => Promise<unknown>) | null> {
+  const claim = await db
+    .prepare(
+      `UPDATE invites SET used_at = ?, used_by = ? WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ? AND ${SENDER_OPEN} AND ${ADDRESS_FREE}`,
+    )
+    .bind(at, userId, inviteId, at)
+    .run();
+  if (claim.meta.changes !== 1) return null;
+  return () =>
+    db
+      .prepare(
+        "UPDATE invites SET used_at = NULL, used_by = NULL WHERE id = ? AND used_at = ? AND used_by = ?",
+      )
+      .bind(inviteId, at, userId)
+      .run();
+}
+
+/**
+ * The statements that make an account from the invite it holds, for one batch: the account, its
+ * first way to sign in (`way`: a passkey, or a Google identity), and the admin role for the first
+ * account of an environment.
+ */
+export function newAccount(
+  db: D1Database,
+  account: { id: string; name: string; inviteId: string; invites: number },
+  way: D1PreparedStatement,
+  at: number,
+): D1PreparedStatement[] {
+  return [
+    // An invite that was e-mailed shows that its address is the new member's: the link was only
+    // in that message. So the address first leaves any account that only carried it, unconfirmed.
+    db
+      .prepare(
+        `UPDATE users SET email = NULL, updated_at = ?2
+       WHERE email_verified_at IS NULL
+         AND email = (SELECT i.email FROM invites i WHERE i.id = ?1 AND i.sent_at IS NOT NULL)`,
+      )
+      .bind(account.inviteId, at),
+    // The account takes the address its invite was made for, unless an account has confirmed it
+    // as its own. The address is confirmed when the invite was e-mailed.
+    db
+      .prepare(
+        `INSERT INTO users (id, name, invite_id, email, email_verified_at, invites_granted, created_at, updated_at)
+       SELECT ?1, ?2, ?3, known.email, CASE WHEN known.sent_at IS NOT NULL THEN ?4 END, ?5, ?4, ?4
+       FROM (SELECT 1) one LEFT JOIN (
+         SELECT i.email, i.sent_at FROM invites i
+         WHERE i.id = ?3 AND i.email IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM users u WHERE u.email = i.email AND u.${CONFIRMED})
+       ) known ON 1`,
+      )
+      .bind(account.id, account.name, account.inviteId, at, account.invites),
+    way,
+    // The first account of an environment is its admin, who invites everyone else (decision 241).
+    db
+      .prepare(
+        "UPDATE users SET admin = 1 WHERE id = ? AND NOT EXISTS (SELECT 1 FROM users WHERE admin = 1)",
+      )
+      .bind(account.id),
+  ];
 }
 
 /** Takes a challenge out of the table: it answers one attempt, whether that succeeds or not. */
@@ -121,14 +195,21 @@ export async function takeChallenge(db: D1Database, id: string, purpose: "regist
 }
 
 /**
- * Starts a web session after a passkey answered. When the passkey checked who was using it (a
- * fingerprint, a face or a PIN: `verified`), the session records when (`passkey_at`): the admin
- * portal's sign-in asks for such a check less than five minutes old (decisions 762 and 776), and
- * a change of the account's e-mail address for one less than ten (decision 807). A passkey that
- * proved presence alone signs in, and leaves it empty. The session this browser held
- * before, if any, ends, so confirming with a passkey leaves one session, not two.
+ * Starts a web session after a passkey answered, or Google did. When the passkey checked who was
+ * using it (a fingerprint, a face or a PIN: `verified`), the session records when
+ * (`passkey_at`): the admin portal's sign-in asks for such a check less than five minutes old
+ * (decisions 762 and 776), and a change of the account's e-mail address for one less than ten
+ * (decision 807). A passkey that proved presence alone signs in, and leaves it empty. A session
+ * that a round trip to Google began records that instead (`google_at`, decision 817). The session
+ * this browser held before, if any, ends, so confirming with a passkey leaves one session, not
+ * two.
  */
-async function startSession(c: Context<AppEnv>, userId: string, verified: boolean) {
+export async function startSession(
+  c: Context<AppEnv>,
+  userId: string,
+  verified: boolean,
+  by: "passkey" | "google" = "passkey",
+) {
   const token = randomToken();
   const at = now();
   const held = getCookie(c, SESSION_COOKIE);
@@ -138,12 +219,20 @@ async function startSession(c: Context<AppEnv>, userId: string, verified: boolea
     // Expired sessions and challenges go when a new session starts, so neither table grows (#264).
     c.env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(at),
     c.env.DB.prepare("DELETE FROM auth_challenges WHERE expires_at < ?").bind(at),
+    c.env.DB.prepare("DELETE FROM sign_in_flows WHERE expires_at < ?").bind(at),
     c.env.DB.prepare("DELETE FROM sessions WHERE token_hash = ? AND client = 'web'").bind(
       heldHash ?? "",
     ),
     c.env.DB.prepare(
-      "INSERT INTO sessions (token_hash, user_id, created_at, expires_at, passkey_at) VALUES (?, ?, ?, ?, ?)",
-    ).bind(await sha256Hex(token), userId, at, at + SESSION_TTL_MS, verified ? at : null),
+      "INSERT INTO sessions (token_hash, user_id, created_at, expires_at, passkey_at, google_at) VALUES (?, ?, ?, ?, ?, ?)",
+    ).bind(
+      await sha256Hex(token),
+      userId,
+      at,
+      at + SESSION_TTL_MS,
+      by === "passkey" && verified ? at : null,
+      by === "google" ? at : null,
+    ),
   ]);
   setCookie(c, SESSION_COOKIE, token, {
     httpOnly: true,
@@ -162,6 +251,13 @@ auth.use("/register/*", limitByAddress("REGISTER_LIMIT"));
 auth.use("/sign-in/*", limitByAddress("SIGN_IN_LIMIT"));
 auth.use("/email/confirm", limitByAddress("SIGN_IN_LIMIT"));
 auth.use("/recover", limitByAddress("RECOVER_LIMIT"));
+// What the sign-in card offers, and the start of a round trip to Google (decision 816). The
+// return from Google counts itself, so that a caller past the limit lands on a page.
+auth.use("/ways", limitByAddress("SIGN_IN_LIMIT"));
+auth.use("/google/start", limitByAddress("SIGN_IN_LIMIT"));
+auth.get("/ways", signInOffer);
+auth.post("/google/start", startGoogle);
+auth.get("/google/callback", finishGoogle);
 
 // What a link to `/register` is for, so the page asks for a name only when it makes an account.
 auth.post("/register/link", async (c) => {
@@ -240,21 +336,9 @@ auth.post("/register/verify", async (c) => {
   const { credential, credentialDeviceType, credentialBackedUp, userVerified } =
     verification.registrationInfo;
   const at = now();
-  // Claim the invite first: the conditional update makes a second use of the same invite fail.
-  const claim = await c.env.DB.prepare(
-    `UPDATE invites SET used_at = ?, used_by = ? WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ? AND ${SENDER_OPEN} AND ${ADDRESS_FREE}`,
-  )
-    .bind(at, challenge.user_id, challenge.invite_id, at)
-    .run();
-  if (claim.meta.changes !== 1) return c.json({ error: "This invite has already been used." }, 403);
-  // Until the account and its passkey are written, the invite is only held: give it back if that
-  // fails, so a passkey the database refuses does not spend the invite (#264).
-  const release = () =>
-    c.env.DB.prepare(
-      "UPDATE invites SET used_at = NULL, used_by = NULL WHERE id = ? AND used_at = ? AND used_by = ?",
-    )
-      .bind(challenge.invite_id, at, challenge.user_id)
-      .run();
+  // Claim the invite first, and give it back if the account or its passkey cannot be written.
+  const release = await claimInvite(c.env.DB, challenge.invite_id, challenge.user_id, at);
+  if (!release) return c.json({ error: "This invite has already been used." }, 403);
   const passkey = [
     credential.id,
     challenge.user_id,
@@ -313,31 +397,14 @@ auth.post("/register/verify", async (c) => {
     return c.json({ error: NO_NAME }, 400);
   }
   const { newMemberInvites } = await memberLimits(c.env.DB);
-  const made = await c.env.DB.batch([
-    // An invite that was e-mailed shows that its address is the new member's: the link was only
-    // in that message. So the address first leaves any account that only carried it, unconfirmed.
-    c.env.DB.prepare(
-      `UPDATE users SET email = NULL, updated_at = ?2
-       WHERE email_verified_at IS NULL
-         AND email = (SELECT i.email FROM invites i WHERE i.id = ?1 AND i.sent_at IS NOT NULL)`,
-    ).bind(challenge.invite_id, at),
-    // The account takes the address its invite was made for, unless an account has confirmed it
-    // as its own. The address is confirmed when the invite was e-mailed.
-    c.env.DB.prepare(
-      `INSERT INTO users (id, name, invite_id, email, email_verified_at, invites_granted, created_at, updated_at)
-       SELECT ?1, ?2, ?3, known.email, CASE WHEN known.sent_at IS NOT NULL THEN ?4 END, ?5, ?4, ?4
-       FROM (SELECT 1) one LEFT JOIN (
-         SELECT i.email, i.sent_at FROM invites i
-         WHERE i.id = ?3 AND i.email IS NOT NULL
-           AND NOT EXISTS (SELECT 1 FROM users u WHERE u.email = i.email AND u.${CONFIRMED})
-       ) known ON 1`,
-    ).bind(challenge.user_id, name, challenge.invite_id, at, newMemberInvites),
-    c.env.DB.prepare(`${CREDENTIAL} VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(...passkey),
-    // The first account of an environment is its admin, who invites everyone else (decision 241).
-    c.env.DB.prepare(
-      "UPDATE users SET admin = 1 WHERE id = ? AND NOT EXISTS (SELECT 1 FROM users WHERE admin = 1)",
-    ).bind(challenge.user_id),
-  ]).then(
+  const made = await c.env.DB.batch(
+    newAccount(
+      c.env.DB,
+      { id: challenge.user_id, name, inviteId: challenge.invite_id, invites: newMemberInvites },
+      c.env.DB.prepare(`${CREDENTIAL} VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(...passkey),
+      at,
+    ),
+  ).then(
     () => true,
     async (error) => {
       // Nothing of the batch was written: no account, and the invite is given back.
@@ -498,25 +565,6 @@ export async function sessionUser(
   if (knownSessions.size >= SESSION_CHECKS_KEPT) knownSessions.clear();
   knownSessions.set(key, { user, until: Math.min(at + SESSION_CHECK_MS, row.expires_at) });
   return user;
-}
-
-/**
- * When the passkey that began the web app's session with this token checked who was using it (a
- * fingerprint, a face or a PIN); null without a live session, and for a session whose passkey
- * proved presence alone. Read from the database, not from what this instance remembers.
- */
-export async function passkeyCheckedAt(
-  db: D1Database,
-  token: string | undefined,
-): Promise<number | null> {
-  if (!token) return null;
-  const row = await db
-    .prepare(
-      "SELECT passkey_at FROM sessions WHERE token_hash = ? AND client = 'web' AND expires_at > ?",
-    )
-    .bind(await sha256Hex(token), now())
-    .first<{ passkey_at: number | null }>();
-  return row?.passkey_at ?? null;
 }
 
 /** The token of an `Authorization: Bearer` header. */

@@ -43,6 +43,9 @@ jobs:
         env:
           # Copied to the API Worker on every deploy (decision 666); unset leaves it as it is.
           X_API_BEARER_TOKEN: ${{ secrets.X_API_BEARER_TOKEN }}
+          # The Google client for signing in with Google (decision 816); unset, there is none.
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: |
           node scripts/provision.ts ${{ inputs.environment }} apps/api/wrangler.jsonc
           node scripts/provision.ts ${{ inputs.environment }} apps/mcp/wrangler.jsonc

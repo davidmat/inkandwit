@@ -19,6 +19,7 @@ import {
   CreateInvite,
   type Invite,
   type InviteList,
+  type PortalWays,
   type WebSearchTrial,
 } from "@library/schema";
 import { Hono } from "hono";
@@ -29,6 +30,7 @@ import { type Actor, actorOf, auditRecord } from "./admin-audit";
 import { ADDRESS, adminJobs } from "./admin-jobs";
 import { effectiveConfig, forgetSettings, modelsFor, storedSettings, workloadConfig } from "./ai";
 import type { AppEnv } from "./auth";
+import { GOOGLE_SETTING, googleSignIn } from "./google";
 import { allOf, inviteInsert, inviteLink, mailInvite, type NewInvite, whyNot } from "./invites";
 import { memberLimits, roomFor, unknownAddress } from "./limits";
 import { reembedProgress, startReembed } from "./reembed";
@@ -382,6 +384,46 @@ export async function revokeInvite(
   if (withdrawn?.meta.changes !== 1 && found.usedAt !== null)
     return { error: "This invite has already been used.", status: 409 };
   return found;
+}
+
+/** How members sign in beside a passkey (decision 818). */
+export async function portalWays(env: Env): Promise<PortalWays> {
+  return { google: await googleSignIn(env) };
+}
+
+/**
+ * Turns signing in with Google on or off. It can be turned on only where the Worker has a
+ * Google client; turning it off is always possible. Sessions that are open stay open: an
+ * account that should be shut is paused.
+ */
+export async function setGoogle(
+  env: Env,
+  actor: Actor,
+  on: boolean,
+): Promise<PortalWays | Problem> {
+  const before = await googleSignIn(env);
+  if (on && before === "unset")
+    return {
+      error:
+        "This environment has no Google client yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET as GitHub secrets and deploy; then it can be turned on.",
+      status: 409,
+    };
+  const at = now();
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO portal_settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    ).bind(GOOGLE_SETTING, on ? "1" : "0", at),
+    auditRecord(
+      env.DB,
+      actor,
+      "ways.google",
+      null,
+      { before: { on: before === "on" }, after: { on } },
+      at,
+    ),
+  ]);
+  return portalWays(env);
 }
 
 // The web app's admin page reaches the same functions through these routes, until the page goes

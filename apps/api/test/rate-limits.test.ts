@@ -13,7 +13,8 @@ import { describe, expect, it } from "vitest";
 import { AssistantService } from "../src/assistant-service";
 import { listRequests } from "../src/invite-requests";
 import { type Limit, TOO_MANY } from "../src/rate-limits";
-import { newId } from "../src/util";
+import { newId, sha256Hex } from "../src/util";
+import { googleEnv, person, StandInGoogle } from "./google";
 import { call, createUser, settleBackground, testEnv } from "./helpers";
 
 const LIMITS = {
@@ -132,6 +133,96 @@ describe("the limit on sign-in and registration", () => {
     if (refused) await tooMany(refused);
     expect((await post("/auth/recover", caller(), body)).status).toBe(202);
     await settleBackground();
+  });
+});
+
+describe("the limit on signing in with Google", () => {
+  const SETTING = "google_sign_in";
+  const start = (address: string | null, body: unknown) =>
+    call(
+      "/auth/google/start",
+      { method: "POST", body: JSON.stringify(body), headers: from(address) },
+      googleEnv(),
+    );
+
+  it("counts its doors with sign-in, and a new account with Google as an account", async () => {
+    const google = await StandInGoogle.open();
+    await env.DB.prepare(
+      "INSERT INTO portal_settings (key, value, updated_at) VALUES (?, '1', ?) ON CONFLICT(key) DO UPDATE SET value = '1'",
+    )
+      .bind(SETTING, Date.now())
+      .run();
+    try {
+      // What the sign-in card asks first, and the start of a round trip.
+      const address = caller();
+      const all = await answers("SIGN_IN_LIMIT", () =>
+        call("/auth/ways", { headers: from(address) }, googleEnv()),
+      );
+      expect(all.slice(0, LIMITS.SIGN_IN_LIMIT).every((response) => response.status === 200)).toBe(
+        true,
+      );
+      const refused = all.find((response) => response.status === 429);
+      expect(refused).toBeDefined();
+      if (refused) await tooMany(refused);
+      const begun = await pastLimit(
+        "SIGN_IN_LIMIT",
+        address,
+        () => start(address, { purpose: "sign-in" }),
+        (response) => response.status === 429,
+      );
+      expect(begun.status).toBe(429);
+
+      // The return from Google: a caller past the limit is sent back to the page with nothing
+      // done, and the round trip is still there for the browser that began it.
+      const other = caller();
+      const started = await start(other, { purpose: "sign-in" });
+      expect(started.status).toBe(200);
+      const binder = /__Host-google=([^;]+)/.exec(started.headers.get("Set-Cookie") ?? "")?.[1];
+      const returned = google.approve(
+        ((await started.json()) as { url: string }).url,
+        person("nobody"),
+      );
+      const comeBack = () =>
+        call(
+          `/auth/google/callback?state=${returned.state}&code=${returned.code}`,
+          { headers: from(other), cookie: `__Host-google=${binder}` },
+          googleEnv(),
+        );
+      const outcome = (response: Response) =>
+        new URL(response.headers.get("Location") ?? "").searchParams.get("google");
+      const late = await pastLimit(
+        "SIGN_IN_LIMIT",
+        other,
+        comeBack,
+        (response) => outcome(response) === "failed",
+      );
+      expect(late.status).toBe(302);
+      expect(outcome(late)).toBe("failed");
+      const kept = await env.DB.prepare(
+        "SELECT COUNT(*) AS n FROM sign_in_flows WHERE state_hash = ?",
+      )
+        .bind(await sha256Hex(returned.state))
+        .first<{ n: number }>();
+      expect(kept?.n).toBe(1);
+
+      // A new account with Google counts with the accounts made with a passkey, before the
+      // invite is read.
+      const third = caller();
+      const body = { purpose: "register", token: "no-such-invite", name: "Nobody" };
+      expect((await start(third, body)).status).toBe(403);
+      const account = await pastLimit(
+        "REGISTER_LIMIT",
+        third,
+        () => start(third, body),
+        (response) => response.status === 429,
+      );
+      expect(account.status).toBe(429);
+      // Sign-in with Google from that address is still served.
+      expect((await start(third, { purpose: "sign-in" })).status).toBe(200);
+    } finally {
+      google.close();
+      await env.DB.prepare("DELETE FROM portal_settings WHERE key = ?").bind(SETTING).run();
+    }
   });
 });
 

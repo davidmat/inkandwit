@@ -14,6 +14,7 @@ import { modelsFor } from "./ai";
 import { fadeCards, reportChanges, usersWithUnreported } from "./cards";
 import { pruneChat } from "./chat";
 import { rewriteOldSummaries } from "./enrichment";
+import { forgetRoundTrips } from "./google-sign-in";
 import { expireRequests } from "./invite-requests";
 import { forgetUnusedInvites } from "./invites";
 import { runSchedule } from "./periodicals";
@@ -82,13 +83,15 @@ export async function runJob(env: Env, job: JobName, force: boolean): Promise<Co
     case "removals": {
       // Deletes what is past its day: requests for an invitation that waited 90 days (criterion
       // 8), invites nobody used 30 days after they closed (decision 812), links back into an
-      // account a day after they were made (decision 813), then the accounts whose 30 days to
-      // undo have passed (criterion 12). "Run now" deletes nothing sooner: the time is the
-      // request's, the invite's, the link's or the account's, not the schedule's.
+      // account a day after they were made (decision 813), round trips to Google that were given
+      // up (decision 816), then the accounts whose 30 days to undo have passed (criterion 12).
+      // "Run now" deletes nothing sooner: the time is the request's, the invite's, the link's,
+      // the round trip's or the account's, not the schedule's.
       const requests = await expireRequests(env.DB, at);
       const links = await forgetRecoveryLinks(env.DB, at);
       const invites = await forgetUnusedInvites(env.DB, at);
-      return { ...(await runRemovals(env, at)), requests, invites, links };
+      const trips = await forgetRoundTrips(env.DB, at);
+      return { ...(await runRemovals(env, at)), requests, invites, links, trips };
     }
   }
 }

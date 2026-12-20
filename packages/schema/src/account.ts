@@ -166,6 +166,85 @@ export const Passkey = z.object({
 });
 export type Passkey = z.infer<typeof Passkey>;
 
+/** The Google account that opens this account, as Membership shows it. */
+export const GoogleWay = z.object({
+  /** The address Google showed for it, so its member can tell which one it is; null if none. */
+  label: z.string().nullable(),
+  createdAt: z.number(),
+  lastUsedAt: z.number().nullable(),
+});
+export type GoogleWay = z.infer<typeof GoogleWay>;
+
 /** Answer of `GET /membership/ways` and of every change to it: the account's ways to sign in. */
-export const SignInWays = z.object({ passkeys: z.array(Passkey) });
+export const SignInWays = z.object({
+  passkeys: z.array(Passkey),
+  /** The Google account that signs in to this account; null when none does. */
+  google: GoogleWay.nullable(),
+  /** Whether signing in with Google is on, so that one can be added. */
+  googleOffered: z.boolean(),
+  /**
+   * What a change asks for first, in the last ten minutes: the passkey while the account has
+   * one, and Google only for an account that signs in with nothing else (decision 817).
+   */
+  check: z.enum(["passkey", "google"]),
+});
 export type SignInWays = z.infer<typeof SignInWays>;
+
+/** Answer of `GET /auth/ways`: what the sign-in card offers beside a passkey. */
+export const SignInOffer = z.object({ google: z.boolean() });
+export type SignInOffer = z.infer<typeof SignInOffer>;
+
+/** What a round trip to Google is for (decision 816). */
+export const GOOGLE_PURPOSES = ["sign-in", "register", "add", "check"] as const;
+export type GooglePurpose = (typeof GOOGLE_PURPOSES)[number];
+
+/**
+ * Body of `POST /auth/google/start`. The answer is the address at Google to send the browser
+ * to; Google sends it back to the API, which sends it on to the web app with what came of it.
+ */
+export const GoogleStart = z.object({
+  purpose: z.enum(GOOGLE_PURPOSES),
+  /** `register`: the invite's token, and the name the new account gets. */
+  token: z.string().min(1).max(200).optional(),
+  name: z.string().trim().min(1).max(100).optional(),
+  /** `sign-in`: the hand-off the page was asked to go on to, as its address has it. */
+  continue: z.string().max(2000).optional(),
+  /** `sign-in`: a member who deleted their account signs in to keep it. */
+  keepAccount: z.boolean().optional(),
+});
+export type GoogleStart = z.infer<typeof GoogleStart>;
+export const GoogleStarted = z.object({ url: z.string() });
+export type GoogleStarted = z.infer<typeof GoogleStarted>;
+
+/**
+ * What came of a round trip to Google, as the web app reads it from `?google=` on the page the
+ * API sends the browser back to. The app shows its own sentence for each; nothing else is read
+ * from the address but the day in `until`.
+ */
+export const GOOGLE_OUTCOMES = [
+  /** Sign-in: no account is opened by this Google account. */
+  "unknown",
+  /** Sign-in: the account is paused. */
+  "paused",
+  /** Sign-in: the account was closed by the admin and will be deleted on `until`. */
+  "closed",
+  /** Sign-in: its member deleted the account, and can keep it until `until`. */
+  "deleted",
+  /** A new account: the invite no longer works. */
+  "invite",
+  /** A new account: this Google account opens an account already, which is now signed in. */
+  "member",
+  /** Membership: Google was added as a way to sign in. */
+  "added",
+  /** Membership: this Google account opens another account. */
+  "taken",
+  /** Membership: confirmed with Google, so a change can be made for ten minutes. */
+  "checked",
+  /** Membership: another Google account than the one that opens this account was chosen. */
+  "other",
+  /** Signing in with Google is off. */
+  "off",
+  /** Anything else: the round trip was given up, took too long, or Google refused. */
+  "failed",
+] as const;
+export type GoogleOutcome = (typeof GOOGLE_OUTCOMES)[number];

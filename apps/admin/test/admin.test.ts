@@ -511,6 +511,39 @@ describe("the pages", () => {
     expect(called("members").length).toBe(1);
   });
 
+  it("shows who signs in with Google, and turns it on and off where there is a client", async () => {
+    const cookie = await signIn();
+    // Whether a Google account opens an account, never which one: the stand-in's second member.
+    let html = await (await get("/members", cookie)).text();
+    expect(html.match(/<td>Yes<\/td>/g)).toHaveLength(1);
+    expect(html).not.toContain("gmail");
+    // Off until the admin turns it on.
+    expect(html).toContain("<strong>Google: off.</strong>");
+    expect(html).toContain('name="on" value="1"');
+    const on = await post("/ways/google", cookie, { on: "1" });
+    expect(on.status).toBe(303);
+    expect(on.headers.get("Location")).toBe("/members#ways");
+    expect(called("setGoogle")).toEqual([["setGoogle", true]]);
+    html = await (await get("/members", cookie)).text();
+    expect(html).toContain("<strong>Google: on.</strong>");
+    expect(html).toContain('name="on" value="0"');
+    await post("/ways/google", cookie, { on: "0" });
+    expect(called("setGoogle").at(-1)).toEqual(["setGoogle", false]);
+    // A post without the form's own value changes nothing.
+    await post("/ways/google", cookie, {});
+    await post("/ways/google", cookie, { on: "true" });
+    expect(called("setGoogle").length).toBe(2);
+
+    // Without a Google client there is nothing to turn on, and a post that tries is told why.
+    library.google = "unset";
+    html = await (await get("/members", cookie)).text();
+    expect(html).toContain("<strong>Google: not set up.</strong>");
+    expect(html).not.toContain('name="on"');
+    const refused = await post("/ways/google", cookie, { on: "1" });
+    expect(refused.status).toBe(409);
+    expect(await refused.text()).toContain("This environment has no Google client yet.");
+  });
+
   it("pauses and resumes a member, and never offers that for an admin", async () => {
     const cookie = await signIn();
     const html = await (await get("/members", cookie)).text();

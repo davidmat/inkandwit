@@ -2067,12 +2067,24 @@ export const ACCOUNT_EMAIL: AccountEmail = {
   verified: true,
   pending: null,
 };
-/** The member's passkeys, in Membership: one in a passkey manager, one on a security key. */
+/**
+ * The ways to sign in, in Membership: one passkey in a passkey manager and one on a security
+ * key. This is the admin's account, which signs in with a passkey only.
+ */
 export const SIGN_IN_WAYS: SignInWays = {
   passkeys: [
     { id: "pk1", createdAt: NOW - 12 * DAY, lastUsedAt: NOW - 2 * 3_600_000, synced: true },
     { id: "pk2", createdAt: NOW - 3 * DAY, lastUsedAt: null, synced: false },
   ],
+  google: null,
+  googleOffered: false,
+  check: "passkey",
+};
+/** The Google account that signs in to a member's account, as Membership lists it. */
+export const GOOGLE_WAY: NonNullable<SignInWays["google"]> = {
+  label: "david.reads@example.com",
+  createdAt: NOW - 9 * DAY,
+  lastUsedAt: NOW - DAY,
 };
 export const MY_INVITES: MyInvites = {
   left: 1,

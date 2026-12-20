@@ -15,7 +15,7 @@ There are two kinds of page (decision 631). **Guides** are written to you and wa
 | [Getting started](getting-started.md) | Signing in, installing the app, and saving from Chrome, Android and the iPhone |
 | [Link or extension](link-or-extension.md) | Which pages are fine saved as a link, which need the Chrome extension (X, paywalls, sign-ins), and what each looks like saved |
 | [Connect an assistant](assistants.md) | The Ink & Wit connector for Claude and ChatGPT, and the Agent Skill that goes with it |
-| [Accounts, invites and passkeys](accounts.md) | Inviting someone, a member's invitations and the limits, requests for an invitation from the landing page, the account's e-mail address, limits on calls, the first account of an environment, adding a passkey, pausing or removing a member, deleting your own account, and what deletion removes |
+| [Accounts, invites and passkeys](accounts.md) | Inviting someone, a member's invitations and the limits, requests for an invitation from the landing page, the account's e-mail address, limits on calls, the ways to sign in and signing in with Google, the first account of an environment, adding a passkey, pausing or removing a member, deleting your own account, and what deletion removes |
 
 ### Migration guides
 

@@ -214,21 +214,37 @@ export async function closedAccount(
   db: D1Database,
   userId: string,
 ): Promise<{ message: string; status: 403 | 409 }> {
-  const row = await account(db, userId);
-  if (row?.removal_at && row.paused_by === "member" && row.removal_at > now())
+  const closed = await closedState(db, userId);
+  if (closed.how === "deleted")
     return {
-      message: `You deleted this account. It will be gone for good on ${day(row.removal_at)}. Until then you can keep it.`,
+      message: `You deleted this account. It will be gone for good on ${day(closed.until)}. Until then you can keep it.`,
       status: 409,
     };
-  if (row?.removal_at)
+  if (closed.how === "closed")
     return {
-      message: `This account was closed and will be deleted on ${day(row.removal_at)}. Ask the person who invited you if that is a mistake.`,
+      message: `This account was closed and will be deleted on ${day(closed.until)}. Ask the person who invited you if that is a mistake.`,
       status: 403,
     };
   return {
     message: "This account is paused. Ask the person who invited you.",
     status: 403,
   };
+}
+
+/**
+ * How an account that is not open is closed: its member deleted it and can still keep it, it is
+ * closed and will be deleted, or it is paused. A sign-in with Google comes back to the web app
+ * through an address, which carries this and the day, and the app says it in its own words.
+ */
+export async function closedState(
+  db: D1Database,
+  userId: string,
+): Promise<{ how: "deleted" | "closed"; until: number } | { how: "paused" }> {
+  const row = await account(db, userId);
+  if (row?.removal_at && row.paused_by === "member" && row.removal_at > now())
+    return { how: "deleted", until: row.removal_at };
+  if (row?.removal_at) return { how: "closed", until: row.removal_at };
+  return { how: "paused" };
 }
 
 /**

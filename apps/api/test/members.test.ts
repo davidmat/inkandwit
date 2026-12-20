@@ -570,6 +570,28 @@ async function everyTable(userId: string, library: { page: string; highlight: st
       { code_hash: newId(), origin: EXTENSION, expires_at: at, created_at: at },
     ],
     [
+      "identities",
+      {
+        id: newId(),
+        provider: "google",
+        subject: newId(),
+        label: "alice@gmail.test",
+        created_at: at,
+      },
+    ],
+    [
+      "sign_in_flows",
+      {
+        state_hash: newId(),
+        binder_hash: "hash",
+        purpose: "check",
+        nonce: "nonce",
+        verifier: "verifier",
+        session_hash: "hash",
+        expires_at: at,
+      },
+    ],
+    [
       "idempotency_keys",
       {
         key: newId(),
