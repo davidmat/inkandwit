@@ -238,13 +238,20 @@ export function decodeFeed(bytes: ArrayBuffer, contentType: string | null): stri
   }
 }
 
+/** A numeric entity's character; one that names no character is left as it was written. */
+function character(code: number, written: string): string {
+  if (!Number.isSafeInteger(code) || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff))
+    return written;
+  return String.fromCodePoint(code);
+}
+
 /** A page's own title, from its `<title>`, with entities decoded; null when it has none. */
 function pageTitle(html: string): string | null {
   const raw = /<title[^>]*>([^<]*)<\/title>/i.exec(html.slice(0, 100_000))?.[1];
   if (!raw) return null;
   const text = raw
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(Number.parseInt(n, 16)))
+    .replace(/&#(\d+);/g, (whole, n) => character(Number(n), whole))
+    .replace(/&#x([0-9a-f]+);/gi, (whole, n) => character(Number.parseInt(n, 16), whole))
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
     .replace(/&lt;/g, "<")

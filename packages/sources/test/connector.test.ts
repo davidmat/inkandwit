@@ -140,6 +140,23 @@ describe("feed connector", () => {
     expect(await recognise("http://127.0.0.1/feed", io)).toBeNull();
   });
 
+  it("keeps a page's feed when its title has an entity that names no character", async () => {
+    const SITE = "https://odd.example.org/";
+    const page = fixture("site-page.html").replace(
+      /<title>[^<]*<\/title>/i,
+      "<title>Notes &#x110000; &#55296; &amp; more</title>",
+    );
+    const { io } = web({
+      [SITE]: { body: page, headers: { "Content-Type": "text/html" } },
+      [`${SITE}feed/`]: { body: fixture("wordpress-rss2.xml") },
+    });
+    expect(await recognise(SITE, io)).toMatchObject({
+      settings: { address: `${SITE}feed/` },
+      title: "Notes &#x110000; &#55296; & more",
+      self: false,
+    });
+  });
+
   it("says when a page names no feed, and that checking again will not help", async () => {
     const { io } = web({ "https://x.example.com/": { body: fixture("page-without-feed.html") } });
     const error = await feedConnector
