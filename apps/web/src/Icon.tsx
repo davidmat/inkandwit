@@ -11,6 +11,8 @@ const PATHS = {
   more: "M5 12h.01M12 12h.01M19 12h.01",
   close: "M6 6l12 12M18 6L6 18",
   down: "M6 9l6 6 6-6",
+  up: "M6 15l6-6 6 6",
+  external: "M14 5h5v5M19 5l-8 8M10 7H5v12h12v-5",
   periodicals: "M5 5a14 14 0 0 1 14 14M5 11a8 8 0 0 1 8 8M5 18.5h.01",
   collection: "M4 7h16v12H4zM7 4h10M6 10h12",
   back: "M15 6l-6 6 6 6",

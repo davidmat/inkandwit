@@ -180,6 +180,9 @@ export const SCREENS: Screen[] = [
   { name: "reader-shared", path: "/items/a2", states: ["ready"] },
   { name: "encyclopedia", path: "/encyclopedia", states: ["ready", "empty", "loading", "error"] },
   { name: "encyclopedia-kind", path: "/encyclopedia?kind=concept", states: ["ready"] },
+  // A page found by its name as it is typed, and a name no page has (#387).
+  { name: "encyclopedia-find", path: "/encyclopedia?find=agent", states: ["ready"] },
+  { name: "encyclopedia-find-none", path: "/encyclopedia?find=zebra", states: ["ready"] },
   { name: "encyclopedia-page", path: "/encyclopedia/pg1", states: ["ready", "loading", "error"] },
   // A long Topic page: forty items and thirty sources (#366).
   { name: "encyclopedia-topic", path: "/encyclopedia/pg2", states: ["ready"] },

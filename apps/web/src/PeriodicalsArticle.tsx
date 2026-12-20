@@ -64,6 +64,30 @@ function fileName(url: string): string {
  */
 export const BAR_NEEDS = { save: 540, saved: 630 };
 
+/** One step along the list: a link to the entry before or after, or its place where there is none. */
+function Step({
+  href,
+  name,
+  keys,
+  icon,
+}: {
+  href: string | null;
+  name: string;
+  keys: string;
+  icon: "up" | "down";
+}) {
+  return href ? (
+    <a className="icon-button" href={href} title={name} aria-keyshortcuts={keys}>
+      <Icon name={icon} size={18} />
+      <span className="visually-hidden">{name}</span>
+    </a>
+  ) : (
+    <button type="button" className="icon-button" disabled aria-label={name}>
+      <Icon name={icon} size={18} />
+    </button>
+  );
+}
+
 /**
  * The open entry (decision 454): its source, title, author and date, then the content as blocks
  * drawn by the item reader's view, read-only. The toolbar saves it, marks it read or unread,
@@ -363,24 +387,21 @@ export function PeriodicalsArticle({
               rel="noopener noreferrer"
               title="Open original"
             >
-              <span aria-hidden="true">↗</span>
+              <Icon name="external" size={18} />
               <span className="visually-hidden">Open original</span>
             </a>
           </>
         ) : (
           <span className="grow" />
         )}
-        {prevHref ? (
-          <a className="icon-button" href={prevHref} title="Previous entry">
-            <span aria-hidden="true">↑</span>
-            <span className="visually-hidden">Previous entry</span>
-          </a>
-        ) : null}
-        {nextHref ? (
-          <a className="icon-button" href={nextHref} title="Next entry">
-            <span aria-hidden="true">↓</span>
-            <span className="visually-hidden">Next entry</span>
-          </a>
+        {/* Previous and next stand together and keep their places (decision 901): at an end of
+            the list the one with nowhere to go is drawn and not offered, so a press where next
+            was a moment ago never lands on previous. */}
+        {prevHref || nextHref ? (
+          <>
+            <Step href={prevHref} name="Previous entry" keys="k" icon="up" />
+            <Step href={nextHref} name="Next entry" keys="j" icon="down" />
+          </>
         ) : null}
         {/* On a phone the toolbar is one row: what is used less is behind More (decision 790). */}
         {entry && compact ? (
