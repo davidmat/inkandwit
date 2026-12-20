@@ -1860,9 +1860,16 @@ textarea.draft-body {
   inset: 0;
   justify-content: center;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 10vh 16px 16px;
   position: fixed;
   z-index: 60;
+}
+
+/* The page behind a dialog stays where it is (decision 830): a wheel or a finger on the dimmed
+   page scrolled it under the dialog. */
+html:has(.dialog-backdrop) {
+  overflow: hidden;
 }
 
 .add-dialog {

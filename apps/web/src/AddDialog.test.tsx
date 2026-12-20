@@ -25,6 +25,21 @@ describe("AddDialog", () => {
     opener.remove();
   });
 
+  it("closes on a click on the dimmed page, but not with links in it that would be lost (#379)", () => {
+    const onClose = vi.fn();
+    render(<AddDialog api={{} as Api} onClose={onClose} />);
+    const backdrop = screen.getByRole("dialog").parentElement as HTMLElement;
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "https://a.example/post" } });
+    fireEvent.mouseDown(backdrop);
+    fireEvent.click(backdrop);
+    expect(onClose).not.toHaveBeenCalled();
+    // Escape and Close are the ways out with links in it. With nothing typed, the click closes it.
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "  " } });
+    fireEvent.mouseDown(backdrop);
+    fireEvent.click(backdrop);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("says when a save went to Reference, with a link there", async () => {
     let n = 0;
     const api = {
