@@ -106,7 +106,7 @@ describe("search", () => {
       within(results)
         .getAllByTestId("matched-by")
         .map((m) => m.textContent),
-    ).toEqual(["keyword and meaning match", "meaning match"]);
+    ).toEqual(["Matches your words and the meaning", "Matches the meaning"]);
     expect(within(results).getByText("errors", { selector: "mark" })).toBeTruthy();
 
     // The kind chips filter as buttons that say which one is on.
@@ -125,6 +125,45 @@ describe("search", () => {
     expect([...container.querySelectorAll("mark")].map((m) => m.textContent)).toEqual([
       "Errors",
       "a+b",
+    ]);
+  });
+
+  it("says why a result was found only where the results differ in it (#384)", async () => {
+    const result = (id: string, matchedBy: ("keyword" | "meaning")[]) => ({
+      kind: "item" as const,
+      id,
+      itemId: id,
+      title: `Result ${id}`,
+      snippet: "",
+      matchedBy,
+      score: 1,
+    });
+    const search = vi
+      .fn()
+      .mockResolvedValueOnce({
+        meaning: true,
+        results: [result("1", ["keyword", "meaning"]), result("2", ["keyword", "meaning"])],
+      })
+      .mockResolvedValue({
+        meaning: true,
+        results: [result("1", ["keyword"]), result("2", ["meaning"])],
+      });
+    render(<Search api={{ ...emptyApi(), search }} />);
+    const box = screen.getByLabelText("Search the library");
+    fireEvent.change(box, { target: { value: "w" } });
+    await act(async () => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+    });
+    // Both were found the same way: the line the review read under every result is not there.
+    expect(screen.getByText("Result 2")).toBeTruthy();
+    expect(screen.queryAllByTestId("matched-by")).toHaveLength(0);
+    fireEvent.change(box, { target: { value: "x" } });
+    await act(async () => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+    });
+    expect(screen.getAllByTestId("matched-by").map((m) => m.textContent)).toEqual([
+      "Matches your words",
+      "Matches the meaning",
     ]);
   });
 

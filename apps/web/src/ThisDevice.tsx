@@ -20,16 +20,16 @@ export function ThisDeviceSection({ api, pushOn }: { api: Api; pushOn: boolean }
     <section aria-labelledby="this-device" id="this-device-section" className="settings-section">
       <h2 id="this-device">This device</h2>
       {install.kind === "installed" ? (
-        <p>The Library is installed on this device.</p>
+        <p>Ink & Wit is installed on this device.</p>
       ) : install.kind === "offered" ? (
         <div className="this-device-install">
-          <p>Install the Library to open it from the Dock, the taskbar or the Home Screen.</p>
+          <p>Install Ink & Wit to open it from the Dock, the taskbar or the Home Screen.</p>
           <button type="button" className="primary" onClick={() => void install.install()}>
             Install
           </button>
         </div>
       ) : (
-        <p>Install the Library to open it from the Dock or the Home Screen. {install.hint}</p>
+        <p>Install Ink & Wit to open it from the Dock or the Home Screen. {install.hint}</p>
       )}
       <Notifications api={api} pushOn={pushOn} />
       <OfflineCopies />
@@ -104,7 +104,7 @@ function Notifications({ api, pushOn }: { api: Api; pushOn: boolean }) {
       if (on) {
         const result = await turnOn(api);
         if (result.state === "denied")
-          setStatus("Notifications are blocked for the Library in this browser’s settings.");
+          setStatus("Notifications are blocked for Ink & Wit in this browser’s settings.");
         else if (result.state === "not-set-up") setSetUp(false);
         else setStatus("Notifications are on for this device.");
       } else {
@@ -140,7 +140,7 @@ function Notifications({ api, pushOn }: { api: Api; pushOn: boolean }) {
           Screen, open it from there, and turn them on in this section.
         </p>
       ) : support === "unsupported" ? (
-        <p className="muted">This browser cannot show notifications from the Library.</p>
+        <p className="muted">This browser cannot show notifications from Ink & Wit.</p>
       ) : (
         <label className="check">
           <input
