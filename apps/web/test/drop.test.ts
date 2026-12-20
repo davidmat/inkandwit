@@ -136,7 +136,7 @@ async function drag(page: Page, data: JSHandle) {
 describe("dropping onto the Library", () => {
   it("shows the overlay while dragging and saves a list of links on release", async () => {
     const { page, calls } = await open();
-    await page.getByRole("navigation", { name: "Library views" }).waitFor();
+    await page.getByRole("navigation", { name: "Reading views" }).waitFor();
     const data = await transfer(page, {
       links: ["https://example.com/one", "https://example.com/two"],
     });
@@ -157,7 +157,7 @@ describe("dropping onto the Library", () => {
 
   it("saves a dropped PDF file", async () => {
     const { page, calls } = await open();
-    await page.getByRole("navigation", { name: "Library views" }).waitFor();
+    await page.getByRole("navigation", { name: "Reading views" }).waitFor();
     const data = await transfer(page, { pdf: "paper.pdf" });
     await drag(page, data);
     await page.getByTestId("drop-overlay").waitFor();

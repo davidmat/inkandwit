@@ -57,7 +57,7 @@ describe("AddDialog", () => {
     const status = await screen.findByRole("status");
     expect(status.textContent).toContain("Saved 2 items, 1 of them to Reference.");
     expect(screen.getByRole("link", { name: "Open Reference" }).getAttribute("href")).toBe(
-      "/?shelf=reference",
+      "/reference",
     );
   });
 

@@ -27,6 +27,7 @@ import { libraryChanged } from "./events";
 import { Icon } from "./Icon";
 import { ItemRow } from "./ItemRow";
 import { Empty, Failure, Loading, PageHeader } from "./Layout";
+import { LibrarianSwitch } from "./Librarian";
 import { movesFor, SHELF_LABEL } from "./Library";
 import { NoteEditor } from "./NoteEditor";
 import { usePageTitle } from "./title";
@@ -107,6 +108,7 @@ export function EncyclopediaHome({ api, kind }: { api: Api; kind?: string | unde
     <DropZone api={api} onSaved={refresh}>
       <section>
         <PageHeader title="Encyclopedia" tab />
+        <LibrarianSwitch current="encyclopedia" />
         <search>
           <form
             className="search-form"

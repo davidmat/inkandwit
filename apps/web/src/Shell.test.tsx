@@ -132,33 +132,43 @@ describe("Shell", () => {
     await waitFor(() => expect(more.getAttribute("aria-expanded")).toBe("false"));
   });
 
-  it("groups the places as the spec does: Read, Know, Librarian, Write (milestone 15)", async () => {
-    await renderShell("/");
+  it("lists the four sections, the Librarian's places under it (decision 850)", async () => {
+    await renderShell("/chat");
     const nav = screen.getByRole("navigation", { name: "Sections" });
     const names = within(nav)
       .getAllByRole("link")
       .map((a) => a.textContent?.trim().replace(/\s*\d+\s*\w+$/, ""));
-    // After the wordmark and the search button come the two entry points, Library and Periodicals.
+    // After the wordmark and the search button come the four sections, then Collections and the
+    // Writing desk.
     expect(names.slice(2)).toEqual([
-      "Library",
+      "Reading",
+      "Reference",
       "Periodicals",
+      "Librarian",
+      "Bulletin",
+      "Chat",
       "Encyclopedia",
       "Collections",
       "Sync engines",
       "Essays on memory",
-      "Chat",
-      "Bulletin",
       "Writing desk",
     ]);
-    expect(
+    const marked = (value: string) =>
       within(nav)
-        .getAllByText(/^(Read|Know|Librarian|Write)$/)
-        .map((e) => e.textContent),
-    ).toEqual(["Read", "Know", "Librarian", "Write"]);
-    const current = within(nav)
-      .getAllByRole("link")
-      .filter((a) => a.getAttribute("aria-current") === "page");
-    expect(current.map((a) => a.textContent?.trim())).toEqual(["Library"]);
+        .getAllByRole("link")
+        .filter((a) => a.getAttribute("aria-current") === value)
+        .map((a) => a.textContent?.trim());
+    expect(marked("page")).toEqual(["Chat"]);
+    // The Librarian's section is the one the page is in.
+    expect(marked("true")).toEqual(["Librarian"]);
+    const tabs = within(document.querySelector(".tabbar") as HTMLElement);
+    expect(tabs.getAllByRole("link").map((a) => a.textContent?.trim())).toEqual([
+      "Reading",
+      "Reference",
+      "Periodicals",
+      "Librarian",
+    ]);
+    expect(tabs.getByRole("link", { name: "Librarian" }).getAttribute("aria-current")).toBe("page");
   });
 
   it("starts with a skip link to the page's content", async () => {
@@ -188,7 +198,7 @@ describe("Shell", () => {
       })),
     };
     await renderShell("/", a);
-    expect(await screen.findByRole("link", { name: /^Library\s*12\s*reading$/ })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /^Reading\s*12\s*reading$/ })).toBeTruthy();
     expect(await screen.findByRole("link", { name: /^Periodicals\s*7\s*unread$/ })).toBeTruthy();
     expect(await screen.findByRole("link", { name: /^Bulletin\s*2\s*new$/ })).toBeTruthy();
     // The phone's tab bar has room for a dot, not a number; the number is still said (#378).
@@ -196,12 +206,12 @@ describe("Shell", () => {
     for (const name of ["Periodicals, 7 unread", "Librarian, 2 new on the Bulletin"]) {
       expect(tabs.getByRole("link", { name }).querySelector(".tab-dot"), name).toBeTruthy();
     }
-    expect(tabs.getByRole("link", { name: "Library" }).querySelector(".tab-dot")).toBeNull();
-    expect(tabs.getByRole("link", { name: "Encyclopedia" }).querySelector(".tab-dot")).toBeNull();
+    expect(tabs.getByRole("link", { name: "Reading" }).querySelector(".tab-dot")).toBeNull();
+    expect(tabs.getByRole("link", { name: "Reference" }).querySelector(".tab-dot")).toBeNull();
     // A move elsewhere in the app (Archive, Done, Delete) updates the count at once.
     a.shelves.mockResolvedValue({ reading: 11, reference: 0, stacks: 1, done: 0, all: 12 });
     act(() => libraryChanged());
-    expect(await screen.findByRole("link", { name: /^Library\s*11\s*reading$/ })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /^Reading\s*11\s*reading$/ })).toBeTruthy();
     // The board showed its cards, so none is new: only the count of cards is read again (#367).
     const [shelves, sources] = [a.shelves.mock.calls.length, a.sources.mock.calls.length];
     a.bulletin.mockResolvedValue({ cards: [{ state: "seen" }] as never, next: null });
@@ -396,7 +406,11 @@ describe("Shell", () => {
   });
 
   it("treats the reader as part of the Library", () => {
-    expect(isCurrent("/items/abc", "/")).toBe(true);
+    expect(isCurrent("/items/abc", "/", "/?shelf=stacks")).toBe(true);
+    // An item opened from Reference is in Reference (decision 850).
+    expect(isCurrent("/items/abc", "/", "/reference")).toBe(false);
+    expect(isCurrent("/items/abc", "/reference", "/reference")).toBe(true);
+    expect(isCurrent("/items/abc", "/reference", "/")).toBe(false);
     expect(isCurrent("/bulletin", "/")).toBe(false);
     expect(isCurrent("/collections/c1", "/collections")).toBe(true);
   });

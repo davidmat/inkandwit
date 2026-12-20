@@ -615,6 +615,14 @@ a.nav-group:hover {
   color: var(--on-nav-active);
 }
 
+/* The Librarian's places sit under its name (decision 850): a section, so the place under it is
+   the one marked, and the name stays as it is. */
+.nav-parent {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .account {
   border-top: 2px solid rgba(255, 255, 255, 0.18);
   margin-top: auto;
@@ -707,6 +715,11 @@ a.nav-group:hover {
 @media (max-width: 800px) {
   .app {
     display: block;
+  }
+
+  /* On a phone the tab bar holds the four sections, so More's drawer holds the rest (decision 850). */
+  .sidebar .nav-section.sections {
+    display: none;
   }
 
   .topbar {
@@ -933,6 +946,17 @@ a.nav-group:hover {
     align-self: stretch;
     display: flex;
     justify-content: center;
+  }
+
+  /* The rail has no room for the places under the Librarian: its icon is marked on any of them. */
+  .sidebar .nav[aria-current="true"] {
+    background: var(--nav-active);
+    border-color: var(--nav-active);
+    color: var(--on-nav-active);
+  }
+
+  .nav-parent {
+    align-items: center;
   }
 
   .account-button {
@@ -1684,7 +1708,8 @@ textarea.draft-body {
   outline-offset: 2px;
 }
 
-/* Library views (milestone 11): tabs for Reading, Reference, Stacks and All, with counts. */
+/* Reading's views (milestone 11, decision 850): tabs for Reading, Stacks and All, with counts; also
+   the Librarian's switch and other rows of tabs. */
 
 .view-tabs {
   border-bottom: 2px solid var(--ink-line);
@@ -3441,6 +3466,14 @@ input.title-input {
 
 .librarian-switch {
   margin-bottom: 20px;
+}
+
+/* On a wide window the sidebar lists the Librarian's three places, so the switch would repeat it
+   (#388); the tablet's rail and the phone's tab bar have only the Librarian, and keep it. */
+@media (min-width: 1101px) {
+  .librarian-switch {
+    display: none;
+  }
 }
 
 .sub-tabs {

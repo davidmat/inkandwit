@@ -231,30 +231,37 @@ describe("Library views", () => {
     expect(viewFrom("?shelf=nonsense")).toBe("reading");
   });
 
-  it("shows Reading, Reference, Stacks and All as tabs with counts", async () => {
+  it("shows Reading, Stacks and All as Reading's tabs with counts (decision 850)", async () => {
     const listItems = vi.fn(async () => ({ items: [], next: null }));
     const api = fakeApi({
       listItems,
       shelves: vi.fn(async () => ({ reading: 3, reference: 2, done: 4, stacks: 1, all: 10 })),
     });
-    render(<Library api={api} me={me} view="reference" />);
-    const tabs = screen.getByRole("navigation", { name: "Library views" });
-    await within(tabs).findByText("2");
+    render(<Library api={api} me={me} view="stacks" />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Reading");
+    const tabs = screen.getByRole("navigation", { name: "Reading views" });
+    await within(tabs).findByText("1");
     const links = within(tabs).getAllByRole("link");
-    expect(links.map((a) => a.textContent)).toEqual([
-      "Reading 3",
-      "Reference 2",
-      "Stacks 1",
-      "All 10",
-    ]);
+    expect(links.map((a) => a.textContent)).toEqual(["Reading 3", "Stacks 1", "All 10"]);
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
       "/",
-      "/?shelf=reference",
       "/?shelf=stacks",
       "/?shelf=all",
     ]);
-    expect(within(tabs).getByRole("link", { current: "page" }).textContent).toBe("Reference 2");
+    expect(within(tabs).getByRole("link", { current: "page" }).textContent).toBe("Stacks 1");
+    expect(listItems).toHaveBeenCalledWith({ limit: PAGE_SIZE, shelf: "stacks" });
+  });
+
+  it("shows Reference as a section of its own, without tabs or Up next (decision 850)", async () => {
+    const listItems = vi.fn(async () => ({ items: [], next: null }));
+    const upNext = vi.fn(async () => ({ entries: [] }));
+    render(<Library api={fakeApi({ listItems, upNext })} me={me} view="reference" />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Reference");
+    expect(screen.queryByRole("navigation", { name: "Reading views" })).toBeNull();
+    await act(async () => {});
     expect(listItems).toHaveBeenCalledWith({ limit: PAGE_SIZE, shelf: "reference" });
+    expect(upNext).not.toHaveBeenCalled();
+    expect(screen.queryByRole("region", { name: "Up next" })).toBeNull();
   });
 
   it("lists every shelf in All, with the shelf named on each row", async () => {
@@ -632,7 +639,7 @@ describe("Library views", () => {
     const listItems = vi.fn(async () => ({ items: [], next: null }));
     const { unmount } = render(<Library api={fakeApi({ listItems })} me={me} view="reference" />);
     await act(async () => {});
-    expect(libraryPlace()).toBe("/?shelf=reference");
+    expect(libraryPlace()).toBe("/reference");
     unmount();
     render(
       <Library api={fakeApi({ listItems })} me={me} view="all" initialFilter={{ type: "repo" }} />,
@@ -776,7 +783,7 @@ describe("Home", () => {
       fireEvent.click(button);
     });
     expect(api.signIn).toHaveBeenCalled();
-    expect(await screen.findByRole("navigation", { name: "Library views" })).toBeTruthy();
+    expect(await screen.findByRole("navigation", { name: "Reading views" })).toBeTruthy();
   });
 
   it("shows why sign-in failed", async () => {

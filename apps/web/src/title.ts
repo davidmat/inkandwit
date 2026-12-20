@@ -24,6 +24,7 @@ export function nameApp(name: string) {
 
 /** The places by the start of their address; an item is read in the Library. */
 const PLACES: [string, string][] = [
+  ["/reference", "Reference"],
   ["/items", "Library"],
   ["/share", "Library"],
   ["/periodicals", "Periodicals"],
@@ -44,7 +45,7 @@ const PLACES: [string, string][] = [
 
 /** The name of the place an address is in, or null where the app's name says enough. */
 export function placeFor(path: string): string | null {
-  if (path === "/") return "Library";
+  if (path === "/") return "Reading";
   const place = PLACES.find(([start]) => path === start || path.startsWith(`${start}/`));
   return place ? place[1] : null;
 }

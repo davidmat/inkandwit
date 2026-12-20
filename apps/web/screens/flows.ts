@@ -99,12 +99,12 @@ const FLOWS: Step[][] = [
   // 3. A GitHub repo.
   [
     { what: "Save the repo", path: "/", act: addLink("https://github.com/cloudflare/agents") },
-    { what: "It goes to Reference", path: "/?shelf=reference" },
+    { what: "It goes to Reference", path: "/reference" },
     { what: "The README in the reader, no Done", path: "/items/r1" },
   ],
   // 4. A repo that turns out to be deprecated.
   [
-    { what: "Reference", path: "/?shelf=reference" },
+    { what: "Reference", path: "/reference" },
     {
       what: "Open it, More holds Delete",
       path: "/items/r3",

@@ -332,16 +332,24 @@ export function outcomeOf(card: Card): { tone: Tone; label: string } | null {
   return { tone: "noted", label: "Done" };
 }
 
-/** Chat and the Bulletin are the Librarian's two places; a switch at the top joins them. */
-function LibrarianSwitch({ current }: { current: "chat" | "bulletin" }) {
+/**
+ * The Librarian's three places, its Bulletin, Chat and Encyclopedia (decision 850): a switch at
+ * the top of each joins them, so a phone, whose tab bar has one Librarian, reaches all three.
+ */
+const LIBRARIAN_SWITCH = [
+  ["bulletin", "/bulletin", "Bulletin"],
+  ["chat", "/chat", "Chat"],
+  ["encyclopedia", "/encyclopedia", "Encyclopedia"],
+] as const;
+
+export function LibrarianSwitch({ current }: { current: "chat" | "bulletin" | "encyclopedia" }) {
   return (
     <nav className="view-tabs librarian-switch" aria-label="Librarian">
-      <a href="/chat" aria-current={current === "chat" ? "page" : undefined}>
-        Chat
-      </a>
-      <a href="/bulletin" aria-current={current === "bulletin" ? "page" : undefined}>
-        Bulletin
-      </a>
+      {LIBRARIAN_SWITCH.map(([key, href, label]) => (
+        <a key={key} href={href} aria-current={current === key ? "page" : undefined}>
+          {label}
+        </a>
+      ))}
     </nav>
   );
 }
