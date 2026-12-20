@@ -35,8 +35,8 @@ import { type ApiAnswer, type ApiPost, XApi, xApiFor, xCapture } from "../src/in
 import { editedIds, runXCompliance } from "../src/integrations/x-compliance";
 import { noteEdits, rereadEditedPosts, TRIES } from "../src/integrations/x-edits";
 import { refreshOldXArticles } from "../src/integrations/x-refresh";
-import type { SnapshotRecord } from "../src/library";
-import { transcriptFor } from "../src/media";
+import { Library, type SnapshotRecord } from "../src/library";
+import { StageSkipped, transcriptFor } from "../src/media";
 import {
   fetchPage,
   MAX_ATTEMPTS,
@@ -46,6 +46,7 @@ import {
 } from "../src/pipeline";
 import { rollUp, statistics } from "../src/statistics";
 import {
+  ARTICLE,
   call,
   createUser,
   drainQueue,
@@ -415,6 +416,7 @@ describe("X behind the gateway", () => {
 });
 
 describe("page rendering behind the gateway", () => {
+  const wall = `<html><head><title>example-news.com</title></head><body><script src="https://ct.captcha-delivery.com/c.js"></script><iframe src="https://geo.captcha-delivery.com/captcha/?initialCid=TEST" title="DataDome CAPTCHA"></iframe></body></html>`;
   const shell = `<html><body><div id="root"></div><script>${"x".repeat(5000)}</script></body></html>`;
   const page = `<html><body><article>${"<p>Text a browser drew. </p>".repeat(40)}</article></body></html>`;
 
@@ -464,6 +466,16 @@ describe("page rendering behind the gateway", () => {
       ).rejects.toThrow(
         "could not fetch https://app.example.com/: page rendering is switched off for now",
       );
+      // A bot check: no later try can end otherwise, so it is final, and names the extension.
+      const walled = fetchPage(
+        environment,
+        "https://www.example-news.com/a.html",
+        async () => new Response(wall, { status: 403 }),
+      );
+      await expect(walled).rejects.toBeInstanceOf(StageSkipped);
+      await expect(walled).rejects.toThrow(
+        /^example-news\.com answered .* bot check \(DataDome\).*Chrome extension, .* signed in\.$/,
+      );
       expect(browser.quickAction).not.toHaveBeenCalled();
     });
     // On again, the browser opens it.
@@ -471,6 +483,64 @@ describe("page rendering behind the gateway", () => {
       await fetchPage(environment, "https://app.example.com/", async () => new Response(shell)),
     ).toBe(page);
     expect(browser.quickAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails a page it cannot open while off, and never holds it: the member's own ways stay open", async () => {
+    const user = await createUser();
+    const library = new Library(env.DB, user.id);
+    const browser = {
+      quickAction: vi.fn(async () => Response.json({ success: true, result: page })),
+    };
+    const answering = (answer: () => Response): StageDeps => ({
+      ...noFetch,
+      fetchPage: (url) =>
+        fetchPage({ BROWSER: browser as never, DB: env.DB }, url, async () => answer()),
+    });
+    const job = (itemId: string) =>
+      env.DB.prepare("SELECT status, attempts FROM jobs WHERE item_id = ? AND stage = 'snapshot'")
+        .bind(itemId)
+        .first<{ status: string; attempts: number }>();
+    await off("rendering", async () => {
+      // A bot check fails the save on its first try: no retry would meet anything but the wall.
+      const walledUrl = "https://www.example-news.com/walled.html";
+      const walled = await saveLink(user.cookie, walledUrl);
+      const first = await drainQueue(answering(() => new Response(wall, { status: 403 })));
+      expect(first.map((outcome) => outcome.result)).toEqual(["ack"]);
+      expect(await job(walled)).toEqual({ status: "failed", attempts: 1 });
+      expect(await library.getItem(walled)).toMatchObject({
+        status: "failed",
+        error: expect.stringMatching(/bot check \(DataDome\).*Chrome extension/),
+      });
+      // A page that did not answer is tried again like any failure, each try counted, and is
+      // given up on the last one with the reason. It is not left queued for the switch.
+      const down = await saveLink(user.cookie, "https://down.example.com/story");
+      const unanswered = answering(() => new Response("no", { status: 500 }));
+      expect((await drainQueue(unanswered)).map((outcome) => outcome.result)).toEqual(["retry"]);
+      expect(await job(down)).toEqual({ status: "queued", attempts: 1 });
+      queued.push({ stage: "snapshot", userId: user.id, itemId: down });
+      await drainQueue(unanswered, MAX_ATTEMPTS);
+      expect(await job(down)).toEqual({ status: "failed", attempts: 2 });
+      expect(await library.getItem(down)).toMatchObject({
+        status: "failed",
+        error:
+          "could not fetch https://down.example.com/story: page rendering is switched off for now",
+      });
+      // What a failed item is for: the extension's save of the page as its member sees it takes
+      // the item again. A waiting one it would have answered as it is (decision 752).
+      const again = await call("/items", {
+        method: "POST",
+        cookie: user.cookie,
+        body: JSON.stringify({ url: walledUrl, html: ARTICLE }),
+      });
+      expect(SaveResponse.parse(await again.json())).toEqual({
+        id: walled,
+        type: "article",
+        status: "queued",
+      });
+      await drainQueue(noFetch);
+      expect(await library.getItem(walled)).toMatchObject({ status: "ready", error: null });
+      expect(browser.quickAction).not.toHaveBeenCalled();
+    });
   });
 });
 

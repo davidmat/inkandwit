@@ -224,7 +224,7 @@ export const INTEGRATION_WORDS: Record<
   rendering: {
     name: "Page rendering",
     does: "Opens a saved page in a browser when a plain fetch got little of it: a page built by script, or one that answered with a bot check.",
-    off: "A page is kept as a plain fetch got it. One the fetch got nothing of fails and says that page rendering is off; its reader offers to try again, and the extension saves any page as the member sees it.",
+    off: "A page is kept as a plain fetch got it. One the fetch got nothing of fails: after a bot check at once, with the note to save it with the extension, and otherwise saying that page rendering is off. It is not held until this is on again, because only a failed page can be tried again from its reader or saved with the extension.",
   },
   transcripts: {
     name: "Transcripts",

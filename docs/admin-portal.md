@@ -63,13 +63,13 @@ The page runs no script. A headline figure's line is drawn on the server, and ea
 
 The Integrations page is where an admin sees whether the outside services answer, and stops one without a deploy (decision 844). There are four: **X** (a saved link to a post, a thread or an Article, read through the X API), **Web search** (the Librarian's search of the web), **Page rendering** (a saved page opened in a browser when a plain fetch got little of it) and **Transcripts** (a model that listens to a recording or watches a video).
 
-To stop a service, press the button at the foot of its card (**Turn X off**, for X). It is not called again until the same button, now **Turn X on**, is pressed, and every change is in the audit log. What waits while a service is off:
+To stop a service, press the button at the foot of its card (**Turn X off**, for X). It is not called again until the same button, now **Turn X on**, is pressed, and every change is in the audit log. What a service that is off means for what members save:
 
 | Service | While it is off |
 |---|---|
 | X | No post is read from X. A saved link to a post that is not kept yet is read as a web page, which usually shows little; a post that is kept is still served to every save. The Articles and edited posts the app reads again by itself wait. The check for deleted posts goes on, because X's terms ask for it for as long as copies are kept, and it reads no post |
 | Web search | The Librarian does not search the web, and says that it waits, as it does when fair use holds a call |
-| Page rendering | A page is kept as the plain fetch got it. One the fetch got nothing of fails and says that page rendering is off; its reader offers **Retry**, and the extension saves any page as its member sees it |
+| Page rendering | A page is kept as the plain fetch got it. One the fetch got nothing of fails: after a bot check on the first try, with the note to save it with the extension, and otherwise after the usual tries, saying that page rendering is off. Its reader offers **Retry**, and the extension saves the page as its member sees it |
 | Transcripts | A video or an episode keeps the captions its platform publishes. One without waits for its transcript, and its summary with it, and is transcribed once this is on again: nothing has to be saved a second time. A video's visual pass and the description of a moment captured from a video go without |
 
 Each card says how the service is doing: when the last call succeeded and, if one failed, when and of what kind. A service whose every call has failed since its last success is marked **Failing**, with the time of the first of those failures and the kind of the latest; one success ends it. The calls are those of today and of the last seven days (UTC), with how many failed and the average time of a call. The same figures are on the Statistics page, a day at a time.

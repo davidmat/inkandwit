@@ -19,7 +19,7 @@ import { writeSourcePage } from "./encyclopedia/sources";
 import { enrichItem } from "./enrichment";
 import { fairUseLevel } from "./fair-use";
 import { Highlights } from "./highlights";
-import { integrationOn } from "./integrations/gateway";
+import { IntegrationOff, integrationOn } from "./integrations/gateway";
 import { renderPage } from "./integrations/rendering";
 import { type XApi, xApiFor, xCapture } from "./integrations/x-api";
 import { xReader } from "./integrations/x-booking";
@@ -620,8 +620,8 @@ export async function fetchPage(
   if (visibleTextLength(html) >= MIN_FETCHED_TEXT) return html;
   let renderError: string;
   try {
-    // Through the integrations gateway (decision 844). While the admin has page rendering
-    // switched off this throws, and the page is treated as one rendering could not open.
+    // Through the integrations gateway (decision 844), which throws while the admin has page
+    // rendering switched off.
     const rendered = await renderPage(env, url);
     if (rendered.html) {
       const renderedWall = botWall(rendered.html);
@@ -637,6 +637,13 @@ export async function fetchPage(
     if (!html && wall && !transient) throw new StageSkipped(blockedMessage(url, wall, "server"));
   } catch (error) {
     if (error instanceof StageSkipped) throw error;
+    // Switched off, no browser will open the page however often the stage runs: a wall from the
+    // plain fetch is final at once, as it is when rendering answered that it could not load the
+    // page. The item never waits for the switch instead (decision 844): a save from the
+    // extension, the way past a wall, replaces a failed item and leaves a waiting one alone
+    // (decision 752).
+    if (error instanceof IntegrationOff && !html && wall)
+      throw new StageSkipped(blockedMessage(url, wall, "server"));
     renderError = (error as Error).message;
   }
   // Rendering failed, but the plain response had something: keep that.
