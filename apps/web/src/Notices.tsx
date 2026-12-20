@@ -4,7 +4,7 @@
  * that something went wrong; while the pointer is over the notices or the keyboard is in them,
  * none leaves. The shell draws this once, with the outbox's notice as its child.
  */
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { closeNotice, NOTICE_MS, type Notice, newestAction, runNotice, useNotices } from "./notify";
 
@@ -13,12 +13,24 @@ export function Notices({ children }: { children?: ReactNode }) {
   // Read or about to be pressed: nothing leaves under the pointer or the keyboard.
   const [pointed, setPointed] = useState(false);
   const [focused, setFocused] = useState(false);
+  const region = useRef<HTMLDivElement>(null);
+  // A notice that goes takes its buttons with it, and a button is disabled while its action is
+  // on its way: either way the keyboard leaves the notices without a blur, and a card that goes
+  // from under a pointer that does not move sends no leave. Held for good, no later notice would
+  // ever leave. So whenever the notices change, the document says where the two are.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked again when the notices change.
+  useEffect(() => {
+    const here = region.current;
+    if (!here?.contains(document.activeElement)) setFocused(false);
+    if (!here?.matches(":hover")) setPointed(false);
+  }, [notices]);
   const newest = newestAction();
   return (
     // The anchor is in the page's flow, so the notices, fixed to the window, keep its left edge.
     <div className="notices-anchor">
       {/* biome-ignore lint/a11y/noStaticElementInteractions: it only notes that a notice is being read; the controls are the buttons inside. */}
       <div
+        ref={region}
         className="notices"
         onPointerEnter={() => setPointed(true)}
         onPointerLeave={() => setPointed(false)}

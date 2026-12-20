@@ -89,6 +89,49 @@ describe("the one place for notices (decision 827, #374)", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("lets later notices go after one went with the keyboard in it, or from under the pointer", async () => {
+    // A button that goes with its notice sends no blur, and a card that goes from under a
+    // pointer that does not move sends no leave: neither may hold the next notices for good.
+    render(
+      <>
+        <main id="content" tabIndex={-1} />
+        <Notices />
+      </>,
+    );
+    const run = vi.fn(async () => {});
+    act(() => void notify({ text: "Deleted “Old news”.", action: { label: "Undo", run } }));
+    const undo = screen.getByRole("button", { name: "Undo" });
+    act(() => undo.focus());
+    await act(async () => {
+      fireEvent.click(undo);
+    });
+    expect(screen.queryByRole("status")).toBeNull();
+    act(() => void notify({ text: "Saved 1 item." }));
+    await pass(NOTICE_MS);
+    expect(screen.queryByRole("status")).toBeNull();
+
+    // Closed with the keyboard on its cross.
+    act(() => void notify({ text: "Saved 2 items." }));
+    const cross = screen.getByRole("button", { name: "Close the notice" });
+    act(() => cross.focus());
+    await act(async () => {
+      fireEvent.click(cross);
+    });
+    act(() => void notify({ text: "Saved 3 items." }));
+    await pass(NOTICE_MS);
+    expect(screen.queryByRole("status")).toBeNull();
+
+    // Closed with the pointer, which then stays where the notice was.
+    act(() => void notify({ text: "Saved 4 items." }));
+    fireEvent.pointerEnter(screen.getByRole("status").parentElement as HTMLElement);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Close the notice" }));
+    });
+    act(() => void notify({ text: "Saved 5 items." }));
+    await pass(NOTICE_MS);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("says why Undo did not work, stays, and tries again when asked", async () => {
     let online = false;
     const run = vi.fn(async () => {
