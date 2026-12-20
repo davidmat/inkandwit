@@ -17,8 +17,11 @@ jobs:
   check:
     name: Lint, type-check and test
     runs-on: ubuntu-latest
-    # A full run takes about five minutes; a hung test should not hold the runner for six hours.
-    timeout-minutes: 25
+    # A full run on main takes about 25 minutes (20/12/2026), most of it the web app's walks over
+    # every harness screen (#480 is about bringing that down); a hung test should not hold the
+    # runner for six hours. A job cut at this limit shows as cancelled, and a deploy that called
+    # it deploys nothing (#481): when a run comes near the limit, find what grew.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
         with:
