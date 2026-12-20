@@ -754,6 +754,22 @@ describe("Google as a way to sign in, in Membership", () => {
     expect(await identityOf(oli.id)).toBeNull();
   });
 
+  it("is not added when the check went stale while the member was at Google", async () => {
+    const zed = await join("Zed");
+    const who = person("zed");
+    const started = await zed.browser.post("/auth/google/start", { purpose: "add" });
+    const returned = google.approve(((await started.json()) as { url: string }).url, who);
+    // The round trip may take ten minutes, and the check was nearly ten minutes old at its start.
+    await stale(zed.id);
+    const back = await comeBack(zed.browser, returned);
+    expect(back.outcome).toBe("failed");
+    expect(await identityOf(zed.id)).toBeNull();
+    // Nothing counts as a check either: the next try asks for the passkey first.
+    const refused = await zed.browser.post("/auth/google/start", { purpose: "add" });
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({ error: PASSKEY_AGAIN });
+  });
+
   it("finishes only in the session that began it, and never takes another member's Google account", async () => {
     const pat = await join("Pat");
     const who = person("pat");

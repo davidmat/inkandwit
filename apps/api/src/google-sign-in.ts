@@ -360,6 +360,9 @@ export async function finishGoogle(c: Context<AppEnv>): Promise<Response> {
     return back(c, purpose, "checked");
   }
 
+  // The check that let the round trip begin must still hold when it ends: a round trip may take
+  // ten minutes, and a session left open must not add a way in that outlives it (decision 817).
+  if (!fresh(await wayCheck(c.env.DB, user.id, token), at)) return back(c, purpose, "failed");
   const known = await accountOf(c.env.DB, person);
   if (known) return back(c, purpose, known.user_id === user.id ? "added" : "taken");
   try {

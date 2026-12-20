@@ -126,7 +126,7 @@ What to know:
 - A paused or closed account is opened by nothing. A member who deleted their own account keeps it by choosing **Keep my account** on the card they come back to, before the day it is deleted.
 - An admin's account signs in with a passkey only: it opens the admin portal, which neither a mailbox nor a Google account may. The first account of an environment, its admin, cannot be made with Google either.
 - If the admin turns Google off, signing in with Google stops at once and sessions that are open stay open. A member who signs in with Google alone then gets back in with a link by e-mail ([Lost your passkey](#lost-your-passkey)), which adds a passkey.
-- A round trip that is given up at Google, takes longer than 10 minutes, or comes back in another browser than it left from changes nothing. The card says that it did not finish.
+- A round trip that is given up at Google, takes longer than 10 minutes, or comes back in another browser than it left from changes nothing. Neither does one that adds a Google account and comes back after the check of who you are has passed its 10 minutes: the check must hold when the round trip ends, not only when it begins. The card says that it did not finish.
 
 ### Turn signing in with Google on
 
