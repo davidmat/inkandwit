@@ -118,7 +118,8 @@ describe("change log", () => {
       expect(file).toMatch(
         /(library|highlights|collections|enrichment|connect|knowledge|media|documents|librarian|activity|bulletin|cards|membership|deletion|captures|touch|memories|x-compliance|encyclopedia\/\w+)\.ts$/,
       );
-      expect(text.match(/changeRow\(/g)?.length ?? 0, file).toBeGreaterThanOrEqual(
+      // `changeRowRead` records a row that was changed in SQL, read in the same batch.
+      expect(text.match(/changeRow(Read)?\(/g)?.length ?? 0, file).toBeGreaterThanOrEqual(
         writes.length - serverOnly.length,
       );
     }

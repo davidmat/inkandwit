@@ -114,7 +114,7 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 ### Membership
 
 - Interaction: one long form with a floating Save; the build commits are elsewhere.
-- Design: sections on hairlines with a contents list beside them on desktop and a chip row on phones (Appearance, Reading, The Librarian, The Publicist, Connectors, Interest profile, Keyboard shortcuts; Budget until decision 840 made what the Librarian may use the admin's to set; About this build until decision 600 moved it to the admin page and decision 601 removed it). Save sits in a bar at the end of the form that says whether anything changed; with changes it stays at the bottom of the screen, without them Save is off (decision 305).
+- Design: sections on hairlines with a contents list beside them on desktop and a chip row on phones (Appearance, Reading, The Librarian, The Publicist, Connectors, Interest profile, Keyboard shortcuts; Budget until decision 840 made what the Librarian may use the admin's to set; About this build until decision 600 moved it to the admin page and decision 601 removed it). Save sits in a bar at the end of the form that says whether anything changed; with changes it stays at the bottom of the screen, without them Save is off (decision 305). Since decision 825 there is no Save bar: a field saves by itself and says "Saved" after its own words, and the interest profile shows the ten strongest lines, each with a bar of five steps in place of its score.
 
 ### Activity
 

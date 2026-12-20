@@ -3213,31 +3213,23 @@ export interface components {
             };
             publicist: components["schemas"]["PublicistSettings"];
         };
-        MembershipUpdate: {
-            settings?: {
-                /** @default [] */
-                interests: string[];
-                /** @default [] */
-                exclusions: string[];
-                /** @default balanced */
-                boldness: components["schemas"]["Boldness"];
-                /**
-                 * @default daily
-                 * @enum {string}
-                 */
-                bulletinFrequency: "daily" | "weekly";
-                /** @default true */
-                recall: boolean;
-                /** @default false */
-                pushNotifications: boolean;
-                /** @default {} */
-                connectors: {
-                    [key: string]: {
-                        [key: string]: string;
-                    };
+        MembershipSettingsUpdate: {
+            interests?: string[];
+            exclusions?: string[];
+            boldness?: components["schemas"]["Boldness"];
+            /** @enum {string} */
+            bulletinFrequency?: "daily" | "weekly";
+            recall?: boolean;
+            pushNotifications?: boolean;
+            connectors?: {
+                [key: string]: {
+                    [key: string]: string;
                 };
-                publicist?: components["schemas"]["PublicistSettings"];
             };
+            publicist?: components["schemas"]["PublicistSettingsUpdate"];
+        };
+        MembershipUpdate: {
+            settings?: components["schemas"]["MembershipSettingsUpdate"];
             notes?: string;
         };
         MyInvite: {
@@ -3520,6 +3512,11 @@ export interface components {
             pitchesPerWeek: number;
             /** @default  */
             notes: string;
+        };
+        PublicistSettingsUpdate: {
+            formats?: components["schemas"]["PitchFormat"][];
+            pitchesPerWeek?: number;
+            notes?: string;
         };
         PublishDraft: {
             /** Format: uri */
@@ -7261,43 +7258,22 @@ export interface operations {
             content: {
                 "application/json": {
                     settings?: {
-                        /** @default [] */
                         interests?: string[];
-                        /** @default [] */
                         exclusions?: string[];
-                        /**
-                         * @default balanced
-                         * @enum {string}
-                         */
+                        /** @enum {string} */
                         boldness?: "cautious" | "balanced" | "bold";
-                        /**
-                         * @default daily
-                         * @enum {string}
-                         */
+                        /** @enum {string} */
                         bulletinFrequency?: "daily" | "weekly";
-                        /** @default true */
                         recall?: boolean;
-                        /** @default false */
                         pushNotifications?: boolean;
-                        /** @default {} */
                         connectors?: {
                             [key: string]: {
                                 [key: string]: string;
                             };
                         };
-                        /** @default {} */
                         publicist?: {
-                            /**
-                             * @default [
-                             *       "x",
-                             *       "linkedin",
-                             *       "article"
-                             *     ]
-                             */
                             formats?: ("x" | "linkedin" | "article")[];
-                            /** @default 3 */
                             pitchesPerWeek?: number;
-                            /** @default  */
                             notes?: string;
                         };
                     };

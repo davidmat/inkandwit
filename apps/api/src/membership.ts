@@ -8,10 +8,11 @@ import {
   type Membership,
   type MembershipCard,
   MembershipSettings,
+  type MembershipSettingsUpdate,
   type MembershipUpdate,
 } from "@library/schema";
 import { connectorList } from "@library/sources";
-import { changeRow } from "./changes";
+import { changeRow, changeRowRead } from "./changes";
 import { librarianRest } from "./fair-use";
 import { newId, now } from "./util";
 
@@ -30,6 +31,13 @@ interface InterestRow {
   adjustment: number;
   correction: number | null;
   updated_at: number;
+}
+
+/** The connectors with settings for the whole account, with their forms. */
+function connectorSections(): Membership["connectorSections"] {
+  return connectorList()
+    .filter((c) => c.accountFields?.length)
+    .map((c) => ({ kind: c.kind, label: c.label, fields: c.accountFields ?? [] }));
 }
 
 const INTEREST_COLUMNS = "id, kind, key, learned, evidence, adjustment, correction, updated_at";
@@ -133,47 +141,63 @@ export class Members {
       settings: MembershipSettings.parse(row ? JSON.parse(row.settings) : {}),
       rest,
       notes: row?.notes ?? "",
-      connectorSections: connectorList()
-        .filter((c) => c.accountFields?.length)
-        .map((c) => ({ kind: c.kind, label: c.label, fields: c.accountFields ?? [] })),
+      connectorSections: connectorSections(),
       updatedAt: row?.updated_at ?? null,
     };
   }
 
-  /** Statements that store settings and notes, with their change row. */
-  writeStatements(settings: MembershipSettings, notes: string, at: number): D1PreparedStatement[] {
-    return [
-      this.db
-        .prepare(
-          `INSERT INTO memberships (user_id, settings, notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
-           ON CONFLICT (user_id) DO UPDATE SET settings = excluded.settings, notes = excluded.notes, updated_at = excluded.updated_at`,
-        )
-        .bind(this.userId, JSON.stringify(settings), notes, at, at),
-      changeRow(this.db, this.userId, "membership", this.userId, {
-        settings,
-        notes,
-        updatedAt: at,
-      }),
-    ];
+  /**
+   * The owner edits settings or the Notes to the Librarian.
+   *
+   * Only what the change names is changed: a setting, one of the Publicist's, or one field of
+   * one connector (decision 825). The change is merged into the row where it is stored, in one
+   * statement, and never into a copy read beforehand: two saves that overlap, from a phone and
+   * a desktop, would each write the row they had read, and the later one would put back what
+   * the other had just changed. `json_patch` merges an object key by key and replaces a list or
+   * a value, which is what a change means here; no setting is ever null, so nothing is removed.
+   */
+  async update(update: MembershipUpdate): Promise<Membership> {
+    await this.db.batch(this.changeStatements(update, now()));
+    return this.get();
   }
 
-  /** The owner edits settings or the Notes to the Librarian. */
-  async update(update: MembershipUpdate): Promise<Membership> {
-    const current = await this.get();
-    const settings = MembershipSettings.parse({ ...current.settings, ...update.settings });
-    if (update.settings?.connectors) {
+  /** The statements of a change, for a batch: the row and the change row. */
+  changeStatements(update: MembershipUpdate, at: number): D1PreparedStatement[] {
+    const patch: MembershipSettingsUpdate = { ...update.settings };
+    if (patch.connectors) {
       // Only known connectors' declared account fields are kept.
-      const sections = new Map(current.connectorSections.map((s) => [s.kind, s.fields]));
-      settings.connectors = Object.fromEntries(
-        Object.entries(settings.connectors).flatMap(([kind, values]) => {
+      const sections = new Map(connectorSections().map((s) => [s.kind, s.fields]));
+      patch.connectors = Object.fromEntries(
+        Object.entries(patch.connectors).flatMap(([kind, values]) => {
           const fields = sections.get(kind);
           if (!fields) return [];
-          return [[kind, Object.fromEntries(fields.map((f) => [f.name, values[f.name] ?? ""]))]];
+          const declared = fields.filter((f) => values[f.name] !== undefined);
+          return [[kind, Object.fromEntries(declared.map((f) => [f.name, values[f.name] ?? ""]))]];
         }),
       );
     }
-    await this.db.batch(this.writeStatements(settings, update.notes ?? current.notes, now()));
-    return this.get();
+    // The stored settings are laid over the defaults first, so a row written before a setting
+    // existed is whole from its next change on, and so is the change row made from it.
+    const defaults = JSON.stringify(MembershipSettings.parse({}));
+    return [
+      this.db
+        .prepare(
+          `INSERT INTO memberships (user_id, settings, notes, created_at, updated_at)
+           VALUES (?1, json_patch(?2, ?3), coalesce(?4, ''), ?5, ?5)
+           ON CONFLICT (user_id) DO UPDATE SET
+             settings = json_patch(json_patch(?2, memberships.settings), ?3),
+             notes = coalesce(?4, memberships.notes),
+             updated_at = ?5`,
+        )
+        .bind(this.userId, defaults, JSON.stringify(patch), update.notes ?? null, at),
+      // The change row says what the row holds once this change is in it, read in the same batch.
+      changeRowRead(this.db, this.userId, "membership", this.userId, {
+        sql: `SELECT json_object('settings', json(settings), 'notes', notes, 'updatedAt', updated_at)
+                AS fields
+              FROM memberships WHERE user_id = ?`,
+        bind: [this.userId],
+      }),
+    ];
   }
 
   async interests(): Promise<Interest[]> {

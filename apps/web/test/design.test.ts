@@ -984,6 +984,102 @@ describe("the activity log is read by day and by place (#369)", () => {
   });
 });
 
+describe("Membership saves by itself, and shows the strongest interests (#368)", () => {
+  it("has no Save button: a changed field says Saved after its own words, and nothing moves", async () => {
+    // Every field of the form, at the widest column and the narrowest.
+    for (const size of ["desktop", "phone"] as const) {
+      const page = await harness.open(named("membership"), size, "light", "ready");
+      try {
+        expect(await page.getByRole("button", { name: "Save", exact: true }).count(), size).toBe(0);
+        // The form's own height: a setting may change another section (push, This device).
+        const tall = () =>
+          page.evaluate(
+            () =>
+              (document.querySelector("form.settings") as Element).getBoundingClientRect().height,
+          );
+        const before = await tall();
+        const fields = page.locator("form.settings .field");
+        const count = await fields.count();
+        // Ten since the member's budget went (decision 840): there is no amount to set.
+        expect(count, size).toBe(10);
+        for (let n = 0; n < count; n++) {
+          const field = fields.nth(n);
+          const said = field.locator("label span, .field-words").first();
+          const name = `${size}: ${((await said.textContent()) ?? "").trim()}`;
+          const kind = await field.evaluate((el) => {
+            const control = el.querySelector("select, textarea, input") as HTMLInputElement;
+            return control.tagName === "INPUT" ? control.type : control.tagName.toLowerCase();
+          });
+          const control = field.locator("select, textarea, input").first();
+          // A choice is saved as it is made; words and numbers when their field is left.
+          if (kind === "select") await control.selectOption({ index: 0 });
+          else if (kind === "checkbox") await control.click();
+          else {
+            await control.fill(kind === "number" ? "2" : "Short answers.");
+            await control.blur();
+          }
+          const mark = field.locator(".save-mark", { hasText: "Saved" });
+          await mark.waitFor();
+          // One mark on the page, where the change was made, and the form as tall as it was.
+          expect(await page.locator(".save-mark").count(), name).toBe(1);
+          expect(await tall(), name).toBe(before);
+          // The mark is on the line of the field's own words, inside the field.
+          const placed = await field.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            const drawn = (el.querySelector(".save-mark") as Element).getBoundingClientRect();
+            const words = (
+              el.querySelector("label span, .field-words") as Element
+            ).getBoundingClientRect();
+            return {
+              inside: drawn.left >= box.left && drawn.right <= box.right + 0.5,
+              onLine: drawn.top >= words.top - 1 && drawn.bottom <= words.top + 26,
+            };
+          });
+          expect(placed, name).toEqual({ inside: true, onLine: true });
+        }
+        expect(await page.getByRole("status").filter({ hasText: "Saved" }).count(), size).toBe(1);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  it("lists ten of 63 interests until asked for all, each with a bar of five steps", async () => {
+    const page = await harness.open(named("membership"), "phone", "light", "ready");
+    try {
+      const section = page.locator("#interest-profile-section");
+      const rows = section.locator(".interest-row");
+      await rows.first().waitFor();
+      expect(await rows.count()).toBe(10);
+      // The review measured 3,823 pixels for the 63 rows.
+      expect((await section.boundingBox())?.height).toBeLessThan(1500);
+      const bars = await section.evaluate((el) =>
+        [...el.querySelectorAll(".interest-bar")].map((bar) => ({
+          steps: bar.children.length,
+          on: bar.querySelectorAll(".on").length,
+          says: bar.getAttribute("aria-label"),
+        })),
+      );
+      expect(bars.every((bar) => bar.steps === 5)).toBe(true);
+      // The strongest line is one the owner wants less of, then one they want more of.
+      expect(bars.slice(0, 2)).toEqual([
+        { steps: 5, on: 1, says: "Much less of this" },
+        { steps: 5, on: 5, says: "Much more of this" },
+      ]);
+      expect(await section.getByText(/[+-]\d\.\d\d/).count()).toBe(0);
+      // The owner's choice shows as chosen, in the ink.
+      const chosen = rows.first().getByRole("button", { name: /^Less of this/ });
+      expect(await chosen.getAttribute("aria-pressed")).toBe("true");
+      await page.getByRole("button", { name: "Show all 63" }).click();
+      expect(await rows.count()).toBe(63);
+      await page.getByRole("button", { name: "Show the 10 strongest" }).click();
+      expect(await rows.count()).toBe(10);
+    } finally {
+      await page.close();
+    }
+  });
+});
+
 describe("the phone's tab bar says where something is new (#378)", () => {
   it("marks Periodicals and the Librarian with a dot that stands out from the bar", async () => {
     for (const theme of THEMES) {

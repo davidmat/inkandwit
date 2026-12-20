@@ -356,16 +356,23 @@ describe("saving a link to an X post", () => {
     });
   });
 
-  it("gives a member's hold back when X is asked for nothing", async () => {
-    const id = newPostId();
+  it("gives a member's hold back when the deployment has read its posts for the day", async () => {
+    const x = anyPost();
     const ada = await createUser();
-    // The deployment's own number for the day is 0: the member's posts are held, then given back.
-    const none = new XApi("token", fakeX(() => null).fetchImpl, 0);
+    // A day of its own, on which everyone together has already read all the deployment may.
+    const day = Date.now() + 700 * 24 * 3600_000;
+    const api = new XApi("token", x.fetchImpl, 5);
+    await env.DB.prepare("INSERT INTO x_reads (day, posts) VALUES (?, ?)")
+      .bind(new Date(day).toISOString().slice(0, 10), 5)
+      .run();
     expect(
-      await xCapture(env.DB, none, `https://x.com/adalovelace/status/${id}`, {
+      await xCapture(env.DB, api, `https://x.com/adalovelace/status/${newPostId()}`, {
+        now: day,
         reader: xReader(testEnv, ada.id),
       }),
     ).toBeNull();
+    // Her posts were held first, then given back: X was not asked, and nothing is left of it.
+    expect(x.calls).toEqual([]);
     expect(await booked(ada.id)).toEqual({ rows: 0, posts: 0, cost: 0 });
   });
 
