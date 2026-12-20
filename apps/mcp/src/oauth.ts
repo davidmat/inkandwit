@@ -155,18 +155,23 @@ export async function routeOAuth(
 
 /**
  * The Riso look (decision 194, docs/design/riso-tokens.json), inline because these pages allow no
- * other style source. The web fonts are not served here, so the system font stands in.
+ * other style source. The web fonts are not served here, so the system font stands in. A button's
+ * type is set a property at a time: the shorthand `font: 600 15px/1 inherit` is no valid value,
+ * so the browser dropped it and drew Allow and Deny in its own small type.
  */
 const RISO = `:root{--paper:#f7f3ea;--raised:#fff;--ink:#1f3fb0;--muted:#4d66c2;--line:#1f3fb0;--pink:#ff7fb6;--on-pink:#10163a;--danger:#c4271f;--focus:#d6337a;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--paper:#10163a;--raised:#18205a;--ink:#f7f3ea;--muted:#aab0e0;--line:#8fa2ff;--danger:#ff8a7a;--focus:#ff9cc8;color-scheme:dark}}
 body{background:var(--paper);color:var(--ink);font:16px/1.5 "Bricolage Grotesque",system-ui,sans-serif;max-width:34rem;margin:3rem auto;padding:0 1rem}
 h1{font-size:28px;line-height:1.15;letter-spacing:-.01em;text-shadow:3px 2px 0 var(--pink)}
 .box{background:var(--raised);border:2px solid var(--line);border-radius:14px;box-shadow:3px 3px 0 var(--line);padding:1rem;margin:1rem 0}
+.box>:first-child{margin-top:0}.box>:last-child{margin-bottom:0}
 .warn{border-color:var(--danger);box-shadow:3px 3px 0 var(--danger)}
-button{font:600 15px/1 inherit;font-family:inherit;min-height:40px;padding:0 18px;margin-right:.5rem;border:2px solid var(--line);border-radius:999px;background:transparent;color:var(--ink);cursor:pointer}
+ul{display:grid;gap:.6rem;list-style:none;margin:.75rem 0;padding:0}
+li label{align-items:flex-start;display:flex;gap:.6rem}
+button{font-family:inherit;font-size:15px;font-weight:600;line-height:1;min-height:44px;padding:0 18px;margin-right:.5rem;border:2px solid var(--line);border-radius:999px;background:transparent;color:var(--ink);cursor:pointer}
 button[value=approve]{background:var(--pink);color:var(--on-pink)}
 button:focus-visible,input:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
-input[type=checkbox]{accent-color:var(--pink)}`;
+input[type=checkbox]{accent-color:var(--pink);flex:none;height:20px;margin:2px 0 0;width:20px}`;
 
 const html = (value: string) => value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
@@ -225,7 +230,9 @@ export function consentPage(
   const scopes = SCOPES_SUPPORTED.filter((scope) => requested.has(scope))
     .map((scope) =>
       scope === SCOPES.read
-        ? `<li>${html(SCOPE_TEXT[scope] ?? scope)}<input type="hidden" name="scope" value="${html(scope)}"></li>`
+        ? // Reading is what a connection is: its box is ticked and cannot be changed, so both
+          // lines carry the same mark (a bullet stood beside a bullet with a box).
+          `<li><label><input type="checkbox" checked disabled> ${html(SCOPE_TEXT[scope] ?? scope)}</label><input type="hidden" name="scope" value="${html(scope)}"></li>`
         : `<li><label><input type="checkbox" name="scope" value="${html(scope)}" checked> ${html(SCOPE_TEXT[scope] ?? scope)}</label></li>`,
     )
     .join("");
