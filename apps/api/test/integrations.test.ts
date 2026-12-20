@@ -604,6 +604,17 @@ describe("web search behind the gateway", () => {
     const failed = await added("websearch", () => search().catch(() => undefined));
     expect(failed).toEqual({ calls: 1, failed: 1 });
     expect((await state("websearch"))?.last_failure).toBe("refused");
+    // The kind is the status's, never a word of the provider's answer.
+    testEnv.AI = {
+      ...gateway.binding,
+      websearch: async () =>
+        new Response("the index is unavailable: timeout after 500 ms, rate limit 429", {
+          status: 404,
+        }),
+    } as unknown as Ai;
+    const odd = await added("websearch", () => search().catch(() => undefined));
+    expect(odd).toEqual({ calls: 1, failed: 1 });
+    expect((await state("websearch"))?.last_failure).toBe("other");
     // Another workload is no service: nothing is counted for it.
     resetModels();
     const embed = await added("websearch", async () => {

@@ -66,8 +66,11 @@ export async function searchWeb(
     ...(limit ? { limit } : {}),
   });
   if (!response.ok)
-    throw new Error(
-      `web search failed (${response.status}): ${(await response.text()).slice(0, 300)}`,
+    // The status goes with the error: the gateway names the failure's kind from it, never from
+    // the provider's own words in the message, which can say anything.
+    throw Object.assign(
+      new Error(`web search failed (${response.status}): ${(await response.text()).slice(0, 300)}`),
+      { status: response.status },
     );
   return response.json();
 }
