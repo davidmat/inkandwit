@@ -28,11 +28,11 @@ const SHORT: Record<string, string> = {
   line: "ink-line",
 };
 
-/** A copy that differs on purpose, as "surface: token", with the reason. */
-const KEPT: Record<string, string> = {
-  "the extension: ink-muted":
-    "a change to the extension is a new version for the Chrome Web Store, so it takes the lighter ink with its own polish (#392)",
-};
+/**
+ * A copy that differs on purpose, as "surface: token", with the reason. None today: the extension
+ * kept the earlier muted ink until its own new version for the Chrome Web Store (#392).
+ */
+const KEPT: Record<string, string> = {};
 
 type Scheme = "light" | "dark";
 type Token = { name: string; value: Record<Scheme, string> };
@@ -117,8 +117,9 @@ describe("the tokens every surface prints", async () => {
     }
   });
 
-  it("says in the tokens file which surface keeps an earlier ink, and why", async () => {
+  it("says in the tokens file that every surface prints the muted ink", async () => {
     const muted = JSON.stringify(JSON.parse(await read("docs/design/riso-tokens.json")));
-    expect(muted).toContain("The extension still prints the earlier #3a55b8 and #c9c6e8");
+    expect(muted).toContain("the connector's sign-in pages and the extension print these values");
+    expect(muted).not.toContain("#3a55b8");
   });
 });

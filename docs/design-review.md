@@ -132,7 +132,7 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 ### The extension
 
 - Interaction: the popup saves at once and offers Collection chips and a note (capture flow), which is right.
-- Design: the popup gets the same quiet rows and buttons: the saved title, Collections as chips with suggestions first, the note field, and Open in Library. The highlight button on pages keeps the pink fill and its single Highlight action; notes are written in the reader (decision 305).
+- Design: the popup gets the same quiet rows and buttons: the saved title, Collections as chips with suggestions first, the note field, and Open in Library. The highlight button on pages keeps the pink fill and its single Highlight action; notes are written in the reader (decision 305). Since decision 905 the button appears where the pointer let go, a card with more than eight Collections finds them by name, and nothing on the card is dashed.
 
 ## What milestone 17 added (milestone 18)
 
