@@ -152,6 +152,20 @@ describe("the Writing desk", () => {
   });
 });
 
+describe("the Writing desk with nothing on it", () => {
+  it("says so the same way in both of its sections", async () => {
+    const api = emptyApi();
+    api.pitches = vi.fn(async () => ({ pitches: [] }));
+    api.drafts = vi.fn(async () => ({ drafts: [] }));
+    render(<WritingDeskPage api={api} />);
+    const pitches = await screen.findByRole("region", { name: "Pitches" });
+    const drafts = screen.getByRole("region", { name: "Drafts" });
+    // One section in a frame beside one in a bare line read as two kinds of nothing.
+    expect(pitches.querySelector(".empty")?.textContent).toMatch(/No pitches right now/);
+    expect(drafts.querySelector(".empty")?.textContent).toMatch(/No drafts yet/);
+  });
+});
+
 describe("a draft", () => {
   it("is edited, copied out without citation marks and marked published with a link", async () => {
     const api = emptyApi();
@@ -280,6 +294,57 @@ describe("a draft", () => {
     expect(within(sources).getByText("This draft cites nothing from your library.")).toBeTruthy();
     expect(screen.queryByText(/\[source 1\]/)).toBeNull();
     expect(screen.getByText("13 characters")).toBeTruthy();
+  });
+
+  it("has a title that wraps: a pasted line break is a space, and Enter saves (decision 908)", async () => {
+    const api = emptyApi();
+    api.draft = vi.fn(async () => draft());
+    api.updateDraft = vi.fn(async (_id, update) => draft({ ...update }));
+    render(<DraftPage api={api} draftId="d1" />);
+    await screen.findByRole("region", { name: "Sources" });
+    const title = screen.getByLabelText("Title") as HTMLTextAreaElement;
+    // A field that wraps, so a long title is read whole: one line of input cut it mid-word.
+    expect(title.tagName).toBe("TEXTAREA");
+    fireEvent.change(title, { target: { value: "Why I bound\nevery queue" } });
+    expect(title.value).toBe("Why I bound every queue");
+    // Enter never makes a second line: it saves, as it did in the one-line field.
+    const typed = fireEvent.keyDown(title, { key: "Enter" });
+    expect(typed).toBe(false);
+    await waitFor(() =>
+      expect(api.updateDraft).toHaveBeenCalledWith("d1", {
+        title: "Why I bound every queue",
+        body: draft().body,
+        format: "x",
+      }),
+    );
+  });
+
+  it("says a save that did not work where it says Saved, and keeps what was written", async () => {
+    const api = emptyApi();
+    api.draft = vi.fn(async () => draft());
+    api.updateDraft = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Ink & Wit could not answer just now."))
+      .mockImplementation(async (_id, update) => draft({ ...update }));
+    render(
+      <>
+        <DraftPage api={api} draftId="d1" />
+        <Notices />
+      </>,
+    );
+    await screen.findByRole("region", { name: "Sources" });
+    const title = screen.getByLabelText("Title") as HTMLTextAreaElement;
+    fireEvent.change(title, { target: { value: "Why I bound queues" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const cards = () => [...document.querySelectorAll(".notice-card")].map((c) => c.textContent);
+    await waitFor(() => expect(cards().join()).toContain("Ink & Wit could not answer just now."));
+    // Nothing is written under the page's last line, out of sight of the bar that was pressed.
+    expect(document.querySelector('.reader-page [role="alert"]')).toBeNull();
+    expect(title.value).toBe("Why I bound queues");
+    // The next try works, and its answer takes the failure's place.
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(cards().join()).toContain("Saved."));
+    expect(cards().join()).not.toContain("could not answer");
   });
 
   it("saves unsaved edits before it is marked published (#274)", async () => {
