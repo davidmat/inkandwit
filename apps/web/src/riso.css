@@ -2853,6 +2853,55 @@ input.title-input {
   flex: 1;
 }
 
+/* Where the reader is in the text (decision 828): a line along the foot of the reader's bar, over
+   its hairline, that fills as the text is read, and beside the moves how long the rest takes. */
+.reader-progress {
+  bottom: -1px;
+  height: 3px;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+}
+
+.reader-progress > span,
+.reader-progress-away > span {
+  background: var(--ink-line);
+  display: block;
+  height: 100%;
+  width: 0;
+}
+
+/* Only a phone's bars step away (below). */
+.reader-progress-away {
+  display: none;
+}
+
+/* The time left takes the bar's spare room and is left out where there is none, as on a phone,
+   where the moves take the row: it wraps under the room's one line, which is cut off there. */
+.reader-bar .time-room {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  height: 24px;
+  justify-content: flex-end;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.reader-bar .time-room::before {
+  content: "";
+  height: 100%;
+  width: 1px;
+}
+
+.reader-bar .time-left {
+  color: var(--ink-muted);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 /* A page that is a list (a Collection) has the same bar, and leaves it at the top of the page:
    only a page for reading keeps its bar in reach. */
 .reader-bar.page-bar {
@@ -3053,6 +3102,20 @@ input.title-input {
   margin: 8px 0 24px;
 }
 
+/* What Retry found when the address is kept as another item: a line of its own under the moves. */
+.item-failed [role="status"] {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.failure-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+
 /* Video and audio: the player stays at the top of the column while the transcript scrolls. */
 .reader-media {
   background: var(--paper);
@@ -3186,6 +3249,25 @@ input.title-input {
     transform: translateY(100%);
   }
 
+  /* The reader's line leaves with its bar, so the same line is then drawn across the top of the
+     window, under the status bar: where the reader is stays in sight (decision 828). */
+  .reader-progress-away {
+    display: block;
+    height: 3px;
+    left: 0;
+    opacity: 0;
+    pointer-events: none;
+    position: fixed;
+    right: 0;
+    top: var(--safe-top);
+    transition: opacity 0.2s ease;
+    z-index: 16;
+  }
+
+  [data-bars="away"] .reader-progress-away {
+    opacity: 1;
+  }
+
   /* The status bar of an installed app keeps the plate behind it when the top bar has left. */
   .app::before {
     background: var(--plate);
@@ -3202,7 +3284,8 @@ input.title-input {
 @media (max-width: 800px) and (prefers-reduced-motion: reduce) {
   .topbar,
   .tabbar,
-  .reader-bar {
+  .reader-bar,
+  .reader-progress-away {
     transition: none;
   }
 }

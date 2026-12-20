@@ -11,13 +11,14 @@ import { libraryChanged } from "./events";
 import { Icon } from "./Icon";
 import { ItemDetails } from "./ItemDetails";
 import { Failure, Loading, Menu } from "./Layout";
-import { libraryPlace, movedNotice, movesFor, ProgressBar, SHELF_LABEL } from "./Library";
+import { libraryPlace, movedNotice, movesFor, SHELF_LABEL } from "./Library";
 import { type MediaHandle, MediaPanel } from "./Media";
 import { NoteEditor } from "./NoteEditor";
 import { notify } from "./notify";
 import { type PageRenderer, PdfView, pdfRenderer } from "./PdfView";
 import { Popover } from "./Popover";
 import { detailsAsSheet, readAutoHighlight, readDetailsOpen, storeDetailsOpen } from "./Reading";
+import { countWords, fractionRead, ReadingPosition } from "./ReadingPosition";
 import { usePageTitle } from "./title";
 
 /** Quiet time after scrolling before the reading position is saved. */
@@ -61,14 +62,6 @@ function showsSource(img: HTMLImageElement, source: string): boolean {
 
 /** How often the playback position of video and audio is saved while it plays. */
 export const POSITION_SAVE_MS = 5000;
-
-/** Share of the article the reader has scrolled past, from 0 to 1. */
-function fractionRead(article: HTMLElement): number {
-  const rect = article.getBoundingClientRect();
-  if (rect.height <= 0) return 0;
-  const seen = (window.innerHeight - rect.top) / rect.height;
-  return Math.min(1, Math.max(0, seen));
-}
 
 /**
  * The reading view of one item, with its highlights and notes. A PDF shows its original pages; a
@@ -430,6 +423,9 @@ export function ItemPage({
   // save their playback position instead (below).
   const loaded = item !== null;
   const isMedia = item?.type === "video" || item?.type === "audio";
+  const lineWhenAway = useRef<HTMLSpanElement>(null);
+  // How long the text is, for "12 min left" in the bar; counted once for a text.
+  const words = useMemo(() => (content ? countWords(contentText(content.blocks)) : 0), [content]);
   useEffect(() => {
     if (!content || !loaded || isMedia) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -707,6 +703,38 @@ export function ItemPage({
     }
   }
 
+  /**
+   * Reads a failed item's page again. Saving its address again starts the capture again (decision
+   * 466), and the page then waits for it as for any item that is still being read.
+   */
+  const [retrying, setRetrying] = useState(false);
+  /**
+   * The item the save answered with when it is not this one: the address is kept as another item
+   * (an older copy of it, or one made because this one was deleted elsewhere), so nothing was read
+   * again here, and the page says where the address is kept.
+   */
+  const [keptAs, setKeptAs] = useState<{ for: string; id: string } | null>(null);
+  async function retry() {
+    if (!item || retrying) return;
+    setRetrying(true);
+    setError(null);
+    try {
+      const saved = await api.save(item.url);
+      if (saved.id === itemId) {
+        setKeptAs(null);
+        setItem({ ...item, status: saved.status, error: null });
+        setAttempt((n) => n + 1);
+      } else {
+        setKeptAs({ for: itemId, id: saved.id });
+        libraryChanged();
+      }
+    } catch (e) {
+      fail(e);
+    } finally {
+      setRetrying(false);
+    }
+  }
+
   async function removeItem() {
     try {
       await api.deleteItem(itemId);
@@ -904,9 +932,20 @@ export function ItemPage({
     </section>
   );
 
+  // The way back opens the bar in every state: while the item loads, and when it cannot be shown.
+  // Back to the Library view the owner came from (Reference, All with its filters…).
+  const back = (
+    <a className="icon-button" href={libraryPlace()} aria-label="Back to the Library">
+      <Icon name="back" size={18} />
+    </a>
+  );
+
   if (!item) {
     return (
       <article className="reader-page">
+        <nav className="reader-bar item-actions" aria-label="Item">
+          {back}
+        </nav>
         {error ? (
           <Failure
             message={error}
@@ -924,9 +963,22 @@ export function ItemPage({
 
   const heading = item.title ?? item.site ?? hostOf(item.url);
   const canOpenOriginal = !item.url.startsWith("upload:");
-  const bar = movesFor(item.shelf)
-    // Reading and Reference swap from the More menu.
-    .filter((m) => !(isReadingOrReference(item.shelf) && isReadingOrReference(m.to)));
+  // A page that could not be read is not marked Done or archived from here: what it offers is
+  // to read it again, or to delete it (#375). Its row in the Library keeps the moves.
+  const failed = item.status === "failed";
+  const bar = failed
+    ? []
+    : movesFor(item.shelf)
+        // Reading and Reference swap from the More menu.
+        .filter((m) => !(isReadingOrReference(item.shelf) && isReadingOrReference(m.to)));
+  // Where the reader is in the text, at any depth (decision 828). Video and audio have their
+  // player's own line, and Reference is looked up, not read through (acceptance round 1).
+  const showsPosition =
+    item.status === "ready" &&
+    !deleted &&
+    !isMedia &&
+    item.shelf !== "reference" &&
+    content !== null;
 
   return (
     <article
@@ -937,11 +989,17 @@ export function ItemPage({
     >
       {/* The toolbar stays in reach while reading (milestone 15). */}
       <nav className="reader-bar item-actions" aria-label="Item">
-        {/* Back to the Library view the owner came from (Reference, All with its filters…). */}
-        <a className="icon-button" href={libraryPlace()} aria-label="Back to the Library">
-          <Icon name="back" size={18} />
-        </a>
-        <span className="grow" />
+        {back}
+        {showsPosition ? (
+          <ReadingPosition
+            article={articleRef}
+            words={words}
+            drawn={viewReady}
+            also={lineWhenAway}
+          />
+        ) : (
+          <span className="grow" />
+        )}
         {deleted
           ? null
           : bar.map((m) => (
@@ -978,7 +1036,7 @@ export function ItemPage({
         ) : null}
         {deleted ? null : (
           <Menu label="More for this item">
-            {isReadingOrReference(item.shelf) ? (
+            {isReadingOrReference(item.shelf) && !failed ? (
               <button
                 type="button"
                 onClick={() => void moveTo(item.shelf === "reading" ? "reference" : "reading")}
@@ -1011,6 +1069,13 @@ export function ItemPage({
           </Menu>
         )}
       </nav>
+      {/* A phone's bars step away while the page scrolls down, and the bar's line with them: this
+          one is then drawn across the top of the window. Outside the bar, which moves. */}
+      {showsPosition ? (
+        <span className="reader-progress-away" aria-hidden="true">
+          <span ref={lineWhenAway} />
+        </span>
+      ) : null}
       {error && <p role="alert">{error}</p>}
       {deleted ? (
         <p className="undo-notice" role="status">
@@ -1035,12 +1100,12 @@ export function ItemPage({
                 )}
                 {item.author ? ` · ${item.author}` : ""} ·{" "}
                 <span data-testid="shelf">{SHELF_LABEL[item.shelf]}</span>
-                {/* Reference is looked up, not read through: no progress (acceptance round 1). */}
-                {item.shelf === "reference" ? null : (
+                {/* Reference is looked up, not read through: no progress (acceptance round 1).
+                    Neither has a page that could not be read. */}
+                {item.shelf === "reference" || failed ? null : (
                   <>
                     {" · "}
-                    <span data-testid="progress">{PROGRESS_LABEL[item.progress]}</span>{" "}
-                    <ProgressBar item={item} />
+                    <span data-testid="progress">{PROGRESS_LABEL[item.progress]}</span>
                   </>
                 )}
               </p>
@@ -1059,14 +1124,35 @@ export function ItemPage({
               </div>
             )}
             {item.status === "failed" ? (
-              <div className="failure item-failed" role="alert">
-                <p>
-                  <strong>Couldn't read this page.</strong> {item.error ?? ""}
+              <div className="failure item-failed">
+                <p role="alert">
+                  <strong>
+                    {canOpenOriginal ? "Couldn't read this page." : "Couldn't read this file."}
+                  </strong>{" "}
+                  {item.error ?? ""}
                 </p>
-                {canOpenOriginal ? (
-                  <a className="button" href={item.url} rel="noopener noreferrer" target="_blank">
-                    Open original
-                  </a>
+                <p className="failure-actions">
+                  {/* Retry reads the address again, and an uploaded file has none. */}
+                  {canOpenOriginal ? (
+                    <button type="button" disabled={retrying} onClick={() => void retry()}>
+                      Retry
+                    </button>
+                  ) : null}
+                  {canOpenOriginal ? (
+                    <a className="button" href={item.url} rel="noopener noreferrer" target="_blank">
+                      Open original
+                    </a>
+                  ) : null}
+                  <button type="button" className="danger" onClick={() => void removeItem()}>
+                    Delete
+                  </button>
+                </p>
+                {keptAs?.for === itemId ? (
+                  <p role="status">
+                    This address is kept as another item, so nothing was read again here.{" "}
+                    <a href={`/items/${encodeURIComponent(keptAs.id)}`}>Open that item</a>, and
+                    delete this one if it is no longer needed.
+                  </p>
                 ) : null}
               </div>
             ) : item.status !== "ready" ? (
@@ -1114,7 +1200,9 @@ export function ItemPage({
               </div>
               <ItemDetails api={api} item={item} onItem={setItem} marks={marksSection} />
             </aside>
-          ) : (
+          ) : failed && highlights.length === 0 && notes.length === 0 ? null : (
+            // A page that could not be read has no text to highlight: its highlights and notes are
+            // shown only when it has some, from before a capture failed.
             marksSection
           )}
         </div>
