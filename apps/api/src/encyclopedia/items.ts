@@ -396,10 +396,8 @@ export class InstructedActions {
       at,
       "membership",
     );
-    await this.db.batch([
-      ...members.writeStatements(membership.settings, notes, at),
-      ...statements,
-    ]);
+    // The notes alone: the settings are not written back from the copy read above.
+    await this.db.batch([...members.changeStatements({ notes }, at), ...statements]);
     return { ok: true, activityId: id, summary };
   }
 

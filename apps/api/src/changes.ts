@@ -38,6 +38,26 @@ export function changeRow(
     .bind(userId, entity, entityId, op, JSON.stringify(fields), now());
 }
 
+/**
+ * A statement that records a row as it stands when the statement runs: for a mutation made in
+ * SQL (a merge into stored JSON), whose result the Worker never held. `read` selects one row
+ * with one column, `fields`, the JSON object to record; it runs in the batch, after the write.
+ */
+export function changeRowRead(
+  db: D1Database,
+  userId: string,
+  entity: SyncedEntity,
+  entityId: string,
+  read: { sql: string; bind: unknown[] },
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
+       SELECT ?, ?, ?, 'upsert', fields, ? FROM (${read.sql})`,
+    )
+    .bind(userId, entity, entityId, now(), ...read.bind);
+}
+
 export async function changesSince(
   db: D1Database,
   userId: string,

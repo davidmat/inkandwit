@@ -5,7 +5,7 @@
 import { z } from "zod";
 import { boundedRecord } from "./bounded";
 import { SourceField } from "./periodicals";
-import { PublicistSettings } from "./publicist";
+import { PublicistSettings, PublicistSettingsUpdate } from "./publicist";
 
 export const AgentRole = z.enum(["librarian", "publicist"]);
 export type AgentRole = z.infer<typeof AgentRole>;
@@ -246,24 +246,46 @@ export type CardActed = z.infer<typeof CardActed>;
 export const Boldness = z.enum(["cautious", "balanced", "bold"]);
 export type Boldness = z.infer<typeof Boldness>;
 
+/** The structured Membership settings, each as it is checked. */
+const SETTINGS = {
+  /** Subjects the owner wants more of, in their words. */
+  interests: z.array(z.string().trim().min(1).max(100)).max(50),
+  /** Subjects, sites or authors never to suggest. */
+  exclusions: z.array(z.string().trim().min(1).max(100)).max(50),
+  boldness: Boldness,
+  bulletinFrequency: z.enum(["daily", "weekly"]),
+  /** Recall cards: questions on what the owner highlighted, at most two a day (decision 328). */
+  recall: z.boolean(),
+  /** At most one push notification a day, off by default (decision 39). */
+  pushNotifications: z.boolean(),
+  /** Account-level settings of source connectors, by connector kind (decision 147). */
+  connectors: boundedRecord(boundedRecord(z.string().max(2000))),
+};
+
 /** Structured Membership settings. Missing values take their defaults. */
 export const MembershipSettings = z.object({
-  /** Subjects the owner wants more of, in their words. */
-  interests: z.array(z.string().trim().min(1).max(100)).max(50).default([]),
-  /** Subjects, sites or authors never to suggest. */
-  exclusions: z.array(z.string().trim().min(1).max(100)).max(50).default([]),
-  boldness: Boldness.default("balanced"),
-  bulletinFrequency: z.enum(["daily", "weekly"]).default("daily"),
-  /** Recall cards: questions on what the owner highlighted, at most two a day (decision 328). */
-  recall: z.boolean().default(true),
-  /** At most one push notification a day, off by default (decision 39). */
-  pushNotifications: z.boolean().default(false),
-  /** Account-level settings of source connectors, by connector kind (decision 147). */
-  connectors: boundedRecord(boundedRecord(z.string().max(2000))).default({}),
+  interests: SETTINGS.interests.default([]),
+  exclusions: SETTINGS.exclusions.default([]),
+  boldness: SETTINGS.boldness.default("balanced"),
+  bulletinFrequency: SETTINGS.bulletinFrequency.default("daily"),
+  recall: SETTINGS.recall.default(true),
+  pushNotifications: SETTINGS.pushNotifications.default(false),
+  connectors: SETTINGS.connectors.default({}),
   /** The Publicist's own section (product spec, "The Publicist"). */
   publicist: PublicistSettings.prefault({}),
 });
 export type MembershipSettings = z.infer<typeof MembershipSettings>;
+
+/**
+ * The settings a change carries: any of them, and nothing for one that is absent, so a setting
+ * the change does not name keeps its value. (A schema with defaults would fill in every other
+ * setting, and the change would put each back to its default.) The Publicist's section and a
+ * connector's fields are parts too: only what is sent is changed (decision 825).
+ */
+export const MembershipSettingsUpdate = z
+  .object({ ...SETTINGS, publicist: PublicistSettingsUpdate })
+  .partial();
+export type MembershipSettingsUpdate = z.infer<typeof MembershipSettingsUpdate>;
 
 export const Membership = z.object({
   settings: MembershipSettings,
@@ -297,11 +319,14 @@ export const MembershipCard = z.object({
 });
 export type MembershipCard = z.infer<typeof MembershipCard>;
 
+/** The most a month's budget can be, in euros: the page refuses more with these words' number. */
+export const BUDGET_MOST_EUR = 10_000;
+
 /** Body of `PATCH /membership`. */
 export const MembershipUpdate = z
   .object({
-    settings: MembershipSettings.partial(),
-    budgetEur: z.number().nonnegative().max(10_000),
+    settings: MembershipSettingsUpdate,
+    budgetEur: z.number().nonnegative().max(BUDGET_MOST_EUR),
     notes: z.string().max(20_000),
   })
   .partial()

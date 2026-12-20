@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { boundedRecord } from "./bounded";
+import { MembershipSettings, MembershipUpdate } from "./librarian";
 import {
   citationMarks,
   type DraftCitation,
@@ -76,6 +77,40 @@ describe("drafts", () => {
       formats: ["x", "linkedin", "article"],
       pitchesPerWeek: 3,
       notes: "",
+    });
+  });
+
+  it("fills in nothing in a change to Membership: what is absent is not changed (decision 825)", () => {
+    // A default in a change would be read as a change, and put every other setting back.
+    expect(MembershipUpdate.parse({ settings: { recall: false } })).toEqual({
+      settings: { recall: false },
+    });
+    expect(
+      MembershipUpdate.parse({ settings: { publicist: { notes: "For engineers." } } }),
+    ).toEqual({ settings: { publicist: { notes: "For engineers." } } });
+    expect(MembershipUpdate.parse({ settings: {} })).toEqual({ settings: {} });
+    expect(MembershipUpdate.parse({ notes: "Short answers." })).toEqual({
+      notes: "Short answers.",
+    });
+    // What is sent is still checked as the setting is.
+    expect(MembershipUpdate.safeParse({ settings: { boldness: "reckless" } }).success).toBe(false);
+    expect(
+      MembershipUpdate.safeParse({ settings: { publicist: { pitchesPerWeek: 11 } } }).success,
+    ).toBe(false);
+    expect(MembershipUpdate.safeParse({ settings: { publicist: { formats: [] } } }).success).toBe(
+      false,
+    );
+    expect(MembershipUpdate.safeParse({}).success).toBe(false);
+    // The settings themselves keep their defaults, for a member who has set nothing.
+    expect(MembershipSettings.parse({})).toEqual({
+      interests: [],
+      exclusions: [],
+      boldness: "balanced",
+      bulletinFrequency: "daily",
+      recall: true,
+      pushNotifications: false,
+      connectors: {},
+      publicist: { formats: ["x", "linkedin", "article"], pitchesPerWeek: 3, notes: "" },
     });
   });
 });

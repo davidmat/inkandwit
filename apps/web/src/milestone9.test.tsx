@@ -219,19 +219,23 @@ describe("Membership", () => {
     // No screen shows the build commits (decisions 600 and 601).
     expect(screen.queryByText("About this build")).toBeNull();
     expect(screen.queryByTestId("api-commit")).toBeNull();
+    // A box saves as it is ticked; the number and the notes when their field is left (#368).
     fireEvent.click(within(section).getByLabelText("LinkedIn post"));
+    await waitFor(() => expect(api.updateMembership).toHaveBeenCalledTimes(1));
+    // Only what changed is sent, so a setting changed on another device is not put back.
+    expect(vi.mocked(api.updateMembership).mock.calls[0]?.[0]).toEqual({
+      settings: { publicist: { formats: ["x", "article"] } },
+    });
     fireEvent.change(within(section).getByLabelText("Most pitches a week"), {
       target: { value: "1" },
     });
-    fireEvent.change(within(section).getByLabelText("Notes to the Publicist"), {
-      target: { value: "For engineers." },
+    const notes = within(section).getByLabelText("Notes to the Publicist");
+    fireEvent.change(notes, { target: { value: "For engineers." } });
+    fireEvent.blur(notes);
+    await waitFor(() => expect(api.updateMembership).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.updateMembership).mock.calls[1]?.[0]).toEqual({
+      settings: { publicist: { pitchesPerWeek: 1, notes: "For engineers." } },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(api.updateMembership).toHaveBeenCalled());
-    expect(vi.mocked(api.updateMembership).mock.calls[0]?.[0].settings?.publicist).toEqual({
-      formats: ["x", "article"],
-      pitchesPerWeek: 1,
-      notes: "For engineers.",
-    });
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   });
 });

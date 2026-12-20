@@ -155,16 +155,30 @@ export const PublishDraft = z.object({
 });
 export type PublishDraft = z.infer<typeof PublishDraft>;
 
-/** The Publicist's section of Membership. */
-export const PublicistSettings = z.object({
+/** The Publicist's settings, each as it is checked. */
+const PUBLICIST = {
   /** The formats the Publicist may pitch. */
-  formats: z.array(PitchFormat).min(1).default(["x", "linkedin", "article"]),
+  formats: z.array(PitchFormat).min(1),
   /** The most pitches a week, reached only in a busy reading week; 0 stops pitching. */
-  pitchesPerWeek: z.number().int().min(0).max(10).default(3),
+  pitchesPerWeek: z.number().int().min(0).max(10),
   /** Free text the Publicist reads on every run: voice, subjects to avoid, audience. */
-  notes: z.string().max(4000).default(""),
+  notes: z.string().max(4000),
+};
+
+/** The Publicist's section of Membership. Missing values take their defaults. */
+export const PublicistSettings = z.object({
+  formats: PUBLICIST.formats.default(["x", "linkedin", "article"]),
+  pitchesPerWeek: PUBLICIST.pitchesPerWeek.default(3),
+  notes: PUBLICIST.notes.default(""),
 });
 export type PublicistSettings = z.infer<typeof PublicistSettings>;
+
+/**
+ * The Publicist's settings a change carries: any of them, and nothing for one that is absent. A
+ * default here would be read as a change, and put back what the member did not touch.
+ */
+export const PublicistSettingsUpdate = z.object(PUBLICIST).partial();
+export type PublicistSettingsUpdate = z.infer<typeof PublicistSettingsUpdate>;
 
 /** A citation mark: `[highlight:<id>]`, `[note:<id>]` or `[item:<id>]`. */
 export const CITATION_MARK = /\[(highlight|note|item):([A-Za-z0-9-]+)\]/g;

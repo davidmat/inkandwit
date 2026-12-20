@@ -1605,21 +1605,6 @@ textarea.draft-body {
   gap: 8px;
 }
 
-.save-bar {
-  background: var(--paper);
-  border-top: 2px solid var(--ink-line);
-  bottom: 0;
-  padding: 12px 0;
-  position: sticky;
-  z-index: 5;
-}
-
-@media (max-width: 800px) {
-  .save-bar {
-    bottom: 76px;
-  }
-}
-
 /* Deleting: the notice after a delete offers Undo (button.danger is above). */
 
 .row-actions {
@@ -4277,8 +4262,48 @@ button.small {
   gap: 12px 24px;
 }
 
-.field-row > label {
+.field-row > .field {
   flex: 1 1 200px;
+}
+
+/* A field that saves itself (decision 825): its label and control, and what became of its save,
+   said after the label's own words so nothing moves when it appears. */
+.field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* The words of a group of boxes, as a label's. */
+.field-words {
+  font-weight: 600;
+}
+
+.save-mark {
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+  font-weight: 400;
+  margin-left: 6px;
+  white-space: nowrap;
+}
+
+/* What a box to tick means, under its words; the box stays on the words' line. */
+.settings-page label.check small.muted {
+  display: block;
+  font-weight: 400;
+}
+
+.settings-page label.check:has(small.muted) {
+  align-items: start;
+}
+
+.settings-page label.check:has(small.muted) input {
+  margin-top: 1px;
+}
+
+.settings-page fieldset .save-failure {
+  font-size: var(--text-small);
+  margin: 0;
 }
 
 .narrow-field input {
@@ -4287,22 +4312,6 @@ button.small {
 
 .settings-page #appearance-section fieldset label {
   display: inline-flex;
-}
-
-.settings-page .save-bar {
-  align-items: center;
-  border-top: 1px solid var(--hairline);
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-}
-
-.settings-page .save-bar p {
-  margin: 0;
-}
-
-.settings-page .save-bar.dirty {
-  border-top: 2px solid var(--ink);
 }
 
 .interest-rows,
@@ -4544,14 +4553,42 @@ button.large.with-google {
   }
 }
 
-.interest-weight {
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
+/* An interest (decision 825): its kind, its name over where it comes from, how much of it the
+   Librarian brings as a bar of five steps, and more or less of it. */
+.interest-row .card-kind {
+  flex: none;
+  width: 60px;
 }
 
-.interest-actions {
-  display: flex;
-  gap: 6px;
+.interest-row .grow {
+  display: grid;
+  flex: 1 1 180px;
+  gap: 2px;
+}
+
+.interest-row .segmented {
+  margin-left: auto;
+}
+
+.interest-bar {
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+}
+
+.interest-bar span {
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  height: 14px;
+  width: 9px;
+}
+
+.interest-bar span.on {
+  background: var(--ink);
+}
+
+.interest-rows + .quiet-action {
+  margin-top: 8px;
 }
 
 .shortcut-list {
@@ -4720,14 +4757,6 @@ kbd {
   .workload-model {
     text-align: left;
   }
-}
-
-.settings-page .save-bar {
-  position: static;
-}
-
-.settings-page .save-bar.dirty {
-  position: sticky;
 }
 
 .settings-page #appearance-section fieldset {

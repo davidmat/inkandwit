@@ -4840,76 +4840,72 @@
         ],
         "additionalProperties": false
       },
+      "MembershipSettingsUpdate": {
+        "type": "object",
+        "properties": {
+          "interests": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          "exclusions": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          },
+          "boldness": {
+            "$ref": "#/components/schemas/Boldness"
+          },
+          "bulletinFrequency": {
+            "type": "string",
+            "enum": [
+              "daily",
+              "weekly"
+            ]
+          },
+          "recall": {
+            "type": "boolean"
+          },
+          "pushNotifications": {
+            "type": "boolean"
+          },
+          "connectors": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "additionalProperties": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "additionalProperties": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            }
+          },
+          "publicist": {
+            "$ref": "#/components/schemas/PublicistSettingsUpdate"
+          }
+        },
+        "additionalProperties": false
+      },
       "MembershipUpdate": {
         "type": "object",
         "properties": {
           "settings": {
-            "type": "object",
-            "properties": {
-              "interests": {
-                "default": [],
-                "maxItems": 50,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 100
-                }
-              },
-              "exclusions": {
-                "default": [],
-                "maxItems": 50,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1,
-                  "maxLength": 100
-                }
-              },
-              "boldness": {
-                "default": "balanced",
-                "$ref": "#/components/schemas/Boldness"
-              },
-              "bulletinFrequency": {
-                "default": "daily",
-                "type": "string",
-                "enum": [
-                  "daily",
-                  "weekly"
-                ]
-              },
-              "recall": {
-                "default": true,
-                "type": "boolean"
-              },
-              "pushNotifications": {
-                "default": false,
-                "type": "boolean"
-              },
-              "connectors": {
-                "default": {},
-                "type": "object",
-                "propertyNames": {
-                  "type": "string",
-                  "maxLength": 100
-                },
-                "additionalProperties": {
-                  "type": "object",
-                  "propertyNames": {
-                    "type": "string",
-                    "maxLength": 100
-                  },
-                  "additionalProperties": {
-                    "type": "string",
-                    "maxLength": 2000
-                  }
-                }
-              },
-              "publicist": {
-                "$ref": "#/components/schemas/PublicistSettings"
-              }
-            },
-            "additionalProperties": false
+            "$ref": "#/components/schemas/MembershipSettingsUpdate"
           },
           "budgetEur": {
             "type": "number",
@@ -6246,6 +6242,28 @@
           "pitchesPerWeek",
           "notes"
         ],
+        "additionalProperties": false
+      },
+      "PublicistSettingsUpdate": {
+        "type": "object",
+        "properties": {
+          "formats": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PitchFormat"
+            }
+          },
+          "pitchesPerWeek": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 4000
+          }
+        },
         "additionalProperties": false
       },
       "PublishDraft": {
@@ -12918,7 +12936,6 @@
                     "type": "object",
                     "properties": {
                       "interests": {
-                        "default": [],
                         "maxItems": 50,
                         "type": "array",
                         "items": {
@@ -12928,7 +12945,6 @@
                         }
                       },
                       "exclusions": {
-                        "default": [],
                         "maxItems": 50,
                         "type": "array",
                         "items": {
@@ -12938,7 +12954,6 @@
                         }
                       },
                       "boldness": {
-                        "default": "balanced",
                         "type": "string",
                         "enum": [
                           "cautious",
@@ -12947,7 +12962,6 @@
                         ]
                       },
                       "bulletinFrequency": {
-                        "default": "daily",
                         "type": "string",
                         "enum": [
                           "daily",
@@ -12955,15 +12969,12 @@
                         ]
                       },
                       "recall": {
-                        "default": true,
                         "type": "boolean"
                       },
                       "pushNotifications": {
-                        "default": false,
                         "type": "boolean"
                       },
                       "connectors": {
-                        "default": {},
                         "type": "object",
                         "propertyNames": {
                           "type": "string",
@@ -12982,15 +12993,9 @@
                         }
                       },
                       "publicist": {
-                        "default": {},
                         "type": "object",
                         "properties": {
                           "formats": {
-                            "default": [
-                              "x",
-                              "linkedin",
-                              "article"
-                            ],
                             "minItems": 1,
                             "type": "array",
                             "items": {
@@ -13003,13 +13008,11 @@
                             }
                           },
                           "pitchesPerWeek": {
-                            "default": 3,
                             "type": "integer",
                             "minimum": 0,
                             "maximum": 10
                           },
                           "notes": {
-                            "default": "",
                             "type": "string",
                             "maxLength": 4000
                           }
