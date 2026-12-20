@@ -660,6 +660,56 @@ describe("reading the Encyclopedia", () => {
       expect((await call(`/pages/${page?.id}`, { method, cookie, body: "{}" })).status).toBe(404);
   });
 
+  it("lists a changed page once, with how often and why it changed this week (#377)", async () => {
+    const { id, cookie } = await createUser();
+    const itemId = await saved(cookie, "home-changes");
+    const actions = new EncyclopediaActions(env.DB, id);
+    const quiet = await concept(id, "Bit rot", `Stored bits decay [item:${itemId}].`);
+    const busy = await concept(
+      id,
+      "Link rot",
+      `Links stop working within a decade [item:${itemId}].`,
+    );
+    // The Librarian comes back to one page four more times in a day.
+    for (const [n, cause] of (["compile", "upkeep", "upkeep", "comment"] as const).entries()) {
+      const written = await actions.writeSection({
+        pageId: busy.pageId,
+        heading: "History",
+        text: `Round ${n + 1}: links stop working [item:${itemId}].`,
+        reason: "test",
+        cause,
+      });
+      expect(written).not.toHaveProperty("error");
+    }
+    // A change of ten days ago is the page's latest, and none of this week's.
+    await env.DB.prepare("UPDATE page_revisions SET created_at = ? WHERE page_id = ?")
+      .bind(Date.now() - 10 * 24 * 60 * 60 * 1000, quiet.pageId)
+      .run();
+    const home = await json("/encyclopedia", cookie, EncyclopediaIndex);
+    const rows = home.recent.filter((r) => r.page.kind === "concept");
+    expect(rows.map((r) => r.page.title)).toEqual(["Link rot", "Bit rot"]);
+    expect(rows[0]).toMatchObject({ changes: 5, cause: "comment" });
+    // What the changes were, the newest first, each once.
+    expect(rows[0]?.causes).toEqual(["comment", "upkeep", "compile"]);
+    expect(rows[0]?.page.summary).toBe("An overview of link rot.");
+    expect(rows[1]).toMatchObject({ changes: 0, causes: [], cause: "compile" });
+  });
+
+  it("leaves a Topic with no item and no page out of the home's index (#377)", async () => {
+    const { id, cookie } = await createUser();
+    await saved(cookie, "home-topics");
+    await env.DB.prepare(
+      "INSERT INTO topics (id, user_id, name, created_at, updated_at) VALUES (?, ?, 'Nothing yet', ?, ?)",
+    )
+      .bind(crypto.randomUUID(), id, Date.now(), Date.now())
+      .run();
+    const home = await json("/encyclopedia", cookie, EncyclopediaIndex);
+    expect(home.topics.map((t) => t.page.title)).toContain("Personal Knowledge Management");
+    expect(home.topics.map((t) => t.page.title)).not.toContain("Nothing yet");
+    // Its page exists, and is listed with the pages of its kind.
+    const topics = (await json("/pages?kind=topic", cookie, PageList)).pages;
+    expect(topics.map((p) => p.title)).toContain("Nothing yet");
+  });
   it("finds pages of every kind through search", async () => {
     const { id, cookie } = await createUser();
     const itemId = await saved(cookie, "search");

@@ -74,7 +74,7 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 
 - Interaction: search and kind chips work.
 - Hierarchy: the Topics grid is right; Recent changes are cards and look like more Topics.
-- Design: search first, kind chips with counts under it, Topics as a grid of quiet tiles (name, the pages under it, counts), Recent changes as a plain list with the cause and time. Empty explains that pages grow as you save, highlight and finish.
+- Design: search first, kind chips with counts under it, then Recent changes: the six pages changed latest as tiles that carry the page's own sentence and a line on what changed, each page once (decision 829). Topics follow as a grid of quiet tiles (name, the pages under it, counts), and the changes before those six as a plain list. Empty explains that pages grow as you save, highlight and finish.
 
 ### An Encyclopedia page and its comments
 

@@ -33,13 +33,14 @@ import { usePageTitle } from "./title";
 
 export const pageHref = (id: string) => `/encyclopedia/${encodeURIComponent(id)}`;
 
+/** What a revision was, in plain words: said after a page's name, and of a revision in its list. */
 const CAUSES: Record<string, string> = {
   migration: "carried over",
   source: "written from the item",
-  compile: "new material",
-  upkeep: "upkeep",
-  comment: "your comment",
-  chat: "Chat",
+  compile: "new material added",
+  upkeep: "tidied up",
+  comment: "revised after your comment",
+  chat: "revised from Chat",
   deletion: "a source was deleted",
   restore: "a source was restored",
   split: "split",
@@ -49,7 +50,50 @@ const CAUSES: Record<string, string> = {
 const when = (at: number) =>
   new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
-/** The Encyclopedia's home: search, pages by kind, Topics and the latest changes. */
+/** "today", "yesterday", or the date: the day of a change, by the reader's own calendar. */
+export function dayOf(at: number, now = Date.now()): string {
+  const day = (time: number) => {
+    const date = new Date(time);
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  };
+  const days = Math.round((day(now) - day(at)) / 86_400_000);
+  return days === 0 ? "today" : days === 1 ? "yesterday" : when(at);
+}
+
+type Changed = EncyclopediaIndex["recent"][number];
+
+/** Words that stay on one line: a count or a date is not broken in its middle (#387). */
+const whole = (words: string) => words.replaceAll(" ", "\u00a0");
+
+/**
+ * What the home says under a changed page (decision 829): its kind, what its changes of this
+ * week were, how many there were when more than one, and the day of the latest. A page whose
+ * latest change is older says what that one was. The line breaks between its parts and inside
+ * the list of what changed, never inside the count or the date.
+ */
+export function changeLine(
+  changed: Changed,
+  kinds: EncyclopediaIndex["kinds"],
+  now = Date.now(),
+): string {
+  const causes = changed.causes.length ? changed.causes : [changed.cause];
+  return [
+    kinds.find((k) => k.key === changed.page.kind)?.name ?? changed.page.kind,
+    causes.map((cause) => CAUSES[cause] ?? cause).join(", "),
+    changed.changes > 1 ? whole(`${changed.changes} changes this week`) : null,
+    whole(dayOf(changed.createdAt, now)),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** How many changed pages lead the home as tiles, with what each page says; the rest are rows. */
+export const CHANGED_SHOWN = 6;
+
+/**
+ * The Encyclopedia's home: search, pages by kind, the pages changed latest with what each says,
+ * and Topics.
+ */
 export function EncyclopediaHome({ api, kind }: { api: Api; kind?: string | undefined }) {
   const [index, setIndex] = useState<EncyclopediaIndex | null>(null);
   const [listed, setListed] = useState<PageSummary[] | null>(null);
@@ -145,6 +189,26 @@ export function EncyclopediaHome({ api, kind }: { api: Api; kind?: string | unde
               </Empty>
             ) : (
               <>
+                {/* What the Librarian wrote lately leads, with a sentence of each page: the home
+                    of the Encyclopedia shows the Encyclopedia (#377). */}
+                {index.recent.length ? (
+                  <section aria-label="Recent changes">
+                    <h2>Recent changes</h2>
+                    <ul className="cards tiles wide">
+                      {index.recent.slice(0, CHANGED_SHOWN).map((r) => (
+                        <li key={r.page.id}>
+                          <a className="tile-title" href={pageHref(r.page.id)}>
+                            {r.page.title}
+                          </a>
+                          {r.page.summary ? (
+                            <span className="summary">{r.page.summary}</span>
+                          ) : null}
+                          <small className="meta">{changeLine(r, index.kinds)}</small>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ) : null}
                 <section aria-label="Topics">
                   <h2>Topics</h2>
                   {index.topics.length === 0 ? (
@@ -173,19 +237,23 @@ export function EncyclopediaHome({ api, kind }: { api: Api; kind?: string | unde
                     </ul>
                   )}
                 </section>
-                <section aria-label="Recent changes">
-                  <h2>Recent changes</h2>
-                  <ol className="cards compact">
-                    {index.recent.map((r) => (
-                      <li key={`${r.page.id}-${r.createdAt}`}>
-                        <a href={pageHref(r.page.id)}>{r.page.title}</a>{" "}
-                        <small className="meta">
-                          {r.page.kind} · {CAUSES[r.cause] ?? r.cause} · {when(r.createdAt)}
-                        </small>
-                      </li>
-                    ))}
-                  </ol>
-                </section>
+                {index.recent.length > CHANGED_SHOWN ? (
+                  <section aria-label="Earlier changes">
+                    <h2>Earlier changes</h2>
+                    <ol className="cards">
+                      {index.recent.slice(CHANGED_SHOWN).map((r) => (
+                        <li key={r.page.id}>
+                          <div className="item-row">
+                            <a className="item-title" href={pageHref(r.page.id)}>
+                              {r.page.title}
+                            </a>
+                            <small className="meta">{changeLine(r, index.kinds)}</small>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                ) : null}
               </>
             )}
           </>
