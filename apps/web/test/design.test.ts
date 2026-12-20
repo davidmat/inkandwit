@@ -1610,7 +1610,10 @@ describe("the phone's tab bar says where something is new (#378)", () => {
           }),
         );
         // The demo library has unread entries and new cards, and nothing to say about the rest.
-        expect(dots.filter((d) => d.size > 0).map((d) => d.tab)).toEqual(["/periodicals", "/bulletin"]);
+        expect(dots.filter((d) => d.size > 0).map((d) => d.tab)).toEqual([
+          "/periodicals",
+          "/bulletin",
+        ]);
         for (const dot of dots.filter((d) => d.ring)) {
           expect(dot.size, theme).toBeGreaterThanOrEqual(8);
           expect(contrast(parse(dot.ring as string), parse(dot.bar)), theme).toBeGreaterThanOrEqual(
