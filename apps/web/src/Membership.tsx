@@ -35,6 +35,7 @@ import { ReadingSetting } from "./Reading";
 import { restingLine } from "./rest";
 import { ConnectionsSection } from "./Setup";
 import { SignInWaysSection } from "./SignInWays";
+import { TermsLine } from "./Terms";
 import { ThisDeviceSection } from "./ThisDevice";
 import { usePageTitle } from "./title";
 import { useMedia } from "./use-media";
@@ -1105,6 +1106,7 @@ export function MembershipPage({
         <EmailSection api={api} />
         <SignInWaysSection api={api} />
         <DeleteAccountSection api={api} />
+        <TermsLine />
       </>
     ),
     connections: <ConnectionsSection api={api} />,

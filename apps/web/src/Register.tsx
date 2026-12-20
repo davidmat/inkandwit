@@ -12,6 +12,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { type Api, ApiError } from "./api";
 import { GoogleMark } from "./google";
 import { Failure, Loading } from "./Layout";
+import { TermsLine } from "./Terms";
 
 /** Reads the invite token from the link's fragment (#invite=…), which never reaches a server. */
 export function inviteToken(hash: string): string | null {
@@ -168,6 +169,7 @@ export function Register({
           </small>
         </p>
       ) : null}
+      {account === null ? <TermsLine joining /> : null}
       {account === null ? null : (
         <p className="muted">
           <small>

@@ -570,6 +570,17 @@ describe("Membership", () => {
     expect(screen.getByText("https://mcp.test/mcp").tagName).toBe("CODE");
   });
 
+  it("keeps the terms of use and the privacy policy under Account", async () => {
+    const api: Api = { ...emptyApi(), membership: vi.fn(async () => membership()) };
+    render(<MembershipPage api={api} search="?section=account" />);
+    expect((await screen.findByRole("link", { name: "terms of use" })).getAttribute("href")).toBe(
+      "https://inkandwit.app/terms",
+    );
+    expect(screen.getByRole("link", { name: "privacy policy" }).getAttribute("href")).toBe(
+      "https://inkandwit.app/privacy",
+    );
+  });
+
   it("shows no line about resting while the Librarian works", async () => {
     const api: Api = { ...emptyApi(), membership: vi.fn(async () => membership()) };
     render(<MembershipPage api={api} search="?section=librarian" />);
