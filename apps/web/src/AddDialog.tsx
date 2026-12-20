@@ -2,6 +2,7 @@ import { type DragEvent, type FormEvent, useEffect, useRef, useState } from "rea
 import type { Api } from "./api";
 import { describe, dropped, linksIn, saveAll } from "./capture";
 import { Icon } from "./Icon";
+import { useBackdropClose } from "./Layout";
 
 /**
  * The Add dialog (decision 209): paste one or more links, or drop or choose PDF and EPUB files.
@@ -112,8 +113,14 @@ export function AddDialog({
   }
 
   const count = links.length + files.length;
+  // A click on the dimmed page closes the dialog (decision 830), unless that would lose something:
+  // links that were typed, files that were chosen, a save under way. Escape and Close still do.
+  const backdrop = useBackdropClose(() => {
+    if (!busy && !text.trim() && files.length === 0) onClose();
+  });
   return (
-    <div className="dialog-backdrop">
+    // The dimmed page: Escape and Close are the keyboard's way.
+    <div className="dialog-backdrop" {...backdrop}>
       <form
         ref={form}
         className="card focal add-dialog"
