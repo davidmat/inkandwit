@@ -1,0 +1,137 @@
+# Scaling from 10 to a million members
+
+An analysis, written on 20/12/2026 at the owner's request, of what the app as it stands on `main` needs to carry 10, 100, 1,000, 100,000 and 1,000,000 members. Nothing here is built and nothing here is decided: it is the raw material for milestone 22 ([#57](https://github.com/davidmat/inkandwit/issues/57)). The work for the first two stages is filed as issues with the label `scaling`; the later stages are described so that the early work does not close a door.
+
+Limits and prices are Cloudflare's as documented on 20/12/2026. They move, mostly upward: read them again when a stage starts.
+
+## The short answer
+
+- **Money is the first limit, not machines.** Models are nearly all of what a member costs, and the Librarian is 88% of that. A member who uses the app daily costs about 35 euros a month without the allowance, and 10 with it. Cloudflare itself costs a few euros until well past 1,000 members.
+- **The database is the first technical limit, and it comes early.** One D1 database holds 10 GB and Cloudflare does not raise that. At today's weight per item that is about 40,000 items for everyone together: fewer than 100 members.
+- **The scheduled work is the second.** The cron tick walks members and feeds with fixed caps that 40 to 400 members use up.
+- **Up to 1,000 members the architecture holds**, with the database slimmed and the schedules moved to the queue. **Beyond that the library has to live with its member**, in the Durable Object each member already has, and the shared database shrinks to accounts and bookkeeping. That is the one real change of architecture on this path.
+- Workers, R2, Queues and Durable Objects themselves need nothing at any stage.
+
+## What was measured
+
+Production on 20/12/2026: one member, twelve days of real use.
+
+| What | Figure |
+|---|---|
+| Items, highlights, Encyclopedia pages | 48, 35, 66 |
+| D1 file | 11.8 MB, about 245 KB an item |
+| Of which canonical blocks | 0.94 MB, about 20 KB an item |
+| `changes` rows | 3,264, or 68 an item |
+| Vectors | 94, about 2 an item |
+| Spend, 8 to 20/12 | 21.95 euros |
+| Of which the `agent` workload | 19.39 euros (88%) |
+| Summaries, relations, decisions, embeddings together | 1.15 euros, about 2 cents an item |
+
+Average cost of one Librarian run: upkeep 0.48 euros, compile 0.30, discovery 0.18, insights 0.13, a Chat answer 0.11, a Periodicals reading 0.05.
+
+The 245 KB an item includes fixed overhead and a young library's churn, so it will fall somewhat as a library grows; which tables hold it is not yet measured ([#436](https://github.com/davidmat/inkandwit/issues/436)). The sums below use 150 KB an item as a hopeful figure, 2 vectors an item, and two kinds of member: typical (1,000 items) and full (10,000, the size milestone 22 names).
+
+## The limits that matter
+
+| Resource | Limit | Reached at |
+|---|---|---|
+| D1, one database | 10 GB, fixed | 65,000 items: 65 typical members, or 7 full ones |
+| D1, one database | One query at a time, about 1,000 short queries a second | About 100,000 members at peak |
+| D1, primary in Western Europe | Every query travels there | The first member on another continent |
+| Keyword search | One FTS5 table for everyone, the member filtered after the match | Slows with everyone's text; not measured |
+| Periodicals schedule | 500 checks a tick, 2,000 an hour | 40 members with 50 feeds each |
+| Librarian schedule | 100 members a tick, one after another | 400 members for hourly readings, 9,600 for daily runs |
+| One queue for everything | A backlog of feed checks delays saves | One member's import of 300 pages |
+| Vectorize, one index | 20 million vectors, 50,000 namespaces | 10,000 typical members; 50,000 of any kind |
+| Browser Run | 200 browsers at once, 3 new a second | About 500,000 members |
+| Model providers | Requests and tokens a minute, on the owner's keys | Around 100 members whose runs start together |
+| The ceiling on spend | 150 euros a month for everyone | 15 members at a full allowance |
+
+Not limits at any stage: Workers requests, R2 (about 1 MB an item to keep, 15 dollars a month per terabyte), Queues throughput (5,000 messages a second), the number of Durable Objects.
+
+## What a member costs
+
+A member's Librarian, left alone, runs upkeep and insights every day whether or not anything changed: 0.61 euros a day, 18 a month, for an account nobody opens. A daily reader adds compiles and Periodicals readings and reaches about 35. The allowance of 10 euros (decision 840) holds this: from 8 euros the Librarian's own initiatives wait, which today happens in the first week of the month.
+
+| Members | Models, at a full allowance | Cloudflare, about |
+|---|---|---|
+| 10 | 100 euros a month | 5 |
+| 100 | 1,000 | 10 |
+| 1,000 | 10,000 | 100 |
+| 100,000 | 1,000,000 | 10,000 |
+| 1,000,000 | 10,000,000 | 100,000 |
+
+So each stage is also a question of what a member's month may cost and who pays it. The levers, in the order they pay back: run nothing when nothing changed ([#437](https://github.com/davidmat/inkandwit/issues/437)); cheaper models, prompt caching and batch calls for runs nobody waits for ([#445](https://github.com/davidmat/inkandwit/issues/445)); doing the same work once for a page many members saved (stage 1,000); and from there a price for membership, which is the owner's decision and not this document's. A target worth holding from stage 100: under 3 euros a month for a daily member.
+
+## Stage 10: friends
+
+**The architecture stays exactly as it is.** Milestone 19 is this stage. Ten typical members are 1.5 GB of database and 100 euros a month. What can go wrong is one full library (a seventh of the database by itself) and not seeing a limit coming.
+
+- See the limits: bytes per item by table, and the database, vectors, queue and spend against their limits in the portal ([#436](https://github.com/davidmat/inkandwit/issues/436)).
+- Stop paying for idle accounts ([#437](https://github.com/davidmat/inkandwit/issues/437)).
+- A load rig with synthetic members, because the largest library that exists holds 48 items ([#438](https://github.com/davidmat/inkandwit/issues/438)).
+- Already filed and needed here: the limit on what a member stores ([#427](https://github.com/davidmat/inkandwit/issues/427)), backups with a tested restore ([#65](https://github.com/davidmat/inkandwit/issues/65)), alerts ([#63](https://github.com/davidmat/inkandwit/issues/63)).
+- The owner's: raise the ceiling on spend with the number of members, or everyone's Librarian rests when fifteen have used their allowance.
+
+## Stage 100: a community
+
+**Same services, same shape, but each shared thing is made to carry many.** Without work, 100 typical members need 15 to 25 GB of a 10 GB database and 5,000 feed checks an hour of a possible 2,000.
+
+- The database holds what is queried and R2 what is read whole ([#439](https://github.com/davidmat/inkandwit/issues/439)); the logs stop growing ([#440](https://github.com/davidmat/inkandwit/issues/440)). Together they should bring an item under 40 KB, which makes 10 GB last for 250,000 items.
+- The cron tick only chooses who is due; the queue does the work, a member at a time ([#441](https://github.com/davidmat/inkandwit/issues/441)). A feed is fetched once for all its followers ([#442](https://github.com/davidmat/inkandwit/issues/442)).
+- A save never waits behind background work or another member's import ([#443](https://github.com/davidmat/inkandwit/issues/443), with the dead-letter queue of [#64](https://github.com/davidmat/inkandwit/issues/64)).
+- Read replicas, once a member lives far from Europe ([#444](https://github.com/davidmat/inkandwit/issues/444)).
+- Half the cost of a member's month ([#445](https://github.com/davidmat/inkandwit/issues/445)), and patience when a provider says slow down ([#446](https://github.com/davidmat/inkandwit/issues/446)).
+- Search that depends on the member's library only ([#447](https://github.com/davidmat/inkandwit/issues/447)).
+- Already filed: one request starting every account's re-embedding ([#435](https://github.com/davidmat/inkandwit/issues/435)), unsafe migrations ([#69](https://github.com/davidmat/inkandwit/issues/69)), the Members page's 500 ([#422](https://github.com/davidmat/inkandwit/issues/422)). `scripts/move-database.ts` copies the whole database inside a deploy and stops being usable somewhere in this stage.
+
+## Stage 1,000: a service
+
+**The last stage the single database can serve, and the one in which its replacement is built.** Even at 40 KB an item, 1,000 typical members are 40 GB. Vectors (2 million of 20 million) and throughput are still comfortable.
+
+The decision of this stage is where a library lives. Three ways:
+
+| Way | For | Against |
+|---|---|---|
+| The library in its member's Durable Object (SQLite, 10 GB each, with its own full-text index), the shared D1 kept for accounts, sessions, invites, settings, the ledger, statistics, shared feeds and kept X posts | No ceiling on members; a library is one unit to place near its member, export, restore and delete; search and the Librarian read locally; isolation by construction, not by a `user_id` in every query | The largest change the app has seen: every library query moves behind the object; anything across members (statistics, re-embedding, migrations) becomes a fan-out; a schema change is rolled out object by object |
+| Several D1 databases, members assigned to one | Smallest change to the code | Bindings are fixed at deploy, so a few hundred databases at most; still shared tables; moving a member is a copy |
+| Postgres through Hyperdrive, the escape route `docs/architecture.md` names | One database, ordinary tools | A second vendor and a server to size; 1,000,000 members are 40 TB and need sharding again |
+
+The recommendation is the first: it is the only one that also serves the two stages after this, the member's object exists already, and the isolation tests of milestone 19 (decision 760) turn from a rule into a property. It should start as a decision record and a design, then move one kind of data at a time behind an interface (`Library` is already most of one), with both stores readable while members are moved in groups.
+
+Also in this stage:
+
+- **Work shared between members.** The same article saved by fifty members is fetched, extracted and summarised fifty times. Kept once by content, as X posts already are (decision 667), with only "why this matters to you" and the links made per member. This is the largest saving left on the cost of a save, and it needs a decision about what may be shared.
+- **A price, or a sponsor.** At 10,000 euros a month the allowance is no longer pocket money.
+- **Running it as a service.** Somebody is called when it breaks: alerts with an owner, a status page, restore of one member rehearsed, load tests in CI from the rig, the pre-release dependencies (Pi Durable, PiHarness, Email Service) on released versions. Milestones 20 and 21 cover most of this and should be done before this stage, not during it.
+- **Vectors:** choose the index by a hash of the member now, with one index, so that adding indexes later is configuration.
+
+## Stage 100,000: a product
+
+**Every library lives with its member; the shared database is the control plane only.** By now this is forced three times over: size (4 TB of libraries against an account limit of 1 TB for D1), throughput (peak traffic meets the one-query-at-a-time limit of a single database), and namespaces (50,000 an index).
+
+- **Schedules belong to the member.** Each object sets its own alarm for its next review, upkeep or reading; no tick walks 100,000 rows. The cron keeps only what is truly global.
+- **Vectors:** about ten indexes chosen by hash, or none: 2,000 vectors of a typical library can be searched inside the member's object in a few milliseconds, which removes a service and a limit. To be measured against full libraries before choosing.
+- **Place and law.** Objects are created near their member, and a jurisdiction (the EU's) becomes a property of an account. Milestone 20's GDPR work has to assume this.
+- **Statistics and the ledger** stop being counted from library tables: objects report counts as they happen (the pattern `AS_IT_HAPPENS` already has), into Analytics Engine or a pipeline.
+- **Contracts in place of defaults.** An enterprise agreement with Cloudflare (limits, support), committed rates with model providers, and the small workloads (`decide`, `embed`, `repair`) on models that cost nearly nothing. A million euros a month at today's cost per member means the target of 3 euros has become 1.
+- **Trust and safety.** Sign-up without an invitation, abuse of saving and of the Librarian's web search, takedown requests for kept copies of pages, and a legal position on keeping them at this number.
+- **People.** This is no longer one owner and his threads: on-call, support, security review, finance.
+
+## Stage 1,000,000: an institution
+
+**The same architecture, repeated.** Nothing new is invented; everything is made to fail in parts.
+
+- **Cells.** Members are assigned to a cell of about 100,000: its own control-plane database, queues, indexes and deploy. A bad migration or a runaway job stops one cell. A thin global layer knows only which cell an account is in.
+- **Deploys become rollouts:** by cell, with a library's schema version moving object by object and the code reading two versions at once.
+- **Storage:** about a petabyte in R2 (15,000 dollars a month), which makes shared copies by content and a rule for cold items (snapshots of the Stacks in infrequent-access storage) worth their complexity.
+- **Models:** at this size the unit cost is the business. Background runs on batch and on small or self-hosted models, the top tier only where the member is waiting, and the quality of each held by the bench.
+- **Capture:** 3 million saves a day and a fifth of them needing a browser is past Browser Run's default rate; the extension and the native apps, which send the page with the save, become the main road and server rendering the exception.
+
+## Order of work
+
+1. Now, inside milestone 19 and the hardening milestone: the three stage 10 issues, with #427, #65 and #63.
+2. Before inviting past a few dozen members: the stage 100 issues, starting with #439, #441 and #442, which are the three walls that come first.
+3. At a few hundred members, with measurements from the rig: the decision record on where a library lives.
+
+The issues: [label `scaling`](https://github.com/davidmat/inkandwit/issues?q=label%3Ascaling).
