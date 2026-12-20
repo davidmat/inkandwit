@@ -262,6 +262,11 @@ describe("Shell", () => {
     expect(second).toHaveBeenCalledTimes(1);
     expect(first).not.toHaveBeenCalled();
     expect(within(content).getAllByRole("button", { name: "Undo" })).toHaveLength(1);
+    // A key held down repeats: that undoes nothing more, and the key is still the notice's.
+    await act(async () => {
+      expect(fireEvent.keyDown(document.body, { key: "z", repeat: true })).toBe(false);
+    });
+    expect(first).not.toHaveBeenCalled();
     // Once more, and the one before it is undone; with none left, z is the page's own key.
     await act(async () => {
       fireEvent.keyDown(document.body, { key: "z" });

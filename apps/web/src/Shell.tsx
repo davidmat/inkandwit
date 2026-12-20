@@ -478,6 +478,8 @@ export function Shell({
         const notice = newestAction();
         if (!notice) return;
         event.preventDefault();
+        // One press undoes one thing: a key held down repeats, and would undo the next move too.
+        if (event.repeat) return;
         void runNotice(notice.id);
       }
     };
