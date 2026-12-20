@@ -4748,15 +4748,18 @@ button.quiet-action {
   padding: 0;
 }
 
+/* A source's name, and what became of it. A long answer goes under the name: beside it, it left
+   the name a column one letter wide on a phone (decision 909). */
 .import-report li {
   align-items: baseline;
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 0 12px;
 }
 
 .import-report .grow {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 12rem;
+  min-width: min(12rem, 100%);
   overflow-wrap: anywhere;
 }
 
@@ -4825,6 +4828,14 @@ button.quiet-action {
 
 .periodicals[data-panes="1"] .feed-list .feed-sources {
   padding: 6px 0 24px;
+}
+
+/* Where the list is the page, what stands in its place starts at the page's edge, as on every
+   other page: the inset of a column among columns set it 14 pixels in. */
+.periodicals[data-panes="1"] .feed-list .empty,
+.periodicals[data-panes="1"] .feed-list .failure,
+.periodicals[data-panes="1"] .feed-list .loading {
+  margin-inline: 0;
 }
 
 /* On an upright tablet the article is the reader's column, in the middle of the page. */

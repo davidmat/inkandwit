@@ -419,9 +419,11 @@ describe("Periodicals as a feed reader", () => {
       />,
     );
     const article = await screen.findByRole("article", { name: "Entry" });
-    expect((await within(article).findByRole("alert")).textContent).toContain(
-      "This entry is not in Periodicals",
-    );
+    // Nothing went wrong: said calmly, as a thing that is not here (decision 906).
+    const gone = await within(article).findByText(/This entry is not in Periodicals/);
+    expect(gone.getAttribute("role")).toBe("status");
+    expect(gone.closest(".failure")?.className).toBe("failure calm");
+    expect(within(article).queryByRole("alert")).toBeNull();
     expect(within(article).queryByText("Loading the entry…")).toBeNull();
     // The note's own link, after the toolbar's back arrow (shown on a phone).
     const back = within(article).getAllByRole("link", { name: "Back to the list" }).at(-1);
@@ -599,7 +601,12 @@ describe("Periodicals as a feed reader", () => {
         })}
       />,
     );
-    expect(await screen.findByText("This entry has expired.")).toBeTruthy();
+    const said = await screen.findByText("This entry has expired.");
+    // An entry leaves after its 30 days: no fault, so no red and no alarm (decision 909).
+    const box = said.closest(".failure") as HTMLElement;
+    expect(box.className).toBe("failure calm");
+    expect(box.getAttribute("role")).toBe("status");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("plays a video entry, audio enclosures, and lists other files", async () => {

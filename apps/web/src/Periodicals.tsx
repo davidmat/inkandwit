@@ -915,15 +915,27 @@ export function PeriodicalsPage({
 
   const editingSource = editing ? (byId.get(editing.source.id) ?? editing.source) : null;
 
+  /** Why nothing is here, when neither the subscriptions nor the entries could be loaded. */
+  const down = sources === null && sourcesError && shown === null && !opened ? entriesError : null;
+  const loadAgain = () => {
+    setSourcesError(null);
+    loadSources().catch((e) => setSourcesError((e as Error).message));
+    void firstEntries();
+    setOpenAttempt((n) => n + 1);
+  };
+
   return (
     <section
       ref={block}
-      className={openId ? "periodicals entry-open" : "periodicals"}
+      // With nothing loaded the page is its title over the one failure, at an entry's address
+      // too: on a phone an open entry is the whole screen, and there is no entry to be that.
+      className={openId && !down ? "periodicals entry-open" : "periodicals"}
       data-panes={panes}
     >
       <PageHeader title="Periodicals">
-        {/* With nothing subscribed the page is its empty state, which offers these itself. */}
-        {offers ? (
+        {/* With nothing subscribed the page is its empty state, which offers these itself; with
+            nothing loaded there is nothing they could do. */}
+        {offers && !down ? (
           <>
             <button type="button" className="primary" onClick={askToSubscribe}>
               Subscribe…
@@ -1007,7 +1019,12 @@ export function PeriodicalsPage({
       ) : null}
       {imported ? <ImportReport sources={imported} onClose={() => setImported(null)} /> : null}
 
-      {waitingForNone ? (
+      {down ? (
+        // Nothing of Periodicals could be loaded: said once, where its panes would be, with one
+        // Try again for all of it (decision 909). Each pane said it for itself before, up to
+        // three times side by side, each with a button of its own.
+        <Failure message={down} onRetry={loadAgain} />
+      ) : waitingForNone ? (
         <Loading rows={3} label="Loading subscriptions…" />
       ) : none && !openId ? (
         // Nothing subscribed: no list, no tabs and no panes over nothing, only what Periodicals
