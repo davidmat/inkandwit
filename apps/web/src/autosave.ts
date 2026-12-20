@@ -37,12 +37,23 @@ export interface Autosave<Field extends string> {
   retry(): void;
 }
 
+/** Every field can be sent, unless the page says otherwise. */
+const sendable = () => null;
+
+/** Every field of a save was refused, so there is nothing to wait for and nothing saved. */
+class NothingSent extends Error {}
+
 /**
  * `send` saves the named fields as they stand when it is called, and throws with the reason when
  * it cannot. Saves go one after another, so an earlier one never lands on top of a later one.
+ *
+ * `refused` says why a field cannot be sent as it stands (an amount that is no amount), or null.
+ * Such a field fails by itself: the fields that wait beside it are still sent, so a choice made
+ * next to a field that is wrong is never lost with it.
  */
 export function useAutosave<Field extends string>(
   send: (fields: Field[]) => Promise<void>,
+  refused: (field: Field) => string | null = sendable,
 ): Autosave<Field> {
   const [mark, setMark] = useState<SaveMark<Field> | null>(null);
   const [failures, setFailures] = useState<SaveFailure<Field>[]>([]);
@@ -51,8 +62,8 @@ export function useAutosave<Field extends string>(
   const queue = useRef<Promise<void>>(Promise.resolve());
   const failed = useRef<SaveFailure<Field>[]>([]);
   // The newest `send` sees the fields as they stand; a save runs after the render of its change.
-  const latest = useRef(send);
-  latest.current = send;
+  const latest = useRef({ send, refused });
+  latest.current = { send, refused };
   const mounted = useRef(true);
 
   /** The failures without the named fields, then with the new one. */
@@ -74,18 +85,27 @@ export function useAutosave<Field extends string>(
     keep(fields);
     if (mounted.current) setMark({ fields, state: "saving" });
     queue.current = queue.current.then(async () => {
+      // A field that cannot go as it stands fails alone, with its own reason; the rest go.
+      const sent: Field[] = [];
+      for (const field of fields) {
+        const reason = latest.current.refused(field);
+        if (reason === null) sent.push(field);
+        else keep([field], { fields: [field], message: reason });
+      }
       try {
-        await latest.current(fields);
+        if (sent.length === 0) throw new NothingSent();
+        await latest.current.send(sent);
         // Saved now, whatever an earlier save of the same field came to.
-        keep(fields);
+        keep(sent);
         if (mounted.current)
           setMark((shown) =>
             shown?.state === "saving" && shown.fields === fields
-              ? { fields, state: "saved" }
+              ? { fields: sent, state: "saved" }
               : shown,
           );
       } catch (e) {
-        keep(fields, { fields, message: (e as Error).message });
+        if (!(e instanceof NothingSent))
+          keep(sent, { fields: sent, message: (e as Error).message });
         if (mounted.current) setMark((shown) => (shown?.fields === fields ? null : shown));
       }
     });

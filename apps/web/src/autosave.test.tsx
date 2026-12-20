@@ -142,6 +142,55 @@ describe("fields that save themselves (decision 825)", () => {
     expect(result.current.mark).toBeNull();
   });
 
+  it("sends the fields that wait beside one that cannot be sent, which fails alone", async () => {
+    const send = vi.fn(async (_fields: string[]) => {});
+    let budget = "";
+    const refused = (field: string) =>
+      field === "budget" && budget === "" ? "Give the budget as an amount in euros." : null;
+    const { result } = renderHook(() => useAutosave(send, refused));
+    // The budget is emptied and a choice is made before its field is left: both wait together.
+    act(() => result.current.changed("budget", "typing"));
+    act(() => result.current.changed("recall", "now"));
+    await pass(0);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenLastCalledWith(["recall"]);
+    // "Saved" is the choice's alone, and the reason is the budget's alone.
+    expect(result.current.mark).toEqual({ fields: ["recall"], state: "saved" });
+    const wrong = [{ fields: ["budget"], message: "Give the budget as an amount in euros." }];
+    expect(result.current.failures).toEqual(wrong);
+    // Asked again while it is still wrong, nothing is sent and it says the same.
+    act(() => result.current.retry());
+    await pass(0);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(result.current.failures).toEqual(wrong);
+    expect(result.current.mark).toBeNull();
+    // Put right, it goes.
+    budget = "25";
+    act(() => result.current.retry());
+    await pass(0);
+    expect(send).toHaveBeenLastCalledWith(["budget"]);
+    expect(result.current.failures).toEqual([]);
+    expect(result.current.mark).toEqual({ fields: ["budget"], state: "saved" });
+  });
+
+  it("keeps a refused field's reason apart from the reason the others were not saved", async () => {
+    const send = vi.fn(async (_fields: string[]) => {
+      throw new Error("You are offline.");
+    });
+    const refused = (field: string) => (field === "budget" ? "Give an amount." : null);
+    const { result } = renderHook(() => useAutosave(send, refused));
+    act(() => result.current.changed("budget", "typing"));
+    act(() => result.current.changed("notes", "typing"));
+    act(() => result.current.changed("recall", "now"));
+    await pass(0);
+    expect(send).toHaveBeenLastCalledWith(["notes", "recall"]);
+    expect(result.current.failures).toEqual([
+      { fields: ["budget"], message: "Give an amount." },
+      { fields: ["notes", "recall"], message: "You are offline." },
+    ]);
+    expect(result.current.mark).toBeNull();
+  });
+
   it("drops a failure when a later save of the same field goes through", async () => {
     // The first save is still on its way when the field is sent again.
     const ends: ((error?: Error) => void)[] = [];

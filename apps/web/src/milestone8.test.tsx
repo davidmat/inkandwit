@@ -1,5 +1,5 @@
 import type { Activity, Interest, Membership } from "@library/schema";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
 import { ActivityPage } from "./Librarian";
@@ -306,6 +306,43 @@ describe("Membership", () => {
     await waitFor(() => expect(updateMembership).toHaveBeenLastCalledWith({ budgetEur: 25 }));
     await waitFor(() => expect(screen.queryByText(/Not saved/)).toBeNull());
     expect(within(field).getByText("Saved")).toBeTruthy();
+  });
+
+  it("saves a choice made while the budget is no amount, and says so at the budget alone (#368)", async () => {
+    const updateMembership = vi.fn(async () => membership());
+    const api: Api = {
+      ...emptyApi(),
+      membership: vi.fn(async () => membership()),
+      updateMembership,
+    };
+    render(<MembershipPage api={api} />);
+    const budget = await screen.findByLabelText(/Monthly budget/);
+    const bold = screen.getByLabelText(/How bold/);
+    // The budget is emptied and, before its field is left, a choice is made: both wait together.
+    fireEvent.change(budget, { target: { value: "" } });
+    fireEvent.change(bold, { target: { value: "cautious" } });
+    await waitFor(() =>
+      expect(updateMembership).toHaveBeenCalledWith({ settings: { boldness: "cautious" } }),
+    );
+    const refused = await screen.findByText(/Not saved: Give the budget as an amount in euros/);
+    expect(refused.getAttribute("role")).toBe("alert");
+    // The choice was saved and says so; the budget alone says that it was not.
+    await waitFor(() =>
+      expect(within(bold.closest(".field") as HTMLElement).getByText("Saved")).toBeTruthy(),
+    );
+    const field = budget.closest(".field") as HTMLElement;
+    expect(within(field).getByText("Not saved")).toBeTruthy();
+    // Asked again with the budget still empty, nothing more is sent, and it says the same.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    });
+    expect(screen.getByText(/Not saved: Give the budget as an amount in euros/)).toBeTruthy();
+    expect(updateMembership).toHaveBeenCalledTimes(1);
+    // Put right, it goes by itself.
+    fireEvent.change(budget, { target: { value: "25" } });
+    fireEvent.blur(budget);
+    await waitFor(() => expect(updateMembership).toHaveBeenLastCalledWith({ budgetEur: 25 }));
+    await waitFor(() => expect(screen.queryByText(/Not saved/)).toBeNull());
   });
 
   it("shows the learned interest profile and takes the owner's corrections", async () => {

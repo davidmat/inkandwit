@@ -571,6 +571,11 @@ function ShortcutList({ shortcuts }: { shortcuts: [string, string][] }) {
   );
 }
 
+/** What was typed as a budget, in euros, or null when it is not an amount. */
+function amount(typed: string): number | null {
+  const eur = Number(typed);
+  return typed.trim() === "" || !Number.isFinite(eur) || eur < 0 ? null : eur;
+}
 /**
  * What became of a field's last save, after the field's own words (decision 825). "Saving…" and
  * "Saved" are for the eye, where the change was made; the form's one status line says "Saved" to
@@ -737,10 +742,8 @@ export function MembershipPage({ api }: { api: Api }) {
       else if (field === "recall") settings.recall = recall;
       else if (field === "notes") update.notes = notes;
       else if (field === "budget") {
-        const budgetEur = Number(budget);
-        if (budget.trim() === "" || !Number.isFinite(budgetEur) || budgetEur < 0)
-          throw new Error("Give the budget as an amount in euros.");
-        update.budgetEur = budgetEur;
+        const budgetEur = amount(budget);
+        if (budgetEur !== null) update.budgetEur = budgetEur;
       } else if (field === "publicist.formats")
         settings.publicist = { ...settings.publicist, formats: publicist.formats };
       else if (field === "publicist.pitches")
@@ -761,7 +764,16 @@ export function MembershipPage({ api }: { api: Api }) {
     }
     if (Object.keys(settings).length > 0) update.settings = settings;
     if (Object.keys(update).length > 0) await api.updateMembership(update);
-  });
+  }, refused);
+  /**
+   * A budget that is no amount is not sent, and says so by itself: a choice made while it stands
+   * wrong is saved all the same.
+   */
+  function refused(field: string): string | null {
+    return field === "budget" && amount(budget) === null
+      ? "Give the budget as an amount in euros."
+      : null;
+  }
 
   if (!membership)
     return (
