@@ -114,7 +114,7 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 ### Membership
 
 - Interaction: one long form with a floating Save; the build commits are elsewhere.
-- Design: sections on hairlines with a contents list beside them on desktop and a chip row on phones (Appearance, Reading, The Librarian, The Publicist, Budget, Connectors, Interest profile, Keyboard shortcuts; About this build until decision 600 moved it to the admin page and decision 601 removed it). Save sits in a bar at the end of the form that says whether anything changed; with changes it stays at the bottom of the screen, without them Save is off (decision 305). Since decision 825 there is no Save bar: a field saves by itself and says "Saved" after its own words, and the interest profile shows the ten strongest lines, each with a bar of five steps in place of its score.
+- Design: sections on hairlines with a contents list beside them on desktop and a chip row on phones (Appearance, Reading, The Librarian, The Publicist, Budget, Connectors, Interest profile, Keyboard shortcuts; About this build until decision 600 moved it to the admin page and decision 601 removed it). Save sits in a bar at the end of the form that says whether anything changed; with changes it stays at the bottom of the screen, without them Save is off (decision 305). Since decision 825 there is no Save bar: a field saves by itself and says "Saved" after its own words, and the interest profile shows the ten strongest lines, each with a bar of five steps in place of its score. Since decision 826 the page shows one part at a time, named in the address: the contents list beside the form is the list of parts, with the one that is shown marked, and on a phone and an upright tablet the chip row is gone: Membership is the card over the list of parts, and a part is a page with the round arrow back. The design review of December 2026 measured one page of 8,329 pixels; no part is 3,500.
 
 ### Activity
 
@@ -173,7 +173,7 @@ Milestone 18 brings what milestone 17 added or changed to this design ([#54](htt
 
 ### Membership, all sections
 
-- On phones a section reached from the contents list scrolled under the top bar; it now clears it. The add forms for memories and interests keep their field and buttons on one line where they fit ("Want less" wrapped alone).
+- On phones a section reached from the contents list scrolled under the top bar; it cleared it until decision 826 gave each part a page of its own. The add forms for memories and interests keep their field and buttons on one line where they fit ("Want less" wrapped alone).
 
 ## The five walkthroughs as flows
 

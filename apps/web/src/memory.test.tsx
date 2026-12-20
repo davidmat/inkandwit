@@ -52,7 +52,7 @@ describe("What the Librarian knows about you", () => {
       updateMemory,
       deleteMemory,
     };
-    render(<MembershipPage api={api} />);
+    render(<MembershipPage api={api} search="?section=about-you" />);
     const task = await screen.findByLabelText("Task: Send the tree chapter to the editor.");
     // Days are written out, and an open task past its day says so (decision 510).
     expect(task.textContent).toMatch(/(Due|Overdue since) .*18.*2026/);
@@ -123,7 +123,7 @@ describe("a memory that could not be added", () => {
         throw new Error("The library is offline");
       }),
     };
-    render(<MembershipPage api={api} />);
+    render(<MembershipPage api={api} search="?section=about-you" />);
     const field = await screen.findByLabelText("What the Librarian should know");
     fireEvent.change(field, { target: { value: "Holiday in Porto" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
@@ -162,7 +162,7 @@ describe("The Librarian's runs", () => {
       membership: vi.fn(async () => membership),
       librarianRuns: vi.fn(async () => LIBRARIAN_RUNS),
     };
-    render(<MembershipPage api={api} />);
+    render(<MembershipPage api={api} search="?section=budget" />);
     const runs = await screen.findByRole("list", { name: "Latest runs" });
     expect(screen.getByText("The last 30 days")).toBeTruthy();
     const figures = document.querySelector("dl.run-figures");

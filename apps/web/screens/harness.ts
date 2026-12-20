@@ -219,65 +219,41 @@ export const SCREENS: Screen[] = [
       });
     },
   },
+  // Membership shows one part at a time, named in the address (decision 826): the card first.
   { name: "membership", path: "/membership", states: ["ready"] },
+  { name: "membership-librarian", path: "/membership?section=librarian", states: ["ready"] },
+  { name: "membership-publicist", path: "/membership?section=publicist", states: ["ready"] },
   {
+    // What the Librarian knows about the member, then the interest profile.
     name: "membership-memories",
-    path: "/membership",
+    path: "/membership?section=about-you",
     states: ["ready", "empty"],
-    act: async (page) => {
-      await page.evaluate(() =>
-        document.querySelector("#owner-memory-section")?.scrollIntoView({ block: "start" }),
-      );
-    },
   },
   {
+    // The budget, then what the Librarian's runs cost.
     name: "membership-runs",
-    path: "/membership",
+    path: "/membership?section=budget",
     states: ["ready", "empty"],
-    act: async (page) => {
-      await page.evaluate(() =>
-        document.querySelector("#librarian-runs-section")?.scrollIntoView({ block: "start" }),
-      );
-    },
   },
-  {
-    name: "membership-device",
-    path: "/membership",
-    states: ["ready"],
-    act: async (page) => {
-      await page.evaluate(() =>
-        document.querySelector("#this-device-section")?.scrollIntoView({ block: "start" }),
-      );
-    },
-  },
+  { name: "membership-device", path: "/membership?section=device", states: ["ready"] },
   {
     // Invitations left and sent (`ready`), and a new member's three (`empty`).
     name: "membership-invitations",
-    path: "/membership",
+    path: "/membership?section=invitations",
     states: ["ready", "empty"],
-    act: async (page) => {
-      await page.evaluate(() =>
-        document.querySelector("#invitations-section")?.scrollIntoView({ block: "start" }),
-      );
-    },
   },
   {
     // A confirmed address (`ready`), one waiting for its link (`member`), none yet (`empty`).
     name: "membership-email",
-    path: "/membership",
+    path: "/membership?section=account",
     states: ["ready", "member", "empty"],
-    act: async (page) => {
-      await page.evaluate(() =>
-        document.querySelector("#email-section")?.scrollIntoView({ block: "start" }),
-      );
-    },
   },
   {
     // Two passkeys and the admin's note (`ready`), a member's passkeys and Google account
     // (`member`), a new member's only passkey (`empty`), a member who signs in with Google
     // alone (`google`).
     name: "membership-ways",
-    path: "/membership",
+    path: "/membership?section=account",
     states: ["ready", "member", "empty", "google"],
     act: async (page) => {
       await page.evaluate(() =>
@@ -288,7 +264,7 @@ export const SCREENS: Screen[] = [
   {
     // Removing a passkey asks first, in its row.
     name: "membership-ways-remove",
-    path: "/membership",
+    path: "/membership?section=account",
     states: ["ready"],
     act: async (page) => {
       await page.evaluate(() =>
@@ -301,7 +277,7 @@ export const SCREENS: Screen[] = [
   {
     // A member who signs in with Google alone is asked to continue with Google before a change.
     name: "membership-ways-confirm",
-    path: "/membership",
+    path: "/membership?section=account",
     states: ["google"],
     act: async (page) => {
       await page.evaluate(() =>
@@ -314,7 +290,7 @@ export const SCREENS: Screen[] = [
   {
     // An admin's account cannot be deleted (`ready`); a member's asks for its name (`member`).
     name: "membership-delete",
-    path: "/membership",
+    path: "/membership?section=account",
     states: ["ready", "member"],
     act: async (page) => {
       await page.evaluate(() =>
