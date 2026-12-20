@@ -717,6 +717,11 @@ a.nav-group:hover {
     display: block;
   }
 
+  /* On a phone the tab bar holds the four sections, so More's drawer holds the rest (decision 850). */
+  .sidebar .nav-section.sections {
+    display: none;
+  }
+
   .topbar {
     align-items: center;
     background-color: var(--plate);
@@ -3447,6 +3452,14 @@ input.title-input {
 
 .librarian-switch {
   margin-bottom: 20px;
+}
+
+/* On a wide window the sidebar lists the Librarian's three places, so the switch would repeat it
+   (#388); the tablet's rail and the phone's tab bar have only the Librarian, and keep it. */
+@media (min-width: 1101px) {
+  .librarian-switch {
+    display: none;
+  }
 }
 
 .sub-tabs {

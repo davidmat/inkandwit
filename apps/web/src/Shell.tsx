@@ -603,7 +603,7 @@ export function Shell({
           </a>
         </div>
 
-        <div className="nav-section">
+        <div className="nav-section sections">
           {SECTIONS.map((place) =>
             place.under ? (
               <div key={place.href} className="nav-parent">
