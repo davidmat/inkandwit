@@ -20,7 +20,9 @@ export type State =
   /** Signed out, and signing in finds an account its member deleted and can still keep. */
   | "leaving"
   /** Signed in to a member's account that signs in with Google alone. */
-  | "google";
+  | "google"
+  /** The Reading shelf is read through, and the library holds the rest. */
+  | "nothing-to-read";
 
 export interface Screen {
   name: string;
@@ -52,9 +54,11 @@ export async function markDone(page: Page, row = 0) {
 
 export const SCREENS: Screen[] = [
   {
+    // `empty` is a library that holds nothing, which welcomes its member (decision 848);
+    // `nothing-to-read` is an empty shelf of a library that holds something (#382).
     name: "library-reading",
     path: "/",
-    states: ["ready", "empty", "loading", "error", "offline"],
+    states: ["ready", "empty", "nothing-to-read", "loading", "error", "offline"],
   },
   { name: "library-reference", path: "/reference", states: ["ready"] },
   { name: "library-stacks", path: "/?shelf=stacks", states: ["ready"] },

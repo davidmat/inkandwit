@@ -10,6 +10,7 @@
 import type { Setup } from "@library/schema";
 import { useEffect, useState } from "react";
 import type { Api } from "./api";
+import { askToAdd } from "./events";
 import { notify } from "./notify";
 
 /** The guides on the docs site, the same pages for every environment (decision 631). */
@@ -131,9 +132,9 @@ export function Welcome({ api }: { api: Api }) {
           <h3>Add a link or a file</h3>
           <p>Paste one or more links, or drop a PDF or an EPUB anywhere on this page.</p>
           <p className="way-action">
-            <a className="button primary" href="/share">
+            <button type="button" className="primary" aria-haspopup="dialog" onClick={askToAdd}>
               Add
-            </a>
+            </button>
           </p>
         </li>
         <li>

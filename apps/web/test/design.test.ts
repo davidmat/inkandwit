@@ -1726,12 +1726,21 @@ describe("the Library's states keep their place (#382)", () => {
       }
     }
     for (const size of ["desktop", "phone"] as const) {
-      const page = await harness.open(named("library-reading"), size, "light", "empty");
+      const page = await harness.open(named("library-reading"), size, "light", "nothing-to-read");
       try {
         await page.getByRole("button", { name: "Add a link or a file" }).click();
         await page.getByRole("dialog", { name: "Add to your Library" }).waitFor();
       } finally {
         await page.close();
+      }
+      // A library that holds nothing welcomes its member instead (decision 848), and the
+      // welcome's Add opens the same dialog.
+      const welcome = await harness.open(named("library-reading"), size, "light", "empty");
+      try {
+        await welcome.locator(".first-ways").getByRole("button", { name: "Add" }).click();
+        await welcome.getByRole("dialog", { name: "Add to your Library" }).waitFor();
+      } finally {
+        await welcome.close();
       }
     }
   });

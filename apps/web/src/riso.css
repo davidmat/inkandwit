@@ -1281,13 +1281,13 @@ footer {
 }
 
 /* Add is the app's pink wherever it stands (decision 794). */
-.first-ways a.button.primary {
+.first-ways button.primary {
   background: var(--pink);
   border-color: var(--ink-line);
   color: var(--on-pink);
 }
 
-.first-ways a.button.primary:hover {
+.first-ways button.primary:hover {
   box-shadow: var(--offset);
 }
 

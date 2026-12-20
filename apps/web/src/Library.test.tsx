@@ -554,7 +554,16 @@ describe("Library views", () => {
     const asked = vi.fn();
     window.addEventListener(ADD, asked);
     try {
-      render(<Library api={fakeApi()} me={me} view="reading" />);
+      // The library holds something, on another shelf: one that holds nothing at all welcomes
+      // its member instead (decision 848, `Setup.test.tsx`).
+      const elsewhere = vi.fn(async () => ({
+        reading: 0,
+        reference: 1,
+        stacks: 0,
+        done: 0,
+        all: 1,
+      }));
+      render(<Library api={fakeApi({ shelves: elsewhere })} me={me} view="reading" />);
       await screen.findByText(/Nothing to read\./);
       const add = screen.getByRole("button", { name: "Add a link or a file" });
       expect(add.getAttribute("aria-haspopup")).toBe("dialog");
@@ -960,7 +969,8 @@ describe("Home", () => {
     // No second question, and no bare skeleton before the tabs: they are there in the first draw.
     expect(screen.getByRole("navigation", { name: "Reading views" })).toBeTruthy();
     expect(api.me).not.toHaveBeenCalled();
-    await screen.findByText(/Nothing to read\./);
+    // This library holds nothing, so what arrives is the welcome (decision 848).
+    await screen.findByRole("heading", { name: "Welcome to your library" });
     cleanup();
     // Signed out, the shell says so, and the card is drawn without asking either.
     render(

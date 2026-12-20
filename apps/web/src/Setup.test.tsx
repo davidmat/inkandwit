@@ -7,6 +7,7 @@ import type { Item } from "@library/schema";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
+import { ADD } from "./events";
 import { Library } from "./Library";
 import { Notices } from "./Notices";
 import { clearNotices } from "./notify";
@@ -45,8 +46,12 @@ describe("the Library of a member who has saved nothing", () => {
         .getAllByRole("heading", { level: 3 })
         .map((h) => h.textContent),
     ).toEqual(["Add a link or a file", "Save from Chrome", "Connect an assistant"]);
-    // Add is the app's own address for it, so it opens the Add dialog.
-    expect(within(welcome).getByRole("link", { name: "Add" }).getAttribute("href")).toBe("/share");
+    // Add asks the shell for its Add dialog, as the empty shelf's own button does (#382).
+    const asked = vi.fn();
+    window.addEventListener(ADD, asked);
+    fireEvent.click(within(welcome).getByRole("button", { name: "Add" }));
+    window.removeEventListener(ADD, asked);
+    expect(asked).toHaveBeenCalledTimes(1);
     const store = await within(welcome).findByRole("link", { name: "Get the extension" });
     expect(store.getAttribute("href")).toBe(STORE);
     expect(store.getAttribute("target")).toBe("_blank");
@@ -103,7 +108,7 @@ describe("the Library of a member who has saved nothing", () => {
       throw new Error("offline");
     });
     render(<Library api={api({ setup })} me={me} view="reading" />);
-    expect(await screen.findByRole("link", { name: "Add" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Add" })).toBeTruthy();
     await waitFor(() => expect(setup).toHaveBeenCalled());
     expect(screen.getByRole("link", { name: "How to install the extension" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "How to connect an assistant" })).toBeTruthy();
