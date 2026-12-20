@@ -3,13 +3,22 @@ import {
   BUDGET_MOST_EUR,
   type Interest,
   type Membership,
+  type MembershipCard,
   MembershipUpdate,
 } from "@library/schema";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
 import { ActivityPage } from "./Librarian";
-import { budgetRefused, INTERESTS_SHOWN, interestLevel, MembershipPage } from "./Membership";
+import {
+  budgetRefused,
+  INTERESTS_SHOWN,
+  interestLevel,
+  MembershipPage,
+  PARTS,
+  partFrom,
+  partHref,
+} from "./Membership";
 import { emptyApi } from "./testing";
 
 afterEach(cleanup);
@@ -203,6 +212,15 @@ describe("the activity log by day", () => {
   });
 });
 
+const CARD: MembershipCard = {
+  name: "Ada Reader",
+  memberSince: Date.UTC(2026, 11, 7, 12),
+  memberNumber: 42,
+  items: 1234,
+  highlights: 56,
+  pages: 7,
+};
+
 describe("Membership", () => {
   it("has no Save button: a field saves itself, and says so beside its words (#368)", async () => {
     const updateMembership = vi.fn(async () => membership({ notes: "Short answers." }));
@@ -211,7 +229,7 @@ describe("Membership", () => {
       membership: vi.fn(async () => membership()),
       updateMembership,
     };
-    render(<MembershipPage api={api} />);
+    render(<MembershipPage api={api} search="?section=librarian" />);
     const notes = await screen.findByLabelText("Notes to the Librarian");
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     expect(screen.getByRole("status").textContent).toBe("");
@@ -231,12 +249,121 @@ describe("Membership", () => {
       expect(updateMembership).toHaveBeenLastCalledWith({ settings: { recall: false } }),
     );
     await waitFor(() => expect(within(field).queryByText("Saved")).toBeNull());
-    const contents = screen.getByRole("navigation", { name: "Membership sections" });
-    expect(within(contents).getByRole("link", { name: "Keyboard shortcuts" })).toBeTruthy();
+  });
+
+  it("shows one part at a time, named in the address (#368)", async () => {
+    const api: Api = {
+      ...emptyApi(),
+      membership: vi.fn(async () => membership()),
+      membershipCard: vi.fn(async () => CARD),
+    };
+    const view = render(<MembershipPage api={api} />);
+    const contents = await screen.findByRole("navigation", { name: "Membership sections" });
+    // Membership itself is the card; every other part has an address of its own.
+    expect(
+      within(contents)
+        .getAllByRole("link")
+        .map((link) => [link.textContent, link.getAttribute("href")]),
+    ).toEqual(PARTS.map((part) => [part.label, partHref(part.id)]));
+    expect(partHref("card")).toBe("/membership");
+    expect(partHref("about-you")).toBe("/membership?section=about-you");
+    const current = () => contents.querySelector('[aria-current="page"]')?.textContent;
+    expect(current()).toBe("Your card");
+    expect(screen.getByRole("heading", { level: 1, name: "Membership" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Your membership card" })).toBeTruthy();
+    expect(screen.queryByLabelText("Notes to the Librarian")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Keyboard shortcuts" })).toBeNull();
+    // The address changed (a link, Back): the part it names is shown, and the tab says which.
+    view.rerender(<MembershipPage api={api} search="?section=device" />);
+    expect(current()).toBe("This device");
+    expect(screen.queryByRole("heading", { name: "Your membership card" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Keyboard shortcuts" })).toBeTruthy();
     expect(screen.getByText("Open the focused row")).toBeTruthy();
     // Periodicals' keys are listed too (epic #152).
     expect(screen.getByRole("heading", { name: "In Periodicals" })).toBeTruthy();
     expect(screen.getByText("Check for new entries")).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Appearance" })).toBeTruthy();
+    expect(document.title).toMatch(/^This device · /);
+    // Beside the list of parts the page keeps its name; no way back is needed.
+    expect(screen.getByRole("heading", { level: 1, name: "Membership" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Back to Membership" })).toBeNull();
+    view.rerender(<MembershipPage api={api} search="?section=account" />);
+    expect(current()).toBe("Account");
+    for (const name of ["E-mail address", "Ways to sign in", "Delete your account"])
+      expect(screen.getByRole("heading", { level: 2, name })).toBeTruthy();
+    // A name this page does not know is the card.
+    expect(partFrom("?section=nowhere")).toBe("card");
+    expect(partFrom("")).toBe("card");
+    view.rerender(<MembershipPage api={api} search="?section=nowhere" />);
+    expect(current()).toBe("Your card");
+    view.unmount();
+    expect(document.title).not.toMatch(/This device|Account/);
+  });
+
+  it("lists the parts under the card in a narrow window, and gives a part a page with a way back (#368)", async () => {
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      matches: media === "(max-width: 900px)",
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    try {
+      const api: Api = {
+        ...emptyApi(),
+        membership: vi.fn(async () => membership()),
+        membershipCard: vi.fn(async () => CARD),
+      };
+      const view = render(<MembershipPage api={api} />);
+      const contents = await screen.findByRole("navigation", { name: "Membership sections" });
+      expect(screen.getByRole("heading", { level: 1, name: "Membership" })).toBeTruthy();
+      // The card is on the page already, so the list has every part but it, each with what is in it.
+      const rows = within(contents).getAllByRole("link");
+      expect(rows.map((row) => row.getAttribute("href"))).toEqual(
+        PARTS.filter((part) => part.id !== "card").map((part) => partHref(part.id)),
+      );
+      expect(rows[0]?.querySelector("strong")?.textContent).toBe("The Librarian");
+      expect(rows[0]?.querySelector("small")?.textContent).toBe(PARTS[1].about);
+      for (const part of PARTS.slice(1)) expect(part.about.length).toBeGreaterThan(20);
+      expect(screen.getByRole("heading", { name: "Your membership card" })).toBeTruthy();
+      expect(contents.compareDocumentPosition(screen.getByRole("heading", { level: 2 }))).toBe(
+        Node.DOCUMENT_POSITION_PRECEDING,
+      );
+      expect(screen.queryByRole("link", { name: "Back to Membership" })).toBeNull();
+      // A part is a page: its name is the title, the round arrow leads back, and the list is gone.
+      view.rerender(<MembershipPage api={api} search="?section=account" />);
+      expect(screen.getByRole("heading", { level: 1, name: "Account" })).toBeTruthy();
+      const back = screen.getByRole("link", { name: "Back to Membership" });
+      expect(back.getAttribute("href")).toBe("/membership");
+      expect(back.className).toBe("icon-button");
+      expect(back.parentElement?.className).toBe("reader-bar page-bar");
+      expect(back.parentElement?.firstElementChild).toBe(back);
+      expect(screen.queryByRole("navigation", { name: "Membership sections" })).toBeNull();
+      expect(screen.queryByRole("heading", { name: "Your membership card" })).toBeNull();
+      expect(screen.getByRole("heading", { level: 2, name: "E-mail address" })).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("sends what was typed when the page turns to another part (#368)", async () => {
+    const updateMembership = vi.fn(async () => membership());
+    const api: Api = {
+      ...emptyApi(),
+      membership: vi.fn(async () => membership()),
+      updateMembership,
+    };
+    const view = render(<MembershipPage api={api} search="?section=librarian" />);
+    fireEvent.change(await screen.findByLabelText("Notes to the Librarian"), {
+      target: { value: "Short answers." },
+    });
+    expect(updateMembership).not.toHaveBeenCalled();
+    // Back, or a link followed from the keyboard, leaves no field first.
+    view.rerender(<MembershipPage api={api} search="?section=publicist" />);
+    await waitFor(() => expect(updateMembership).toHaveBeenCalledWith({ notes: "Short answers." }));
+    expect(screen.getByLabelText("Notes to the Publicist")).toBeTruthy();
+    // The other part's fields kept their own words.
+    view.rerender(<MembershipPage api={api} search="?section=librarian" />);
+    const notes = screen.getByRole("textbox", { name: "Notes to the Librarian" });
+    expect((notes as HTMLTextAreaElement).value).toBe("Short answers.");
   });
 
   it("edits settings, Notes to the Librarian and connector account settings", async () => {
@@ -246,7 +373,7 @@ describe("Membership", () => {
       membership: vi.fn(async () => membership()),
       updateMembership,
     };
-    render(<MembershipPage api={api} />);
+    render(<MembershipPage api={api} search="?section=librarian" />);
     const interests = await screen.findByLabelText(/Interests/);
     expect((interests as HTMLTextAreaElement).value).toBe("distributed systems");
     // Words typed in several fields before any is left go together, each as it stands.
@@ -286,7 +413,7 @@ describe("Membership", () => {
       membership: vi.fn(async () => membership()),
       updateMembership,
     };
-    render(<MembershipPage api={api} />);
+    const view = render(<MembershipPage api={api} search="?section=budget" />);
     const budget = await screen.findByLabelText(/Monthly budget/);
     // An empty budget is not an amount: nothing is sent, and the field says so.
     fireEvent.change(budget, { target: { value: "" } });
@@ -299,14 +426,26 @@ describe("Membership", () => {
     const offline = await screen.findByText(/Not saved: You are offline/);
     expect(offline.getAttribute("role")).toBe("alert");
     expect((budget as HTMLInputElement).value).toBe("25");
-    // Another field is saved meanwhile: "Saved" is its own, and the budget still says that it
-    // was not saved, and why.
+    // Another part is opened: it says that a change under Budget was not saved, and why.
     online = true;
+    view.rerender(<MembershipPage api={api} search="?section=librarian" />);
+    const elsewhere = screen.getByRole("alert");
+    expect(elsewhere.textContent).toContain(
+      "A change under Budget was not saved: You are offline.",
+    );
+    expect(within(elsewhere).getByRole("link", { name: "Budget" }).getAttribute("href")).toBe(
+      "/membership?section=budget",
+    );
+    // Another field is saved meanwhile: "Saved" is its own, and the budget is still not saved.
     fireEvent.change(screen.getByLabelText(/How bold/), { target: { value: "cautious" } });
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Saved"));
     expect(updateMembership).toHaveBeenLastCalledWith({ settings: { boldness: "cautious" } });
-    expect(screen.getByText(/Not saved: You are offline/).getAttribute("role")).toBe("alert");
-    const field = budget.closest(".field") as HTMLElement;
+    expect(screen.getByRole("alert").textContent).toContain("A change under Budget was not saved");
+    // Back in its part the field says so itself, once, with the amount that was typed.
+    view.rerender(<MembershipPage api={api} search="?section=budget" />);
+    expect(screen.getByRole("alert").textContent).toContain("Not saved: You are offline.");
+    const field = screen.getByLabelText(/Monthly budget/).closest(".field") as HTMLElement;
+    expect((screen.getByLabelText(/Monthly budget/) as HTMLInputElement).value).toBe("25");
     expect(within(field).getByText("Not saved")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(updateMembership).toHaveBeenLastCalledWith({ budgetEur: 25 }));
@@ -314,41 +453,70 @@ describe("Membership", () => {
     expect(within(field).getByText("Saved")).toBeTruthy();
   });
 
-  it("saves a choice made while the budget is no amount, and says so at the budget alone (#368)", async () => {
-    const updateMembership = vi.fn(async () => membership());
+  it("says in the part that is shown when words typed in another could not be saved (#368)", async () => {
+    let online = false;
+    const updateMembership = vi.fn(async () => {
+      if (!online) throw new Error("You are offline.");
+      return membership();
+    });
     const api: Api = {
       ...emptyApi(),
       membership: vi.fn(async () => membership()),
+      membershipCard: vi.fn(async () => CARD),
       updateMembership,
     };
-    render(<MembershipPage api={api} />);
-    const budget = await screen.findByLabelText(/Monthly budget/);
-    const bold = screen.getByLabelText(/How bold/);
-    // The budget is emptied and, before its field is left, a choice is made: both wait together.
-    fireEvent.change(budget, { target: { value: "" } });
-    fireEvent.change(bold, { target: { value: "cautious" } });
-    await waitFor(() =>
-      expect(updateMembership).toHaveBeenCalledWith({ settings: { boldness: "cautious" } }),
-    );
-    const refused = await screen.findByText(/Not saved: Give the budget as an amount in euros/);
-    expect(refused.getAttribute("role")).toBe("alert");
-    // The choice was saved and says so; the budget alone says that it was not.
-    await waitFor(() =>
-      expect(within(bold.closest(".field") as HTMLElement).getByText("Saved")).toBeTruthy(),
-    );
-    const field = budget.closest(".field") as HTMLElement;
-    expect(within(field).getByText("Not saved")).toBeTruthy();
-    // Asked again with the budget still empty, nothing more is sent, and it says the same.
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    const view = render(<MembershipPage api={api} search="?section=publicist" />);
+    fireEvent.change(await screen.findByLabelText("Notes to the Publicist"), {
+      target: { value: "For engineers." },
     });
-    expect(screen.getByText(/Not saved: Give the budget as an amount in euros/)).toBeTruthy();
-    expect(updateMembership).toHaveBeenCalledTimes(1);
-    // Put right, it goes by itself.
-    fireEvent.change(budget, { target: { value: "25" } });
-    fireEvent.blur(budget);
-    await waitFor(() => expect(updateMembership).toHaveBeenLastCalledWith({ budgetEur: 25 }));
-    await waitFor(() => expect(screen.queryByText(/Not saved/)).toBeNull());
+    // The page turns before the field is left: the words are sent, and the answer comes after.
+    view.rerender(<MembershipPage api={api} />);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(
+      "A change under The Publicist was not saved: You are offline.",
+    );
+    expect(updateMembership).toHaveBeenCalledWith({
+      settings: { publicist: { notes: "For engineers." } },
+    });
+    online = true;
+    fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(updateMembership).toHaveBeenCalledTimes(2);
+  });
+
+  it("saves what waits beside a budget that is no amount, which alone is not saved (#368)", async () => {
+    let online = false;
+    const updateMembership = vi.fn(async () => {
+      if (!online) throw new Error("You are offline.");
+      return membership();
+    });
+    const api: Api = {
+      ...emptyApi(),
+      membership: vi.fn(async () => membership()),
+      membershipCard: vi.fn(async () => CARD),
+      updateMembership,
+    };
+    const view = render(<MembershipPage api={api} search="?section=budget" />);
+    fireEvent.change(await screen.findByLabelText(/Monthly budget/), { target: { value: "" } });
+    // The page turns to the Librarian's part: an empty budget is no amount, and is not sent.
+    view.rerender(<MembershipPage api={api} search="?section=librarian" />);
+    const elsewhere = await screen.findByRole("alert");
+    expect(elsewhere.textContent).toContain(
+      "A change under Budget was not saved: Give the budget as an amount in euros.",
+    );
+    expect(updateMembership).not.toHaveBeenCalled();
+    // A choice fails too, offline. Asked again, both go together: the choice is saved, and the
+    // budget, still no amount, is left out with its own reason.
+    fireEvent.change(screen.getByLabelText(/How bold/), { target: { value: "cautious" } });
+    const offline = await screen.findByText(/Not saved: You are offline/);
+    online = true;
+    fireEvent.click(within(offline).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByText(/Not saved: You are offline/)).toBeNull());
+    expect(updateMembership).toHaveBeenCalledTimes(2);
+    expect(updateMembership).toHaveBeenLastCalledWith({ settings: { boldness: "cautious" } });
+    expect(screen.getByRole("alert").textContent).toContain(
+      "A change under Budget was not saved: Give the budget as an amount in euros.",
+    );
   });
 
   it("refuses a budget the API would not take, in the page's own words (#368)", async () => {
@@ -369,7 +537,7 @@ describe("Membership", () => {
       membership: vi.fn(async () => membership()),
       updateMembership,
     };
-    render(<MembershipPage api={api} />);
+    render(<MembershipPage api={api} search="?section=budget" />);
     const budget = await screen.findByLabelText(/Monthly budget/);
     expect(budget.getAttribute("max")).toBe(String(BUDGET_MOST_EUR));
     fireEvent.change(budget, { target: { value: "20000" } });
@@ -411,7 +579,7 @@ describe("Membership", () => {
       interests: vi.fn(async () => ({ interests: profile })),
       correctInterest,
     };
-    render(<MembershipPage api={api} />);
+    render(<MembershipPage api={api} search="?section=about-you" />);
     const line = await screen.findByRole("listitem", { name: "Topic crypto" });
     expect(within(line).getByText(/learned from 4 signals/)).toBeTruthy();
     // A bar of five steps in place of the score: 0.6 is "More of this".
@@ -449,7 +617,7 @@ describe("Membership", () => {
       membership: vi.fn(async () => membership()),
       interests: vi.fn(async () => ({ interests: profile })),
     };
-    render(<MembershipPage api={api} />);
+    render(<MembershipPage api={api} search="?section=about-you" />);
     await screen.findByRole("listitem", { name: "Topic subject 1" });
     const rows = () => screen.getAllByRole("listitem", { name: /^Topic subject/ });
     expect(rows()).toHaveLength(INTERESTS_SHOWN);

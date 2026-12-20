@@ -142,6 +142,13 @@ describe("the tab's title (#361)", () => {
     ["/periodicals/entries/en6?view=all", /^[^·]+ · Periodicals · Ink & Wit$/],
     ["/periodicals/entries/en9?view=all", /^[^·]+ · Periodicals · Ink & Wit$/],
     ["/membership", "Membership · Ink & Wit"],
+    ["/membership?section=librarian", "The Librarian · Membership · Ink & Wit"],
+    ["/membership?section=about-you", "About you · Membership · Ink & Wit"],
+    ["/membership?section=publicist", "The Publicist · Membership · Ink & Wit"],
+    ["/membership?section=budget", "Budget · Membership · Ink & Wit"],
+    ["/membership?section=invitations", "Invitations · Membership · Ink & Wit"],
+    ["/membership?section=account", "Account · Membership · Ink & Wit"],
+    ["/membership?section=device", "This device · Membership · Ink & Wit"],
     ["/activity", "Activity · Ink & Wit"],
     ["/deleted", "Deleted · Ink & Wit"],
     ["/admin", "AI settings · Ink & Wit"],
@@ -984,14 +991,22 @@ describe("the activity log is read by day and by place (#369)", () => {
   });
 });
 
-describe("Membership saves by itself, and shows the strongest interests (#368)", () => {
+describe("Membership saves by itself, a part at a time, and shows the strongest interests (#368)", () => {
   it("has no Save button: a changed field says Saved after its own words, and nothing moves", async () => {
-    // Every field of the form, at the widest column and the narrowest.
-    for (const size of ["desktop", "phone"] as const) {
-      const page = await harness.open(named("membership"), size, "light", "ready");
+    // Every field of the three parts that save by themselves, at the widest column and the
+    // narrowest.
+    const forms: [screen: string, fields: number][] = [
+      ["membership-librarian", 7],
+      ["membership-publicist", 3],
+      ["membership-runs", 1],
+    ];
+    for (const [size, [screen, expected]] of (["desktop", "phone"] as const).flatMap((size) =>
+      forms.map((form) => [size, form] as const),
+    )) {
+      const page = await harness.open(named(screen), size, "light", "ready");
       try {
         expect(await page.getByRole("button", { name: "Save", exact: true }).count(), size).toBe(0);
-        // The form's own height: a setting may change another section (push, This device).
+        // The form's own height: what follows it on the page loads by itself.
         const tall = () =>
           page.evaluate(
             () =>
@@ -1000,7 +1015,7 @@ describe("Membership saves by itself, and shows the strongest interests (#368)",
         const before = await tall();
         const fields = page.locator("form.settings .field");
         const count = await fields.count();
-        expect(count, size).toBe(11);
+        expect(count, `${size}, ${screen}`).toBe(expected);
         for (let n = 0; n < count; n++) {
           const field = fields.nth(n);
           const said = field.locator("label span, .field-words").first();
@@ -1044,7 +1059,7 @@ describe("Membership saves by itself, and shows the strongest interests (#368)",
   });
 
   it("lists ten of 63 interests until asked for all, each with a bar of five steps", async () => {
-    const page = await harness.open(named("membership"), "phone", "light", "ready");
+    const page = await harness.open(named("membership-memories"), "phone", "light", "ready");
     try {
       const section = page.locator("#interest-profile-section");
       const rows = section.locator(".interest-row");
@@ -1075,6 +1090,139 @@ describe("Membership saves by itself, and shows the strongest interests (#368)",
       expect(await rows.count()).toBe(10);
     } finally {
       await page.close();
+    }
+  });
+
+  it("keeps the list of parts beside the part on a wide window, and starts each part at its top", async () => {
+    const page = await harness.open(named("membership-memories"), "desktop", "light", "ready");
+    try {
+      const contents = page.getByRole("navigation", { name: "Membership sections" });
+      const current = contents.locator('[aria-current="page"]');
+      expect(await current.textContent()).toBe("About you");
+      // The part that is shown is marked as the open source is in Periodicals: raised, with a line.
+      const drawn = await current.evaluate((link) => {
+        const style = getComputedStyle(link);
+        return { fill: style.backgroundColor, line: style.boxShadow };
+      });
+      expect(parse(drawn.fill)).toEqual(await token(page, "--paper-raised"));
+      expect(drawn.line).toContain("inset");
+      // The page keeps its name, and the part starts level with the list.
+      expect(await page.locator(".page-header h1").textContent()).toBe("Membership");
+      const tops = await page.evaluate(() => ({
+        list: (document.querySelector(".settings-contents a") as Element).getBoundingClientRect()
+          .top,
+        part: (document.querySelector(".settings-part h2") as Element).getBoundingClientRect().top,
+      }));
+      expect(Math.abs(tops.part - tops.list)).toBeLessThan(12);
+      // Far down a part, another is opened: it is read from its top, and the address names it.
+      await page.locator("#interest-profile-section").scrollIntoViewIfNeeded();
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
+      await contents.getByRole("link", { name: "The Librarian" }).click();
+      await page.getByLabel("Notes to the Librarian").waitFor();
+      expect(new URL(page.url()).search).toBe("?section=librarian");
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      expect(await contents.locator('[aria-current="page"]').textContent()).toBe("The Librarian");
+      expect(await page.title()).toBe("The Librarian · Membership · Ink & Wit");
+      // Words typed in a part are kept while another is looked at, and Back returns to it.
+      await page.getByLabel("Notes to the Librarian").fill("Short answers.");
+      await contents.getByRole("link", { name: "Budget" }).click();
+      await page.getByLabel(/Monthly budget/).waitFor();
+      await page.goBack();
+      await expect
+        .poll(() => page.getByRole("textbox", { name: "Notes to the Librarian" }).inputValue())
+        .toBe("Short answers.");
+      expect(new URL(page.url()).search).toBe("?section=librarian");
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("lists the parts under the card on a phone and an upright tablet, each a page with a way back", async () => {
+    for (const size of ["phone", "tablet"] as const) {
+      const page = await harness.open(named("membership"), size, "light", "ready");
+      try {
+        const contents = page.getByRole("navigation", { name: "Membership sections" });
+        const rows = contents.getByRole("link");
+        await rows.first().waitFor();
+        expect(await rows.locator("strong").allTextContents(), size).toEqual([
+          "The Librarian",
+          "About you",
+          "The Publicist",
+          "Budget",
+          "Invitations",
+          "Account",
+          "This device",
+        ]);
+        // The card first, then the list, and the whole of it in two screens at most.
+        const card = await page.locator(".mc-section").boundingBox();
+        const list = await contents.boundingBox();
+        if (!card || !list) throw new Error("the card or the list is not drawn");
+        expect(list.y, size).toBeGreaterThanOrEqual(card.y + card.height);
+        const screen = page.viewportSize();
+        expect(await page.evaluate(() => document.documentElement.scrollHeight), size).toBeLessThan(
+          2 * (screen?.height ?? 0),
+        );
+        // Each row says what is in its part, in a line that is read, not cut.
+        const lines = await rows.locator("small").evaluateAll((all) =>
+          all.map((line) => ({
+            said: (line.textContent ?? "").length,
+            cut: line.scrollWidth > line.clientWidth + 1,
+          })),
+        );
+        expect(
+          lines.every((line) => line.said > 20 && !line.cut),
+          size,
+        ).toBe(true);
+        await rows.filter({ hasText: "Account" }).click();
+        await page.getByRole("heading", { level: 1, name: "Account" }).waitFor();
+        expect(new URL(page.url()).search, size).toBe("?section=account");
+        expect(await page.evaluate(() => window.scrollY), size).toBe(0);
+        // The part's name is the title; no list of parts, and the round arrow leads back.
+        expect(await contents.count(), size).toBe(0);
+        const back = page.getByRole("link", { name: "Back to Membership" });
+        const title = await page.locator(".page-header h1").boundingBox();
+        const arrow = await back.boundingBox();
+        if (!title || !arrow) throw new Error("the title or the way back is not drawn");
+        expect(arrow.y + arrow.height, size).toBeLessThanOrEqual(title.y);
+        await back.click();
+        await rows.first().waitFor();
+        expect(new URL(page.url()).search, size).toBe("");
+      } finally {
+        await page.close();
+      }
+    }
+  });
+
+  it("does not draw a part's name twice where it is the page's title", async () => {
+    // On a phone "The Librarian" is the title of its page, so its section's heading is not drawn;
+    // beside the list of parts it is the heading that says which part this is.
+    for (const [size, shown] of [
+      ["phone", false],
+      ["desktop", true],
+    ] as const) {
+      for (const [screen, name, tag] of [
+        ["membership-librarian", "The Librarian", "legend"],
+        ["membership-invitations", "Invitations", "h2"],
+        ["membership-device", "This device", "h2"],
+      ] as const) {
+        const page = await harness.open(named(screen), size, "light", "ready");
+        try {
+          const heading = page.locator(`.settings-part ${tag}`, { hasText: name }).first();
+          await heading.waitFor({ state: "attached" });
+          const box = await heading.boundingBox();
+          expect((box?.width ?? 0) > 1 && (box?.height ?? 0) > 1, `${size}, ${screen}`).toBe(shown);
+          // A second section of the part keeps its heading.
+          if (screen === "membership-device")
+            expect(
+              (await page.locator(".settings-part legend", { hasText: "Appearance" }).boundingBox())
+                ?.height,
+              size,
+            ).toBeGreaterThan(10);
+        } finally {
+          await page.close();
+        }
+      }
     }
   });
 });
@@ -1706,6 +1854,8 @@ describe("the stylesheet keeps the design system's word (#383)", () => {
     headings: string[];
     /** Every way back the screen draws. */
     backs: { name: string; text: string; round: boolean; first: boolean }[];
+    /** How tall the page is. */
+    tall: number;
   }
 
   /** What one screen shows of the three things this group holds the stylesheet to. */
@@ -1760,6 +1910,7 @@ describe("the stylesheet keeps the design system's word (#383)", () => {
             first: a.parentElement?.matches("nav.reader-bar") === true && !a.previousElementSibling,
           }))
           .filter((a) => a.name.startsWith("Back to") || /^[←‹<]/.test(a.text)),
+        tall: document.documentElement.scrollHeight,
       }),
       [name],
     );
@@ -1825,5 +1976,30 @@ describe("the stylesheet keeps the design system's word (#383)", () => {
         backs.some((back) => back.endsWith(`Back to ${place}`)),
         place,
       ).toBe(true);
+  });
+
+  it("keeps every part of Membership under 3,500 pixels, with the one way back on a phone (#368)", async () => {
+    // The review measured one page of 8,329 pixels. The demo profile has 63 interests.
+    const screens = await walk();
+    const parts = (size: "desktop" | "phone") =>
+      screens[size].filter(([name]) => name.startsWith("membership"));
+    for (const size of ["desktop", "phone"] as const) {
+      // The card, and the seven other parts (the account's part is drawn four times).
+      expect(parts(size).length, size).toBeGreaterThanOrEqual(11);
+      expect(
+        parts(size)
+          .filter(([, seen]) => seen.tall >= 3500)
+          .map(([name, seen]) => `${name}: ${seen.tall}`),
+        size,
+      ).toEqual([]);
+    }
+    // Beside the list of parts nothing leads back; on a phone a part is a page, with the arrow.
+    expect(parts("desktop").flatMap(([, seen]) => seen.backs)).toEqual([]);
+    for (const [name, seen] of parts("phone"))
+      expect(seen.backs, name).toEqual(
+        name === "membership"
+          ? []
+          : [{ name: "Back to Membership", text: "", round: true, first: true }],
+      );
   });
 });

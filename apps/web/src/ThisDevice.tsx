@@ -127,8 +127,8 @@ function Notifications({ api, pushOn }: { api: Api; pushOn: boolean }) {
       </p>
       {pushOn ? null : (
         <p className="muted">
-          Nothing is sent while “At most one push notification a day”, under The Librarian above, is
-          off.
+          Nothing is sent while “At most one push notification a day”, under{" "}
+          <a href="/membership?section=librarian">The Librarian</a>, is off.
         </p>
       )}
       {!setUp ? (

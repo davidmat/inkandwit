@@ -80,7 +80,7 @@ describe("push notifications", () => {
 
   it("lists the devices that receive notifications in This device", async () => {
     app.signIn("u1");
-    const { context, page } = await openControlled(app, "/membership");
+    const { context, page } = await openControlled(app, "/membership?section=device");
     try {
       const list = page.getByRole("list", { name: "Devices that receive notifications" });
       await list.getByText("Safari on iPhone").waitFor();

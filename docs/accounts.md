@@ -84,7 +84,7 @@ Every account has one e-mail address, used only for the account itself (decision
 
 An address counts as confirmed only when its mailbox has shown that it receives mail: by holding the invitation, or by a confirmation link. A confirmed address belongs to one account. An address that nobody confirmed, which an account carries only when the admin passed its invite on by hand, reserves nothing: when another account confirms that address, or an e-mailed invitation for it is used, that account takes it and the one that only carried it is left without an address, for its member to add their own.
 
-In the web app, under Membership, **E-mail address** shows the address and whether it is confirmed. To change it, or to confirm one that is not confirmed yet:
+In the web app, under Membership, in **Account**, **E-mail address** shows the address and whether it is confirmed. To change it, or to confirm one that is not confirmed yet:
 
 1. Type the address and choose **Send confirmation link**. Unless a passkey checked who you are on that device in the last 10 minutes (with a fingerprint, a face or a PIN), the passkey is asked for first, so a session left open cannot move the account to someone else's address. A passkey that only shows that someone is there, such as a security key without a PIN, signs in but does not open this change: put a PIN on the key, or use a passkey that asks for one. An account that signs in with Google alone is asked to continue with Google instead ([Ways to sign in](#ways-to-sign-in)).
 2. Open the link in the message, within 24 hours, on any device, and choose **Confirm this address**. Opening the link alone confirms nothing, so a mail program that follows links for a preview does no harm.
@@ -96,7 +96,7 @@ Accounts made before e-mail existed have no address until their member adds one 
 
 ## Ways to sign in
 
-An account is signed in to with a passkey, with a Google account, or with either (decisions 764, 814 and 816). In the web app, under Membership, **Ways to sign in** lists the account's passkeys: the day each was made, when it last signed in, and whether its maker says it is kept in a passkey manager, which carries it to your other devices, or on one device only. Under them is the Google account that opens the account, where it has one, by the address Google shows for it.
+An account is signed in to with a passkey, with a Google account, or with either (decisions 764, 814 and 816). In the web app, under Membership, in **Account**, **Ways to sign in** lists the account's passkeys: the day each was made, when it last signed in, and whether its maker says it is kept in a passkey manager, which carries it to your other devices, or on one device only. Under them is the Google account that opens the account, where it has one, by the address Google shows for it.
 
 - **Add a passkey** makes one more, on the device in front of you or in its passkey manager. Do this on a second device before you need it: it is what saves you when the first one is lost. An account holds 20 at most. A link (one back into the account, or one the admin made by hand) can add 5 more, so that an account whose passkeys are all lost still has a way back in.
 - **Add a Google account** leaves for Google, where you choose the account, and comes back to Membership. From then on **Continue with Google** on the sign-in card opens your library. It is offered where the admin turned Google on ([below](#turn-signing-in-with-google-on)), and never on an admin's account. An account has one Google account at most, and a Google account opens one account.
@@ -191,7 +191,7 @@ An admin's account can be neither paused nor removed, in the portal or by its ow
 
 ## Delete your own account
 
-A member deletes their own account in the web app, at the end of Membership, by typing the account's name. Only the web app's own session can do it: the extension's session and a connected assistant cannot. The account closes at once, and that device is signed out with its offline copies and waiting changes removed. Everything is deleted 30 days later. A message to the account's confirmed address says so, with the day, in case it was not the member who did it.
+A member deletes their own account in the web app, at the end of **Account** in Membership, by typing the account's name. Only the web app's own session can do it: the extension's session and a connected assistant cannot. The account closes at once, and that device is signed out with its offline copies and waiting changes removed. Everything is deleted 30 days later. A message to the account's confirmed address says so, with the day, in case it was not the member who did it.
 
 Within the 30 days, signing in with the passkey says on which day the account will be gone and offers **Keep my account**. The passkey is asked for once more, and the account is open again with everything in it. An account that the admin removed cannot be kept this way: its member is told to ask the admin.
 

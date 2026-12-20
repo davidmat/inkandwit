@@ -222,7 +222,15 @@ describe("touch sizes are for touch (decision 788)", () => {
 
   it("sets a field's text at 16 pixels or more, so the iPhone does not zoom in on it", async () => {
     const small: string[] = [];
-    for (const name of ["search", "membership", "add-dialog", "chat", "encyclopedia"]) {
+    for (const name of [
+      "search",
+      "membership-librarian",
+      "membership-publicist",
+      "membership-memories",
+      "add-dialog",
+      "chat",
+      "encyclopedia",
+    ]) {
       const page = await harness.open(named(name), "phone", "light", "ready");
       try {
         small.push(
