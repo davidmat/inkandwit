@@ -7,7 +7,7 @@ Limits and prices are Cloudflare's as documented on 20/12/2026. They move, mostl
 ## The short answer
 
 - **Money is the first limit, not machines.** Models are nearly all of what a member costs, and the Librarian is 88% of that. The one member measured cost 1.69 euros a day, about 50 euros a month, before the allowance held anything back; with it a member costs about 10, and 20 at the very most. Cloudflare itself costs a few euros until well past 1,000 members.
-- **The database is the first technical limit, and it comes early.** One D1 database holds 10 GB and Cloudflare does not raise that. At today's weight per item that is about 40,000 items for everyone together: fewer than 100 members.
+- **The database is the first technical limit, and it comes early.** One D1 database holds 10 GB and Cloudflare does not raise that. At the 245 KB an item measured today that is about 40,000 items for everyone together, 40 members with 1,000 items each; at the 150 KB the sums below hope for, 65,000 items and 65 members.
 - **The scheduled work is the second.** The cron tick walks members and feeds with fixed caps that 40 to 400 members use up.
 - **Up to about 250 members the architecture holds**, with the database slimmed and the schedules moved to the queue. **Beyond that the library has to live with its member**, in the Durable Object each member already has, and the shared database shrinks to accounts and bookkeeping. That is the one real change of architecture on this path, and it has to be decided before the database passes 50% of its 10 GB, then built before it passes 70%.
 - Workers, R2, Queues and Durable Objects themselves need nothing at any stage.
@@ -35,7 +35,7 @@ The 245 KB an item includes fixed overhead and a young library's churn, so it wi
 
 | Resource | Limit | Reached at |
 |---|---|---|
-| D1, one database | 10 GB, fixed | 65,000 items: 65 typical members, or 7 full ones |
+| D1, one database | 10 GB, fixed | 65,000 items at 150 KB: 65 typical members, or 7 full ones (40,000 items and 40 members at the measured 245 KB) |
 | D1, one database | One query at a time, about 1,000 short queries a second | About 100,000 members at peak |
 | D1, primary in Western Europe | Every query travels there | The first member on another continent |
 | Keyword search | One FTS5 table for everyone, the member filtered after the match | Slows with everyone's text; not measured |
