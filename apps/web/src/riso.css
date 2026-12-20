@@ -1241,6 +1241,12 @@ footer {
   margin: 0 0 24px;
 }
 
+/* It takes the Library's whole width, the column of Up next too, which an empty library has
+   nothing for: three cards then stand in one row on a desktop. */
+.split > div:has(> .first-ways) {
+  grid-column: 1 / -1;
+}
+
 .first-ways > p {
   max-width: 560px;
 }
@@ -4483,8 +4489,9 @@ button.small {
 }
 
 /* Where a part is a page of its own, its name is the page's title: the heading of its first
-   section says the same and is not drawn. */
-.settings-part.named > section:first-child > h2:first-child,
+   section says the same and is not drawn. A part of two things named apart keeps both headings
+   (`own-heading`). */
+.settings-part.named > section:first-child:not(.own-heading) > h2:first-child,
 .settings-part.named > form:first-child > fieldset:first-of-type > legend {
   border: 0;
   clip-path: inset(50%);

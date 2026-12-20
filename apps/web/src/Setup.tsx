@@ -154,7 +154,8 @@ export function ConnectionsSection({ api }: { api: Api }) {
   const setup = useSetup(api);
   return (
     <>
-      <section aria-labelledby="extension-way" className="settings-section">
+      {/* The part is named after both, so on a page of its own each keeps its heading. */}
+      <section aria-labelledby="extension-way" className="settings-section own-heading">
         <h2 id="extension-way">The Chrome extension</h2>
         <ExtensionWay setup={setup} />
       </section>
