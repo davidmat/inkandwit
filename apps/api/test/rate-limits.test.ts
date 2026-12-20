@@ -44,8 +44,20 @@ async function useUp(limit: Limit, key: string) {
 }
 
 /**
- * What a door answers to a caller who is past the limit. Asked again when the minute turned
- * between using the limit up and the call, which then was let through.
+ * Waits for the next minute when this one is about to turn: the limiter counts by the clock's
+ * minute, so calls that must fall in one minute begin with room for them.
+ */
+async function roomInTheMinute(room = 2_000) {
+  const left = 60_000 - (Date.now() % 60_000);
+  if (left < room) await new Promise((resolve) => setTimeout(resolve, left + 100));
+}
+
+/**
+ * What a door answers to a caller who is past the limit. Using the limit up and the call must
+ * fall in one minute: were the minute to turn between them, the call would be let through, and
+ * what it then did (an item saved, a round trip used) would stay, whatever a second try answers.
+ * So it begins with room in the minute. The second try is for a machine that stood still for
+ * longer than that room.
  */
 async function pastLimit<T>(
   limit: Limit,
@@ -53,6 +65,7 @@ async function pastLimit<T>(
   door: () => Promise<T>,
   refused: (answer: T) => boolean,
 ) {
+  await roomInTheMinute();
   let answer = await useUp(limit, key).then(door);
   if (!refused(answer)) answer = await useUp(limit, key).then(door);
   return answer;

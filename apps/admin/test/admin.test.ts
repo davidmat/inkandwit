@@ -464,6 +464,7 @@ describe("what every answer carries", () => {
       "/statistics",
       "/statistics?days=90",
       "/models",
+      "/integrations",
       "/jobs",
       "/audit",
       "/signed-out",
@@ -554,6 +555,69 @@ describe("the pages", () => {
     const refused = await post("/ways/google", cookie, { on: "1" });
     expect(refused.status).toBe(409);
     expect(await refused.text()).toContain("This environment has no Google client yet.");
+  });
+
+  it("shows each outside service with its switch, state and figures, and turns it on and off", async () => {
+    const cookie = await signIn();
+    let html = await (await get("/integrations", cookie)).text();
+    expect(called("integrations")).toEqual([["integrations"]]);
+    expect(html).toContain('<a href="/integrations" aria-current="page">Integrations</a>');
+    // Every service of the registry, each with its switch.
+    for (const [id, name] of [
+      ["x", "X"],
+      ["websearch", "Web search"],
+      ["rendering", "Page rendering"],
+      ["transcripts", "Transcripts"],
+    ]) {
+      expect(html).toContain(`<section class="card workload" id="${id}"`);
+      expect(html).toContain(`action="/integrations/${id}"`);
+      expect(html).toContain(`<h2 id="${id}-name">${name} `);
+    }
+    // One answering, with the day's posts against its limit and its calls with their mean time.
+    expect(html).toContain('<h2 id="x-name">X <span class="chip ok">On</span></h2>');
+    expect(html).toContain("Posts read today: 31 of 2,000");
+    expect(html).toContain("The last call succeeded, <time");
+    expect(html).toContain(": the service said too much was asked of it.");
+    const calls = (label: string, ...cells: string[]) =>
+      `<th scope="row">${label}</th>${cells.map((cell) => `<td class="num">${cell}</td>`).join("")}`;
+    expect(html).toContain(calls("Today", "14", "0", "430 ms"));
+    expect(html).toContain(calls("Last 7 days", "96", "1", "415 ms"));
+    // One failing: since when, and the kind of the failure, never its words.
+    expect(html).toMatch(
+      /<span class="chip failed">Failing<\/span> Every call has failed since <time[^>]*>[^<]*<\/time>: the service refused the app(&#39;|')s key\./,
+    );
+    // One never called, and one switched off, which offers to turn it on.
+    expect(html).toContain("No call has been made yet.");
+    expect(html).toContain(calls("Today", "0", "0", "–"));
+    expect(html).toContain('<h2 id="transcripts-name">Transcripts <span class="chip">Off</span>');
+    expect(html).toMatch(
+      /action="\/integrations\/transcripts"[\s\S]*?name="on" value="1"[\s\S]*?Turn Transcripts on/,
+    );
+    expect(html).toMatch(/action="\/integrations\/x"[\s\S]*?name="on" value="0"[\s\S]*?Turn X off/);
+
+    const off = await post("/integrations/x", cookie, { on: "0" });
+    expect(off.status).toBe(303);
+    expect(off.headers.get("Location")).toBe("/integrations#x");
+    expect(called("setIntegration")).toEqual([["setIntegration", "x", false]]);
+    html = await (await get("/integrations", cookie)).text();
+    expect(html).toContain('<h2 id="x-name">X <span class="chip">Off</span></h2>');
+    await post("/integrations/x", cookie, { on: "1" });
+    expect(called("setIntegration").at(-1)).toEqual(["setIntegration", "x", true]);
+    // A post without the form's own value changes nothing.
+    await post("/integrations/x", cookie, {});
+    await post("/integrations/x", cookie, { on: "true" });
+    expect(called("setIntegration").length).toBe(2);
+    // A service that is not in the registry has no switch.
+    const unknown = await post("/integrations/feeds", cookie, { on: "0" });
+    expect(unknown.status).toBe(404);
+    expect(await unknown.text()).toContain("no such service");
+
+    // Where the environment lacks what a service needs, the page says what is missing.
+    const x = library.services[0];
+    if (x) x.ready = false;
+    html = await (await get("/integrations", cookie)).text();
+    expect(html).toContain('<h2 id="x-name">X <span class="chip">Not set up</span></h2>');
+    expect(html).toContain("This environment has no X API token.");
   });
 
   it("pauses and resumes a member, and never offers that for an admin", async () => {
@@ -873,6 +937,12 @@ describe("the pages", () => {
         "calls.transcribe": [0, 0, 0, 0, 0, 1, 0],
         "transcribe.seconds": [0, 0, 0, 0, 0, 754, 0],
         "spend.transcribe": [0, 0, 0, 0, 0, 2_000, 0],
+        // What the integrations gateway counted as it happened: requests, failures and time.
+        "integrations.x.calls": [0, 0, 3, 0, 3, 2, 0],
+        "integrations.x.failed": [0, 0, 0, 0, 1, 0, 0],
+        "integrations.x.ms": [0, 0, 1_200, 0, 1_200, 800, 0],
+        "integrations.transcripts.calls": [0, 0, 0, 0, 0, 1, 0],
+        "integrations.transcripts.ms": [0, 0, 0, 0, 0, 52_000, 0],
         "jobs.stalled.ok": [0, 0, 96, 96, 96, 95, 38],
         "jobs.stalled.failed": [0, 0, 0, 0, 0, 1, 0],
         "jobs.stalled.ms": [0, 0, 24_000, 24_000, 24_000, 24_000, 9_500],
@@ -920,8 +990,23 @@ describe("the pages", () => {
     expect(html).toContain(row("Transcripts", "1", "under €0.01"));
     expect(html).toContain(row("Articles from X brought up to date", "1", "€0.20"));
     expect(html).toContain(row("Everything", "14", "€1.45"));
-    expect(html).toContain(row("X", "3", "9 posts", "€0.45"));
-    expect(html).toContain(row("Transcripts", "1", "12 min 34 s of sound", "under €0.01"));
+    // The outside services: the gateway's calls, failures and mean time, what came back, and
+    // what was booked. A service never called shows none; page rendering books nothing.
+    const service = (id: string, name: string) => `<a href="/integrations#${id}">${name}</a>`;
+    expect(html).toContain(row(service("x", "X"), "8", "1", "400 ms", "9 posts", "€0.45"));
+    expect(html).toContain(row(service("websearch", "Web search"), "0", "0", "–", "–", "€0.00"));
+    expect(html).toContain(row(service("rendering", "Page rendering"), "0", "0", "–", "–", "–"));
+    expect(html).toContain(
+      row(
+        service("transcripts", "Transcripts"),
+        "1",
+        "0",
+        "52 s",
+        "12 min 34 s of sound",
+        "under €0.01",
+      ),
+    );
+    expect(html).not.toContain("not counted yet: nothing records them");
     expect(html).toContain(row("Stalled saves", "422", "1", "250 ms"));
     // Day by day, newest first: today so far, a day that is over, and one not counted yet.
     expect(html).toMatch(

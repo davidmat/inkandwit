@@ -3,7 +3,13 @@
  * tests and pictures. They come from a fixed seed, so a day's numbers are the same on every run
  * and whatever period is asked for.
  */
-import { JOB_NAMES, type PortalStatistics, STAT_DAYS_MAX } from "@library/schema";
+import {
+  type Integration,
+  integrationFigures,
+  JOB_NAMES,
+  type PortalStatistics,
+  STAT_DAYS_MAX,
+} from "@library/schema";
 
 const DAY_MS = 86_400_000;
 
@@ -131,6 +137,21 @@ export function demoStatistics(days: number, at: number): PortalStatistics {
       set("upkeep.x.reads", day, 1);
       set("upkeep.x.posts", day, 3);
       set("upkeep.x.spend", day, 3 * 4_600);
+    }
+    // What the integrations gateway counts for each service: its calls, the failed among them
+    // and the time they took. A read of X is about three requests. No number here is random, so
+    // the figures above stay what they were.
+    const called: [Integration, number, number, number][] = [
+      ["x", reads * 3 + (day % 9 === 4 ? 3 : 0), day % 23 === 7 ? 1 : 0, 420],
+      ["websearch", Math.round(members * 0.5 * part) * 3, day % 31 === 12 ? 1 : 0, 1_350],
+      ["rendering", Math.round(saved * 0.3), blocked, 4_800],
+      ["transcripts", spoken + Math.round(read * 0.05), 0, 52_000],
+    ];
+    for (const [id, calls, failed, each] of called) {
+      const names = integrationFigures(id);
+      set(names.calls, day, calls);
+      set(names.failed, day, Math.min(calls, failed));
+      set(names.ms, day, calls * each);
     }
 
     // The schedule runs every quarter of an hour.

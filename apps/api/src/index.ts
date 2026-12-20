@@ -122,6 +122,7 @@ import { endExtensionSession, extensionSession, extensionSignIn } from "./extens
 import { DayFull, restingNow } from "./fair-use";
 import { Highlights } from "./highlights";
 import { idempotency } from "./idempotency";
+import { xArticleLacksText } from "./integrations/x-api";
 import { requestInvite } from "./invite-requests";
 import { invites } from "./invites";
 import { handleQueue, type JobMessage, runScheduledJobs } from "./jobs";
@@ -159,7 +160,6 @@ import {
 import { sha256Hex } from "./util";
 import { deleteVectors } from "./vectors";
 import { webmcp } from "./webmcp";
-import { xArticleLacksText } from "./x-api";
 
 const app = new Hono<AppEnv>();
 

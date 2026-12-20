@@ -29,7 +29,7 @@ describe("server fetch", () => {
   it("uses the plain response when it has content", async () => {
     const browser = { quickAction: vi.fn() };
     const html = await fetchPage(
-      { BROWSER: browser as never },
+      { BROWSER: browser as never, DB: env.DB },
       "https://example.com/",
       async () => new Response(longPage),
     );
@@ -42,7 +42,7 @@ describe("server fetch", () => {
       quickAction: vi.fn(async () => Response.json({ success: true, result: longPage, meta: {} })),
     };
     const html = await fetchPage(
-      { BROWSER: browser as never },
+      { BROWSER: browser as never, DB: env.DB },
       "https://app.example.com/",
       async () => new Response(shell),
     );
@@ -59,7 +59,7 @@ describe("server fetch", () => {
       quickAction: vi.fn(async () => Response.json({ success: true, result: longPage, meta: {} })),
     };
     const html = await fetchPage(
-      { BROWSER: browser as never },
+      { BROWSER: browser as never, DB: env.DB },
       "https://example.com/",
       async () => new Response("no", { status: 403 }),
     );
@@ -70,7 +70,11 @@ describe("server fetch", () => {
     const browser = { quickAction: vi.fn() };
     const plain = vi.fn(async () => new Response(longPage));
     await expect(
-      fetchPage({ BROWSER: browser as never }, "http://169.254.169.254/latest/meta-data", plain),
+      fetchPage(
+        { BROWSER: browser as never, DB: env.DB },
+        "http://169.254.169.254/latest/meta-data",
+        plain,
+      ),
     ).rejects.toBeInstanceOf(StageSkipped);
     expect(plain).not.toHaveBeenCalled();
     expect(browser.quickAction).not.toHaveBeenCalled();
@@ -81,7 +85,7 @@ describe("server fetch", () => {
     const redirect = async () =>
       new Response(null, { status: 302, headers: { Location: "http://10.0.0.5/admin" } });
     await expect(
-      fetchPage({ BROWSER: browser as never }, "https://example.com/", redirect),
+      fetchPage({ BROWSER: browser as never, DB: env.DB }, "https://example.com/", redirect),
     ).rejects.toBeInstanceOf(StageSkipped);
     expect(browser.quickAction).not.toHaveBeenCalled();
   });
@@ -92,12 +96,12 @@ describe("server fetch", () => {
     const loop = async () =>
       new Response(null, { status: 302, headers: { Location: `https://example.com/${++hop}` } });
     await expect(
-      fetchPage({ BROWSER: browser as never }, "https://example.com/", loop),
+      fetchPage({ BROWSER: browser as never, DB: env.DB }, "https://example.com/", loop),
     ).rejects.toThrow(/too many times/);
     const scheme = async () =>
       new Response(null, { status: 302, headers: { Location: "javascript:alert(1)" } });
     await expect(
-      fetchPage({ BROWSER: browser as never }, "https://example.com/", scheme),
+      fetchPage({ BROWSER: browser as never, DB: env.DB }, "https://example.com/", scheme),
     ).rejects.toThrow(/not a web page/);
     expect(browser.quickAction).not.toHaveBeenCalled();
   });
@@ -117,7 +121,7 @@ describe("server fetch", () => {
         }),
       );
     await expect(
-      fetchPage({ BROWSER: browser as never }, "https://example.com/", endless),
+      fetchPage({ BROWSER: browser as never, DB: env.DB }, "https://example.com/", endless),
     ).rejects.toThrow(StageSkipped);
     expect(pulled).toBeLessThan(15);
     // Browser Rendering would fetch the same page again, with no limit.
@@ -193,7 +197,7 @@ describe("server fetch behind a bot wall", () => {
       quickAction: vi.fn(async () => Response.json({ success: true, result: longPage, meta: {} })),
     };
     const html = await fetchPage(
-      { BROWSER: browser as never },
+      { BROWSER: browser as never, DB: env.DB },
       "https://www.example-news.com/a.html",
       async () => new Response(wall, { status: 403 }),
     );
@@ -205,7 +209,7 @@ describe("server fetch behind a bot wall", () => {
       quickAction: vi.fn(async () => Response.json({ success: true, result: wall, meta: {} })),
     };
     const fetching = fetchPage(
-      { BROWSER: browser as never },
+      { BROWSER: browser as never, DB: env.DB },
       "https://www.example-news.com/a.html",
       async () => new Response(wall, { status: 403 }),
     );
@@ -221,7 +225,7 @@ describe("server fetch behind a bot wall", () => {
     };
     await expect(
       fetchPage(
-        { BROWSER: browser as never },
+        { BROWSER: browser as never, DB: env.DB },
         "https://www.example-news.com/a.html",
         async () => new Response(wall, { status: 403 }),
       ),
@@ -231,7 +235,7 @@ describe("server fetch behind a bot wall", () => {
   it("never keeps a captcha served with status 200, and retries when rendering fails", async () => {
     const browser = { quickAction: vi.fn(async () => Promise.reject(new Error("rate limited"))) };
     const fetching = fetchPage(
-      { BROWSER: browser as never },
+      { BROWSER: browser as never, DB: env.DB },
       "https://www.example-news.com/a.html",
       async () => new Response(wall),
     );
@@ -247,7 +251,7 @@ describe("server fetch when Browser Rendering is unavailable", () => {
     const browser = { quickAction: vi.fn(async () => Promise.reject(new Error("rate limited"))) };
     expect(
       await fetchPage(
-        { BROWSER: browser as never },
+        { BROWSER: browser as never, DB: env.DB },
         "https://example.com/",
         async () => new Response(short),
       ),
@@ -258,7 +262,7 @@ describe("server fetch when Browser Rendering is unavailable", () => {
     const browser = { quickAction: vi.fn(async () => new Response("not json", { status: 500 })) };
     await expect(
       fetchPage(
-        { BROWSER: browser as never },
+        { BROWSER: browser as never, DB: env.DB },
         "https://example.com/",
         async () => new Response("", { status: 404 }),
       ),

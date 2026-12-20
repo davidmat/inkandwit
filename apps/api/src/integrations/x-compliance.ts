@@ -9,11 +9,12 @@
  */
 import type { Block } from "@library/schema";
 import { xPost } from "@library/schema/urls";
-import { changeRow } from "./changes";
-import { Library } from "./library";
-import { unindexStatement } from "./search";
-import { deleteVectors } from "./vectors";
+import { changeRow } from "../changes";
+import { Library } from "../library";
+import { unindexStatement } from "../search";
+import { deleteVectors } from "../vectors";
 import type { XApi } from "./x-api";
+import { noteEdits } from "./x-edits";
 
 /**
  * How often a compliance job is started. X's policy asks for removal within 24 hours: a post
@@ -45,23 +46,34 @@ interface ComplianceResult {
   reason?: string;
 }
 
-/**
- * The posts X's compliance file says to remove: the `delete` action, whatever its reason (deleted,
- * protected, deactivated, suspended). Only that action removes: `rehydrate` (an edited post) and
- * `scrub_geo` (no location is kept) leave the copy, and so does any action X adds later.
- */
-export function removedIds(file: string): string[] {
+/** The posts X's compliance file names with one action. */
+function idsWith(file: string, action: string): string[] {
   const ids: string[] = [];
   for (const line of file.split("\n")) {
     if (!line.trim()) continue;
     try {
       const result = JSON.parse(line) as ComplianceResult;
-      if (result.id && result.action === "delete") ids.push(result.id);
+      if (result.id && result.action === action) ids.push(result.id);
     } catch {
       // A line X could not write is skipped; the next job covers the post again.
     }
   }
   return ids;
+}
+
+/**
+ * The posts X's compliance file says to remove: the `delete` action, whatever its reason (deleted,
+ * protected, deactivated, suspended). Only that action removes: `rehydrate` (an edited post, read
+ * again below) and `scrub_geo` (no location is kept) leave the copy, and so does any action X
+ * adds later.
+ */
+export function removedIds(file: string): string[] {
+  return idsWith(file, "delete");
+}
+
+/** The posts X's compliance file says were edited: their copies are read again (`x-edits.ts`). */
+export function editedIds(file: string): string[] {
+  return idsWith(file, "rehydrate");
 }
 
 /**
@@ -192,8 +204,11 @@ async function collect(
   // Applying is ours to finish: an error here (D1, R2) leaves the job `uploaded`, so the next run
   // collects it again instead of dropping what X reported (removal is safe to repeat).
   let removed: { captures: number; items: number };
+  let edits = 0;
   try {
     removed = await removeCaptures(env, removedIds(file), now);
+    // After the removals, so that an edited post in a capture that just went is not kept.
+    edits = await noteEdits(env.DB, editedIds(file), now);
     await env.DB.batch([
       env.DB.prepare(
         "UPDATE x_compliance_jobs SET status = 'done', removed = ?, finished_at = ? WHERE id = ?",
@@ -206,7 +221,7 @@ async function collect(
   } catch (error) {
     throw new Transient(`Applying X's compliance file failed: ${(error as Error).message}`);
   }
-  return { applied: 1, ...removed };
+  return { applied: 1, ...removed, ...(edits ? { edits } : {}) };
 }
 
 /** Removes every capture holding one of `ids`, and the copy in each item saved from it. */
