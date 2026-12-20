@@ -41,20 +41,38 @@ interface Kept {
   all: Set<string>;
 }
 
+/** Posts asked about in one statement: D1 binds at most a hundred values. */
+const POSTS_A_STATEMENT = 50;
+
 /**
- * Every kept capture with the posts it holds. The table is everyone's and only grows, and no
- * index says which captures hold a post that is quoted, so this reads all of it: a caller reads
- * it once for a run and matches in memory, never once a report.
+ * The kept captures that hold one of these posts, quoted posts included. The table is everyone's
+ * and only grows, and no index says which captures hold a post (it can be in several, and quoted
+ * in others), so a statement reads the table through. It names the posts, so only the captures
+ * that hold one come back to be read here, and a caller asks for all its posts at once, never
+ * once a report.
  */
-async function keptCaptures(db: D1Database): Promise<Kept[]> {
-  const captures = await db
-    .prepare("SELECT post_id, post_ids, all_ids FROM x_captures WHERE removed_at IS NULL")
-    .all<{ post_id: string; post_ids: string; all_ids: string }>();
-  return captures.results.map((row) => ({
-    id: row.post_id,
-    thread: JSON.parse(row.post_ids) as string[],
-    all: new Set(JSON.parse(row.all_ids) as string[]),
-  }));
+async function capturesHolding(db: D1Database, postIds: Iterable<string>): Promise<Kept[]> {
+  // A post's id is digits. Anything else is no post, and would be a pattern of its own.
+  const ids = [...new Set(postIds)].filter((id) => /^\d+$/.test(id));
+  const found = new Map<string, Kept>();
+  for (let from = 0; from < ids.length; from += POSTS_A_STATEMENT) {
+    const asked = ids.slice(from, from + POSTS_A_STATEMENT);
+    const captures = await db
+      .prepare(
+        `SELECT post_id, post_ids, all_ids FROM x_captures WHERE removed_at IS NULL
+           AND (${asked.map(() => "all_ids LIKE ?").join(" OR ")})`,
+      )
+      // The ids are kept as a list of quoted ids, so the quotes end the id on both sides.
+      .bind(...asked.map((id) => `%"${id}"%`))
+      .all<{ post_id: string; post_ids: string; all_ids: string }>();
+    for (const row of captures.results)
+      found.set(row.post_id, {
+        id: row.post_id,
+        thread: JSON.parse(row.post_ids) as string[],
+        all: new Set(JSON.parse(row.all_ids) as string[]),
+      });
+  }
+  return [...found.values()];
 }
 
 /**
@@ -62,10 +80,9 @@ async function keptCaptures(db: D1Database): Promise<Kept[]> {
  * reported before stays as it is, read again or still waiting.
  */
 export async function noteEdits(db: D1Database, ids: string[], now = Date.now()): Promise<number> {
-  if (!ids.length) return 0;
   const reported = new Set(ids);
   const held = new Set(
-    (await keptCaptures(db)).flatMap((capture) =>
+    (await capturesHolding(db, reported)).flatMap((capture) =>
       [...capture.all].filter((id) => reported.has(id)),
     ),
   );
@@ -109,11 +126,14 @@ export async function rereadEditedPosts(
     .bind(REPORTS_A_RUN)
     .all<{ post_id: string; tries: number }>();
   if (!reports.results.length) return {};
-  // Read once for the run, however many reports wait (they wait through every run for as long as
+  // Asked once for the run, however many reports wait (they wait through every run for as long as
   // X is at a limit or does not answer). A copy read again in this run holds more ids than this
   // list says, which changes nothing: a report matched to it and one matched to no copy are both
   // done with.
-  const kept = await keptCaptures(env.DB);
+  const kept = await capturesHolding(
+    env.DB,
+    reports.results.map((report) => report.post_id),
+  );
   let edited = 0;
   let recaptured = 0;
   let reads = 0;

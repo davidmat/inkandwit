@@ -3,13 +3,28 @@
  * of is opened in a browser by Cloudflare's Browser Rendering, and what it shows is read. The
  * one place the `BROWSER` binding is called.
  */
-import { failureOfStatus, through } from "./gateway";
+import type { IntegrationFailure } from "@library/schema";
+import { through } from "./gateway";
 
 export interface Rendered {
   /** The service's status: 200 for a page it opened, 429 when too much was asked of it. */
   status: number;
   /** What the page showed; null when the service could not open it. */
   html: string | null;
+}
+
+/**
+ * Whether an answer is a failure of the service, and of what kind. Only its status says so: too
+ * much was asked of it, the account was refused, or it is down. A page it could not open is the
+ * page's doing (422 from Cloudflare: the page timed out, crashed or answered with an error), and
+ * such pages are most of what is sent here: counted as failures, a few dead links in a row would
+ * show a service that answers every call as failing.
+ */
+export function renderingFailure(status: number): IntegrationFailure | null {
+  if (status === 429) return "limited";
+  if (status === 401 || status === 403) return "refused";
+  if (status >= 500) return "down";
+  return null;
 }
 
 /**
@@ -31,10 +46,6 @@ export function renderPage(env: Pick<Env, "BROWSER" | "DB">, url: string): Promi
       const opened = rendered.ok && body.success && body.result;
       return { status: rendered.status, html: opened ? (body.result as string) : null };
     },
-    {
-      // The service answered and opened nothing: its failure, whatever the status says.
-      failed: (answer) =>
-        answer.html === null ? (failureOfStatus(answer.status) ?? "other") : null,
-    },
+    { failed: (answer) => renderingFailure(answer.status) },
   );
 }

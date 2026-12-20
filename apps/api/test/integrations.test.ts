@@ -30,7 +30,7 @@ import {
   through,
 } from "../src/integrations/gateway";
 import { WorkloadOff } from "../src/integrations/models";
-import { renderPage } from "../src/integrations/rendering";
+import { renderingFailure, renderPage } from "../src/integrations/rendering";
 import { type ApiAnswer, type ApiPost, XApi, xApiFor, xCapture } from "../src/integrations/x-api";
 import { editedIds, runXCompliance } from "../src/integrations/x-compliance";
 import { noteEdits, rereadEditedPosts, TRIES } from "../src/integrations/x-edits";
@@ -420,7 +420,7 @@ describe("page rendering behind the gateway", () => {
   const shell = `<html><body><div id="root"></div><script>${"x".repeat(5000)}</script></body></html>`;
   const page = `<html><body><article>${"<p>Text a browser drew. </p>".repeat(40)}</article></body></html>`;
 
-  it("records a page it opened, and one it could not open by the service's status", async () => {
+  it("records a page it opened, and counts as its failure only what its own status says", async () => {
     const opened = {
       quickAction: vi.fn(async () => Response.json({ success: true, result: page })),
     };
@@ -439,11 +439,46 @@ describe("page rendering behind the gateway", () => {
       ).toEqual({ status: 429, html: null });
     });
     expect(second).toEqual({ calls: 1, failed: 1 });
-    expect((await state("rendering"))?.last_failure).toBe("limited");
-    // The service answered 200 and opened nothing: a failure all the same.
+    expect(await state("rendering")).toMatchObject({ last_failure: "limited" });
+    expect((await state("rendering"))?.failing_since).not.toBeNull();
+    // A page it could not open is the page's doing, not the service's: 422 is what Cloudflare
+    // answers for a page that timed out, crashed or answered with an error. Such pages are most
+    // of what is sent here, so the call is counted, no failure is, and the service answered.
+    const unopened = {
+      quickAction: vi.fn(async () => Response.json({ success: false }, { status: 422 })),
+    };
+    const third = await added("rendering", async () => {
+      expect(
+        await renderPage({ BROWSER: unopened as never, DB: env.DB }, "https://example.com/gone"),
+      ).toEqual({ status: 422, html: null });
+    });
+    expect(third).toEqual({ calls: 1, failed: 0 });
+    expect(await state("rendering")).toMatchObject({ failing_since: null });
+    // The same for an answer of 200 that carries no page.
     const empty = { quickAction: vi.fn(async () => Response.json({ success: false })) };
-    await renderPage({ BROWSER: empty as never, DB: env.DB }, "https://example.com/");
-    expect((await state("rendering"))?.last_failure).toBe("other");
+    const fourth = await added("rendering", async () => {
+      await renderPage({ BROWSER: empty as never, DB: env.DB }, "https://example.com/");
+    });
+    expect(fourth).toEqual({ calls: 1, failed: 0 });
+    // What the service's own status says is its failure, and nothing else.
+    expect([429, 401, 403, 500, 503].map(renderingFailure)).toEqual([
+      "limited",
+      "refused",
+      "refused",
+      "down",
+      "down",
+    ]);
+    expect([200, 400, 404, 408, 422].map(renderingFailure)).toEqual([null, null, null, null, null]);
+    const down = {
+      quickAction: vi.fn(async () => Response.json({ success: false }, { status: 503 })),
+    };
+    const fifth = await added("rendering", async () => {
+      await renderPage({ BROWSER: down as never, DB: env.DB }, "https://example.com/");
+    });
+    expect(fifth).toEqual({ calls: 1, failed: 1 });
+    expect(await state("rendering")).toMatchObject({ last_failure: "down" });
+    // Left as answering, for the tests after this one.
+    await renderPage({ BROWSER: opened as never, DB: env.DB }, "https://example.com/");
   });
 
   it("opens no browser while it is off: a page keeps what a plain fetch got, or fails", async () => {
@@ -1006,7 +1041,7 @@ describe("a post edited on X", () => {
       get(target, name) {
         if (name === "prepare")
           return (sql: string) => {
-            if (/FROM x_captures WHERE removed_at IS NULL$/.test(sql)) scans++;
+            if (/FROM x_captures WHERE removed_at IS NULL\s+AND \(all_ids LIKE/.test(sql)) scans++;
             return target.prepare(sql);
           };
         const value = Reflect.get(target, name);
@@ -1030,6 +1065,13 @@ describe("a post edited on X", () => {
       expect(scans).toBe(1);
     }
     for (const post of posts) expect(await edit(post.first)).toEqual({ tries: 0, read_at: null });
+    // An id that only begins as a kept one does holds nothing, and a word that is no id is not
+    // asked about at all: it would be a pattern of its own.
+    scans = 0;
+    expect(await noteEdits(counting, [one.first.slice(0, -1)], at)).toBe(0);
+    expect(scans).toBe(1);
+    expect(await noteEdits(counting, ["%", `${one.first}%`, ""], at)).toBe(0);
+    expect(scans).toBe(1);
     // No report waits: the table is not read at all.
     await env.DB.prepare("UPDATE x_edits SET read_at = 0 WHERE read_at IS NULL").run();
     scans = 0;
