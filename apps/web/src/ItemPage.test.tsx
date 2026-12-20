@@ -15,6 +15,7 @@ import { clearNotices } from "./notify";
 import { Popover, place } from "./Popover";
 import { AUTO_HIGHLIGHT_KEY, DETAILS_KEY } from "./Reading";
 import { emptyApi } from "./testing";
+import { day } from "./when";
 
 const CODE =
   "def total(items):\n    result = 0\n    for item in items:\n        result += item\n    return result";
@@ -1042,7 +1043,7 @@ describe("reporting a problem with a page (decision 847)", () => {
     // Under the title for as long as it is shared: until when, and whether it was opened.
     const line = screen.getByText(/^Shared with the admin until/).closest("p") as HTMLElement;
     expect(line.textContent).toContain(
-      "Shared with the admin until 19 January. The admin has not opened it yet.",
+      `Shared with the admin until ${day(AT + 30 * 86_400_000)}. The admin has not opened it yet.`,
     );
     expect(within(line).getByRole("button", { name: "Stop sharing" })).toBeTruthy();
     // The menu offers the way back in place of the report.
@@ -1062,7 +1063,7 @@ describe("reporting a problem with a page (decision 847)", () => {
   });
 
   it("shows a shared page as shared when it opens, with when the admin opened it, and stops", async () => {
-    const opened = AT + 86_400_000;
+    const opened = Date.now() - 3 * 3_600_000;
     const itemReport = vi.fn(async () => share({ openedAt: opened }));
     const stopItemReport = vi.fn(async () => {});
     await open(fakeApi({ itemReport, stopItemReport }));
@@ -1070,7 +1071,12 @@ describe("reporting a problem with a page (decision 847)", () => {
     const line = (await screen.findByText(/^Shared with the admin until/)).closest(
       "p",
     ) as HTMLElement;
-    expect(line.textContent).toContain("The admin first opened it on 21 December.");
+    expect(line.textContent).toContain("The admin first opened it 3 h ago.");
+    // The exact moment is behind both, for a pointer and for a machine.
+    for (const time of line.querySelectorAll("time")) {
+      expect(time.getAttribute("title")).toBeTruthy();
+      expect(Number.isNaN(Date.parse(time.getAttribute("datetime") ?? ""))).toBe(false);
+    }
     await act(async () => {
       fireEvent.click(within(line).getByRole("button", { name: "Stop sharing" }));
     });

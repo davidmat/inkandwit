@@ -199,7 +199,7 @@ export const ReportPage: FC<{ report: PortalReportDetail }> = ({ report }) => {
               <thead>
                 <tr>
                   <th scope="col">Stage</th>
-                  <th scope="col">Ended</th>
+                  <th scope="col">State</th>
                   <th scope="col" class="num">
                     Tries
                   </th>
