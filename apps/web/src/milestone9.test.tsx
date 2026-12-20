@@ -2,11 +2,14 @@ import type { Draft, Membership, Pitch } from "@library/schema";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MembershipPage } from "./Membership";
+import { Notices } from "./Notices";
+import { clearNotices } from "./notify";
 import { emptyApi } from "./testing";
 import { DraftPage, WritingDeskPage } from "./WritingDesk";
 
 afterEach(() => {
   cleanup();
+  clearNotices();
   vi.restoreAllMocks();
 });
 
@@ -112,7 +115,14 @@ describe("a draft", () => {
     api.publishDraft = vi.fn(async (_id, url) => draft({ publishedAt: AT, publishedUrl: url }));
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    render(<DraftPage api={api} draftId="d1" />);
+    render(
+      <>
+        <DraftPage api={api} draftId="d1" />
+        <Notices />
+      </>,
+    );
+    const said = () =>
+      screen.getAllByRole("status").map((status) => status.querySelector("p")?.textContent);
 
     const sources = await screen.findByRole("region", { name: "Sources" });
     expect(within(sources).getByText(/Source:/)).toBeTruthy();
@@ -127,6 +137,8 @@ describe("a draft", () => {
         format: "x",
       }),
     );
+    // What was done is said in the one place for notices, each in the last one's place (#374).
+    await waitFor(() => expect(said()).toEqual(["Saved."]));
 
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     await waitFor(() =>
@@ -134,6 +146,7 @@ describe("a draft", () => {
         "Unbounded queues hide overload.\n\nYour take: we learned it in March.",
       ),
     );
+    await waitFor(() => expect(said()).toEqual(["Copied. Paste it where you publish."]));
 
     fireEvent.change(screen.getByLabelText(/Link to where you published it/), {
       target: { value: "https://x.com/owner/status/1" },
@@ -143,6 +156,7 @@ describe("a draft", () => {
       expect(api.publishDraft).toHaveBeenCalledWith("d1", "https://x.com/owner/status/1"),
     );
     expect(await screen.findByRole("link", { name: "https://x.com/owner/status/1" })).toBeTruthy();
+    expect(said()).toEqual(["Marked published. The Publicist will not pitch this topic again."]);
   });
 
   it("saves unsaved edits before it is marked published (#274)", async () => {

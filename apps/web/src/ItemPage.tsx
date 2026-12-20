@@ -11,9 +11,10 @@ import { libraryChanged } from "./events";
 import { Icon } from "./Icon";
 import { ItemDetails } from "./ItemDetails";
 import { Failure, Loading, Menu } from "./Layout";
-import { libraryPlace, movesFor, ProgressBar, SHELF_LABEL } from "./Library";
+import { libraryPlace, movedNotice, movesFor, ProgressBar, SHELF_LABEL } from "./Library";
 import { type MediaHandle, MediaPanel } from "./Media";
 import { NoteEditor } from "./NoteEditor";
+import { notify } from "./notify";
 import { type PageRenderer, PdfView, pdfRenderer } from "./PdfView";
 import { Popover } from "./Popover";
 import { detailsAsSheet, readAutoHighlight, readDetailsOpen, storeDetailsOpen } from "./Reading";
@@ -90,12 +91,18 @@ export function ItemPage({
   usePageTitle(item ? (item.title ?? item.site ?? hostOf(item.url)) : null);
   useBarsAway();
   const [deleted, setDeleted] = useState(false);
-  const [moved, setMoved] = useState<{ from: Item["shelf"]; to: Item["shelf"] } | null>(null);
+  // The item on the page, and none once the page was left: an Undo pressed in a notice after
+  // that, or for an item opened before this one, changes nothing here.
+  const showing = useRef<string | null>(null);
+  useEffect(() => {
+    showing.current = itemId;
+    return () => {
+      showing.current = null;
+    };
+  }, [itemId]);
   const [content, setContent] = useState<ItemContent | null>(null);
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
-  // What "Share" did, said to a screen reader: the link was copied where there is no share sheet.
-  const [shared, setShared] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selector | null>(null);
   /** The last press was a finger's, so a selection now is being made with handles. */
@@ -724,14 +731,28 @@ export function ItemPage({
   const isReadingOrReference = (shelf: Item["shelf"]) =>
     shelf === "reading" || shelf === "reference";
 
-  /** Done, Archive, Keep as reference or Back to Reading; the undo notice moves it back. */
+  /**
+   * Done, Archive, Keep as reference or Back to Reading. The notice's Undo moves it back, also
+   * when it is pressed after this page was left (decision 827).
+   */
   async function moveTo(shelf: Item["shelf"]) {
     if (!item) return;
     const from = item.shelf;
     try {
       setItem(await api.moveToShelf(itemId, shelf));
       libraryChanged();
-      setMoved({ from, to: shelf });
+      notify({
+        name: `moved:${itemId}`,
+        text: movedNotice(shelf, item),
+        action: {
+          label: "Undo",
+          run: async () => {
+            const back = await api.moveToShelf(itemId, from);
+            libraryChanged();
+            if (showing.current === itemId) setItem(back);
+          },
+        },
+      });
     } catch (e) {
       fail(e);
     }
@@ -974,12 +995,11 @@ export function ItemPage({
               <button
                 type="button"
                 onClick={() => {
-                  // Cleared first, so a second copy is said again and no old line stays by an error.
-                  setShared(null);
-                  void shareOut({ title: item.title ?? item.url, url: item.url }).then(
-                    (done) => setShared(done === "copied" ? "Link copied." : null),
-                    fail,
-                  );
+                  // Where there is no share sheet the link is copied, and a notice says so
+                  // (decision 827): until then only a screen reader was told.
+                  void shareOut({ title: item.title ?? item.url, url: item.url }).then((done) => {
+                    if (done === "copied") notify({ name: "copied", text: "Link copied." });
+                  }, fail);
                 }}
               >
                 Share
@@ -992,11 +1012,6 @@ export function ItemPage({
         )}
       </nav>
       {error && <p role="alert">{error}</p>}
-      {shared ? (
-        <p className="visually-hidden" role="status">
-          {shared}
-        </p>
-      ) : null}
       {deleted ? (
         <p className="undo-notice" role="status">
           <span>Deleted “{item.title ?? item.url}”.</span>
@@ -1029,19 +1044,6 @@ export function ItemPage({
                   </>
                 )}
               </p>
-              {moved ? (
-                // Floating, so it is in sight wherever the owner pressed Done or Archive from
-                // (the toolbar stays on screen; the header scrolls away; acceptance round 1).
-                <p className="undo-notice floating moved-notice" role="status">
-                  <span>Moved to {SHELF_LABEL[moved.to]}.</span>
-                  <button
-                    type="button"
-                    onClick={() => void moveTo(moved.from).then(() => setMoved(null))}
-                  >
-                    Undo
-                  </button>
-                </p>
-              ) : null}
             </header>
             {item.status === "ready" && (item.type === "video" || item.type === "audio") && (
               <div className="reader-media">

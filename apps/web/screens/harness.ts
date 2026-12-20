@@ -36,6 +36,20 @@ async function showSources(page: Page) {
   if (await title.count()) await title.click();
 }
 
+/**
+ * Marks a row of the Reading shelf Done: with the row's own button, or from its More menu on a
+ * phone, where the row has no button.
+ */
+export async function markDone(page: Page, row = 0) {
+  const done = page.getByRole("button", { name: /^Done: / }).nth(row);
+  if (await done.isVisible()) return done.click();
+  await page
+    .getByRole("button", { name: /^More for / })
+    .nth(row)
+    .click();
+  await page.locator(".menu-items").getByRole("button", { name: "Done", exact: true }).click();
+}
+
 export const SCREENS: Screen[] = [
   {
     name: "library-reading",
@@ -66,6 +80,16 @@ export const SCREENS: Screen[] = [
         .getByRole("button", { name: /^Add to Collection: / })
         .first()
         .click();
+    },
+  },
+  {
+    // A notice at the foot of the page (decision 827): the first row is marked Done.
+    name: "library-undo",
+    path: "/",
+    states: ["ready"],
+    act: async (page) => {
+      await markDone(page);
+      await page.locator(".notice-card").waitFor();
     },
   },
   {

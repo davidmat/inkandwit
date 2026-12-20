@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { DeletedPage } from "./Deleted";
 import { CHANGED } from "./events";
 import { Library } from "./Library";
+import { Notices } from "./Notices";
+import { clearNotices } from "./notify";
 import { emptyApi } from "./testing";
 
 const item = (over: Partial<Item>): Item => ({
@@ -36,7 +38,10 @@ const item = (over: Partial<Item>): Item => ({
   ...over,
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  clearNotices();
+});
 
 describe("deleting from the library", () => {
   it("deletes a row and offers Undo, which restores it", async () => {
@@ -56,7 +61,12 @@ describe("deleting from the library", () => {
         return restored;
       }),
     };
-    render(<Library api={api} view="stacks" />);
+    render(
+      <>
+        <Library api={api} view="stacks" />
+        <Notices />
+      </>,
+    );
     const list = await screen.findByRole("list", { name: "Saved items" });
     fireEvent.click(within(list).getByRole("button", { name: "More for Delete me" }));
     fireEvent.click(within(list).getByRole("button", { name: "Delete Delete me" }));
@@ -68,7 +78,7 @@ describe("deleting from the library", () => {
     fireEvent.click(within(notice).getByRole("button", { name: "Undo" }));
     await screen.findByRole("link", { name: "Delete me" });
     expect(api.restoreItem).toHaveBeenCalledWith("2");
-    expect(screen.queryByRole("status")).toBeNull();
+    await vi.waitFor(() => expect(screen.queryByRole("status")).toBeNull());
   });
 });
 
@@ -85,7 +95,12 @@ describe("the Deleted page", () => {
     const changed = vi.fn();
     window.addEventListener(CHANGED, changed);
     onTestFinished(() => window.removeEventListener(CHANGED, changed));
-    render(<DeletedPage api={api} />);
+    render(
+      <>
+        <DeletedPage api={api} />
+        <Notices />
+      </>,
+    );
     const list = await screen.findByRole("list", { name: "Deleted items" });
     expect(api.listItems).toHaveBeenCalledWith({ view: "deleted", limit: 200 });
     const [first, second] = within(list).getAllByRole("listitem") as HTMLElement[];
