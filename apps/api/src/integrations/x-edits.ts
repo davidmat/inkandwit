@@ -31,21 +31,30 @@ const REPORTS_A_RUN = 20;
 /** Reads X answered without a whole copy, after which a report is given up. */
 export const TRIES = 2;
 
-interface Capture {
-  post_id: string;
-  post_ids: string;
-  all_ids: string;
+/** A kept capture and the posts it holds. */
+interface Kept {
+  /** The post it was saved for. */
+  id: string;
+  /** The thread's own posts. */
+  thread: string[];
+  /** Those and the posts they quote. */
+  all: Set<string>;
 }
 
-/** The captures that are kept and hold one of these posts, quoted posts included. */
-async function capturesHolding(db: D1Database, ids: Set<string>): Promise<Capture[]> {
-  if (!ids.size) return [];
+/**
+ * Every kept capture with the posts it holds. The table is everyone's and only grows, and no
+ * index says which captures hold a post that is quoted, so this reads all of it: a caller reads
+ * it once for a run and matches in memory, never once a report.
+ */
+async function keptCaptures(db: D1Database): Promise<Kept[]> {
   const captures = await db
     .prepare("SELECT post_id, post_ids, all_ids FROM x_captures WHERE removed_at IS NULL")
-    .all<Capture>();
-  return captures.results.filter((row) =>
-    (JSON.parse(row.all_ids) as string[]).some((id) => ids.has(id)),
-  );
+    .all<{ post_id: string; post_ids: string; all_ids: string }>();
+  return captures.results.map((row) => ({
+    id: row.post_id,
+    thread: JSON.parse(row.post_ids) as string[],
+    all: new Set(JSON.parse(row.all_ids) as string[]),
+  }));
 }
 
 /**
@@ -53,10 +62,11 @@ async function capturesHolding(db: D1Database, ids: Set<string>): Promise<Captur
  * reported before stays as it is, read again or still waiting.
  */
 export async function noteEdits(db: D1Database, ids: string[], now = Date.now()): Promise<number> {
+  if (!ids.length) return 0;
   const reported = new Set(ids);
   const held = new Set(
-    (await capturesHolding(db, reported)).flatMap((row) =>
-      (JSON.parse(row.all_ids) as string[]).filter((id) => reported.has(id)),
+    (await keptCaptures(db)).flatMap((capture) =>
+      [...capture.all].filter((id) => reported.has(id)),
     ),
   );
   if (!held.size) return 0;
@@ -98,6 +108,12 @@ export async function rereadEditedPosts(
   )
     .bind(REPORTS_A_RUN)
     .all<{ post_id: string; tries: number }>();
+  if (!reports.results.length) return {};
+  // Read once for the run, however many reports wait (they wait through every run for as long as
+  // X is at a limit or does not answer). A copy read again in this run holds more ids than this
+  // list says, which changes nothing: a report matched to it and one matched to no copy are both
+  // done with.
+  const kept = await keptCaptures(env.DB);
   let edited = 0;
   let recaptured = 0;
   let reads = 0;
@@ -105,8 +121,8 @@ export async function rereadEditedPosts(
   const read = new Map<string, Brought>();
   for (const report of reports.results) {
     const brought = new Set<Brought>();
-    for (const capture of await capturesHolding(env.DB, new Set([report.post_id]))) {
-      let result = read.get(capture.post_id);
+    for (const capture of kept.filter((row) => row.all.has(report.post_id))) {
+      let result = read.get(capture.id);
       if (!result) {
         if (reads >= READS_A_RUN) {
           brought.add("nothing");
@@ -116,7 +132,7 @@ export async function rereadEditedPosts(
         const asked = api.requests;
         let answered = true;
         try {
-          await xCapture(env.DB, api, `https://x.com/i/status/${capture.post_id}`, {
+          await xCapture(env.DB, api, `https://x.com/i/status/${capture.id}`, {
             reader: xUpkeep(env),
             edited: true,
             now,
@@ -126,21 +142,19 @@ export async function rereadEditedPosts(
           answered = false;
           console.error("Reading an edited X post again failed; trying on the next run", error);
         }
+        const copy = await keptNow(env.DB, capture.id);
         result =
-          (await keptAt(env.DB, capture.post_id)) === now
+          copy?.fetched_at === now
             ? "whole"
             : answered && api.requests > asked
               ? "short"
               : "nothing";
-        read.set(capture.post_id, result);
-        if (result === "whole") {
+        read.set(capture.id, result);
+        if (copy && result === "whole") {
           edited++;
           // Every post of the thread, under the ids it had before and has now: a member may have
           // saved any of them.
-          const ids = new Set([
-            ...(JSON.parse(capture.post_ids) as string[]),
-            ...(await postIds(env.DB, capture.post_id)),
-          ]);
+          const ids = new Set([...capture.thread, ...copy.thread]);
           recaptured += await captureAgain(env, await itemsOfPosts(env.DB, [...ids]));
         }
       }
@@ -161,18 +175,14 @@ export async function rereadEditedPosts(
   return edited || recaptured ? { edited, recaptured } : {};
 }
 
-async function keptAt(db: D1Database, captureId: string): Promise<number | null> {
+/** One kept capture as it is now, by its key: when it was read and its thread's posts. */
+async function keptNow(
+  db: D1Database,
+  captureId: string,
+): Promise<{ fetched_at: number; thread: string[] } | null> {
   const row = await db
-    .prepare("SELECT fetched_at FROM x_captures WHERE post_id = ? AND removed_at IS NULL")
+    .prepare("SELECT fetched_at, post_ids FROM x_captures WHERE post_id = ? AND removed_at IS NULL")
     .bind(captureId)
-    .first<{ fetched_at: number }>();
-  return row?.fetched_at ?? null;
-}
-
-async function postIds(db: D1Database, captureId: string): Promise<string[]> {
-  const row = await db
-    .prepare("SELECT post_ids FROM x_captures WHERE post_id = ?")
-    .bind(captureId)
-    .first<{ post_ids: string }>();
-  return row ? (JSON.parse(row.post_ids) as string[]) : [];
+    .first<{ fetched_at: number; post_ids: string }>();
+  return row ? { fetched_at: row.fetched_at, thread: JSON.parse(row.post_ids) as string[] } : null;
 }

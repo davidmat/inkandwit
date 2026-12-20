@@ -948,4 +948,70 @@ describe("a post edited on X", () => {
     expect(empty.calls.length).toBe(lookups);
     expect((await capture(gone.first))?.thread).toContain("First version.");
   });
+
+  it("reads the kept copies once a run, however many reports wait", async () => {
+    // The table of kept posts is everyone's and only grows, and reports wait through every run
+    // for as long as X is at a limit: so a run reads it once, not once a report.
+    const one = editedPost();
+    const posts = [one, editedPost(), editedPost(), editedPost()];
+    for (const post of posts) {
+      expect(await xCapture(env.DB, post.api, post.address)).toContain("First version.");
+      post.edit();
+    }
+    let scans = 0;
+    const counting = new Proxy(env.DB, {
+      get(target, name) {
+        if (name === "prepare")
+          return (sql: string) => {
+            if (/FROM x_captures WHERE removed_at IS NULL$/.test(sql)) scans++;
+            return target.prepare(sql);
+          };
+        const value = Reflect.get(target, name);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const at = Date.now() + 1_000;
+    expect(
+      await noteEdits(
+        counting,
+        posts.map((post) => post.first),
+        at,
+      ),
+    ).toBe(4);
+    expect(scans).toBe(1);
+    // The day's posts are used up, so every report waits: four of them, more than a run reads.
+    const none = new XApi("token", one.fetchImpl, 0);
+    for (let run = 1; run <= 2; run++) {
+      scans = 0;
+      expect(await rereadEditedPosts({ ...testEnv, DB: counting }, none, at + run)).toEqual({});
+      expect(scans).toBe(1);
+    }
+    for (const post of posts) expect(await edit(post.first)).toEqual({ tries: 0, read_at: null });
+    // No report waits: the table is not read at all.
+    await env.DB.prepare("UPDATE x_edits SET read_at = 0 WHERE read_at IS NULL").run();
+    scans = 0;
+    expect(await rereadEditedPosts({ ...testEnv, DB: counting }, none, at + 3)).toEqual({});
+    expect(scans).toBe(0);
+  });
+
+  it("is read once for two reports of one kept thread", async () => {
+    // Its first version's id, and the second's, which the copy holds only once it was read
+    // again: both reports are done with by the one read.
+    const x = editedPost();
+    expect(await xCapture(env.DB, x.api, x.address)).toContain("First version.");
+    x.edit();
+    const at = Date.now() + 1_000;
+    expect(await noteEdits(env.DB, [x.first], at)).toBe(1);
+    await env.DB.prepare("INSERT INTO x_edits (post_id, reported_at) VALUES (?, ?)")
+      .bind(x.second, at + 1)
+      .run();
+    const asked = x.calls.length;
+    expect(await rereadEditedPosts(testEnv, x.api, at + 2)).toMatchObject({ edited: 1 });
+    const read = x.calls.length;
+    expect(read).toBeGreaterThan(asked);
+    expect(await edit(x.first)).toEqual({ tries: 0, read_at: at + 2 });
+    expect(await edit(x.second)).toEqual({ tries: 0, read_at: at + 2 });
+    expect(await rereadEditedPosts(testEnv, x.api, at + 3)).toEqual({});
+    expect(x.calls.length).toBe(read);
+  });
 });
