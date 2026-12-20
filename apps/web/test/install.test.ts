@@ -140,11 +140,12 @@ async function covering(page: Page) {
   });
 }
 
-/** Where the page is: its path and how many dialogs are open. */
+/** Where the page is: its path, how many dialogs are open, and whether the phone's drawer is. */
 const whereAmI = (page: Page) =>
   page.evaluate(() => ({
     path: location.pathname,
     dialogs: document.querySelectorAll("[role='dialog']").length,
+    drawer: document.querySelector(".app")?.getAttribute("data-drawer") ?? null,
   }));
 
 /** Presses the first exit, and says whether the page left the screen or closed what was open. */
@@ -155,7 +156,9 @@ async function leave(page: Page): Promise<boolean> {
     .waitForFunction(
       (was) =>
         location.pathname !== was.path ||
-        document.querySelectorAll("[role='dialog']").length < was.dialogs,
+        document.querySelectorAll("[role='dialog']").length < was.dialogs ||
+        // More's drawer closed: on a phone it holds less than the tab bar's sections (decision 850).
+        (was.drawer === "open" && !document.querySelector(".app[data-drawer='open']")),
       before,
       { timeout: 5_000 },
     )
@@ -258,10 +261,10 @@ describe("a change of screen", () => {
     });
     // A change of the search alone is not a change of screen.
     await page
-      .getByRole("link", { name: /^Reference/ })
+      .getByRole("link", { name: /^Stacks/ })
       .first()
       .click();
-    await page.waitForURL((url) => url.search.includes("reference"));
+    await page.waitForURL((url) => url.search.includes("stacks"));
     await page.getByRole("link", { name: "Encyclopedia" }).first().click();
     await page.waitForURL((url) => url.pathname === "/encyclopedia");
     await page.waitForTimeout(300);

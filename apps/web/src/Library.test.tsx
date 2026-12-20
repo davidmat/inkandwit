@@ -232,30 +232,37 @@ describe("Library views", () => {
     expect(viewFrom("?shelf=nonsense")).toBe("reading");
   });
 
-  it("shows Reading, Reference, Stacks and All as tabs with counts", async () => {
+  it("shows Reading, Stacks and All as Reading's tabs with counts (decision 850)", async () => {
     const listItems = vi.fn(async () => ({ items: [], next: null }));
     const api = fakeApi({
       listItems,
       shelves: vi.fn(async () => ({ reading: 3, reference: 2, done: 4, stacks: 1, all: 10 })),
     });
-    render(<Library api={api} me={me} view="reference" />);
-    const tabs = screen.getByRole("navigation", { name: "Library views" });
-    await within(tabs).findByText("2");
+    render(<Library api={api} me={me} view="stacks" />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Reading");
+    const tabs = screen.getByRole("navigation", { name: "Reading views" });
+    await within(tabs).findByText("1");
     const links = within(tabs).getAllByRole("link");
-    expect(links.map((a) => a.textContent)).toEqual([
-      "Reading 3",
-      "Reference 2",
-      "Stacks 1",
-      "All 10",
-    ]);
+    expect(links.map((a) => a.textContent)).toEqual(["Reading 3", "Stacks 1", "All 10"]);
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
       "/",
-      "/?shelf=reference",
       "/?shelf=stacks",
       "/?shelf=all",
     ]);
-    expect(within(tabs).getByRole("link", { current: "page" }).textContent).toBe("Reference 2");
+    expect(within(tabs).getByRole("link", { current: "page" }).textContent).toBe("Stacks 1");
+    expect(listItems).toHaveBeenCalledWith({ limit: PAGE_SIZE, shelf: "stacks" });
+  });
+
+  it("shows Reference as a section of its own, without tabs or Up next (decision 850)", async () => {
+    const listItems = vi.fn(async () => ({ items: [], next: null }));
+    const upNext = vi.fn(async () => ({ entries: [] }));
+    render(<Library api={fakeApi({ listItems, upNext })} me={me} view="reference" />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Reference");
+    expect(screen.queryByRole("navigation", { name: "Reading views" })).toBeNull();
+    await act(async () => {});
     expect(listItems).toHaveBeenCalledWith({ limit: PAGE_SIZE, shelf: "reference" });
+    expect(upNext).not.toHaveBeenCalled();
+    expect(screen.queryByRole("region", { name: "Up next" })).toBeNull();
   });
 
   it("lists every shelf in All, with the shelf named on each row", async () => {
@@ -433,11 +440,11 @@ describe("Library views", () => {
       [...container.querySelectorAll(".view-tabs a")].map((a) => a.textContent);
     // The first time nothing is known, so nothing is guessed: no count, and no place for Up next.
     const first = render(<Library api={api} me={me} view="reading" />);
-    expect(tabs(first.container)).toEqual(["Reading", "Reference", "Stacks", "All"]);
+    expect(tabs(first.container)).toEqual(["Reading", "Stacks", "All"]);
     expect(first.container.querySelector(".up-next")).toBeNull();
     await screen.findByRole("region", { name: "Up next" });
     const counted = tabs(first.container);
-    expect(counted).toEqual(["Reading 3", "Reference 2", "Stacks 1", "All 6"]);
+    expect(counted).toEqual(["Reading 3", "Stacks 1", "All 6"]);
     cleanup();
 
     // Opened again, with its data on the way: the counts are there, and bars where Up next was.
@@ -454,9 +461,9 @@ describe("Library views", () => {
     cleanup();
 
     // Another shelf has no Up next, and so no place for it.
-    const reference = render(<Library api={api} me={me} view="reference" />);
-    expect(tabs(reference.container)).toEqual(counted);
-    expect(reference.container.querySelector(".up-next")).toBeNull();
+    const stacks = render(<Library api={api} me={me} view="stacks" />);
+    expect(tabs(stacks.container)).toEqual(counted);
+    expect(stacks.container.querySelector(".up-next")).toBeNull();
     cleanup();
 
     // A list that cannot be read keeps the counts, and says so without the bars.
@@ -472,7 +479,7 @@ describe("Library views", () => {
     // Another member in the same tab is shown nothing of it (decision 760).
     api.listItems = vi.fn(() => new Promise<never>(() => {}));
     const other = render(<Library api={api} me={{ ...me, id: "another" }} view="reading" />);
-    expect(tabs(other.container)).toEqual(["Reading", "Reference", "Stacks", "All"]);
+    expect(tabs(other.container)).toEqual(["Reading", "Stacks", "All"]);
     expect(other.container.querySelector(".up-next")).toBeNull();
   });
 
@@ -482,14 +489,14 @@ describe("Library views", () => {
       reason: `Reason ${n}.`,
       item: item({ id: `${n}`, title: `Item ${n}`, status: "ready" }),
     }));
-    const reference = item({ id: "r", title: "A manual", status: "ready", shelf: "reference" });
+    const archived = item({ id: "r", title: "An old manual", status: "ready", shelf: "stacks" });
     let hold = false;
     let answer: (() => void) | null = null;
     const api = fakeApi({
       listItems: vi.fn(async (query?: { shelf?: string }) => {
         if (hold && query?.shelf === "reading") await new Promise<void>((done) => (answer = done));
         return {
-          items: query?.shelf === "reference" ? [reference] : entries.map((e) => e.item),
+          items: query?.shelf === "stacks" ? [archived] : entries.map((e) => e.item),
           next: null,
         };
       }),
@@ -497,16 +504,16 @@ describe("Library views", () => {
     });
     const drawn = render(<Library api={api} me={me} view="reading" />);
     await screen.findByRole("region", { name: "Up next" });
-    // The same Library goes to Reference, which has no Up next and no place for one.
-    drawn.rerender(<Library api={api} me={me} view="reference" />);
-    await screen.findByRole("link", { name: "A manual" });
+    // The same Library goes to the Stacks, which have no Up next and no place for one.
+    drawn.rerender(<Library api={api} me={me} view="stacks" />);
+    await screen.findByRole("link", { name: "An old manual" });
     expect(drawn.container.querySelector(".up-next")).toBeNull();
-    // And back: Reference's list stays until Reading's answers, with Up next's room held, so
+    // And back: the Stacks' list stays until Reading's answers, with Up next's room held, so
     // nothing moves when it does.
     hold = true;
     drawn.rerender(<Library api={api} me={me} view="reading" />);
     await waitFor(() => expect(answer).not.toBeNull());
-    expect(screen.getByRole("link", { name: "A manual" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "An old manual" })).toBeTruthy();
     const place = drawn.container.querySelector(".up-next");
     expect(place?.getAttribute("aria-hidden")).toBe("true");
     expect(place?.querySelectorAll(".skeleton-row")).toHaveLength(2);
@@ -787,7 +794,7 @@ describe("Library views", () => {
     const listItems = vi.fn(async () => ({ items: [], next: null }));
     const { unmount } = render(<Library api={fakeApi({ listItems })} me={me} view="reference" />);
     await act(async () => {});
-    expect(libraryPlace()).toBe("/?shelf=reference");
+    expect(libraryPlace()).toBe("/reference");
     unmount();
     render(
       <Library api={fakeApi({ listItems })} me={me} view="all" initialFilter={{ type: "repo" }} />,
@@ -931,7 +938,7 @@ describe("Home", () => {
       fireEvent.click(button);
     });
     expect(api.signIn).toHaveBeenCalled();
-    expect(await screen.findByRole("navigation", { name: "Library views" })).toBeTruthy();
+    expect(await screen.findByRole("navigation", { name: "Reading views" })).toBeTruthy();
   });
 
   it("draws the Library at once inside the shell, which has asked for the account already (#382)", async () => {
@@ -943,7 +950,7 @@ describe("Home", () => {
       </Account.Provider>,
     );
     // No second question, and no bare skeleton before the tabs: they are there in the first draw.
-    expect(screen.getByRole("navigation", { name: "Library views" })).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "Reading views" })).toBeTruthy();
     expect(api.me).not.toHaveBeenCalled();
     await screen.findByText(/Nothing to read\./);
     cleanup();

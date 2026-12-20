@@ -61,20 +61,23 @@ Use these names in code, API and UI. Plain words for core actions; the library a
 
 ## Information architecture
 
-The web app's sidebar has four groups. Library and Periodicals are the two entry points and come first.
+The app has four sections (decision 850): Reading, Reference, Periodicals and the Librarian. Reading and Reference are the Library's two halves, what the owner means to read and what they keep to look things up; Periodicals are the feeds; the Librarian holds the Bulletin, Chat and the Encyclopedia it writes.
 
-| Group | Entry | What it is |
+| Section | Entry | What it is |
 |---|---|---|
 | | Add | One dialog: paste one or more links, or drop or choose a PDF or EPUB |
 | | Search | One box across items, highlights, notes, transcripts and pages |
-| Read | Library | Everything saved, in four views: Reading, Reference, Stacks, All |
-| Read | Periodicals | Feeds and their entries |
-| Know | Encyclopedia | The Librarian's pages |
-| Know | Collections | The owner's own groupings |
-| Librarian | Chat | One continuing conversation |
+| Reading | Reading | The Reading shelf with Up next, and two more views: Stacks and All (`/`) |
+| Reference | Reference | The Reference shelf, a list of its own (`/reference`) |
+| Periodicals | Periodicals | Feeds and their entries |
 | Librarian | Bulletin | The board of cards |
-| Write | Writing desk | Pitches and drafts |
+| Librarian | Chat | One continuing conversation |
+| Librarian | Encyclopedia | The Librarian's pages |
+| | Collections | The owner's own groupings, below the four sections with the six most recent |
+| | Writing desk | Pitches and drafts, below the four sections |
 | Footer | Membership, Activity, Deleted, Admin | Settings, the full action log, the trash, model settings, invites and background jobs |
+
+In the sidebar the Bulletin, Chat and the Encyclopedia are listed under the Librarian's name, which leads to the Bulletin. Where the sidebar has no room for them (an upright tablet's rail, a phone), each of the three has a switch at its top to the other two. On a phone the tab bar is Reading, Reference, Periodicals, Librarian and More, and More's drawer holds the rest: Collections, the Writing desk and the account menu.
 
 There is no Queue, Acquisitions, Stacks, Topics or Concepts screen: Up next, Bulletin cards, a Library view and Encyclopedia pages replace them.
 
@@ -119,7 +122,7 @@ The three ways in are the owner's own saves, Periodicals, and the Librarian's Ac
 
 ## The Library
 
-- **Views:** four tabs inside the Library: Reading (the default), Reference, Stacks and All, each with its count. All includes Done items and names each row's shelf. All has filters: one row of selects for the shelf (Done included), the type and the Collection; they are kept in the address and the All tab returns to them after switching tabs (decisions 309 and 313). The list keeps its place and width whether or not Up next is beside it, and an item's Back button returns to the Library view the owner was last in (with its filters), Reading by default. On the way back the tabs keep their counts and Up next keeps its room while the list is read again, so nothing jumps when it is there (decision 832). An empty Reading shelf, and an All with nothing saved, offer "Add a link or a file".
+- **Views:** Reading has three tabs, each with its count: Reading (the default), Stacks and All; Reference is a section of its own, one list with no tabs and no Up next, and its old address (`/?shelf=reference`) leads there (decision 850). All includes Done items and names each row's shelf. All has filters: one row of selects for the shelf (Done included), the type and the Collection; they are kept in the address and the All tab returns to them after switching tabs (decisions 309 and 313). The list keeps its place and width whether or not Up next is beside it, and an item's Back button returns to the Library view the owner was last in (with its filters), Reading by default. On the way back the tabs keep their counts and Up next keeps its room while the list is read again, so nothing jumps when it is there (decision 832). An empty Reading shelf, and an All with nothing saved, offer "Add a link or a file".
 - **Order:** newest save first.
 - **Progress:** a row shows a thin progress bar at the end of its line of metadata once the item is really started, from a tenth of the way through (decision 820): one glance at an item leaves a few per cent, and a sliver on every row says nothing. Reference, which is looked up rather than read through (decision 313), and Done have none. Reaching the end of an item never moves it; the reader then offers Done, and the row shows a full bar and "Finished?", wherever the owner has scrolled back to since. In the reader, a line along the foot of its bar fills as the text is read and stays in sight at any depth; while a phone's bars are away it is drawn across the top of the window. Where the bar has room (not on a phone) it also says how long the rest takes ("12 min left"). Video and audio have their player's line instead, and Reference has none (decision 828).
 - **A row has one link**, its title, which opens the reader. The site's name under it is text (decision 820); the reader and the row's More menu open the original.

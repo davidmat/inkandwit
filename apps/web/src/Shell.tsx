@@ -1,8 +1,8 @@
 /**
- * The app shell (milestone 15, decision 296). On desktop the plate sidebar follows the spec's
- * groups: Read (Library, Periodicals), Know (Encyclopedia, Collections), Librarian (Chat,
- * Bulletin) and Write (Writing desk), with counts where they mean something. On phones a top bar
- * and a tab bar of Library, Periodicals, Encyclopedia, Librarian and More, as on iOS. Signed out,
+ * The app shell (milestone 15, decision 296). The app has four sections (decision 850): Reading,
+ * Reference, Periodicals and the Librarian, whose Bulletin, Chat and Encyclopedia sit under it. On
+ * desktop the plate sidebar lists the four, with counts where they mean something, and below them
+ * Collections and the Writing desk. On phones a top bar and a tab bar of the four and More. Signed out,
  * there is no shell at all, only the welcome screen. Add (`n`) and Search (`/`) work from anywhere.
  */
 import type { Collection, Me } from "@library/schema";
@@ -16,6 +16,7 @@ import { ADD, CARDS_CHANGED, CHANGED } from "./events";
 import { SignIn } from "./Home";
 import { Icon, type IconName } from "./Icon";
 import { Failure } from "./Layout";
+import { libraryPlace } from "./Library";
 import { onLaunchedFiles } from "./launch";
 import { Notices } from "./Notices";
 import { newestAction, runNotice } from "./notify";
@@ -29,27 +30,28 @@ import { Lockup, Wordmark } from "./Wordmark";
 type Place = { href: string; label: string; icon: IconName; count?: keyof Counts };
 type Counts = { reading: number; unread: number; cards: number };
 
-const GROUPS: [string, Place[]][] = [
-  [
-    "Read",
-    [
-      { href: "/", label: "Library", icon: "library", count: "reading" },
-      { href: "/periodicals", label: "Periodicals", icon: "periodicals", count: "unread" },
-    ],
-  ],
-  ["Know", [{ href: "/encyclopedia", label: "Encyclopedia", icon: "book" }]],
-  [
-    "Librarian",
-    [
-      { href: "/chat", label: "Chat", icon: "chat" },
+/** The four sections (decision 850); the Librarian's three places are listed under it. */
+const SECTIONS: (Place & { under?: Place[] })[] = [
+  { href: "/", label: "Reading", icon: "library", count: "reading" },
+  { href: "/reference", label: "Reference", icon: "book" },
+  { href: "/periodicals", label: "Periodicals", icon: "periodicals", count: "unread" },
+  {
+    href: "/bulletin",
+    label: "Librarian",
+    icon: "chat",
+    under: [
       { href: "/bulletin", label: "Bulletin", icon: "bulletin", count: "cards" },
+      { href: "/chat", label: "Chat", icon: "chat" },
+      { href: "/encyclopedia", label: "Encyclopedia", icon: "book" },
     ],
-  ],
-  ["Write", [{ href: "/desk", label: "Writing desk", icon: "pen" }]],
+  },
 ];
 
-/** The phone's tab bar: the iOS app's five (design system), Chat and the Bulletin as one. */
+/** The Librarian's places: its section is current on any of them. */
+export const LIBRARIAN_PLACES = ["/bulletin", "/chat", "/encyclopedia"];
+
 /**
+ * The phone's tab bar: the four sections and More (decision 850).
  * A tab with `news` carries a dot while there is something new behind it: unread entries, new
  * Bulletin cards (#378). The sidebar gives the numbers; the tab bar has room for a dot.
  */
@@ -57,28 +59,34 @@ const TABS: {
   href: string;
   label: string;
   icon: IconName;
-  also?: string;
+  also?: string[];
   news?: { count: keyof Counts; word: string };
 }[] = [
-  { href: "/", label: "Library", icon: "library" },
+  { href: "/", label: "Reading", icon: "library" },
+  { href: "/reference", label: "Reference", icon: "book" },
   {
     href: "/periodicals",
     label: "Periodicals",
     icon: "periodicals",
     news: { count: "unread", word: "unread" },
   },
-  { href: "/encyclopedia", label: "Encyclopedia", icon: "book" },
   {
-    href: "/chat",
+    href: "/bulletin",
     label: "Librarian",
     icon: "chat",
-    also: "/bulletin",
+    also: LIBRARIAN_PLACES,
     news: { count: "cards", word: "new on the Bulletin" },
   },
 ];
 
-export function isCurrent(path: string, href: string) {
-  if (href === "/") return path === "/" || path.startsWith("/items/");
+/**
+ * Whether an address is in a place. An item is in the section it was opened from, Reading or
+ * Reference (the place its Back button returns to, `from`).
+ */
+export function isCurrent(path: string, href: string, from = libraryPlace()) {
+  const item = path.startsWith("/items/");
+  if (href === "/") return path === "/" || (item && !from.startsWith("/reference"));
+  if (href === "/reference" && item) return from.startsWith("/reference");
   return path === href || path.startsWith(`${href}/`);
 }
 
@@ -611,10 +619,32 @@ export function Shell({
           </a>
         </div>
 
-        {GROUPS.map(([group, places]) => (
-          <div key={group} className="nav-section">
-            <div className="nav-group">{group}</div>
-            {places.map((place) => (
+        <div className="nav-section sections">
+          {SECTIONS.map((place) =>
+            place.under ? (
+              <div key={place.href} className="nav-parent">
+                {/* The section's name leads to its first place; the place itself is marked. */}
+                <a
+                  className="nav"
+                  href={place.href}
+                  aria-current={
+                    LIBRARIAN_PLACES.some((href) => isCurrent(path, href)) ? "true" : undefined
+                  }
+                >
+                  <Icon name={place.icon} /> <span className="nav-label">{place.label}</span>
+                </a>
+                {place.under.map((sub) => (
+                  <a
+                    key={sub.href}
+                    className="nav sub"
+                    href={sub.href}
+                    aria-current={current(path, sub.href)}
+                  >
+                    <span className="nav-label">{sub.label}</span> {count(sub)}
+                  </a>
+                ))}
+              </div>
+            ) : (
               <a
                 key={place.href}
                 className="nav"
@@ -624,30 +654,32 @@ export function Shell({
                 <Icon name={place.icon} /> <span className="nav-label">{place.label}</span>{" "}
                 {count(place)}
               </a>
-            ))}
-            {group === "Know" ? (
-              <>
-                <a
-                  className="nav"
-                  href="/collections"
-                  aria-current={path === "/collections" ? "page" : undefined}
-                >
-                  <Icon name="collection" /> <span className="nav-label">Collections</span>
-                </a>
-                {collections.slice(0, 6).map((c) => (
-                  <a
-                    key={c.id}
-                    className="nav sub"
-                    href={`/collections/${encodeURIComponent(c.id)}`}
-                    aria-current={current(path, `/collections/${encodeURIComponent(c.id)}`)}
-                  >
-                    {c.name}
-                  </a>
-                ))}
-              </>
-            ) : null}
-          </div>
-        ))}
+            ),
+          )}
+        </div>
+
+        <div className="nav-section">
+          <a
+            className="nav"
+            href="/collections"
+            aria-current={path === "/collections" ? "page" : undefined}
+          >
+            <Icon name="collection" /> <span className="nav-label">Collections</span>
+          </a>
+          {collections.slice(0, 6).map((c) => (
+            <a
+              key={c.id}
+              className="nav sub"
+              href={`/collections/${encodeURIComponent(c.id)}`}
+              aria-current={current(path, `/collections/${encodeURIComponent(c.id)}`)}
+            >
+              {c.name}
+            </a>
+          ))}
+          <a className="nav" href="/desk" aria-current={current(path, "/desk")}>
+            <Icon name="pen" /> <span className="nav-label">Writing desk</span>
+          </a>
+        </div>
 
         {me ? <AccountMenu api={api} me={me} path={path} /> : null}
       </nav>
@@ -681,7 +713,7 @@ export function Shell({
             key={tab.href}
             href={tab.href}
             aria-current={
-              isCurrent(path, tab.href) || (tab.also && isCurrent(path, tab.also))
+              isCurrent(path, tab.href) || tab.also?.some((href) => isCurrent(path, href))
                 ? "page"
                 : undefined
             }

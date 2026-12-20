@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { api } from "../config";
 import { Home } from "../Home";
 import { filterFrom, viewFrom } from "../Library";
@@ -18,6 +18,10 @@ export const Route = createFileRoute("/")({
       if (typeof value === "string") kept[key] = value;
     }
     return kept;
+  },
+  // Reference is a section of its own now (decision 850): its old address leads there.
+  beforeLoad: ({ search }) => {
+    if (search.shelf === "reference") throw redirect({ href: "/reference", replace: true });
   },
   component: function Index() {
     const search = Route.useSearch();

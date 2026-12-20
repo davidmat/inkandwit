@@ -27,7 +27,8 @@ function shell(path: string, name: string | null = null, signedIn = true) {
 
 describe("the tab's title (#361)", () => {
   it("names the place an address is in", () => {
-    expect(placeFor("/")).toBe("Library");
+    expect(placeFor("/")).toBe("Reading");
+    expect(placeFor("/reference")).toBe("Reference");
     expect(placeFor("/items/a1")).toBe("Library");
     expect(placeFor("/periodicals/entries/en1")).toBe("Periodicals");
     expect(placeFor("/encyclopedia/pg1")).toBe("Encyclopedia");

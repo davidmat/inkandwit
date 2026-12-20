@@ -24,6 +24,12 @@ describe("retired addresses", () => {
     expect(at.search).toEqual({ shelf: "stacks" });
   });
 
+  it("send the Library's Reference tab to the Reference section (decision 850)", async () => {
+    const at = await land("/?shelf=reference");
+    expect(at.pathname).toBe("/reference");
+    expect(at.search).toEqual({});
+  });
+
   it("send the Topics and Concept pages to the Encyclopedia", async () => {
     let at = await land("/topics");
     expect(at.pathname).toBe("/encyclopedia");
