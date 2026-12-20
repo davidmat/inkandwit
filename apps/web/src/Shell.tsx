@@ -510,8 +510,9 @@ export function Shell({
       <main className="welcome">
         <div className="welcome-card">
           <Lockup />
+          {/* The client's own sentence (decision 906): a lead before it said the same twice. */}
           <Failure
-            message={`The library could not be reached: ${meError}`}
+            message={meError}
             onRetry={() => {
               setMeError(null);
               window.dispatchEvent(new Event("library:signed-in"));

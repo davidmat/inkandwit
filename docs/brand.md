@@ -155,6 +155,8 @@ Errors:
 |---|---|
 | This page could not be read: the site asked for a sign-in. Open original | Oops! Something went wrong. |
 | You are offline, and this is not kept on this device. | Network error (ERR_FAILED). |
+| Ink & Wit could not answer just now. | Request failed (500). |
+| This is not here. It may have been deleted, or the address is not right. | Not found. |
 | That link is not a feed. Paste the address of an RSS, Atom or JSON feed. | Invalid input. |
 | The Librarian is resting until 1 January. Saving, reading and search go on as always. | AI quota exceeded. Upgrade to continue. |
 

@@ -171,6 +171,10 @@ describe("the tab's title (#361)", () => {
     ["/membership?section=connections", "Extension and assistants · Membership · Ink & Wit"],
     ["/membership?section=account", "Account · Membership · Ink & Wit"],
     ["/membership?section=device", "This device · Membership · Ink & Wit"],
+    // Nothing is at the address, and the page says so (decision 906).
+    ["/nowhere", "Nothing here · Ink & Wit"],
+    // The place is known from the address before anything is known of the item.
+    ["/items/none", "Library · Ink & Wit"],
     ["/activity", "Activity · Ink & Wit"],
     ["/deleted", "Deleted · Ink & Wit"],
     ["/admin", "Admin · Ink & Wit"],
