@@ -1300,6 +1300,10 @@ footer {
 }
 
 .empty-action {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
   margin-top: 14px;
 }
 
@@ -2169,6 +2173,37 @@ html:has(.dialog-backdrop) {
 .chips.kinds small {
   font-weight: 400;
   margin-left: 4px;
+}
+
+/* On a phone the kinds are one row that scrolls sideways (#387), as Search's are: eight chips
+   stood in three rows over the first page. The row runs to the screen's edges (the page's own
+   margin, taken back), so a chip cut off there says there is more; it is padded above and below
+   by what a chip of 32 answers a finger with (44) and a focus ring needs, which a row that
+   scrolls would cut. */
+@media (max-width: 800px) {
+  .chips.kinds {
+    flex-wrap: nowrap;
+    margin: 2px calc(-16px - var(--safe-right)) 18px calc(-16px - var(--safe-left));
+    overflow-x: auto;
+    padding: 6px calc(16px + var(--safe-right)) 6px calc(16px + var(--safe-left));
+    scrollbar-width: none;
+  }
+
+  .chips.kinds .chip {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+
+/* Under the pages a name found: how many more there are, and the way into the pages' text. */
+.found-more {
+  align-items: center;
+  color: var(--ink-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--text-small);
+  gap: 8px 14px;
+  margin: 16px 0 0;
 }
 
 .page-links p {
@@ -4007,6 +4042,16 @@ button.quiet-action {
   font-size: var(--text-display-m);
 }
 
+/* With nothing subscribed the title's row holds no button (decision 901): it keeps the height
+   the buttons give it, so the title stands where it does on every other visit. */
+.periodicals .page-title {
+  min-height: 40px;
+}
+
+.periodicals > .empty {
+  margin-top: 20px;
+}
+
 .feed-panes {
   border-top: 2px solid var(--ink-line);
   display: grid;
@@ -4384,6 +4429,12 @@ button.quiet-action {
   width: 32px;
 }
 
+/* A step with nowhere to go is a button, which would stand 36 tall beside links of 32. The rule
+   weighs what `.icon-button` does, so the size under a finger, further down, still wins. */
+:where(.feed-bar button).icon-button {
+  min-height: 32px;
+}
+
 .feed-bar button,
 .feed-bar .button {
   margin: 0;
@@ -4435,6 +4486,14 @@ button.quiet-action {
   font-size: var(--text-display-s);
   line-height: 1.15;
   margin: 6px 0;
+}
+
+/* Where the entry is a page of its own (a phone, an upright tablet) its title is the reader's:
+   in a pane's size it stood two pixels over the first heading of its own text (#386). */
+.periodicals[data-panes="1"] .feed-article-header h1 {
+  font-size: var(--text-display-l);
+  letter-spacing: -0.035em;
+  line-height: 0.98;
 }
 
 .feed-article-header h1 a {
@@ -5826,6 +5885,11 @@ kbd {
   .folder-toggle.icon-button {
     height: 44px;
     width: 44px;
+  }
+
+  /* The title's row of Periodicals is as tall as its More button here, also with no button. */
+  .periodicals .page-title {
+    min-height: 44px;
   }
 
   /* A box or a radio button is pressed by its label, 44 tall; the box is drawn larger. */

@@ -56,7 +56,7 @@ The web app has thirteen sizes (decisions 796 and 834), custom properties at the
 | `--text-reading` | 19 px | An article, an Encyclopedia page, a draft |
 | `--text-reading-l` | 22 px | An article whose reader chose Large (Small is `--text-prose`) |
 | `--text-heading` | 20 px | A section of a page; a rank, a large figure |
-| `--text-display-s` | 24 to 32 px | An entry's title in a pane |
+| `--text-display-s` | 24 to 32 px | An entry's title in a pane (where the entry is the page, it is `--text-display-l`, decision 901) |
 | `--text-display-m` | 32 px | A page's title where room is short, and a draft's |
 | `--text-display-l` | 32 to 44 px | A page's title, and an article's |
 
@@ -135,7 +135,7 @@ On a phone the top bar, a page's own toolbar and the tab bar are 173 px of a scr
 - **The places of the tab bar** (Reading, Reference, and the Librarian's Bulletin, Chat and Encyclopedia) draw no page title on a phone: the tab bar names the place, and the title is still said to a screen reader (decision 791). Periodicals keeps its title, which shares its row with Subscribe and the page's menu. Pages reached from More keep theirs.
 - **Up next** above the Library's list is a strip with a small label, and cards of at most two lines of title and two of reason, so the list starts in the first 300 px.
 - **The tab bar's dots.** Periodicals carries a dot while entries are unread, and Librarian while the Bulletin has new cards: pink in an ink ring, 10 px, at the icon's shoulder, with the count said to a screen reader (decision 792). The sidebar gives the numbers; the tab bar has no room for them.
-- **An entry's toolbar** is one row: Back, Save, previous and next, and More, which holds Mark as read or unread, the other version and Open original (decision 790). It folds this way wherever the article has no room for the whole row: under 540 px, or under 630 px once the entry is saved (`BAR_NEEDS` in `PeriodicalsArticle.tsx`).
+- **An entry's toolbar** is one row: Back, Save, previous and next, and More, which holds Mark as read or unread, the other version and Open original (decision 790). Previous and next are the icon set's chevrons, up and down, always both and always in the same places; the one with nowhere to go is drawn as a button that cannot be pressed (decision 901). It folds this way wherever the article has no room for the whole row: under 540 px, or under 630 px once the entry is saved (`BAR_NEEDS` in `PeriodicalsArticle.tsx`).
 
 `apps/web/test/design.test.ts` scrolls the three pages for reading as a phone and measures how much of the window the bars cover, and where the Library's list and the Bulletin's cards start.
 

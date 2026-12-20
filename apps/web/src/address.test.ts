@@ -1,6 +1,6 @@
 import { createMemoryHistory, createRouter } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
-import { asTyped } from "./address";
+import { asTyped, typedFrom } from "./address";
 import { routeTree } from "./routeTree.gen";
 import { askHref } from "./Search";
 
@@ -58,5 +58,32 @@ describe("words in an address arrive as they were typed", () => {
   it("keeps the card beside the words", async () => {
     const at = await land(`/chat?card=card-1&ask=${encodeURIComponent(asTyped("1e3"))}`);
     expect(at.search).toEqual({ card: "card-1", ask: "1e3" });
+  });
+});
+
+describe("a page that reads its address itself reads the same words (#387)", () => {
+  it("reads back what asTyped wrote", () => {
+    for (const words of [...READ_AS_SOMETHING_ELSE, "errors & values?", "007", "agent undo", ""]) {
+      expect(typedFrom(asTyped(words)), words).toBe(words);
+    }
+  });
+
+  it("takes an address written before the rule, or by hand, as its words", () => {
+    // A phrase somebody searched for in quotes, as Search wrote it until now: still that phrase.
+    expect(typedFrom('"exact phrase"')).toBe('"exact phrase"');
+    expect(typedFrom("1e3")).toBe("1e3");
+    expect(typedFrom("2026")).toBe("2026");
+    expect(typedFrom("true")).toBe("true");
+    expect(typedFrom('{"a": 1}')).toBe('{"a": 1}');
+    expect(typedFrom("agent undo")).toBe("agent undo");
+  });
+
+  it("comes through the router unchanged, so a link into Search carries a phrase with its quotes", async () => {
+    for (const words of READ_AS_SOMETHING_ELSE) {
+      const at = await land(`/search?${new URLSearchParams({ kind: "page", q: asTyped(words) })}`);
+      // The router writes the address again from what it read: the value is the one that was sent.
+      expect(new URLSearchParams(at.searchStr).get("q"), words).toBe(asTyped(words));
+      expect(typedFrom(new URLSearchParams(at.searchStr).get("q") ?? ""), words).toBe(words);
+    }
   });
 });
