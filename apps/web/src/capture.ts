@@ -122,7 +122,10 @@ export async function saveAll(
       outcome.saved.push(id);
       // The item is saved by now: a move or a Collection that fails is reported as such, and the
       // link is not offered to be saved again.
-      if (!waiting && shelf !== undefined && (shelf === "reference") !== filed) {
+      if (waiting && shelf !== undefined && shelf !== shelfOfLink(what))
+        // Kept offline: the outbox saves the link, and the API files it where it files a save.
+        outcome.unmoved.push({ what, error: "it waits to be saved; move it once it is in" });
+      else if (!waiting && shelf !== undefined && (shelf === "reference") !== filed) {
         try {
           await api.moveToShelf(id, shelf);
           inReference = shelf === "reference";
@@ -198,7 +201,7 @@ export function describe(outcome: SaveOutcome): string {
     );
   if (outcome.unmoved.length)
     parts.push(
-      `Saved, but not filed as you chose: ${outcome.unmoved.map((f) => `${f.what} (${f.error})`).join(", ")}.`,
+      `Not filed as you chose: ${outcome.unmoved.map((f) => `${f.what} (${f.error})`).join(", ")}.`,
     );
   if (outcome.uncollected.length)
     parts.push(

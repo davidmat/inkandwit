@@ -162,7 +162,7 @@ describe("AddDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     const status = await screen.findByRole("status");
     expect(status.textContent).toContain("Saved 1 item.");
-    expect(status.textContent).toContain(`Saved, but not filed as you chose: ${essay} (offline).`);
+    expect(status.textContent).toContain(`Not filed as you chose: ${essay} (offline).`);
     expect(status.textContent).not.toContain("could not be saved");
   });
 

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
 import { describe as said, saveAll, sharedText } from "./capture";
+import { WAITING } from "./outbox";
 
 const shared = (query: string) => sharedText(new URLSearchParams(query));
 
@@ -33,6 +34,27 @@ describe("a save into a Collection that the Collection refuses", () => {
     expect(outcome.failed).toEqual([]);
     expect(said(outcome)).toBe(
       "Saved 1 item. Saved, but not added to the Collection: https://example.com/a (gone).",
+    );
+  });
+});
+
+describe("a choice of shelf for a save kept offline", () => {
+  it("is said to be not filed yet, since the outbox saves the link as the API files it", async () => {
+    const link = "https://example.com/essay";
+    const api = {
+      save: vi.fn(async () => ({ id: `${WAITING}1`, status: "queued" as const })),
+      moveToShelf: vi.fn(),
+    } as unknown as Api;
+    const outcome = await saveAll(
+      api,
+      [link],
+      [],
+      undefined,
+      new Map([[link, { what: "reference" }]]),
+    );
+    expect(api.moveToShelf).not.toHaveBeenCalled();
+    expect(said(outcome)).toContain(
+      `Not filed as you chose: ${link} (it waits to be saved; move it once it is in).`,
     );
   });
 });
