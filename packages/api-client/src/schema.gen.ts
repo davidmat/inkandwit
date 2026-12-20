@@ -3694,6 +3694,7 @@ export interface components {
             stacks: number;
             done: number;
             all: number;
+            /** @default 0 */
             deleted: number;
         };
         ShelfMove: {

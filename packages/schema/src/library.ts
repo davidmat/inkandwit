@@ -269,6 +269,8 @@ export type ItemQuery = z.infer<typeof ItemQuery>;
 /**
  * Body of `GET /shelves`: how many items each Library view holds. All includes Done. `deleted` is
  * how many wait in Deleted: they are in no view, and a library is new only while this is 0 too.
+ * An answer a device kept from before the field existed reads as 0, so the Library still opens
+ * from it offline.
  */
 export const ShelfCounts = z.object({
   reading: z.number().int().nonnegative(),
@@ -276,7 +278,7 @@ export const ShelfCounts = z.object({
   stacks: z.number().int().nonnegative(),
   done: z.number().int().nonnegative(),
   all: z.number().int().nonnegative(),
-  deleted: z.number().int().nonnegative(),
+  deleted: z.number().int().nonnegative().default(0),
 });
 export type ShelfCounts = z.infer<typeof ShelfCounts>;
 
