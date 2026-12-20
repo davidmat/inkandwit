@@ -4,6 +4,7 @@
  * Encyclopedia's upkeep, each with its own date and Undo.
  */
 import type { Activity } from "@library/schema";
+import { dayHeading } from "./when";
 
 /** One row of the log: a change, or several of the same kind to one thing on one day. */
 export interface ActivityGroup {
@@ -32,28 +33,8 @@ function dayKey(at: number): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-const DAY_NAME = new Intl.DateTimeFormat(undefined, {
-  weekday: "long",
-  month: "long",
-  day: "numeric",
-});
-const DAY_NAME_YEAR = new Intl.DateTimeFormat(undefined, {
-  weekday: "long",
-  month: "long",
-  day: "numeric",
-  year: "numeric",
-});
-
 /** "Today", "Yesterday", or the day by its name, with the year once it is another one. */
-export function dayLabel(at: number, now = Date.now()): string {
-  const today = new Date(now);
-  if (dayKey(at) === dayKey(now)) return "Today";
-  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
-  if (dayKey(at) === dayKey(yesterday.getTime())) return "Yesterday";
-  return new Date(at).getFullYear() === today.getFullYear()
-    ? DAY_NAME.format(at)
-    : DAY_NAME_YEAR.format(at);
-}
+export const dayLabel = dayHeading;
 
 /**
  * What several summaries of one kind of change have in common: `Revised “Agent scaffolding”` of

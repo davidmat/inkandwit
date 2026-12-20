@@ -37,6 +37,7 @@ const sections = [
     text: "How it is built",
     items: [
       { text: "Architecture", link: "/architecture" },
+      { text: "Scaling", link: "/scaling" },
       { text: "Data model", link: "/data-model" },
       { text: "Admin portal", link: "/admin-portal" },
     ],

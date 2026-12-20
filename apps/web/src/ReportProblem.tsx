@@ -2,6 +2,7 @@ import { type ItemReport, REPORT_DAYS, REPORT_NOTE_MAX } from "@library/schema";
 import { type FormEvent, useState } from "react";
 import type { Api } from "./api";
 import { Dialog } from "./Layout";
+import { dayInWords } from "./when";
 
 /**
  * Report a problem (decisions 763 and 847). The admin sees nothing of a library, so a page that
@@ -69,25 +70,27 @@ export function ReportDialog({
   );
 }
 
-const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
-
 /**
  * The line a shared page carries for as long as it is shared: until when, whether the admin has
  * opened it, and the way to stop. Where it is, the member is never unsure who can see the page.
+ * Both days are at most thirty days from today, so neither names its year.
  */
 export function SharedLine({ report, onStop }: { report: ItemReport; onStop: () => void }) {
   return (
     <p className="shared-line">
       <span>
         Shared with the admin until{" "}
-        <time dateTime={new Date(report.until).toISOString()}>{DAY.format(report.until)}</time>.{" "}
+        <time dateTime={new Date(report.until).toISOString()}>
+          {dayInWords(report.until, { near: true })}
+        </time>
+        .{" "}
         {report.openedAt === null ? (
           "The admin has not opened it yet."
         ) : (
           <>
             The admin first opened it on{" "}
             <time dateTime={new Date(report.openedAt).toISOString()}>
-              {DAY.format(report.openedAt)}
+              {dayInWords(report.openedAt, { near: true })}
             </time>
             .
           </>

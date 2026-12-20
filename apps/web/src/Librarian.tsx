@@ -20,8 +20,7 @@ import { ChatText } from "./ChatText";
 import { cardsChanged } from "./events";
 import { Empty, Failure, Loading, PageHeader } from "./Layout";
 import { useCardsSeen } from "./seen";
-
-const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+import { Time, timeOfDay } from "./when";
 
 export const KIND_LABEL: Record<Card["kind"], string> = {
   recommendation: "Recommendation",
@@ -213,7 +212,7 @@ export function CardView({
             {outcome.label}
           </span>
         ) : null}
-        {compact ? null : <time className="card-time">{DATE.format(shown.createdAt)}</time>}
+        {compact ? null : <Time className="card-time" at={shown.createdAt} />}
       </div>
       {acquisition ? (
         <div className="item-row" style={{ marginTop: 8 }}>
@@ -571,7 +570,7 @@ function Message({
   return (
     <li className={`chat-message from-${message.author}`} aria-label={`${author} said`}>
       <div className="chat-author">
-        <strong>{author}</strong> <time>{DATE.format(message.createdAt)}</time>
+        <strong>{author}</strong> <Time at={message.createdAt} />
       </div>
       {message.subject ? (
         <p className="chat-subject">
@@ -871,8 +870,6 @@ const ROLES: [Activity["role"] | "", string][] = [
   ["owner", "By you"],
 ];
 
-const TIME = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
-
 /**
  * Every action the Librarian, the Publicist or a connected assistant took, and every page the
  * owner shared with the admin, each with its reason and one-tap undo.
@@ -939,9 +936,8 @@ function ActivityRow({
       <div className="grow">
         <div className="activity-summary">{activity.summary}</div>
         <small className="meta">
-          <time dateTime={new Date(activity.createdAt).toISOString()}>
-            {TIME.format(activity.createdAt)}
-          </time>
+          {/* Under its day's heading a change says its time of day (decision 824). */}
+          <Time at={activity.createdAt} say="time" />
           {" · "}
           {actorOf(activity)}: {activity.reason}
         </small>
@@ -952,7 +948,7 @@ function ActivityRow({
         <button
           type="button"
           className="small"
-          aria-label={`Undo: ${activity.summary}${folded ? `, ${TIME.format(activity.createdAt)}` : ""}`}
+          aria-label={`Undo: ${activity.summary}${folded ? `, ${timeOfDay(activity.createdAt)}` : ""}`}
           onClick={() => onUndo(activity.id)}
         >
           Undo
@@ -977,7 +973,7 @@ function ActivityFold({ group, onUndo }: { group: ActivityGroup; onUndo: (id: st
       <div className="grow">
         <div className="activity-summary">{group.summary}</div>
         <small className="meta">
-          {changes.length} times, {TIME.format(oldest.createdAt)} to {TIME.format(newest.createdAt)}
+          {changes.length} times, {timeOfDay(oldest.createdAt)} to {timeOfDay(newest.createdAt)}
           {" · "}
           {actors.length === 1 ? actors[0] : `${actors.length} roles`}
         </small>

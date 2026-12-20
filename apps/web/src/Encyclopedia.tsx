@@ -30,6 +30,7 @@ import { Empty, Failure, Loading, PageHeader } from "./Layout";
 import { movesFor, SHELF_LABEL } from "./Library";
 import { NoteEditor } from "./NoteEditor";
 import { usePageTitle } from "./title";
+import { isoDay, Time } from "./when";
 
 export const pageHref = (id: string) => `/encyclopedia/${encodeURIComponent(id)}`;
 
@@ -47,41 +48,24 @@ const CAUSES: Record<string, string> = {
   merge: "merged",
 };
 
-const when = (at: number) =>
-  new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-
-/** "today", "yesterday", or the date: the day of a change, by the reader's own calendar. */
-export function dayOf(at: number, now = Date.now()): string {
-  const day = (time: number) => {
-    const date = new Date(time);
-    return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-  };
-  const days = Math.round((day(now) - day(at)) / 86_400_000);
-  return days === 0 ? "today" : days === 1 ? "yesterday" : when(at);
-}
-
 type Changed = EncyclopediaIndex["recent"][number];
 
-/** Words that stay on one line: a count or a date is not broken in its middle (#387). */
+/** Words that stay on one line: a count is not broken in its middle (#387). */
 const whole = (words: string) => words.replaceAll(" ", "\u00a0");
 
 /**
  * What the home says under a changed page (decision 829): its kind, what its changes of this
- * week were, how many there were when more than one, and the day of the latest. A page whose
- * latest change is older says what that one was. The line breaks between its parts and inside
- * the list of what changed, never inside the count or the date.
+ * week were, and how many there were when more than one; when the latest was follows it, as
+ * every age in the app is said (decision 831). A page whose latest change is older says what
+ * that one was. The line breaks between its parts and inside the list of what changed, never
+ * inside the count.
  */
-export function changeLine(
-  changed: Changed,
-  kinds: EncyclopediaIndex["kinds"],
-  now = Date.now(),
-): string {
+export function changeLine(changed: Changed, kinds: EncyclopediaIndex["kinds"]): string {
   const causes = changed.causes.length ? changed.causes : [changed.cause];
   return [
     kinds.find((k) => k.key === changed.page.kind)?.name ?? changed.page.kind,
     causes.map((cause) => CAUSES[cause] ?? cause).join(", "),
     changed.changes > 1 ? whole(`${changed.changes} changes this week`) : null,
-    whole(dayOf(changed.createdAt, now)),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -203,7 +187,9 @@ export function EncyclopediaHome({ api, kind }: { api: Api; kind?: string | unde
                           {r.page.summary ? (
                             <span className="summary">{r.page.summary}</span>
                           ) : null}
-                          <small className="meta">{changeLine(r, index.kinds)}</small>
+                          <small className="meta">
+                            {changeLine(r, index.kinds)} · <Time at={r.createdAt} />
+                          </small>
                         </li>
                       ))}
                     </ul>
@@ -247,7 +233,9 @@ export function EncyclopediaHome({ api, kind }: { api: Api; kind?: string | unde
                             <a className="item-title" href={pageHref(r.page.id)}>
                               {r.page.title}
                             </a>
-                            <small className="meta">{changeLine(r, index.kinds)}</small>
+                            <small className="meta">
+                              {changeLine(r, index.kinds)} · <Time at={r.createdAt} />
+                            </small>
                           </div>
                         </li>
                       ))}
@@ -571,12 +559,8 @@ function SourceGroup({ entries }: { entries: Cited[] }) {
 
 /** When what a source says was true (decision 327), as the Sources list shows it. */
 export function asOfText(asOf: NonNullable<PageCitation["asOf"]>): string {
-  const when = new Date(`${asOf.day}T00:00:00Z`).toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-  });
+  // The day dates what the source says, so it names its year also when that is this year.
+  const when = isoDay(asOf.day, { dated: true }) ?? asOf.day;
   return asOf.basis === "published"
     ? `published ${when}`
     : asOf.basis === "written"
@@ -1077,7 +1061,12 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
           <p className="meta">
             <small>
               {page.kind} · revision {page.revision}
-              {page.updatedAt ? ` · ${when(page.updatedAt)}` : ""}
+              {page.updatedAt ? (
+                <>
+                  {" "}
+                  · <Time at={page.updatedAt} />
+                </>
+              ) : null}
             </small>
           </p>
           {page.status === "retired" ? (
@@ -1189,7 +1178,7 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
               <ol reversed>
                 {page.revisions.map((r) => (
                   <li key={r.revision}>
-                    Revision {r.revision} · {CAUSES[r.cause] ?? r.cause} · {when(r.createdAt)}
+                    Revision {r.revision} · {CAUSES[r.cause] ?? r.cause} · <Time at={r.createdAt} />
                   </li>
                 ))}
               </ol>

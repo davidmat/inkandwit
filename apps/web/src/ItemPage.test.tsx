@@ -1003,7 +1003,6 @@ describe("reader states (milestone 15)", () => {
 });
 
 describe("reporting a problem with a page (decision 847)", () => {
-  const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
   const AT = Date.parse("2026-12-20T09:00:00Z");
   const share = (over: Partial<ItemReport> = {}): ItemReport => ({
     id: "share1",
@@ -1043,7 +1042,7 @@ describe("reporting a problem with a page (decision 847)", () => {
     // Under the title for as long as it is shared: until when, and whether it was opened.
     const line = screen.getByText(/^Shared with the admin until/).closest("p") as HTMLElement;
     expect(line.textContent).toContain(
-      `Shared with the admin until ${DAY.format(AT + 30 * 86_400_000)}. The admin has not opened it yet.`,
+      "Shared with the admin until 19 January. The admin has not opened it yet.",
     );
     expect(within(line).getByRole("button", { name: "Stop sharing" })).toBeTruthy();
     // The menu offers the way back in place of the report.
@@ -1071,7 +1070,7 @@ describe("reporting a problem with a page (decision 847)", () => {
     const line = (await screen.findByText(/^Shared with the admin until/)).closest(
       "p",
     ) as HTMLElement;
-    expect(line.textContent).toContain(`The admin first opened it on ${DAY.format(opened)}.`);
+    expect(line.textContent).toContain("The admin first opened it on 21 December.");
     await act(async () => {
       fireEvent.click(within(line).getByRole("button", { name: "Stop sharing" }));
     });

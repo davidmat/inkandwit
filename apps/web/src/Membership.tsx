@@ -37,6 +37,7 @@ import { SignInWaysSection } from "./SignInWays";
 import { ThisDeviceSection } from "./ThisDevice";
 import { usePageTitle } from "./title";
 import { useMedia } from "./use-media";
+import { isoDay, Time } from "./when";
 
 const lines = (text: string) =>
   text
@@ -58,11 +59,8 @@ const RUN_LABEL: Record<string, string> = {
   draft: "Draft",
 };
 
-const RUN_DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-const MEMORY_DATE = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeZone: "UTC" });
-
-/** A memory's day, as written in the list ("20 Jan 2027"); stored as an ISO day. */
-const memoryDay = (day: string) => MEMORY_DATE.format(new Date(`${day}T00:00:00Z`));
+/** A memory's day, as written in the list ("Jan 20, 2027"); stored as an ISO day. */
+const memoryDay = (day: string) => isoDay(day) ?? day;
 
 /**
  * A memory as the owner reads it: the Librarian writes "the owner" for "I" (decision 325), and the
@@ -142,9 +140,7 @@ function LibrarianRunsSection({ api }: { api: Api }) {
               <li key={r.id} className="run-row">
                 <span className="card-kind">{RUN_LABEL[r.kind] ?? r.kind}</span>
                 <span className="run-when">
-                  <time dateTime={new Date(r.finishedAt).toISOString()}>
-                    {RUN_DATE.format(r.finishedAt)}
-                  </time>
+                  <Time at={r.finishedAt} />
                   {r.status !== "done" ? (
                     <span className="chip">{r.status === "failed" ? "Failed" : r.status}</span>
                   ) : null}

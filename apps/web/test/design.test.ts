@@ -2225,6 +2225,8 @@ describe("the stylesheet keeps the design system's word (#383)", () => {
     backs: { name: string; text: string; round: boolean; first: boolean }[];
     /** How tall the page is. */
     tall: number;
+    /** Every moment the screen names: what it says, and what it holds for a pointer and a machine. */
+    times: { text: string; title: string | null; machine: string | null; lines: number }[];
   }
 
   /** What one screen shows of the three things this group holds the stylesheet to. */
@@ -2280,6 +2282,14 @@ describe("the stylesheet keeps the design system's word (#383)", () => {
           }))
           .filter((a) => a.name.startsWith("Back to") || /^[←‹<]/.test(a.text)),
         tall: document.documentElement.scrollHeight,
+        times: [...document.querySelectorAll(".content time")]
+          .filter((time) => time.getBoundingClientRect().width > 1)
+          .map((time) => ({
+            text: (time.textContent ?? "").trim(),
+            title: time.getAttribute("title"),
+            machine: time.getAttribute("datetime"),
+            lines: time.getClientRects().length,
+          })),
       }),
       [name],
     );
@@ -2345,6 +2355,51 @@ describe("the stylesheet keeps the design system's word (#383)", () => {
         backs.some((back) => back.endsWith(`Back to ${place}`)),
         place,
       ).toBe(true);
+  });
+
+  it("says every date and age one way, with the exact moment behind it (#380)", async () => {
+    // The review found "Dec 9, 2026, 7:00 AM", "12/11/2026" and "12/7/2026, 9:00:00 AM" in one
+    // app. An age is relative for a week, then a day; a row under a day's heading says its time.
+    const FORMS =
+      /^(just now|\d+ (min|h|d) ago|[A-Z][a-z]{2} \d{1,2}(, \d{4})?|\d{1,2}:\d{2} [AP]M)$/;
+    const screens = await walk();
+    for (const size of ["desktop", "phone"] as const) {
+      const times = screens[size].flatMap(([name, seen]) =>
+        seen.times.map((time) => ({ name, ...time })),
+      );
+      expect(
+        times.filter((time) => !FORMS.test(time.text)).map((time) => `${time.name}: ${time.text}`),
+        size,
+      ).toEqual([]);
+      expect(
+        times
+          .filter((time) => !time.title || Number.isNaN(Date.parse(time.machine ?? "")))
+          .map((time) => `${time.name}: ${time.text}`),
+        size,
+      ).toEqual([]);
+      // "Change rows break in the middle of a date" (#387): a date stays on one line.
+      expect(
+        times.filter((time) => time.lines > 1).map((time) => `${time.name}: ${time.text}`),
+        size,
+      ).toEqual([]);
+      // The Library, Periodicals, the Bulletin, Chat, the Encyclopedia, the Writing desk, the
+      // activity log and the Librarian's runs all say when.
+      for (const place of [
+        "library-reading",
+        "periodicals",
+        "bulletin",
+        "chat",
+        "encyclopedia",
+        "encyclopedia-page",
+        "desk",
+        "activity",
+        "membership-runs",
+      ])
+        expect(
+          times.some((time) => time.name === place),
+          `${size}: ${place}`,
+        ).toBe(true);
+    }
   });
 
   it("keeps every part of Membership under 3,500 pixels, with the one way back on a phone (#368)", async () => {

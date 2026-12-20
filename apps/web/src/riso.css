@@ -157,6 +157,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* A date or an age is said whole (decision 831): a line never breaks in its middle. */
+time {
+  white-space: nowrap;
+}
+
 a {
   color: var(--link);
   text-decoration-thickness: 1.5px;
