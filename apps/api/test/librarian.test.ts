@@ -1397,7 +1397,7 @@ describe("activity records", () => {
       "page_comment",
     ]);
     expect(rest.next).toBeNull();
-    for (const query of ["?about=everything", "?role=owner"])
+    for (const query of ["?about=everything", "?role=admin"])
       expect((await call(`/activity${query}`, { cookie })).status, query).toBe(400);
   });
 });

@@ -240,6 +240,7 @@ th.num {
   border: 1.5px solid var(--ink-line);
   font-size: 12px;
   font-weight: 700;
+  white-space: nowrap;
 }
 .chip.ok {
   color: var(--success);
@@ -459,6 +460,71 @@ td.change {
   display: flex;
   justify-content: flex-end;
 }
+/* Reports: a page its member shared. Everything on it is a member's or a web page's words, so it
+   breaks wherever it must and never widens the page. */
+.shared-title,
+.shared-page,
+.shared-note,
+.address {
+  overflow-wrap: anywhere;
+}
+td.shared-page {
+  min-width: 180px;
+  max-width: 340px;
+}
+td.shared-note {
+  min-width: 140px;
+  max-width: 300px;
+}
+p.shared-note {
+  white-space: pre-wrap;
+}
+.day {
+  white-space: nowrap;
+}
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 0;
+}
+.facts dt {
+  color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+.facts dd {
+  margin: 0;
+  min-width: 0;
+}
+.shared-text {
+  background: var(--paper);
+  border: 2px solid var(--ink-line);
+  border-radius: 10px;
+  max-height: 520px;
+  overflow: auto;
+  padding: 12px 14px;
+}
+.shared-text pre {
+  font:
+    13px / 1.55 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+@media (max-width: 720px) {
+  .facts {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .facts dd {
+    margin-bottom: 8px;
+  }
+}
+
 .door {
   max-width: 520px;
   margin: 12vh auto;

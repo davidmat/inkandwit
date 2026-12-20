@@ -297,6 +297,7 @@ export class Deletion {
         `DELETE FROM contents WHERE ${ofItem}`,
         `DELETE FROM snapshots WHERE ${ofItem}`,
         `DELETE FROM jobs WHERE ${ofItem}`,
+        `DELETE FROM reports WHERE ${ofItem}`,
         `DELETE FROM item_tags WHERE ${ofItem}`,
         `DELETE FROM item_topics WHERE ${ofItem}`,
         `DELETE FROM collection_items WHERE ${ofItem}`,

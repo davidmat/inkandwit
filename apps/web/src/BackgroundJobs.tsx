@@ -101,7 +101,7 @@ export const JOBS: Record<
   },
   removals: {
     name: "Account removals",
-    does: "Deletes what is past its day: the accounts whose 30 days to undo have passed (every row, stored file, vector and the Librarian's own state), requests for an invitation that waited 90 days, invites nobody used, 30 days after they expired or were withdrawn, links back into an account, a day after they were made, and round trips to Google that were given up. A large library takes more than one run. Run now deletes nothing sooner.",
+    does: "Deletes what is past its day: the accounts whose 30 days to undo have passed (every row, stored file, vector and the Librarian's own state), requests for an invitation that waited 90 days, invites nobody used, 30 days after they expired or were withdrawn, links back into an account, a day after they were made, round trips to Google that were given up, and reports of a problem whose page is no longer shared (stopped by its member, or 30 days old). A large library takes more than one run. Run now deletes nothing sooner.",
     counts: {
       removed: ["account deleted", "accounts deleted"],
       unfinished: ["account still being deleted", "accounts still being deleted"],
@@ -112,6 +112,7 @@ export const JOBS: Record<
       invites: ["unused invite deleted", "unused invites deleted"],
       links: ["link back into an account deleted", "links back into an account deleted"],
       trips: ["round trip to Google forgotten", "round trips to Google forgotten"],
+      reports: ["report of a problem deleted", "reports of a problem deleted"],
     },
   },
 };

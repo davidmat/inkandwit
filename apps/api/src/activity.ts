@@ -3,6 +3,8 @@
  * takes on the library is written here in the same transaction as the action, with its reason and
  * the steps that undo it. Undo is generic: it puts back column values, soft-deletes rows the action
  * created and restores rows it soft-deleted. Nothing here, or in any agent tool, deletes a row.
+ * The one line that is the owner's own, a page shared with the admin (decision 847), is undone by
+ * marking the share as stopped.
  */
 import {
   ACTIVITY_TARGETS,
@@ -98,7 +100,12 @@ export type UndoStep =
    * Take one line the action added out of a text column, leaving the rest as it is now: the owner
    * may have edited the text since (a standing instruction in the Notes to the Librarian).
    */
-  | { op: "remove_line"; table: "memberships"; id: string; column: "notes"; line: string };
+  | { op: "remove_line"; table: "memberships"; id: string; column: "notes"; line: string }
+  /**
+   * Stop sharing a page with the admin (Report a problem, decision 847): the one line of the log
+   * that is the owner's own. The share is marked as stopped; the schedule deletes its row.
+   */
+  | { op: "end_share"; table: "reports"; id: string };
 
 export interface ActivityDraft {
   role?: ActivityRole;
@@ -300,6 +307,16 @@ export class Activities {
     ];
     const touched = new Map<string, { table: UndoTable; id: string }>();
     for (const step of [...steps].reverse()) {
+      if (step.op === "end_share") {
+        statements.push(
+          this.db
+            .prepare(
+              "UPDATE reports SET ended_at = ?, note = '', updated_at = ? WHERE user_id = ? AND id = ? AND ended_at IS NULL",
+            )
+            .bind(at, at, this.userId, step.id),
+        );
+        continue;
+      }
       if (!(step.table in UNDO_TABLES)) throw new Error(`cannot undo writes to ${step.table}`);
       if (step.op === "restore_item") continue;
       if (step.op === "remove" && step.table === "items") continue;

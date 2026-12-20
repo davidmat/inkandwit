@@ -61,6 +61,10 @@ To make it by hand instead, in the Shortcuts app:
 
 For staging, use `https://members.stage.inkandwit.app/share?url=` in step 4. A Shortcut made before the move to `inkandwit.app` must be edited once to the new address, because the old one no longer answers. The link opens in Safari, or in the installed app where iOS hands it over; both end in the same dialog.
 
+### When a page did not come out right
+
+A page that could not be read says why, and one saved from a link offers **Retry**. If it was read but came out thin, see [Link or extension](link-or-extension.md). If it still is not right, open the page's menu (or the panel of a page that failed) and choose **Report a problem**. Say what is wrong if you like. That shares this one page with the admin for 30 days, so that the problem can be looked at: its address, the copy that was saved, the text read from it and where reading it went wrong. Nothing else in your library is shared. The page says "Shared with the admin until" with the day and whether the admin has opened it, and **Stop sharing** beside it ends the share at once.
+
 ## 4. Turn on what you want
 
 - **Notifications:** at most one a day, about the Bulletin. Turn on "At most one push notification a day" in Membership, then **Notifications** in **This device** on each device that should receive them.

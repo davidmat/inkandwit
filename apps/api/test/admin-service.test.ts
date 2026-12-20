@@ -9,11 +9,13 @@ import { env } from "cloudflare:test";
 import {
   ADMIN_API_METHODS,
   type AdminApi,
+  type AuditPage,
   type AuditVia,
   FAIR_USE_DEFAULTS,
   integrationFigures,
   isRefused,
   type PortalIntegration,
+  type PortalReport,
   type PortalStatistics,
 } from "@library/schema";
 import { afterEach, describe, expect, it } from "vitest";
@@ -39,16 +41,20 @@ import {
 import { setInvitesLeft } from "../src/invites";
 import { memberLimits, setMemberLimits } from "../src/limits";
 import { changeMember } from "../src/members";
+import { readReport, readReportCopy } from "../src/reports";
 import { rollUp } from "../src/statistics";
 import { newId, sha256Hex } from "../src/util";
 import { SoftwareAuthenticator } from "./authenticator";
 import {
+  ARTICLE,
   call,
   cookieFrom,
   createInvite,
   createUser,
+  drainQueue,
   gateway,
   queued,
+  settleBackground,
   testEnv,
   WEB_ORIGIN,
 } from "./helpers";
@@ -120,6 +126,38 @@ async function signedIn(name = "Owner") {
   const session = await service().signIn(await ticketFor(admin.cookie), STATE);
   if (!session) throw new Error("no portal session");
   return { admin, token: session.token };
+}
+
+/** A member with one page they saved and shared with the admin; the share's id. */
+async function sharedPage(name: string) {
+  const member = await createUser(name);
+  queued.length = 0;
+  const saved = await call("/items", {
+    method: "POST",
+    cookie: member.cookie,
+    body: JSON.stringify({ url: `https://example.com/shared-${newId()}`, html: ARTICLE }),
+  });
+  const { id: item } = (await saved.json()) as { id: string };
+  await drainQueue();
+  await settleBackground();
+  const shared = await call(`/items/${item}/report`, {
+    method: "POST",
+    cookie: member.cookie,
+    body: JSON.stringify({ note: "The second half is missing." }),
+  });
+  if (shared.status !== 200) throw new Error(`not shared: ${shared.status}`);
+  return { member, item, share: await shareOf(member.id) };
+}
+
+/** The member's newest share of a page with the admin, by its id. */
+async function shareOf(userId: string): Promise<string> {
+  const row = await env.DB.prepare(
+    "SELECT id FROM reports WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
+  )
+    .bind(userId)
+    .first<{ id: string }>();
+  if (!row) throw new Error("no share");
+  return row.id;
 }
 
 /** A request for an invitation that waits, as the landing page's form stores one. */
@@ -423,6 +461,9 @@ const CALLS: Record<
   setGoogle: (api, token) => api.setGoogle(token, false),
   jobs: (api, token) => api.jobs(token),
   runJob: (api, token) => api.runJob(token, "bulletin"),
+  reports: (api, token) => api.reports(token),
+  report: (api, token) => api.report(token, "no-such-report"),
+  reportCopy: (api, token) => api.reportCopy(token, "no-such-report"),
   audit: (api, token) => api.audit(token),
 };
 
@@ -595,9 +636,13 @@ describe("the audit log", () => {
       "requests",
       "ways",
       "jobs",
+      // The list of what members shared. Opening one page of it is recorded, as a read of a
+      // library: `report` and `reportCopy` are not on this list.
+      "reports",
       "audit",
     ];
     const { admin, token } = await signedIn("Recorder");
+    const page = await sharedPage("Shares a page");
     const records = async () => (await auditOf(admin.id)).length;
     const made = await service().createInvite(token, { note: "to withdraw", days: 7 });
     if (isRefused(made) || "error" in made) throw new Error("no invite");
@@ -612,6 +657,8 @@ describe("the audit log", () => {
         api.approveRequest(session, await requestFrom("approve")),
       declineRequest: async (api, session) =>
         api.declineRequest(session, await requestFrom("decline")),
+      report: (api, session) => api.report(session, page.share),
+      reportCopy: (api, session) => api.reportCopy(session, page.share),
     };
     for (const [name, make] of Object.entries(calls)) {
       const before = await records();
@@ -706,6 +753,16 @@ describe("the audit log", () => {
     await env.DB.prepare("DELETE FROM invite_requests WHERE id = ?").bind(request).run();
 
     expect(queued.length).toBe(messages);
+
+    // A shared page is not read, and its copy not handed out, without the record of it.
+    const page = await sharedPage("Shares and is not read");
+    const queuedBySave = queued.length;
+    await expect(readReport(env.DB, lost, page.share)).rejects.toThrow();
+    expect(await count("reports WHERE id = ? AND opened_at IS NULL", page.share)).toBe(1);
+    const copies = { ...testEnv, SNAPSHOTS: { get: () => expect.unreachable() } as never };
+    await expect(readReportCopy(copies, lost, page.share)).rejects.toThrow(/CHECK|constraint/);
+
+    expect(queued.length).toBe(queuedBySave);
     expect(await count("admin_audit WHERE admin_id = ?", admin.id)).toBe(records);
   });
 
@@ -1033,9 +1090,21 @@ describe("what the portal can see", () => {
     ).rejects.toThrow(CANARY);
     // Counted for the statistics, as the schedule does.
     await rollUp(env.DB, Date.now(), true);
-    const { token } = await signedIn();
+    const { admin, token } = await signedIn();
     const api = service();
-    const answers: Record<string, unknown> = {
+    // The seed shared her page with the admin (Report a problem). First she shares nothing.
+    const first = await shareOf(alice.id);
+    expect(
+      (await call(`/items/${library.item}/report`, { method: "DELETE", cookie: alice.cookie }))
+        .status,
+    ).toBe(200);
+    /** Her pages among those shared with the admin: other tests' members share theirs. */
+    const hers = async () => {
+      const shared = await api.reports(token);
+      if (isRefused(shared)) throw new Error("refused");
+      return shared.filter((report: PortalReport) => report.member.id === alice.id);
+    };
+    const everyAnswer = async (): Promise<Record<string, unknown>> => ({
       overview: await api.overview(token),
       members: await api.members(token),
       limits: await api.limits(token),
@@ -1048,17 +1117,78 @@ describe("what the portal can see", () => {
       jobs: await api.jobs(token),
       audit: await api.audit(token),
       runJob: await api.runJob(token, "periodicals"),
+    });
+    // Every id but her invitation's: an invitation is the account's, as her address is, and
+    // the admin sees accounts.
+    const { invite: _invite, ...inLibrary } = library;
+    const nothingOfHers = (answered: Record<string, unknown>) => {
+      for (const [name, answer] of Object.entries(answered)) {
+        const text = JSON.stringify(answer);
+        expect(isRefused(answer), name).toBe(false);
+        expect(text, `${name} holds the canary`).not.toContain(CANARY);
+        for (const id of Object.values(inLibrary))
+          expect(text, `${name} holds an id from the library`).not.toContain(id);
+      }
     };
-    for (const [name, answer] of Object.entries(answers)) {
-      const text = JSON.stringify(answer);
-      expect(isRefused(answer), name).toBe(false);
-      expect(text, `${name} holds the canary`).not.toContain(CANARY);
-      // Every id but her invitation's: an invitation is the account's, as her address is, and
-      // the admin sees accounts.
-      const { invite: _invite, ...inLibrary } = library;
-      for (const id of Object.values(inLibrary))
-        expect(text, `${name} holds an id from the library`).not.toContain(id);
-    }
+    const answers = await everyAnswer();
+    nothingOfHers({
+      ...answers,
+      reports: await hers(),
+      report: await api.report(token, first),
+      reportCopy: await api.reportCopy(token, first),
+    });
+    expect(await api.report(token, first)).toEqual({
+      error: "This page is not shared, or no longer.",
+    });
+
+    // She shares the page: that page is shown, by the three calls that are for it, and by no
+    // other. Reading it is written to the audit log by the share's id, which is no id of hers.
+    const again = await call(`/items/${library.item}/report`, {
+      method: "POST",
+      cookie: alice.cookie,
+      body: JSON.stringify({ note: `${CANARY} stops after the first paragraph` }),
+    });
+    expect(again.status).toBe(200);
+    const second = await shareOf(alice.id);
+    expect(second).not.toBe(first);
+    expect(await hers()).toMatchObject([
+      {
+        id: second,
+        member: { id: alice.id, name: "Alice" },
+        url: `https://example.com/${CANARY}`,
+        note: `${CANARY} stops after the first paragraph`,
+        openedAt: null,
+      },
+    ]);
+    const detail = await api.report(token, second);
+    if (isRefused(detail) || "error" in detail) throw new Error("the shared page is not shown");
+    expect(detail.text).toContain(`Paragraph 1 of a private article about ${CANARY}`);
+    expect(detail.stages.find((stage) => stage.stage === "snapshot")?.error).toBe(
+      `https://${CANARY}.example/keeping is not on a public host`,
+    );
+    const copy = await api.reportCopy(token, second);
+    if (isRefused(copy) || "error" in copy) throw new Error("the saved copy is not handed out");
+    expect(new TextDecoder().decode(copy.bytes)).toContain(`<h1>${CANARY} on keeping things</h1>`);
+    const whileShared = await everyAnswer();
+    nothingOfHers(whileShared);
+    const reads = (whileShared.audit as AuditPage).entries
+      .filter((record) => record.subject === second)
+      .map((record) => [record.action, record.adminId, record.before, record.after]);
+    expect(reads.sort()).toEqual([
+      ["report.copy", admin.id, null, null],
+      ["report.read", admin.id, null, null],
+    ]);
+
+    // She stops sharing: the page is gone from all three at once.
+    expect(
+      (await call(`/items/${library.item}/report`, { method: "DELETE", cookie: alice.cookie }))
+        .status,
+    ).toBe(200);
+    nothingOfHers({
+      reports: await hers(),
+      report: await api.report(token, second),
+      reportCopy: await api.reportCopy(token, second),
+    });
     // The member is there as an account, with her address, and the failed step as a failure.
     expect(JSON.stringify(answers.members)).toContain(alice.id);
     expect(JSON.stringify(answers.members)).toContain(addressOf(library));

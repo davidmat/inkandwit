@@ -381,6 +381,13 @@ export async function seed(alice: { id: string; cookie: string }): Promise<Libra
       alice.id,
     )
     .run();
+  // She shared her page with the admin, with her words about what is wrong with it.
+  const shared = await call(`/items/${item}/report`, {
+    method: "POST",
+    cookie: alice.cookie,
+    body: JSON.stringify({ note: `${CANARY} is cut off after the first paragraph` }),
+  });
+  if (shared.status !== 200) throw new Error(`the seed could not share the page: ${shared.status}`);
   // Her address, one waiting to be confirmed, and an invitation she sent.
   await db
     .prepare("UPDATE users SET email = ?, email_verified_at = ?, invites_granted = 3 WHERE id = ?")

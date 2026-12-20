@@ -79,6 +79,8 @@ export const NOT_KEPT = [
   "/activity",
   "/acquisitions",
   "/items/{id}/media",
+  // Whether a page is shared with the admin: who can see it is asked, never remembered.
+  "/items/{id}/report",
   "/sources/export",
   "/push/key",
   "/push/devices",

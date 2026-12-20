@@ -239,6 +239,7 @@ const REASONS = {
   sender:
     "an invitation is its sender's: `invites.user_id` names the account a passkey link is for, so a member's invitations are found by `created_by`",
   ceiling: "a count over every account and open invitation, for the ceiling on members",
+  over: "the schedule's sweep of what is over by its own dates, whoever's it was: it reads nothing and hands nothing out",
 } as const;
 
 const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
@@ -251,6 +252,8 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "secret",
   "invites.ts: DELETE FROM invites WHERE used_at IS NULL AND (expires_at <= ?1 OR revoked_at <= ?1) #9c8d7f7c":
     "secret",
+  // A page shared with the admin, once its member stopped the share or its thirty days are over.
+  "reports.ts: DELETE FROM reports WHERE ended_at IS NOT NULL OR expires_at <= ? #a0d9f567": "over",
   // A link back into an account, a day after it was made: swept by its age, whoever it was for.
   "recovery.ts: DELETE FROM invites WHERE recovery = 1 AND created_at <= ? #86baf02d": "secret",
   "invites.ts: (SELECT COUNT(*) FROM invites WHERE created_by = ? AND from_supply = 1 AND user_id IS NULL #fa77acdd":

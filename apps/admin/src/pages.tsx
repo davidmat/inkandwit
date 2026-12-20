@@ -36,6 +36,7 @@ export type Section =
   | "members"
   | "invites"
   | "requests"
+  | "reports"
   | "fair-use"
   | "statistics"
   | "integrations"
@@ -96,6 +97,7 @@ export const Layout: FC<{ title: string; chrome: Chrome; refresh?: number; child
             {nav("/members", "Members", "members")}
             {nav("/invites", "Invites", "invites")}
             {nav("/requests", "Requests", "requests")}
+            {nav("/reports", "Reports", "reports")}
             {nav("/fair-use", "Fair use", "fair-use")}
             {nav("/statistics", "Statistics", "statistics")}
             {nav("/models", "Models", "models")}
@@ -160,6 +162,8 @@ const ACTIONS: Record<string, string> = {
   "member.allowance": "Set a member's monthly allowance",
   "fair-use.set": "Changed the fair-use settings",
   "integration.set": "Turned an outside service on or off",
+  "report.read": "Opened a page a member shared",
+  "report.copy": "Downloaded the saved copy of a shared page",
 };
 const VIA: Record<AuditEntry["via"], string> = {
   portal: "Portal",
@@ -209,7 +213,9 @@ export const OverviewPage: FC<{ overview: PortalOverview }> = ({ overview }) => 
       <div>
         <h1>Overview</h1>
         <p class="lede">
-          Accounts, settings and counts. Nothing from anyone's library is shown in this portal.
+          Accounts, settings and counts. Nothing from anyone's library is shown in this portal, but
+          a page its member shared to have a problem looked at, under <a href="/reports">Reports</a>
+          .
         </p>
       </div>
     </header>
@@ -241,6 +247,14 @@ export const OverviewPage: FC<{ overview: PortalOverview }> = ({ overview }) => 
           {overview.waitingRequests === 1 ? "request" : "requests"} for an invitation{" "}
           {overview.waitingRequests === 1 ? "waits" : "wait"} for your answer
           <a href="/requests">Requests</a>
+        </div>
+      ) : null}
+      {overview.openReports ? (
+        <div class="card stat">
+          <b>{overview.openReports}</b>
+          {overview.openReports === 1 ? "page is" : "pages are"} shared by{" "}
+          {overview.openReports === 1 ? "its member" : "their members"}, to have a problem looked at
+          <a href="/reports">Reports</a>
         </div>
       ) : null}
       <div class="card stat">
