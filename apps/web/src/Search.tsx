@@ -69,6 +69,9 @@ export function foundBy(matchedBy: readonly ("keyword" | "meaning")[]): string {
       : "Matches the meaning";
 }
 
+/** Chat with the words that were searched for in its field, for the owner to finish and send. */
+export const askHref = (q: string) => `/chat?ask=${encodeURIComponent(q.trim())}`;
+
 /** One search box over items, highlights, notes and Encyclopedia pages, with filters. */
 export function Search({ api }: { api: Api }) {
   // The query is kept in the address, so Back and a shared link come back to the same results.
@@ -225,24 +228,31 @@ export function Search({ api }: { api: Api }) {
       )}
       {response &&
         (response.results.length === 0 ? (
-          <Empty>No matches. Try fewer words, or ask the Librarian in Chat.</Empty>
+          <Empty>
+            No matches. Try fewer words, or <a href={askHref(q)}>ask the Librarian in Chat</a>.
+          </Empty>
         ) : (
-          <ol aria-label="Search results" className="result-rows">
-            {response.results.map((result) => (
-              <li key={`${result.kind}:${result.id}`} className="result-row">
-                <span className="card-kind">{KIND_LABEL[result.kind]}</span>
-                <a className="item-title" href={hrefFor(result)}>
-                  {result.title ?? "(untitled)"}
-                </a>
-                {result.snippet && <p className="result-snippet">{marked(result.snippet, q)}</p>}
-                {told ? (
-                  <small className="muted" data-testid="matched-by">
-                    {foundBy(result.matchedBy)}
-                  </small>
-                ) : null}
-              </li>
-            ))}
-          </ol>
+          <>
+            <ol aria-label="Search results" className="result-rows">
+              {response.results.map((result) => (
+                <li key={`${result.kind}:${result.id}`} className="result-row">
+                  <span className="card-kind">{KIND_LABEL[result.kind]}</span>
+                  <a className="item-title" href={hrefFor(result)}>
+                    {result.title ?? "(untitled)"}
+                  </a>
+                  {result.snippet && <p className="result-snippet">{marked(result.snippet, q)}</p>}
+                  {told ? (
+                    <small className="muted" data-testid="matched-by">
+                      {foundBy(result.matchedBy)}
+                    </small>
+                  ) : null}
+                </li>
+              ))}
+            </ol>
+            <p className="search-ask muted">
+              Not what you were looking for? <a href={askHref(q)}>Ask the Librarian in Chat</a>.
+            </p>
+          </>
         ))}
     </section>
   );

@@ -171,6 +171,47 @@ describe("search", () => {
     ]);
   });
 
+  it("hands the words to Chat, under the results and where nothing was found (#389)", async () => {
+    const found = {
+      meaning: true,
+      results: [
+        {
+          kind: "item" as const,
+          id: "item1",
+          itemId: "item1",
+          title: "Errors are values",
+          snippet: "",
+          matchedBy: ["keyword" as const],
+          score: 1,
+        },
+      ],
+    };
+    const search = vi
+      .fn()
+      .mockResolvedValueOnce(found)
+      .mockResolvedValue({ meaning: true, results: [] });
+    render(<Search api={{ ...emptyApi(), search }} />);
+    const box = screen.getByLabelText("Search the library");
+    // Before anything is searched for there is nothing to hand over.
+    expect(screen.queryByRole("link", { name: /ask the Librarian in Chat/i })).toBeNull();
+    fireEvent.change(box, { target: { value: " errors & values? " } });
+    await act(async () => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+    });
+    // Under the results: the address carries the words, trimmed and escaped.
+    expect(
+      screen.getByRole("link", { name: "Ask the Librarian in Chat" }).getAttribute("href"),
+    ).toBe("/chat?ask=errors%20%26%20values%3F");
+    fireEvent.change(box, { target: { value: "nothing like this" } });
+    await act(async () => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS);
+    });
+    expect(screen.getByText(/No matches/)).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "ask the Librarian in Chat" }).getAttribute("href"),
+    ).toBe("/chat?ask=nothing%20like%20this");
+  });
+
   it("offers Try again when a search fails, and searches again", async () => {
     const earlier = {
       kind: "item" as const,
