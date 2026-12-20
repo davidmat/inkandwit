@@ -173,6 +173,7 @@ const NO_TEXT = [
   "item_tags",
   "item_topics",
   "jobs",
+  "member_storage",
   "page_citations",
   "page_links",
   "push_sends",

@@ -37,6 +37,7 @@ import { accountKept, accountOpen, accountOpenSql } from "./members";
 import { type CheckMessage, Periodicals, sourceIo } from "./periodicals";
 import { dropReembed, type ReembedMessage, recoverStalledReembeds, reembedBatch } from "./reembed";
 import { freshReferences } from "./references";
+import { keepWithRoom, NoRoom } from "./storage";
 import { now, sha256Hex } from "./util";
 
 /**
@@ -223,6 +224,7 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
     const { enrich } = await transcribeItem(env, library, models, item.id, {
       fetchFile: deps.fetchFile ?? fetchFile,
       transcriptsOff: async () => !(await integrationOn(env.DB, "transcripts")),
+      keepFile: (response, store) => keepWithRoom(env.DB, library.userId, response, store),
     });
     if (enrich) await sendEnrich(env, library.userId, item.id);
     return;
@@ -406,7 +408,12 @@ async function snapshotFile(
       }
       // A PDF or EPUB is read whole into memory to extract it, so it gets the upload limit.
       const document = fromUrl === "pdf" || fromUrl === "epub";
-      await storeMedia(env.SNAPSHOTS, key, response, document ? MAX_UPLOAD_BYTES : undefined);
+      // A file behind a link is a file the library keeps, so it needs room (decision 870). With
+      // none the stage fails at once, with the line that says so: the link stays saved, and the
+      // reader's Retry fetches the file once there is room.
+      await keepWithRoom(env.DB, library.userId, response, () =>
+        storeMedia(env.SNAPSHOTS, key, response, document ? MAX_UPLOAD_BYTES : undefined),
+      );
     }
     captureMethod = "server";
   }
@@ -441,7 +448,11 @@ export async function handleBatch(
         message.retry({ delaySeconds: BUSY_RETRY_SECONDS });
         continue;
       }
-      const final = message.attempts >= MAX_ATTEMPTS || error instanceof StageSkipped;
+      // A library with no room for a file will have none on the next try either (decision 870).
+      const final =
+        message.attempts >= MAX_ATTEMPTS ||
+        error instanceof StageSkipped ||
+        error instanceof NoRoom;
       const reason = error instanceof Error ? error.message : String(error);
       const body = message.body;
       if (

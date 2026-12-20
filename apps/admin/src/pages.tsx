@@ -33,8 +33,10 @@ import {
   OUTSIDE_REASONS,
   OUTSIDE_STORES,
   REQUEST_DAYS,
+  STORAGE_MAX_GB,
 } from "@library/schema";
 import type { Child, FC } from "hono/jsx";
+import { size } from "./format";
 import { modelOption, PRICE_UNIT, rankedModels } from "./models";
 import { FEATURES, JOBS, OUTSIDE_REASON_WORDS, OUTSIDE_STORE_WORDS } from "./words";
 
@@ -512,6 +514,7 @@ export const EUROS = new Intl.NumberFormat("en-IE", {
   maximumFractionDigits: 2,
 });
 const MONTH = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+const GIGABYTES = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
 
 /** What an account's level means, in the words the page explains above the table. */
 const LEVEL: Record<FairUseLevel, string> = {
@@ -557,6 +560,14 @@ export const FairUsePage: FC<{
       transcripts of new saves. Saving, reading and search by keyword always go on, and what waited
       is taken up when the month turns or when you raise the allowance.
     </p>
+    <p class="muted">
+      What an account keeps in files is measured once a day from the files themselves: saved copies,
+      uploads, recordings and captures. Up to {GIGABYTES.format(fairUse.settings.storageGb)} GB an
+      account keeps everything. From there a new file waits: an upload, a file behind a link, the
+      recording a transcript is made from and a capture's picture are refused with one line that
+      says the library has no room, and names no amount. Links still save, and deleting an item
+      permanently makes room at once.
+    </p>
     {error ? (
       <p class="error" role="alert">
         {error}
@@ -572,6 +583,9 @@ export const FairUsePage: FC<{
             </th>
             <th scope="col">Allowance a month, in euros</th>
             <th scope="col">Now</th>
+            <th scope="col" class="num">
+              Kept in files
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -607,6 +621,19 @@ export const FairUsePage: FC<{
                 ) : (
                   <span class="chip">{LEVEL[member.level]}</span>
                 )}
+              </td>
+              <td class="num">
+                {member.storedBytes === null ? (
+                  <span class="muted">Not measured yet</span>
+                ) : (
+                  size(member.storedBytes)
+                )}
+                {member.full ? (
+                  <>
+                    {" "}
+                    <span class="chip">No room for more files</span>
+                  </>
+                ) : null}
               </td>
             </tr>
           ))}
@@ -683,6 +710,18 @@ export const FairUsePage: FC<{
               min="0"
               max="100000"
               value={fairUse.settings.dailyXPosts}
+              required
+            />
+          </label>
+          <label>
+            What a member may keep in files, in gigabytes
+            <input
+              type="number"
+              name="storageGb"
+              min="0"
+              max={STORAGE_MAX_GB}
+              step="0.1"
+              value={fairUse.settings.storageGb}
               required
             />
           </label>

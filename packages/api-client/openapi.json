@@ -3050,13 +3050,19 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 100000
+          },
+          "storageGb": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
           }
         },
         "required": [
           "newMemberAllowanceEur",
           "ceilingEur",
           "dailySaves",
-          "dailyXPosts"
+          "dailyXPosts",
+          "storageGb"
         ],
         "additionalProperties": false
       },
@@ -4129,6 +4135,7 @@
           "summaries",
           "push",
           "x-compliance",
+          "storage",
           "statistics",
           "removals"
         ]

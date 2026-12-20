@@ -25,6 +25,7 @@ import { pageLayout } from "./documents";
 import { Highlights } from "./highlights";
 import type { Library } from "./library";
 import { youtubeUrl } from "./media";
+import { addStored, holdRoom, NO_ROOM } from "./storage";
 import { newId } from "./util";
 
 /** Seconds of transcript kept on each side of a video moment. */
@@ -171,7 +172,7 @@ const IMAGE_TIMEOUT_MS = 20_000;
 export class CaptureError extends Error {
   constructor(
     message: string,
-    readonly status: 404 | 409 | 413 | 422,
+    readonly status: 403 | 404 | 409 | 413 | 422,
   ) {
     super(message);
   }
@@ -278,10 +279,20 @@ export async function createCapture(
   }
 
   const mediaKey = image ? captureKey(library.userId, itemId, id) : null;
-  if (image && mediaKey)
-    await env.SNAPSHOTS.put(mediaKey, image.bytes, {
-      httpMetadata: { contentType: image.mediaType },
-    });
+  if (image && mediaKey) {
+    // A capture's picture is a file the library keeps, so it needs room (decision 870). A moment
+    // of a video without a picture needs none.
+    if (!(await holdRoom(env.DB, library.userId, image.bytes.byteLength)))
+      throw new CaptureError(NO_ROOM, 403);
+    try {
+      await env.SNAPSHOTS.put(mediaKey, image.bytes, {
+        httpMetadata: { contentType: image.mediaType },
+      });
+    } catch (error) {
+      await addStored(env.DB, library.userId, -image.bytes.byteLength).catch(() => {});
+      throw error;
+    }
+  }
   const capture: Capture = {
     source,
     mediaType: image?.mediaType ?? null,

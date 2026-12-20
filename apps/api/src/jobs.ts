@@ -27,6 +27,7 @@ import { sendDuePushes } from "./push";
 import { forgetRecoveryLinks } from "./recovery";
 import { endExpiredReports } from "./reports";
 import { rollUp } from "./statistics";
+import { measureStorage } from "./storage";
 import { newId, now } from "./util";
 
 /** The queue message for an admin's run. */
@@ -91,6 +92,10 @@ export async function runJob(env: Env, job: JobName, force: boolean): Promise<Co
       }
       return { ...counts, ...refreshed, ...reread };
     }
+    case "storage":
+      // Measures what the accounts keep in files, a day apart (decision 870). "Run now" measures
+      // again whatever the day.
+      return measureStorage(env, at, force);
     case "statistics":
       // Counts the day so far and closes the days that are over (criterion 18, decision 843).
       return rollUp(env.DB, at, force);

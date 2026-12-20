@@ -357,7 +357,8 @@ export const MediaPanel = forwardRef<
               : transcript.status === "pending"
                 ? "Making the transcript…"
                 : transcript.status === "failed"
-                  ? `No transcript: ${transcript.error ?? "it could not be made"}.`
+                  ? // A reason that is a sentence already ends itself (a library with no room).
+                    `No transcript: ${(transcript.error ?? "it could not be made").replace(/\.$/, "")}.`
                   : "No transcript yet."}{" "}
             {(transcript.status === "failed" || transcript.status === "none") && (
               <button type="button" onClick={() => void ask(() => api.requestTranscript(item.id))}>
