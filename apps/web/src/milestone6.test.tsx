@@ -395,6 +395,37 @@ describe("video item page", () => {
     expect(play).toHaveBeenCalled();
   });
 
+  it("plays an episode from its own host, with back, on and a kept speed (decision 852)", async () => {
+    window.localStorage.removeItem("library:playback-rate");
+    render(
+      <ItemPage
+        api={videoApi({
+          getItem: vi.fn(async () =>
+            item({ type: "audio", url: "https://podcasts.apple.com/gb/podcast/x/id1?i=2" }),
+          ),
+          media: vi.fn(async () => ({
+            ...MEDIA,
+            player: { kind: "audio" as const, src: "https://traffic.example.com/ep-42.mp3" },
+          })),
+        })}
+        itemId="item1"
+      />,
+    );
+    const audio = (await screen.findByLabelText("Audio player")) as HTMLAudioElement;
+    // A podcast's host answers no CORS request with the session: the file is asked for plainly.
+    expect(audio.getAttribute("crossorigin")).toBeNull();
+    Object.defineProperty(audio, "duration", { configurable: true, value: 600 });
+    audio.currentTime = 100;
+    fireEvent.click(screen.getByRole("button", { name: "Back 15 s" }));
+    expect(audio.currentTime).toBe(85);
+    fireEvent.click(screen.getByRole("button", { name: "On 30 s" }));
+    expect(audio.currentTime).toBe(115);
+    fireEvent.change(screen.getByRole("combobox", { name: "Speed" }), { target: { value: "1.5" } });
+    expect(audio.playbackRate).toBe(1.5);
+    expect(window.localStorage.getItem("library:playback-rate")).toBe("1.5");
+    window.localStorage.removeItem("library:playback-rate");
+  });
+
   it("offers to get a transcript when there is none", async () => {
     const requestTranscript = vi.fn(async () => {});
     render(

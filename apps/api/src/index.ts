@@ -592,7 +592,7 @@ api.get("/items/:id/media", async (c) => {
   const item = await library.getItem(c.req.param("id"));
   if (!item) return c.json({ error: "not found" }, 404);
   const fileUrl = new URL(`/items/${item.id}/file`, c.req.url).href;
-  return c.json(await itemMedia(c.env.DB, library, item, fileUrl));
+  return c.json(await itemMedia(c.env.DB, library, item, fileUrl, c.env.SNAPSHOTS));
 });
 
 /** Makes (or makes again) the transcript of a video or audio item, then enrichment. */

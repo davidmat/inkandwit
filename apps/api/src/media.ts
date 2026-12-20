@@ -569,6 +569,7 @@ export async function itemMedia(
   library: Library,
   item: Item,
   fileUrl: string,
+  bucket?: R2Bucket,
 ): Promise<ItemMedia> {
   const [renditions, jobs, snapshot] = await Promise.all([
     db
@@ -604,6 +605,14 @@ export async function itemMedia(
       kind: AUDIO_FILE.test(transcript.mediaUrl) ? "audio" : kind,
       src: transcript.mediaUrl,
     };
+  else if (bucket && snapshot?.contentType.startsWith("text/html") && item.status === "ready") {
+    // Before its transcript, an episode plays what its page names (decision 852): the player
+    // should not wait for the words.
+    const html = await (await bucket.get(snapshot.key))?.text();
+    const found = html ? findMedia(html, item.url) : null;
+    const src = found?.audio ?? found?.video ?? null;
+    if (src) player = { kind: found?.audio ? "audio" : kind, src };
+  }
   const transcribeJob = job("transcribe");
   const visualJob = job("visual");
   return {
