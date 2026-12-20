@@ -1,4 +1,4 @@
-import type { Collection } from "@library/schema";
+import type { ListedCollection } from "@library/schema";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
@@ -7,12 +7,13 @@ import { emptyApi } from "./testing";
 
 afterEach(cleanup);
 
-const collection = (id: string, name: string): Collection => ({
+const collection = (id: string, name: string): ListedCollection => ({
   id,
   name,
   notForPublication: false,
   createdAt: 1,
   updatedAt: 1,
+  itemCount: 0,
 });
 
 const flush = () => act(async () => {});

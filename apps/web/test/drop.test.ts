@@ -171,7 +171,7 @@ describe("dropping onto the Library", () => {
 describe("dropping onto a Collection", () => {
   it("saves the link and adds it to the Collection", async () => {
     const { page, calls } = await open("#collection=c1");
-    await page.getByLabel("Collection name").waitFor();
+    await page.getByRole("heading", { level: 1, name: "Sync engines" }).waitFor();
     const data = await transfer(page, { links: ["https://example.com/crdt"] });
     await drag(page, data);
     const overlay = page.getByTestId("drop-overlay");

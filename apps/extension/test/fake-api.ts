@@ -251,7 +251,12 @@ export class FakeApi {
     }
     if (method === "GET" && path === "/collections") {
       return send(res, 200, {
-        collections: this.collections,
+        // The list says how many items each holds (decision 837).
+        collections: this.collections.map((collection) => ({
+          ...collection,
+          itemCount: [...this.memberships.values()].filter((ids) => ids.includes(collection.id))
+            .length,
+        })),
         suggested: url.searchParams.has("for") ? this.suggested : [],
       });
     }

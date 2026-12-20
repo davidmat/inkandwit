@@ -789,7 +789,7 @@ api.get("/collections", async (c) => {
   const collections = new Collections(c.env.DB, c.var.userId);
   const item = c.req.query("for");
   const body: CollectionList = {
-    collections: await collections.list(),
+    collections: await collections.listWithCounts(),
     suggested: item
       ? await collections.suggest(item, (c.req.query("title") ?? "").slice(0, 300))
       : [],

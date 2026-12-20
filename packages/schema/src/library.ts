@@ -488,12 +488,16 @@ export const Collection = z.object({
 });
 export type Collection = z.infer<typeof Collection>;
 
+/** A Collection in the list: with how many items it holds, those in Deleted not counted. */
+export const ListedCollection = Collection.extend({ itemCount: z.number().int().min(0) });
+export type ListedCollection = z.infer<typeof ListedCollection>;
+
 /**
  * Body of `GET /collections`: most recently used first, so clients can offer them as chips. With
  * `?for=<item>`, `suggested` names up to three that fit the item, best first (decision 200).
  */
 export const CollectionList = z.object({
-  collections: z.array(Collection),
+  collections: z.array(ListedCollection),
   suggested: z.array(z.string()).default([]),
 });
 export type CollectionList = z.infer<typeof CollectionList>;

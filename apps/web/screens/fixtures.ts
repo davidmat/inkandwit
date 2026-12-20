@@ -25,6 +25,7 @@ import type {
   JobState,
   LibrarianRunList,
   Link,
+  ListedCollection,
   Membership,
   MembershipCard,
   MyInvites,
@@ -450,13 +451,15 @@ export const LINKS: Link[] = [
   },
 ];
 
-export const COLLECTIONS: Collection[] = [
+/** Each with how many of the demo items it holds: its page lists that many (`demo-api.ts`). */
+export const COLLECTIONS: ListedCollection[] = [
   {
     id: "c1",
     name: "Agent design",
     notForPublication: false,
     createdAt: NOW - 10 * DAY,
     updatedAt: NOW - HOUR,
+    itemCount: 4,
   },
   {
     id: "c2",
@@ -464,6 +467,7 @@ export const COLLECTIONS: Collection[] = [
     notForPublication: false,
     createdAt: NOW - 20 * DAY,
     updatedAt: NOW - 2 * DAY,
+    itemCount: 2,
   },
   {
     id: "c3",
@@ -471,6 +475,7 @@ export const COLLECTIONS: Collection[] = [
     notForPublication: true,
     createdAt: NOW - 30 * DAY,
     updatedAt: NOW - 9 * DAY,
+    itemCount: 1,
   },
 ];
 
@@ -479,7 +484,7 @@ export const COLLECTIONS: Collection[] = [
  * 835). Only the `reader-collections` screen asks for them, so every other screen keeps the
  * sidebar it has.
  */
-export const MORE_COLLECTIONS: Collection[] = [
+export const MORE_COLLECTIONS: ListedCollection[] = [
   "Agents at work",
   "Compilers",
   "Databases",
@@ -494,6 +499,7 @@ export const MORE_COLLECTIONS: Collection[] = [
   notForPublication: false,
   createdAt: NOW - (40 + i) * DAY,
   updatedAt: NOW - (12 + i) * DAY,
+  itemCount: (i % 4) + 1,
 }));
 
 const summary = (

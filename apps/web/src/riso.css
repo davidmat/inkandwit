@@ -1694,13 +1694,6 @@ footer {
   justify-self: start;
 }
 
-.title-form {
-  align-items: center;
-  display: flex;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
 /* A title edited in place: its words start at the page's edge, not its border's (#362), and it
    gives way to what shares its row on a narrow screen. */
 input.title-input {
@@ -1720,13 +1713,6 @@ input.title-input {
 input.title-input:hover,
 input.title-input:focus {
   border-color: var(--ink-line);
-}
-
-.toggle {
-  align-items: center;
-  display: inline-flex;
-  font-weight: 600;
-  gap: 8px;
 }
 
 button.danger {
@@ -2747,6 +2733,13 @@ button.link {
   width: 100%;
 }
 
+/* A setting that is on or off, in a menu (a Collection's "Not for publication", #389): its name,
+   and a tick at the row's end while it is on. */
+.menu-items > button.menu-check {
+  gap: 16px;
+  justify-content: space-between;
+}
+
 /* A choice among a few, made in the menu (the reader's text, decision 834): its name, then its
    values side by side. The chosen one is filled, as a chosen chip is. */
 .menu-choice {
@@ -3080,23 +3073,9 @@ button.large {
   }
 }
 
-/* A Collection's page: its name is the title, edited in place; its settings sit quietly under it. */
-.title-form {
-  align-items: center;
-  gap: 8px;
-}
-
+/* A title edited in place (a draft's) is printed like every page's title. */
 input.title-input {
   text-shadow: var(--overprint-x) var(--overprint-y) 0 var(--pink);
-}
-
-.collection-settings {
-  margin: 4px 0 20px;
-}
-
-.collection-settings .toggle {
-  color: var(--ink-muted);
-  font-size: var(--text-label);
 }
 
 /* The reader (milestone 15): a toolbar that stays in reach, the text at once, and the item's

@@ -7,6 +7,7 @@ import {
   SaveResponse,
 } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
+import { Collections } from "../src/collections";
 import { call, createUser, queued } from "./helpers";
 
 beforeEach(() => {
@@ -109,6 +110,63 @@ describe("Collections end to end", () => {
     expect(await response.json()).toMatchObject({ notForPublication: true });
     expect(await (await call(`/items/${a}`, { cookie })).json()).toMatchObject({
       notForPublication: true,
+    });
+  });
+
+  it("says how many items each Collection holds, those in Deleted not counted (#389)", async () => {
+    const { cookie } = await createUser();
+    const [a, b, c] = [
+      await save(cookie, "https://example.com/count-a"),
+      await save(cookie, "https://example.com/count-b"),
+      await save(cookie, "https://example.com/count-c"),
+    ];
+    const full = await create(cookie, "Counted");
+    await create(cookie, "Counted, empty");
+    for (const itemId of [a, b, c])
+      await call(`/collections/${full.id}/items`, { method: "POST", cookie, ...json({ itemId }) });
+    const counts = async () => {
+      const list = CollectionList.parse(await (await call("/collections", { cookie })).json());
+      return Object.fromEntries(list.collections.map((each) => [each.name, each.itemCount]));
+    };
+    expect(await counts()).toEqual({ Counted: 3, "Counted, empty": 0 });
+
+    // One leaves the Collection and one goes to Deleted: the page shows one row, and so does the count.
+    await call(`/collections/${full.id}/items/${a}`, { method: "DELETE", cookie });
+    expect((await call(`/items/${b}`, { method: "DELETE", cookie })).status).toBe(204);
+    expect(await counts()).toEqual({ Counted: 1, "Counted, empty": 0 });
+    const detail = CollectionDetail.parse(
+      await (await call(`/collections/${full.id}`, { cookie })).json(),
+    );
+    expect(detail.items.map((i) => i.id)).toEqual([c]);
+
+    // Another member's Collection of the same name is counted by itself.
+    const other = await createUser("Counting too");
+    await create(other.cookie, "Counted");
+    const theirs = CollectionList.parse(
+      await (await call("/collections", { cookie: other.cookie })).json(),
+    );
+    expect(theirs.collections.map((each) => each.itemCount)).toEqual([0]);
+  });
+
+  it("counts only for the page that shows the number: a save and a tool get the plain list (#389)", async () => {
+    const { id, cookie } = await createUser();
+    const item = await save(cookie, "https://example.com/plain-list");
+    const first = await create(cookie, "Plain, first");
+    const second = await create(cookie, "Plain, second");
+    await call(`/collections/${second.id}/items`, {
+      method: "POST",
+      cookie,
+      ...json({ itemId: item }),
+    });
+    const collections = new Collections(env.DB, id);
+    const [plain, counted] = [await collections.list(), await collections.listWithCounts()];
+    // The same Collections in the same order, and the count only where it was asked for.
+    expect(plain.map((each) => each.id)).toEqual(counted.map((each) => each.id));
+    expect(new Set(plain.map((each) => each.id))).toEqual(new Set([first.id, second.id]));
+    for (const each of plain) expect(each).not.toHaveProperty("itemCount");
+    expect(Object.fromEntries(counted.map((each) => [each.name, each.itemCount]))).toEqual({
+      "Plain, first": 0,
+      "Plain, second": 1,
     });
   });
 

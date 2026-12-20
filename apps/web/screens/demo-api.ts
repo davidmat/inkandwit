@@ -250,7 +250,11 @@ export const demoApi: Api = {
     data(
       {
         collection: F.COLLECTIONS.find((c) => c.id === id) ?? (F.COLLECTIONS[0] as F.CollectionT),
-        items: [found("a1"), found("t1"), found("v1"), found("r1")],
+        // As many as the list says it holds.
+        items: [found("a1"), found("t1"), found("v1"), found("r1")].slice(
+          0,
+          F.COLLECTIONS.find((c) => c.id === id)?.itemCount ?? 4,
+        ),
       },
       {
         collection: F.COLLECTIONS.find((c) => c.id === id) ?? (F.COLLECTIONS[0] as F.CollectionT),

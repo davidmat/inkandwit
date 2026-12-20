@@ -185,6 +185,28 @@ export const SCREENS: Screen[] = [
   { name: "encyclopedia-topic", path: "/encyclopedia/pg2", states: ["ready"] },
   { name: "collections", path: "/collections", states: ["ready", "empty"] },
   { name: "collection", path: "/collections/c1", states: ["ready", "empty"] },
+  {
+    // What a Collection has besides its items is under More (decision 837): here one kept from
+    // publication, which its page says under its name and its menu with a tick.
+    name: "collection-menu",
+    path: "/collections/c3",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "More for this Collection" }).click();
+      await page.getByRole("button", { name: "Not for publication" }).waitFor();
+    },
+  },
+  {
+    // Its name is changed in a dialog from that menu.
+    name: "collection-rename",
+    path: "/collections/c1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "More for this Collection" }).click();
+      await page.getByRole("button", { name: "Rename…" }).click();
+      await page.getByRole("dialog", { name: "Rename Collection" }).waitFor();
+    },
+  },
   { name: "chat", path: "/chat", states: ["ready", "empty", "error"] },
   { name: "bulletin", path: "/bulletin", states: ["ready", "empty", "error"] },
   { name: "bulletin-history", path: "/bulletin?history=true", states: ["ready"] },
