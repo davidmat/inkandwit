@@ -7,6 +7,7 @@ declare namespace Cloudflare {
     RECALL_MIGRATION_DB: D1Database;
     STYLE_MIGRATION_DB: D1Database;
     FAIR_USE_MIGRATION_DB: D1Database;
+    REPORTS_MIGRATION_DB: D1Database;
   }
 }
 

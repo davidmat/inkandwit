@@ -302,6 +302,65 @@ export interface InviteRequests {
   max: number;
 }
 
+/**
+ * A page its member shared with the admin to have a problem looked at (Report a problem,
+ * decisions 763 and 847). A report is the one thing of a library the portal shows, and only while
+ * the share is open: thirty days, or until its member stops it or deletes the page.
+ */
+export interface PortalReport {
+  id: string;
+  /** The member who shared it. */
+  member: { id: string; name: string };
+  createdAt: number;
+  /** When the share ends by itself. */
+  until: number;
+  /** When an admin first opened it; null while none has. */
+  openedAt: number | null;
+  /** What is wrong, in the member's words; empty when they wrote nothing. */
+  note: string;
+  /** The page's address, title and kind. */
+  url: string;
+  title: string | null;
+  type: string;
+  /** Where the page is in the pipeline: queued, extracting, ready or failed. */
+  status: string;
+}
+
+/** One stage of the pipeline for a reported page. */
+export interface ReportStage {
+  stage: string;
+  status: string;
+  attempts: number;
+  /** The stage's error as it was written; it names the page, which the member shared. */
+  error: string | null;
+}
+
+/** A report with what the admin needs to find the fault. */
+export interface PortalReportDetail extends PortalReport {
+  /** The page's own error, when saving it failed. Not named `error`: that is a call that failed. */
+  itemError: string | null;
+  stages: ReportStage[];
+  /** The saved copy as it was taken: by whom, as what, how large. Null when none was kept. */
+  copy: { method: "client" | "server"; contentType: string; size: number; savedAt: number } | null;
+  /** How the text was read from the copy; null when no text was read. */
+  extraction: { extractor: string; version: string; quality: number } | null;
+  /** The text as the reader shows it, as plain text, cut at `REPORT_TEXT_MAX` characters. */
+  text: string | null;
+  textCut: boolean;
+}
+
+/** The most of a reported page's text the portal shows. */
+export const REPORT_TEXT_MAX = 20_000;
+
+/** The largest saved copy the portal hands out. */
+export const REPORT_COPY_MAX = 25 * 1024 * 1024;
+
+/** A reported page's saved copy, to download. */
+export interface ReportCopy {
+  contentType: string;
+  bytes: ArrayBuffer;
+}
+
 /** How members sign in beside a passkey, which is always on (decision 818). */
 export interface PortalWays {
   /**
@@ -325,6 +384,8 @@ export interface PortalOverview {
   memberCeiling: number;
   /** Requests for an invitation that wait for an answer. */
   waitingRequests: number;
+  /** Pages members shared with the admin that are still shared. */
+  openReports: number;
   /** Background jobs whose latest run failed. */
   failedJobs: number;
   /** Whether every library is being re-embedded. */
@@ -436,6 +497,13 @@ export interface AdminApi {
   jobs(token: string): Promise<Answer<JobState[]>>;
   runJob(token: string, job: string): Promise<Answer<{ run: JobRun } | { busy: JobRun } | Failed>>;
 
+  /** The pages members shared with the admin and still share, newest first. */
+  reports(token: string): Promise<Answer<PortalReport[]>>;
+  /** One shared page with what went wrong on it. Recorded in the audit log, by the report's id. */
+  report(token: string, id: string): Promise<Answer<PortalReportDetail | Failed>>;
+  /** One shared page's saved copy. Recorded in the audit log, by the report's id. */
+  reportCopy(token: string, id: string): Promise<Answer<ReportCopy | Failed>>;
+
   /** The audit log, newest first, 50 records a page. */
   audit(token: string, before?: string): Promise<Answer<AuditPage>>;
 }
@@ -473,5 +541,8 @@ export const ADMIN_API_METHODS = [
   "setGoogle",
   "jobs",
   "runJob",
+  "reports",
+  "report",
+  "reportCopy",
   "audit",
 ] as const satisfies readonly (keyof AdminApi)[];

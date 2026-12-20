@@ -55,6 +55,7 @@ import {
   type PitchList,
   ProgressUpdate,
   PublishDraft,
+  ReportProblem,
   SaveRequest,
   type SaveResponse,
   SearchQuery,
@@ -146,6 +147,7 @@ import { WritingDesk } from "./publicist";
 import { push } from "./push";
 import { type R2Part, servedRange } from "./ranges";
 import { dayFull, refuseSave, savingRefused, tooMany } from "./rate-limits";
+import { endItemReport, itemReport, reportItem } from "./reports";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
 import { search } from "./search";
@@ -455,6 +457,29 @@ api.post("/items/:id/restore", async (c) => {
   if (result === "missing") return c.json({ error: "not found" }, 404);
   if (result === "not deleted") return c.json({ error: "the item is not in Deleted" }, 409);
   return c.json(result);
+});
+
+/** Whether the item is shared with the admin (Report a problem, decision 763). */
+api.get("/items/:id/report", async (c) => {
+  const report = await itemReport(c.env.DB, c.var.userId, c.req.param("id"));
+  return report === "missing" ? c.json({ error: "not found" }, 404) : c.json({ report });
+});
+
+/**
+ * Reports a problem with the item: shares its address and saved copy with the admin for thirty
+ * days, and says so in the activity log. The one way anything of a library reaches the admin.
+ */
+api.post("/items/:id/report", async (c) => {
+  const body = ReportProblem.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  const report = await reportItem(c.env.DB, c.var.userId, c.req.param("id"), body.data.note);
+  return report === "missing" ? c.json({ error: "not found" }, 404) : c.json({ report });
+});
+
+/** Stops sharing the item with the admin. */
+api.delete("/items/:id/report", async (c) => {
+  const ended = await endItemReport(c.env.DB, c.var.userId, c.req.param("id"));
+  return ended === "missing" ? c.json({ error: "not found" }, 404) : c.json({ report: null });
 });
 
 api.get("/items/:id/content", async (c) => {

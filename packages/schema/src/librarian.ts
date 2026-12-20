@@ -11,10 +11,11 @@ export const AgentRole = z.enum(["librarian", "publicist"]);
 export type AgentRole = z.infer<typeof AgentRole>;
 
 /**
- * Who took an action in the activity log: an agent role, or an external assistant acting for the
- * owner over MCP (docs/product-spec.md, "External assistants").
+ * Who took an action in the activity log: an agent role, an external assistant acting for the
+ * owner over MCP (docs/product-spec.md, "External assistants"), or the owner, for the one thing of
+ * theirs the log keeps: a page they shared with the admin (decision 847).
  */
-export const ActivityRole = z.enum(["librarian", "publicist", "assistant"]);
+export const ActivityRole = z.enum(["librarian", "publicist", "assistant", "owner"]);
 export type ActivityRole = z.infer<typeof ActivityRole>;
 
 /** How an action reached the library, for actions that did not come from an agent run. */

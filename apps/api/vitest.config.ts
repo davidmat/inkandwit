@@ -19,6 +19,7 @@ export default defineConfig(async () => {
             RECALL_MIGRATION_DB: "recall-migration-test",
             STYLE_MIGRATION_DB: "style-migration-test",
             FAIR_USE_MIGRATION_DB: "fair-use-migration-test",
+            REPORTS_MIGRATION_DB: "reports-migration-test",
           },
         },
       }),

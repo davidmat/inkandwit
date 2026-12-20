@@ -221,6 +221,37 @@ export type ProgressUpdate = z.infer<typeof ProgressUpdate>;
 export const ShelfMove = z.object({ shelf: Shelf });
 export type ShelfMove = z.infer<typeof ShelfMove>;
 
+/** How long a page stays shared with the admin once its member reported a problem (decision 763). */
+export const REPORT_DAYS = 30;
+
+/** The most a member writes about what is wrong. */
+export const REPORT_NOTE_MAX = 500;
+
+/** Body of `POST /items/:id/report`: what is wrong with the page, in the member's words, or nothing. */
+export const ReportProblem = z.object({
+  note: z.string().trim().max(REPORT_NOTE_MAX).default(""),
+});
+export type ReportProblem = z.infer<typeof ReportProblem>;
+
+/**
+ * An item shared with the admin to have a problem looked at (Report a problem, decision 763): the
+ * one thing of a library the admin can see, for thirty days or until its member stops sharing it.
+ */
+export const ItemReport = z.object({
+  id: z.string(),
+  note: z.string(),
+  createdAt: z.number(),
+  /** When the share ends by itself. */
+  until: z.number(),
+  /** When an admin first opened it; null while none has. */
+  openedAt: z.number().nullable(),
+});
+export type ItemReport = z.infer<typeof ItemReport>;
+
+/** Answer of the report routes: the item's share while it is open, or null. */
+export const ItemReportState = z.object({ report: ItemReport.nullable() });
+export type ItemReportState = z.infer<typeof ItemReportState>;
+
 /**
  * Query of `GET /items`: a shelf, Deleted, or every shelf (All) without either; `type` narrows
  * any of them to one kind of item, `collection` to the items in one Collection.
