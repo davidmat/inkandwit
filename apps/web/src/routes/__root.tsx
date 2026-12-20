@@ -1,5 +1,5 @@
 import { createRootRoute, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { api } from "../config";
+import { api, config } from "../config";
 import { Shell } from "../Shell";
 
 function Root() {
@@ -7,7 +7,13 @@ function Root() {
   const search = useRouterState({ select: (s) => s.location.searchStr });
   const navigate = useNavigate();
   return (
-    <Shell api={api} path={path} search={search} navigate={(to) => void navigate({ to })}>
+    <Shell
+      api={api}
+      path={path}
+      search={search}
+      navigate={(to) => void navigate({ to })}
+      adminUrl={config.adminUrl}
+    >
       <Outlet />
     </Shell>
   );

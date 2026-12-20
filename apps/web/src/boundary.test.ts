@@ -50,6 +50,19 @@ describe("the web app's boundary", () => {
     expect(readFileSync(join(root, "api.ts"), "utf8")).toContain('from "@library/api-client"');
   });
 
+  it("has no admin page and asks the API for nothing of an admin's (decision 871)", () => {
+    // The admin's work is the portal's, a site of its own (decision 762). What the app keeps is
+    // the step before the portal's sign-in (`/admin-sign-in`) and, for an admin, a link there.
+    const ADMIN = /["'`]\/admin(?![-\w])/;
+    const offenders = files
+      .filter((file) => ADMIN.test(readFileSync(file, "utf8")))
+      .map((file) => relative(root, file));
+    expect(offenders).toEqual([]);
+    expect(ADMIN.test('client.GET("/admin/ai")')).toBe(true);
+    expect(ADMIN.test("createFileRoute('/admin')")).toBe(true);
+    expect(ADMIN.test('"/admin-sign-in"')).toBe(false);
+  });
+
   it("would catch an internal import or a stray fetch", () => {
     expect(
       imports('import { app } from "../../api/src/index";').some((s) => INTERNAL.test(s)),

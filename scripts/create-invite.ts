@@ -1,7 +1,7 @@
 /**
  * The first invite of a new environment, before it has an admin (decision 241), or a passkey link
  * that adds a passkey to an existing account (decision 578). Every later
- * invite is made on the admin page. The link must never appear in Actions output, which may be
+ * invite is made in the admin portal. The link must never appear in Actions output, which may be
  * public, so the token is made on the owner's own computer and only its SHA-256 goes to Actions:
  *
  *   node scripts/create-invite.ts token <staging|production>
@@ -113,7 +113,7 @@ function main() {
     throw new Error(
       passkey
         ? `${environment} has no single account ${account ? "of that name" : "with admin rights"}.`
-        : `${environment} already has an account: make invites on its admin page instead.`,
+        : `${environment} already has an account: make invites in its admin portal instead.`,
     );
   console.log(
     `Stored a ${passkey ? "passkey link" : "first invite"} for ${environment}, valid for one day.`,

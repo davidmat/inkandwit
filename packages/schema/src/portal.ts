@@ -263,7 +263,10 @@ export interface PortalStatistics {
   figures: Record<string, number[]>;
 }
 
-/** Where an admin's action came from. `app` is the web app's admin page, until it goes. */
+/**
+ * Where an admin's action came from. `app` is the web app's admin page, which is gone (decision
+ * 871): nothing writes it any more, and the records it left are never changed.
+ */
 export const AUDIT_VIAS = ["portal", "app", "bench"] as const;
 export type AuditVia = (typeof AUDIT_VIAS)[number];
 

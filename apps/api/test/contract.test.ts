@@ -3,10 +3,11 @@
  * in the shapes it names. A route added to the API without a contract entry, or a contract entry
  * the API does not serve, fails here.
  */
+import { AiSettings } from "@library/schema";
 import { CONTRACT, RETIRED_PATHS } from "@library/schema/contract";
 import { openApiDocument } from "@library/schema/openapi";
 import { describe, expect, it } from "vitest";
-import type { z } from "zod";
+import { z } from "zod";
 import { app } from "../src/index";
 import { call, createUser } from "./helpers";
 
@@ -116,7 +117,6 @@ describe("the API contract", () => {
       (o) =>
         o.method === "get" &&
         !o.path.includes("{") &&
-        !o.admin &&
         (!o.query || o.query.safeParse({}).success) &&
         o.auth !== false &&
         o.response !== null &&
@@ -152,8 +152,8 @@ describe("the API contract", () => {
     for (const o of CONTRACT) {
       const served = document.paths[o.path]?.[o.method];
       expect(served, `${o.method} ${o.path}`).toBeDefined();
-      // The admin's own routes, which a member is refused, are the admin's to read.
-      if (o.admin || !served) continue;
+      // Every route is a member's: the admin's are not here, they are the portal's (decision 871).
+      if (!served) continue;
       members++;
       const fields = schemaFields(
         [served.responses, served.requestBody],
@@ -171,15 +171,9 @@ describe("the API contract", () => {
     }
     expect(members).toBeGreaterThan(100);
     expect(carrying).toEqual([]);
-    // The walk does find such a field where there is one: the admin's model prices.
-    const admin = document.paths["/admin/ai"]?.get?.responses as Record<
-      string,
-      { content?: Record<string, { schema?: unknown }> }
-    >;
-    const prices = new Set<string>();
-    for (const body of Object.values(admin ?? {}))
-      for (const media of Object.values(body.content ?? {}))
-        schemaFields(media.schema, document.components.schemas, prices);
+    // The walk does find such a field where there is one: the model prices the portal is
+    // answered, in a shape no route of this contract carries.
+    const prices = schemaFields(z.toJSONSchema(AiSettings, { io: "output" }), {});
     expect([...prices].filter(namesMoney)).toContain("price");
   });
 });

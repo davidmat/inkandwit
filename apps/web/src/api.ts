@@ -9,9 +9,6 @@ import {
   Activity,
   ActivityList,
   type ActivityQuery,
-  type AiSetting,
-  AiSettings,
-  type AiWorkload,
   Card,
   CardActed,
   CardList,
@@ -28,9 +25,7 @@ import {
   type CreateCapture,
   type CreateComment,
   type CreateDraft,
-  CreatedInvite,
   type CreateHighlight,
-  type CreateInvite,
   type CreateNote,
   Draft,
   DraftList,
@@ -50,9 +45,7 @@ import {
   Interest,
   type InterestKind,
   InterestProfile,
-  Invite,
   InviteLink,
-  InviteList,
   Item,
   ItemCollections,
   ItemContent,
@@ -64,9 +57,6 @@ import {
   ItemReportState,
   type ItemType,
   type ItemUpdate,
-  JobList,
-  type JobName,
-  JobRun,
   Leaving,
   LibrarianAnswer,
   LibrarianRunList,
@@ -120,7 +110,6 @@ import {
   WebMcpNoted,
   type WebMcpSave,
   WebMcpSaved,
-  WebSearchTrial,
 } from "@library/schema";
 import {
   type PublicKeyCredentialCreationOptionsJSON,
@@ -305,20 +294,6 @@ export interface Api {
   ): Promise<ChatMessage>;
   /** Saves an answer as an answer page in the Encyclopedia. */
   saveAnswer(id: string): Promise<ChatSaved>;
-  /** The admin page's AI settings (admins only). */
-  aiSettings(): Promise<AiSettings>;
-  setAiSetting(workload: AiWorkload, setting: AiSetting): Promise<AiSettings>;
-  resetAiSetting(workload: AiWorkload): Promise<AiSettings>;
-  restartReembed(): Promise<AiSettings>;
-  tryWebSearch(query: string): Promise<WebSearchTrial>;
-  /** Invites (admins only): the link exists only in the answer to `createInvite`. */
-  invites(): Promise<InviteList>;
-  createInvite(body: CreateInvite): Promise<CreatedInvite>;
-  revokeInvite(id: string): Promise<Invite>;
-  /** Background jobs (admins only, decision 370): each with its last run. */
-  jobs(): Promise<JobList>;
-  /** Queues a run now; fails with 409 while one asked for is unfinished. */
-  runJob(job: JobName): Promise<JobRun>;
   membership(): Promise<Membership>;
   membershipCard(): Promise<MembershipCard>;
   updateMembership(update: MembershipUpdate): Promise<Membership>;
@@ -927,49 +902,6 @@ export function createApi(
             ? client.DELETE("/drafts/{id}/publish", id(draftId))
             : client.POST("/drafts/{id}/publish", { ...id(draftId), body: { url } }),
         ),
-      );
-    },
-    async aiSettings() {
-      return AiSettings.parse(await unwrap(client.GET("/admin/ai")));
-    },
-    async setAiSetting(workload, setting) {
-      return AiSettings.parse(
-        await unwrap(
-          client.PUT("/admin/ai/{workload}", {
-            params: { path: { workload } },
-            body: json(setting),
-          }),
-        ),
-      );
-    },
-    async resetAiSetting(workload) {
-      return AiSettings.parse(
-        await unwrap(client.DELETE("/admin/ai/{workload}", { params: { path: { workload } } })),
-      );
-    },
-    async restartReembed() {
-      return AiSettings.parse(await unwrap(client.POST("/admin/ai/reembed")));
-    },
-    async tryWebSearch(query) {
-      return WebSearchTrial.parse(
-        await unwrap(client.POST("/admin/ai/websearch/try", { body: { query } })),
-      );
-    },
-    async invites() {
-      return InviteList.parse(await unwrap(client.GET("/admin/invites")));
-    },
-    async createInvite(body) {
-      return CreatedInvite.parse(await unwrap(client.POST("/admin/invites", { body: json(body) })));
-    },
-    async revokeInvite(inviteId) {
-      return Invite.parse(await unwrap(client.DELETE("/admin/invites/{id}", id(inviteId))));
-    },
-    async jobs() {
-      return JobList.parse(await unwrap(client.GET("/admin/jobs")));
-    },
-    async runJob(job) {
-      return JobRun.parse(
-        await unwrap(client.POST("/admin/jobs/{job}/run", { params: { path: { job } } })),
       );
     },
     async membership() {

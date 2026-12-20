@@ -213,7 +213,7 @@ describe("every library stays private", () => {
   let alice: { id: string; cookie: string };
   let bob: { id: string; cookie: string };
   let library: Library;
-  const personal = CONTRACT.filter((o) => o.auth !== false && !o.admin);
+  const personal = CONTRACT.filter((o) => o.auth !== false);
 
   beforeAll(async () => {
     alice = await createUser("Alice");
@@ -445,19 +445,8 @@ describe("every library stays private", () => {
     await expectNothingOfAlice();
   });
 
-  it("Bob is refused every admin route", async () => {
-    for (const o of CONTRACT.filter((c) => c.admin)) {
-      const response = await call(o.path.replace(/\{\w+\}/g, "x"), {
-        method: o.method.toUpperCase(),
-        cookie: bob.cookie,
-        ...(o.body ? { body: "{}" } : {}),
-      });
-      expect(response.status, o.id).toBe(403);
-    }
-  });
-
   it("nobody signed out reaches a personal route", async () => {
-    for (const o of [...personal, ...CONTRACT.filter((c) => c.admin)]) {
+    for (const o of personal) {
       const path = pathFor(o, library) ?? o.path.replace(/\{\w+\}/g, "x");
       const response = await call(path, {
         method: o.method.toUpperCase(),

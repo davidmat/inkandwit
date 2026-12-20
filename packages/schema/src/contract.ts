@@ -22,15 +22,6 @@ import {
   SignInWays,
 } from "./account";
 import {
-  AiSetting,
-  AiSettings,
-  CreatedInvite,
-  CreateInvite,
-  Invite,
-  InviteList,
-  WebSearchTrial,
-} from "./admin";
-import {
   AcquisitionQuery,
   ChangesQuery,
   CollectionQuery,
@@ -42,7 +33,6 @@ import {
   RelationTypeList,
   SignInQuery,
   UploadQuery,
-  WebSearchTry,
 } from "./api";
 import {
   CommentReply,
@@ -55,7 +45,6 @@ import {
   PageListQuery,
 } from "./encyclopedia";
 import { Health } from "./health";
-import { JobList, JobRun } from "./jobs";
 import {
   ItemEnrichment,
   ItemsOfTopic,
@@ -191,8 +180,6 @@ export interface Operation {
   summary: string;
   /** Sign-in is needed, by session cookie. Default true. */
   auth?: boolean;
-  /** Only admins (decision 179). */
-  admin?: boolean;
   query?: z.ZodObject;
   /** A JSON body, or the bytes of a file with its media type. */
   body?: z.ZodType | { file: string[] };
@@ -1336,93 +1323,6 @@ export const CONTRACT: Operation[] = [
     response: LibrarianAnswer,
   }),
 
-  // Admin (decision 179)
-  op({
-    id: "aiSettings",
-    method: "get",
-    path: "/admin/ai",
-    summary: "Every workload's model",
-    admin: true,
-    response: AiSettings,
-  }),
-  op({
-    id: "setAiSetting",
-    method: "put",
-    path: "/admin/ai/{workload}",
-    summary: "Sets a workload's model",
-    admin: true,
-    body: AiSetting,
-    response: AiSettings,
-  }),
-  op({
-    id: "resetAiSetting",
-    method: "delete",
-    path: "/admin/ai/{workload}",
-    summary: "Puts a workload back on its default",
-    admin: true,
-    response: AiSettings,
-  }),
-  op({
-    id: "tryWebSearch",
-    method: "post",
-    path: "/admin/ai/websearch/try",
-    summary: "Tries the web search workload",
-    admin: true,
-    body: WebSearchTry,
-    response: WebSearchTrial,
-  }),
-  op({
-    id: "restartReembed",
-    method: "post",
-    path: "/admin/ai/reembed",
-    summary: "Restarts re-embedding",
-    admin: true,
-    response: AiSettings,
-  }),
-  op({
-    id: "invites",
-    method: "get",
-    path: "/admin/invites",
-    summary: "Invites",
-    admin: true,
-    response: InviteList,
-  }),
-  op({
-    id: "createInvite",
-    method: "post",
-    path: "/admin/invites",
-    summary: "Makes an invite; e-mailed to its address, or a link only in this answer",
-    admin: true,
-    body: CreateInvite,
-    status: 201,
-    response: CreatedInvite,
-  }),
-  op({
-    id: "revokeInvite",
-    method: "delete",
-    path: "/admin/invites/{id}",
-    summary: "Withdraws an invite",
-    admin: true,
-    response: Invite,
-  }),
-  // Background jobs on the admin page (decision 370)
-  op({
-    id: "jobs",
-    method: "get",
-    path: "/admin/jobs",
-    summary: "Each background job with its last run",
-    admin: true,
-    response: JobList,
-  }),
-  op({
-    id: "runJob",
-    method: "post",
-    path: "/admin/jobs/{job}/run",
-    summary: "Queues a run of a background job now; 409 while one is unfinished",
-    admin: true,
-    status: 202,
-    response: JobRun,
-  }),
   // Push notifications for the Bulletin (decisions 489 and 490)
   op({
     id: "pushKey",

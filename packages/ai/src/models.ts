@@ -193,7 +193,7 @@ export class Models {
       try {
         answer = await ask(override ?? configured.model);
       } catch (error) {
-        // The fallback model set on the admin page answers when the first one fails.
+        // The fallback model set in the admin portal answers when the first one fails.
         if (override || !configured.fallback) throw error;
         answer = await ask(configured.fallback);
       }

@@ -1100,7 +1100,7 @@ function parseCursor(cursor: string | undefined): [number, string] {
 /**
  * The scheduled run (every 15 minutes): queues a check for each source that is due, and expires
  * entries whose 30 days have passed. Checks are spread through the queue, so one slow or broken
- * source never holds up the others. `force` (the admin page's "Run now", decision 370) also checks
+ * source never holds up the others. `force` (the portal's "Run now", decision 370) also checks
  * sources that are not due yet, except those checked in the last `FORCED_CHECK_GAP_MS` and
  * failing ones, whose back-off it would otherwise undo.
  */

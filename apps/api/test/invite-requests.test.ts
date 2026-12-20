@@ -13,6 +13,7 @@ import {
   REQUESTS_WAITING_MAX,
 } from "@library/schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createInvite } from "../src/admin";
 import type { Actor } from "../src/admin-audit";
 import {
   approveRequest,
@@ -183,15 +184,7 @@ describe("the landing page's form", () => {
       .bind(member, Date.now(), holder.id)
       .run();
     const invited = address("invited");
-    expect(
-      (
-        await call("/admin/invites", {
-          method: "POST",
-          body: JSON.stringify({ email: invited }),
-          cookie: owner.cookie,
-        })
-      ).status,
-    ).toBe(201);
+    expect(await createInvite(testEnv, owner.actor, { email: invited })).toHaveProperty("invite");
     const fresh = address("fresh");
     const answers = [];
     for (const email of [member, invited, fresh, fresh]) {

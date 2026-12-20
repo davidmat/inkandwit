@@ -1,7 +1,7 @@
 /**
  * The API's access to models: a `Models` for one user, metered by that user's ledger, calling AI
  * Gateway through the `AI` binding. Model identifiers come from configuration only (the
- * `WORKLOADS` variable, laid under the admin page's settings in D1), never from this code.
+ * `WORKLOADS` variable, laid under the admin's settings in D1), never from this code.
  */
 import {
   applySettings,
@@ -28,7 +28,7 @@ export function workloadConfig(env: Pick<Env, "WORKLOADS">): WorkloadConfig {
 }
 
 /**
- * How long an isolate keeps the admin page's settings before reading them again. A change made in
+ * How long an isolate keeps the admin's settings before reading them again. A change made in
  * another isolate is in use everywhere within this time.
  */
 export const SETTINGS_TTL_MS = 10_000;
@@ -41,7 +41,7 @@ export interface StoredSetting {
   updatedAt: number;
 }
 
-/** The admin page's settings as stored, unreadable rows left out. */
+/** The admin's settings as stored, unreadable rows left out. */
 export async function storedSettings(db: D1Database): Promise<Map<Workload, StoredSetting>> {
   const { results } = await db
     .prepare("SELECT workload, setting, updated_by, updated_at FROM ai_settings")
@@ -73,7 +73,7 @@ export function forgetSettings(): void {
 }
 
 /**
- * The configuration in use: the defaults with the admin page's settings laid over them. `fresh`
+ * The configuration in use: the defaults with the admin's settings laid over them. `fresh`
  * reads D1 even when this isolate read it a moment ago.
  */
 export async function effectiveConfig(

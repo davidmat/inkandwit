@@ -346,7 +346,7 @@ export class Librarian extends DurableObject<Env> {
 
   /**
    * The model provider and the `agent` workload's model: AI Gateway through the `AI` binding,
-   * naming the model the admin page (or the Worker's configuration) sets for `agent`, read again
+   * naming the model the admin portal (or the Worker's configuration) sets for `agent`, read again
    * for every new session so a change applies to the next run (decision 179); or a test's
    * provider. The Agents SDK's pi-ai adapter is loaded only when it is used.
    */

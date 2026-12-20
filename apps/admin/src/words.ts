@@ -1,6 +1,5 @@
 /**
- * The portal's names for workloads and background jobs, in the product's words. The web app's
- * admin page holds the same words until it goes (decision 778).
+ * The portal's names for workloads and background jobs, in the product's words.
  */
 import type {
   AiWorkload,

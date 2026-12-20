@@ -1,6 +1,8 @@
 import { env } from "cloudflare:test";
-import { JobList, JobRun } from "@library/schema";
+import type { JobRun } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
+import { actorOf } from "../src/admin-audit";
+import { runJobNow } from "../src/admin-jobs";
 import type { AgentRuntime } from "../src/agent/runtime";
 import {
   encyclopediaSchedule,
@@ -11,14 +13,18 @@ import {
 import {
   handleQueue,
   type JobMessage,
+  jobStates,
   RUN_LOST_AFTER_MS,
   runQueuedJob,
   runScheduledJobs,
 } from "../src/jobs";
 import { FORCED_CHECK_GAP_MS, runSchedule } from "../src/periodicals";
-import { call, createUser, queued, testEnv } from "./helpers";
+import { createUser, queued, testEnv } from "./helpers";
 
-/** Background jobs on the admin page (decision 370). */
+/**
+ * Background jobs in the admin portal (decision 370). "Run now" is asked for as the portal's
+ * service asks for it, the one door (decision 871); who may is that service's test.
+ */
 
 async function createAdmin() {
   const user = await createUser("Owner");
@@ -26,12 +32,17 @@ async function createAdmin() {
   return user;
 }
 
-const runNow = (job: string, cookie: string) =>
-  call(`/admin/jobs/${job}/run`, { method: "POST", cookie });
+const runNow = async (job: string, owner: { id: string }) =>
+  runJobNow(testEnv, await actorOf(env.DB, owner.id, "portal"), job);
 
-async function jobs(cookie: string) {
-  return JobList.parse(await (await call("/admin/jobs", { cookie })).json()).jobs;
+/** The run a "Run now" started. */
+async function startRun(job: string, owner: { id: string }): Promise<JobRun> {
+  const started = await runNow(job, owner);
+  if (!("run" in started)) throw new Error(`not started: ${JSON.stringify(started)}`);
+  return started.run;
 }
+
+const jobs = () => jobStates(env.DB);
 
 /** Takes the job messages the API queued. */
 function takeJobs(): JobMessage[] {
@@ -46,17 +57,10 @@ beforeEach(async () => {
   await env.DB.prepare("DELETE FROM job_runs").run();
 });
 
-describe("background jobs on the admin page", () => {
-  it("are for admins only", async () => {
-    const member = await createUser();
-    expect((await call("/admin/jobs", { cookie: member.cookie })).status).toBe(403);
-    expect((await runNow("bulletin", member.cookie)).status).toBe(403);
-    expect(takeJobs()).toEqual([]);
-  });
-
+describe("background jobs in the admin portal", () => {
   it("lists every step of the cron trigger in order, with nothing run yet", async () => {
     const owner = await createAdmin();
-    const list = await jobs(owner.cookie);
+    const list = await jobs();
     expect(list.map((j) => j.job)).toEqual([
       "stalled",
       "periodicals",
@@ -72,23 +76,19 @@ describe("background jobs on the admin page", () => {
       "removals",
     ]);
     expect(list.every((j) => j.last === null && j.active === null)).toBe(true);
-    expect((await runNow("nonsense", owner.cookie)).status).toBe(404);
+    expect(await runNow("nonsense", owner)).toMatchObject({ status: 404 });
   });
 
   it("queues a run, refuses a second while it is unfinished, and records what it did", async () => {
     const owner = await createAdmin();
-    const response = await runNow("bulletin", owner.cookie);
-    expect(response.status).toBe(202);
-    const run = JobRun.parse(await response.json());
+    const run = await startRun("bulletin", owner);
     expect(run).toMatchObject({ job: "bulletin", trigger: "admin", by: "Owner", status: "queued" });
 
     // A second press while the first is queued starts nothing.
-    const again = await runNow("bulletin", owner.cookie);
-    expect(again.status).toBe(409);
-    expect(((await again.json()) as { run: JobRun }).run.id).toBe(run.id);
+    expect(await runNow("bulletin", owner)).toMatchObject({ busy: { id: run.id } });
     const messages = takeJobs();
     expect(messages).toEqual([{ stage: "job", job: "bulletin", runId: run.id }]);
-    expect((await jobs(owner.cookie)).find((j) => j.job === "bulletin")?.active?.id).toBe(run.id);
+    expect((await jobs()).find((j) => j.job === "bulletin")?.active?.id).toBe(run.id);
 
     const forced: boolean[] = [];
     const stub = async (_env: Env, _job: string, force: boolean) => {
@@ -100,16 +100,16 @@ describe("background jobs on the admin page", () => {
     await runQueuedJob(testEnv, messages[0] as JobMessage, stub);
     expect(forced).toEqual([true]);
 
-    const state = (await jobs(owner.cookie)).find((j) => j.job === "bulletin");
+    const state = (await jobs()).find((j) => j.job === "bulletin");
     expect(state?.active).toBeNull();
     expect(state?.last).toMatchObject({ id: run.id, status: "ok", result: { faded: 2 } });
     // Finished, so it can run again.
-    expect((await runNow("bulletin", owner.cookie)).status).toBe(202);
+    expect(await runNow("bulletin", owner)).toHaveProperty("run");
   });
 
   it("handles the pipeline's messages in a shared batch before a job's run", async () => {
     const owner = await createAdmin();
-    const run = JobRun.parse(await (await runNow("bulletin", owner.cookie)).json());
+    const run = await startRun("bulletin", owner);
     takeJobs();
     const order: string[] = [];
     const message = (body: { stage: string; [key: string]: unknown }) => ({
@@ -148,46 +148,47 @@ describe("background jobs on the admin page", () => {
       throw new Error("queue unavailable");
     };
     try {
-      const response = await runNow("stalled", owner.cookie);
-      expect(response.status).toBe(503);
-      expect(((await response.json()) as { error: string }).error).toMatch(/queue unavailable/);
+      expect(await runNow("stalled", owner)).toMatchObject({
+        status: 503,
+        error: expect.stringMatching(/queue unavailable/),
+      });
     } finally {
       testEnv.INGEST.send = send;
     }
-    const state = (await jobs(owner.cookie)).find((j) => j.job === "stalled");
+    const state = (await jobs()).find((j) => j.job === "stalled");
     expect(state?.active).toBeNull();
     expect(state?.last?.status).toBe("failed");
   });
 
   it("records a failed run with its reason", async () => {
     const owner = await createAdmin();
-    const run = JobRun.parse(await (await runNow("periodicals", owner.cookie)).json());
+    const run = await startRun("periodicals", owner);
     await runQueuedJob(testEnv, { stage: "job", job: "periodicals", runId: run.id }, async () => {
       throw new Error("the feed host is down");
     });
-    const last = (await jobs(owner.cookie)).find((j) => j.job === "periodicals")?.last;
+    const last = (await jobs()).find((j) => j.job === "periodicals")?.last;
     expect(last).toMatchObject({ status: "failed", error: "the feed host is down" });
   });
 
   it("treats a run the queue never started as failed, and lets the admin start another", async () => {
     const owner = await createAdmin();
-    const run = JobRun.parse(await (await runNow("encyclopedia", owner.cookie)).json());
+    const run = await startRun("encyclopedia", owner);
     await env.DB.prepare("UPDATE job_runs SET queued_at = ? WHERE id = ?")
       .bind(Date.now() - RUN_LOST_AFTER_MS - 1, run.id)
       .run();
-    const state = (await jobs(owner.cookie)).find((j) => j.job === "encyclopedia");
+    const state = (await jobs()).find((j) => j.job === "encyclopedia");
     expect(state?.active).toBeNull();
     expect(state?.last).toMatchObject({
       id: run.id,
       status: "failed",
       error: "the queue did not start it",
     });
-    expect((await runNow("encyclopedia", owner.cookie)).status).toBe(202);
+    expect(await runNow("encyclopedia", owner)).toHaveProperty("run");
   });
 
   it("counts a run lost from when it started, and never starts one that waited too long", async () => {
     const owner = await createAdmin();
-    const run = JobRun.parse(await (await runNow("publicist", owner.cookie)).json());
+    const run = await startRun("publicist", owner);
     const [message] = takeJobs();
     const longAgo = Date.now() - RUN_LOST_AFTER_MS - 60_000;
     // Asked for long ago, but started a moment ago: still under way.
@@ -196,14 +197,14 @@ describe("background jobs on the admin page", () => {
     )
       .bind(longAgo, Date.now(), run.id)
       .run();
-    expect((await jobs(owner.cookie)).find((j) => j.job === "publicist")?.active?.id).toBe(run.id);
-    expect((await runNow("publicist", owner.cookie)).status).toBe(409);
+    expect((await jobs()).find((j) => j.job === "publicist")?.active?.id).toBe(run.id);
+    expect(await runNow("publicist", owner)).toHaveProperty("busy");
 
     // Still queued after the cut-off: lost, and its message, delivered late, does nothing.
     await env.DB.prepare("UPDATE job_runs SET status = 'queued', started_at = NULL WHERE id = ?")
       .bind(run.id)
       .run();
-    expect((await jobs(owner.cookie)).find((j) => j.job === "publicist")?.active).toBeNull();
+    expect((await jobs()).find((j) => j.job === "publicist")?.active).toBeNull();
     let ran = false;
     await runQueuedJob(testEnv, message as JobMessage, async () => {
       ran = true;
@@ -222,7 +223,7 @@ describe("background jobs on the admin page", () => {
       return { done: 1 };
     });
     expect(ran).toHaveLength(12);
-    const list = await jobs(owner.cookie);
+    const list = await jobs();
     expect(list.find((j) => j.job === "librarian")?.last).toMatchObject({
       trigger: "cron",
       by: null,
@@ -234,7 +235,7 @@ describe("background jobs on the admin page", () => {
       result: { done: 1 },
     });
     // The schedule's runs never block an admin's.
-    expect((await runNow("librarian", owner.cookie)).status).toBe(202);
+    expect(await runNow("librarian", owner)).toHaveProperty("run");
   });
 });
 

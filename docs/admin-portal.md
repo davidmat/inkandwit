@@ -2,11 +2,11 @@
 
 The admin portal is where an admin runs Ink & Wit for everyone who uses it: the accounts, the invites, the model behind each thing the app does with AI, the background jobs, and a log of what admins did. It is its own site, `admin.inkandwit.app` (staging: `admin.stage.inkandwit.app`), served by its own Worker, `apps/admin` (decision 762). It shows nothing from anyone's library (decision 763), but a page its member shared to have a problem looked at ([Reports](#reports)).
 
-It was built in milestone 19 ([#55](https://github.com/davidmat/inkandwit/issues/55)). One thing about its state today: the web app's admin page and the API's `/admin` routes still exist beside it. They do the same things through the same functions and write to the same audit log. They are removed in the pull request that follows, once the owner has signed in to the portal on production (decision 778).
+It was built in milestone 19 ([#55](https://github.com/davidmat/inkandwit/issues/55)). It is the one door to an admin's work: the web app has no admin page and the API serves no admin route (decision 871). Both existed beside the portal until the owner had signed in to it on production (decision 778).
 
 ## Opening the portal
 
-1. Go to `https://admin.inkandwit.app`, or follow the link at the top of the app's admin page.
+1. Go to `https://admin.inkandwit.app`, or open the menu under your name in the app and choose **Admin portal**. Only an admin's menu has that line.
 2. If the app does not know you in this browser, it asks you to sign in with your passkey, as always.
 3. If your passkey has not checked that it is you in the last five minutes, the app shows a page with one button, **Confirm with your passkey**. Press it and answer your device's prompt with your fingerprint, your face or its PIN. A security key with no PIN set cannot open the portal: it shows that someone touched it, not who.
 4. The portal opens on its Overview.
@@ -133,7 +133,7 @@ How often anyone may try the sign-in is limited where the sign-in happens: the p
 
 ## The audit log
 
-Every change an admin makes is written to `admin_audit`, whichever door it came through: the portal (`portal`), the web app's admin page while it exists (`app`), or "make default" on the test bench (`bench`). A record holds the admin's id and name as it was then, the door, the action, what it was done to, the value before and after, and the time.
+Every change an admin makes is written to `admin_audit`, whichever door it came through: the portal (`portal`) or "make default" on the test bench (`bench`). Records marked `app` came from the web app's admin page, which is gone (decision 871); nothing writes that mark any more, and the portal shows those records as "App's old admin page", since a record is never changed. A record holds the admin's id and name as it was then, the door, the action, what it was done to, the value before and after, and the time.
 
 | Action | Written when |
 |---|---|

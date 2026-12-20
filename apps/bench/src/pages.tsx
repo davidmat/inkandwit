@@ -595,7 +595,9 @@ export const MakeDefaultPage: FC<{
     ) : null}
     <form method="post" action={`/runs/${run.id}/w/${workload}/default`} class="card">
       <input type="hidden" name="key" value={candidate.key} />
-      <p>This writes the same setting the admin page writes, and logs the change with this run.</p>
+      <p>
+        This writes the same setting the admin portal writes, and logs the change with this run.
+      </p>
       <button type="submit" class="primary">
         Make {candidate.setting.model} the default
       </button>{" "}

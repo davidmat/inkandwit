@@ -18,8 +18,10 @@ import {
   type PortalReport,
   type PortalStatistics,
 } from "@library/schema";
+import { CONTRACT } from "@library/schema/contract";
 import { afterEach, describe, expect, it } from "vitest";
 import * as changes from "../src/admin";
+import { actorOf, auditRecord } from "../src/admin-audit";
 import { runJobNow, withoutLibraryWords } from "../src/admin-jobs";
 import {
   ADMIN_SESSION_TTL_MS,
@@ -935,27 +937,17 @@ describe("the audit log", () => {
     expect(changes.withoutSecrets("word ".repeat(100)).length).toBe(300);
   });
 
-  it("records what is done on the web app's admin page and from the bench too", async () => {
+  it("records what is done from the bench too, and keeps what the app's old admin page left", async () => {
     const admin = await createAdmin("Bea");
     const setting = {
       kind: "chat",
       model: "anthropic/claude-haiku-5.5",
       price: { input: 1, output: 5 },
     };
-    const put = await call("/admin/ai/summarise", {
-      method: "PUT",
-      cookie: admin.cookie,
-      body: JSON.stringify(setting),
-    });
-    expect(put.status).toBe(200);
-    const invited = await call("/admin/invites", {
-      method: "POST",
-      cookie: admin.cookie,
-      body: JSON.stringify({ note: "from the app" }),
-    });
-    expect(invited.status).toBe(201);
-    const ran = await call("/admin/jobs/bulletin/run", { method: "POST", cookie: admin.cookie });
-    expect(ran.status).toBe(202);
+    // A record as the web app's admin page wrote them, before it was removed (decision 871).
+    await auditRecord(env.DB, await actorOf(env.DB, admin.id, "app"), "model.set", "summarise", {
+      after: setting,
+    }).run();
     expect(
       await new BenchService(ctx, testEnv).makeDefault(admin.id, "summarise", setting, {
         runId: "run-1",
@@ -966,9 +958,42 @@ describe("the audit log", () => {
     ).toEqual({ ok: true });
     expect((await auditOf(admin.id)).map((e) => [e.via, e.action])).toEqual([
       ["app", "model.set"],
-      ["app", "invite.create"],
-      ["app", "job.run"],
       ["bench", "model.set"],
+    ]);
+    // The portal still reads the old record, under its old door's name.
+    const session = await service().signIn(await ticketFor(admin.cookie), STATE);
+    const page = (await service().audit(session?.token ?? "")) as AuditPage;
+    expect(page.entries.filter((e) => e.adminId === admin.id).map((e) => e.via)).toContain("app");
+  });
+
+  it("is the one door: the API serves no admin route, to an admin either (criterion 3)", async () => {
+    const admin = await createAdmin("Cleo");
+    // Every route the web app's admin page called, which were served until decision 871.
+    const gone: [string, string][] = [
+      ["GET", "/admin/ai"],
+      ["PUT", "/admin/ai/summarise"],
+      ["DELETE", "/admin/ai/summarise"],
+      ["POST", "/admin/ai/websearch/try"],
+      ["POST", "/admin/ai/reembed"],
+      ["GET", "/admin/invites"],
+      ["POST", "/admin/invites"],
+      ["DELETE", "/admin/invites/some-invite"],
+      ["GET", "/admin/jobs"],
+      ["POST", "/admin/jobs/bulletin/run"],
+    ];
+    for (const [method, path] of gone) {
+      const response = await call(path, {
+        method,
+        cookie: admin.cookie,
+        ...(method === "GET" || method === "DELETE" ? {} : { body: "{}" }),
+      });
+      expect(response.status, `${method} ${path}`).toBe(404);
+    }
+    // Nothing was done by asking: no record, no run, no setting.
+    expect(await auditOf(admin.id)).toEqual([]);
+    // The contract names the hand-off to the portal and nothing else under that name.
+    expect(CONTRACT.map((o) => o.path).filter((path) => path.startsWith("/admin"))).toEqual([
+      "/admin-sign-in",
     ]);
   });
 

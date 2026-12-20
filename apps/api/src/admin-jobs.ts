@@ -1,12 +1,9 @@
 /**
  * Background jobs for the admin (decision 370): each step of the cron trigger with its last run,
- * and "Run now". The portal reaches them through `AdminService`; the routes here are mounted under
- * `/admin` for the web app's admin page, until the page goes (decision 778).
+ * and "Run now". The portal reaches them through `AdminService`, the one door (decision 871).
  */
 import { JobName, type JobRun, type JobState } from "@library/schema";
-import { Hono } from "hono";
-import { type Actor, actorOf, auditRecord } from "./admin-audit";
-import type { AppEnv } from "./auth";
+import { type Actor, auditRecord } from "./admin-audit";
 import { jobStates, startJob } from "./jobs";
 
 /**
@@ -57,16 +54,3 @@ export async function portalJobs(db: D1Database): Promise<JobState[]> {
     active: scrubbed(state.active),
   }));
 }
-
-export const adminJobs = new Hono<AppEnv>();
-
-adminJobs.get("/", async (c) => c.json({ jobs: await jobStates(c.env.DB) }));
-
-adminJobs.post("/:job/run", async (c) => {
-  const actor = await actorOf(c.env.DB, c.var.userId, "app");
-  const started = await runJobNow(c.env, actor, c.req.param("job"));
-  if ("error" in started) return c.json({ error: started.error }, started.status);
-  if ("busy" in started)
-    return c.json({ error: "a run is already under way", run: started.busy }, 409);
-  return c.json(started.run, 202);
-});

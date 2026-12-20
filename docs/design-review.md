@@ -126,6 +126,8 @@ Each entry names what is wrong in interaction, hierarchy and feel, then the desi
 
 ### Admin
 
+This page is gone: milestone 19 moved an admin's work to the admin portal, a site of its own ([Admin portal](admin-portal.md), decision 871). The review of the page as it was:
+
 - Interaction: each workload is a large card with a form always open.
 - Design: a list of workloads as rows (what it does, the model, changed when); Change opens the row's form in place. Invites are a second section of quiet rows (decision 305).
 

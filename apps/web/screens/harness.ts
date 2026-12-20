@@ -411,7 +411,6 @@ export const SCREENS: Screen[] = [
   },
   { name: "activity", path: "/activity", states: ["ready", "empty"] },
   { name: "deleted", path: "/deleted", states: ["ready", "empty"] },
-  { name: "admin", path: "/admin", states: ["ready"] },
   {
     name: "confirm",
     path: `/confirm?continue=${encodeURIComponent("https://api.screens.test/admin-sign-in?state=abcdefghijklmnop0123")}`,

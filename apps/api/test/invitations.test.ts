@@ -7,15 +7,14 @@
 import { env } from "cloudflare:test";
 import {
   AccountEmail,
-  CreatedInvite,
   INVITATIONS_A_DAY,
   INVITE_DAYS,
-  InviteList,
   MEMBER_LIMIT_DEFAULTS,
   MyInvites,
   UNUSED_INVITE_DAYS,
 } from "@library/schema";
 import { afterEach, describe, expect, it } from "vitest";
+import * as changes from "../src/admin";
 import type { Actor } from "../src/admin-audit";
 import { forgetUnusedInvites, setInvitesLeft } from "../src/invites";
 import { runJob } from "../src/jobs";
@@ -36,6 +35,17 @@ async function createAdmin(name = "Owner") {
   const user = await createUser(name);
   await env.DB.prepare("UPDATE users SET admin = 1 WHERE id = ?").bind(user.id).run();
   return { ...user, actor: { id: user.id, name, via: "portal" } satisfies Actor };
+}
+
+/** An invite an admin asks for, as the portal's service does: what was made, or the refusal. */
+const ask = (owner: { actor: Actor }, body: unknown) =>
+  changes.createInvite(testEnv, owner.actor, body);
+
+/** An invite an admin made. */
+async function invited(owner: { actor: Actor }, body: unknown) {
+  const made = await ask(owner, body);
+  if (changes.isProblem(made)) throw new Error(made.error);
+  return made;
 }
 
 /** A member with this many invitations to give. */
@@ -97,9 +107,7 @@ describe("an admin's invite", () => {
   it("is e-mailed to its address with a link that exists nowhere else, and lasts 14 days", async () => {
     const owner = await createAdmin();
     const to = address("ada");
-    const response = await post("/admin/invites", { email: ` ${to.toUpperCase()} ` }, owner.cookie);
-    expect(response.status).toBe(201);
-    const { invite, link } = CreatedInvite.parse(await response.json());
+    const { invite, link } = await invited(owner, { email: ` ${to.toUpperCase()} ` });
     // E-mailed, so the answer has no link: only the person at that address holds it.
     expect(link).toBeNull();
     expect(invite).toMatchObject({ email: to, sent: true, invitedBy: "Owner", usedAt: null });
@@ -126,7 +134,7 @@ describe("an admin's invite", () => {
   it("makes an account with that address, verified, and a new member's supply of invitations", async () => {
     const owner = await createAdmin();
     const to = address("grace");
-    await post("/admin/invites", { email: to }, owner.cookie);
+    await invited(owner, { email: to });
     const registered = await register(tokenIn(mailTo(to)), "Grace");
     expect(registered.status).toBe(200);
     const cookie = cookieFrom(registered);
@@ -135,9 +143,7 @@ describe("an admin's invite", () => {
     expect((await mine(cookie)).left).toBe(MEMBER_LIMIT_DEFAULTS.newMemberInvites);
     // It works once.
     expect((await register(tokenIn(mailTo(to)), "Grace again")).status).toBe(403);
-    const list = InviteList.parse(
-      await (await call("/admin/invites", { cookie: owner.cookie })).json(),
-    );
+    const list = await changes.listInvites(env.DB);
     expect(list.invites.find((i) => i.email === to)).toMatchObject({
       usedBy: "Grace",
       invitedBy: "Owner",
@@ -148,9 +154,7 @@ describe("an admin's invite", () => {
     const owner = await createAdmin();
     const to = address("lin");
     refuseMail("E_SENDER_DOMAIN_NOT_AVAILABLE");
-    const { invite, link } = CreatedInvite.parse(
-      await (await post("/admin/invites", { email: to }, owner.cookie)).json(),
-    );
+    const { invite, link } = await invited(owner, { email: to });
     expect(invite).toMatchObject({ email: to, sent: false });
     expect(link?.startsWith(`${WEB_ORIGIN}/register#invite=`)).toBe(true);
     // The log says what happened: an invite for an address, whose link the admin was shown.
@@ -175,9 +179,7 @@ describe("an admin's invite", () => {
     const to = address("mistyped");
     const byHand = async (name: string) => {
       refuseMail("E_SENDER_DOMAIN_NOT_AVAILABLE");
-      const { link } = CreatedInvite.parse(
-        await (await post("/admin/invites", { email: to }, owner.cookie)).json(),
-      );
+      const { link } = await invited(owner, { email: to });
       refuseMail(null);
       return cookieFrom(await register(new URL(link as string).hash.replace("#invite=", ""), name));
     };
@@ -202,23 +204,21 @@ describe("an admin's invite", () => {
     expect(await emailOf(first)).toEqual(none);
     expect(await emailOf(second)).toEqual(none);
     // Now it is one account's, and an invite for it is refused.
-    expect((await post("/admin/invites", { email: to }, owner.cookie)).status).toBe(409);
+    expect(await ask(owner, { email: to })).toMatchObject({ status: 409 });
   });
 
   it("gives an e-mailed invite's address to the account it opens, also when another only carried it", async () => {
     const owner = await createAdmin();
     const to = address("carried");
     refuseMail("E_SENDER_DOMAIN_NOT_AVAILABLE");
-    const { link } = CreatedInvite.parse(
-      await (await post("/admin/invites", { email: to }, owner.cookie)).json(),
-    );
+    const { link } = await invited(owner, { email: to });
     refuseMail(null);
     const carrier = cookieFrom(
       await register(new URL(link as string).hash.replace("#invite=", ""), "Carrier"),
     );
     expect(await emailOf(carrier)).toEqual({ email: to, verified: false, pending: null });
     // The same address is invited again, and this time the message reaches it.
-    expect((await post("/admin/invites", { email: to }, owner.cookie)).status).toBe(201);
+    expect(await ask(owner, { email: to })).toHaveProperty("invite");
     const holder = cookieFrom(await register(tokenIn(mailTo(to)), "Holder"));
     expect(await emailOf(holder)).toEqual({ email: to, verified: true, pending: null });
     expect(await emailOf(carrier)).toEqual({ email: null, verified: false, pending: null });
@@ -227,22 +227,17 @@ describe("an admin's invite", () => {
   it("is not made for an address that has an account or an open invite", async () => {
     const owner = await createAdmin();
     const to = address("twice");
-    expect((await post("/admin/invites", { email: to }, owner.cookie)).status).toBe(201);
-    const again = await post("/admin/invites", { email: to }, owner.cookie);
-    expect(again.status).toBe(409);
+    expect(await ask(owner, { email: to })).toHaveProperty("invite");
+    expect(await ask(owner, { email: to })).toMatchObject({ status: 409 });
     await register(tokenIn(mailTo(to)), "Twice");
-    expect((await post("/admin/invites", { email: to }, owner.cookie)).status).toBe(409);
-    expect((await post("/admin/invites", { email: "not an address" }, owner.cookie)).status).toBe(
-      400,
-    );
+    expect(await ask(owner, { email: to })).toMatchObject({ status: 409 });
+    expect(await ask(owner, { email: "not an address" })).toMatchObject({ status: 400 });
   });
 
   it("leaves neither the address nor the note in the audit log", async () => {
     const owner = await createAdmin();
     const to = address("quiet");
-    const { invite } = CreatedInvite.parse(
-      await (await post("/admin/invites", { email: to, note: "my cousin" }, owner.cookie)).json(),
-    );
+    const { invite } = await invited(owner, { email: to, note: "my cousin" });
     const { results } = await env.DB.prepare(
       "SELECT action, subject, before, after FROM admin_audit WHERE subject = ?",
     )
@@ -535,18 +530,17 @@ describe("the ceiling on members", () => {
     const full = await post("/invites", { email: address("over") }, hal.cookie);
     expect(full.status).toBe(409);
     expect(await full.json()).toEqual({ error: "There is no room for new members just now." });
-    const admins = await post("/admin/invites", { email: address("over") }, owner.cookie);
-    expect(admins.status).toBe(409);
-    expect(((await admins.json()) as { error: string }).error).toContain("ceiling");
+    expect(await ask(owner, { email: address("over") })).toMatchObject({
+      status: 409,
+      error: expect.stringContaining("ceiling"),
+    });
     // Nothing was written for either, and the member's supply is as it was.
     expect((await mine(hal.cookie)).left).toBe(4);
 
     // Withdrawing the open one makes room again.
     const { invites } = await mine(hal.cookie);
     await call(`/invites/${invites[0]?.id}`, { method: "DELETE", cookie: hal.cookie });
-    expect((await post("/admin/invites", { email: address("room") }, owner.cookie)).status).toBe(
-      201,
-    );
+    expect(await ask(owner, { email: address("room") })).toHaveProperty("invite");
   });
 
   it("is set by the admin with a new member's supply, and recorded", async () => {
@@ -568,7 +562,7 @@ describe("the ceiling on members", () => {
 
     // A new member starts with what is set now.
     const to = address("five");
-    await post("/admin/invites", { email: to }, owner.cookie);
+    await invited(owner, { email: to });
     const registered = await register(tokenIn(mailTo(to)), "Five");
     expect((await mine(cookieFrom(registered))).left).toBe(5);
 

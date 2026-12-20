@@ -1,6 +1,8 @@
 import { env } from "cloudflare:test";
-import { AiSettings, Me, SearchResponse, WebSearchTrial } from "@library/schema";
+import { Me, SearchResponse } from "@library/schema";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import * as changes from "../src/admin";
+import { actorOf } from "../src/admin-audit";
 import { forgetSettings, workloadConfig } from "../src/ai";
 import { EncyclopediaActions } from "../src/encyclopedia/actions";
 import { STALLED_AFTER_MS } from "../src/pipeline";
@@ -10,8 +12,9 @@ import { article, clearQueue, highlightPassage, saveAndProcess } from "./intelli
 import type { FakeGateway } from "./models";
 
 /**
- * The admin page for AI settings (decision 179). Settings apply to every account, so each test
- * puts the defaults back afterwards.
+ * The admin's AI settings (decision 179), asked for as the portal's service asks for them, the one
+ * door (decision 871): who may is that service's test. Settings apply to every account, so each
+ * test puts the defaults back afterwards.
  */
 let gateway: FakeGateway;
 beforeEach(() => {
@@ -52,35 +55,39 @@ async function keepRunsOf(...accounts: string[]) {
     .run();
 }
 
-async function settings(cookie: string) {
-  const response = await call("/admin/ai", { cookie });
-  expect(response.status).toBe(200);
-  return AiSettings.parse(await response.json());
+const actor = (adminId: string) => actorOf(env.DB, adminId, "portal");
+const settings = () => changes.aiSettings(testEnv);
+
+/** Sets a workload's model: the settings after it, or the refusal. */
+async function put(adminId: string, workload: string, body: unknown) {
+  const done = await changes.setModel(testEnv, await actor(adminId), workload, body);
+  return changes.isProblem(done) ? done : { status: 200 as const, view: await settings() };
 }
 
-async function put(cookie: string, workload: string, body: unknown) {
-  return call(`/admin/ai/${workload}`, { method: "PUT", cookie, body: JSON.stringify(body) });
+/** Puts a workload back on its default: the settings after it, or the refusal. */
+async function reset(adminId: string, workload: string) {
+  const done = await changes.resetModel(testEnv, await actor(adminId), workload);
+  return changes.isProblem(done) ? done : { status: 200 as const, view: await settings() };
+}
+
+/** The settings after a change that was not refused. */
+function viewOf(answer: Awaited<ReturnType<typeof put>>) {
+  if (!("view" in answer)) throw new Error(`refused: ${answer.error}`);
+  return answer.view;
 }
 
 const CHAT_PRICE = { input: 2, output: 10 };
 
-describe("admin page for AI settings", () => {
-  it("is for admins only, and /me says who is one", async () => {
+describe("the admin's AI settings", () => {
+  it("/me says who is an admin", async () => {
     const member = await createUser();
-    expect((await call("/admin/ai", { cookie: member.cookie })).status).toBe(403);
-    expect(
-      (await put(member.cookie, "summarise", { kind: "chat", model: "x", price: CHAT_PRICE }))
-        .status,
-    ).toBe(403);
     expect(Me.parse(await (await call("/me", { cookie: member.cookie })).json()).admin).toBe(false);
-
     const owner = await createAdmin();
     expect(Me.parse(await (await call("/me", { cookie: owner.cookie })).json()).admin).toBe(true);
   });
 
   it("lists every workload with its default model, and the catalogue of models to pick from", async () => {
-    const { cookie } = await createAdmin();
-    const view = await settings(cookie);
+    const view = await settings();
     const base = workloadConfig(env);
     expect(view.workloads.map((w) => w.workload).sort()).toEqual(
       [
@@ -120,8 +127,7 @@ describe("admin page for AI settings", () => {
   });
 
   it("offers every default model in the catalogue, at the price the default meters", async () => {
-    const { cookie } = await createAdmin();
-    const view = await settings(cookie);
+    const view = await settings();
     for (const state of view.workloads) {
       const entry = view.catalogue.find(
         (m) => m.model === state.default.model && m.kind === state.kind,
@@ -135,21 +141,13 @@ describe("admin page for AI settings", () => {
     for (const m of view.catalogue) expect(m.model, m.model).not.toMatch(/claude-\w+-\d+-\d/);
   });
 
-  it("tries one real web search with the provider in use, for admins only", async () => {
-    const { id, cookie } = await createAdmin();
-    const member = await createUser();
-    const ask = (who: string, query: string) =>
-      call("/admin/ai/websearch/try", {
-        cookie: who,
-        method: "POST",
-        body: JSON.stringify({ query }),
-      });
-    expect((await ask(member.cookie, "queues")).status).toBe(403);
-    expect((await ask(cookie, "q")).status).toBe(400);
+  it("tries one real web search with the provider in use", async () => {
+    const { id } = await createAdmin();
+    const ask = async (query: string) => changes.tryWebSearch(testEnv, await actor(id), query);
+    expect(await ask("q")).toMatchObject({ status: 400 });
 
-    const response = await ask(cookie, "message queue backpressure");
-    expect(response.status).toBe(200);
-    const trial = WebSearchTrial.parse(await response.json());
+    const trial = await ask("message queue backpressure");
+    if (changes.isProblem(trial)) throw new Error(trial.error);
     expect(trial).toMatchObject({ provider: "exa", ok: true, error: null });
     expect(trial.results.map((r) => r.url)).toEqual([
       "https://queues.example/backpressure-in-practice",
@@ -165,37 +163,35 @@ describe("admin page for AI settings", () => {
 
     // A key the gateway refuses is shown, not thrown.
     gateway.webSearchStatus = 400;
-    const failed = WebSearchTrial.parse(await (await ask(cookie, "queues")).json());
+    const failed = await ask("queues");
     expect(failed).toMatchObject({ ok: false, results: [] });
-    expect(failed.error).toMatch(/web search failed \(400\)/);
+    expect((failed as { error: string }).error).toMatch(/web search failed \(400\)/);
     gateway.webSearchStatus = 200;
   });
 
   it("switches the web search provider, and refuses a setting of another kind", async () => {
-    const { cookie } = await createAdmin();
+    const { id } = await createAdmin();
     const linkup = { kind: "search", model: "linkup", limit: 5, price: { input: 5000, output: 0 } };
-    const response = await put(cookie, "websearch", linkup);
-    expect(response.status).toBe(200);
-    const view = AiSettings.parse(await response.json());
+    const view = viewOf(await put(id, "websearch", linkup));
     expect(view.workloads.find((w) => w.workload === "websearch")?.current).toEqual(linkup);
     expect(
-      (await put(cookie, "websearch", { kind: "chat", model: "x", price: CHAT_PRICE })).status,
+      (await put(id, "websearch", { kind: "chat", model: "x", price: CHAT_PRICE })).status,
     ).toBe(400);
-    expect((await put(cookie, "websearch", { ...linkup, limit: 11 })).status).toBe(400);
-    expect((await call("/admin/ai/websearch", { cookie, method: "DELETE" })).status).toBe(200);
+    expect((await put(id, "websearch", { ...linkup, limit: 11 })).status).toBe(400);
+    expect((await reset(id, "websearch")).status).toBe(200);
   });
 
   it("switches a feature's model for every account, meters at its price, and resets to the default", async () => {
-    const { cookie } = await createAdmin();
+    const { id } = await createAdmin();
     const member = await createUser();
-    const response = await put(cookie, "summarise", {
-      kind: "chat",
-      model: "provider/new-model",
-      fallback: "provider/backup",
-      price: CHAT_PRICE,
-    });
-    expect(response.status).toBe(200);
-    const view = AiSettings.parse(await response.json());
+    const view = viewOf(
+      await put(id, "summarise", {
+        kind: "chat",
+        model: "provider/new-model",
+        fallback: "provider/backup",
+        price: CHAT_PRICE,
+      }),
+    );
     const summarise = view.workloads.find((w) => w.workload === "summarise");
     expect(summarise?.current).toMatchObject({
       model: "provider/new-model",
@@ -220,8 +216,7 @@ describe("admin page for AI settings", () => {
       .first<{ cost_micro_eur: number }>();
     expect(cost?.cost_micro_eur).toBeGreaterThan(0);
 
-    const reset = await call("/admin/ai/summarise", { method: "DELETE", cookie });
-    const after = AiSettings.parse(await reset.json()).workloads.find(
+    const after = viewOf(await reset(id, "summarise")).workloads.find(
       (w) => w.workload === "summarise",
     );
     expect(after?.current).toEqual(after?.default);
@@ -229,11 +224,11 @@ describe("admin page for AI settings", () => {
   });
 
   it("refuses a setting of the wrong kind, an embedding of the wrong size, and a fallback for the Librarian", async () => {
-    const { cookie } = await createAdmin();
-    expect(
-      (await put(cookie, "decide", { kind: "chat", model: "x", price: CHAT_PRICE })).status,
-    ).toBe(400);
-    const wrongSize = await put(cookie, "embed", {
+    const { id } = await createAdmin();
+    expect((await put(id, "decide", { kind: "chat", model: "x", price: CHAT_PRICE })).status).toBe(
+      400,
+    );
+    const wrongSize = await put(id, "embed", {
       kind: "embedding",
       model: "other-embedding",
       protocol: "workers-ai",
@@ -241,11 +236,10 @@ describe("admin page for AI settings", () => {
       minSimilarity: 0.5,
       price: { input: 0.01, output: 0 },
     });
-    expect(wrongSize.status).toBe(400);
-    expect(await wrongSize.text()).toMatch(/1024/);
+    expect(wrongSize).toMatchObject({ status: 400, error: expect.stringMatching(/1024/) });
     expect(
       (
-        await put(cookie, "agent", {
+        await put(id, "agent", {
           kind: "chat",
           model: "a",
           fallback: "b",
@@ -253,11 +247,11 @@ describe("admin page for AI settings", () => {
         })
       ).status,
     ).toBe(400);
-    expect((await call("/admin/ai/nothing", { method: "DELETE", cookie })).status).toBe(404);
+    expect((await reset(id, "nothing")).status).toBe(404);
   });
 
   it("re-embeds every library when the embedding model changes, searching by keyword meanwhile", async () => {
-    const { cookie, id: admin } = await createAdmin();
+    const { id: admin } = await createAdmin();
     const member = await createUser();
     const item = await saveAndProcess(
       member.cookie,
@@ -272,16 +266,16 @@ describe("admin page for AI settings", () => {
     await drainQueue();
     gateway.calls = [];
 
-    const response = await put(cookie, "embed", {
-      kind: "embedding",
-      model: "new-embedding",
-      protocol: "workers-ai",
-      dimensions: 1024,
-      minSimilarity: 0.4,
-      price: { input: 0.02, output: 0 },
-    });
-    expect(response.status).toBe(200);
-    const started = AiSettings.parse(await response.json()).reembed;
+    const started = viewOf(
+      await put(admin, "embed", {
+        kind: "embedding",
+        model: "new-embedding",
+        protocol: "workers-ai",
+        dimensions: 1024,
+        minSimilarity: 0.4,
+        price: { input: 0.02, output: 0 },
+      }),
+    ).reembed;
     expect(started).toMatchObject({ model: "new-embedding", running: true, done: 0 });
     expect(started?.total).toBeGreaterThanOrEqual(3); // the item, the highlight and its note
     // Every account has a run of its own, one with nothing to embed too.
@@ -299,7 +293,7 @@ describe("admin page for AI settings", () => {
     const embedded = gateway.callsFor("embed");
     expect(embedded.length).toBeGreaterThan(0);
     expect(embedded.every((c) => c.model === "new-embedding")).toBe(true);
-    const finished = (await settings(cookie)).reembed;
+    const finished = (await settings()).reembed;
     expect(finished).toMatchObject({ running: false });
     expect(finished?.done).toBe(finished?.total);
 
@@ -311,7 +305,7 @@ describe("admin page for AI settings", () => {
   });
 
   it("starts a re-embedding again when its messages were lost, and embeds a capture's description (#261)", async () => {
-    const { cookie } = await createAdmin();
+    const { id } = await createAdmin();
     const member = await createUser("Member");
     const item = await saveAndProcess(
       member.cookie,
@@ -345,7 +339,7 @@ describe("admin page for AI settings", () => {
       namespace: member.id,
     });
 
-    const response = await put(cookie, "embed", {
+    const response = await put(id, "embed", {
       kind: "embedding",
       model: "new-embedding",
       protocol: "workers-ai",
@@ -392,16 +386,17 @@ describe("admin page for AI settings", () => {
   });
 
   it("does not re-embed when only the embedding price or cutoff changes", async () => {
-    const { cookie } = await createAdmin();
+    const { id } = await createAdmin();
     const base = workloadConfig(env).embed;
-    const response = await put(cookie, "embed", {
-      kind: "embedding",
-      ...base,
-      minSimilarity: 0.6,
-      price: { input: 0.5, output: 0 },
-    });
-    expect(response.status).toBe(200);
-    expect(AiSettings.parse(await response.json()).reembed).toBeNull();
+    const view = viewOf(
+      await put(id, "embed", {
+        kind: "embedding",
+        ...base,
+        minSimilarity: 0.6,
+        price: { input: 0.5, output: 0 },
+      }),
+    );
+    expect(view.reembed).toBeNull();
     expect(queued.some((m) => m.stage === "reembed")).toBe(false);
   });
 });

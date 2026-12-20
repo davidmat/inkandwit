@@ -5,8 +5,8 @@
  * re-embeds every library.
  *
  * Every change is a function here that takes the admin as an `Actor` and writes its audit record
- * in the same batch (decision 762). Two doors call them: the admin portal, through `AdminService`,
- * and the web app's admin page, through the routes at the end of this file.
+ * in the same batch (decision 762). One door calls them: the admin portal, through `AdminService`.
+ * The API has no admin route (decision 871).
  */
 import { settingOf, WORKLOAD_KIND, type Workload, WorkloadSetting } from "@library/ai";
 import {
@@ -22,14 +22,11 @@ import {
   type PortalWays,
   type WebSearchTrial,
 } from "@library/schema";
-import { Hono } from "hono";
-import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import catalogueFile from "../config/models.json";
-import { type Actor, actorOf, auditRecord } from "./admin-audit";
-import { ADDRESS, adminJobs } from "./admin-jobs";
+import { type Actor, auditRecord } from "./admin-audit";
+import { ADDRESS } from "./admin-jobs";
 import { effectiveConfig, forgetSettings, modelsFor, storedSettings, workloadConfig } from "./ai";
-import type { AppEnv } from "./auth";
 import { GOOGLE_SETTING, googleSignIn } from "./google";
 import { allOf, inviteInsert, inviteLink, mailInvite, type NewInvite, whyNot } from "./invites";
 import { memberLimits, roomFor, unknownAddress } from "./limits";
@@ -101,7 +98,10 @@ export function settingProblem(
   return null;
 }
 
-/** A change that was refused, with the status a route answers it with. */
+/**
+ * A change that was refused. The status says what kind of refusal it is (400 the input, 404 no
+ * such thing, 409 it cannot be done now, 503 it could not be started); no route answers with it.
+ */
 export type Problem = { error: string; status: 400 | 404 | 409 | 503 };
 
 /** Sets a workload's model. The input is an `AiSetting` of the workload's kind. */
@@ -187,7 +187,7 @@ export async function restartReembed(env: Env, actor: Actor): Promise<void> {
   await startReembed(env, config.embed.model);
 }
 
-/** Where a change of model came from: the admin page, or a bench run (decision 338). */
+/** Where a change of model came from: the admin portal, or a bench run (decision 338). */
 export type SettingSource =
   | { via: "admin" }
   | { via: "bench"; runId: string; score: number; cases: number; datasetVersion: string };
@@ -426,60 +426,6 @@ export async function setGoogle(
   return portalWays(env);
 }
 
-// The web app's admin page reaches the same functions through these routes, until the page goes
-// (decision 778).
-const requireAdmin = createMiddleware<AppEnv>(async (c, next) => {
-  if (!(await isAdmin(c.env.DB, c.var.userId))) return c.json({ error: "admins only" }, 403);
-  await next();
-});
-const appActor = (c: { env: Env; var: { userId: string } }) =>
-  actorOf(c.env.DB, c.var.userId, "app");
 /** Whether a function's answer is a refusal. */
 export const isProblem = (answer: unknown): answer is Problem =>
   typeof answer === "object" && answer !== null && "error" in answer && "status" in answer;
-
-export const admin = new Hono<AppEnv>();
-admin.use("*", requireAdmin);
-admin.route("/jobs", adminJobs);
-
-admin.get("/ai", async (c) => c.json(await aiSettings(c.env)));
-
-admin.put("/ai/:workload", async (c) => {
-  const body: unknown = await c.req.json().catch(() => null);
-  const done = await setModel(c.env, await appActor(c), c.req.param("workload"), body);
-  if (isProblem(done)) return c.json({ error: done.error }, done.status);
-  return c.json(await aiSettings(c.env));
-});
-
-admin.delete("/ai/:workload", async (c) => {
-  const done = await resetModel(c.env, await appActor(c), c.req.param("workload"));
-  if (isProblem(done)) return c.json({ error: done.error }, done.status);
-  return c.json(await aiSettings(c.env));
-});
-
-admin.post("/ai/websearch/try", async (c) => {
-  const body = (await c.req.json().catch(() => null)) as { query?: unknown } | null;
-  const trial = await tryWebSearch(c.env, await appActor(c), body?.query);
-  if (isProblem(trial)) return c.json({ error: trial.error }, trial.status);
-  return c.json(trial);
-});
-
-admin.post("/ai/reembed", async (c) => {
-  await restartReembed(c.env, await appActor(c));
-  return c.json(await aiSettings(c.env));
-});
-
-admin.get("/invites", async (c) => c.json(await listInvites(c.env.DB)));
-
-admin.post("/invites", async (c) => {
-  const body: unknown = await c.req.json().catch(() => ({}));
-  const created = await createInvite(c.env, await appActor(c), body);
-  if (isProblem(created)) return c.json({ error: created.error }, created.status);
-  return c.json(created, 201);
-});
-
-admin.delete("/invites/:id", async (c) => {
-  const found = await revokeInvite(c.env.DB, await appActor(c), c.req.param("id"));
-  if (isProblem(found)) return c.json({ error: found.error }, found.status);
-  return c.json(found);
-});

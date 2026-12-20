@@ -1,7 +1,7 @@
 /**
  * Workload aliases (docs/architecture.md, "Models"). Application code names a workload; which
  * model serves it lives in configuration: the API Worker's `WORKLOADS` variable for the defaults,
- * and the admin page's settings over them (decision 179).
+ * and the admin's settings over them (decision 179).
  */
 
 export const WORKLOADS = [

@@ -411,16 +411,6 @@ export const demoApi: Api = {
   // An answer being written stays as it is: the screen shows the Librarian at work.
   followAnswer: () => never(),
   saveAnswer: () => fail(),
-  aiSettings: () => data(F.AI_SETTINGS, F.AI_SETTINGS),
-  setAiSetting: () => fail(),
-  resetAiSetting: () => fail(),
-  restartReembed: () => fail(),
-  tryWebSearch: () => fail(),
-  invites: () => data({ invites: F.INVITES }, { invites: [] }),
-  createInvite: () => fail(),
-  revokeInvite: () => fail(),
-  jobs: () => data({ jobs: F.JOBS }, { jobs: [] }),
-  runJob: () => fail(),
   // The member's Librarian is resting (`member`): the one line a member sees of fair use.
   membership: () =>
     state === "member"

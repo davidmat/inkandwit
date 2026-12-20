@@ -54,7 +54,7 @@ Review the pull request and merge it when you want it live. The merge deploys st
 
 Accounts, invites and passkeys, including the first account of a new environment, are in [Accounts, invites and passkeys](accounts.md). Every workflow and secret the deploy uses is in [Deploys and workflows](operations.md).
 
-Models need no gateway routes: each workload's model is set on the web app's admin page, over the defaults in the API Worker's `WORKLOADS` (decision 179), and the provider keys are stored in the `library` AI Gateway under the alias `default`.
+Models need no gateway routes: each workload's model is set in the admin portal, over the defaults in the API Worker's `WORKLOADS` (decision 179), and the provider keys are stored in the `library` AI Gateway under the alias `default`.
 
 ## 6. WebMCP origin trial
 

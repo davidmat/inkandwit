@@ -1,10 +1,15 @@
 import { env } from "cloudflare:test";
-import { CreatedInvite, Invite, InviteList, Me } from "@library/schema";
+import { Me } from "@library/schema";
 import { describe, expect, it } from "vitest";
+import * as changes from "../src/admin";
+import { actorOf } from "../src/admin-audit";
 import { SoftwareAuthenticator } from "./authenticator";
-import { call, cookieFrom, createInvite, createUser, WEB_ORIGIN } from "./helpers";
+import { call, cookieFrom, createInvite, createUser, testEnv, WEB_ORIGIN } from "./helpers";
 
-/** Invites made on the admin page (decision 241). */
+/**
+ * Invites an admin makes (decision 241), asked for as the portal's service asks for them, the one
+ * door (decision 871): who may is that service's test.
+ */
 
 const post = (path: string, body: unknown, cookie?: string) =>
   call(path, { method: "POST", body: JSON.stringify(body), ...(cookie ? { cookie } : {}) });
@@ -32,18 +37,19 @@ async function register(token: string, name: string) {
 
 const tokenOf = (link: string | null) => new URL(link ?? "").hash.replace("#invite=", "");
 
-describe("invites on the admin page", () => {
-  it("are for admins only", async () => {
-    const member = await createUser();
-    expect((await call("/admin/invites", { cookie: member.cookie })).status).toBe(403);
-    expect((await post("/admin/invites", {}, member.cookie)).status).toBe(403);
-  });
+const actor = (owner: { id: string }) => actorOf(env.DB, owner.id, "portal");
 
+/** An invite an admin made, with its link. */
+async function invited(owner: { id: string }, body: unknown = {}) {
+  const made = await changes.createInvite(testEnv, await actor(owner), body);
+  if (changes.isProblem(made)) throw new Error(made.error);
+  return made;
+}
+
+describe("an admin's invites", () => {
   it("makes a one-time link that registers a new account, and lists who used it", async () => {
     const owner = await createAdmin();
-    const response = await post("/admin/invites", { note: "for Ada", days: 3 }, owner.cookie);
-    expect(response.status).toBe(201);
-    const { invite, link } = CreatedInvite.parse(await response.json());
+    const { invite, link } = await invited(owner, { note: "for Ada", days: 3 });
     expect(link?.startsWith(`${WEB_ORIGIN}/register#invite=`)).toBe(true);
     expect(invite).toMatchObject({ note: "for Ada", usedAt: null, revoked: false });
     expect(invite.expiresAt - invite.createdAt).toBe(3 * 86_400_000);
@@ -62,39 +68,34 @@ describe("invites on the admin page", () => {
     expect(me?.admin).toBe(false);
     expect((await register(tokenOf(link), "Ada again")).status).toBe(403);
 
-    const list = InviteList.parse(
-      await (await call("/admin/invites", { cookie: owner.cookie })).json(),
-    );
+    const list = await changes.listInvites(env.DB);
     const listed = list.invites.find((i) => i.id === invite.id);
     expect(listed).toMatchObject({ usedBy: "Ada", revoked: false });
     expect(listed?.usedAt).not.toBeNull();
     // A used invite cannot be withdrawn.
-    expect(
-      (await call(`/admin/invites/${invite.id}`, { method: "DELETE", cookie: owner.cookie }))
-        .status,
-    ).toBe(409);
+    expect(await changes.revokeInvite(env.DB, await actor(owner), invite.id)).toMatchObject({
+      status: 409,
+    });
   });
 
   it("withdraws an unused invite, after which its link no longer works", async () => {
     const owner = await createAdmin();
-    const { invite, link } = CreatedInvite.parse(
-      await (await post("/admin/invites", {}, owner.cookie)).json(),
-    );
+    const { invite, link } = await invited(owner);
     expect(invite.expiresAt - invite.createdAt).toBe(14 * 86_400_000);
-    const withdrawn = await call(`/admin/invites/${invite.id}`, {
-      method: "DELETE",
-      cookie: owner.cookie,
+    expect(await changes.revokeInvite(env.DB, await actor(owner), invite.id)).toMatchObject({
+      revoked: true,
     });
-    expect(Invite.parse(await withdrawn.json()).revoked).toBe(true);
     expect((await register(tokenOf(link), "Too late")).status).toBe(403);
-    expect(
-      (await call("/admin/invites/nope", { method: "DELETE", cookie: owner.cookie })).status,
-    ).toBe(404);
+    expect(await changes.revokeInvite(env.DB, await actor(owner), "nope")).toMatchObject({
+      status: 404,
+    });
   });
 
   it("refuses an invite that lasts too long", async () => {
     const owner = await createAdmin();
-    expect((await post("/admin/invites", { days: 90 }, owner.cookie)).status).toBe(400);
+    expect(await changes.createInvite(testEnv, await actor(owner), { days: 90 })).toMatchObject({
+      status: 400,
+    });
   });
 });
 
@@ -122,9 +123,7 @@ describe("an invite is spent only with the account it makes (#264)", () => {
 
   it("gives the invite back when the passkey cannot be stored", async () => {
     const owner = await createAdmin();
-    const { link, invite } = CreatedInvite.parse(
-      await (await post("/admin/invites", { days: 1 }, owner.cookie)).json(),
-    );
+    const { link, invite } = await invited(owner, { days: 1 });
     const { userId, finish } = await begin(tokenOf(link));
     const trigger = `refuse_${userId.replace(/\W/g, "")}`;
     await env.DB.prepare(

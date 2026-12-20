@@ -1,6 +1,6 @@
 /**
  * The Models page's forms (decision 179): from what the admin picked to the `AiSetting` the
- * service is asked to store. The pages run no script, so what the web app's admin page worked out
+ * service is asked to store. The pages run no script, so what a page with script would work out
  * in the browser is worked out here.
  */
 import type { AiCatalogueModel, AiModelKind, AiSetting, AiWorkload } from "@library/schema";

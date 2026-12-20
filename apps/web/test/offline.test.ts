@@ -87,7 +87,7 @@ describe("offline reading", () => {
         : undefined;
     const { context, page } = await openControlled(app);
     try {
-      for (const path of ["/search?q=agent", "/chat", "/admin"]) {
+      for (const path of ["/search?q=agent", "/chat"]) {
         await page.goto(`${app.origin}${path}`);
         await page.waitForLoadState("networkidle");
       }

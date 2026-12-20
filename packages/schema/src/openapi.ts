@@ -100,7 +100,6 @@ function operation(o: Operation, names: Map<z.ZodType, string>): Json {
   return {
     operationId: o.id,
     summary: o.summary,
-    ...(o.admin ? { tags: ["admin"] } : {}),
     security: o.auth === false ? [] : [{ session: [] }],
     ...(parameters.length ? { parameters } : {}),
     ...(body ? { requestBody: body } : {}),

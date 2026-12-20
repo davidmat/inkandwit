@@ -755,7 +755,7 @@ describe("web search (decision 186)", () => {
     expect(called).toBe(false);
   });
 
-  it("is a setting of its own kind on the admin page", () => {
+  it("is a setting of its own kind in the admin portal", () => {
     expect(settingOf(config, "websearch")).toEqual({
       kind: "search",
       model: "search-provider",
@@ -770,7 +770,7 @@ describe("web search (decision 186)", () => {
   });
 });
 
-describe("admin page settings (decision 179)", () => {
+describe("the admin's settings (decision 179)", () => {
   it("lay a workload's model and price over the configuration, ignoring a setting of the wrong kind", () => {
     const applied = applySettings(config, {
       summarise: {

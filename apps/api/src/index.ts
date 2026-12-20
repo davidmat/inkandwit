@@ -81,7 +81,6 @@ import { accountEmail, askEmailChange } from "./account-email";
 import { acceptAcquisition, saveEntry } from "./acquire";
 import { highlightQuote, startProcessing } from "./actions";
 import { Activities } from "./activity";
-import { admin } from "./admin";
 import { adminSignIn } from "./admin-service";
 import { AgentBudgetRefused, agentRuntime, DraftNotWritten } from "./agent/runtime";
 import { modelsFor } from "./ai";
@@ -1713,7 +1712,6 @@ api.get("/changes", async (c) => {
   return c.json(await changesSince(c.env.DB, c.var.userId, cursor, limit));
 });
 
-api.route("/admin", admin);
 api.route("/push", push);
 api.route("/webmcp", webmcp);
 app.route("/", api);
@@ -1761,7 +1759,7 @@ export default {
     ),
   // The cron trigger in wrangler.jsonc, every 15 minutes: stalled pipeline stages, Periodicals
   // checks and expiry, the Librarian's, Publicist's and Encyclopedia's schedules, and the
-  // Bulletin's housekeeping. Each step is recorded for the admin page (decision 370).
+  // Bulletin's housekeeping. Each step is recorded for the admin portal (decision 370).
   scheduled: async (_controller, env) => {
     await runScheduledJobs(env);
   },
