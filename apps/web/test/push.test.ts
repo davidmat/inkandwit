@@ -12,6 +12,14 @@ vi.setConfig({ testTimeout: 90_000 });
 
 let app: BuiltApp;
 
+/** The service worker's scope as the test uses it: what it shows, and how many it has shown. */
+interface Showing {
+  shown: number;
+  registration: {
+    showNotification(title: string, options?: NotificationOptions): Promise<void>;
+  };
+}
+
 beforeAll(async () => {
   app = await startBuiltApp({ main: {} }, { fullChromium: true });
 }, 180_000);
@@ -34,11 +42,22 @@ describe("push notifications", () => {
       });
       await cdp.send("ServiceWorker.enable");
       await expect.poll(() => ids.length).toBeGreaterThan(0);
-      // Chrome drops a stored notification it does not see on screen when it first lists them
-      // (it lines the store up with the screen once, as it starts); list them once first, so a
-      // notification shown during that first pass is not dropped.
-      await page.evaluate(async () => {
-        await (await navigator.serviceWorker.ready).getNotifications();
+      // Chrome lines its store of notifications up with the screen each time they are listed,
+      // and drops one that is stored and not yet on screen: a list asked for while the worker is
+      // showing a notification loses it for good (five of fifteen, with lists asked for all the
+      // while; none of forty once the worker had shown it). Delivering a push answers before the
+      // worker has handled it, so the test counts what the worker has finished showing and lists
+      // only after that.
+      const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+      const shown = () => worker.evaluate(() => (self as unknown as Showing).shown);
+      await worker.evaluate(() => {
+        const scope = self as unknown as Showing;
+        const show = scope.registration.showNotification.bind(scope.registration);
+        scope.shown = 0;
+        scope.registration.showNotification = async (title, options) => {
+          await show(title, options);
+          scope.shown += 1;
+        };
       });
       await cdp.send("ServiceWorker.deliverPushMessage", {
         origin: app.origin,
@@ -53,26 +72,23 @@ describe("push notifications", () => {
           },
         }),
       });
-      await expect
-        .poll(
-          () =>
-            page.evaluate(async () => {
-              const registration = await navigator.serviceWorker.ready;
-              return (await registration.getNotifications()).map((n) => ({
-                title: n.title,
-                body: n.body,
-                navigate: (n.data as { navigate?: string }).navigate,
-              }));
-            }),
-          { timeout: 15_000 },
-        )
-        .toEqual([
-          {
-            title: "Two new cards on the Bulletin",
-            body: "A link between two highlights",
-            navigate: `${app.origin}/bulletin`,
-          },
-        ]);
+      await expect.poll(shown, { timeout: 15_000 }).toBe(1);
+      expect(
+        await page.evaluate(async () => {
+          const registration = await navigator.serviceWorker.ready;
+          return (await registration.getNotifications()).map((n) => ({
+            title: n.title,
+            body: n.body,
+            navigate: (n.data as { navigate?: string }).navigate,
+          }));
+        }),
+      ).toEqual([
+        {
+          title: "Two new cards on the Bulletin",
+          body: "A link between two highlights",
+          navigate: `${app.origin}/bulletin`,
+        },
+      ]);
     } finally {
       await context.close();
     }

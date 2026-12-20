@@ -1599,7 +1599,26 @@ describe("a dialog holds the page still, and a click beside it closes it (#379)"
 describe("the Library's states keep their place (#382)", () => {
   it("keeps the tabs' counts and Up next's room when it is opened again while it loads", async () => {
     for (const size of ["desktop", "tablet", "phone"] as const) {
-      const page = await harness.open(named("library-reading"), size, "light", "ready");
+      // Up next settles after it is drawn: on CI the block was 38 pixels shorter once its fonts
+      // had arrived, and the place kept the first height. Here it is drawn 37 pixels taller than
+      // it will be, by a rule that goes once the page is there.
+      const page = await harness.open(
+        named("library-reading"),
+        size,
+        "light",
+        "ready",
+        async (p) => {
+          await p.addInitScript(() => {
+            addEventListener("DOMContentLoaded", () => {
+              if (sessionStorage.getItem("settled")) return;
+              const style = document.createElement("style");
+              style.id = "unsettled";
+              style.textContent = ".up-next h2 { margin-bottom: 37px !important; }";
+              document.head.append(style);
+            });
+          });
+        },
+      );
       try {
         const drawn = () =>
           page.evaluate(() => {
@@ -1620,7 +1639,16 @@ describe("the Library's states keep their place (#382)", () => {
             };
           });
         await page.locator(".lib-rows > li").first().waitFor();
+        const unsettled = await drawn();
+        // It settles, and the room kept is the room it has when the page is left.
+        await page.evaluate(async () => {
+          await document.fonts.ready;
+          sessionStorage.setItem("settled", "1");
+          document.getElementById("unsettled")?.remove();
+          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        });
         const ready = await drawn();
+        expect(unsettled.upNext?.[3], size).toBe((ready.upNext?.[3] ?? 0) + 37);
         expect(ready.tabs, size).toEqual(["Reading 9", "Reference 3", "Stacks 2", "All 15"]);
         expect(ready.place, size).toBe(false);
         expect(ready.cards, size).toBe(5);

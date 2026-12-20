@@ -516,18 +516,28 @@ export function Library({
     }
   }, [api, shown, view, filter, last]);
 
-  // The room Up next takes is measured once it is drawn, for its place the next time (#382).
+  // The room Up next takes is kept for its place the next time (#382): measured when it is drawn,
+  // and again whenever its size changes after that, because it settles later than it is drawn
+  // (its fonts arrive, the window is resized). The room kept is the room it had when it was left.
   const upNextBlock = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     if (view !== "reading" || items === null || answered !== "reading") return;
     const block = upNextBlock.current;
-    last.upNext = block
-      ? {
-          entries: upNext.length,
-          height: block.getBoundingClientRect().height,
-          width: window.innerWidth,
-        }
-      : null;
+    if (!block) {
+      last.upNext = null;
+      return;
+    }
+    const measure = () => {
+      const height = block.getBoundingClientRect().height;
+      // Nothing to keep of a block that is not laid out (a page being put away).
+      if (height === 0 && last.upNext) return;
+      last.upNext = { entries: upNext.length, height, width: window.innerWidth };
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(block);
+    return () => observer.disconnect();
   }, [view, items, answered, upNext, last]);
 
   // This page reads its list again after its own changes (`act`); a change made elsewhere, such
