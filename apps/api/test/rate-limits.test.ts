@@ -279,9 +279,29 @@ async function everyDoor(member: { id: string; cookie: string }) {
       `INSERT INTO acquisitions (id, user_id, url, reason, origin, state, created_at, updated_at)
        VALUES (?, ?, ?, 'Worth reading', 'web_search', 'pending', ?, ?)`,
     ).bind(id, member.id, `https://example.com/suggested-${n}-${id}`, at, at);
+  // An entry of a periodical she follows, not saved yet: saving it would make a new item.
+  const source = newId();
+  const entry = newId();
   await env.DB.batch([
     suggestion(acquisition, 1),
     suggestion(carded, 2),
+    env.DB.prepare(
+      `INSERT INTO sources (id, user_id, kind, address, title, next_check_at, created_at, updated_at)
+       VALUES (?, ?, 'rss', ?, 'A feed', 0, ?, ?)`,
+    ).bind(source, member.id, `https://feeds.example/${source}.xml`, at, at),
+    env.DB.prepare(
+      `INSERT INTO entries (id, user_id, source_id, key, url, title, sort_at, expires_at, created_at, updated_at)
+       VALUES (?, ?, ?, 'k1', ?, 'A post', ?, ?, ?, ?)`,
+    ).bind(
+      entry,
+      member.id,
+      source,
+      `https://example.com/entry-${entry}`,
+      at,
+      at + 86_400_000,
+      at,
+      at,
+    ),
     env.DB.prepare(
       `INSERT INTO cards (id, user_id, kind, body, data, state, subject_type, subject_id, fades_at, created_at, updated_at)
        VALUES (?, ?, 'acquisition', 'Read this', '{}', 'new', 'acquisition', ?, ?, ?, ?)`,
@@ -301,7 +321,7 @@ async function everyDoor(member: { id: string; cookie: string }) {
         cookie: member.cookie,
         headers: { "Content-Type": "application/pdf", "Content-Length": String(pdf.length) },
       }),
-    "an entry saved": json("/entries/no-such-entry/save"),
+    "an entry saved": json(`/entries/${entry}/save`),
     "a suggestion accepted": json(`/acquisitions/${acquisition}/accept`),
     "a suggestion's card accepted": json(`/cards/${card}/act`, { action: "accept" }),
     "a save by a tool in the page": json("/webmcp/items", { url: "https://example.com/tool" }),
@@ -313,7 +333,7 @@ async function everyDoor(member: { id: string; cookie: string }) {
   const tools: Record<string, () => Promise<object>> = {
     save: () => service.save(who, { url: "https://example.com/assistant" }),
     acceptAcquisition: () => service.acceptAcquisition(who, { acquisitionId: acquisition }),
-    saveEntry: () => service.saveEntry(who, { entryId: "no-such-entry" }),
+    saveEntry: () => service.saveEntry(who, { entryId: entry }),
   };
   const count = async (sql: string) =>
     (
@@ -321,7 +341,7 @@ async function everyDoor(member: { id: string; cookie: string }) {
         .bind(member.id)
         .first<{ n: number }>()
     )?.n;
-  return { doors, tools, count };
+  return { doors, tools, count, acquisition, entry, service, who };
 }
 
 describe("the limit on saving", () => {
@@ -457,9 +477,64 @@ describe("the day's limit on saving", () => {
       for (const [name, tool] of Object.entries(tools))
         expect(await tool(), name).toEqual({ error: DAY_FULL });
     });
-    // Nothing of it was saved or accepted.
+    // Nothing of it was saved or accepted, and a suggestion that was refused can be taken again.
     expect(await count("items WHERE user_id = ?")).toBe(0);
     expect(await count("acquisitions WHERE user_id = ? AND state = 'pending'")).toBe(2);
     expect(await count("cards WHERE user_id = ? AND state = 'new'")).toBe(1);
+    expect(await count("entries WHERE user_id = ? AND item_id IS NOT NULL")).toBe(0);
+    expect(await count("usage WHERE user_id = ? AND workload = 'save'")).toBe(0);
+    const tomorrow = await doors["a suggestion accepted"]?.();
+    expect(tomorrow?.status).toBe(201);
+  });
+
+  it("answers a save of something already kept with its item, past the day's number too", async () => {
+    const member = await createUser("Saves it twice");
+    const { doors, tools, count, acquisition, entry, service, who } = await everyDoor(member);
+    const url = "https://example.com/kept-already";
+    // The entry and the suggestion lead to the page she is about to save.
+    await env.DB.batch([
+      env.DB.prepare("UPDATE entries SET url = ? WHERE user_id = ? AND id = ?").bind(
+        url,
+        member.id,
+        entry,
+      ),
+      env.DB.prepare("UPDATE acquisitions SET url = ? WHERE user_id = ? AND id = ?").bind(
+        url,
+        member.id,
+        acquisition,
+      ),
+    ]);
+    const post = (path: string, body: unknown = {}) =>
+      call(path, { method: "POST", body: JSON.stringify(body), cookie: member.cookie });
+    await withPortalSetting("daily_saves", "1", async () => {
+      const first = await post("/items", { url });
+      expect(first.status).toBe(202);
+      const { id } = (await first.json()) as { id: string };
+      // The day's one save is made: something new is refused at every door,
+      expect((await doors["a save"]?.())?.status).toBe(403);
+      expect(await tools.save?.()).toEqual({ error: DAY_FULL });
+      // and the page she keeps is answered as on any day, whichever door asks: it makes no item
+      // and costs nothing, so an offline save sent again is never dropped as refused.
+      const again = await post("/items", { url });
+      expect(again.status).toBe(202);
+      expect(await again.json()).toMatchObject({ id });
+      const byTool = await post("/webmcp/items", { url });
+      expect(byTool.status).toBe(200);
+      expect(await byTool.json()).toMatchObject({ item: { id }, existing: true });
+      expect(await service.save(who, { url })).toMatchObject({ itemId: id, alreadySaved: true });
+      const fromEntry = await post(`/entries/${entry}/save`);
+      expect(fromEntry.status).toBe(200);
+      expect(await fromEntry.json()).toMatchObject({ itemId: id });
+      expect(await service.saveEntry(who, { entryId: entry })).toEqual({
+        itemId: id,
+        alreadySaved: true,
+      });
+      const accepted = await post(`/acquisitions/${acquisition}/accept`);
+      expect(accepted.status).toBe(201);
+      expect(await accepted.json()).toMatchObject({ itemId: id });
+    });
+    // One item, booked once.
+    expect(await count("items WHERE user_id = ?")).toBe(1);
+    expect(await count("usage WHERE user_id = ? AND workload = 'save'")).toBe(1);
   });
 });

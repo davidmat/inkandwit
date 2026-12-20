@@ -10,7 +10,7 @@ import { xPost } from "@library/schema/urls";
 import { Library } from "./library";
 import type { PipelineMessage } from "./pipeline";
 import { ARTICLE_LAYOUT, type XApi, xArticleLacksText, xCapture } from "./x-api";
-import { xReader } from "./x-booking";
+import { xUpkeep } from "./x-booking";
 
 /**
  * Most captures looked at in one run. Only captures kept before the layout was marked match, a
@@ -76,17 +76,15 @@ export async function refreshOldXArticles(
     reads++;
     const address = `https://x.com/i/status/${postId}`;
     try {
-      // Booked to the member whose item it brings up to date: the first of them, when several
-      // hold the post, as one read serves them all.
-      const first = held[0];
-      await xCapture(env.DB, api, address, {
-        ...(first ? { reader: xReader(env, first.user_id) } : {}),
-      });
+      // Booked to no member: nobody saved anything just now, and one read serves every member
+      // who holds the post. It counts in the month for everyone, and waits at the ceiling.
+      await xCapture(env.DB, api, address, { reader: xUpkeep(env) });
     } catch (error) {
       console.error("Reading an X Article again failed; trying on the next run", error);
       continue;
     }
-    // Title only, or not read (the day's limit): the items keep what they have.
+    // Title only, or not read (the day's limit, or the month's ceiling): the items keep what they
+    // have.
     if (await xArticleLacksText(env.DB, address)) {
       unchanged++;
       continue;

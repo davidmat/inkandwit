@@ -1,4 +1,5 @@
 import { env } from "cloudflare:test";
+import { monthStart } from "@library/ai";
 import { SaveResponse } from "@library/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectiveConfig } from "../src/ai";
@@ -15,7 +16,7 @@ import {
   xApiFor,
   xCapture,
 } from "../src/x-api";
-import { X_USD_A_POST } from "../src/x-booking";
+import { X_USD_A_POST, xReader } from "../src/x-booking";
 import { REMOVED_BLOCKS, removedIds, runXCompliance } from "../src/x-compliance";
 import { refreshOldXArticles } from "../src/x-refresh";
 import {
@@ -95,6 +96,14 @@ async function booked(userId: string) {
     .first<{ rows: number; posts: number; cost: number }>();
   return row ?? { rows: 0, posts: 0, cost: 0 };
 }
+
+/** What everyone together spent this month, which the ceiling is read from. */
+const everyone = async () =>
+  (
+    await env.DB.prepare("SELECT micro_eur FROM spend_months WHERE month = ?")
+      .bind(monthStart(Date.now()))
+      .first<{ micro_eur: number }>()
+  )?.micro_eur ?? 0;
 
 /** X answering any post by its id, and a thread search with the post it was asked about. */
 const anyPost = () =>
@@ -324,6 +333,40 @@ describe("saving a link to an X post", () => {
       expect(x.calls.length).toBeGreaterThan(calls);
       expect(await booked(grace.id)).toMatchObject({ rows: 1, posts: 2 });
     });
+  });
+
+  it("holds a member's posts for the day before X is asked, so saves at once cannot pass the number", async () => {
+    const x = anyPost();
+    const ada = await createUser();
+    const reader = xReader(testEnv, ada.id);
+    const read = (id: string) =>
+      xCapture(env.DB, x.api, `https://x.com/adalovelace/status/${id}`, { reader });
+    await withPortalSetting("daily_x_posts", "10", async () => {
+      // Four saves of different posts in the same moment, as an import or several queue
+      // consumers make them: each would find the day still empty if it only looked.
+      const captures = await Promise.all([1, 2, 3, 4].map(() => read(newPostId())));
+      // One read held the day's ten posts; the others found no room, and X was asked once.
+      expect(captures.filter((capture) => capture !== null)).toHaveLength(1);
+      expect(x.api.postsRead).toBe(2);
+      // The hold is settled at what X returned, and a refused read left nothing behind.
+      expect(await booked(ada.id)).toMatchObject({ rows: 1, posts: 2 });
+      // So the rest of the day is hers again.
+      expect(await read(newPostId())).not.toBeNull();
+      expect(await booked(ada.id)).toMatchObject({ rows: 2, posts: 4 });
+    });
+  });
+
+  it("gives a member's hold back when X is asked for nothing", async () => {
+    const id = newPostId();
+    const ada = await createUser();
+    // The deployment's own number for the day is 0: the member's posts are held, then given back.
+    const none = new XApi("token", fakeX(() => null).fetchImpl, 0);
+    expect(
+      await xCapture(env.DB, none, `https://x.com/adalovelace/status/${id}`, {
+        reader: xReader(testEnv, ada.id),
+      }),
+    ).toBeNull();
+    expect(await booked(ada.id)).toEqual({ rows: 0, posts: 0, cost: 0 });
   });
 
   it("reads an X Article's text with a request of its own", async () => {
@@ -601,10 +644,13 @@ describe("saving a link to an X post", () => {
       .run();
     text = "The second reading.";
     const before = await booked(ada.id);
+    const month = await everyone();
     const first = await refreshOldXArticles(testEnv, x.api);
     expect(first.refreshed).toBeGreaterThanOrEqual(1);
-    // The read that brings her item up to date is booked to her, like the first.
-    expect((await booked(ada.id)).posts).toBeGreaterThan(before.posts);
+    // The read that brings her item up to date is the app's own upkeep: she saved nothing just
+    // now, so it is in nobody's allowance and nobody's day, only in the month for everyone.
+    expect(await booked(ada.id)).toEqual(before);
+    expect(await everyone()).toBeGreaterThan(month);
     await drainQueue(deps);
     expect(await blocksOf(saved.id)).toContain("The second reading.");
     // Now current, it is not picked again.
@@ -612,6 +658,60 @@ describe("saving a link to an X post", () => {
       .bind(id)
       .first<{ thread: string }>();
     expect(row?.thread).toContain('"layout":2');
+  });
+
+  it("brings an old Article up to date for every member who holds it, whatever any of them has left", async () => {
+    const id = newPostId();
+    const post = apiPost(id, "https://t.co/art", {
+      entities: { urls: [{ start: 0, end: 16, expanded_url: `https://x.com/i/article/${id}` }] },
+    });
+    let text = "The first reading.";
+    const x = fakeX((url) => {
+      if (url.pathname === `/2/tweets/${id}`)
+        return { data: { id, text: post.text, article: { title: "Musings", plain_text: text } } };
+      return { data: [post], includes: { users: [ADA] } };
+    });
+    const deps = { ...noFetch, xApi: x.api };
+    const ada = await createUser();
+    const grace = await createUser();
+    const adas = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    const graces = await saveLink(grace.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    // Both rest: each is at twice the allowance, so nothing more is spent for either of them.
+    const { allowance } = (await env.DB.prepare(
+      "SELECT monthly_budget_micro_eur AS allowance FROM users WHERE id = ?",
+    )
+      .bind(ada.id)
+      .first<{ allowance: number }>()) ?? { allowance: 0 };
+    for (const member of [ada, grace])
+      await env.DB.prepare(
+        "INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at) VALUES (?, ?, 'relate', 'optional', 0, 0, ?, ?)",
+      )
+        .bind(crypto.randomUUID(), member.id, allowance * 2, Date.now())
+        .run();
+    await env.DB.prepare(
+      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":2', '') WHERE post_id = ?",
+    )
+      .bind(id)
+      .run();
+    text = "The second reading.";
+    const before = [await booked(ada.id), await booked(grace.id)];
+
+    // While everyone together is at the month's ceiling, the app's own upkeep waits.
+    const calls = x.calls.length;
+    await withPortalSetting("spend_ceiling_eur", "0", async () => {
+      await refreshOldXArticles(testEnv, x.api);
+    });
+    expect(x.calls).toHaveLength(calls);
+    expect(await blocksOf(adas.id)).toContain("The first reading.");
+
+    // Below it the Article is read once, for both, and booked to neither.
+    await refreshOldXArticles(testEnv, x.api);
+    await drainQueue(deps);
+    expect(await blocksOf(adas.id)).toContain("The second reading.");
+    expect(await blocksOf(graces.id)).toContain("The second reading.");
+    expect([await booked(ada.id), await booked(grace.id)]).toEqual(before);
   });
 
   it("leaves an item its text when the refresh read comes back with only the title (#346)", async () => {

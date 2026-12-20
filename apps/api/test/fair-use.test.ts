@@ -19,10 +19,10 @@ import { modelsFor } from "../src/ai";
 import {
   fairUse,
   fairUseLevel,
+  holdXPosts,
   librarianRest,
   NEW_MEMBER_ALLOWANCE_SQL,
   restingWords,
-  xPostsLeft,
 } from "../src/fair-use";
 import { Ledger } from "../src/ledger";
 import { recoverStalledJobs, STALLED_AFTER_MS } from "../src/pipeline";
@@ -186,7 +186,8 @@ describe("fair use", () => {
     const { id, cookie } = await createUser();
     await spend(id, 2);
     expect(await fairUseLevel(env.DB, id)).toBe("resting");
-    expect(await xPostsLeft(env.DB, id)).toBe(0);
+    // No post is read from X for a resting account: its saves of X links read the page.
+    expect(await holdXPosts(env.DB, id, 10)).toBeNull();
 
     // Saving and reading go on: the page is kept and can be read, at no cost.
     const item = await saveAndProcess(cookie, "https://example.com/a", PAGE_A);

@@ -28,7 +28,7 @@ import { Collections } from "./collections";
 import { Library } from "./library";
 import { accountOpenSql } from "./members";
 import { Periodicals } from "./periodicals";
-import { savingRefused } from "./rate-limits";
+import { dayFull, savingRefused } from "./rate-limits";
 import { recordRecall } from "./recall";
 import { newId, now } from "./util";
 
@@ -509,10 +509,16 @@ export class Cards {
             return { error: "the suggestion is being accepted", status: 409 };
           return this.answer(id);
         }
-        // Accepting saves, and a member's saves have a limit whichever door they come through.
+        // Accepting saves, and a member's saves have a limit whichever door they come through:
+        // the minute's here, the day's where the new item is made.
         const refusal = await savingRefused(env, this.userId);
         if (refusal) return refusal;
-        const accepted = await acceptAcquisition(env, this.userId, acquisition);
+        let accepted: Awaited<ReturnType<typeof acceptAcquisition>>;
+        try {
+          accepted = await acceptAcquisition(env, this.userId, acquisition);
+        } catch (error) {
+          return dayFull(error);
+        }
         if (accepted === "taken")
           return { error: "the suggestion is already being accepted", status: 409 };
         if (accepted === "gone") return { error: "the entry is gone", status: 410 };

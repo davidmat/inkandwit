@@ -23,7 +23,7 @@ import {
 } from "@library/schema";
 import { changeRow } from "./changes";
 import { pendingStatements, sourcePageInsert } from "./encyclopedia/pending";
-import { saveBooking } from "./fair-use";
+import { DayFull, saveBooking, withinDailySaves } from "./fair-use";
 import { Highlights } from "./highlights";
 import { indexStatements } from "./search";
 import { touchStatements } from "./touch";
@@ -256,6 +256,13 @@ export class Library {
    * Creates an item, its first pipeline job, its change-log row and the "saved" event in one
    * transaction. An upload passes its type and a title (the file's name); a save from elsewhere
    * in the library (a Periodicals entry) names where it came from, kept on the "saved" event.
+   *
+   * Past the member's saves for the day it makes nothing and throws `DayFull` (fair use, decision
+   * 841). The day is asked here because only here is a save known to be new: every door finds the
+   * page the member already keeps first, and answers with that item on any day. The number is
+   * read just before the batch, so saves at the same moment can pass it by as many as are under
+   * way: it is a measure of fair use, a save costs nothing by itself, and the minute's limit at
+   * the door keeps that few.
    */
   async createItem(
     url: string,
@@ -270,6 +277,7 @@ export class Library {
     } = {},
   ): Promise<Item> {
     const at = now();
+    if (!(await withinDailySaves(this.db, this.userId, at))) throw new DayFull();
     const type = options.type ?? itemTypeForUrl(url);
     const item: Item = {
       id: options.id ?? newId(),

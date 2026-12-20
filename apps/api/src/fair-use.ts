@@ -268,6 +268,22 @@ export const saveBooking = (db: D1Database, userId: string, at: number): D1Prepa
     )
     .bind(newId(), userId, SAVE_WORKLOAD, at);
 
+/** What a member is told past the day's saves: no number, and when to come back. */
+export const DAY_FULL =
+  "The library has taken in as much as it does in one day. Save this again tomorrow.";
+
+/**
+ * Thrown where a new item would be made past the day's saves (`Library.createItem`). The limit is
+ * asked there and not at the door, because only there is a save known to be new: a save of a page
+ * the member already keeps makes no item, costs nothing and is answered with that item on any day.
+ */
+export class DayFull extends Error {
+  constructor() {
+    super(DAY_FULL);
+    this.name = "DayFull";
+  }
+}
+
 /** Whether the member may make one more save today. */
 export async function withinDailySaves(
   db: D1Database,
@@ -290,19 +306,52 @@ export async function withinDailySaves(
 export const X_WORKLOAD = "x";
 
 /**
- * Posts X may still be asked for this member today, against the day's limit. None for a resting
- * account: nothing is spent for it, and its saves of X links read the page.
+ * Holds posts of a member's day for a read of X that is about to be made: a row of `usage`, at no
+ * cost yet, written only while the day's number has room. The count and the row are one
+ * statement, so reads made at once (an import, several queue consumers) cannot pass the number
+ * between them, as reads that each looked first and booked after could. Its id comes back for the
+ * settling (`Ledger.settleX`), which gives the row what X really returned.
+ *
+ * The hold is `posts`, or what is left of the day when that is less, so the day's last posts stay
+ * usable; a long thread can then return more than was held, and that one read is all the number
+ * can be passed by. Null when the day is full, or the account rests: nothing is spent for a
+ * resting account, and its saves of X links read the page. A read that never settles (the Worker
+ * stopped under it) leaves its hold, which costs the member posts of that day and nobody money.
  */
-export async function xPostsLeft(db: D1Database, userId: string, at = now()): Promise<number> {
-  if ((await fairUseLevel(db, userId, at)) === "resting") return 0;
+export async function holdXPosts(
+  db: D1Database,
+  userId: string,
+  posts: number,
+  at = now(),
+): Promise<string | null> {
+  if (posts <= 0) return null;
+  if ((await fairUseLevel(db, userId, at)) === "resting") return null;
+  const stored = await db
+    .prepare("SELECT value FROM portal_settings WHERE key = ?")
+    .bind(KEYS.dailyXPosts)
+    .first<{ value: string }>();
+  const id = newId();
+  const held = await db
+    .prepare(
+      `INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at)
+       SELECT ?1, ?2, ?3, 'essential', MIN(?4, ?7 - today.posts), 0, 0, ?5
+       FROM (SELECT COALESCE(SUM(input_units), 0) AS posts FROM usage
+               WHERE user_id = ?2 AND workload = ?3 AND created_at >= ?6) AS today
+       WHERE today.posts < ?7`,
+    )
+    .bind(id, userId, X_WORKLOAD, posts, at, dayStart(at), setting("dailyXPosts", stored?.value))
+    .run();
+  return held.meta.changes > 0 ? id : null;
+}
+
+/** Whether everyone together has reached the month's ceiling: the app's own upkeep waits then. */
+export async function atCeiling(db: D1Database, at = now()): Promise<boolean> {
   const row = await db
     .prepare(
-      `SELECT
-         (SELECT COALESCE(SUM(input_units), 0) FROM usage
-            WHERE user_id = ?1 AND workload = ?2 AND created_at >= ?3) AS read,
-         (SELECT value FROM portal_settings WHERE key = ?4) AS most`,
+      `SELECT (SELECT micro_eur FROM spend_months WHERE month = ?1) AS everyone,
+              (SELECT value FROM portal_settings WHERE key = ?2) AS ceiling`,
     )
-    .bind(userId, X_WORKLOAD, dayStart(at), KEYS.dailyXPosts)
-    .first<{ read: number; most: string | null }>();
-  return Math.max(0, setting("dailyXPosts", row?.most) - (row?.read ?? 0));
+    .bind(monthStart(at), KEYS.ceilingEur)
+    .first<{ everyone: number | null; ceiling: string | null }>();
+  return (row?.everyone ?? 0) >= microEur(setting("ceilingEur", row?.ceiling));
 }

@@ -12,7 +12,7 @@ import {
   type Usage,
   type Workload,
 } from "@library/ai";
-import { fairUseLevel, X_WORKLOAD } from "./fair-use";
+import { fairUseLevel } from "./fair-use";
 import { newId, now } from "./util";
 
 const USAGE_ROW =
@@ -62,9 +62,27 @@ export class Ledger implements Gate {
     await this.book(workload, priority, usage.input, usage.output, costMicroEur);
   }
 
-  /** Records posts read from X for this member: a row like a model call's (criterion 14). */
-  async recordX(posts: number, costMicroEur: number): Promise<void> {
-    if (posts > 0) await this.book(X_WORKLOAD, "essential", posts, 0, costMicroEur);
+  /**
+   * Settles the posts held for a read of X (`holdXPosts`) with what X returned: the row takes the
+   * posts and their cost, a row like a model call's (criterion 14), and the cost is added to what
+   * everyone spent this month. A read that asked X for nothing gives its hold back.
+   */
+  async settleX(holdId: string, posts: number, costMicroEur: number): Promise<void> {
+    if (posts <= 0) {
+      await this.db
+        .prepare("DELETE FROM usage WHERE user_id = ? AND id = ?")
+        .bind(this.userId, holdId)
+        .run();
+      return;
+    }
+    await this.db.batch([
+      this.db
+        .prepare(
+          "UPDATE usage SET input_units = ?, cost_micro_eur = ? WHERE user_id = ? AND id = ?",
+        )
+        .bind(posts, costMicroEur, this.userId, holdId),
+      this.db.prepare(MONTH_ROW).bind(monthStart(this.clock()), costMicroEur),
+    ]);
   }
 
   private async book(
@@ -82,4 +100,12 @@ export class Ledger implements Gate {
       this.db.prepare(MONTH_ROW).bind(monthStart(at), costMicroEur),
     ]);
   }
+}
+
+/**
+ * Books what the app spent on its own upkeep, for no member: it counts in the month for everyone,
+ * which the ceiling is read from, and in nobody's allowance.
+ */
+export async function bookUpkeep(db: D1Database, costMicroEur: number, at = now()): Promise<void> {
+  if (costMicroEur > 0) await db.prepare(MONTH_ROW).bind(monthStart(at), costMicroEur).run();
 }

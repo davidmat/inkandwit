@@ -75,6 +75,7 @@ import { connectorList } from "@library/sources";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie } from "hono/cookie";
 import { cors } from "hono/cors";
+import { HTTPException } from "hono/http-exception";
 import { accountEmail, askEmailChange } from "./account-email";
 import { acceptAcquisition, saveEntry } from "./acquire";
 import { highlightQuote, startProcessing } from "./actions";
@@ -118,7 +119,7 @@ import { Encyclopedia } from "./encyclopedia/pages";
 import { itemEnrichment } from "./enrichment";
 import { entryContent } from "./entry-content";
 import { endExtensionSession, extensionSession, extensionSignIn } from "./extension-sign-in";
-import { restingNow } from "./fair-use";
+import { DayFull, restingNow } from "./fair-use";
 import { Highlights } from "./highlights";
 import { idempotency } from "./idempotency";
 import { requestInvite } from "./invite-requests";
@@ -143,7 +144,7 @@ import {
 import { WritingDesk } from "./publicist";
 import { push } from "./push";
 import { type R2Part, servedRange } from "./ranges";
-import { refuseSave, savingRefused, tooMany } from "./rate-limits";
+import { dayFull, refuseSave, savingRefused, tooMany } from "./rate-limits";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
 import { search } from "./search";
@@ -161,6 +162,18 @@ import { webmcp } from "./webmcp";
 import { xArticleLacksText } from "./x-api";
 
 const app = new Hono<AppEnv>();
+
+/**
+ * A save past the member's saves for the day is refused where its item would be made (`DayFull`
+ * from `Library.createItem`), so it is answered here for every route at once, and no door can
+ * forget it. Anything else that is thrown is answered as Hono answers it by default.
+ */
+app.onError((error, c) => {
+  if (error instanceof DayFull) return refuseSave(c, dayFull(error));
+  if (error instanceof HTTPException) return error.getResponse();
+  console.error(error);
+  return c.text("Internal Server Error", 500);
+});
 
 // The landing page's form for asking for an invitation (decision 810). Before the checks below,
 // which let in only the web app and the extension: this route takes the landing page's origin

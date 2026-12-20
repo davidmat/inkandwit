@@ -706,14 +706,17 @@ interface CaptureRow {
 export const ARTICLE_LAYOUT = 2;
 
 /**
- * The member a read is made for (milestone 19, criterion 14): asked what they may still read
- * today, and told what X was asked for, so every read is booked to the member whose save caused
- * it. A capture taken from the shared cache is no read, and is booked to nobody.
+ * Who a read is made for (milestone 19, criterion 14): a member whose save caused it, or the
+ * app's own upkeep (`x-booking.ts`). Every read is booked to one of them, and a capture taken
+ * from the shared cache is no read and is booked to nobody.
  */
 export interface XReader {
-  /** Posts this member may still have read from X today. */
-  left(): Promise<number>;
-  book(posts: number): Promise<void>;
+  /**
+   * Holds `posts` for a read that is about to be made, so reads at once cannot pass a day's
+   * number between them, and gives back how to settle the hold with the posts X returned (none
+   * gives it back). Null when no read may be made for this reader now.
+   */
+  hold(posts: number): Promise<((read: number) => Promise<void>) | null>;
 }
 
 export interface XCaptureOptions {
@@ -752,10 +755,13 @@ export async function xCapture(
     if (kept) return renderXCapture(kept, url);
     // The budget is reserved before reading, at the most a read can cost, so saves of different
     // posts at once cannot overshoot it; what the read really cost is settled after.
-    // The member's own day first: past it, their saves read the page like anyone's would.
-    if (reader && (await reader.left()) <= 0) return null;
     const reserved = Math.min(RESERVED_A_READ, api.dailyPostLimit);
+    // The reader's own day first, held in the same way: past it, a member's saves read the page
+    // like anyone's would.
+    const settle = reader ? await reader.hold(reserved) : undefined;
+    if (settle === null) return null;
     if (!(await reserve(db, api, now, reserved))) {
+      await settle?.(0);
       console.warn(`X daily read limit (${api.dailyPostLimit} posts) reached; reading the page`);
       return null;
     }
@@ -766,7 +772,7 @@ export async function xCapture(
       const read = api.postsRead - before;
       await spend(db, now, read - reserved);
       // X bills what it returned, also when the read then failed: booked either way.
-      await reader?.book(read);
+      await settle?.(read);
     }
   } finally {
     await db
