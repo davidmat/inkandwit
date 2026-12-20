@@ -205,8 +205,11 @@ describe("AddDialog", () => {
     });
     await waitFor(() => expect(api.checkLinks).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByText("Checking…")).toBeNull());
+    // The owner is told the link was not checked, and Save asks once more before saving a page.
+    expect(screen.getByText("Not checked yet: Save tries again.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect((await screen.findByRole("status")).textContent).toContain("Saved 1 item.");
+    expect(api.checkLinks).toHaveBeenCalledTimes(2);
   });
 
   it("says when a save went to Reference, with a link there", async () => {

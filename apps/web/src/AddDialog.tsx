@@ -244,6 +244,7 @@ export function AddDialog({
                 key={link}
                 link={link}
                 source={found.get(link)}
+                failed={guessed.current.has(link)}
                 choice={choiceFor(link)}
                 onChoose={(what) => {
                   setChosen((current) => new Map(current).set(link, what));
@@ -360,12 +361,15 @@ const WHAT_LABEL: Record<LinkChoice["what"], string> = {
 function LinkPlan({
   link,
   source,
+  failed,
   choice,
   onChoose,
 }: {
   link: string;
   /** Undefined while the link is being checked. */
   source: FoundSource | null | undefined;
+  /** Its check failed: it is offered as a page, and Save checks it again. */
+  failed: boolean;
   choice: LinkChoice;
   onChoose: (what: LinkChoice["what"]) => void;
 }) {
@@ -390,6 +394,7 @@ function LinkPlan({
         </select>
       </label>
       {source === undefined ? <span className="meta">Checking…</span> : null}
+      {failed ? <span className="meta">Not checked yet: Save tries again.</span> : null}
     </li>
   );
 }

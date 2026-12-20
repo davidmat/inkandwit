@@ -85,6 +85,8 @@ export interface SaveOutcome {
   subscribed: string[];
   /** Saved, but not moved to the shelf the owner chose: they stay where the API filed them. */
   unmoved: { what: string; error: string }[];
+  /** Saved, but not added to the Collection it was saved into. */
+  uncollected: { what: string; error: string }[];
 }
 
 /** Saves links and files one by one, and adds each saved item to a Collection when given one. */
@@ -102,6 +104,7 @@ export async function saveAll(
     skipped: [],
     subscribed: [],
     unmoved: [],
+    uncollected: [],
   };
   const keep = async (
     what: string,
@@ -130,7 +133,7 @@ export async function saveAll(
       if (inReference) outcome.reference++;
       if (collectionId)
         await api.addToCollection(collectionId, id).catch((e: Error) => {
-          outcome.unmoved.push({ what, error: e.message });
+          outcome.uncollected.push({ what, error: e.message });
         });
     } catch (e) {
       outcome.failed.push({ what, error: (e as Error).message });
@@ -196,6 +199,10 @@ export function describe(outcome: SaveOutcome): string {
   if (outcome.unmoved.length)
     parts.push(
       `Saved, but not filed as you chose: ${outcome.unmoved.map((f) => `${f.what} (${f.error})`).join(", ")}.`,
+    );
+  if (outcome.uncollected.length)
+    parts.push(
+      `Saved, but not added to the Collection: ${outcome.uncollected.map((f) => `${f.what} (${f.error})`).join(", ")}.`,
     );
   if (outcome.skipped.length)
     parts.push(`Only PDF and EPUB files can be saved; skipped ${outcome.skipped.join(", ")}.`);

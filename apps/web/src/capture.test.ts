@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { sharedText } from "./capture";
+import { describe, expect, it, vi } from "vitest";
+import type { Api } from "./api";
+import { describe as said, saveAll, sharedText } from "./capture";
 
 const shared = (query: string) => sharedText(new URLSearchParams(query));
 
@@ -16,5 +17,22 @@ describe("what a share fills the Add dialog with", () => {
   it("takes the title and text when there is no link, and nothing from nothing", () => {
     expect(shared("title=A+thought&text=Worth+keeping")).toBe("A thought\nWorth keeping");
     expect(shared("")).toBe("");
+  });
+});
+
+describe("a save into a Collection that the Collection refuses", () => {
+  it("is a save, and says only that it was not added to the Collection", async () => {
+    const api = {
+      save: vi.fn(async () => ({ id: "i1", type: "article" as const, status: "queued" as const })),
+      addToCollection: vi.fn(async () => {
+        throw new Error("gone");
+      }),
+    } as unknown as Api;
+    const outcome = await saveAll(api, ["https://example.com/a"], [], "c1");
+    expect(outcome.saved).toEqual(["i1"]);
+    expect(outcome.failed).toEqual([]);
+    expect(said(outcome)).toBe(
+      "Saved 1 item. Saved, but not added to the Collection: https://example.com/a (gone).",
+    );
   });
 });
