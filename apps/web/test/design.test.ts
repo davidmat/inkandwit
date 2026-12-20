@@ -137,6 +137,8 @@ describe("the tab's title (#361)", () => {
     ],
     ["/encyclopedia", "Encyclopedia · Ink & Wit"],
     ["/encyclopedia?kind=concept", "Encyclopedia · Ink & Wit"],
+    ["/encyclopedia?find=agent", "Encyclopedia · Ink & Wit"],
+    ["/encyclopedia?find=zebra", "Encyclopedia · Ink & Wit"],
     ["/encyclopedia/pg1", "Agent scaffolding · Encyclopedia · Ink & Wit"],
     ["/encyclopedia/pg2", "AI agents · Encyclopedia · Ink & Wit"],
     ["/collections", "Collections · Ink & Wit"],
@@ -2206,6 +2208,217 @@ describe("the account pages read as one hand (#390)", () => {
   });
 });
 
+describe("Periodicals says a thing once, and its steps keep their place (#386)", () => {
+  /** A size token as the page resolves it, in pixels. */
+  const sized = (page: Page, name: string) =>
+    page.evaluate((property) => {
+      const probe = document.createElement("i");
+      probe.style.fontSize = `var(${property})`;
+      document.body.append(probe);
+      const size = Number.parseFloat(getComputedStyle(probe).fontSize);
+      probe.remove();
+      return size;
+    }, name);
+
+  it("is its empty state alone with nothing subscribed, its title where it stands on every other visit", async () => {
+    for (const size of ["phone", "desktop"] as const) {
+      const full = await harness.open(named("periodicals"), size, "light", "ready");
+      const empty = await harness.open(named("periodicals"), size, "light", "empty");
+      try {
+        await empty.getByText(/^No subscriptions yet\./).waitFor();
+        // The review found Subscribe twice, a list's title, its tabs and a button that could do
+        // nothing, over three panes that held nothing.
+        expect(await empty.getByRole("button", { name: "Subscribe…" }).count(), size).toBe(1);
+        expect(await empty.getByRole("button", { name: /^Import / }).count(), size).toBe(1);
+        expect(
+          await empty.locator(".feed-panes, .view-tabs, .feed-list-head, .feed-sources").count(),
+          size,
+        ).toBe(0);
+        expect(await empty.getByRole("button", { name: "Mark all as read" }).count()).toBe(0);
+        // The header gave its buttons to the empty state, and the title did not move for it.
+        const top = (page: Page) =>
+          page
+            .locator(".page-header h1")
+            .evaluate((title) => Math.round(title.getBoundingClientRect().top));
+        await full.getByRole("button", { name: "Subscribe…" }).waitFor();
+        expect(await top(empty), size).toBe(await top(full));
+      } finally {
+        await full.close();
+        await empty.close();
+      }
+    }
+  });
+
+  it("sets an entry's title at the reader's size where the entry is the page, clear of its text's headings", async () => {
+    const titles = (page: Page) =>
+      page.evaluate(() => {
+        const size = (selector: string) => {
+          const found = document.querySelector(selector);
+          return found ? Number.parseFloat(getComputedStyle(found).fontSize) : 0;
+        };
+        return {
+          title: size(".feed-article-header h1"),
+          heading: size(".feed-article .reader h2"),
+        };
+      });
+    // One pane: the entry is a page, as an item's reader is. The review read 22 pixels here
+    // against the reader's 30, two pixels over the first heading of the entry's own text.
+    for (const size of ["phone", "tablet"] as const) {
+      const page = await harness.open(named("periodicals-entry"), size, "light", "ready");
+      try {
+        await page.locator(".feed-article .reader h2").first().waitFor();
+        const drawn = await titles(page);
+        expect(drawn.title, size).toBe(await sized(page, "--text-display-l"));
+        expect(drawn.title / drawn.heading, size).toBeGreaterThanOrEqual(1.4);
+      } finally {
+        await page.close();
+      }
+    }
+    // In a pane beside the list it keeps the pane's size.
+    const beside = await harness.open(named("periodicals-entry"), "desktop", "light", "ready");
+    try {
+      await beside.locator(".feed-article .reader h2").first().waitFor();
+      expect((await titles(beside)).title).toBe(await sized(beside, "--text-display-s"));
+    } finally {
+      await beside.close();
+    }
+  });
+
+  it("draws previous and next as a pair that stays put from the list's first entry to the next", async () => {
+    for (const size of ["phone", "desktop"] as const) {
+      const page = await harness.open(named("periodicals-entry"), size, "light", "ready");
+      try {
+        const bar = page.locator(".feed-bar");
+        const steps = () =>
+          bar.evaluate((el) =>
+            [...el.querySelectorAll<HTMLElement>("a.icon-button, button.icon-button")]
+              .map((step) => ({
+                name: step.getAttribute("aria-label") ?? (step.textContent ?? "").trim(),
+                offered: step.matches("a[href]"),
+                box: step.getBoundingClientRect(),
+                // A letter drawn as the icon took the link's underline, and an arrow down with
+                // a line under it is the sign for a download.
+                drawn: step.querySelector("svg") !== null,
+              }))
+              .filter((step) => step.name === "Previous entry" || step.name === "Next entry")
+              .map((step) => ({
+                name: step.name,
+                offered: step.offered,
+                drawn: step.drawn,
+                left: Math.round(step.box.left),
+                width: Math.round(step.box.width),
+                height: Math.round(step.box.height),
+              })),
+          );
+        await bar.getByRole("link", { name: "Next entry" }).waitFor();
+        const first = await steps();
+        // The demo list opens at its first entry: nothing before it, and its place is kept.
+        expect(
+          first.map((step) => [step.name, step.offered]),
+          size,
+        ).toEqual([
+          ["Previous entry", false],
+          ["Next entry", true],
+        ]);
+        expect(
+          first.every((step) => step.drawn),
+          size,
+        ).toBe(true);
+        expect(new Set(first.map((step) => `${step.width}x${step.height}`)).size, size).toBe(1);
+        await bar.getByRole("link", { name: "Next entry" }).click();
+        await bar.getByRole("link", { name: "Previous entry" }).waitFor();
+        const second = await steps();
+        expect(
+          second.map((step) => step.left),
+          size,
+        ).toEqual(first.map((step) => step.left));
+      } finally {
+        await page.close();
+      }
+    }
+  });
+});
+
+describe("the Encyclopedia finds a page by its name (#387)", () => {
+  it("finds as it is typed, keeps what was typed for the way back, and goes into the text on Enter", async () => {
+    const page = await harness.open(named("encyclopedia"), "desktop", "light", "ready");
+    try {
+      const field = page.getByRole("searchbox", { name: "Search the Encyclopedia" });
+      await field.waitFor();
+      // The review found a second Search button beside the app's own.
+      expect(await page.locator("main").getByRole("button", { name: "Search" }).count()).toBe(0);
+      const entries = await page.evaluate(() => history.length);
+      await field.pressSequentially("agent");
+      const found = page.getByRole("list", { name: "Pages found" });
+      await expect
+        .poll(() => found.getByRole("link").allTextContents())
+        .toEqual(["Agent scaffolding", "AI agents"]);
+      // What is typed is in the address, in place of the entry: five letters, no five steps back.
+      await expect.poll(() => new URL(page.url()).search).toBe("?find=agent");
+      expect(await page.evaluate(() => history.length)).toBe(entries);
+      expect(await field.inputValue()).toBe("agent");
+      // A page found and left again: the way back returns to what was found.
+      await found.getByRole("link", { name: "Agent scaffolding" }).click();
+      await page.getByRole("heading", { level: 1, name: "Agent scaffolding" }).waitFor();
+      await page.goBack();
+      await expect
+        .poll(() => found.getByRole("link").allTextContents())
+        .toEqual(["Agent scaffolding", "AI agents"]);
+      expect(await field.inputValue()).toBe("agent");
+      // Enter searches what the pages say, in the app: the page is not loaded again.
+      await page.evaluate(() => Object.assign(window, { stayed: true }));
+      await field.press("Enter");
+      await expect.poll(() => new URL(page.url()).pathname).toBe("/search");
+      expect(new URL(page.url()).search).toBe("?kind=page&q=agent");
+      expect(await page.evaluate(() => (window as { stayed?: boolean }).stayed)).toBe(true);
+      // Words the router reads as something else arrive in Search as they were typed: a phrase
+      // in quotes kept neither its quotes on that way, and 1e3 came out as 1000.
+      for (const words of ['"agent undo"', "1e3"]) {
+        await page.goBack();
+        await field.fill(words);
+        await field.press("Enter");
+        await expect.poll(() => new URL(page.url()).pathname).toBe("/search");
+        const asked = page.getByRole("searchbox", { name: "Search the library" });
+        await expect.poll(() => asked.inputValue(), { message: words }).toBe(words);
+      }
+    } finally {
+      await page.close();
+    }
+  });
+
+  it("keeps the kinds on one row on a phone, the chosen one in sight, and the page no wider", async () => {
+    for (const name of ["encyclopedia", "encyclopedia-kind"]) {
+      const page = await harness.open(named(name), "phone", "light", "ready");
+      try {
+        const row = page.getByRole("navigation", { name: "Kinds of page" });
+        await row.waitFor();
+        const drawn = await row.evaluate((el) => {
+          const around = el.getBoundingClientRect();
+          const chips = [...el.querySelectorAll("a")].map((chip) => chip.getBoundingClientRect());
+          const chosen = el.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+          return {
+            tops: [...new Set(chips.map((chip) => Math.round(chip.top)))].length,
+            chips: chips.length,
+            scrolls: el.scrollWidth > el.clientWidth,
+            height: Math.round(around.height),
+            chosenInSight: chosen ? chosen.left >= 0 && chosen.right <= innerWidth : false,
+            pageTooWide: document.documentElement.scrollWidth - innerWidth,
+          };
+        });
+        // The review counted eight chips in three rows over the first page.
+        expect(drawn.chips, name).toBe(8);
+        expect(drawn.tops, name).toBe(1);
+        expect(drawn.scrolls, name).toBe(true);
+        expect(drawn.height, name).toBeLessThanOrEqual(48);
+        expect(drawn.chosenInSight, name).toBe(true);
+        expect(drawn.pageTooWide, name).toBeLessThanOrEqual(0);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+});
+
 describe("the phone's tab bar says where something is new (#378)", () => {
   it("marks Periodicals and the Librarian with a dot that stands out from the bar", async () => {
     for (const theme of THEMES) {
@@ -2473,14 +2686,16 @@ describe("pink is Add and what is the member's own (#363)", () => {
 
   it("keeps a filled button's words at 4.5:1 or more, under the pointer too", async () => {
     for (const theme of THEMES) {
-      const page = await harness.open(named("encyclopedia"), "desktop", theme, "ready");
+      // The Writing desk's New draft: the Encyclopedia's Search button, measured here first, left
+      // with #387.
+      const page = await harness.open(named("desk"), "desktop", theme, "ready");
       try {
-        const search = page.getByRole("button", { name: "Search", exact: true });
-        const fills = [await search.evaluate((b) => getComputedStyle(b).backgroundColor)];
-        await search.hover();
-        fills.push(await search.evaluate((b) => getComputedStyle(b).backgroundColor));
+        const filled = page.getByRole("button", { name: "New draft…", exact: true });
+        const fills = [await filled.evaluate((b) => getComputedStyle(b).backgroundColor)];
+        await filled.hover();
+        fills.push(await filled.evaluate((b) => getComputedStyle(b).backgroundColor));
         expect(fills[0], theme).not.toBe(fills[1]);
-        const words = parse(await search.evaluate((b) => getComputedStyle(b).color));
+        const words = parse(await filled.evaluate((b) => getComputedStyle(b).color));
         for (const fill of fills) {
           expect(contrast(words, parse(fill as string)), theme).toBeGreaterThanOrEqual(4.5);
         }

@@ -92,9 +92,8 @@ function Periodicals({ api, at = "/periodicals?view=all" }: { api: Api; at?: str
 
 /** Subscribe is a dialog opened from the page header (milestone 15). */
 async function openSubscribe() {
-  // The header's button; an empty page offers a second one.
-  const [header] = await screen.findAllByRole("button", { name: "Subscribe…" });
-  fireEvent.click(header as HTMLElement);
+  // The header's button, or the empty state's where nothing is subscribed: never both (#386).
+  fireEvent.click(await screen.findByRole("button", { name: "Subscribe…" }));
   return screen.findByRole("form", { name: "Subscribe" });
 }
 
@@ -317,7 +316,10 @@ describe("Periodicals", () => {
     fireEvent.click(screen.getByRole("button", { name: /^More for / }));
     fireEvent.click(screen.getByRole("button", { name: "Unsubscribe" }));
     await waitFor(() => expect(unsubscribe).toHaveBeenCalledWith("s1"));
-    expect(await screen.findByText("No subscriptions yet.")).toBeTruthy();
+    // The last subscription is gone: the page is its empty state, with the one Subscribe (#386).
+    expect(await screen.findByText(/^No subscriptions yet\./)).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Subscriptions" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Subscribe…" })).toHaveLength(1);
   });
 
   it("says why an action failed", async () => {
@@ -350,7 +352,9 @@ describe("Periodicals", () => {
       .fn()
       .mockRejectedValueOnce(new Error("Entries are down."))
       .mockResolvedValue({ entries: [entry({})], next: null });
-    render(<Periodicals api={api({ entries })} />);
+    render(
+      <Periodicals api={api({ sources: async () => ({ sources: [source({})] }), entries })} />,
+    );
     const alerts = await screen.findAllByRole("alert");
     expect(alerts.map((a) => a.textContent)).toEqual(["Entries are down."]);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));

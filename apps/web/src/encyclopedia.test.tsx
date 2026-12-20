@@ -16,8 +16,11 @@ import {
   changeLine,
   EncyclopediaHome,
   EncyclopediaPage,
+  FOUND_SHOWN,
+  homeHref,
   numberRuns,
   PageBody,
+  pagesNamed,
   relationLabel,
   TopicRedirect,
 } from "./Encyclopedia";
@@ -265,6 +268,203 @@ describe("the Encyclopedia's home", () => {
     await flush();
     expect(api.pages).toHaveBeenCalledWith({ kind: "concept", limit: 200 });
     expect(screen.getByRole("list", { name: "Concept pages" })).toBeTruthy();
+  });
+});
+
+describe("the Encyclopedia's home finds a page by its name as it is typed (#387)", () => {
+  const INDEX: EncyclopediaIndex = {
+    kinds: [
+      { key: "concept", name: "Concept", pages: 3 },
+      { key: "person", name: "Person", pages: 1 },
+    ],
+    topics: [],
+    recent: [],
+    total: 4,
+  };
+  const PAGES = [
+    summary({ id: "p1", title: "Link rot" }),
+    summary({ id: "p2", title: "The rotten link", unreadOnly: true }),
+    summary({ id: "p3", kind: "person", title: "Émile Rot" }),
+    summary({ id: "p4", title: "Archiving" }),
+  ];
+  const withPages = (over: Partial<Api> = {}): Api => ({
+    ...emptyApi(),
+    encyclopedia: vi.fn(async () => INDEX),
+    pages: vi.fn(async () => ({ pages: PAGES, next: null })),
+    ...over,
+  });
+  const field = () => screen.getByRole("searchbox", { name: "Search the Encyclopedia" });
+  const found = () =>
+    within(screen.getByRole("list", { name: "Pages found" }))
+      .getAllByRole("link")
+      .map((link) => link.textContent);
+
+  it("names what holds every word typed, the names that begin with it first", () => {
+    const named = (words: string) => pagesNamed(PAGES, words).map((page) => page.title);
+    expect(named("rot")).toEqual(["Link rot", "The rotten link", "Émile Rot"]);
+    // Every word, in any order, with no case and no accent.
+    expect(named("LINK rot")).toEqual(["Link rot", "The rotten link"]);
+    expect(named("emile")).toEqual(["Émile Rot"]);
+    // A name that begins with what was typed comes before one that only holds it.
+    expect(named("the")).toEqual(["The rotten link"]);
+    expect(named("ar")).toEqual(["Archiving"]);
+    expect(named("  ")).toEqual([]);
+  });
+
+  it("has no Search button, and reads the pages' names only once something is typed", async () => {
+    const api = withPages();
+    render(<EncyclopediaHome api={api} />);
+    await flush();
+    expect(screen.queryByRole("button", { name: "Search" })).toBeNull();
+    expect(api.pages).not.toHaveBeenCalled();
+    fireEvent.change(field(), { target: { value: "rot" } });
+    await flush();
+    expect(api.pages).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("heading", { name: "Pages named “rot”" })).toBeTruthy();
+    expect(found()).toEqual(["Link rot", "The rotten link", "Émile Rot"]);
+    // Across kinds each tile names its kind as the chips do, and what else there is to say.
+    const tiles = screen.getByRole("list", { name: "Pages found" });
+    expect(within(tiles).getAllByRole("listitem")[1]?.textContent).toContain(
+      "Concept · rests on unread sources",
+    );
+    expect(within(tiles).getAllByRole("listitem")[2]?.textContent).toContain("Person");
+    expect(screen.getByRole("status").textContent).toBe("3 pages found");
+    // More letters narrow it with no further request.
+    fireEvent.change(field(), { target: { value: "rott" } });
+    expect(found()).toEqual(["The rotten link"]);
+    expect(api.pages).toHaveBeenCalledTimes(1);
+    // The field emptied, the home is back.
+    fireEvent.change(field(), { target: { value: "" } });
+    expect(screen.queryByRole("list", { name: "Pages found" })).toBeNull();
+  });
+
+  it("finds among the pages of the kind chosen, and keeps what is typed in the chips' addresses", async () => {
+    render(<EncyclopediaHome api={withPages()} kind="person" find="rot" />);
+    await flush();
+    expect(screen.getByRole("heading", { name: "Person pages named “rot”" })).toBeTruthy();
+    expect(found()).toEqual(["Émile Rot"]);
+    // A list of one kind does not say the kind on every tile.
+    expect(screen.getByRole("list", { name: "Pages found" }).textContent).not.toContain("Person");
+    const kinds = screen.getByRole("navigation", { name: "Kinds of page" });
+    expect(within(kinds).getByRole("link", { name: /^All/ }).getAttribute("href")).toBe(
+      "/encyclopedia?find=rot",
+    );
+    expect(
+      within(kinds)
+        .getByRole("link", { name: /^Concept/ })
+        .getAttribute("href"),
+    ).toBe("/encyclopedia?kind=concept&find=rot");
+  });
+
+  it("writes an address the router reads back as the words typed", () => {
+    expect(homeHref(undefined, "")).toBe("/encyclopedia");
+    expect(homeHref("concept", " ")).toBe("/encyclopedia?kind=concept");
+    expect(homeHref(undefined, "link rot")).toBe("/encyclopedia?find=link+rot");
+    // The router reads a bare 2026 as a number and a bare true as yes: such a name is quoted.
+    expect(homeHref(undefined, "2026")).toBe(`/encyclopedia?find=${encodeURIComponent('"2026"')}`);
+    expect(homeHref(undefined, "true")).toBe(`/encyclopedia?find=${encodeURIComponent('"true"')}`);
+  });
+
+  it("says when no page has the name, and leads into what the pages say either way", async () => {
+    render(<EncyclopediaHome api={withPages()} find="zebra" />);
+    await flush();
+    expect(screen.getByText("No page has “zebra” in its name.")).toBeTruthy();
+    const into = screen.getByRole("link", { name: "Search what the pages say" });
+    expect(into.getAttribute("href")).toBe("/search?kind=page&q=zebra");
+    expect(screen.getAllByRole("link", { name: "Search what the pages say" })).toHaveLength(1);
+    cleanup();
+    render(<EncyclopediaHome api={withPages()} find="rot" />);
+    await flush();
+    expect(
+      screen.getByRole("link", { name: "Search what the pages say" }).getAttribute("href"),
+    ).toBe("/search?kind=page&q=rot");
+  });
+
+  it("goes into what the pages say on Enter, through the app's own link", async () => {
+    render(<EncyclopediaHome api={withPages()} find="rot" />);
+    await flush();
+    const pressed = vi.fn((event: Event) => event.preventDefault());
+    screen
+      .getByRole("link", { name: "Search what the pages say" })
+      .addEventListener("click", pressed);
+    const form = screen.getByRole("form", { name: "Search the Encyclopedia" });
+    // The form is not sent to the server, which would load the app again.
+    expect(fireEvent.submit(form)).toBe(false);
+    expect(pressed).toHaveBeenCalledTimes(1);
+    // Nothing typed, nothing searched.
+    fireEvent.change(field(), { target: { value: "" } });
+    expect(fireEvent.submit(form)).toBe(false);
+    expect(pressed).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads every page's name, 200 at a time, and shows 60 of more with what narrows them", async () => {
+    const many = Array.from({ length: 130 }, (_, n) => summary({ id: `m${n}`, title: `Rot ${n}` }));
+    const pages = vi.fn(async ({ before }: { before?: string } = {}) =>
+      before ? { pages: many.slice(70), next: null } : { pages: many.slice(0, 70), next: "c1" },
+    ) as Api["pages"];
+    render(<EncyclopediaHome api={withPages({ pages })} find="rot" />);
+    await flush();
+    expect(pages).toHaveBeenCalledTimes(2);
+    expect(pages).toHaveBeenLastCalledWith({ limit: 200, before: "c1" });
+    expect(found()).toHaveLength(FOUND_SHOWN);
+    expect(screen.getByText("The first 60 of 130: more of the name narrows them.")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe("130 pages found");
+  });
+
+  it("offers Try again when the names cannot be read", async () => {
+    const pages = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("The pages are down."))
+      .mockResolvedValue({ pages: PAGES, next: null }) as Api["pages"];
+    render(<EncyclopediaHome api={withPages({ pages })} find="rot" />);
+    await flush();
+    expect(screen.getByRole("alert").textContent).toContain("The pages are down.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await flush();
+    expect(found()).toHaveLength(3);
+  });
+
+  it("follows the address only where the field did not send it", async () => {
+    const sent: string[] = [];
+    const api = withPages();
+    const at = (find: string) => (
+      <EncyclopediaHome api={api} find={find} onFind={(words) => sent.push(words)} />
+    );
+    const { rerender } = render(at(""));
+    await flush();
+    // Two letters typed before the address said the first one back.
+    fireEvent.change(field(), { target: { value: "r" } });
+    fireEvent.change(field(), { target: { value: "ro" } });
+    expect(sent).toEqual(["r", "ro"]);
+    rerender(at("r"));
+    expect((field() as HTMLInputElement).value).toBe("ro");
+    rerender(at("ro"));
+    expect((field() as HTMLInputElement).value).toBe("ro");
+    // The sidebar's link to the Encyclopedia: an address the field did not send empties it.
+    rerender(at(""));
+    expect((field() as HTMLInputElement).value).toBe("");
+    // An address that skipped a letter leaves nothing behind to be taken for an echo later.
+    fireEvent.change(field(), { target: { value: "a" } });
+    fireEvent.change(field(), { target: { value: "ar" } });
+    rerender(at("ar"));
+    rerender(at("a"));
+    expect((field() as HTMLInputElement).value).toBe("a");
+  });
+
+  it("says a page's kind as a word, and no kind on a tile of a list of one kind", async () => {
+    const api = withPages({
+      pages: vi.fn(async () => ({
+        pages: [summary(), summary({ id: "p2", title: "Unread", unreadOnly: true })],
+        next: null,
+      })),
+    });
+    render(<EncyclopediaHome api={api} kind="concept" />);
+    await flush();
+    const tiles = within(screen.getByRole("list", { name: "Concept pages" })).getAllByRole(
+      "listitem",
+    );
+    expect(tiles[0]?.textContent).toBe("Link rotLinks that stop working.");
+    expect(tiles[1]?.querySelector("small")?.textContent).toBe("Rests on unread sources");
   });
 });
 

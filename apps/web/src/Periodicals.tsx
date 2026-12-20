@@ -116,6 +116,12 @@ function usePanes(block: RefObject<HTMLElement | null>): Panes {
 }
 
 /**
+ * Whether nothing was subscribed the last time the page was drawn, in memory and for this
+ * session's API: the one thing of its shape the header needs before the sources are read again.
+ */
+const hadNone = new WeakMap<Api, boolean>();
+
+/**
  * Periodicals as a feed reader (epic #152): sources and folders, the entry list and the open
  * entry, in three panes on a wide screen and list then article on a phone (decision 453). Where
  * the owner is lives in the address (`place`), so a reload and the back button keep it. Entries
@@ -525,6 +531,28 @@ export function PeriodicalsPage({
 
   const connector = connectors.find((c) => c.kind === kind);
   const lists = connectors.filter((c) => c.listFormat);
+  const askToSubscribe = () => {
+    setError(null);
+    setSubscribing(true);
+  };
+  /** Opens the file picker for one kind of list (an OPML file, for feeds). */
+  const pickList = (connector: ConnectorInfo) => {
+    importKind.current = connector.kind;
+    if (!fileInput.current) return;
+    fileInput.current.accept = connector.listFormat?.accept ?? "";
+    fileInput.current.click();
+  };
+  /** Nothing is subscribed: the page is its empty state alone, and that offers what to do. */
+  const none = sources !== null && sources.length === 0;
+  useEffect(() => {
+    if (sources !== null) hadNone.set(api, sources.length === 0);
+  }, [api, sources]);
+  // While the sources are read, the page is drawn as it was the last time (decision 832). The
+  // first time it knows nothing, and its header offers nothing yet: a Subscribe that showed for
+  // a moment and left for the empty state's own would be pressed where it no longer is.
+  const before = sources === null && !sourcesError ? hadNone.get(api) : undefined;
+  const waitingForNone = before === true && !openId;
+  const offers = openId !== null || (sources === null ? before === false : !none);
 
   async function subscribe(event: FormEvent) {
     event.preventDefault();
@@ -741,25 +769,7 @@ export function PeriodicalsPage({
   );
 
   const emptyList =
-    sources !== null && sources.length === 0 ? (
-      <Empty
-        action={
-          <button
-            type="button"
-            onClick={() => {
-              setError(null);
-              setSubscribing(true);
-            }}
-          >
-            Subscribe…
-          </button>
-        }
-      >
-        No entries. Subscribe to feeds and sites, or import a list from another reader: the
-        Librarian reads every entry and promotes its picks to Acquisitions, and you can save
-        anything yourself. Entries leave after 30 days unless you save them.
-      </Empty>
-    ) : list.view === "unread" ? (
+    list.view === "unread" ? (
       <Empty>
         You have read everything.{" "}
         <a href={placeHref({ ...list, view: "all", entry: null })}>Show all entries</a>. Entries
@@ -912,43 +922,31 @@ export function PeriodicalsPage({
       data-panes={panes}
     >
       <PageHeader title="Periodicals">
-        <button
-          type="button"
-          className="primary"
-          onClick={() => {
-            setError(null);
-            setSubscribing(true);
-          }}
-        >
-          Subscribe…
-        </button>
-        {lists.length ? (
-          <Menu label="More for Periodicals">
-            {lists.map((c) => (
-              <button
-                key={`import:${c.kind}`}
-                type="button"
-                onClick={() => {
-                  importKind.current = c.kind;
-                  if (fileInput.current) {
-                    fileInput.current.accept = c.listFormat?.accept ?? "";
-                    fileInput.current.click();
-                  }
-                }}
-              >
-                Import {c.listFormat?.name}…
-              </button>
-            ))}
-            {lists.map((c) => (
-              <button
-                key={`export:${c.kind}`}
-                type="button"
-                onClick={() => void exportList(c.kind)}
-              >
-                Export {c.listFormat?.name}
-              </button>
-            ))}
-          </Menu>
+        {/* With nothing subscribed the page is its empty state, which offers these itself. */}
+        {offers ? (
+          <>
+            <button type="button" className="primary" onClick={askToSubscribe}>
+              Subscribe…
+            </button>
+            {lists.length ? (
+              <Menu label="More for Periodicals">
+                {lists.map((c) => (
+                  <button key={`import:${c.kind}`} type="button" onClick={() => pickList(c)}>
+                    Import {c.listFormat?.name}…
+                  </button>
+                ))}
+                {lists.map((c) => (
+                  <button
+                    key={`export:${c.kind}`}
+                    type="button"
+                    onClick={() => void exportList(c.kind)}
+                  >
+                    Export {c.listFormat?.name}
+                  </button>
+                ))}
+              </Menu>
+            ) : null}
+          </>
         ) : null}
       </PageHeader>
       <input
@@ -1009,11 +1007,36 @@ export function PeriodicalsPage({
       ) : null}
       {imported ? <ImportReport sources={imported} onClose={() => setImported(null)} /> : null}
 
-      <div className="feed-panes">
-        {panes === 3 ? sourcesPane : null}
-        {listPane}
-        {articlePane}
-      </div>
+      {waitingForNone ? (
+        <Loading rows={3} label="Loading subscriptions…" />
+      ) : none && !openId ? (
+        // Nothing subscribed: no list, no tabs and no panes over nothing, only what Periodicals
+        // is and the two ways to begin (decision 901).
+        <Empty
+          action={
+            <>
+              <button type="button" className="primary" onClick={askToSubscribe}>
+                Subscribe…
+              </button>
+              {lists.map((c) => (
+                <button key={`import:${c.kind}`} type="button" onClick={() => pickList(c)}>
+                  Import {c.listFormat?.name}…
+                </button>
+              ))}
+            </>
+          }
+        >
+          No subscriptions yet. Subscribe to feeds and sites, or import a list from another reader:
+          the Librarian reads every entry and promotes its picks to Acquisitions, and you can save
+          anything yourself. Entries leave after 30 days unless you save them.
+        </Empty>
+      ) : (
+        <div className="feed-panes">
+          {panes === 3 ? sourcesPane : null}
+          {listPane}
+          {articlePane}
+        </div>
+      )}
     </section>
   );
 }

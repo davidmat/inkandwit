@@ -13,3 +13,19 @@ export function asTyped(words: string): string {
     return words;
   }
 }
+
+/**
+ * The words a value of an address carries, for a page that reads its address itself. A value
+ * `asTyped` wrote is read back to its words. Any other value is the words as they stand, which is
+ * how an address written before this rule, or by hand, carries them: a phrase in quotes stays a
+ * phrase in quotes.
+ */
+export function typedFrom(value: string): string {
+  try {
+    const read: unknown = JSON.parse(value);
+    if (typeof read === "string" && asTyped(read) === value) return read;
+  } catch {
+    // Not JSON: the words themselves.
+  }
+  return value;
+}

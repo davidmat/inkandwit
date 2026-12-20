@@ -6,7 +6,7 @@ import type {
   TopicList,
 } from "@library/schema";
 import { type ReactNode, useEffect, useState } from "react";
-import { asTyped } from "./address";
+import { asTyped, typedFrom } from "./address";
 import type { Api } from "./api";
 import { Empty, Failure, PageHeader } from "./Layout";
 import { TYPE_LABEL } from "./Library";
@@ -78,11 +78,13 @@ export const askHref = (q: string) => `/chat?ask=${encodeURIComponent(asTyped(q.
 
 /** One search box over items, highlights, notes and Encyclopedia pages, with filters. */
 export function Search({ api }: { api: Api }) {
-  // The query is kept in the address, so Back and a shared link come back to the same results.
+  // The query is kept in the address, so Back and a shared link come back to the same results. It
+  // is written there the way the router writes words (`asTyped`): a link into Search goes through
+  // the router, which would hand a phrase in quotes on without its quotes, and 1e3 as 1000.
   const [q, setQ] = useState(() =>
     typeof window === "undefined"
       ? ""
-      : (new URLSearchParams(window.location.search).get("q") ?? ""),
+      : typedFrom(new URLSearchParams(window.location.search).get("q") ?? ""),
   );
   // What to search for is kept there too: the Encyclopedia's search box asks for pages (#273).
   const [kind, setKind] = useState<SearchKind | "">(() => {
@@ -93,7 +95,7 @@ export function Search({ api }: { api: Api }) {
   usePageTitle(q);
   useEffect(() => {
     const url = new URL(window.location.href);
-    if (q.trim()) url.searchParams.set("q", q);
+    if (q.trim()) url.searchParams.set("q", asTyped(q));
     else url.searchParams.delete("q");
     if (kind) url.searchParams.set("kind", kind);
     else url.searchParams.delete("kind");

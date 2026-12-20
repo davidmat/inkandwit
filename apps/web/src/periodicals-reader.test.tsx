@@ -1106,3 +1106,126 @@ describe("Periodicals: panes from the room beside the sidebar (#357, #376)", () 
     expect(screen.getAllByText("Not working: The feed answered 404")).toHaveLength(2);
   });
 });
+
+describe("Periodicals: its empty state, and the steps along the list (#386)", () => {
+  const nothing = (over: Partial<Api> = {}) =>
+    api({
+      sources: async () => ({ sources: [] }),
+      entries: async () => ({ entries: [], next: null, asOf: 1 }),
+      ...over,
+    });
+
+  it("is its empty state alone with nothing subscribed: one Subscribe, the import beside it, nothing over nothing", async () => {
+    render(<Periodicals api={nothing()} />);
+    await screen.findByText(/^No subscriptions yet\./);
+    // One Subscribe on the page, and the list a reader brings from elsewhere beside it.
+    expect(screen.getAllByRole("button", { name: "Subscribe…" })).toHaveLength(1);
+    expect(await screen.findByRole("button", { name: "Import OPML…" })).toBeTruthy();
+    // No title of a list, no tabs, no button that can do nothing and no panes over nothing.
+    expect(screen.queryByRole("navigation", { name: "Entry views" })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Sources" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "All entries" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Mark all as read" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "More for Periodicals" })).toBeNull();
+    expect(screen.queryByText("Entries open here.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Subscribe…" }));
+    expect(await screen.findByRole("form", { name: "Subscribe" })).toBeTruthy();
+  });
+
+  it("takes a list file from the empty state", async () => {
+    const importSources = vi.fn(async () => ({ sources: [] }));
+    const { container } = render(<Periodicals api={nothing({ importSources })} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Import OPML…" }));
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(input.accept).toBe(".opml");
+    const file = new File(["<opml/>"], "feeds.opml", { type: "text/x-opml" });
+    fireEvent.change(input, { target: { files: [file] } });
+    await waitFor(() => expect(importSources).toHaveBeenCalledTimes(1));
+  });
+
+  it("offers nothing in its header before it knows, and draws the next visit as the last one was", async () => {
+    let answer: (found: { sources: Source[] }) => void = () => {};
+    const some = api({ sources: () => new Promise((resolve) => (answer = resolve)) });
+    const first = render(<Periodicals api={some} />);
+    // A Subscribe drawn now would leave for the empty state's own a moment later.
+    expect(screen.queryByRole("button", { name: "Subscribe…" })).toBeNull();
+    await act(async () => answer({ sources: [source()] }));
+    expect(await screen.findByRole("button", { name: "Subscribe…" })).toBeTruthy();
+    first.unmount();
+    // The next visit reads the sources again, and is drawn with its header before they answer.
+    render(<Periodicals api={some} />);
+    expect(screen.getByRole("button", { name: "Subscribe…" })).toBeTruthy();
+    cleanup();
+
+    const none = nothing({ sources: () => new Promise((resolve) => (answer = resolve)) });
+    const empty = render(<Periodicals api={none} />);
+    await act(async () => answer({ sources: [] }));
+    await screen.findByText(/^No subscriptions yet\./);
+    empty.unmount();
+    // A page that held nothing the last time draws no list to take away again.
+    render(<Periodicals api={none} />);
+    expect(screen.queryByRole("button", { name: "Subscribe…" })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Entry views" })).toBeNull();
+    expect(screen.getByText("Loading subscriptions…")).toBeTruthy();
+    await act(async () => answer({ sources: [] }));
+    expect(await screen.findByRole("button", { name: "Subscribe…" })).toBeTruthy();
+  });
+
+  it("keeps the panes for an entry opened by its address, also with nothing subscribed", async () => {
+    render(
+      <Periodicals
+        api={nothing({ entry: async () => entry() })}
+        at="/periodicals/entries/e1?view=all"
+      />,
+    );
+    expect(await screen.findByRole("article", { name: "Entry" })).toBeTruthy();
+    expect(await screen.findByText("No subscriptions yet.")).toBeTruthy();
+    // The one screen where the header is the only place that offers it.
+    expect(screen.getAllByRole("button", { name: "Subscribe…" })).toHaveLength(1);
+  });
+
+  it("draws previous and next together, the one with nowhere to go in its place and not offered", async () => {
+    render(<Periodicals api={api({})} at="/periodicals/entries/e1?view=all" />);
+    const bar = await screen.findByRole("navigation", { name: "Entry" });
+    const names = () =>
+      [...bar.querySelectorAll("a.icon-button, button.icon-button")]
+        .map((step) => step.getAttribute("aria-label") ?? step.textContent)
+        .filter((name) => name === "Previous entry" || name === "Next entry");
+    // At the first entry: nothing before it, and the place is kept.
+    const next = await within(bar).findByRole("link", { name: "Next entry" });
+    expect(next.getAttribute("href")).toBe("/periodicals/entries/e2?view=all");
+    expect(next.getAttribute("aria-keyshortcuts")).toBe("j");
+    expect(within(bar).getByRole("button", { name: "Previous entry" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(names()).toEqual(["Previous entry", "Next entry"]);
+    // At the last one it is the other way round: a press where next was lands on nothing.
+    fireEvent.click(next);
+    await waitFor(() => expect(address()).toBe("/periodicals/entries/e2?view=all"));
+    const again = await screen.findByRole("navigation", { name: "Entry" });
+    const previous = await within(again).findByRole("link", { name: "Previous entry" });
+    expect(previous.getAttribute("href")).toBe("/periodicals/entries/e1?view=all");
+    expect(previous.getAttribute("aria-keyshortcuts")).toBe("k");
+    expect(within(again).getByRole("button", { name: "Next entry" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+  });
+
+  it("draws no step for an entry with no list around it", async () => {
+    render(
+      <Periodicals
+        api={api({
+          entries: async () => ({ entries: [], next: null, asOf: 1 }),
+          entry: async () => entry(),
+        })}
+        at="/periodicals/entries/e1?view=all"
+      />,
+    );
+    const bar = await screen.findByRole("navigation", { name: "Entry" });
+    await within(bar).findByRole("button", { name: "Save" });
+    expect(within(bar).queryByRole("link", { name: /entry$/ })).toBeNull();
+    expect(within(bar).queryByRole("button", { name: /entry$/ })).toBeNull();
+  });
+});

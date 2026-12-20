@@ -268,6 +268,29 @@ describe("search", () => {
     expect(new URLSearchParams(window.location.search).get("kind")).toBe("page");
   });
 
+  it("keeps words the router reads as something else: a phrase in quotes, a number (#387)", async () => {
+    // As a link in the app carries them (`asTyped`), and as the address holds them after typing.
+    window.history.replaceState(
+      null,
+      "",
+      `/search?${new URLSearchParams({ q: '"\\"agent undo\\""' })}`,
+    );
+    const search = vi.fn(async () => ({ results: [], semantic: true }) as never);
+    const { unmount } = render(<Search api={{ ...emptyApi(), search }} />);
+    const box = () => screen.getByRole("searchbox") as HTMLInputElement;
+    expect(box().value).toBe('"agent undo"');
+    await vi.waitFor(() => expect(search).toHaveBeenCalledWith({ q: '"agent undo"' }));
+    fireEvent.change(box(), { target: { value: "1e3" } });
+    expect(new URLSearchParams(window.location.search).get("q")).toBe('"1e3"');
+    fireEvent.change(box(), { target: { value: "plain words" } });
+    expect(window.location.search).toBe("?q=plain+words");
+    unmount();
+    // An address from before the rule: a phrase in quotes is still that phrase.
+    window.history.replaceState(null, "", `/search?${new URLSearchParams({ q: '"agent undo"' })}`);
+    render(<Search api={{ ...emptyApi(), search }} />);
+    expect(box().value).toBe('"agent undo"');
+  });
+
   it("ignores a kind it does not know", async () => {
     window.history.replaceState(null, "", "/search?kind=nonsense&q=retries");
     const search = vi.fn(async () => ({ results: [], semantic: true }) as never);
