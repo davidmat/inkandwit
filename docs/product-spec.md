@@ -77,7 +77,7 @@ The app has four sections (decision 850): Reading, Reference, Periodicals and th
 | | Writing desk | Pitches and drafts, below the four sections |
 | Footer | Membership, Activity, Deleted, Admin | Settings, the full action log, the trash, model settings, invites and background jobs |
 
-In the sidebar the Bulletin, Chat and the Encyclopedia are listed under the Librarian's name, which leads to the Bulletin. Where the sidebar has no room for them (an upright tablet's rail, a phone), each of the three has a switch at its top to the other two. On a phone the tab bar is Reading, Reference, Periodicals, Librarian and More, and More's drawer holds the rest: Collections, the Writing desk and the account menu.
+In the sidebar the Bulletin, Chat and the Encyclopedia are listed under the Librarian's name, which leads to the Bulletin. Where the sidebar has no room for them (an upright tablet's rail, a phone), each of the three has a switch at its top to the other two. On a phone the tab bar is Reading, Reference, Periodicals, Librarian and More, and More opens a sheet from the tab bar with the rest: Collections, the Writing desk and the account menu.
 
 There is no Queue, Acquisitions, Stacks, Topics or Concepts screen: Up next, Bulletin cards, a Library view and Encyclopedia pages replace them.
 
