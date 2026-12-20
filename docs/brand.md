@@ -269,6 +269,8 @@ The full lockup, from top to bottom:
 | 4 | Read widely. Think for yourself. | Spectral italic, `ink` |
 | 5 | EST. 2026 · SAPERE AUDE | As line 1 |
 
+On a phone's sign-in card (a screen of 480 pixels or under) lines 1 and 5 are tracked at 0.18em, so line 1 stays whole down to a screen of 360 pixels (decision 910). A small line never leaves one word on a line of its own: where it must break, it breaks into two even lines.
+
 The frame is a 1px to 2px `ink-line` border with square corners in print and `radius-card` in the app. Where the lockup fills a card that already has that border, such as the sign-in card, the card's border is the frame and no second frame is drawn inside it.
 
 The app mark is described in [design-system.md](design-system.md). It has no letters on purpose, so it survived the rename unchanged and must stay letterless: do not add "i&w", an ampersand or an initial to it. An ampersand alone is not a logo for Ink & Wit either.

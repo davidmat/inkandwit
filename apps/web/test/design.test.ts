@@ -2144,7 +2144,13 @@ describe("the Writing desk and Search say a thing once (#389)", () => {
 
 describe("the account pages read as one hand (#390)", () => {
   it("sets Membership's explanations at 13 pixels, regular, and its fields in one face", async () => {
-    for (const name of ["membership-librarian", "membership-publicist", "membership-device"]) {
+    for (const name of [
+      "membership-librarian",
+      "membership-publicist",
+      "membership-device",
+      "membership-memories",
+      "membership-runs",
+    ]) {
       const page = await harness.open(named(name), "desktop", "light", "ready");
       try {
         const drawn = await page.evaluate(() => {
@@ -2169,11 +2175,22 @@ describe("the account pages read as one hand (#390)", () => {
             count: said.length,
             faces: [...new Set(fields.map((el) => getComputedStyle(el).fontFamily))],
             body: getComputedStyle(document.querySelector(".settings-page") as Element).fontFamily,
+            // What a part is for, under its name: the page's own size on every part (#469).
+            intros: [...document.querySelectorAll(".settings-page :is(section, fieldset)")]
+              .map((part) => part.querySelector<HTMLElement>(":scope > p.muted"))
+              .filter((el) => el?.checkVisibility())
+              .map((el) => getComputedStyle(el as HTMLElement).fontSize),
+            page: getComputedStyle(document.querySelector(".settings-page") as Element).fontSize,
           };
         });
         // The review read 12 pixels in a heavier weight: fine print beside the fields it explains.
-        expect(drawn.count, name).toBeGreaterThan(0);
-        expect(drawn.hints, name).toEqual(["13px 400"]);
+        // A part with no fine print has none to measure; This device has some under each choice.
+        if (name === "membership-device") expect(drawn.count, name).toBeGreaterThan(0);
+        if (drawn.count) expect(drawn.hints, name).toEqual(["13px 400"]);
+        // The pass found the parts' first lines in two sizes: fine print on four parts, the
+        // page's size on three.
+        expect(drawn.intros.length, name).toBeGreaterThan(0);
+        expect([...new Set(drawn.intros)], name).toEqual([drawn.page]);
         // A text area stood in the reading face beside fields in the display face.
         if (drawn.faces.length) expect(drawn.faces, name).toEqual([drawn.body]);
       } finally {
@@ -2304,6 +2321,148 @@ describe("the account pages read as one hand (#390)", () => {
       }
     } finally {
       await page.close();
+    }
+  });
+});
+
+describe("Membership, the account and the signed-out card, screen by screen (#469)", () => {
+  it("draws a choice among a few as joined values, a figure as wide as its words, and buttons of one height", async () => {
+    // A choice on This device: its values touch, share a line, and the chosen one is filled.
+    for (const size of ["desktop", "phone"] as const) {
+      const page = await harness.open(named("membership-device"), size, "light", "ready");
+      try {
+        const groups = await page.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>(".segments")].map((group) => {
+            const values = [...group.querySelectorAll("label")].map((label) => {
+              const box = label.getBoundingClientRect();
+              return {
+                left: Math.round(box.left),
+                right: Math.round(box.right),
+                top: Math.round(box.top),
+                height: Math.round(box.height),
+                chosen: label.querySelector("input")?.checked ?? false,
+                fill: getComputedStyle(label).backgroundColor,
+                // The radio button itself is not drawn, and covers its value.
+                button: getComputedStyle(label.querySelector("input") as Element).opacity,
+              };
+            });
+            return values;
+          }),
+        );
+        expect(groups.length, size).toBe(3);
+        for (const values of groups) {
+          expect(new Set(values.map((value) => value.top)).size, size).toBe(1);
+          expect(new Set(values.map((value) => value.height)).size, size).toBe(1);
+          for (let i = 1; i < values.length; i++)
+            expect(values[i]?.left, size).toBe(values[i - 1]?.right);
+          const chosen = values.filter((value) => value.chosen);
+          expect(chosen.length, size).toBe(1);
+          for (const value of values) {
+            expect(value.button, size).toBe("0");
+            if (!value.chosen) expect(value.fill, size).not.toBe(chosen[0]?.fill);
+          }
+          if (size === "phone") expect(values[0]?.height).toBeGreaterThanOrEqual(44);
+        }
+      } finally {
+        await page.close();
+      }
+    }
+
+    // The runs' figures: the review's pass found a caption in four short lines under its number.
+    const runs = await harness.open(named("membership-runs"), "desktop", "light", "ready");
+    try {
+      const captions = await runs.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>(".run-figures dt")].map((dt) => ({
+          words: (dt.textContent ?? "").trim(),
+          lines: Math.round(
+            dt.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(dt).lineHeight),
+          ),
+        })),
+      );
+      expect(captions.length).toBe(2);
+      for (const caption of captions) expect(caption.lines, caption.words).toBe(1);
+    } finally {
+      await runs.close();
+    }
+
+    // The two buttons that add a way to sign in: one height, on one line, clear of each other.
+    for (const size of ["desktop", "phone"] as const) {
+      const ways = await harness.open(named("membership-ways"), size, "light", "empty");
+      try {
+        const buttons = await ways.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>("p.passkey-add button")].map((button) => {
+            const box = button.getBoundingClientRect();
+            return {
+              top: Math.round(box.top),
+              bottom: Math.round(box.bottom),
+              left: Math.round(box.left),
+              right: Math.round(box.right),
+            };
+          }),
+        );
+        expect(buttons.length, size).toBe(2);
+        expect(buttons[1]?.top, size).toBe(buttons[0]?.top);
+        expect(buttons[1]?.bottom, size).toBe(buttons[0]?.bottom);
+        expect((buttons[1]?.left ?? 0) - (buttons[0]?.right ?? 0), size).toBeGreaterThanOrEqual(8);
+      } finally {
+        await ways.close();
+      }
+    }
+  });
+
+  it("names a confirm page inside the shell, and keeps the card's small line whole on a phone", async () => {
+    for (const [name, title] of [
+      ["confirm", "Confirm it is you"],
+      ["confirm-email", "Confirm your e-mail address"],
+    ] as const) {
+      const page = await harness.open(named(name), "desktop", "light", "ready");
+      try {
+        const drawn = await page.evaluate(() => {
+          const heading = document.querySelector<HTMLElement>("#content h1");
+          const button = document.querySelector<HTMLElement>("#content .sign-in button.large");
+          return {
+            title: heading?.textContent,
+            lines: heading
+              ? Math.round(
+                  heading.getBoundingClientRect().height /
+                    Number.parseFloat(getComputedStyle(heading).lineHeight),
+                )
+              : 0,
+            button: Math.round(button?.getBoundingClientRect().width ?? 0),
+          };
+        });
+        expect(drawn.title, name).toBe(title);
+        expect(drawn.lines, name).toBe(1);
+        // The review's pass found a button 740 pixels wide under one line of words.
+        expect(drawn.button, name).toBeGreaterThan(200);
+        expect(drawn.button, name).toBeLessThanOrEqual(448);
+      } finally {
+        await page.close();
+      }
+      // Signed out, the card's lockup is the heading, and the page adds none.
+      const card = await harness.open(named(name), "desktop", "light", "signed-out");
+      try {
+        expect(await card.locator("h1").count(), name).toBe(1);
+        expect(await card.locator(".welcome-card .page-header").count(), name).toBe(0);
+      } finally {
+        await card.close();
+      }
+    }
+
+    const phone = await harness.open(named("sign-in"), "phone", "light", "signed-out");
+    try {
+      const small = await phone.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>(".lockup-small")].map((line) =>
+          Math.round(
+            line.getBoundingClientRect().height /
+              Number.parseFloat(getComputedStyle(line).lineHeight),
+          ),
+        ),
+      );
+      // "Society" stood alone on a second line.
+      expect(small).toEqual([1, 1]);
+    } finally {
+      await phone.close();
     }
   });
 });

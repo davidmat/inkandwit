@@ -164,7 +164,7 @@ Milestone 18 brings what milestone 17 added or changed to this design ([#54](htt
 ### The Librarian's runs (Membership)
 
 - Hierarchy: the month's figures were one sentence, and each run's time came in the browser's numeric format with seconds (12/8/2026, 9:00:00 AM), with its details on the same line, so rows of different kinds did not line up.
-- Design: the last 30 days as figures (runs, and the share supported by its sources with the sentences to check; cost and cost per article too until decision 840 took every amount out of a member's view), two by two on phones. Each run is a row: its kind as a small label in a column of its own, and the day in the app's format with its details under it, with a Failed chip when it failed.
+- Design: the last 30 days as figures (runs, and the share supported by its sources with the sentences to check; cost and cost per article too until decision 840 took every amount out of a member's view), each as wide as its caption (decision 910; in four equal columns, and two by two on phones, before it), and none while there is no run. Each run is a row: its kind as a small label in a column of its own, and the day in the app's format with its details under it, with a Failed chip when it failed.
 
 ### Dated sources (Encyclopedia)
 

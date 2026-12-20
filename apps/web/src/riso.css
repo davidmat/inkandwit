@@ -3041,6 +3041,15 @@ button.link {
   letter-spacing: 0.3em;
   margin: 0;
   text-transform: uppercase;
+  text-wrap: balance;
+}
+
+/* On a phone the card is narrower than the first small line at its full spacing, and its last
+   word stood alone on a second line (decision 910). */
+@media (max-width: 480px) {
+  .lockup-small {
+    letter-spacing: 0.18em;
+  }
 }
 
 .lockup-name {
@@ -5321,11 +5330,13 @@ button.small {
   text-transform: uppercase;
 }
 
+/* Each figure is as wide as its words (decision 910): in four equal columns the caption of the
+   second, a sentence, stood in four short lines under its number. */
 .run-figures {
   align-items: start;
-  display: grid;
-  gap: 12px 20px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
   margin: 6px 0 4px;
 }
 
@@ -5333,6 +5344,7 @@ button.small {
   display: flex;
   flex-direction: column-reverse;
   gap: 2px;
+  min-width: 4.5rem;
 }
 
 .run-figures dt {
@@ -5351,6 +5363,18 @@ button.small {
 .settings-add input:not([type="checkbox"], [type="radio"], [type="date"]) {
   flex: 1 1 8rem;
   min-width: 0;
+}
+
+/* Two answers to one question (Want more, Want less): where the line is full they go to the next
+   one together (decision 910). */
+.settings-add-answers {
+  display: inline-flex;
+  flex: none;
+  gap: 8px;
+}
+
+.settings-add-answers button {
+  margin: 0;
 }
 
 /* A form whose one field has its label in words above it (Invitations, E-mail address): the button
@@ -5394,7 +5418,15 @@ button.small {
 }
 
 .passkey-add {
-  margin: 14px 0 0;
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 10px;
+}
+
+.passkey-add button {
+  margin: 0;
 }
 
 .passkey-ask {
@@ -5426,6 +5458,18 @@ button.large.with-google {
   width: 26px;
 }
 
+/* Inside the shell (a signed-in member confirming something) what stands under the page's title
+   is as wide as the signed-out card, so its one button is a button and not a bar across the page
+   (decision 910). */
+.content > .sign-in > :not(.page-header) {
+  max-width: 28rem;
+}
+
+/* What went wrong stands clear of the button above it. */
+.sign-in > [role="alert"] {
+  margin: 14px 0 0;
+}
+
 /* The way back in for a member without a passkey, under the sign-in button, and the way back
    to that button from its page. */
 .sign-in-help {
@@ -5451,10 +5495,6 @@ button.large.with-google {
 
   .run-row .card-kind {
     grid-column: 1 / -1;
-  }
-
-  .run-figures {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .memory-actions {
@@ -5656,14 +5696,69 @@ kbd {
   display: block;
 }
 
-.settings-page #appearance-section fieldset label {
+/* A choice among a few on a page of settings (decision 910): its values side by side with the
+   chosen one filled, as in the reader's menu (decision 834). Here they are radio buttons, as a
+   form's choice is: the button itself is not drawn and lies over its value, so the value is what
+   is pressed and what holds the focus. */
+.segments {
   display: inline-flex;
-  gap: 6px;
-  margin: 8px 20px 8px 0;
+  margin: 8px 0;
+}
+
+.segments label {
+  align-items: center;
+  border: 2px solid var(--ink-line);
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  font: 600 var(--text-meta) / 1 var(--font-display);
+  justify-content: center;
+  margin: 0;
+  min-height: 30px;
+  padding: 0 12px;
+  position: relative;
+}
+
+.segments label:hover {
+  background: var(--paper-raised);
+}
+
+.segments label + label {
+  border-left: 0;
+}
+
+.segments label:first-child {
+  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+}
+
+.segments label:last-child {
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+}
+
+.segments label:has(input:checked) {
+  background: var(--action);
+  color: var(--on-action);
+}
+
+.segments label:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  z-index: 1;
+}
+
+.segments input[type="radio"] {
+  appearance: none;
+  cursor: pointer;
+  height: 100%;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  position: absolute;
+  width: 100%;
 }
 
 /* A choice among a few in a fieldset of several things (Reading's text size and lines): its name,
-   then its values in a row, spaced as Appearance's are. */
+   then its values, joined as Appearance's are. */
 .settings-page .choice-row {
   align-items: center;
   display: flex;
@@ -5673,12 +5768,6 @@ kbd {
 .settings-page .choice-row .choice-label {
   font-weight: 600;
   min-width: 6em;
-}
-
-.settings-page .choice-row label {
-  display: inline-flex;
-  gap: 6px;
-  margin: 8px 20px 8px 0;
 }
 
 /* On a phone a choice's name stands over its values, which then fit on one line (#390): beside
@@ -6122,6 +6211,11 @@ kbd {
     height: 20px;
     margin: 0;
     width: 20px;
+  }
+
+  /* A value of a choice on a settings page is wide enough for a thumb, whatever its word. */
+  .segments label {
+    min-width: 52px;
   }
 
   /* A row of a list: the title's hit area is all of the row's text. The site's name under a
