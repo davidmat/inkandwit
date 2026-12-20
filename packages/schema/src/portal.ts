@@ -352,7 +352,10 @@ export interface PortalReportDetail extends PortalReport {
 /** The most of a reported page's text the portal shows. */
 export const REPORT_TEXT_MAX = 20_000;
 
-/** The largest saved copy the portal hands out. */
+/**
+ * The largest saved copy the portal hands out. The copy crosses the binding whole, and one call
+ * across it carries 32 MiB at most (Workers RPC), so the limit stays under that.
+ */
 export const REPORT_COPY_MAX = 25 * 1024 * 1024;
 
 /** A reported page's saved copy, to download. */

@@ -60,6 +60,8 @@ import {
   ItemHighlights,
   ItemList,
   ItemMedia,
+  type ItemReport,
+  ItemReportState,
   type ItemType,
   type ItemUpdate,
   JobList,
@@ -179,6 +181,12 @@ export interface Api {
   restoreItem(id: string): Promise<Item>;
   /** Deletes an item in Deleted for good. */
   deleteItemPermanently(id: string): Promise<void>;
+  /** The item's share with the admin (Report a problem); null while it is not shared. */
+  itemReport(id: string): Promise<ItemReport | null>;
+  /** Shares the item with the admin for thirty days, with what is wrong with it. */
+  reportItem(id: string, note: string): Promise<ItemReport>;
+  /** Stops sharing the item with the admin. */
+  stopItemReport(id: string): Promise<void>;
   save(url: string): Promise<SaveResponse>;
   getItem(id: string): Promise<Item>;
   getContent(id: string): Promise<ItemContent>;
@@ -549,6 +557,20 @@ export function createApi(
           params: { path: { id: itemId }, query: { permanently: "true" } },
         }),
       );
+    },
+    async itemReport(itemId) {
+      return ItemReportState.parse(await unwrap(client.GET("/items/{id}/report", id(itemId))))
+        .report;
+    },
+    async reportItem(itemId, note) {
+      const { report } = ItemReportState.parse(
+        await unwrap(client.POST("/items/{id}/report", { ...id(itemId), body: { note } })),
+      );
+      if (!report) throw new Error("The page was not shared.");
+      return report;
+    },
+    async stopItemReport(itemId) {
+      await unwrap(client.DELETE("/items/{id}/report", id(itemId)));
     },
     async deleteHighlight(highlightId) {
       await unwrap(client.DELETE("/highlights/{id}", id(highlightId)));

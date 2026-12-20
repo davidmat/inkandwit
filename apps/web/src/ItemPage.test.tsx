@@ -1,4 +1,4 @@
-import type { Block, Highlight, Item, ItemContent, Note } from "@library/schema";
+import type { Block, Highlight, Item, ItemContent, ItemReport, Note } from "@library/schema";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
@@ -620,7 +620,16 @@ describe("shelf moves in the reader", () => {
       within(actions)
         .getAllByRole("button")
         .map((b) => b.textContent),
-    ).toEqual(["Done", "Archive", "Details", "", "Keep as reference", "Share", "Delete"]);
+    ).toEqual([
+      "Done",
+      "Archive",
+      "Details",
+      "",
+      "Keep as reference",
+      "Share",
+      "Report a problem…",
+      "Delete",
+    ]);
     expect(within(actions).getByRole("link", { name: "Open original" })).toBeTruthy();
     fireEvent.keyDown(document, { key: "Escape" });
     await act(async () => {
@@ -990,6 +999,169 @@ describe("reader states (milestone 15)", () => {
     expect(within(bar).queryByRole("button", { name: "Done" })).toBeNull();
     expect(within(bar).queryByRole("button", { name: "More for this item" })).toBeNull();
     expect(screen.getByRole("button", { name: "Undo" })).toBeTruthy();
+  });
+});
+
+describe("reporting a problem with a page (decision 847)", () => {
+  const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
+  const AT = Date.parse("2026-12-20T09:00:00Z");
+  const share = (over: Partial<ItemReport> = {}): ItemReport => ({
+    id: "share1",
+    note: "",
+    createdAt: AT,
+    until: AT + 30 * 86_400_000,
+    openedAt: null,
+    ...over,
+  });
+  const more = () => {
+    const bar = screen.getByRole("navigation", { name: "Item" });
+    fireEvent.click(within(bar).getByRole("button", { name: "More for this item" }));
+    return bar;
+  };
+
+  it("says what is shared before anything is, shares the page, and shows that it is shared", async () => {
+    const reportItem = vi.fn(async (_id: string, note: string) => share({ note }));
+    const stopItemReport = vi.fn(async () => {});
+    await open(fakeApi({ reportItem, stopItemReport }));
+    expect(screen.queryByText(/Shared with the admin/)).toBeNull();
+    fireEvent.click(within(more()).getByRole("button", { name: "Report a problem…" }));
+    const dialog = screen.getByRole("dialog", { name: "Report a problem" });
+    // What the admin will see, for how long, and that it can be taken back.
+    expect(dialog.textContent).toContain("shares this one page with the admin for 30 days");
+    expect(dialog.textContent).toContain("its address, the copy that was saved, the text read");
+    expect(dialog.textContent).toContain("Nothing else in your library is shared");
+    expect(reportItem).not.toHaveBeenCalled();
+    const words = within(dialog).getByRole("textbox", { name: "What is wrong? (optional)" });
+    expect((words as HTMLTextAreaElement).maxLength).toBe(500);
+    fireEvent.change(words, { target: { value: "  The code lost its line breaks. " } });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "Share with the admin" }));
+    });
+    expect(reportItem).toHaveBeenCalledWith("item1", "The code lost its line breaks.");
+    expect(screen.queryByRole("dialog", { name: "Report a problem" })).toBeNull();
+
+    // Under the title for as long as it is shared: until when, and whether it was opened.
+    const line = screen.getByText(/^Shared with the admin until/).closest("p") as HTMLElement;
+    expect(line.textContent).toContain(
+      `Shared with the admin until ${DAY.format(AT + 30 * 86_400_000)}. The admin has not opened it yet.`,
+    );
+    expect(within(line).getByRole("button", { name: "Stop sharing" })).toBeTruthy();
+    // The menu offers the way back in place of the report.
+    const bar = more();
+    expect(within(bar).queryByRole("button", { name: "Report a problem…" })).toBeNull();
+    expect(within(bar).getByRole("button", { name: "Stop sharing with the admin" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    // The notice says it once more, with Undo.
+    expect(screen.getByText("Shared with the admin for 30 days.")).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    });
+    expect(stopItemReport).toHaveBeenCalledWith("item1");
+    expect(screen.queryByText(/^Shared with the admin until/)).toBeNull();
+    expect(within(more()).getByRole("button", { name: "Report a problem…" })).toBeTruthy();
+  });
+
+  it("shows a shared page as shared when it opens, with when the admin opened it, and stops", async () => {
+    const opened = AT + 86_400_000;
+    const itemReport = vi.fn(async () => share({ openedAt: opened }));
+    const stopItemReport = vi.fn(async () => {});
+    await open(fakeApi({ itemReport, stopItemReport }));
+    expect(itemReport).toHaveBeenCalledWith("item1");
+    const line = (await screen.findByText(/^Shared with the admin until/)).closest(
+      "p",
+    ) as HTMLElement;
+    expect(line.textContent).toContain(`The admin first opened it on ${DAY.format(opened)}.`);
+    await act(async () => {
+      fireEvent.click(within(line).getByRole("button", { name: "Stop sharing" }));
+    });
+    expect(stopItemReport).toHaveBeenCalledWith("item1");
+    expect(screen.queryByText(/^Shared with the admin until/)).toBeNull();
+    expect(screen.getByText("No longer shared with the admin.")).toBeTruthy();
+  });
+
+  it("keeps the dialog and says why when the page could not be shared, and Cancel shares nothing", async () => {
+    const reportItem = vi.fn(async () => {
+      throw new Error("The server did not answer.");
+    });
+    await open(fakeApi({ reportItem }));
+    fireEvent.click(within(more()).getByRole("button", { name: "Report a problem…" }));
+    const dialog = screen.getByRole("dialog", { name: "Report a problem" });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "Share with the admin" }));
+    });
+    expect(within(dialog).getByRole("alert").textContent).toBe("The server did not answer.");
+    expect(screen.queryByText(/^Shared with the admin until/)).toBeNull();
+    // It can be tried again, or left.
+    const again = within(dialog).getByRole("button", { name: "Share with the admin" });
+    expect((again as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog", { name: "Report a problem" })).toBeNull();
+    expect(reportItem).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers it where a page could not be read, until the page is shared", async () => {
+    const failed = { ...ITEM, status: "failed" as const, error: "The page answered 403." };
+    const reportItem = vi.fn(async () => share());
+    render(
+      <>
+        <ItemPage
+          api={fakeApi({ getItem: vi.fn(async () => failed), reportItem })}
+          itemId="item1"
+        />
+        <Notices />
+      </>,
+    );
+    const offered = (await screen.findByRole("alert")).closest(".failure") as HTMLElement;
+    fireEvent.click(within(offered).getByRole("button", { name: "Report a problem…" }));
+    const dialog = screen.getByRole("dialog", { name: "Report a problem" });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole("button", { name: "Share with the admin" }));
+    });
+    // Sent with no words: the page's own error says what is wrong.
+    expect(reportItem).toHaveBeenCalledWith("item1", "");
+    expect(screen.getByText(/^Shared with the admin until/)).toBeTruthy();
+    expect(within(offered).queryByRole("button", { name: "Report a problem…" })).toBeNull();
+    expect(within(offered).getByRole("button", { name: "Retry" })).toBeTruthy();
+  });
+
+  it("takes the share back from its notice after the page was left", async () => {
+    const stopItemReport = vi.fn(async () => {});
+    const view = render(
+      <>
+        <ItemPage
+          api={fakeApi({ reportItem: vi.fn(async () => share()), stopItemReport })}
+          itemId="item1"
+        />
+        <Notices />
+      </>,
+    );
+    await screen.findByTestId("reader");
+    fireEvent.click(within(more()).getByRole("button", { name: "Report a problem…" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Share with the admin" }));
+    });
+    view.rerender(
+      <>
+        <p>The Library</p>
+        <Notices />
+      </>,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    });
+    expect(stopItemReport).toHaveBeenCalledWith("item1");
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("shows no line and stays usable when the share cannot be asked for, as offline", async () => {
+    const itemReport = vi.fn(async () => {
+      throw new Error("offline");
+    });
+    await open(fakeApi({ itemReport }));
+    expect(screen.queryByText(/^Shared with the admin until/)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(within(more()).getByRole("button", { name: "Report a problem…" })).toBeTruthy();
   });
 });
 

@@ -9,6 +9,7 @@ import { ADMIN_API_METHODS } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { sessionCookie, stateCookie } from "../src/auth";
 import { app } from "../src/index";
+import { copyName } from "../src/reports";
 import { SECURITY_HEADERS } from "../src/security";
 import { duration, size } from "../src/statistics";
 import { Library, T0 } from "./library";
@@ -212,7 +213,9 @@ const pathOf = (pattern: string) =>
         ? "m2"
         : pattern.startsWith("/requests/")
           ? "req-1"
-          : "inv-open",
+          : pattern.startsWith("/reports/")
+            ? "rep-2"
+            : "inv-open",
     );
 const OPEN = new Set(["/health", "/sign-in", "/auth", "/signed-out"]);
 const routes = () =>
@@ -465,6 +468,10 @@ describe("what every answer carries", () => {
       "/statistics?days=90",
       "/models",
       "/integrations",
+      "/reports",
+      // A member's words, a page's address and its text, each with markup in it.
+      "/reports/rep-1",
+      "/reports/rep-2",
       "/jobs",
       "/audit",
       "/signed-out",
@@ -618,6 +625,138 @@ describe("the pages", () => {
     html = await (await get("/integrations", cookie)).text();
     expect(html).toContain('<h2 id="x-name">X <span class="chip">Not set up</span></h2>');
     expect(html).toContain("This environment has no X API token.");
+  });
+
+  it("lists the pages members shared, and counts them on the overview", async () => {
+    const cookie = await signIn();
+    expect(await (await get("/", cookie)).text()).toContain(
+      '<b>2</b>pages are shared by their members, to have a problem looked at<a href="/reports">Reports</a>',
+    );
+    const html = await (await get("/reports", cookie)).text();
+    expect(called("reports")).toEqual([["reports"]]);
+    // Listing opens none of them: nothing is recorded as read.
+    expect(called("report")).toEqual([]);
+    expect(html).toContain('<a href="/reports" aria-current="page">Reports</a>');
+    expect(html).toContain("the one thing of a library this portal shows");
+    // A page with no title is known by its address; its member's words are text.
+    expect(html).toContain(
+      '<a href="/reports/rep-1">https://paywalled.example/2026/the-end-of-search?ref=&lt;b&gt;</a>',
+    );
+    expect(html).toContain("It never opens. &lt;img src=x&gt; &quot;Why?&quot;");
+    expect(html).toContain('<span class="chip failed">Could not be read</span>');
+    expect(html).toContain('<span class="muted">Not yet</span>');
+    expect(html).toContain('<a href="/reports/rep-2">On saving things</a>');
+    expect(html).toContain('<span class="muted">Nothing said</span>');
+    expect(html).toContain('<span class="chip ok">Read</span>');
+    expect(html).not.toContain("Only the newest");
+
+    library.reportList = [];
+    expect(await (await get("/reports", cookie)).text()).toContain("No page is shared now.");
+    expect(await (await get("/", cookie)).text()).not.toContain("to have a problem looked at<a");
+  });
+
+  it("shows one shared page with what went wrong on it, as text", async () => {
+    const cookie = await signIn();
+    let html = await (await get("/reports/rep-1", cookie)).text();
+    expect(called("report")).toEqual([["report", "rep-1"]]);
+    expect(html).toContain("Opening this page was written to the audit log.");
+    expect(html).toContain(
+      '<p class="shared-note">It never opens. &lt;img src=x&gt; &quot;Why?&quot;\nA second line.</p>',
+    );
+    expect(html).toContain(
+      '<a class="address" href="https://paywalled.example/2026/the-end-of-search?ref=&lt;b&gt;" rel="noopener noreferrer">',
+    );
+    expect(html).toContain(
+      '<dd class="error">The page answered 403 and the extension sent no copy.</dd>',
+    );
+    expect(html).toMatch(
+      /<th scope="row">Snapshot<\/th><td><span class="chip failed">Failed<\/span><\/td><td class="num">3<\/td><td class="change">fetch https:\/\/paywalled\.example\/2026\/the-end-of-search failed: 403<\/td>/,
+    );
+    expect(html).toContain("No copy of this page was kept.");
+    expect(html).toContain("No text was read from this page.");
+    // Nothing to download, so nothing offers it.
+    expect(html).not.toContain("/copy");
+
+    html = await (await get("/reports/rep-2", cookie)).text();
+    expect(html).toContain("<title>On saving things · Admin portal · Ink &amp; Wit</title>");
+    expect(html).toContain("Nothing: the page was shared without a note.");
+    expect(html).toMatch(
+      /Saved <time[^>]*>[^<]*<\/time> by the member(&#39;|')s browser, as they saw the page: text\/html, 48\.2 kB\./,
+    );
+    expect(html).toContain('<form method="post" action="/reports/rep-2/copy">');
+    expect(html).toContain("Read by defuddle 0.6.4, which scored it 0.82.");
+    // The page's text with its line breaks, and its markup as text.
+    expect(html).toContain(
+      "<pre>On saving things\n\nParagraph 1 of an article. &lt;script&gt;alert(2)&lt;/script&gt;\n  Indented line.</pre>",
+    );
+    expect(html).toContain("Only the first 20,000 characters are shown.");
+    for (const [stage, ended] of [
+      ["Snapshot", '<span class="chip ok">Done</span>'],
+      ["Extraction", '<span class="chip ok">Done</span>'],
+      ["Summary and Topics", '<span class="chip">Waiting</span>'],
+    ])
+      expect(html).toContain(`<th scope="row">${stage}</th><td>${ended}</td>`);
+
+    // A share that is over, or was never one: said so, and nothing of a page.
+    const gone = await get("/reports/no-such-share", cookie);
+    expect(gone.status).toBe(404);
+    const said = await gone.text();
+    expect(said).toContain("This page is not shared, or no longer.");
+    expect(said).toContain('<a href="/reports">The pages that are shared now</a>');
+  });
+
+  it("links only a web address, whatever an item's address holds", async () => {
+    const cookie = await signIn();
+    const [first, second] = library.reportList;
+    if (!first || !second) throw new Error("no reports");
+    first.url = "javascript:alert(1)";
+    second.url = "upload:9f2c.pdf";
+    let html = await (await get("/reports/rep-1", cookie)).text();
+    expect(html).toContain('<span class="address">javascript:alert(1)</span>');
+    expect(html).not.toContain('href="javascript:');
+    html = await (await get("/reports/rep-2", cookie)).text();
+    expect(html).toContain("<dd>A file the member uploaded</dd>");
+    expect(html).not.toContain('href="upload:');
+  });
+
+  it("hands out the saved copy as a file, asked for by the portal's own form", async () => {
+    const cookie = await signIn();
+    const file = await post("/reports/rep-2/copy", cookie);
+    expect(file.status).toBe(200);
+    expect(called("reportCopy")).toEqual([["reportCopy", "rep-2"]]);
+    // A file to keep, never a page to draw: no type a browser would show, and no guessing.
+    expect(file.headers.get("Content-Type")).toBe("application/octet-stream");
+    expect(file.headers.get("Content-Disposition")).toBe(
+      'attachment; filename="shared-page-rep-2.html"',
+    );
+    expect(file.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(file.headers.get("Content-Security-Policy")).toBe(
+      SECURITY_HEADERS["Content-Security-Policy"],
+    );
+    expect(file.headers.get("Cache-Control")).toBe("no-store");
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(library.copyBytes);
+
+    // Not by a link, and not from another site's page: the download and its record start here.
+    expect((await get("/reports/rep-2/copy", cookie)).status).toBe(404);
+    expect((await post("/reports/rep-2/copy", cookie, {}, { Origin: WEB })).status).toBe(403);
+    expect(called("reportCopy").length).toBe(1);
+
+    // A page with no copy, and a share that is over.
+    const none = await post("/reports/rep-1/copy", cookie);
+    expect(none.status).toBe(404);
+    expect(await none.text()).toContain("No copy of this page was kept.");
+    const gone = await post("/reports/no-such-share/copy", cookie);
+    expect(gone.status).toBe(404);
+    expect(await gone.text()).toContain("This page is not shared, or no longer.");
+  });
+
+  it("names the file by the share and the copy's kind, and by nothing of the page", () => {
+    expect(copyName("rep-2", "text/html; charset=utf-8")).toBe("shared-page-rep-2.html");
+    expect(copyName("01JABC", "application/pdf")).toBe("shared-page-01JABC.pdf");
+    expect(copyName("01JABC", "application/epub+zip")).toBe("shared-page-01JABC.epub");
+    expect(copyName("01JABC", "image/svg+xml")).toBe("shared-page-01JABC.bin");
+    // An id is the service's own, but the header it goes into is kept whole whatever it is.
+    expect(copyName('a"b/../c\r\nX: y', "text/plain")).toBe("shared-page-abcXy.txt");
   });
 
   it("pauses and resumes a member, and never offers that for an admin", async () => {

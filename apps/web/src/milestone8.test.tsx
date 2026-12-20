@@ -74,6 +74,36 @@ describe("the activity log", () => {
   });
 });
 
+describe("a page shared with the admin, in the activity log (decision 847)", () => {
+  it("is the owner's own line, found by itself, and Undo stops the share", async () => {
+    const shared = activity({
+      id: "s1",
+      role: "owner",
+      action: "report_problem",
+      summary: "Shared “Forgotten essay” with the admin for 30 days",
+      reason: "The code lost its line breaks.",
+    });
+    const list = vi.fn(async (_before?: string, only: { role?: string } = {}) => ({
+      activities: only.role === "owner" ? [shared] : [shared, activity({})],
+      next: null,
+    }));
+    const undo = vi.fn(async (id: string) => ({ ...shared, id, undoneAt: AT + 5 }));
+    const api: Api = { ...emptyApi(), activity: list as Api["activity"], undo };
+    render(<ActivityPage api={api} />);
+    expect(await screen.findByText(shared.summary)).toBeTruthy();
+    // By whom, and why, in the member's words.
+    expect(screen.getByText(/You: The code lost its line breaks\./)).toBeTruthy();
+    const by = screen.getByRole("combobox", { name: "By" });
+    expect(within(by).getByRole("option", { name: "By you" })).toBeTruthy();
+    fireEvent.change(by, { target: { value: "owner" } });
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(undefined, { role: "owner" }));
+    await waitFor(() => expect(screen.queryByText(/Untouched for 90 days/)).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: `Undo: ${shared.summary}` }));
+    expect(await screen.findByText("Undone")).toBeTruthy();
+    expect(undo).toHaveBeenCalledWith("s1");
+  });
+});
+
 describe("the activity log's pages", () => {
   it("loads the next page once for a double click on its button (#275)", async () => {
     const activityPage = vi.fn(async (before?: string) =>

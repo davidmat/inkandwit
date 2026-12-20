@@ -1007,6 +1007,19 @@ html:active-view-transition-type(screen) .content {
   gap: 4px 6px;
 }
 
+/* A page shared with the admin (Report a problem, decision 847): a line under the header for as
+   long as it is shared, with the way to stop. A solid line down its side: the share is there. */
+.shared-line {
+  align-items: center;
+  border-left: 3px solid var(--pink);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--text-label);
+  gap: 6px 12px;
+  margin: 14px 0 0;
+  padding: 2px 0 2px 12px;
+}
+
 /* Reader: Spectral at a calm measure, Riso highlights. Overrides @library/reader's variables. */
 
 .content .reader {
@@ -3325,7 +3338,7 @@ input.title-input {
   padding: 4px 10px;
 }
 
-.reader-page > div:not(.reader-layout) {
+.reader-page > div:not(.reader-layout, .dialog-backdrop) {
   max-width: 680px;
 }
 
