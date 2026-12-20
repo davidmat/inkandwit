@@ -407,6 +407,22 @@ describe("the limit on saving", () => {
   });
 });
 
+describe("the check of links before a save", () => {
+  // Add reads the pasted links for the member (decision 851), so the check shares the minute's
+  // limit on saving; it makes no item, so the day's limit is not its business.
+  it("is refused past the minute's limit on saving", async () => {
+    const member = await createUser("Checks links");
+    const check = () =>
+      call("/links/check", {
+        method: "POST",
+        body: JSON.stringify({ urls: ["http://127.0.0.1/feed"] }),
+        cookie: member.cookie,
+      });
+    const response = await pastLimit("SAVE_LIMIT", member.id, check, (r) => r.status === 429);
+    await tooMany(response);
+  });
+});
+
 describe("the day's limit on saving", () => {
   // Fair use (criterion 13, decision 840): the admin's number of saves a member makes in a day,
   // counted in the database, beside the minute's limit above.
