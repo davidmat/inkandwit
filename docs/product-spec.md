@@ -54,6 +54,7 @@ Use these names in code, API and UI. Plain words for core actions; the library a
 | Publicist | The agent role that pitches things for the owner to write |
 | Periodicals | Feed subscriptions. Entries are not items until saved |
 | Membership | The owner's preferences and notes to the agent roles |
+| Report a problem | A member's act of sharing one page with the admin for 30 days, so that a problem with it can be looked at. The only way the admin reads anything of a library (decisions 763 and 847) |
 | Writing desk | Where the Publicist's pitches and the owner's drafts live |
 
 "Queue" and "concept page" are retired names (decision 223).
@@ -137,6 +138,7 @@ The three ways in are the owner's own saves, Periodicals, and the Librarian's Ac
 - **EPUB:** reflowed through the reading view, with its images.
 - **Video and audio:** player with the transcript alongside; highlights are made on the transcript and carry timestamps.
 - **Progress:** scroll position in articles and EPUBs, the page in PDFs, playback position in video and audio.
+- **Report a problem:** a page's menu, and a page that could not be read, offer **Report a problem**. It asks what is wrong (optional, 500 characters at most) and shares that one page with the admin for 30 days: its address, the copy that was saved, the text read from it and where reading it went wrong. Nothing else in the library is shared. The page then says "Shared with the admin until" with the day, and whether the admin has opened it yet, with **Stop sharing** beside it. The share is a line of the activity log, by "You", and its Undo stops it too. The admin is not shown a page while it is in Deleted, and the share ends when the page is deleted for good (decision 847).
 - **Language:** English interface. Content in any language; summaries, key points and "why this matters to you" are written in English, short and scannable (decision 550); search works across languages.
 
 ## Highlights and notes

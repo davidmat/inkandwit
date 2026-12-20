@@ -20,6 +20,7 @@ import type {
   PortalFairUse,
   PortalIntegration,
   PortalMember,
+  PortalReportDetail,
   PortalStatistics,
   PortalWays,
 } from "@library/schema";
@@ -332,6 +333,64 @@ export class Library implements AdminApi {
     },
   ];
 
+  /**
+   * The pages members share with the admin. One could not be read and was shared with words that
+   * try the portal's escaping; one was read, and its copy is a page with a script in it.
+   */
+  reportList: PortalReportDetail[] = [
+    {
+      id: "rep-1",
+      member: { id: "m2", name: '<script>alert("x")</script>' },
+      createdAt: T0 + 2 * 3600_000,
+      until: T0 + 2 * 3600_000 + 30 * 86_400_000,
+      openedAt: null,
+      note: 'It never opens. <img src=x> "Why?"\nA second line.',
+      url: "https://paywalled.example/2026/the-end-of-search?ref=<b>",
+      title: null,
+      type: "article",
+      status: "failed",
+      itemError: "The page answered 403 and the extension sent no copy.",
+      stages: [
+        {
+          stage: "snapshot",
+          status: "failed",
+          attempts: 3,
+          error: "fetch https://paywalled.example/2026/the-end-of-search failed: 403",
+        },
+      ],
+      copy: null,
+      extraction: null,
+      text: null,
+      textCut: false,
+    },
+    {
+      id: "rep-2",
+      member: { id: "owner", name: "Owner" },
+      createdAt: T0 + 3600_000,
+      until: T0 + 3600_000 + 30 * 86_400_000,
+      openedAt: T0 + 5 * 3600_000,
+      note: "",
+      url: "https://example.com/on-saving-things",
+      title: "On saving things",
+      type: "article",
+      status: "ready",
+      itemError: null,
+      stages: [
+        { stage: "snapshot", status: "done", attempts: 1, error: null },
+        { stage: "extract", status: "done", attempts: 1, error: null },
+        { stage: "enrich", status: "queued", attempts: 0, error: null },
+      ],
+      copy: { method: "client", contentType: "text/html", size: 48_210, savedAt: T0 + 3600_000 },
+      extraction: { extractor: "defuddle", version: "0.6.4", quality: 0.82 },
+      text: "On saving things\n\nParagraph 1 of an article. <script>alert(2)</script>\n  Indented line.",
+      textCut: true,
+    },
+  ];
+  /** What `reportCopy` hands out for a page that has a copy. */
+  copyBytes = new TextEncoder().encode(
+    "<!doctype html><title>On saving things</title><script>alert(3)</script>",
+  );
+
   /** A ticket the API would have made for this state. */
   ticket(state: string, adminId = "owner"): string {
     const ticket = `ticket-${this.#next++}`;
@@ -380,6 +439,7 @@ export class Library implements AdminApi {
       failedJobs: 1,
       reembedding: false,
       waitingRequests: this.requestList.length,
+      openReports: this.reportList.length,
       latest: this.log,
     }));
   }
@@ -630,6 +690,35 @@ export class Library implements AdminApi {
   async jobs(token: string) {
     return this.#call(token, "jobs", [], () => this.jobList);
   }
+  async reports(token: string) {
+    return this.#call(token, "reports", [], () =>
+      this.reportList.map(
+        ({ itemError: _e, stages: _s, copy: _c, extraction: _x, text: _t, textCut: _u, ...row }) =>
+          row,
+      ),
+    );
+  }
+  /** As the service does: the first read is when the member is shown it was opened. */
+  async report(token: string, id: string) {
+    return this.#call(token, "report", [id], () => {
+      const report = this.reportList.find((r) => r.id === id);
+      if (!report) return { error: "This page is not shared, or no longer." };
+      report.openedAt ??= Date.now();
+      return report;
+    });
+  }
+  async reportCopy(token: string, id: string) {
+    return this.#call(token, "reportCopy", [id], () => {
+      const report = this.reportList.find((r) => r.id === id);
+      if (!report) return { error: "This page is not shared, or no longer." };
+      if (!report.copy) return { error: "No copy of this page was kept." };
+      return {
+        contentType: report.copy.contentType,
+        bytes: this.copyBytes.buffer.slice(0) as ArrayBuffer,
+      };
+    });
+  }
+
   async runJob(token: string, job: string) {
     return this.#call(token, "runJob", [job], () => {
       const state = this.jobList.find((j) => j.job === job);

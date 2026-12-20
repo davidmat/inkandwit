@@ -52,6 +52,7 @@ describe("bindings", () => {
       "0052_fair_use.sql",
       "0053_statistics.sql",
       "0054_integrations.sql",
+      "0055_reports.sql",
     ]);
   });
 

@@ -7,7 +7,14 @@
  * (signed out, and signing in finds an account its member deleted and can still keep). The
  * account and its Collections always load, so the shell is drawn.
  */
-import { ACTIVITY_TARGETS, type Card, type Item, type Shelf } from "@library/schema";
+import {
+  ACTIVITY_TARGETS,
+  type Card,
+  type Item,
+  type ItemReport,
+  REPORT_DAYS,
+  type Shelf,
+} from "@library/schema";
 import { type Api, ApiError } from "../src/api";
 import { OFFLINE_MESSAGE } from "../src/offline-rules";
 import * as F from "./fixtures";
@@ -56,6 +63,9 @@ const found = (id: string): Item => {
 };
 
 const ok = <T>(value: T) => Promise.resolve(value);
+
+/** The pages shared with the admin (Report a problem): one from the start, and what is reported. */
+const shares = new Map<string, ItemReport>([[F.SHARED_ITEM, F.REPORT]]);
 
 /** The cards the board reported as seen: the next reading of the Bulletin has them seen. */
 const seenCards = new Set<string>();
@@ -137,6 +147,22 @@ export const demoApi: Api = {
   deleteItem: () => ok(undefined),
   restoreItem: (id) => ok(found(id)),
   deleteItemPermanently: () => ok(undefined),
+  itemReport: (id) => ok(shares.get(id) ?? null),
+  reportItem: (id, note) => {
+    const report: ItemReport = {
+      id: `report-${id}`,
+      note,
+      createdAt: F.NOW,
+      until: F.NOW + REPORT_DAYS * 86_400_000,
+      openedAt: null,
+    };
+    shares.set(id, report);
+    return ok(report);
+  },
+  stopItemReport: (id) => {
+    shares.delete(id);
+    return ok(undefined);
+  },
   getItem: (id) =>
     state === "loading"
       ? never()

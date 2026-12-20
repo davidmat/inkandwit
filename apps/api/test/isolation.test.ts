@@ -73,6 +73,8 @@ const BODIES: Record<string, (a: Library) => { body: unknown; outcome?: Outcome;
     upload: () => ({ body: null }),
     updateItem: () => ({ body: { doNotProcess: true } }),
     moveToShelf: () => ({ body: { shelf: "reference" } }),
+    // Alice's page is not Bob's to share with the admin.
+    reportItem: () => ({ body: { note: "Bob's words" } }),
     saveProgress: () => ({ body: { fraction: 0.5 } }),
     createHighlight: () => ({ body: { quote: "Paragraph 1", prefix: "", suffix: "" } }),
     createCapture: () => ({ body: { kind: "image", source: "https://example.com/picture.png" } }),
@@ -134,7 +136,7 @@ const QUERIES: Record<string, (a: Library) => string> = {
   entries: (a) => `?source=${a.source}`,
   pages: () => `?q=${CANARY}`,
   changes: () => "?cursor=0",
-  deleteItem: () => "?permanent=true",
+  deleteItem: () => "?permanently=true",
   entryContent: () => "?fetch=false",
 };
 
