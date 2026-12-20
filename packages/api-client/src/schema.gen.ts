@@ -208,6 +208,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/ways": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the sign-in card offers beside a passkey: whether signing in with Google is on */
+        get: operations["signInOffer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/google/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Begins a round trip to Google (to sign in, make an account from an invite, add Google to an account, or confirm with it) and answers the address to send the browser to (decision 816) */
+        post: operations["googleStart"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/google/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where Google sends the browser back to: finishes the round trip and sends the browser on to the web app, with what came of it in `google` */
+        get: operations["googleCallback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/email/confirm": {
         parameters: {
             query?: never;
@@ -1556,7 +1607,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The account's ways to sign in: its passkeys */
+        /** The account's ways to sign in: its passkeys, and the Google account that opens it */
         get: operations["signInWays"];
         put?: never;
         post?: never;
@@ -1612,6 +1663,23 @@ export interface paths {
         post?: never;
         /** Removes a passkey while another way to sign in remains, and ends the account's other sessions */
         delete: operations["removePasskey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/membership/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes the Google account that signs in to the account while a passkey remains, and ends the account's other sessions */
+        delete: operations["removeGoogle"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2781,6 +2849,22 @@ export interface components {
             name: string;
             version: string;
         };
+        GoogleStart: {
+            /** @enum {string} */
+            purpose: "sign-in" | "register" | "add" | "check";
+            token?: string;
+            name?: string;
+            continue?: string;
+            keepAccount?: boolean;
+        };
+        GoogleStarted: {
+            url: string;
+        };
+        GoogleWay: {
+            label: string | null;
+            createdAt: number;
+            lastUsedAt: number | null;
+        };
         Health: {
             /** @constant */
             status: "ok";
@@ -3577,6 +3661,9 @@ export interface components {
         };
         /** @enum {string} */
         ShelfMover: "owner" | "system" | "librarian";
+        SignInOffer: {
+            google: boolean;
+        };
         SignInQuery: {
             /** @constant */
             verify?: "user";
@@ -3585,6 +3672,10 @@ export interface components {
         };
         SignInWays: {
             passkeys: components["schemas"]["Passkey"][];
+            google: components["schemas"]["GoogleWay"] | null;
+            googleOffered: boolean;
+            /** @enum {string} */
+            check: "passkey" | "google";
         };
         Source: {
             id: string;
@@ -4150,6 +4241,102 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RecoverAnswer"];
                 };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    signInOffer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInOffer"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    googleStart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    purpose: "sign-in" | "register" | "add" | "check";
+                    token?: string;
+                    name?: string;
+                    continue?: string;
+                    keepAccount?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleStarted"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    googleCallback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirects onward. */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The request failed; `error` says why. */
             default: {
@@ -7398,6 +7585,35 @@ export interface operations {
             path: {
                 id: string;
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInWays"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removeGoogle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;

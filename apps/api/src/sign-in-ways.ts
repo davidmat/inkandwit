@@ -1,13 +1,18 @@
 /**
  * The ways to sign in to an account, as its member manages them in Membership (milestone 19,
- * criterion 9; docs/accounts.md, decision 814): the passkeys, one more of which can be added and
- * any of which can be removed while another way remains.
+ * criterion 9; docs/accounts.md, decisions 814, 816 and 817): the passkeys, one more of which
+ * can be added, and the Google account that opens it, if one does. Any of them can be removed
+ * while another way remains.
  *
- * Both changes are asked of the web app's own session, after a passkey checked who was using it
- * in the last ten minutes, as for the e-mail address (decision 807): a session left open on a
- * device must not be able to add a passkey of its own, which would outlast it. A removal ends
- * every other session of the account, in a browser or the extension, because a passkey is most
- * often removed when a device is gone. Each change is told to the account's address.
+ * A change is asked of the web app's own session, after a check of who is using it in the last
+ * ten minutes, as for the e-mail address (decision 807): a session left open on a device must
+ * not be able to add a way in of its own, which would outlast it. The check is the passkey's
+ * while the account has a passkey, and a round trip to Google only for an account that signs in
+ * with nothing else (`wayCheck`): so somebody who got into a member's Google account can read
+ * the library, and cannot take the account over by removing its passkeys or moving its address.
+ * A removal ends every other session of the account, in a browser or the extension, because a
+ * way in is most often removed when a device is gone or an account elsewhere was taken. Each
+ * change is told to the account's address.
  */
 import {
   PASSKEYS_MAX,
@@ -24,17 +29,60 @@ import {
   verifyRegistrationResponse,
 } from "@simplewebauthn/server";
 import { CHALLENGE_TTL_MS, forgetSessions, relyingParty, takeChallenge } from "./auth";
-import { base64url, newId, now } from "./util";
+import { googleSignIn } from "./google";
+import { base64url, newId, now, sha256Hex } from "./util";
 
 export const WAYS_FRESH_MS = WAYS_FRESH_MINUTES * 60_000;
 
-/** What a change is answered when the passkey's check is older than that: 403 with this. */
+/** What a change is answered when the check is older than that: 403 with one of these. */
 export const PASSKEY_AGAIN = "Use your passkey again to change the ways you sign in.";
+export const GOOGLE_AGAIN = "Continue with Google again to change the ways you sign in.";
 
 type Refused = { error: string; status: 400 | 403 | 404 | 409 };
 
-const fresh = (passkeyChecked: number | null, at: number) =>
-  passkeyChecked !== null && at - passkeyChecked <= WAYS_FRESH_MS;
+/** What a change to an account asks for first, and when the session that asks last gave it. */
+export interface WayCheck {
+  check: "passkey" | "google";
+  at: number | null;
+}
+
+/**
+ * The check a change to this account asks for (decision 817): its passkey while it has one, and
+ * Google only when Google is all it signs in with. `token` is the web app's own session: any
+ * other, or none, has given no check.
+ */
+export async function wayCheck(
+  db: D1Database,
+  userId: string,
+  token: string | undefined,
+): Promise<WayCheck> {
+  const row = await db
+    .prepare(
+      `SELECT (SELECT COUNT(*) FROM credentials WHERE user_id = ?1) AS passkeys,
+              (SELECT COUNT(*) FROM identities WHERE user_id = ?1) AS google,
+              s.passkey_at, s.google_at
+       FROM (SELECT 1) one LEFT JOIN sessions s
+         ON s.token_hash = ?2 AND s.user_id = ?1 AND s.client = 'web' AND s.expires_at > ?3`,
+    )
+    .bind(userId, token ? await sha256Hex(token) : "", now())
+    .first<{
+      passkeys: number;
+      google: number;
+      passkey_at: number | null;
+      google_at: number | null;
+    }>();
+  const check = row && row.passkeys === 0 && row.google > 0 ? "google" : "passkey";
+  return { check, at: (check === "passkey" ? row?.passkey_at : row?.google_at) ?? null };
+}
+
+/** Whether that check was given in the last `within` milliseconds. */
+export const fresh = (checked: WayCheck, at: number, within = WAYS_FRESH_MS) =>
+  checked.at !== null && at - checked.at <= within;
+
+const again = (checked: WayCheck): Refused => ({
+  error: checked.check === "passkey" ? PASSKEY_AGAIN : GOOGLE_AGAIN,
+  status: 403,
+});
 
 type Row = {
   id: string;
@@ -42,17 +90,25 @@ type Row = {
   last_used_at: number | null;
   backed_up: number;
 };
+type GoogleRow = { label: string | null; created_at: number; last_used_at: number | null };
 
-export async function signInWays(db: D1Database, userId: string): Promise<SignInWays> {
-  const { results } = await db
-    .prepare(
+export async function signInWays(env: Env, userId: string): Promise<SignInWays> {
+  const [passkeys, google, account] = await env.DB.batch<Row | GoogleRow | { admin: number }>([
+    env.DB.prepare(
       `SELECT id, created_at, last_used_at, backed_up FROM credentials
        WHERE user_id = ? ORDER BY created_at, id`,
-    )
-    .bind(userId)
-    .all<Row>();
+    ).bind(userId),
+    env.DB.prepare(
+      "SELECT label, created_at, last_used_at FROM identities WHERE user_id = ? AND provider = 'google'",
+    ).bind(userId),
+    env.DB.prepare("SELECT admin FROM users WHERE id = ?").bind(userId),
+  ]);
+  const held = (passkeys?.results ?? []) as Row[];
+  const identity = (google?.results[0] ?? null) as GoogleRow | null;
+  // An admin's account opens with a passkey only, so its page offers nothing else.
+  const admin = (account?.results[0] as { admin: number } | undefined)?.admin === 1;
   return {
-    passkeys: results.map(
+    passkeys: held.map(
       (row): Passkey => ({
         id: row.id,
         createdAt: row.created_at,
@@ -60,6 +116,13 @@ export async function signInWays(db: D1Database, userId: string): Promise<SignIn
         synced: row.backed_up === 1,
       }),
     ),
+    google: identity && {
+      label: identity.label,
+      createdAt: identity.created_at,
+      lastUsedAt: identity.last_used_at,
+    },
+    googleOffered: !admin && (await googleSignIn(env)) === "on",
+    check: held.length === 0 && identity ? "google" : "passkey",
   };
 }
 
@@ -67,10 +130,10 @@ export async function signInWays(db: D1Database, userId: string): Promise<SignIn
 export async function newPasskeyOptions(
   env: Env,
   userId: string,
-  passkeyChecked: number | null,
+  checked: WayCheck,
 ): Promise<PasskeyChallenge | Refused> {
   const at = now();
-  if (!fresh(passkeyChecked, at)) return { error: PASSKEY_AGAIN, status: 403 };
+  if (!fresh(checked, at)) return again(checked);
   const account = await env.DB.prepare("SELECT name FROM users WHERE id = ?")
     .bind(userId)
     .first<{ name: string }>();
@@ -112,13 +175,13 @@ export async function newPasskeyOptions(
 export async function addPasskey(
   env: Env,
   userId: string,
-  passkeyChecked: number | null,
+  checked: WayCheck,
   input: unknown,
 ): Promise<SignInWays | Refused> {
   const body = PasskeyVerifyRequest.safeParse(input);
   if (!body.success) return { error: "invalid request", status: 400 };
   const at = now();
-  if (!fresh(passkeyChecked, at)) return { error: PASSKEY_AGAIN, status: 403 };
+  if (!fresh(checked, at)) return again(checked);
   const challenge = await takeChallenge(env.DB, body.data.challengeId, "register");
   if (!challenge || challenge.invite_id !== null || challenge.user_id !== userId)
     return { error: "challenge expired", status: 400 };
@@ -168,7 +231,7 @@ export async function addPasskey(
     if (!/UNIQUE|PRIMARY/i.test((error as Error).message)) throw error;
     return { error: "This passkey is registered already.", status: 409 };
   }
-  return signInWays(env.DB, userId);
+  return signInWays(env, userId);
 }
 
 /**
@@ -178,12 +241,12 @@ export async function addPasskey(
 export async function removePasskey(
   env: Env,
   userId: string,
-  passkeyChecked: number | null,
+  checked: WayCheck,
   id: string,
   keep: string,
 ): Promise<SignInWays | Refused> {
   const at = now();
-  if (!fresh(passkeyChecked, at)) return { error: PASSKEY_AGAIN, status: 403 };
+  if (!fresh(checked, at)) return again(checked);
   const mine = () =>
     env.DB.prepare("SELECT 1 AS mine FROM credentials WHERE id = ? AND user_id = ?")
       .bind(id, userId)
@@ -191,9 +254,11 @@ export async function removePasskey(
   // Another member's passkey is not found, and nothing changes.
   if (!(await mine())) return { error: "not found", status: 404 };
   const [removed] = await env.DB.batch([
+    // Another passkey, or the Google account that opens this account, is another way in.
     env.DB.prepare(
       `DELETE FROM credentials WHERE id = ?1 AND user_id = ?2
-         AND (SELECT COUNT(*) FROM credentials WHERE user_id = ?2) > 1`,
+         AND (SELECT COUNT(*) FROM credentials WHERE user_id = ?2)
+           + (SELECT COUNT(*) FROM identities WHERE user_id = ?2) > 1`,
     ).bind(id, userId),
     // The other sessions end only when the passkey went: it was this account's a moment ago.
     env.DB.prepare(
@@ -201,13 +266,44 @@ export async function removePasskey(
          AND NOT EXISTS (SELECT 1 FROM credentials WHERE id = ?3 AND user_id = ?1)`,
     ).bind(userId, keep, id),
   ]);
-  if (removed?.meta.changes !== 1 && (await mine()))
-    return {
-      error:
-        "This is the only way to sign in to your account. Add another passkey before you remove it.",
-      status: 409,
-    };
+  if (removed?.meta.changes !== 1 && (await mine())) return { error: ONLY_WAY, status: 409 };
   // Sessions this Worker instance had checked are asked of the database again.
   forgetSessions();
-  return signInWays(env.DB, userId);
+  return signInWays(env, userId);
+}
+
+const ONLY_WAY =
+  "This is the only way to sign in to your account. Add another passkey before you remove it.";
+
+/**
+ * Removes the Google account that opens this account, never the last way in: that a passkey
+ * remains is in the statement that removes it. As for a passkey, every other session ends.
+ */
+export async function removeGoogle(
+  env: Env,
+  userId: string,
+  checked: WayCheck,
+  keep: string,
+): Promise<SignInWays | Refused> {
+  const at = now();
+  if (!fresh(checked, at)) return again(checked);
+  const mine = () =>
+    env.DB.prepare("SELECT 1 AS mine FROM identities WHERE user_id = ? AND provider = 'google'")
+      .bind(userId)
+      .first<{ mine: number }>();
+  if (!(await mine())) return { error: "not found", status: 404 };
+  const [removed] = await env.DB.batch([
+    env.DB.prepare(
+      `DELETE FROM identities WHERE user_id = ?1 AND provider = 'google'
+         AND EXISTS (SELECT 1 FROM credentials WHERE user_id = ?1)`,
+    ).bind(userId),
+    // The other sessions end only when it went: it was this account's a moment ago.
+    env.DB.prepare(
+      `DELETE FROM sessions WHERE user_id = ?1 AND token_hash <> ?2
+         AND NOT EXISTS (SELECT 1 FROM identities WHERE user_id = ?1 AND provider = 'google')`,
+    ).bind(userId, keep),
+  ]);
+  if (removed?.meta.changes !== 1 && (await mine())) return { error: ONLY_WAY, status: 409 };
+  forgetSessions();
+  return signInWays(env, userId);
 }

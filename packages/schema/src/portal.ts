@@ -73,6 +73,8 @@ export interface PortalMember {
   joinedAt: number;
   /** How many passkeys the account has. */
   passkeys: number;
+  /** Whether a Google account signs in to it. Which one is the member's own business. */
+  google: boolean;
   /** When a session of the account last began; null when none is live. */
   lastSignInAt: number | null;
   /** The account's address; null for an account made before one was asked for. */
@@ -131,6 +133,15 @@ export interface InviteRequests {
   waiting: InviteRequest[];
   /** The most that can wait at once: at this number the form takes none. */
   max: number;
+}
+
+/** How members sign in beside a passkey, which is always on (decision 818). */
+export interface PortalWays {
+  /**
+   * Signing in with Google: on, off, or "unset" while the Worker has no Google client, when it
+   * cannot be turned on.
+   */
+  google: "on" | "off" | "unset";
 }
 
 /** The numbers on the portal's first page. */
@@ -219,6 +230,14 @@ export interface AdminApi {
   /** Opens the form on the landing page, or closes it. */
   setRequestsOpen(token: string, open: boolean): Promise<Answer<{ open: boolean }>>;
 
+  /** How members sign in beside a passkey. */
+  ways(token: string): Promise<Answer<PortalWays>>;
+  /**
+   * Turns signing in with Google on or off. Off stops new sign-ins with Google, new accounts
+   * made with it, and adding it; sessions that are open stay open.
+   */
+  setGoogle(token: string, on: boolean): Promise<Answer<PortalWays | Failed>>;
+
   /** Every background job with its latest run. Error texts carry no address or site name. */
   jobs(token: string): Promise<Answer<JobState[]>>;
   runJob(token: string, job: string): Promise<Answer<{ run: JobRun } | { busy: JobRun } | Failed>>;
@@ -250,6 +269,8 @@ export const ADMIN_API_METHODS = [
   "approveRequest",
   "declineRequest",
   "setRequestsOpen",
+  "ways",
+  "setGoogle",
   "jobs",
   "runJob",
   "audit",

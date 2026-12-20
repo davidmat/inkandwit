@@ -334,4 +334,20 @@ describe("ensureSecrets (decision 489)", () => {
     await copySecrets(other.api, "library-mcp-staging", () => {}, { X_API_BEARER_TOKEN: "t" });
     expect(other.calls).toEqual([]);
   });
+
+  it("copies the Google client to the API Worker, each part only when it is set", async () => {
+    const api = fake({ status: 200, names: [] });
+    const client = { GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret" };
+    await copySecrets(api.api, "library-api-production", () => {}, client);
+    expect(api.calls).toEqual([
+      "PUT /workers/scripts/library-api-production/secrets GOOGLE_CLIENT_ID",
+      "PUT /workers/scripts/library-api-production/secrets GOOGLE_CLIENT_SECRET",
+    ]);
+    // Neither the portal nor the connector is given it.
+    for (const worker of ["library-admin-production", "library-mcp-production"]) {
+      const other = fake({ status: 200, names: [] });
+      await copySecrets(other.api, worker, () => {}, client);
+      expect(other.calls, worker).toEqual([]);
+    }
+  });
 });

@@ -2,6 +2,13 @@ import type { Me } from "@library/schema";
 import { useEffect, useState } from "react";
 import { type Api, ApiError } from "./api";
 import { config } from "./config";
+import {
+  dayInWords,
+  forgetGoogleReturn,
+  GoogleMark,
+  type GoogleReturn,
+  googleReturn,
+} from "./google";
 import { Loading } from "./Layout";
 import { type AllFilter, Library, type LibraryView } from "./Library";
 
@@ -76,6 +83,12 @@ export function Home({
     if (me && next) navigate(next);
   }, [me, next, navigate]);
 
+  // Signed in, so the card that would say what a round trip to Google came to is not shown:
+  // the word leaves the address all the same.
+  useEffect(() => {
+    if (me) forgetGoogleReturn();
+  }, [me]);
+
   if (me === undefined) return <Loading rows={6} />;
   if (me && next) return <p>{handOff(next)?.signedIn}</p>;
   if (me)
@@ -88,26 +101,81 @@ export function Home({
         {...(filter ? { initialFilter: filter } : {})}
       />
     );
-  return <SignIn api={api} next={next} onSignedIn={setMe} initialError={error} />;
+  return (
+    <SignIn api={api} next={next} onSignedIn={setMe} initialError={error} navigate={navigate} />
+  );
 }
 
-/** The welcome screen's form: one passkey button (decision 297). */
+/**
+ * What the sign-in card says after a round trip to Google that signed nobody in (decision 816).
+ * A member who deleted their own account is asked whether to keep it instead.
+ */
+export function googleSaid({ outcome, until }: GoogleReturn): string | null {
+  switch (outcome) {
+    case "unknown":
+      return "No account opens with that Google account. Sign in with your passkey, or choose the Google account you added in Membership. If you were invited, open the link in your invitation first.";
+    case "paused":
+      return "This account is paused. Ask the person who invited you.";
+    case "closed":
+      return `This account was closed${until ? ` and will be deleted on ${until}` : ""}. Ask the person who invited you if that is a mistake.`;
+    case "invite":
+      return "That invitation no longer works: it was used or withdrawn, or it is too old. Ask the person who invited you for a new one.";
+    case "off":
+      return "Signing in with Google is not available.";
+    case "failed":
+    case "other":
+    case "taken":
+      return "The round trip to Google did not finish, and nothing was changed. Try again. If you were making an account, open your invitation again.";
+    default:
+      return null;
+  }
+}
+
+/**
+ * The welcome screen's form: one passkey button (decision 297), and "Continue with Google" under
+ * it where the admin turned that on (decisions 816 and 818).
+ */
 export function SignIn({
   api,
   next = continueTo(window.location.search),
   onSignedIn = () => {},
   initialError = null,
+  navigate = (url) => window.location.assign(url),
 }: {
   api: Api;
   next?: string | null;
   onSignedIn?: (me: Me) => void;
   initialError?: string | null;
+  /** Leaves the app for another address: Google's, for a round trip. */
+  navigate?: (url: string) => void;
 }) {
-  const [error, setError] = useState<string | null>(initialError);
+  // What a round trip to Google came to, read once from the address it came back to.
+  const [returned] = useState(() => googleReturn(window.location.search));
+  const [error, setError] = useState<string | null>(
+    initialError ?? (returned ? googleSaid(returned) : null),
+  );
   const [busy, setBusy] = useState(false);
-  // The API's words for a member who deleted their own account and can still keep it.
-  const [deleted, setDeleted] = useState<string | null>(null);
+  const [google, setGoogle] = useState(false);
+  // A member who deleted their own account and can still keep it: the words for it, and the way
+  // they signed in, which is the way they keep it.
+  const [deleted, setDeleted] = useState<{ said: string; by: "passkey" | "google" } | null>(
+    returned?.outcome === "deleted"
+      ? {
+          said: `You deleted this account. ${returned.until ? `It will be gone for good on ${returned.until}. ` : ""}Until then you can keep it.`,
+          by: "google",
+        }
+      : null,
+  );
   const closedOn = closedDay(window.location.search);
+
+  useEffect(() => {
+    forgetGoogleReturn();
+    // Without an answer the card offers the passkey alone.
+    api.signInOffer().then(
+      (offer) => setGoogle(offer.google),
+      () => {},
+    );
+  }, [api]);
 
   async function signIn(keepAccount: boolean) {
     setError(null);
@@ -118,9 +186,28 @@ export function SignIn({
       window.dispatchEvent(new Event("library:signed-in"));
     } catch (e) {
       // 409: the passkey was accepted, and the account is one its member deleted.
-      if (e instanceof ApiError && e.status === 409 && !keepAccount) setDeleted(e.message);
+      if (e instanceof ApiError && e.status === 409 && !keepAccount)
+        setDeleted({ said: e.message, by: "passkey" });
       else setError((e as Error).message);
     } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Leaves for Google. The page it comes back to says what came of it. */
+  async function withGoogle(keepAccount: boolean) {
+    setError(null);
+    setBusy(true);
+    try {
+      navigate(
+        await api.googleStart({
+          purpose: "sign-in",
+          ...(next ? { continue: next } : {}),
+          ...(keepAccount ? { keepAccount } : {}),
+        }),
+      );
+    } catch (e) {
+      setError((e as Error).message);
       setBusy(false);
     }
   }
@@ -129,18 +216,22 @@ export function SignIn({
     return (
       <section className="sign-in" aria-label="Keep your account">
         <p className="welcome-line" role="status">
-          {deleted}
+          {deleted.said}
         </p>
         <button
           type="button"
           className="primary large"
           disabled={busy}
-          onClick={() => void signIn(true)}
+          onClick={() => void (deleted.by === "google" ? withGoogle(true) : signIn(true))}
         >
           Keep my account
         </button>
         <p className="muted">
-          <small>Your passkey is asked for once more. To leave it deleted, close this page.</small>
+          <small>
+            {deleted.by === "google"
+              ? "You continue with Google once more. To leave it deleted, close this page."
+              : "Your passkey is asked for once more. To leave it deleted, close this page."}
+          </small>
         </p>
         {error && <p role="alert">{error}</p>}
       </section>
@@ -151,7 +242,9 @@ export function SignIn({
         {closedOn
           ? `Your account is closed and will be deleted for good on ${closedOn}. To keep it, sign in before then.`
           : (next && handOff(next)?.signIn) ||
-            "Everything you want to come back to. Sign in with the passkey you created from your invite."}
+            (google
+              ? "Everything you want to come back to. Sign in the way you made your account."
+              : "Everything you want to come back to. Sign in with the passkey you created from your invite.")}
       </p>
       <button
         type="button"
@@ -161,6 +254,17 @@ export function SignIn({
       >
         Sign in with a passkey
       </button>
+      {google ? (
+        <button
+          type="button"
+          className="large with-google"
+          disabled={busy}
+          onClick={() => void withGoogle(false)}
+        >
+          <GoogleMark />
+          Continue with Google
+        </button>
+      ) : null}
       {error && <p role="alert">{error}</p>}
       <p className="sign-in-help">
         <a href="/recover">Lost your passkey?</a>
@@ -169,12 +273,7 @@ export function SignIn({
   );
 }
 
-const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "long", timeZone: "UTC" });
-
 /** The day in `?closed=`, where the app lands after a member deleted their account, in words. */
 export function closedDay(search: string): string | null {
-  const day = new URLSearchParams(search).get("closed");
-  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
-  const at = Date.parse(`${day}T00:00:00Z`);
-  return Number.isNaN(at) ? null : DAY.format(at);
+  return dayInWords(new URLSearchParams(search).get("closed"));
 }

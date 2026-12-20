@@ -1222,7 +1222,10 @@ describe("nothing can post to an external platform", () => {
       // X's batch compliance (decision 668) creates a job at X that checks the posts the library
       // keeps (one POST, in createComplianceJob) and uploads their IDs to the address X gives (one
       // PUT): it removes copies, and never posts anything.
-      const allowed = /\/src\/(web-push|x-api)\.ts$/.test(file)
+      // Signing in with Google (decision 816) exchanges the code a browser came back with for who
+      // it was: one POST, to Google's token endpoint, in redeem. It carries the code and the
+      // client's secret, and nothing of a library.
+      const allowed = /\/src\/(web-push|x-api|google)\.ts$/.test(file)
         ? ["POST"]
         : /\/src\/x-compliance\.ts$/.test(file)
           ? ["PUT"]
@@ -1239,6 +1242,10 @@ describe("nothing can post to an external platform", () => {
       if (/x-api\.ts$/.test(file))
         expect(text, file).toMatch(
           /async createComplianceJob\(\)[^{]*\{\s*const response = await reach\(this\.fetchImpl, `\$\{API\}\/compliance\/jobs`, \{\s*method:\s*"POST"/,
+        );
+      if (/\/src\/google\.ts$/.test(file))
+        expect(text, file).toMatch(
+          /export async function redeem[\s\S]*network\(\(await discover\(\)\)\.token, \{\s*method:\s*"POST"/,
         );
       if (/x-compliance\.ts$/.test(file))
         expect(text, file).toMatch(/fetchImpl\(created\.upload_url, \{\s*method:\s*"PUT"/);

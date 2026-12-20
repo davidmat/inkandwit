@@ -42,6 +42,8 @@ import {
   EntryList,
   type EntryQuery,
   EntrySaved,
+  type GoogleStart,
+  GoogleStarted,
   Health,
   type Highlight,
   HighlightCreated,
@@ -98,6 +100,7 @@ import {
   SearchResponse,
   type Shelf,
   ShelfCounts,
+  SignInOffer,
   SignInWays,
   Source,
   SourceImport,
@@ -330,8 +333,10 @@ export interface Api {
    * last ten minutes: sign in again with `verifyUser`, then retry.
    */
   addPasskey(): Promise<SignInWays>;
-  /** Removes a passkey while another remains; refused alike without a recent passkey check. */
+  /** Removes a passkey while another way in remains; refused alike without a recent check. */
   removePasskey(id: string): Promise<SignInWays>;
+  /** Removes the Google account that signs in to the account, while a passkey remains. */
+  removeGoogle(): Promise<SignInWays>;
   /** The invitations the member sent, and how many more they can send. */
   myInvites(): Promise<MyInvites>;
   sendInvite(email: string): Promise<MyInvites>;
@@ -365,6 +370,15 @@ export interface Api {
    * address, so it says nothing about whether a message left.
    */
   recover(email: string): Promise<void>;
+  /** What the sign-in card offers beside a passkey. Needs no session. */
+  signInOffer(): Promise<SignInOffer>;
+  /**
+   * Begins a round trip to Google (decision 816) and answers the address at Google to send the
+   * browser to. Google sends it back to the API, which sends it on to this app with what came of
+   * it in `?google=` (`googleOutcome`). `add` fails with an `ApiError` of status 403 without a
+   * recent check, as a passkey does.
+   */
+  googleStart(start: GoogleStart): Promise<string>;
   /**
    * Signs in with a passkey. `verifyUser` asks the passkey to check who is using it (fingerprint,
    * face or PIN) and fails when it did not: the step before the admin portal (decision 776).
@@ -978,6 +992,9 @@ export function createApi(
         await unwrap(client.DELETE("/membership/passkeys/{id}", id(passkeyId))),
       );
     },
+    async removeGoogle() {
+      return SignInWays.parse(await unwrap(client.DELETE("/membership/google")));
+    },
     async myInvites() {
       return MyInvites.parse(await unwrap(client.GET("/invites")));
     },
@@ -1002,6 +1019,13 @@ export function createApi(
     },
     async recover(email) {
       await unwrap(client.POST("/auth/recover", { body: { email } }));
+    },
+    async signInOffer() {
+      return SignInOffer.parse(await unwrap(client.GET("/auth/ways")));
+    },
+    async googleStart(start) {
+      const started = await unwrap(client.POST("/auth/google/start", { body: json(start) }));
+      return GoogleStarted.parse(started).url;
     },
     async register(token, name) {
       const { challengeId, options } = await unwrap(

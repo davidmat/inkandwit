@@ -141,9 +141,39 @@ app.get("/", async (c) => {
   return page(c, "Overview", "overview", <OverviewPage overview={overview} />);
 });
 
-app.get("/members", async (c) => {
+/** The members page with what it needs, and whatever the last form answered. */
+async function membersPage(
+  c: Context<PortalEnv>,
+  /** What a form was refused with, and the status for it: 404 when it named no member. */
+  refused?: { error: string; member?: string; status: 400 | 409 },
+) {
   const members = need(await library(c.env).members(c.var.token));
-  return page(c, "Members", "members", <MembersPage members={members} at={Date.now()} />);
+  const ways = need(await library(c.env).ways(c.var.token));
+  const known = !refused?.member || members.some((m) => m.id === refused.member);
+  return page(
+    c,
+    "Members",
+    "members",
+    <MembersPage
+      members={members}
+      ways={ways}
+      at={Date.now()}
+      {...(refused ? { error: refused.error } : {})}
+    />,
+    refused ? { status: known ? refused.status : 404 } : {},
+  );
+}
+
+app.get("/members", (c) => membersPage(c));
+
+// How members sign in beside a passkey (decision 818).
+app.post("/ways/google", async (c) => {
+  const form = await c.req.parseBody();
+  // Only the form's own two values change anything.
+  if (form.on !== "1" && form.on !== "0") return c.redirect("/members#ways", 303);
+  const set = need(await library(c.env).setGoogle(c.var.token, form.on === "1"));
+  if (!isFailed(set)) return c.redirect("/members#ways", 303);
+  return membersPage(c, { error: set.error, status: 409 });
 });
 
 // The step before a removal: a page of its own, since the portal runs no script to ask with.
@@ -165,14 +195,7 @@ app.post("/members/:id/invites", async (c) => {
     await library(c.env).setInvites(c.var.token, c.req.param("id"), Number(form.left)),
   );
   if (!isFailed(set)) return c.redirect("/members", 303);
-  const members = need(await library(c.env).members(c.var.token));
-  return page(
-    c,
-    "Members",
-    "members",
-    <MembersPage members={members} at={Date.now()} error={set.error} />,
-    { status: members.some((m) => m.id === c.req.param("id")) ? 400 : 404 },
-  );
+  return membersPage(c, { error: set.error, member: c.req.param("id"), status: 400 });
 });
 
 app.post("/members/:id/:change", async (c) => {
@@ -180,14 +203,7 @@ app.post("/members/:id/:change", async (c) => {
   if (!MEMBER_CHANGES.includes(change)) return c.notFound();
   const done = need(await library(c.env).changeMember(c.var.token, change, c.req.param("id")));
   if (!isFailed(done)) return c.redirect("/members", 303);
-  const members = need(await library(c.env).members(c.var.token));
-  return page(
-    c,
-    "Members",
-    "members",
-    <MembersPage members={members} at={Date.now()} error={done.error} />,
-    { status: members.some((m) => m.id === c.req.param("id")) ? 409 : 404 },
-  );
+  return membersPage(c, { error: done.error, member: c.req.param("id"), status: 409 });
 });
 
 /** The invites page with what it needs, and whatever the last form answered. */

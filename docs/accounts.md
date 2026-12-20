@@ -12,7 +12,7 @@ If the mail service does not take the message, the invite is still made and the 
 
 The web app's admin page still makes an invite as a link shown once, without an address, until that page is removed (decision 778).
 
-The person opens the link, types their name and creates a passkey ([Getting started](getting-started.md)). Their account has the invite's address, already confirmed, because only that mailbox held the link.
+The person opens the link, types their name and creates a passkey, or continues with Google where that is on ([Getting started](getting-started.md), [Sign in with Google](#sign-in-with-google)). Their account has the invite's address, already confirmed, because only that mailbox held the link.
 
 ## A member's invitations
 
@@ -68,25 +68,25 @@ The API refuses a caller who asks too often, with status 429 and `Retry-After: 6
 
 | What | Limit | Counted by |
 |---|---|---|
-| Signing in, and confirming an e-mail address | 20 calls a minute | the caller's connection |
+| Signing in, with a passkey or with Google, and confirming an e-mail address | 20 calls a minute | the caller's connection |
 | Making an account from an invite | 10 calls a minute | the caller's connection |
 | The request slip on the landing page | 3 a minute | the caller's connection |
 | Asking for a link back into an account | 5 calls a minute | the caller's connection |
 | Saving: a link, a page from the extension, an upload, an entry, an accepted suggestion, by a member or by their connected assistant | 60 a minute | the member |
 
-A sign-in is two calls and making an account three (the page first asks what its link is for), so the first two allow fewer attempts than calls. The web app keeps a save that was refused and sends it again by itself, as it does for a save made offline; the extension shows the message. The counts are Cloudflare's (the Workers Rate Limiting binding): they are kept for a minute at the place the call arrived, they are approximate, and the address they are counted by is not stored by the app. They stop a caller who hammers a door. How much a member may use over a day is a separate matter, planned with fair use in this milestone.
+The sign-in card first asks whether Google is offered, which is one call. A sign-in is then two more, with a passkey or with Google (the way there and the way back). Making an account is three calls (the page first asks what its link is for); made with Google it is two of those and a sign-in. So the first two limits allow fewer attempts than calls. The web app keeps a save that was refused and sends it again by itself, as it does for a save made offline; the extension shows the message. The counts are Cloudflare's (the Workers Rate Limiting binding): they are kept for a minute at the place the call arrived, they are approximate, and the address they are counted by is not stored by the app. They stop a caller who hammers a door. How much a member may use over a day is a separate matter, planned with fair use in this milestone.
 
 A link back into an account has a second limit, which no change of connection gets around: one account is sent one link in the hour a link works for, whoever asks (see [Lost your passkey](#lost-your-passkey)).
 
 ## E-mail address
 
-Every account has one e-mail address, used only for the account itself (decision 807): the invitation, the link that confirms an address, a notice to the old address when it changes, a notice when the account is closed, a notice when someone else invites the address or asks to use it for another account, the link back into the account when every passkey is lost, and a notice when a passkey is added or removed. Nothing from a library is ever e-mailed, and there are no newsletters or reminders. Signing in does not use the address: an account is its passkey.
+Every account has one e-mail address, used only for the account itself (decision 807): the invitation, the link that confirms an address, a notice to the old address when it changes, a notice when the account is closed, a notice when someone else invites the address or asks to use it for another account, the link back into the account when every passkey is lost, and a notice when a way to sign in is added or removed. Nothing from a library is ever e-mailed, and there are no newsletters or reminders. Signing in does not use the address: an account is opened by a passkey, or by the Google account its member added, which is matched by Google's id for it and never by an address.
 
 An address counts as confirmed only when its mailbox has shown that it receives mail: by holding the invitation, or by a confirmation link. A confirmed address belongs to one account. An address that nobody confirmed, which an account carries only when the admin passed its invite on by hand, reserves nothing: when another account confirms that address, or an e-mailed invitation for it is used, that account takes it and the one that only carried it is left without an address, for its member to add their own.
 
 In the web app, under Membership, **E-mail address** shows the address and whether it is confirmed. To change it, or to confirm one that is not confirmed yet:
 
-1. Type the address and choose **Send confirmation link**. Unless a passkey checked who you are on that device in the last 10 minutes (with a fingerprint, a face or a PIN), the passkey is asked for first, so a session left open cannot move the account to someone else's address. A passkey that only shows that someone is there, such as a security key without a PIN, signs in but does not open this change: put a PIN on the key, or use a passkey that asks for one.
+1. Type the address and choose **Send confirmation link**. Unless a passkey checked who you are on that device in the last 10 minutes (with a fingerprint, a face or a PIN), the passkey is asked for first, so a session left open cannot move the account to someone else's address. A passkey that only shows that someone is there, such as a security key without a PIN, signs in but does not open this change: put a PIN on the key, or use a passkey that asks for one. An account that signs in with Google alone is asked to continue with Google instead ([Ways to sign in](#ways-to-sign-in)).
 2. Open the link in the message, within 24 hours, on any device, and choose **Confirm this address**. Opening the link alone confirms nothing, so a mail program that follows links for a preview does no harm.
 3. The account's address changes at that moment, and the old address receives a notice that it changed.
 
@@ -96,15 +96,47 @@ Accounts made before e-mail existed have no address until their member adds one 
 
 ## Ways to sign in
 
-An account is signed in to with a passkey, and it can have several (decisions 764 and 814). In the web app, under Membership, **Ways to sign in** lists the account's passkeys: the day each was made, when it last signed in, and whether its maker says it is kept in a passkey manager, which carries it to your other devices, or on one device only.
+An account is signed in to with a passkey, with a Google account, or with either (decisions 764, 814 and 816). In the web app, under Membership, **Ways to sign in** lists the account's passkeys: the day each was made, when it last signed in, and whether its maker says it is kept in a passkey manager, which carries it to your other devices, or on one device only. Under them is the Google account that opens the account, where it has one, by the address Google shows for it.
 
 - **Add a passkey** makes one more, on the device in front of you or in its passkey manager. Do this on a second device before you need it: it is what saves you when the first one is lost. An account holds 20 at most. A link (one back into the account, or one the admin made by hand) can add 5 more, so that an account whose passkeys are all lost still has a way back in.
-- **Remove** takes one away, after asking once. It opens nothing from then on, and every other session of the account ends, in a browser or in the extension, because a passkey is most often removed when a device is gone. The session you are in stays. A connected assistant stays connected: disconnect it under Connectors if it should not. Delete the passkey in your passkey manager too, so it is not offered again.
-- The last passkey cannot be removed. Add another first.
+- **Add a Google account** leaves for Google, where you choose the account, and comes back to Membership. From then on **Continue with Google** on the sign-in card opens your library. It is offered where the admin turned Google on ([below](#turn-signing-in-with-google-on)), and never on an admin's account. An account has one Google account at most, and a Google account opens one account.
+- **Remove** takes a passkey or the Google account away, after asking once. It opens nothing from then on, and every other session of the account ends, in a browser or in the extension, because a way in is most often removed when a device is gone or an account elsewhere was taken. The session you are in stays. A connected assistant stays connected: disconnect it under Connectors if it should not. Delete a removed passkey in your passkey manager too, so it is not offered again.
+- The last way in cannot be removed. Add another first. The Google account goes only while a passkey remains.
 
-Either change needs a passkey that checked who you are on that device in the last 10 minutes, as changing the e-mail address does: without one the passkey is asked for first. The extension's session cannot make either change. After each change a notice goes to the account's confirmed address, and a passkey you did not add is a reason to remove it and tell the admin.
+A change needs a check of who you are in the last 10 minutes, as changing the e-mail address does (decision 817):
 
-Signing in with Google is planned in this milestone and not built yet.
+- While the account has a passkey, the check is the passkey's, on that device: without one the passkey is asked for first. A session that was begun with Google does not count, however new it is. So somebody who got into your Google account can read your library until you remove that Google account, and cannot take your account over by removing your passkeys or moving its address.
+- An account that signs in with Google alone confirms with Google. The page says so, leaves for Google and comes back, and the change can then be made for 10 minutes. Add a passkey to such an account: the passkey is then what changes ask for.
+
+The extension's session cannot make a change. After each change a notice goes to the account's confirmed address, and a way in that you did not add is a reason to remove it and tell the admin.
+
+## Sign in with Google
+
+Where the admin turned it on, the sign-in card has **Continue with Google** under the passkey's button, and the page an invitation opens offers it under **Create passkey** (decision 816).
+
+- **A new account.** Open your invitation, type your name and choose **Continue with Google**. You choose the Google account at Google and come back signed in. The account's e-mail address is the one the invitation was sent to, never the one Google shows.
+- **An account you have.** Add the Google account under [Ways to sign in](#ways-to-sign-in) first. Signing in with a Google account that opens nothing says so and makes no account.
+
+What to know:
+
+- Ink & Wit asks Google two things: which Google account this is (Google's own id for it) and its address. It keeps the id, which is what a sign-in is matched by, and the address, which Membership shows so that you can tell which Google account it is. It asks for no name, picture, contacts, mail or files, and keeps no token of Google's, so it can do nothing in your Google account.
+- The match is by Google's id and never by an address. A Google account that shows the address your account has opens nothing, unless it is the one you added.
+- Whoever can sign in to that Google account opens your library. Look after it as you would a passkey.
+- Google decides whether it asks for your Google password. In a browser that is signed in to Google, choosing the account is enough. That is why a change to an account with a passkey asks for the passkey.
+- A paused or closed account is opened by nothing. A member who deleted their own account keeps it by choosing **Keep my account** on the card they come back to, before the day it is deleted.
+- An admin's account signs in with a passkey only: it opens the admin portal, which neither a mailbox nor a Google account may. The first account of an environment, its admin, cannot be made with Google either.
+- If the admin turns Google off, signing in with Google stops at once and sessions that are open stay open. A member who signs in with Google alone then gets back in with a link by e-mail ([Lost your passkey](#lost-your-passkey)), which adds a passkey.
+- A round trip that is given up at Google, takes longer than 10 minutes, or comes back in another browser than it left from changes nothing. Neither does one that adds a Google account and comes back after the check of who you are has passed its 10 minutes: the check must hold when the round trip ends, not only when it begins. The card says that it did not finish.
+
+### Turn signing in with Google on
+
+For the admin. Google is off until all three steps are done, in each environment.
+
+1. Make a Google OAuth client, one for both environments. In the Google Cloud console, under [Google Auth Platform, Clients](https://console.developers.google.com/auth/clients), create a client of the type **Web application**, in a project whose audience is **External**, with two authorised redirect URIs: `https://api.inkandwit.app/auth/google/callback` and `https://api.stage.inkandwit.app/auth/google/callback`. The app asks for `openid` and `email` only. Google's [page on audiences](https://support.google.com/cloud/answer/15549945) says that an app which asks for nothing more is open to every Google account while it is in Testing, without a list of test users and without sign-ins that expire; once the app is In production, Google may ask to verify it before its page shows the app's name and logo.
+2. Add the client's id and secret to the repository as the GitHub secrets `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. The next deploy copies both to the API Worker of staging and of production. The secret is in no file and no log.
+3. In the admin portal, under Members, **Ways to sign in** says "Google: off". Choose **Turn Google on**. While the Worker has no client it says "not set up" and offers nothing. Each change is in the audit log.
+
+To take it away again, choose **Turn Google off**. To change the client, change the two secrets and deploy.
 
 ## Lost your passkey
 
@@ -133,7 +165,7 @@ The first account of an environment becomes its admin. While an environment has 
 
 1. On your computer, in a clone of the repository, run `node scripts/create-invite.ts token staging` (or `production`). It prints a link, which you keep to yourself, and a hash.
 2. On GitHub, open Actions, choose **Create first invite**, then **Run workflow**. Pick the environment and paste the hash. The run stores only the hash, valid for one day, and refuses once the environment has an account.
-3. Open the link in the browser you want to use, type your name and create a passkey.
+3. Open the link in the browser you want to use, type your name and create a passkey. The first account is always made with a passkey: Google is off until an admin turns it on, and an admin's account takes no Google account.
 
 ## Add a passkey to an existing account
 
@@ -165,11 +197,11 @@ Within the 30 days, signing in with the passkey says on which day the account wi
 
 ## What deletion removes
 
-The background job **Account removals** (`removals`, every 15 minutes) first deletes the requests for an invitation that waited 90 days, the links back into an account that were made more than a day ago, and the unused invites that closed 30 days ago. It then looks for accounts whose day has passed and deletes, in this order (decision 804):
+The background job **Account removals** (`removals`, every 15 minutes) first deletes the requests for an invitation that waited 90 days, the links back into an account that were made more than a day ago, the unused invites that closed 30 days ago, and what was kept for a round trip to Google that did not come back in its 10 minutes. It then looks for accounts whose day has passed and deletes, in this order (decision 804):
 
 1. what the Librarian keeps for the account in its Durable Object: its conversations and its schedule;
 2. the account's files: snapshots, renditions and EPUB pictures, media, captures, and uploads still waiting;
-3. its vectors in the search index and its rows in every table that belongs to a member, 57 of them;
+3. its vectors in the search index and its rows in every table that belongs to a member, 59 of them, the Google account that opened it among them;
 4. the account itself with its e-mail address, its admin portal sessions if it ever had any, and the invite that created it. Invitations it sent that were never used are deleted too, open or not, with the addresses they were for.
 
 A large library takes more than one run. The job keeps no place: each run deletes from the start until nothing is left, so a run that failed is simply followed by the next, and **Run now** does no harm. An account that cannot be deleted does not hold back the ones behind it: the run goes on with the next account, then is recorded as failed with what it deleted, and the account is tried again on the next run.

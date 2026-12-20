@@ -4,11 +4,11 @@ A guide for a member with an invitation. It takes you from the invitation link t
 
 ## 1. Sign in
 
-Membership is by invitation. If you have none, ask for one at the end of `https://inkandwit.app`; the answer, when it is yes, is the same message. Open the link in the message you were sent, type your name and create a passkey. There is no password. Your account has the e-mail address the invitation went to; it is used only for messages about the account itself, and you can change it under **E-mail address** in Membership.
+Membership is by invitation. If you have none, ask for one at the end of `https://inkandwit.app`; the answer, when it is yes, is the same message. Open the link in the message you were sent, type your name and create a passkey, or choose **Continue with Google** where the page offers it. Ink & Wit has no password of its own. Your account has the e-mail address the invitation went to; it is used only for messages about the account itself, and you can change it under **E-mail address** in Membership.
 
-After that, open `https://members.inkandwit.app` and choose **Sign in with a passkey**. A passkey belongs to that address, so one made on staging (`members.stage.inkandwit.app`) is never offered on production.
+After that, open `https://members.inkandwit.app` and choose **Sign in with a passkey**, or **Continue with Google** if that is how you made your account or you added a Google account in Membership. A passkey belongs to that address, so one made on staging (`members.stage.inkandwit.app`) is never offered on production.
 
-Keep two passkeys. Under Membership, **Ways to sign in**, choose **Add a passkey** on a second device, or on any device your passkey manager does not reach. If you lose every passkey, choose **Lost your passkey?** on the sign-in card and type your account's e-mail address: the link you are sent works once, for an hour, and lets you create a new passkey. It only goes to an address you confirmed, so look at **E-mail address** in Membership while you can sign in. More in [Accounts, invites and passkeys](accounts.md#lost-your-passkey).
+Keep two ways in. Under Membership, **Ways to sign in**, choose **Add a passkey** on a second device, or on any device your passkey manager does not reach; if you made your account with Google, add a passkey there too, so that you can sign in without Google. If you lose every passkey, choose **Lost your passkey?** on the sign-in card and type your account's e-mail address: the link you are sent works once, for an hour, and lets you create a new passkey. It only goes to an address you confirmed, so look at **E-mail address** in Membership while you can sign in. More in [Accounts, invites and passkeys](accounts.md#lost-your-passkey).
 
 ## 2. Install the app
 
