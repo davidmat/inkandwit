@@ -96,7 +96,7 @@ A link back into an account has a second limit, which no change of connection ge
 
 ## Fair use
 
-The owner pays for every model call and every post read from X. So what each member may use is set by the admin, in the portal under **Fair use**, and a member never sees an amount, a share or a setting (decisions 767 and 840 to 842).
+The owner pays for every model call, every post read from X and every file the library keeps. So what each member may use is set by the admin, in the portal under **Fair use**, and a member never sees an amount, a share or a setting (decisions 767, 840 to 842 and 870).
 
 What the admin sets:
 
@@ -106,6 +106,7 @@ What the admin sets:
 | The ceiling for everyone | 150 euros a month | Once all members together have spent it, every account behaves as at 100% of its allowance until the month turns |
 | Saves a day | 300 | The new items a member's saves make in a day (UTC), through every door: the app, the extension, an upload, an entry, an accepted suggestion, a connected assistant, and the articles a saved thread links to. A save counts when it is made: deleting the item afterwards gives none back. A save of something the member already keeps makes no item, so it is answered with that item on any day and never refused |
 | X posts a day | 200 | Posts read from X for a member in a day (UTC). Past it, a save of an X link reads the page as anybody is served it. A read holds its posts before X is asked, so saves made at once cannot pass the number between them; one long thread can, by what it returns above its hold |
+| What a member may keep in files | 10 GB | The files the library keeps for one member: saved copies of pages, uploads, recordings, captures and a book's pictures. One number for every member, from 0 to 10,000 GB. At it a new file finds no room ([below](#room-for-files)) |
 
 What happens as a member's spend in the month grows:
 
@@ -120,9 +121,28 @@ Saving, reading and search always go on. A summary or a transcript that waited i
 
 What a member sees: nothing, until work on request waits (from 100%, or at the ceiling). Then one line in Membership, under The Librarian, and as the answer to a question in Chat: "The Librarian is resting until 1 January. Saving, reading and search go on as always." A save past the day's number is refused with "The library has taken in as much as it does in one day. Save this again tomorrow." No screen and no answer of the API to a member shows what anything cost: the Budget section of Membership, the costs of the Librarian's runs and `GET /usage` are gone.
 
-What the admin sees, on the Fair use page: what everyone spent this month against the ceiling, and for each account what it spent, its allowance and what waits for it now. Every change is in the audit log, with the figure before and after.
+What the admin sees, on the Fair use page: what everyone spent this month against the ceiling, and for each account what it spent, its allowance, what waits for it now and how much it keeps in files. Every change is in the audit log, with the figure before and after.
 
 A post read from X is booked to the member whose save caused the read, at what X bills for a post. A save of a post that is already kept reads nothing and books nothing ([Link or extension](link-or-extension.md)). A post X reports as edited is read again once by the app itself, booked to no member (decision 845). The admin can stop reading from X altogether, and web search, page rendering and transcripts too, on the portal's [Integrations](admin-portal.md#integrations) page. A change of the embedding model, which the admin starts for every library, is booked to each member and never refused.
+
+### Room for files
+
+What an account keeps in files is measured from the files themselves (decision 870). The background job **Stored files** (`storage`) lists each account's files once a day and keeps the sum; **Run now** measures at once. Between two measurements the number follows what is known: a large file is added as it is kept, and the files of an item deleted permanently are taken off. So the limit holds at once, and deleting makes room at once.
+
+At the limit four things find no room:
+
+- a PDF or EPUB the member uploads;
+- the file behind a saved link: a PDF, an EPUB, a recording;
+- the recording a transcript is made from;
+- the picture of a capture.
+
+Each is answered with the same line, which names no amount: "The library has no room for more files. Deleting some permanently makes room, and links still save as always."
+
+Saving goes on. A page is saved and read as always: its saved copy is small, is never refused, and is counted by the next measurement. A link to a file is saved too, as an item that says why its file is missing; saving the link again fetches the file once there is room. A podcast's page is read and summarised without its transcript, and **Get transcript** on the item asks for it again. An item moved to Deleted still keeps its files, so that it can be restored: room is made when it is deleted permanently from there.
+
+The limit is asked while the account is under it, whatever the size of the file, so the last file to arrive can pass it by its own size. A refusal that depended on a file's size would tell a member how much is left.
+
+The admin sees each account's size on the Fair use page once it was measured, with **No room for more files** beside an account at the limit. The portal's statistics show what everyone keeps together.
 
 ## E-mail address
 
@@ -247,7 +267,7 @@ The background job **Account removals** (`removals`, every 15 minutes) first del
 
 1. what the Librarian keeps for the account in its Durable Object: its conversations and its schedule;
 2. the account's files: snapshots, renditions and EPUB pictures, media, captures, and uploads still waiting;
-3. its vectors in the search index and its rows in every table that belongs to a member, 60 of them, the Google account that opened it among them;
+3. its vectors in the search index and its rows in every table that belongs to a member, 61 of them, the Google account that opened it among them;
 4. the account itself with its e-mail address, its admin portal sessions if it ever had any, and the invite that created it. Invitations it sent that were never used are deleted too, open or not, with the addresses they were for.
 
 A large library takes more than one run. The job keeps no place: each run deletes from the start until nothing is left, so a run that failed is simply followed by the next, and **Run now** does no harm. An account that cannot be deleted does not hold back the ones behind it: the run goes on with the next account, then is recorded as failed with what it deleted, and the account is tried again on the next run.

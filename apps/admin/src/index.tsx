@@ -252,6 +252,7 @@ app.post("/fair-use", async (c) => {
       ceilingEur: amount(form.ceilingEur),
       dailySaves: amount(form.dailySaves),
       dailyXPosts: amount(form.dailyXPosts),
+      storageGb: amount(form.storageGb),
     }),
   );
   if (isFailed(set)) return fairUsePage(c, 0, { settingsError: set.error });

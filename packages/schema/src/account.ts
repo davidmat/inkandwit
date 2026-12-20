@@ -95,6 +95,9 @@ export type MemberLimits = z.infer<typeof MemberLimits>;
 
 export const MEMBER_LIMIT_DEFAULTS: MemberLimits = { memberCeiling: 25, newMemberInvites: 3 };
 
+/** The most an admin can let one member keep in files, in gigabytes. */
+export const STORAGE_MAX_GB = 10_000;
+
 /**
  * Fair use, as an admin sets it in the portal (decisions 767 and 840). Amounts are euros a month.
  * A member is shown none of it: see `LibrarianRest` in `librarian.ts`.
@@ -108,6 +111,11 @@ export const FairUse = z.object({
   dailySaves: z.number().int().min(0).max(100_000),
   /** Posts read from X for one member in a UTC day. */
   dailyXPosts: z.number().int().min(0).max(100_000),
+  /**
+   * What one member may keep in files, in gigabytes (decision 870). At it a new large file waits:
+   * an upload, a file behind a link, a transcript's audio, a capture's picture. Links still save.
+   */
+  storageGb: z.number().min(0).max(STORAGE_MAX_GB),
 });
 export type FairUse = z.infer<typeof FairUse>;
 
@@ -116,6 +124,7 @@ export const FAIR_USE_DEFAULTS: FairUse = {
   ceilingEur: 150,
   dailySaves: 300,
   dailyXPosts: 200,
+  storageGb: 10,
 };
 
 /** The most invitations an admin can leave a member with. */

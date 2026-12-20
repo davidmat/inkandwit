@@ -72,7 +72,8 @@ So each stage is also a question of what a member's month may cost and who pays 
 - See the limits: bytes per item by table, and the database, vectors, queue and spend against their limits in the portal ([#436](https://github.com/davidmat/inkandwit/issues/436)).
 - Stop paying for idle accounts ([#437](https://github.com/davidmat/inkandwit/issues/437)).
 - A load rig with synthetic members, because the largest library that exists holds 48 items ([#438](https://github.com/davidmat/inkandwit/issues/438)).
-- Already filed and needed here: the limit on what a member stores ([#427](https://github.com/davidmat/inkandwit/issues/427)), backups with a tested restore ([#65](https://github.com/davidmat/inkandwit/issues/65)), alerts ([#63](https://github.com/davidmat/inkandwit/issues/63)).
+- Built: the limit on what a member stores (decision 870, [Accounts](accounts.md#room-for-files)).
+- Already filed and needed here: backups with a tested restore ([#65](https://github.com/davidmat/inkandwit/issues/65)), alerts ([#63](https://github.com/davidmat/inkandwit/issues/63)).
 - The owner's: raise the ceiling on spend with the number of members, or everyone's Librarian rests when fifteen have used their allowance.
 
 ## Stage 100: a community
@@ -135,7 +136,7 @@ Also in this stage:
 
 The database's size, as the portal will show it (#436), sets the pace, not the number of members.
 
-1. Now, inside milestone 19 and the hardening milestone: the three stage 10 issues, with #427, #65 and #63.
+1. Now, inside milestone 19 and the hardening milestone: the three stage 10 issues, with #65 and #63.
 2. Before the database passes 25% of its 10 GB, which at today's 245 KB an item is about 10 typical members: the slimming (#439, #440). The schedules and feeds (#441, #442) before inviting past a few dozen members, then the rest of stage 100.
 3. Once the slimming is in and the size per item is measured: the decision on where a library lives (#449). It is due before the database passes 50%, which slimmed to 40 KB an item is about 125 typical members, and its build before 70%, about 175. If 50% comes into sight before the slimming is done (about 20 typical members), the slimming is late and comes first; the decision does not wait for it.
 
