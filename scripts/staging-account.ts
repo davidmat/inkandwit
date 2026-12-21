@@ -110,29 +110,37 @@ async function answer<T>(response: Response, step: string): Promise<T> {
   return JSON.parse(text) as T;
 }
 
-/** Makes the account from an invite, through the app's registration, and returns its passkey. */
-export async function register(target: Target, token: string, name: string): Promise<SavedPasskey> {
+/**
+ * Makes the account from an invite, through the app's registration, and returns its passkey.
+ * `keep` is handed the passkey before it is sent to the API, without the account, which is not
+ * known yet: from that moment the account may exist, so the passkey must already be kept.
+ */
+export async function register(
+  target: Target,
+  token: string,
+  name: string,
+  keep: (passkey: SavedPasskey) => void = () => {},
+): Promise<SavedPasskey> {
   const started = await answer<{
     challengeId: string;
     options: { challenge: string; user: { id: string } };
   }>(await post(target, "/auth/register/options", { token, name }), "register options");
   const made = await createPasskey(target.web, started.options);
-  const verified = await post(target, "/auth/register/verify", {
-    challengeId: started.challengeId,
-    response: made.response,
-    name,
-  });
-  const account = await answer<{ id: string; name: string }>(verified, "register");
   const passkey: SavedPasskey = {
     web: target.web,
     api: target.api,
     credentialId: made.credentialId,
     userHandle: made.userHandle,
     privateKey: made.privateKey,
-    account,
   };
-  // No session is read here: once the account exists, nothing may fail before the passkey is kept.
-  return passkey;
+  keep(passkey);
+  const verified = await post(target, "/auth/register/verify", {
+    challengeId: started.challengeId,
+    response: made.response,
+    name,
+  });
+  const account = await answer<{ id: string; name: string }>(verified, "register");
+  return { ...passkey, account };
 }
 
 /** Signs in with the saved passkey, through the app's passkey sign-in. */
@@ -174,15 +182,24 @@ async function main(args: string[]) {
     } catch (error) {
       throw new Error(`${file} cannot be made: ${(error as Error).message}`);
     }
+    const save = (passkey: SavedPasskey) =>
+      writeFileSync(file, `${JSON.stringify(passkey, null, 2)}\n`, { mode: 0o600 });
+    let sent = false;
     let passkey: SavedPasskey;
     try {
-      passkey = await register(target, invite.token, name);
+      passkey = await register(target, invite.token, name, (kept) => {
+        save(kept);
+        sent = true;
+      });
     } catch (error) {
-      rmSync(file);
+      // Before the passkey went to the API nothing was made, and the empty file goes. After it,
+      // the account may exist: the file keeps the passkey, which can still sign in.
+      if (!sent) rmSync(file);
+      else console.error(`The passkey is kept in ${file}; try signing in with it.`);
       throw error;
     }
-    writeFileSync(file, `${JSON.stringify(passkey, null, 2)}\n`, { mode: 0o600 });
-    console.log(`Made "${passkey.account.name}" (${passkey.account.id}) on ${target.web}.`);
+    save(passkey);
+    console.log(`Made "${passkey.account?.name}" (${passkey.account?.id}) on ${target.web}.`);
     return;
   }
   if (args[0] === "sign-in") {

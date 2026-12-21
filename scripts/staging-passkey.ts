@@ -17,7 +17,8 @@ export type SavedPasskey = {
   /** The account's id as the server gave it at registration (base64url). */
   userHandle: string;
   privateKey: JsonWebKey;
-  account: { id: string; name: string };
+  /** The account, once the API made it; a passkey kept before the answer has none yet. */
+  account?: { id: string; name: string };
 };
 
 type Cbor = number | string | Uint8Array | Map<Cbor, Cbor> | { [key: string]: Cbor };

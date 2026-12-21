@@ -135,16 +135,23 @@ describe("the test account's passkey", () => {
   it("makes the account through registration, then signs in again and again from the file", async () => {
     const api = standInApi();
     vi.stubGlobal("fetch", api.fetch);
-    const made = await register(staging, "invite-token", "Claude (test)");
+    const kept: unknown[] = [];
+    const made = await register(staging, "invite-token", "Claude (test)", (passkey) =>
+      kept.push({ ...passkey, verifyAsked: api.asked.some((a) => a.path.endsWith("/verify")) }),
+    );
+    // The passkey is handed over to be kept before the account is asked for.
+    expect(kept).toEqual([
+      expect.objectContaining({ credentialId: made.credentialId, verifyAsked: false }),
+    ]);
     expect(made).toMatchObject({
       web: staging.web,
       api: staging.api,
       account: { id: "user-1", name: "Claude (test)" },
     });
     // What is kept is plain JSON: the next thread reads it from the file.
-    const kept = JSON.parse(JSON.stringify(made));
+    const saved = JSON.parse(JSON.stringify(made));
     for (const expected of ["token2", "token3"]) {
-      const signedIn = await signIn(staging, kept);
+      const signedIn = await signIn(staging, saved);
       expect(signedIn.account).toEqual({ id: "user-1", name: "Claude (test)" });
       expect(signedIn.session).toEqual({ token: expected, maxAge: 2592000 });
     }
