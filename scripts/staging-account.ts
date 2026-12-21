@@ -14,7 +14,7 @@
  * The passkey file may also be named by STAGING_PASSKEY_FILE. It is a way into the account: keep
  * it out of this repository.
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "jsonc-parser";
@@ -163,11 +163,23 @@ async function main(args: string[]) {
   if (!file) throw new Error(usage);
 
   if (args[0] === "register" && args[1]) {
-    if (existsSync(file)) throw new Error(`${file} exists: the account has a passkey already`);
     const invite = inviteToken(args[1]);
     const target = targetFor(invite.web, known);
     const name = option(args, "--name") ?? "Claude (test)";
-    const { passkey } = await register(target, invite.token, name);
+    // The file is made first, and only if it is new: an invite is spent once, so a passkey that
+    // could not be written afterwards would leave an account nobody can sign in to.
+    try {
+      writeFileSync(file, "", { flag: "wx", mode: 0o600 });
+    } catch (error) {
+      throw new Error(`${file} cannot be made: ${(error as Error).message}`);
+    }
+    let passkey: SavedPasskey;
+    try {
+      ({ passkey } = await register(target, invite.token, name));
+    } catch (error) {
+      rmSync(file);
+      throw error;
+    }
     writeFileSync(file, `${JSON.stringify(passkey, null, 2)}\n`, { mode: 0o600 });
     console.log(`Made "${passkey.account.name}" (${passkey.account.id}) on ${target.web}.`);
     return;
