@@ -111,7 +111,7 @@ async function answer<T>(response: Response, step: string): Promise<T> {
 }
 
 /** Makes the account from an invite, through the app's registration, and returns its passkey. */
-export async function register(target: Target, token: string, name: string) {
+export async function register(target: Target, token: string, name: string): Promise<SavedPasskey> {
   const started = await answer<{
     challengeId: string;
     options: { challenge: string; user: { id: string } };
@@ -131,7 +131,8 @@ export async function register(target: Target, token: string, name: string) {
     privateKey: made.privateKey,
     account,
   };
-  return { passkey, session: sessionFrom(verified) };
+  // No session is read here: once the account exists, nothing may fail before the passkey is kept.
+  return passkey;
 }
 
 /** Signs in with the saved passkey, through the app's passkey sign-in. */
@@ -175,7 +176,7 @@ async function main(args: string[]) {
     }
     let passkey: SavedPasskey;
     try {
-      ({ passkey } = await register(target, invite.token, name));
+      passkey = await register(target, invite.token, name);
     } catch (error) {
       rmSync(file);
       throw error;

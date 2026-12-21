@@ -136,14 +136,13 @@ describe("the test account's passkey", () => {
     const api = standInApi();
     vi.stubGlobal("fetch", api.fetch);
     const made = await register(staging, "invite-token", "Claude (test)");
-    expect(made.session.token).toBe("token1");
-    expect(made.passkey).toMatchObject({
+    expect(made).toMatchObject({
       web: staging.web,
       api: staging.api,
       account: { id: "user-1", name: "Claude (test)" },
     });
     // What is kept is plain JSON: the next thread reads it from the file.
-    const kept = JSON.parse(JSON.stringify(made.passkey));
+    const kept = JSON.parse(JSON.stringify(made));
     for (const expected of ["token2", "token3"]) {
       const signedIn = await signIn(staging, kept);
       expect(signedIn.account).toEqual({ id: "user-1", name: "Claude (test)" });
@@ -156,7 +155,7 @@ describe("the test account's passkey", () => {
   it("is refused by a host it was not made for", async () => {
     const api = standInApi();
     vi.stubGlobal("fetch", api.fetch);
-    const { passkey } = await register(staging, "invite-token", "Claude (test)");
+    const passkey = await register(staging, "invite-token", "Claude (test)");
     await expect(
       signIn(staging, { ...passkey, web: "https://members.inkandwit.app" }),
     ).rejects.toThrow(/sign-in: 401/);
