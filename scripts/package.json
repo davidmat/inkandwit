@@ -19,6 +19,7 @@
     "@library/api": "workspace:*",
     "@library/mcp": "workspace:*",
     "@modelcontextprotocol/conformance": "0.2.0-alpha.12",
+    "@simplewebauthn/server": "^14.1.0",
     "@types/node": "^22.19.0",
     "@types/opentype.js": "^1.3.10",
     "opentype.js": "^2.0.1",
