@@ -69,7 +69,7 @@ A page of the Encyclopedia that comes back as it was that day can still say what
 
 Run the workflow with **what** `files`, which looks at everybody's. It copies back each file that the library does not hold and an item in the database still needs. A file that is there is never overwritten.
 
-Run it before the next night when you can: a backup that finds files missing moves their copies to `gone/`, where they stay 28 days. From there they come back with a restore of their member.
+There are 28 days for it. A backup that finds files missing moves their copies to `gone/`, where they stay that long, and the restore looks there too. A picture captured with a highlight comes back only while the highlight is there.
 
 ### The database as it was at a moment
 

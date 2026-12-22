@@ -94,7 +94,7 @@ export async function restore(
     if (kind === "test") done = await test(env, steps, manifest);
     else if (kind === "database") done = await database(env, steps, manifest, instance, request);
     else if (kind === "member") done = await member(env, steps, manifest, instance, request);
-    else done = { rows: 0, skipped: 0, files: await files(env, steps, request.member, false) };
+    else done = { rows: 0, skipped: 0, files: await files(env, steps, request.member) };
     await steps.do("end", async () => {
       await env.KEEPER.prepare(
         "UPDATE restores SET finished_at = ?, rows = ?, skipped = ?, files = ? WHERE id = ?",
@@ -370,7 +370,7 @@ async function database(
     const { results } = await db.prepare("SELECT id FROM users").all<{ id: string }>();
     for (const { id } of results) await askForVectors(db, id);
   });
-  return { ...total, files: await files(env, steps, undefined, false) };
+  return { ...total, files: await files(env, steps, undefined) };
 }
 
 /** Finds what was deleted for good between the backup and a newer one, and answers the newer. */
@@ -602,7 +602,7 @@ async function member(
       });
     });
   await steps.do("ask for the vectors", () => askForVectors(db, id));
-  return { ...total, files: await files(env, steps, id, true) };
+  return { ...total, files: await files(env, steps, id) };
 }
 
 /**
@@ -652,17 +652,13 @@ const FILES_A_STEP = 500;
 
 /**
  * Copies back the files the library does not have, of every member or of one. Only what an item
- * in the database still needs comes back, so a file its member deleted stays deleted. Files that
- * went lately (`gone/`) are looked at only for a member whose rows were just put back.
+ * in the database still needs comes back, and a capture only with its highlight, so a file its
+ * member deleted stays deleted. That is asked of the database and not of where the copy is: once
+ * the library's bucket is lost, the next backup moves every copy to `gone/`.
  */
-async function files(
-  env: Env,
-  steps: Steps,
-  member: string | undefined,
-  gone: boolean,
-): Promise<number> {
+async function files(env: Env, steps: Steps, member: string | undefined): Promise<number> {
   let copied = 0;
-  for (const from of gone ? ["files", "gone"] : ["files"])
+  for (const from of ["files", "gone"])
     for (const place of FILE_PLACES) {
       const prefix = `${from}/${place}/${member === undefined ? "" : `${member}/`}`;
       let after: string | null = "";
@@ -677,6 +673,9 @@ async function files(
     }
   return copied;
 }
+
+/** `captures/<member>/<item>/<highlight>` */
+const isCapture = (key: string) => key.startsWith("captures/");
 
 async function copyBack(
   env: Env,
@@ -700,9 +699,19 @@ async function copyBack(
     .bind(JSON.stringify(items))
     .all<{ item: string }>();
   const needed = new Set(results.map((r) => r.item));
+  // A capture's file goes the moment its highlight is deleted, while the item stays.
+  const { results: captures } = await env.LIBRARY_DB.prepare(
+    `SELECT h.media_key AS key FROM json_each(?) j
+       CROSS JOIN highlights h ON h.id = j.value AND h.deleted_at IS NULL
+      WHERE h.media_key IS NOT NULL`,
+  )
+    .bind(JSON.stringify(keys.filter(isCapture).map((key) => key.split("/").at(-1))))
+    .all<{ key: string }>();
+  const captured = new Set(captures.map((r) => r.key));
   let copied = 0;
   for (const key of keys) {
     if (!needed.has(key.split("/").slice(1, 3).join("/"))) continue;
+    if (isCapture(key) && !captured.has(key)) continue;
     if (await env.FILES.head(key)) continue;
     const object = await env.BACKUPS.get(`${from}/${key}`);
     if (!object) continue;

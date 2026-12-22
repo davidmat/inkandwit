@@ -513,6 +513,43 @@ describe("one member", () => {
     expect(await refused({ kind: "test", backup: "1999" })).toContain("no finished backup");
   });
 
+  it("gets back every file the bucket lost, also after the night that found them missing", async () => {
+    const ann = await aMember("Ann");
+    // Two pictures captured with a highlight each; one highlight was deleted since.
+    const at = Date.now();
+    const capture = async (deleted: number | null) => {
+      const highlight = id();
+      const key = `captures/${ann.id}/${ann.item}/${highlight}`;
+      await insert("highlights", {
+        id: highlight,
+        user_id: ann.id,
+        item_id: ann.item,
+        kind: "image",
+        quote: "",
+        prefix: "",
+        suffix: "",
+        media_key: key,
+        media_type: "image/png",
+        created_at: at,
+        updated_at: at,
+        deleted_at: deleted,
+      });
+      await env.FILES.put(key, PICTURE);
+      return key;
+    };
+    const kept = await capture(null);
+    const deleted = await capture(at);
+    await backup();
+    await env.FILES.delete([ann.file, kept, deleted]);
+    await backup();
+    expect(await env.BACKUPS.head(`files/${ann.file}`)).toBeNull();
+    // Of everybody, and nobody named.
+    await put({ kind: "files" });
+    expect(await (await env.FILES.get(ann.file))?.text()).toBe("page of Ann");
+    expect(await env.FILES.head(kept)).not.toBeNull();
+    expect(await env.FILES.head(deleted)).toBeNull();
+  });
+
   it("does not bring back a file whose item its member deleted", async () => {
     const ann = await aMember("Ann");
     await backup();
