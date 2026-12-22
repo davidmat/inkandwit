@@ -23,8 +23,14 @@ import { workflowSteps } from "./steps";
 
 export class BackupRun extends WorkflowEntrypoint<Env> {
   async run(event: WorkflowEvent<unknown>, step: WorkflowStep): Promise<BackedUp> {
-    await step.do("forget old errors", () => forgetFaults(this.env.KEEPER, Date.now()));
-    return backUp(this.env, workflowSteps(step), event.instanceId);
+    try {
+      return await backUp(this.env, workflowSteps(step), event.instanceId);
+    } finally {
+      // Whatever became of the backup, and never a reason for it to fail.
+      await step
+        .do("forget old errors", () => forgetFaults(this.env.KEEPER, Date.now()))
+        .catch((error) => console.error("old errors are still kept", error));
+    }
   }
 }
 
