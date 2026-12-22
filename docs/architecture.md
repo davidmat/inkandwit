@@ -29,7 +29,7 @@ Everything runs on Cloudflare.
 | All model calls | AI Gateway |
 | Messages about an account: an invitation, a confirmation link, two notices | Email Service, in beta (decisions 766 and 809) |
 
-The library's D1 databases (`library-staging-weur`, `library-production-weur`) have their primary in Western Europe, where the owner is (decision 410). Every query is a round trip from the Worker to the primary, so the database's region sets the floor of every API answer. D1 cannot move a database, so a move is a new database that the deploy creates and fills from the old one (`scripts/move-database.ts`); the old database stays, untouched, as a backup. A rollback of the API to a version from before the move would read that old database, frozen at the move, so past that point the fix is a forward one.
+The library's D1 databases (`library-staging-weur`, `library-production-weur`) have their primary in Western Europe, where the owner is (decision 410). Every query is a round trip from the Worker to the primary, so the database's region sets the floor of every API answer. D1 cannot move a database, so a move is a new database that the deploy creates and fills from the old one (`scripts/move-database.ts`); the old database stays, untouched. The real backups are the keeper's: every night all rows and files go to a bucket no other Worker can reach ([Backups and restores](backups.md), decisions 1071 to 1078). A rollback of the API to a version from before the move would read that old database, frozen at the move, so past that point the fix is a forward one.
 
 Postgres (PlanetScale, created and billed through Cloudflare, reached with Hyperdrive) is the documented escape route if D1 limits are reached. Do not adopt it without a decision record.
 
@@ -54,6 +54,7 @@ apps/
   bench/        Model test bench, its own Worker (decision 331)
   admin/        Admin portal, its own Worker with no data of its own (decision 762)
   feeds/        Makes and serves feeds for pages that have none, its own Worker (decision 1012)
+  keeper/       Backs the library up, tests the restore, puts back what was lost, its own Worker (decision 1071)
   web/          Web app
   site/         Landing page at inkandwit.app: static pages; its one form posts to the API (decisions 590, 810)
   extension/    Chrome extension

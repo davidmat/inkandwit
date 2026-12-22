@@ -11,9 +11,12 @@
  * costs, for the report in docs/scaling.md. That run takes minutes and is no part of CI.
  */
 import { applyD1Migrations, env } from "cloudflare:test";
+import { STAT_DAYS_MAX } from "@library/schema";
 import { describe, expect, it } from "vitest";
+import { rollUp } from "../../src/statistics";
 import { createUser } from "../helpers";
 import { seed } from "../isolation-seed";
+import { counting } from "./counting";
 import { fill } from "./fill";
 import { type Cost, measureReads, measureSteps, NO_FILE, report } from "./measure";
 
@@ -106,8 +109,6 @@ const OWN_GROWS: Record<string, string> = {
 const STEP_GROWS: Record<string, string> = {
   // It reads every source to find the ones that are due, and the rig's libraries grow in sources too.
   "step periodicals": "https://github.com/davidmat/inkandwit/issues/442",
-  // A backfill that looks through every item for one without a mark.
-  "step encyclopedia": "https://github.com/davidmat/inkandwit/issues/531",
 };
 /**
  * Not compared: what the statistics step reads depends on the clock (a day is counted once an
@@ -141,7 +142,15 @@ describe.skipIf(LOAD)("growth with the library", () => {
     await measureReads(user, library);
     const small = await measureReads(user, library);
     await fill(env.DB, user.id, `n${user.id.slice(0, 8)}`, MORE);
-    const large = await measureReads(user, library);
+    // What each statement of a read cost, for the message when one thing reads too much.
+    const statements = new Map<string, string[]>();
+    const large = await measureReads(user, library, (read, sql, rowsRead) => {
+      if (rowsRead > 3)
+        statements.set(read, [
+          ...(statements.get(read) ?? []),
+          `${rowsRead}: ${sql.replace(/\s+/g, " ").slice(0, 160)}`,
+        ]);
+    });
 
     const { grew, settled } = compare(small, large, OWN_GROWS);
     expect(
@@ -154,7 +163,10 @@ describe.skipIf(LOAD)("growth with the library", () => {
     expect(shelves.rowsRead).toBeLessThan(SMALL + MORE + 50);
     // One thing is a handful of rows (the two the issue names first).
     for (const name of ["GET /items/{id}/enrichment", "GET /pages/{id}"])
-      expect((large.find((cost) => cost.name === name) as Cost).rowsRead, name).toBeLessThan(60);
+      expect(
+        (large.find((cost) => cost.name === name) as Cost).rowsRead,
+        `${name}:\n${(statements.get(name) ?? []).join("\n")}`,
+      ).toBeLessThan(60);
   }, 240_000);
 
   it("a step of the schedule with nothing due reads the same however large the libraries are", async () => {
@@ -199,6 +211,54 @@ describe.skipIf(LOAD)("growth with the library", () => {
     // line of the activity log (#506).
     for (const name of ["step stalled", "step librarian", "step bulletin"])
       expect((large.find((cost) => cost.name === name) as Cost).rowsRead, name).toBeLessThan(100);
+  }, 240_000);
+  it("the statistics count a day from that day's rows, and what there is from a row each", async () => {
+    const db = env.LOAD_DB;
+    await applyD1Migrations(db, env.TEST_MIGRATIONS);
+    const at = Date.now();
+    const members = ["load-d", "load-e", "load-f"];
+    for (const id of members) {
+      await db.batch([
+        db
+          .prepare(
+            "INSERT INTO invites (id, token_hash, created_at, expires_at, used_at, used_by) VALUES (?, ?, ?, ?, ?, ?)",
+          )
+          .bind(`invite-${id}`, `hash-${id}`, at, at + 1, at, id),
+        db
+          .prepare(
+            "INSERT INTO users (id, name, invite_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+          )
+          .bind(id, id, `invite-${id}`, at, at),
+      ]);
+      await fill(db, id, `u${id}`, 200);
+    }
+    // Every day but today is closed, so the step counts the open day alone, as it does in an
+    // app that has been running.
+    await db
+      .prepare(
+        `WITH RECURSIVE d(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM d WHERE n < ?2)
+         INSERT OR REPLACE INTO stat_rolls (day, rolled_at, closed)
+         SELECT ?1 - n * 86400000, ?3, 1 FROM d`,
+      )
+      .bind(Math.floor(at / 86_400_000) * 86_400_000, STAT_DAYS_MAX, at)
+      .run();
+    const counted = counting(db);
+    const before = await rollUp(counted.db, at, true);
+    const small = counted.take().rowsRead;
+    // Libraries ten times the size, all of it older than today.
+    const MORE = 2000;
+    for (const id of members) await fill(db, id, `v${id}`, MORE, at - 40 * 86_400_000);
+    const after = await rollUp(counted.db, at, true);
+    const large = counted.take().rowsRead;
+
+    expect(before.days).toBe(1);
+    expect(after.days).toBe(1);
+    // Nothing was made today, so the day's count grows only by what there is to count at its
+    // end: a row for each item and each page (a page for every tenth item). It was about ten rows
+    // an item while every table was read whole (issue #503).
+    const grew = (large - small) / (members.length * MORE);
+    expect(grew).toBeGreaterThan(1);
+    expect(grew).toBeLessThan(1.5);
   }, 240_000);
 });
 

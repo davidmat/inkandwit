@@ -1,7 +1,7 @@
 /**
  * Creates the Cloudflare resources a Worker needs in an environment, if they do not exist yet, and
- * writes the D1 database ID and KV namespace IDs into its Wrangler config in the CI workspace
- * (never committed). Runs once per Worker: the API (apps/api) and the MCP Worker (apps/mcp).
+ * writes the D1 database IDs and KV namespace IDs into its Wrangler config in the CI workspace
+ * (never committed). Runs once per Worker that has any.
  *
  * Runs only in GitHub Actions, with CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID from secrets.
  * Usage: node scripts/provision.ts <staging|production> [path/to/wrangler.jsonc]
@@ -14,9 +14,11 @@ import { applyEdits, modify, parse } from "jsonc-parser";
 import { newVapidKey } from "../apps/api/src/web-push.ts";
 import {
   copyDatabase,
+  LOCATION,
   MOVE_CHECK,
   MOVES,
   type MoveCheck,
+  type Moves,
   writtenSinceCopy,
 } from "./move-database.ts";
 
@@ -27,8 +29,15 @@ export const VECTORIZE_METRIC = "cosine";
 export type Resources = {
   /** The Worker's name in this environment, such as `library-api-staging`. */
   worker: string | null;
-  /** The D1 database, or null for a Worker without one (the MCP Worker). */
+  /** The Worker's own D1 database, or null for a Worker without one (the MCP Worker). */
   d1: string | null;
+  /** Further databases of its own, by binding: the keeper's trial database. */
+  moreD1?: { binding: string; name: string }[];
+  /**
+   * Another Worker's database, by binding (LIBRARY_DB, the keeper's way to the library). It is
+   * only looked up: the Worker it belongs to creates and moves it.
+   */
+  borrowedD1?: { binding: string; name: string }[];
   r2: string[];
   queues: string[];
   vectorize: string[];
@@ -43,25 +52,37 @@ export function kvTitle(environment: string, binding: string): string {
 
 type EnvConfig = {
   name?: string;
-  d1_databases?: { database_name: string }[];
+  d1_databases?: { binding: string; database_name: string }[];
   r2_buckets?: { bucket_name: string }[];
   queues?: { producers?: { queue: string }[]; consumers?: { queue: string }[] };
   vectorize?: { index_name: string }[];
   kv_namespaces?: { binding: string }[];
 };
 
+/** The binding of a database that belongs to another Worker. */
+export const BORROWED = "LIBRARY_DB";
+
+/** What a backup bucket's name ends in: it gets rules of its own (`keepBackups`). */
+const BACKUP_BUCKET = /-backups$/;
+
 export function resourcesFor(configText: string, environment: string): Resources {
   const config = parse(configText) as { env?: Record<string, EnvConfig> };
   const env = config.env?.[environment];
   if (!env) throw new Error(`No "${environment}" environment in wrangler config`);
-  const d1 = env.d1_databases?.[0]?.database_name ?? null;
+  const databases = env.d1_databases ?? [];
+  const [first, ...more] = databases.filter((db) => db.binding !== BORROWED);
+  const borrowed = databases.filter((db) => db.binding === BORROWED);
+  const named = (list: typeof databases) =>
+    list.map((db) => ({ binding: db.binding, name: db.database_name }));
   const queues = new Set([
     ...(env.queues?.producers ?? []).map((q) => q.queue),
     ...(env.queues?.consumers ?? []).map((q) => q.queue),
   ]);
   return {
     worker: env.name ?? null,
-    d1,
+    d1: first?.database_name ?? null,
+    ...(more.length ? { moreD1: named(more) } : {}),
+    ...(borrowed.length ? { borrowedD1: named(borrowed) } : {}),
     r2: (env.r2_buckets ?? []).map((b) => b.bucket_name),
     queues: [...queues],
     vectorize: (env.vectorize ?? []).map((v) => v.index_name),
@@ -104,6 +125,8 @@ type Log = (line: string) => void;
 
 export type Provisioned = {
   databaseId: string | null;
+  /** The IDs of `moreD1` and `borrowedD1`, by binding. */
+  moreIds?: Record<string, string>;
   /** Set when this run copied a database, for the check after the new API is live. */
   moved?: MoveCheck;
   /** KV namespace IDs by binding. */
@@ -124,7 +147,8 @@ async function findOrCreateDatabase(api: Api, name: string, log: Log): Promise<s
     log(`D1 ${name}: exists`);
     return existing;
   }
-  const created = (await api("POST", "/d1/database", { name })).result as { uuid: string };
+  const created = (await api("POST", "/d1/database", { name, primary_location_hint: LOCATION }))
+    .result as { uuid: string };
   log(`D1 ${name}: created`);
   return created.uuid;
 }
@@ -209,11 +233,12 @@ export async function provision(
   log: Log,
   copy: typeof copyDatabase = copyDatabase,
   written: typeof writtenSinceCopy = writtenSinceCopy,
+  moves: Moves = MOVES,
 ): Promise<Provisioned> {
   let databaseId: string | null = null;
   let moved: MoveCheck | undefined;
   if (resources.d1) {
-    const move = MOVES[resources.d1];
+    const move = moves[resources.d1];
     if (move) {
       const result = await moveDatabase(
         api,
@@ -229,13 +254,24 @@ export async function provision(
     } else databaseId = await findOrCreateDatabase(api, resources.d1, log);
   }
 
+  const moreIds: Record<string, string> = {};
+  for (const { binding, name } of resources.moreD1 ?? [])
+    moreIds[binding] = await findOrCreateDatabase(api, name, log);
+  for (const { binding, name } of resources.borrowedD1 ?? []) {
+    const id = await findDatabase(api, name);
+    if (!id) throw new Error(`D1 ${name} does not exist: provision the Worker it belongs to first`);
+    log(`D1 ${name}: found`);
+    moreIds[binding] = id;
+  }
+
   for (const bucket of resources.r2) {
     if ((await api("GET", `/r2/buckets/${bucket}`)).status === 404) {
-      await api("POST", "/r2/buckets", { name: bucket });
+      await api("POST", "/r2/buckets", { name: bucket, locationHint: LOCATION });
       log(`R2 ${bucket}: created`);
     } else {
       log(`R2 ${bucket}: exists`);
     }
+    if (BACKUP_BUCKET.test(bucket)) await keepBackups(api, bucket, log);
   }
 
   for (const queue of resources.queues) {
@@ -280,18 +316,87 @@ export async function provision(
     kvIds[binding] = id;
   }
 
-  return { databaseId, kvIds, ...(moved ? { moved } : {}) };
+  return {
+    databaseId,
+    kvIds,
+    ...(Object.keys(moreIds).length ? { moreIds } : {}),
+    ...(moved ? { moved } : {}),
+  };
 }
 
-/** Writes the D1 database ID into the environment's section, keeping comments and formatting. */
+/**
+ * Days a day's backup is kept, and a file the library no longer has (docs/backups.md). Members are
+ * told that a deleted thing is out of every copy 30 days later: the night's backup finds a file
+ * gone up to a day late, and R2 deletes within a day of a rule's time.
+ */
+export const BACKUP_DAYS = 28;
+const DAY_SECONDS = 86_400;
+
+/**
+ * The backup bucket's own rules (decision 1072). A day's rows cannot be overwritten or deleted by
+ * anyone who holds the bucket, the keeper included, until the day before they run out: a lock goes
+ * before a lifecycle rule, so with the same number of days the deletion could come a day late. The
+ * copies of files are not locked, since they follow the library.
+ */
+export async function keepBackups(api: Api, bucket: string, log: Log): Promise<void> {
+  await api("PUT", `/r2/buckets/${bucket}/lock`, {
+    rules: [
+      {
+        id: "keep-each-day",
+        enabled: true,
+        prefix: "db/",
+        condition: { type: "Age", maxAgeSeconds: (BACKUP_DAYS - 1) * DAY_SECONDS },
+      },
+    ],
+  });
+  const after = (id: string, prefix: string) => ({
+    id,
+    enabled: true,
+    conditions: { prefix },
+    deleteObjectsTransition: {
+      condition: { type: "Age", maxAge: BACKUP_DAYS * DAY_SECONDS },
+    },
+  });
+  await api("PUT", `/r2/buckets/${bucket}/lifecycle`, {
+    rules: [
+      after("days-run-out", "db/"),
+      after("gone-files-run-out", "gone/"),
+      // R2's own default, which setting the rules would otherwise take away.
+      {
+        id: "abort-unfinished-uploads",
+        enabled: true,
+        conditions: { prefix: "" },
+        abortMultipartUploadsTransition: { condition: { type: "Age", maxAge: 7 * DAY_SECONDS } },
+      },
+    ],
+  });
+  log(`R2 ${bucket}: a day's backup is locked, and kept ${BACKUP_DAYS} days`);
+}
+
+/** Writes the ID of the Worker's own D1 database into the environment's section, keeping comments and formatting. */
 export function withDatabaseId(configText: string, environment: string, databaseId: string) {
-  const edits = modify(
-    configText,
-    ["env", environment, "d1_databases", 0, "database_id"],
-    databaseId,
-    {},
-  );
-  return applyEdits(configText, edits);
+  const databases = databasesOf(configText, environment);
+  const own = databases.findIndex((db) => db.binding !== BORROWED);
+  return withIdAt(configText, environment, Math.max(own, 0), databaseId);
+}
+
+/** Writes the IDs of the databases beside its own, by binding. */
+export function withMoreIds(configText: string, environment: string, ids: Record<string, string>) {
+  let text = configText;
+  for (const [binding, id] of Object.entries(ids)) {
+    const index = databasesOf(configText, environment).findIndex((db) => db.binding === binding);
+    if (index < 0) throw new Error(`No D1 binding ${binding}`);
+    text = withIdAt(text, environment, index, id);
+  }
+  return text;
+}
+
+const databasesOf = (configText: string, environment: string) =>
+  (parse(configText) as { env?: Record<string, EnvConfig> }).env?.[environment]?.d1_databases ?? [];
+
+function withIdAt(configText: string, environment: string, index: number, id: string) {
+  const path = ["env", environment, "d1_databases", index, "database_id"];
+  return applyEdits(configText, modify(configText, path, id, {}));
 }
 
 /** Writes KV namespace IDs into the environment's section, by binding. */
@@ -423,7 +528,7 @@ async function main() {
     return;
   }
   const api = cloudflareApi(token, accountId);
-  const { databaseId, kvIds, moved } = await provision(api, resources, console.log);
+  const { databaseId, moreIds, kvIds, moved } = await provision(api, resources, console.log);
   if (resources.worker) {
     await ensureSecrets(api, resources.worker, console.log);
     await copySecrets(api, resources.worker, console.log);
@@ -431,7 +536,8 @@ async function main() {
   const withDatabase = databaseId
     ? withDatabaseId(configText, environment, databaseId)
     : configText;
-  writeFileSync(configPath, withKvIds(withDatabase, environment, kvIds));
+  const withDatabases = withMoreIds(withDatabase, environment, moreIds ?? {});
+  writeFileSync(configPath, withKvIds(withDatabases, environment, kvIds));
   if (moved) writeFileSync(MOVE_CHECK, JSON.stringify(moved));
   console.log(`Wrote resource IDs for ${environment} into ${configPath}`);
 }

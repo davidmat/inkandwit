@@ -36,6 +36,7 @@ describe("the Workers' logs", () => {
       "api",
       "bench",
       "feeds",
+      "keeper",
       "mcp",
       "site",
       "web",
@@ -53,8 +54,8 @@ describe("the Workers' logs", () => {
       expect(observability.redact_query_string, where).toBe(true);
       expect(observability.traces?.enabled ?? false, where).toBe(false);
     }
-    // The five Workers that run code say so once, at the top, and no environment says otherwise.
+    // The six Workers that run code say so once, at the top, and no environment says otherwise.
     // The web app and the landing page are files only: nothing of theirs is logged.
-    expect(logged.sort()).toEqual(["admin", "api", "bench", "feeds", "mcp"]);
+    expect(logged.sort()).toEqual(["admin", "api", "bench", "feeds", "keeper", "mcp"]);
   });
 });

@@ -1,0 +1,71 @@
+name: Back up or restore
+
+# Starts the keeper's backup, its restore test, or a restore, and waits for it (docs/backups.md has
+# the steps for each kind of loss). Backups and the weekly test run by their own clock: this is for
+# the day something was lost, or to try one now. The keeper does the work inside Cloudflare: this
+# job sees counts and nothing of a library.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where
+        type: choice
+        options: [staging, production]
+        default: staging
+      what:
+        description: >-
+          backup: make one now. test: restore into the empty trial database and compare. member: one
+          member's library. files: the files that are missing. database: everything, into an empty
+          database
+        type: choice
+        options: [test, backup, member, files, database]
+        default: test
+      backup:
+        description: The backup's day or name, such as 2026-12-22 (the newest when empty)
+        type: string
+      replace:
+        description: For member, put that day's library in the place of what is there now, which is set aside first
+        type: boolean
+        default: false
+      deleted:
+        description: For member and database, also bring back what was deleted for good since, a deleted account included. Only when its member asks, or when that deletion was the damage
+        type: boolean
+        default: false
+      confirm:
+        description: For files and database, type "restore staging" or "restore production". For member, with the last four characters of the account's id behind it
+        type: string
+
+# The job token reads the repository and nothing else (#253).
+permissions:
+  contents: read
+
+concurrency:
+  # One at a time. Not in the group of the deploys: a run that waits there would take the place of a
+  # deploy that waits.
+  group: backups-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    name: ${{ inputs.what }} on ${{ inputs.environment }}
+    # Only main's code is given the Cloudflare token (#253).
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Whose library is a secret of the environment and no input: GitHub shows the inputs of a run to
+      # everybody who can read the repository, and hides a secret, in the log too.
+      - name: Start it and wait
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          RESTORE_MEMBER: ${{ inputs.what == 'member' && secrets.RESTORE_MEMBER || '' }}
+        run: node scripts/backup-run.ts

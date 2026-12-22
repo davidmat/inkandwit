@@ -392,6 +392,36 @@ describe("admin page for AI settings", () => {
     expect(run?.finished_at).not.toBeNull();
   });
 
+  it("makes the vectors again of a library put back from a backup", async () => {
+    const { id, cookie } = await createUser("Restored");
+    const item = await saveAndProcess(
+      cookie,
+      "https://example.com/restored-vectors",
+      article("Restored", [
+        "A library put back from a backup has its text again, and its vectors are made from that text.",
+        "Until they are, its search finds things by their words only, as while the model changes.",
+        "Nothing about the vectors is kept in a backup, because everything in them can be made again.",
+      ]),
+    );
+    vectors.vectors.clear();
+    // What the keeper writes after a restore (apps/keeper/src/restore.ts, `askForVectors`).
+    await env.DB.prepare(
+      "INSERT INTO reembeds (user_id, model, kind, started_at, updated_at) VALUES (?, '', 'item', ?, 0)",
+    )
+      .bind(id, Date.now())
+      .run();
+    expect(await recoverStalledReembeds(testEnv, STALLED_AFTER_MS)).toBe(1);
+    await drainQueue();
+    expect(vectors.vectors.has(`${id}|item:${item}`)).toBe(true);
+    const run = await env.DB.prepare(
+      "SELECT model, total, finished_at FROM reembeds WHERE user_id = ?",
+    )
+      .bind(id)
+      .first<{ model: string; total: number; finished_at: number | null }>();
+    expect(run).toMatchObject({ model: workloadConfig(env).embed.model, total: 1 });
+    expect(run?.finished_at).not.toBeNull();
+  });
+
   it("does not re-embed when only the embedding price or cutoff changes", async () => {
     const { cookie } = await createAdmin();
     const base = workloadConfig(env).embed;
