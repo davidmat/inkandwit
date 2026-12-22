@@ -121,7 +121,13 @@ import { withdrawMark } from "./encyclopedia/lifecycle";
 import { Encyclopedia } from "./encyclopedia/pages";
 import { itemEnrichment } from "./enrichment";
 import { entryContent } from "./entry-content";
-import { endExtensionSession, extensionSession, extensionSignIn } from "./extension-sign-in";
+import {
+  disconnectExtension,
+  endExtensionSession,
+  extensionConnections,
+  extensionSession,
+  extensionSignIn,
+} from "./extension-sign-in";
 import { DayFull, restingNow } from "./fair-use";
 import { Highlights } from "./highlights";
 import { idempotency } from "./idempotency";
@@ -1535,6 +1541,17 @@ api.post("/membership/email", async (c) => {
   // 403: no such check in the last ten minutes, and the web app asks for the passkey again.
   if ("error" in asked) return c.json({ error: asked.error }, asked.status);
   return c.json(asked, 202);
+});
+
+// The Chrome extensions connected to the account, each of which can be disconnected (#240).
+api.get("/membership/extensions", async (c) =>
+  c.json(await extensionConnections(c.env.DB, c.var.userId)),
+);
+
+api.delete("/membership/extensions/:id", async (c) => {
+  if (!(await disconnectExtension(c.env.DB, c.var.userId, c.req.param("id"))))
+    return c.json({ error: "not found" }, 404);
+  return c.json(await extensionConnections(c.env.DB, c.var.userId));
 });
 
 // The ways to sign in (milestone 19, criterion 9; decisions 814, 816 and 817). A change is asked

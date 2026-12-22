@@ -109,6 +109,7 @@ import {
   CreateCollection,
   CreateHighlight,
   CreateNote,
+  ExtensionConnections,
   ExtensionSession,
   ExtensionSignInCode,
   HighlightCreated,
@@ -1147,6 +1148,20 @@ export const CONTRACT: Operation[] = [
     summary:
       "Removes the Google account that signs in to the account while a passkey remains, and ends the account's other sessions",
     response: SignInWays,
+  }),
+  op({
+    id: "extensionConnections",
+    method: "get",
+    path: "/membership/extensions",
+    summary: "The Chrome extensions connected to the account, newest first",
+    response: ExtensionConnections,
+  }),
+  op({
+    id: "disconnectExtension",
+    method: "delete",
+    path: "/membership/extensions/{id}",
+    summary: "Disconnects one of the account's Chrome extensions: its session ends",
+    response: ExtensionConnections,
   }),
   op({
     id: "myInvites",

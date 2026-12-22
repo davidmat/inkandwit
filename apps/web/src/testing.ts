@@ -181,6 +181,8 @@ export function emptyApi(): Api {
     addPasskey: fail("addPasskey"),
     removePasskey: fail("removePasskey"),
     removeGoogle: fail("removeGoogle"),
+    extensionConnections: vi.fn(async () => ({ connections: [] })),
+    disconnectExtension: fail("disconnectExtension"),
     myInvites: vi.fn(async () => ({ invites: [], left: 0 })),
     sendInvite: fail("sendInvite"),
     withdrawInvite: fail("withdrawInvite"),

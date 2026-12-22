@@ -55,6 +55,7 @@ const OWNED: [prefix: string, params: Record<string, keyof Library | "literal">]
   ["/drafts/{id}", { id: "draft" }],
   ["/push/devices/{id}", { id: "device" }],
   ["/membership/passkeys/{id}", { id: "passkey" }],
+  ["/membership/extensions/{id}", { id: "extension" }],
 ];
 
 /** How Bob's call must end. */
