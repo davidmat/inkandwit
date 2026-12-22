@@ -139,6 +139,33 @@ describe("the outline of a page", () => {
     expect(outline).not.toContain("secret");
   });
 
+  it("reads a page that leaves its body tag out", () => {
+    const outline = pageOutline(
+      "<!doctype html><title>Notes</title><ul class=posts><li><a href=/a>One</a><li><a href=/b>Two</a></ul>",
+    );
+    expect(outline).toContain('<ul class="posts">');
+    expect(outline).toContain('<a href="/b">');
+  });
+
+  it("gives up the site's menus before the list, on a page that is too long", () => {
+    const menu = Array.from({ length: 60 }, (_, i) => `<b class="m${i}">Menu ${i}</b>`).join("");
+    const entry = '<article><header><a href="/a">One</a></header></article>';
+    const page = `<html><body><header>${menu}</header><nav>${menu}</nav><main>${entry}</main></body></html>`;
+    expect(pageOutline(page)).toContain("Menu 3");
+    const short = pageOutline(page, 1000);
+    expect(short).not.toContain("Menu 3");
+    // An entry's own header stays.
+    expect(short).toContain('<a href="/a">');
+  });
+
+  it("shortens entries shown whole, so more than the first is seen", () => {
+    const whole = (n: number) =>
+      `<article class="post"><h2><a href="/${n}">Post ${n}</a></h2>${"<p>Some words of it.</p><pre>code</pre>".repeat(80)}</article>`;
+    const outline = pageOutline(`<html><body>${[1, 2, 3].map(whole).join("")}</body></html>`, 3000);
+    expect(outline).toContain('<a href="/1">');
+    expect(outline).toContain('<a href="/3">');
+  });
+
   it("stays within its limit", () => {
     const deep = Array.from({ length: 500 }, (_, i) => `<div class="c${i}">Text ${i}</div>`).join(
       "",

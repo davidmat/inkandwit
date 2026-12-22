@@ -26,7 +26,7 @@ A recipe is data: a CSS selector for each part of an entry (`FeedRecipe` in `pac
 
 `runRecipe` in `packages/sources/src/recipe/` runs it on a page. A page must give at least two entries, and the first fifty are taken. An entry's identity is its address without the fragment. Its date is the page's, or else the moment it was first seen, and never changes afterwards.
 
-The `recipe` workload writes one from the page's outline: its elements with their classes and a little of their text, up to 40,000 characters (`pageOutline`). The answer is checked and run on the page, and a model whose recipe finds nothing gets one more try, with what went wrong.
+The `recipe` workload writes one from the page's outline: its elements with their classes and a little of their text, long lists cut to their first rows, up to 40,000 characters (`pageOutline`). A page too long for that loses its menus and more of its rows first, so its list is still seen. The answer is checked and run on the page, and a model whose recipe finds nothing gets one more try, with what went wrong.
 
 ## The feeds Worker
 

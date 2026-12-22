@@ -69,7 +69,7 @@ The build reads only the repository, so it runs offline and spends nothing. Mate
 | `transcribe` | 20 corpus paragraphs read aloud, and the 2 public-domain recordings of the old set | Paragraphs of `expected.md`, read by the `BENCH` voices the first time a run needs them and kept in `MEDIA`, paid from that run's budget (the hold includes it); the recordings have no reference text and are scored on phrases they say, like `watch` |
 | `describe` | 20 figures with captions from corpus pages | The image's address in the page, its caption and alt text; the image is fetched by the bench Worker the first time a run needs it (with a User-Agent of its own, which Wikimedia requires) and kept in `MEDIA` |
 | `websearch` | 20 questions a corpus page answers | The page's title and subject; the page's address is the expected result |
-| `recipe` | Listing pages of sites that also have a feed | `listing-corpus/<site>/`: the page's outline as the app sends it, the page to run the recipe on, and the feed's entries that the page links to ([Generated feeds](generated-feeds.md#the-listing-corpus)) |
+| `recipe` | 38 listing pages of sites that also have a feed | `listing-corpus/<site>/`: the page's outline as the app sends it, the page to run the recipe on, and the feed's entries that the page links to ([Generated feeds](generated-feeds.md#the-listing-corpus)) |
 | `agent` | 20 questions over a shelf of 12 short items | Hand-written questions with the items to cite and phrases the answer needs (`apps/bench/data/agent.json`) |
 
 The old sets of `packages/ai/eval/` that the bench still draws on are in `apps/bench/data/sets/`.
