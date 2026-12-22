@@ -5,7 +5,7 @@
  *
  * Plain DOM code, so it runs in the browser and on linkedom.
  */
-import type { Block } from "@library/schema";
+import type { Block, Captions } from "@library/schema";
 import { platformVideo, platformVideoPage } from "@library/schema/urls";
 
 /**
@@ -34,6 +34,7 @@ interface Embedded {
   title?: string;
   duration?: number;
   loop?: boolean;
+  captions?: Captions[];
 }
 
 /**
@@ -87,6 +88,22 @@ function fileAddress(el: Element): string {
 }
 
 /**
+ * The captions and subtitles a page gives with a file: they are its transcript, without a model
+ * (docs/mixed-media.md, step 2). A `<track>` that names no kind holds subtitles; chapters,
+ * descriptions and metadata are something else. The track the page turns on by itself goes first.
+ */
+function captionFiles(el: Element): Captions[] {
+  return Array.from(el.querySelectorAll("track"))
+    .filter((track) => /^(?:subtitles|captions)?$/i.test(attribute(track, "kind")))
+    .sort((a, b) => Number(b.hasAttribute("default")) - Number(a.hasAttribute("default")))
+    .flatMap((track) => {
+      const src = attribute(track, "src", "data-src");
+      const language = attribute(track, "srclang");
+      return src ? [{ src, ...(language ? { language } : {}) }] : [];
+    });
+}
+
+/**
  * MediaWiki's player takes its files out of the page once it runs, so a page saved from a browser
  * names only the file's own page (`resource=".../File:Horn.ogg"`). The wiki's
  * `Special:FilePath` leads from there to the file.
@@ -134,6 +151,8 @@ function readElement(el: Element): Embedded | null {
   // MediaWiki writes a file's length on its player.
   const duration = Number(attribute(el, "data-durationhint"));
   if (duration > 0) read.duration = duration;
+  const captions = captionFiles(el);
+  if (captions.length) read.captions = captions;
   if (tag === "video") {
     const poster = attribute(el, "poster", "data-poster");
     if (poster) read.poster = poster;
@@ -156,9 +175,20 @@ function toBlock(read: Embedded, base: string | undefined): Block | null {
     return { type: "embed", url: src, ...(read.title ? { title: read.title } : {}) };
   }
   const duration = read.duration ? { duration: read.duration } : {};
+  const files = (read.captions ?? []).flatMap((track) => {
+    const address = webAddress(track.src, base);
+    return address ? [{ ...track, src: address }] : [];
+  });
+  const captions = files.length ? { captions: files } : {};
   if (read.kind === "audio")
     return src
-      ? { type: "audio", src, ...(read.title ? { title: read.title } : {}), ...duration }
+      ? {
+          type: "audio",
+          src,
+          ...(read.title ? { title: read.title } : {}),
+          ...duration,
+          ...captions,
+        }
       : null;
   const poster = webAddress(read.poster, base);
   // A player that feeds itself from script (`blob:`) plays nowhere else: its poster stays.
@@ -169,6 +199,7 @@ function toBlock(read: Embedded, base: string | undefined): Block | null {
     ...(poster ? { poster } : {}),
     ...duration,
     ...(read.loop ? { loop: true } : {}),
+    ...captions,
   };
 }
 
@@ -181,6 +212,11 @@ function readStandIn(el: Element): Embedded | null {
     const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
     const poster = text(data.poster);
     const title = text(data.title);
+    const captions = (Array.isArray(data.captions) ? data.captions : []).flatMap((track) => {
+      const src = text(track?.src);
+      const language = text(track?.language);
+      return src ? [{ src, ...(language ? { language } : {}) }] : [];
+    });
     return {
       kind: data.kind === "video" || data.kind === "audio" ? data.kind : "frame",
       src: text(data.src) ?? "",
@@ -190,6 +226,7 @@ function readStandIn(el: Element): Embedded | null {
         ? { duration: data.duration }
         : {}),
       ...(data.loop === true ? { loop: true } : {}),
+      ...(captions.length ? { captions } : {}),
     };
   } catch {
     return null;

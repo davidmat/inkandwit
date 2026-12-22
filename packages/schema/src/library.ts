@@ -146,7 +146,25 @@ export const VisualScene = z.object({
 });
 export type VisualScene = z.infer<typeof VisualScene>;
 
-/** Body of `GET /items/:id/media`: the player, the transcript's state and the visual pass. */
+/**
+ * The transcript of one video or recording in an item's body (decision 1050), named by its
+ * block's address. `none` is one nobody asked for: the reader offers it.
+ */
+export const BlockTranscript = z.object({
+  src: z.string(),
+  status: MediaStageStatus,
+  error: z.string().nullable(),
+});
+export type BlockTranscript = z.infer<typeof BlockTranscript>;
+
+/** Body of `POST /items/:id/media/transcript`: the address of the block it is for. */
+export const RequestBlockTranscript = z.object({ src: z.string().min(1).max(8192) });
+export type RequestBlockTranscript = z.infer<typeof RequestBlockTranscript>;
+
+/**
+ * Body of `GET /items/:id/media`: the player, the transcript's state and the visual pass of a
+ * video or audio item, and the transcripts of what plays in any item's body.
+ */
 export const ItemMedia = z.object({
   itemId: z.string(),
   player: MediaPlayer.nullable(),
@@ -164,6 +182,11 @@ export const ItemMedia = z.object({
     scenes: z.array(VisualScene),
     error: z.string().nullable(),
   }),
+  /**
+   * The videos and recordings of the body that have a transcript or can get one, in order, each
+   * address once. One that is not here has none and offers none (a Vimeo video, a silent clip).
+   */
+  body: z.array(BlockTranscript),
 });
 export type ItemMedia = z.infer<typeof ItemMedia>;
 

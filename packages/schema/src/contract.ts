@@ -128,6 +128,7 @@ import {
   PdfLayout,
   ProgressUpdate,
   ReportProblem,
+  RequestBlockTranscript,
   SaveRequest,
   SaveResponse,
   Setup,
@@ -561,8 +562,18 @@ export const CONTRACT: Operation[] = [
     id: "getMedia",
     method: "get",
     path: "/items/{id}/media",
-    summary: "The player, transcript state and visual pass of a video or audio item",
+    summary:
+      "The player, transcript state and visual pass of a video or audio item, and the transcripts of what plays in any item's body",
     response: ItemMedia,
+  }),
+  op({
+    id: "requestBlockTranscript",
+    method: "post",
+    path: "/items/{id}/media/transcript",
+    summary: "Makes the transcript of one video or recording in an item's body",
+    body: RequestBlockTranscript,
+    status: 202,
+    response: null,
   }),
   op({
     id: "requestTranscript",
