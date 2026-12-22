@@ -22,7 +22,7 @@ import { Highlights } from "./highlights";
 import { IntegrationOff, integrationOn } from "./integrations/gateway";
 import { podcastCapture } from "./integrations/podcasts";
 import { renderPage } from "./integrations/rendering";
-import { type XApi, xApiFor, xCapture } from "./integrations/x-api";
+import { type XApi, XPostUnavailable, xApiFor, xCapture } from "./integrations/x-api";
 import { xReader } from "./integrations/x-booking";
 import { Ledger } from "./ledger";
 import { Library, STAGE_LEASE_MS, type Stage } from "./library";
@@ -262,9 +262,8 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
         episode ??
         (incoming
           ? await incoming.text()
-          : ((await xCapture(env.DB, deps.xApi ?? null, item.url, {
-              reader: xReader(env, library.userId),
-            })) ?? (await deps.fetchPage(item.url))));
+          : ((await xPostCapture(env, deps.xApi ?? null, item.url, library.userId)) ??
+            (await deps.fetchPage(item.url))));
       const bytes = new TextEncoder().encode(html);
       const hash = await sha256Hex(bytes);
       const key = snapshotKey(library.userId, item.id, hash);
@@ -583,6 +582,28 @@ export async function recoverStalledJobs(
   // A re-embedding run is not a job row: its stalls are found by its own time (#261).
   const reembeds = await recoverStalledReembeds(env, STALLED_AFTER_MS, at);
   return { requeued, failed, reembeds };
+}
+
+/** What an X post X does not show says, in the item's failure (#278). */
+export const X_POST_UNAVAILABLE =
+  "X does not show this post: it was deleted, its account is protected, or X withholds it. If you can see it on X, save it with the Chrome extension.";
+
+/**
+ * An X post's capture from the API, or null to read the address as a page. A post X answered it
+ * does not have fails the save: its page is only X's error page (#278).
+ */
+async function xPostCapture(
+  env: Env,
+  api: XApi | null,
+  url: string,
+  userId: string,
+): Promise<string | null> {
+  try {
+    return await xCapture(env.DB, api, url, { reader: xReader(env, userId) });
+  } catch (error) {
+    if (error instanceof XPostUnavailable) throw new StageSkipped(X_POST_UNAVAILABLE);
+    throw error;
+  }
 }
 
 /** What a blocked item says: who blocked it, and how the owner can still save it. */

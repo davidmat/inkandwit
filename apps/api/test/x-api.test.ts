@@ -21,6 +21,7 @@ import { X_USD_A_POST, xReader } from "../src/integrations/x-booking";
 import { REMOVED_BLOCKS, removedIds, runXCompliance } from "../src/integrations/x-compliance";
 import { itemsOfPosts, refreshOldXArticles } from "../src/integrations/x-refresh";
 import { Ledger } from "../src/ledger";
+import { X_POST_UNAVAILABLE } from "../src/pipeline";
 import {
   call,
   createUser,
@@ -1277,6 +1278,42 @@ describe("saving a link to an X post", () => {
     await drainQueue(deps);
     expect(fetched).toEqual([`https://x.com/adalovelace/status/${id}`]);
     const kept = await env.DB.prepare("SELECT COUNT(*) AS n FROM x_capture_posts WHERE post_id = ?")
+      .bind(id)
+      .first<{ n: number }>();
+    expect(kept?.n).toBe(0);
+  });
+
+  it("fails the save of a post X does not show, without reading its page or keeping it (#278)", async () => {
+    const id = newPostId();
+    // X answers a deleted or protected post with an error and no post.
+    const x = fakeX(() => ({
+      errors: [{ title: "Not Found Error", detail: `Could not find tweet with ids: [${id}].` }],
+    }));
+    const fetched: string[] = [];
+    const deps = {
+      ...noFetch,
+      xApi: x.api,
+      fetchPage: async (url: string) => {
+        fetched.push(url);
+        return "<html><body><h1>HTTP ERROR 403</h1></body></html>";
+      },
+    };
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    expect(fetched).toEqual([]);
+    const snapshot = await env.DB.prepare(
+      "SELECT status, error FROM jobs WHERE item_id = ? AND stage = 'snapshot'",
+    )
+      .bind(saved.id)
+      .first<{ status: string; error: string | null }>();
+    expect(snapshot).toEqual({ status: "failed", error: X_POST_UNAVAILABLE });
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM contents WHERE item_id = ?")
+        .bind(saved.id)
+        .first<{ n: number }>(),
+    ).toEqual({ n: 0 });
+    const kept = await env.DB.prepare("SELECT COUNT(*) AS n FROM x_captures WHERE post_id = ?")
       .bind(id)
       .first<{ n: number }>();
     expect(kept?.n).toBe(0);

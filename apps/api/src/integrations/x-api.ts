@@ -137,6 +137,13 @@ async function reach(
 /** A post's id as X's API takes it (`PostId` in its reference): one to nineteen digits. */
 const POST_ID = /^\d{1,19}$/;
 
+/**
+ * X answered the read and has no such post to show: deleted, from a protected account, or
+ * withheld. The page holds nothing either (X answers it with an error), so the save fails with
+ * that reason and keeps nothing (#278).
+ */
+export class XPostUnavailable extends Error {}
+
 /** Another save is still reading this post from X: the stage is retried, and finds its capture. */
 export class XReadInProgress extends Error {}
 
@@ -998,11 +1005,13 @@ async function readAndKeep(
     console.error("X API refused the read; falling back to the page", error);
     return null;
   }
-  const thread = read?.thread;
-  if (!thread?.length) return null;
+  // X answered, and the post is not there: no page fetch can do better.
+  if (!read) throw new XPostUnavailable(`X does not show post ${postId}`);
+  const thread = read.thread;
+  if (!thread.length) return null;
   // A thread cut at the cap, or an Article X has no text for yet, is recorded (so the compliance
   // check covers it) but not offered to later saves, which read it again (decision 667).
-  const reusable = read?.complete === true;
+  const reusable = read.complete;
   // A read made to replace a kept copy replaces it with a whole one or not at all.
   if (edited && !reusable) return null;
   let threadIds = thread.map((p) => p.id);
