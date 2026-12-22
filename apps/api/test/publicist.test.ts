@@ -1213,7 +1213,13 @@ describe("nothing can post to an external platform", () => {
       // The X API reader (decision 666) is the one file that names X's API: it reads posts, and its
       // only other request starts a compliance check (below). It lives in the integrations
       // gateway (decision 844), whose own boundary test keeps X's API to that directory.
-      if (!/\/src\/integrations\/x-api\.ts$/.test(file)) expect(text, file).not.toMatch(platforms);
+      // The extractor's embeds.ts names Mastodon to know its embedded posts in a page (decision
+      // 1061). It names no other platform's API, and it can make no request.
+      if (/\/extractor\/src\/embeds\.ts$/.test(file)) {
+        expect(text.replace(/mastodon|\/statuses\b/gi, ""), file).not.toMatch(platforms);
+        expect(text, file).not.toMatch(/fetch|XMLHttpRequest|WebSocket|sendBeacon|https?:\/\/api/i);
+      } else if (!/\/src\/integrations\/x-api\.ts$/.test(file))
+        expect(text, file).not.toMatch(platforms);
       // Every outbound request is a read: no method other than GET or HEAD is ever named.
       if (/\bfetch\(|\.fetch\(|fetchImpl\b/.test(text))
         callers.push(file.replace(/^.*\/(src\/)/, "$1"));

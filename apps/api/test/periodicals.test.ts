@@ -1,4 +1,5 @@
 import { env } from "cloudflare:test";
+import { blocksToMarkdown } from "@library/extractor/server";
 import {
   ConnectorList,
   type Entry,
@@ -14,7 +15,13 @@ import { registerConnector } from "@library/sources";
 import { counterConnector } from "@library/sources/testing";
 import { beforeEach, describe, expect, it } from "vitest";
 import { StageSkipped } from "../src/media";
-import { CHECK_INTERVAL_MS, ENTRY_LIFETIME_MS, Periodicals, runSchedule } from "../src/periodicals";
+import {
+  CHECK_INTERVAL_MS,
+  draftBlocks,
+  ENTRY_LIFETIME_MS,
+  Periodicals,
+  runSchedule,
+} from "../src/periodicals";
 import { ARTICLE, call, createUser, drainQueue, noFetch, queued, testEnv } from "./helpers";
 
 /** The saved feeds of packages/sources, the same fixtures its own tests read. */
@@ -553,5 +560,25 @@ describe("a second connector", () => {
     } finally {
       unregister();
     }
+  });
+});
+
+describe("an entry with large drawings", () => {
+  it("keeps the words after them, and the caption of one there is no room for (decision 1063)", () => {
+    const drawing = (n: number) =>
+      `<figure><svg viewBox="0 0 400 200"><title>Plan ${n}</title><path d="M0 0${" L10 10".repeat(20_000)}"/><path d="M5 5h9"/></svg><figcaption>Plan ${n}.</figcaption></figure>`;
+    const blocks = draftBlocks({
+      html: `<p>Before.</p>${[1, 2, 3].map(drawing).join("")}<p>After.</p>`,
+      content: null,
+      summary: null,
+      url: "https://blog.example/plans",
+    });
+    expect(blocks.map((b) => (b.type === "image" ? b.alt : blocksToMarkdown([b]).trim()))).toEqual([
+      "Before.",
+      "Plan 1",
+      "Plan 2.",
+      "Plan 3.",
+      "After.",
+    ]);
   });
 });

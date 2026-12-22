@@ -95,7 +95,7 @@ export async function writeRecipe(
       "recipe",
       recipeMessages(page.url, outline, trouble),
       "standard",
-      { maxTokens: RECIPE_MAX_TOKENS },
+      { maxTokens: RECIPE_MAX_TOKENS, whole: true },
     );
     let given: unknown = null;
     let problem = "the reply was not a recipe";

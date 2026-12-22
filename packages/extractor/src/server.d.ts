@@ -19,6 +19,11 @@ export declare const READABILITY_VERSION: string;
 export declare function feedBlocks(html: string, baseUrl: string): Block[];
 /** Sites whose frames in a page are kept as a card with a name and a link (decision 1043). */
 export declare const EMBED_HOSTS: readonly string[];
+/**
+ * The blocks with drawings of no more than `length` characters together, in reading order; one
+ * that is left out leaves its caption (decision 1063).
+ */
+export declare function withRoomForDrawings(blocks: Block[], length?: number): Block[];
 /** Words in a list of blocks. */
 export declare function blockWords(blocks: Block[]): number;
 /** Blocks as Markdown to read; links keep their text and lose their address. */

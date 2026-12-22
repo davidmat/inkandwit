@@ -1224,6 +1224,22 @@ html:active-view-transition-type(screen) .content {
   padding: 0 12px;
 }
 
+.content .reader .reader-source[aria-pressed="true"] {
+  background: var(--action);
+  border-color: var(--action);
+  color: var(--on-action);
+}
+
+/* A drawing made in the page, on paper with the app's own line around it (decision 1059). */
+.content .reader .reader-drawing img {
+  border: 2px solid var(--ink-line);
+  border-radius: 12px;
+}
+
+.content .reader .reader-diagram {
+  border-radius: 0 0 10px 10px;
+}
+
 /* Videos, recordings and embeds in the text (decision 1041): the app's own line around each, and
    a button of its own over a platform's poster. */
 .content .reader :is(.reader-video video, .reader-platform, .reader-not-played > *, .reader-embed) {

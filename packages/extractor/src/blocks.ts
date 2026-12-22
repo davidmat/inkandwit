@@ -603,24 +603,29 @@ class Converter {
   }
 
   /**
-   * A figure of players: their blocks, the last with the figure's caption. False for a figure
+   * A figure of players or drawings: their blocks, the last with the figure's caption. False for a figure
    * without one, or with more than players, pictures and a caption in it.
    */
   private playerFigure(el: Element): boolean {
     const caption = el.querySelector("figcaption");
-    const parts = Array.from(el.querySelectorAll(`img, ${EMBEDDED}`)).filter(
+    const parts = Array.from(el.querySelectorAll(`img, svg, ${EMBEDDED}`)).filter(
       // What is inside a player is for a browser that cannot play it.
-      (part) => !part.parentElement?.closest(EMBEDDED) && !caption?.contains(part),
+      (part) =>
+        !part.parentElement?.closest(`svg, ${EMBEDDED}`) &&
+        !caption?.contains(part) &&
+        (tag(part) !== "svg" || isEmbedded(part)),
     );
     if (!parts.some(isEmbedded)) return false;
     const other = Array.from(el.querySelectorAll("pre, table, math, p, ul, ol, blockquote")).some(
-      (part) => !part.closest(EMBEDDED) && !caption?.contains(part),
+      (part) => !part.closest(`svg, ${EMBEDDED}`) && !caption?.contains(part),
     );
     if (other) return false;
     const blocks = parts.flatMap(
       (part) => (isEmbedded(part) ? embeddedBlock(part, this.baseUrl) : this.image(part)) ?? [],
     );
     const last = blocks.at(-1);
+    // A drawing too large to keep leaves its figure's words.
+    if (!last && parts.some((part) => tag(part) === "svg")) return false;
     const content = caption ? inlineContent(caption, this.baseUrl) : [];
     if (hasText(content)) {
       if (last?.type === "video" || last?.type === "audio" || last?.type === "image")

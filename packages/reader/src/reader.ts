@@ -1,4 +1,5 @@
 import type { Block, BlockTranscript } from "@library/schema";
+import { drawDiagrams } from "./diagrams";
 import {
   HIGHLIGHT_CLASS,
   leafLength,
@@ -113,7 +114,7 @@ export class ReaderView {
       const place = placeOf?.(figure.dataset.media ?? "");
       if (place) figure.dataset.place = String(place);
     }
-    this.stops = [onePlaysAtATime(root.ownerDocument)];
+    this.stops = [onePlaysAtATime(root.ownerDocument), drawDiagrams(root)];
     if (onCaptureMoment || onMediaTime)
       this.stops.push(
         watchTimes(root, (figure, time) => {
@@ -168,7 +169,10 @@ export class ReaderView {
     return null;
   }
 
-  /** The first mark of a highlight, out of the transcript it may be folded away in. */
+  /**
+   * The first mark of a highlight, out of the transcript it may be folded away in or the diagram
+   * drawn in its place.
+   */
   reveal(id: string): HTMLElement | null {
     const mark = this.markOf(id);
     if (mark) unfold(mark);

@@ -355,6 +355,8 @@ export function ItemPage({
     const onImageClick = (event: Event) => {
       const target = event.target as HTMLElement;
       if (!(target instanceof HTMLImageElement) || !target.closest(".reader-image")) return;
+      // A drawing is held in the text itself, and has no address a capture could name.
+      if (target.closest(".reader-drawing")) return;
       setImageTarget({
         src: target.getAttribute("src") ?? target.src,
         alt: target.alt,

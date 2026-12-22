@@ -1,12 +1,23 @@
 /**
- * Videos, recordings and embeds in a page's body (docs/mixed-media.md, decisions 1041 and 1043):
- * which elements become a `video`, `audio` or `embed` block, and how they pass the generic
- * extractors, which drop players and frames.
+ * Videos, recordings, embeds and drawings in a page's body (docs/mixed-media.md, decisions 1041,
+ * 1043 and 1059): which elements become a `video`, `audio` or `embed` block, or a picture that
+ * holds an `<svg>` of the page (drawing.ts), and how they pass the generic extractors, which drop
+ * players, frames and drawings.
  *
  * Plain DOM code, so it runs in the browser and on linkedom.
  */
 import type { Block, Captions } from "@library/schema";
 import { platformVideo, platformVideoPage } from "@library/schema/urls";
+import { htmlToBlocks } from "./blocks";
+import {
+  cleanDrawing,
+  drawingBlock,
+  drawingName,
+  isDrawing,
+  markupDrawing,
+  parseMarkup,
+} from "./drawing";
+import { framedPost } from "./embeds";
 
 /**
  * Sites whose frames are kept as a card with a name and a link: Spotify, SoundCloud, Apple
@@ -28,7 +39,9 @@ const EMBEDDED_TAGS = new Set(["video", "audio", "iframe", "lite-youtube"]);
 
 /** What an element says about its media, before its addresses are resolved. */
 interface Embedded {
-  kind: "video" | "audio" | "frame";
+  /** A `card` links to a page, a `quote` holds a post: both are made by embeds.ts. */
+  kind: "video" | "audio" | "frame" | "card" | "quote" | "drawing";
+  /** An address; of a drawing or a quote, its markup. */
   src: string;
   poster?: string;
   title?: string;
@@ -120,8 +133,21 @@ function isUnseen(el: Element): boolean {
   return ["width", "height"].some((side) => /^[01](?:px)?$/.test(attribute(el, side)));
 }
 
+function cleaned(svg: Element): string | null {
+  try {
+    return cleanDrawing(svg);
+  } catch {
+    // Nested deeper than can be walked.
+    return null;
+  }
+}
+
 function readElement(el: Element): Embedded | null {
   const tag = el.tagName.toLowerCase();
+  if (tag === "svg") {
+    const src = isDrawing(el) ? cleaned(el) : null;
+    return src ? { kind: "drawing", src, title: drawingName(el) } : null;
+  }
   if (!EMBEDDED_TAGS.has(tag)) return null;
   // An `<audio>` a page plays from buttons of its own is never shown, so only the others are
   // asked whether they are.
@@ -165,9 +191,20 @@ function readElement(el: Element): Embedded | null {
 }
 
 function toBlock(read: Embedded, base: string | undefined): Block | null {
+  // Cleaned again, because the page can write a stand-in too.
+  if (read.kind === "drawing") return markupDrawing(read.src, read.title ?? "");
+  if (read.kind === "quote") {
+    const quote = parseMarkup(read.src, "blockquote");
+    const blocks = quote ? htmlToBlocks(quote, { baseUrl: base }) : [];
+    return blocks.length ? { type: "quote", blocks } : null;
+  }
   const src = webAddress(read.src, base);
+  if (read.kind === "card")
+    return src ? { type: "embed", url: src, ...(read.title ? { title: read.title } : {}) } : null;
   if (read.kind === "frame") {
     if (!src) return null;
+    const post = framedPost(src);
+    if (post) return { type: "embed", ...post };
     const video = platformVideo(src);
     if (video) return { type: "video", src: platformVideoPage(video) };
     const host = new URL(src).hostname.toLowerCase();
@@ -218,7 +255,9 @@ function readStandIn(el: Element): Embedded | null {
       return src ? [{ src, ...(language ? { language } : {}) }] : [];
     });
     return {
-      kind: data.kind === "video" || data.kind === "audio" ? data.kind : "frame",
+      kind:
+        (["video", "audio", "card", "quote", "drawing"] as const).find((k) => k === data.kind) ??
+        "frame",
       src: text(data.src) ?? "",
       ...(poster ? { poster } : {}),
       ...(title ? { title } : {}),
@@ -233,9 +272,10 @@ function readStandIn(el: Element): Embedded | null {
   }
 }
 
-/** Whether an element is, or stands for, a video, a recording or a frame. */
+/** Whether an element is, or stands for, a video, a recording, a frame or a drawing. */
 export function isEmbedded(el: Element): boolean {
   return (
+    isDrawing(el) ||
     EMBEDDED_TAGS.has(el.tagName.toLowerCase()) ||
     (el.getAttribute("src") ?? "").startsWith(STAND_IN)
   );
@@ -243,6 +283,7 @@ export function isEmbedded(el: Element): boolean {
 
 /** The block of an embedded element, or null for one that leaves nothing. */
 export function embeddedBlock(el: Element, base: string | undefined): Block | null {
+  if (isDrawing(el)) return drawingBlock(el);
   const read = readStandIn(el) ?? readElement(el);
   return read ? toBlock(read, base) : null;
 }
@@ -264,6 +305,25 @@ function holdsOnly(parent: Element, el: Element): boolean {
   );
 }
 
+/** Puts the picture that stands for `read` in an element's place, with the boxes only it was in. */
+function standIn(el: Element, read: Embedded): void {
+  const image = el.ownerDocument.createElement("img");
+  image.setAttribute("src", STAND_IN + encodeURIComponent(JSON.stringify(read)));
+  let place = el;
+  while (place.parentElement && holdsOnly(place.parentElement, place)) place = place.parentElement;
+  place.replaceWith(image);
+}
+
+/** Puts a card that links to a page in an element's place. */
+export function replaceWithCard(el: Element, url: string, title: string): void {
+  standIn(el, { kind: "card", src: url, title });
+}
+
+/** Puts a quotation in an element's place: generic extractors take a short one with links for clutter. */
+export function replaceWithQuote(el: Element, quote: Element): void {
+  standIn(el, { kind: "quote", src: quote.outerHTML });
+}
+
 /**
  * Puts a picture in the place of every embedded element that becomes a block, because generic
  * extractors keep pictures and drop players: Defuddle and Readability each remove some by tag, by
@@ -272,15 +332,10 @@ function holdsOnly(parent: Element, el: Element): boolean {
 export function standInForEmbedded(document: Document): void {
   // Addresses are resolved later; here one only says whether the element is worth keeping.
   const base = "https://page.invalid/";
-  for (const el of Array.from(document.querySelectorAll(EMBEDDED))) {
+  for (const el of Array.from(document.querySelectorAll(`${EMBEDDED}, svg`))) {
     if (!el.isConnected || el.closest("noscript, template")) continue;
     const read = readElement(el);
-    if (!read || !toBlock(read, base)) continue;
-    const image = document.createElement("img");
-    image.setAttribute("src", STAND_IN + encodeURIComponent(JSON.stringify(read)));
-    let place = el;
-    while (place.parentElement && holdsOnly(place.parentElement, place))
-      place = place.parentElement;
-    place.replaceWith(image);
+    // A drawing that was read is one to keep.
+    if (read && (read.kind === "drawing" || toBlock(read, base))) standIn(el, read);
   }
 }
