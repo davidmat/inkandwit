@@ -1053,6 +1053,30 @@
               },
               "loop": {
                 "type": "boolean"
+              },
+              "captions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "src": {
+                      "type": "string"
+                    },
+                    "language": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "src"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "transcript": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Block"
+                }
               }
             },
             "required": [
@@ -1083,6 +1107,30 @@
               "duration": {
                 "type": "number",
                 "minimum": 0
+              },
+              "captions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "src": {
+                      "type": "string"
+                    },
+                    "language": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "src"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "transcript": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Block"
+                }
               }
             },
             "required": [
@@ -1112,6 +1160,29 @@
             "additionalProperties": false
           }
         ]
+      },
+      "BlockTranscript": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MediaStageStatus"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "src",
+          "status",
+          "error"
+        ],
+        "additionalProperties": false
       },
       "BlockType": {
         "type": "string",
@@ -4242,13 +4313,20 @@
               "error"
             ],
             "additionalProperties": false
+          },
+          "body": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlockTranscript"
+            }
           }
         },
         "required": [
           "itemId",
           "player",
           "transcript",
-          "visual"
+          "visual",
+          "body"
         ],
         "additionalProperties": false
       },
@@ -7040,6 +7118,20 @@
         },
         "required": [
           "note"
+        ],
+        "additionalProperties": false
+      },
+      "RequestBlockTranscript": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          }
+        },
+        "required": [
+          "src"
         ],
         "additionalProperties": false
       },
@@ -10068,7 +10160,7 @@
     "/items/{id}/media": {
       "get": {
         "operationId": "getMedia",
-        "summary": "The player, transcript state and visual pass of a video or audio item",
+        "summary": "The player, transcript state and visual pass of a video or audio item, and the transcripts of what plays in any item's body",
         "security": [
           {
             "session": []
@@ -10094,6 +10186,62 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/items/{id}/media/transcript": {
+      "post": {
+        "operationId": "requestBlockTranscript",
+        "summary": "Makes the transcript of one video or recording in an item's body",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "src": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192
+                  }
+                },
+                "required": [
+                  "src"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Done."
           },
           "default": {
             "description": "The request failed; `error` says why.",

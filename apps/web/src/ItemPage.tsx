@@ -3,6 +3,8 @@ import { OUTBOX_SENT } from "./outbox";
 import { shareOut } from "./share";
 import "@library/reader/reader.css";
 import {
+  type Block,
+  type BlockTranscript,
   type CreateCapture,
   type Highlight,
   type Item,
@@ -20,7 +22,7 @@ import { Icon } from "./Icon";
 import { ItemDetails } from "./ItemDetails";
 import { Failure, Loading, Menu } from "./Layout";
 import { libraryPlace, movedNotice, movesFor, SHELF_LABEL } from "./Library";
-import { type MediaHandle, MediaPanel } from "./Media";
+import { MEDIA_POLL_MS, type MediaHandle, MediaPanel } from "./Media";
 import { NoteEditor } from "./NoteEditor";
 import { notify } from "./notify";
 import { type PageRenderer, PdfView, pdfRenderer } from "./PdfView";
@@ -78,6 +80,12 @@ function showsSource(img: HTMLImageElement, source: string): boolean {
   );
 }
 
+/** The text without what is folded under its players, wherever they stand in it. */
+const withoutTranscripts = (blocks: Block[]): Block[] =>
+  JSON.parse(
+    JSON.stringify(blocks, (key, value) => (key === "transcript" ? undefined : value)),
+  ) as Block[];
+
 /** How often the playback position of video and audio is saved while it plays. */
 export const POSITION_SAVE_MS = 5000;
 
@@ -115,6 +123,8 @@ export function ItemPage({
     };
   }, [itemId]);
   const [content, setContent] = useState<ItemContent | null>(null);
+  /** The content as it was last drawn: a transcript that arrives joins it without a new draw. */
+  const [drawn, setDrawn] = useState<ItemContent | null>(null);
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -200,6 +210,12 @@ export function ItemPage({
   const articleRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<ReaderView | PdfView | null>(null);
   const mediaRef = useRef<MediaHandle | null>(null);
+  /** Plays what a highlight was said in: a player in the text, or the item's own. */
+  const playFrom = useCallback((id: string, seconds: number) => {
+    const view = viewRef.current;
+    if (view instanceof ReaderView && view.playFrom(id, seconds)) return;
+    mediaRef.current?.seek(seconds);
+  }, []);
   // The latest highlights, for click handlers set up once per render of the content.
   const highlightsRef = useRef<Highlight[]>([]);
   highlightsRef.current = highlights;
@@ -232,7 +248,10 @@ export function ItemPage({
       setItem(loaded);
       if (loaded.status === "ready") {
         const body = (first ? await early : null) ?? (await api.getContent(itemId));
-        if (!cancelled) setContent(body);
+        if (!cancelled) {
+          setContent(body);
+          setDrawn(body);
+        }
       } else if (loaded.status !== "failed") {
         timer = setTimeout(
           () => void api.getItem(itemId).then(showWhenReady).catch(failLoad),
@@ -268,12 +287,12 @@ export function ItemPage({
   // biome-ignore lint/correctness/useExhaustiveDependencies: restore only when the content first renders
   useEffect(() => {
     const root = articleRef.current;
-    if (!root || !content) return;
+    if (!root || !drawn) return;
     // Clicking a highlight opens it; on a transcript it also plays the media from there.
     const onHighlightClick = (id: string) => {
       setActive(id);
       const time = highlightsRef.current.find((h) => h.id === id)?.time;
-      if (time) mediaRef.current?.seek(time.start);
+      if (time) playFrom(id, time.start);
     };
     const onImageClick = (event: Event) => {
       const target = event.target as HTMLElement;
@@ -322,7 +341,7 @@ export function ItemPage({
             return;
           }
           renderer = render;
-          view = new PdfView(root, layout, contentText(content.blocks), render, {
+          view = new PdfView(root, layout, contentText(drawn.blocks), render, {
             onHighlightClick,
           });
           viewRef.current = view;
@@ -331,9 +350,10 @@ export function ItemPage({
         })
         .catch(failLoad);
     } else {
-      view = new ReaderView(root, content.blocks, {
+      view = new ReaderView(root, drawn.blocks, {
         onHighlightClick,
         onTimeClick: (seconds) => mediaRef.current?.seek(seconds),
+        onGetTranscript: (src) => getTranscriptRef.current(src),
       });
       hideRepeatedTitle(root, title);
       // Clicking an image in the content offers to capture it (decision 217).
@@ -351,7 +371,7 @@ export function ItemPage({
       renderer?.destroy?.();
       viewRef.current = null;
     };
-  }, [content, isPdf]);
+  }, [drawn, isPdf]);
 
   // A saved YouTube page's poster is hidden: the player above the content already shows the video.
   const itemType = item?.type ?? null;
@@ -463,8 +483,12 @@ export function ItemPage({
   const loaded = item !== null;
   const isMedia = item?.type === "video" || item?.type === "audio";
   const lineWhenAway = useRef<HTMLSpanElement>(null);
-  // How long the text is, for "12 min left" in the bar; counted once for a text.
-  const words = useMemo(() => (content ? countWords(contentText(content.blocks)) : 0), [content]);
+  // How long the text is, for "12 min left" in the bar; counted once for a text. A transcript
+  // folded under a player is not on the way to the end.
+  const words = useMemo(
+    () => (content ? countWords(contentText(withoutTranscripts(content.blocks))) : 0),
+    [content],
+  );
   useEffect(() => {
     if (!content || !loaded || isMedia) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -877,16 +901,89 @@ export function ItemPage({
 
   const activeHighlight = highlights.find((h) => h.id === active) ?? null;
 
-  /** A transcript arrived: show it, with the item's new title and enrichment state. */
-  const reloadContent = useCallback(() => {
-    Promise.all([api.getItem(itemId), api.getContent(itemId), api.listHighlights(itemId)])
-      .then(([loaded, body, annotations]) => {
-        setItem(loaded);
-        setContent(body);
-        setHighlights(annotations.highlights);
-      })
-      .catch(fail);
-  }, [api, itemId, fail]);
+  /**
+   * A transcript arrived: show it, with the item's new title and enrichment state. One that
+   * belongs to a player in the text joins the page as it is, so what plays goes on.
+   */
+  const reloadContent = useCallback(
+    () =>
+      Promise.all([api.getItem(itemId), api.getContent(itemId), api.listHighlights(itemId)])
+        .then(([loaded, body, annotations]) => {
+          if (showing.current !== itemId) return;
+          const view = viewRef.current;
+          const inPlace =
+            view instanceof ReaderView &&
+            view.root === articleRef.current &&
+            view.addTranscripts(body.blocks);
+          setItem(loaded);
+          setContent(body);
+          setHighlights(annotations.highlights);
+          if (!inPlace) setDrawn(body);
+          // What is selected is at another place in the text now.
+          else setSelection(view.currentSelection());
+        })
+        .catch(fail),
+    [api, itemId, fail],
+  );
+
+  // How the transcripts of the players in the text stand (docs/mixed-media.md, step 2): said
+  // under each player, and looked at again while one is being made. Read offline nothing is said.
+  const getTranscriptRef = useRef<(src: string) => void>(() => {});
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new draw has no states yet
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!(view instanceof ReaderView) || !view.hasPlayers()) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let states: BlockTranscript[] = [];
+    // Each arrival is fetched once, so an answer that never agrees with the text asks for no more.
+    const fetched = new Set<string>();
+    const show = (now: BlockTranscript[]) => {
+      states = now;
+      view.setTranscripts(now);
+    };
+    const look = async () => {
+      clearTimeout(timer);
+      try {
+        const { body } = await api.media(itemId);
+        if (cancelled) return;
+        const arrived = body.filter(
+          ({ src, status }) => status === "done" && !fetched.has(src) && !view.hasTranscript(src),
+        );
+        for (const { src } of arrived) fetched.add(src);
+        if (arrived.length) await reloadContent();
+        if (cancelled) return;
+        show(body);
+      } catch {
+        if (cancelled) return;
+      }
+      clearTimeout(timer);
+      if (states.some(({ status }) => status === "pending"))
+        timer = setTimeout(() => void look(), MEDIA_POLL_MS);
+    };
+    getTranscriptRef.current = (src) => {
+      const before = states;
+      show(states.map((s) => (s.src === src ? { src, status: "pending", error: null } : s)));
+      clearTimeout(timer);
+      api.requestBlockTranscript(itemId, src).then(
+        () => {
+          if (!cancelled) void look();
+        },
+        (e) => {
+          fail(e);
+          if (cancelled) return;
+          show(before);
+          void look();
+        },
+      );
+    };
+    void look();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      getTranscriptRef.current = () => {};
+    };
+  }, [api, itemId, drawn, isPdf, reloadContent, fail]);
 
   const playButton = (h: Highlight) => {
     const at = h.capture?.at ?? h.time?.start;
@@ -896,7 +993,7 @@ export function ItemPage({
         <button
           type="button"
           aria-label={`Play from ${formatTime(at)}`}
-          onClick={() => mediaRef.current?.seek(at)}
+          onClick={() => playFrom(h.id, at)}
         >
           ▶ {formatTime(at)}
         </button>
@@ -940,7 +1037,9 @@ export function ItemPage({
    */
   const showMark = (id: string) => {
     if (detailsAsSheet()) showDetails(false);
-    viewRef.current?.markOf(id)?.scrollIntoView({ block: "center" });
+    const view = viewRef.current;
+    const mark = view instanceof ReaderView ? view.reveal(id) : view?.markOf(id);
+    mark?.scrollIntoView({ block: "center" });
   };
 
   // A row of the details is what the owner marked or wrote, and one quiet menu (decision 835):

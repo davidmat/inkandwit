@@ -92,6 +92,7 @@ const BODIES: Record<string, (a: Library) => { body: unknown; outcome?: Outcome;
     saveProgress: () => ({ body: { fraction: 0.5 } }),
     createHighlight: () => ({ body: { quote: "Paragraph 1", prefix: "", suffix: "" } }),
     createCapture: () => ({ body: { kind: "image", source: "https://example.com/picture.png" } }),
+    requestBlockTranscript: () => ({ body: { src: `https://media.example/${CANARY}.mp3` } }),
     addNote: (a) => ({
       body: { targetType: "item", targetId: a.item, body: "Bob's note" },
       outcome: "not found",
@@ -500,6 +501,15 @@ describe("every library stays private", () => {
     transcribe: (userId, a) => [{ stage: "transcribe", userId, itemId: a.item }],
     enrich: (userId, a) => [{ stage: "enrich", userId, itemId: a.item }],
     visual: (userId, a) => [{ stage: "visual", userId, itemId: a.item, requested: true }],
+    media: (userId, a) => [
+      {
+        stage: "media",
+        userId,
+        itemId: a.item,
+        src: `https://media.example/${CANARY}.mp3`,
+        requested: true,
+      },
+    ],
     connect: (userId, a) => [
       { stage: "connect", userId, itemId: a.item, highlightId: a.highlight },
     ],

@@ -23,6 +23,7 @@ import { X_USD_A_POST, xReader } from "../src/integrations/x-booking";
 import { REMOVED_BLOCKS, removedIds, runXCompliance } from "../src/integrations/x-compliance";
 import { itemsOfPosts, refreshOldXArticles } from "../src/integrations/x-refresh";
 import { Ledger } from "../src/ledger";
+import { Library } from "../src/library";
 import { X_POST_UNAVAILABLE } from "../src/pipeline";
 import {
   call,
@@ -956,6 +957,89 @@ describe("saving a link to an X post", () => {
         start_offset: contentText(after).indexOf(quote),
       })),
     );
+
+    // Its transcript stays when the Article is read again once more (step 2, criterion 7).
+    const library = new Library(env.DB, ada.id);
+    await library.recordTranscript(saved.id, "https://video.twimg.com/film.mp4", [
+      { type: "paragraph", content: [{ text: "Said in the film." }], time: { start: 0, end: 4 } },
+    ]);
+    await env.DB.prepare(
+      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":3', ',\"layout\":2') WHERE post_id = ?",
+    )
+      .bind(id)
+      .run();
+    queued.length = 0;
+    expect((await refreshOldXArticles(testEnv, x.api)).refreshed).toBeGreaterThanOrEqual(1);
+    expect((await library.getItem(saved.id))?.status).toBe("queued");
+    await drainQueue(deps);
+    expect((await library.getItem(saved.id))?.status).toBe("ready");
+    const again = JSON.parse(await blocksOf(saved.id)) as Block[];
+    expect(again.find((b) => b.type === "video")).toMatchObject({
+      src: "https://video.twimg.com/film.mp4",
+      transcript: [{ time: { start: 0, end: 4 } }],
+    });
+  });
+
+  it("gives a post kept with a poster its video, in the same item, and reads it once (#514)", async () => {
+    const id = newPostId();
+    const post = apiPost(id, "Watch this.", { attachments: { media_keys: ["7_1"] } });
+    const x = fakeX(() => ({
+      data: [post],
+      includes: {
+        users: [ADA],
+        media: [
+          {
+            media_key: "7_1",
+            type: "video",
+            preview_image_url: "https://pbs.twimg.com/kept.jpg",
+            variants: [
+              {
+                bit_rate: 832_000,
+                content_type: "video/mp4",
+                url: "https://video.twimg.com/kept.mp4",
+              },
+            ],
+          },
+        ],
+      },
+    }));
+    const deps = { ...noFetch, xApi: x.api };
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    // As it was kept before X was asked for a video's file: the poster alone.
+    const kept = await env.DB.prepare("SELECT thread FROM x_captures WHERE post_id = ?")
+      .bind(id)
+      .first<{ thread: string }>();
+    expect(kept?.thread).toContain('"asked":1');
+    const old = (
+      JSON.parse(kept?.thread ?? "[]") as { media: { kind: string; src: string; alt: string }[] }[]
+    ).map((p) => ({
+      ...p,
+      media: p.media.map(({ kind, src, alt }) => ({ kind, src, alt })),
+    }));
+    await env.DB.prepare("UPDATE x_captures SET thread = ? WHERE post_id = ?")
+      .bind(JSON.stringify(old), id)
+      .run();
+    const readsBefore = x.api.postsRead;
+    expect((await refreshOldXArticles(testEnv, x.api)).refreshed).toBeGreaterThanOrEqual(1);
+    await drainQueue(deps);
+    const after = JSON.parse(await blocksOf(saved.id)) as Block[];
+    expect(after).toContainEqual({
+      type: "video",
+      src: "https://video.twimg.com/kept.mp4",
+      poster: "https://pbs.twimg.com/kept.jpg",
+    });
+    expect(await itemsOf(ada.id)).toEqual([saved.id]);
+    // Read again, it is not picked another time.
+    const readsAfter = x.api.postsRead;
+    expect(readsAfter).toBeGreaterThan(readsBefore);
+    const picked = await env.DB.prepare(
+      `SELECT 1 FROM x_captures WHERE post_id = ? AND thread LIKE '%"kind":"video"%' AND thread NOT LIKE '%"asked":1%'`,
+    )
+      .bind(id)
+      .first();
+    expect(picked).toBeNull();
   });
 
   it("reads an Article kept in an older layout again into the item that holds it (#346)", async () => {

@@ -59,6 +59,34 @@ describe("the e-mail address in Membership", () => {
     expect(api.signIn).not.toHaveBeenCalled();
   });
 
+  it("names only the check this account is asked for: its passkey, or Google (#500)", async () => {
+    const account = vi.fn(async () => ({
+      email: "ada@old.example",
+      verified: true,
+      pending: null,
+    }));
+    const { unmount } = render(<EmailSection api={{ ...emptyApi(), accountEmail: account }} />);
+    expect(await screen.findByText(/You may be asked for your passkey first\./)).toBeTruthy();
+    expect(screen.queryByText(/Google/)).toBeNull();
+    unmount();
+
+    const google = {
+      ...emptyApi(),
+      accountEmail: account,
+      signInWays: vi.fn(async () => ({
+        passkeys: [],
+        google: { label: "ada@gmail.example", createdAt: 1, lastUsedAt: null },
+        googleOffered: true,
+        check: "google" as const,
+      })),
+    };
+    render(<EmailSection api={google} />);
+    expect(
+      await screen.findByText(/You may be asked to continue with Google first\./),
+    ).toBeTruthy();
+    expect(screen.queryByText(/passkey/)).toBeNull();
+  });
+
   it("asks for the passkey first when the session is older, then sends the link", async () => {
     const changeEmail = vi
       .fn<(email: string) => Promise<{ email: null; verified: false; pending: string }>>()

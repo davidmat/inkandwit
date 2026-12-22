@@ -37,6 +37,11 @@ export interface XMedia {
   duration?: number;
   /** A silent clip that repeats: what X calls a GIF. */
   loop?: boolean;
+  /**
+   * Set on a video the X API was asked the file of (decision 1058), whether it named one or not.
+   * A kept video without it was read before files were asked for, and is read again.
+   */
+  asked?: 1;
 }
 
 export interface XPostData {

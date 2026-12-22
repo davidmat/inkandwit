@@ -398,3 +398,31 @@ export function withoutSources(body: string, gone: Set<string>): string {
   }
   return joinSections(out);
 }
+
+/**
+ * A body as plain words, for an excerpt (#499): no citation marks, no figure lines and no Markdown
+ * marks. Headings are left out with `headings: false`, kept as words otherwise.
+ */
+export function plainWords(body: string, headings = true): string {
+  return (
+    body
+      .split("\n")
+      .filter((line) => !FIGURE_LINE.test(line))
+      .filter((line) => headings || !/^\s*#{1,6}\s/.test(line))
+      .map((line) =>
+        line
+          .replace(/^\s*#{1,6}\s+/, "")
+          .replace(/^\s*>\s?/, "")
+          .replace(/^\s*(?:[-*+]|\d+\.)\s+/, ""),
+      )
+      .join("\n")
+      .replace(CITATION, "")
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+      // Only paired marks: a lone `*` or `__` (2 * 3, snake__case) is a word's own.
+      .replace(/(?<![\w*])\*\*(?=\S)([^\n]*?\S)\*\*(?![\w*])/g, "$1")
+      .replace(/(?<![\w_])__(?=\S)([^\n]*?\S)__(?![\w_])/g, "$1")
+      .replace(/(?<![\w*])\*(?=\S)([^*\n]*?\S)\*(?![\w*])/g, "$1")
+      .replace(/`([^`\n]+)`/g, "$1")
+      .replace(/[ \t]+([.,;:!?])/g, "$1")
+  );
+}

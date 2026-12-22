@@ -84,8 +84,11 @@ function replaceOnError(media: HTMLMediaElement, instead: () => HTMLElement): vo
   );
 }
 
-/** The platform's player. `enablejsapi` lets the page pause it when something else starts. */
-function platformFrame(doc: Document, video: PlatformVideo): HTMLIFrameElement {
+/**
+ * The platform's player, from its start or (YouTube) from a second in it. `enablejsapi` lets the
+ * page pause it when something else starts.
+ */
+function platformFrame(doc: Document, video: PlatformVideo, from = 0): HTMLIFrameElement {
   const frame = element(doc, "iframe");
   frame.title = `${PLATFORMS[video.platform]} video player`;
   frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
@@ -94,8 +97,17 @@ function platformFrame(doc: Document, video: PlatformVideo): HTMLIFrameElement {
   frame.referrerPolicy = "strict-origin-when-cross-origin";
   frame.src =
     video.platform === "youtube"
-      ? `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&enablejsapi=1`
+      ? `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&enablejsapi=1${from >= 1 ? `&start=${Math.floor(from)}` : ""}`
       : `https://player.vimeo.com/video/${video.id}?autoplay=1${video.key ? `&h=${video.key}` : ""}`;
+  return frame;
+}
+
+/** Puts the platform's player in its box and hears when it plays. */
+function startPlatform(box: HTMLElement, video: PlatformVideo, from = 0): HTMLIFrameElement {
+  const frame = platformFrame(box.ownerDocument, video, from);
+  box.replaceChildren(frame);
+  pauseOthers(frame);
+  hearPlayer(frame);
   return frame;
 }
 
@@ -117,13 +129,7 @@ function platformPlayer(
   label.textContent = `Play on ${PLATFORMS[video.platform]}`;
   button.append(label);
   if (name) button.setAttribute("aria-label", `${label.textContent}: ${name}`);
-  button.addEventListener("click", () => {
-    const frame = platformFrame(doc, video);
-    box.replaceChildren(frame);
-    pauseOthers(frame);
-    hearPlayer(frame);
-    frame.focus();
-  });
+  button.addEventListener("click", () => startPlatform(box, video).focus());
   box.append(button);
   return box;
 }
@@ -174,6 +180,41 @@ export function audioPlayer(doc: Document, block: AudioBlock, name: string): HTM
   player.src = src;
   replaceOnError(player, () => notPlayed(doc, "recording", src, undefined));
   return [...parts, player];
+}
+
+/**
+ * Plays the player of one figure from a second in it: a passage of its transcript, or a highlight
+ * there, was pressed. False when the figure has nothing to play (a file that did not load).
+ */
+export function playFrom(figure: HTMLElement, seconds: number): boolean {
+  const media = figure.querySelector<HTMLMediaElement>("video, audio");
+  if (media) {
+    media.currentTime = seconds;
+    // Nothing of the file is loaded before it is pressed, and Safari forgets a place set then.
+    if (media.readyState === 0)
+      media.addEventListener(
+        "loadedmetadata",
+        () => {
+          media.currentTime = seconds;
+        },
+        { once: true },
+      );
+    void media.play()?.catch(() => {});
+    return true;
+  }
+  const box = figure.querySelector<HTMLElement>(".reader-platform");
+  const video = platformVideo(figure.dataset.media ?? "");
+  if (!box || video?.platform !== "youtube") return false;
+  const frame = box.querySelector("iframe");
+  // A player that has not answered yet would lose the command, so it is loaded at the time.
+  if (frame?.dataset.heard === undefined) startPlatform(box, video, seconds);
+  else
+    for (const [func, args] of [
+      ["seekTo", [seconds, true]],
+      ["playVideo", []],
+    ])
+      tell(frame, { youtube: { event: "command", func, args }, vimeo: {} });
+  return true;
 }
 
 /** The card of an embed: its name, where it lives, and the way there. */
@@ -241,6 +282,7 @@ export function hearPlayer(frame: HTMLIFrameElement): void {
   };
   const onMessage = (event: MessageEvent) => {
     if (event.source !== frame.contentWindow) return;
+    frame.dataset.heard = "";
     // Vimeo takes the request once its player says it is ready; YouTube's answer is enough.
     tell(frame, { youtube: { event: "listening" }, vimeo: LISTEN_VIMEO });
     stop();

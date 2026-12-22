@@ -162,6 +162,8 @@ export interface Api {
   media(id: string): Promise<ItemMedia>;
   /** Asks for an item's transcript (again). */
   requestTranscript(id: string): Promise<void>;
+  /** Asks for the transcript of a video or a recording in an item's text, by its address. */
+  requestBlockTranscript(id: string, src: string): Promise<void>;
   /** Asks for the visual pass over a video. */
   requestVisualPass(id: string): Promise<void>;
   /** Where a PDF's text is on its pages. */
@@ -509,6 +511,9 @@ export function createApi(
     },
     async requestTranscript(itemId) {
       await unwrap(client.POST("/items/{id}/transcript", id(itemId)));
+    },
+    async requestBlockTranscript(itemId, src) {
+      await unwrap(client.POST("/items/{id}/media/transcript", { ...id(itemId), body: { src } }));
     },
     async requestVisualPass(itemId) {
       await unwrap(client.POST("/items/{id}/visual-pass", id(itemId)));
