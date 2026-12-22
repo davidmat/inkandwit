@@ -43,8 +43,7 @@ type Counts = Record<string, number>;
  * now (see each function); the stalled-stage sweep and the Bulletin's housekeeping run as they do
  * on schedule, since running them early would undo their waiting.
  */
-export async function runJob(env: Env, job: JobName, force: boolean): Promise<Counts> {
-  const at = now();
+export async function runJob(env: Env, job: JobName, force: boolean, at = now()): Promise<Counts> {
   switch (job) {
     case "stalled": {
       const counts = await recoverStalledJobs(env, at);

@@ -109,8 +109,6 @@ const OWN_GROWS: Record<string, string> = {
 const STEP_GROWS: Record<string, string> = {
   // It reads every source to find the ones that are due, and the rig's libraries grow in sources too.
   "step periodicals": "https://github.com/davidmat/inkandwit/issues/442",
-  // A backfill that looks through every item for one without a mark.
-  "step encyclopedia": "https://github.com/davidmat/inkandwit/issues/531",
 };
 /**
  * Not compared: what the statistics step reads depends on the clock (a day is counted once an

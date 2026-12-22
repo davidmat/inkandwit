@@ -5,7 +5,7 @@
 import { env } from "cloudflare:test";
 import { expect, it } from "vitest";
 import { dueForCompile } from "../src/agent/schedule";
-import { backfillPending } from "../src/encyclopedia/pending";
+import { backfillDaily, backfillPending } from "../src/encyclopedia/pending";
 import { newId } from "../src/util";
 import { createUser } from "./helpers";
 
@@ -43,4 +43,40 @@ it("marks an item that never had a mark, once, and the owner becomes due for a c
     .run();
   await backfillPending(env.DB, at, EVERYTHING);
   expect(await marked(old)).toEqual({ taken_at: at });
+});
+
+it("looks once a day, in the day's first run, and whenever the admin asks", async () => {
+  const { id: userId } = await createUser();
+  const id = newId();
+  const midnight = Date.UTC(2026, 11, 22);
+  await env.DB.prepare(
+    `INSERT INTO items (id, user_id, type, url, title, status, shelf, shelf_changed_at, touched_at, created_at, updated_at)
+     VALUES (?, ?, 'article', ?, 'Old', 'ready', 'done', ?, ?, ?, ?)`,
+  )
+    .bind(id, userId, `https://old.example/${id}`, midnight, midnight, midnight, midnight)
+    .run();
+  const marks = async () =>
+    (
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM encyclopedia_pending WHERE user_id = ?")
+        .bind(userId)
+        .first<{ n: number }>()
+    )?.n;
+  // At noon, and at the day's second run, nothing is looked for.
+  expect(await backfillDaily(env.DB, midnight + 12 * 3600_000)).toBe(0);
+  expect(await backfillDaily(env.DB, midnight + 15 * 60_000)).toBe(0);
+  expect(await marks()).toBe(0);
+  // In the day's first run it is, and "Run now" looks at any hour. The other test files leave
+  // unmarked items of their own, so this one's is marked by one look or the other.
+  expect(await backfillDaily(env.DB, midnight + 60_000)).toBeGreaterThanOrEqual(1);
+  await backfillPending(env.DB, midnight, EVERYTHING);
+  expect(await marks()).toBe(1);
+  const second = newId();
+  await env.DB.prepare(
+    `INSERT INTO items (id, user_id, type, url, title, status, shelf, shelf_changed_at, touched_at, created_at, updated_at)
+     VALUES (?, ?, 'article', ?, 'Old', 'ready', 'done', ?, ?, ?, ?)`,
+  )
+    .bind(second, userId, `https://old.example/${second}`, midnight, midnight, midnight, midnight)
+    .run();
+  expect(await backfillDaily(env.DB, midnight + 12 * 3600_000, true)).toBeGreaterThanOrEqual(1);
+  expect(await marks()).toBe(2);
 });

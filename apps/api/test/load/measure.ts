@@ -93,13 +93,17 @@ export async function measureSteps(
   const counted = counting(db, each && ((sql, rowsRead) => each(step, sql, rowsRead)));
   const environment = { ...testEnv, DB: counted.db };
   const costs: Cost[] = [];
+  // A step that does something once a day does it in the day's first quarter of an hour: the
+  // rig measures a tick like the other ninety-five.
+  const QUARTER = 15 * 60_000;
+  const at = Date.now() % 86_400_000 < QUARTER ? Date.now() + QUARTER : Date.now();
   for (const job of JOB_NAMES) {
     counted.take();
     step = `step ${job}`;
     const from = performance.now();
     let status: string = "ok";
     try {
-      await runJob(environment, job, false);
+      await runJob(environment, job, false, at);
     } catch (error) {
       status = `failed: ${error instanceof Error ? error.message.slice(0, 80) : "error"}`;
     }

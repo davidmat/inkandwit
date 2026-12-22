@@ -7,7 +7,7 @@
  * 370) treats every account as due, with no limit on how many; the operation ids still allow one review a day, one discovery
  * a week and one reading an hour.
  */
-import { backfillPending, SETTLE_MS } from "../encyclopedia/pending";
+import { backfillDaily, SETTLE_MS } from "../encyclopedia/pending";
 import { backfillSourcePages } from "../encyclopedia/sources";
 import type { PipelineMessage } from "../pipeline";
 import { countCheck, MAX_CHECKS, stalledChecks, withholdUnchecked } from "../publicist";
@@ -174,7 +174,7 @@ export async function encyclopediaSchedule(
     console.error("Source page backfill failed", error);
     return 0;
   });
-  await backfillPending(env.DB, at).catch((error) =>
+  await backfillDaily(env.DB, at, force).catch((error) =>
     console.error("Pending backfill failed", error),
   );
   const slot = new Date(at).toISOString().slice(0, 16);
