@@ -25,7 +25,7 @@
   "dependencies": {
     "@library/schema": "workspace:*",
     "@mozilla/readability": "^0.6.0",
-    "defuddle": "^0.19.13",
+    "defuddle": "0.19.13",
     "fflate": "^0.8.4",
     "linkedom": "^0.18.15",
     "mdast-util-from-markdown": "^2.1.0",
