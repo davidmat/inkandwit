@@ -295,7 +295,7 @@ describe("forced agent runs", () => {
   }
   const later = () => Date.now() + 86_400_000;
 
-  it("the Librarian: an account that is not due, with the schedule's operation ids", async () => {
+  it("the Librarian: an account that is not due, once a day, under an operation of its own", async () => {
     const { id: userId } = await createUser();
     await env.DB.prepare("UPDATE users SET librarian_review_at = ? WHERE id = ?")
       .bind(later(), userId)
@@ -306,7 +306,7 @@ describe("forced agent runs", () => {
     expect(calls).toEqual([]);
     await librarianSchedule(testEnv, runtime, at, { force: true });
     const day = new Date(at).toISOString().slice(0, 10);
-    expect(calls).toEqual([`review review:${day}`, `discover discover:${isoWeek(at)}`]);
+    expect(calls).toEqual([`review review:${day}:now`, `discover discover:${isoWeek(at)}`]);
   });
 
   it("the Publicist: an account that is not due, once a day", async () => {

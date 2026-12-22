@@ -36,7 +36,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 
 | Table | What it is | How long it is kept |
 |---|---|---|
-| `users` | The account: name, e-mail address, state | As long as the account |
+| `users` | The account: name, e-mail address, state, when it was last used (to the hour) | As long as the account |
 | `credentials` | Passkeys, their public half. Removing one deletes it | As long as the account |
 | `identities` | The Google account that signs in. Removing it deletes it | As long as the account |
 | `memberships` | Settings and the Notes to the Librarian | As long as the account |

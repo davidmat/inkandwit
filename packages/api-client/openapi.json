@@ -2064,6 +2064,9 @@
               "accept"
             ],
             "additionalProperties": false
+          },
+          "finds": {
+            "type": "string"
           }
         },
         "required": [
@@ -2401,6 +2404,74 @@
           "skipped",
           "failed"
         ]
+      },
+      "DiscoveredSource": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 2000
+            }
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latest": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "publishedAt": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "title",
+                "publishedAt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "self": {
+            "type": "boolean"
+          },
+          "sourceId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "settings",
+          "title",
+          "detail",
+          "latest",
+          "self",
+          "sourceId"
+        ],
+        "additionalProperties": false
       },
       "Draft": {
         "type": "object",
@@ -7260,6 +7331,28 @@
           "page"
         ]
       },
+      "SourceDiscovery": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscoveredSource"
+            }
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "sources",
+          "problem"
+        ],
+        "additionalProperties": false
+      },
       "SourceField": {
         "type": "object",
         "properties": {
@@ -11884,6 +11977,71 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Source"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sources/discover": {
+      "post": {
+        "operationId": "discoverSources",
+        "summary": "The sources an address leads to, to choose from before subscribing",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "settings": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 2000
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "settings"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDiscovery"
                 }
               }
             }

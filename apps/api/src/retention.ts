@@ -59,7 +59,10 @@ interface Kept {
 /** Every table of the database. */
 export const KEPT: Record<string, Kept> = {
   // The account.
-  users: { how: WITH_ACCOUNT, what: "The account: name, e-mail address, state" },
+  users: {
+    how: WITH_ACCOUNT,
+    what: "The account: name, e-mail address, state, when it was last used (to the hour)",
+  },
   credentials: { how: WITH_ACCOUNT, what: "Passkeys, their public half. Removing one deletes it" },
   identities: {
     how: WITH_ACCOUNT,

@@ -304,8 +304,6 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "admin",
   "admin.ts: UPDATE invites SET revoked_at = ? WHERE id = ? AND recovery = 0 AND used_at IS NULL AND re #76338d80":
     "admin",
-  "agent/schedule.ts: SELECT DISTINCT user_id AS id FROM entries WHERE state = 'unread' AND deleted_at IS NULL A #a1c7f1f6":
-    "everyone",
   "assistant-service.ts: DELETE FROM assistant_sign_ins WHERE expires_at < ? #081fdcbf": "secret",
   "assistant-service.ts: UPDATE assistant_sign_ins SET used_at = ? WHERE ticket_hash = ? AND used_at IS NULL #a7f3e499":
     "secret",

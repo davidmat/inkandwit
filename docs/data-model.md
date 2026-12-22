@@ -8,7 +8,7 @@ This describes entities and relationships, not final column lists. Milestones de
 
 | Entity | Purpose | Key fields and relations |
 |---|---|---|
-| User | An account | identity, invite used, admin; its e-mail address, lower-cased, and when that address was confirmed: a confirmed address is unique, an unconfirmed one reserves nothing (decision 807); how many invitations it was given (decision 808); when it was paused and by whom (the admin or its member), and the day it is deleted when it is being removed (decision 801) |
+| User | An account | identity, invite used, admin; its e-mail address, lower-cased, and when that address was confirmed: a confirmed address is unique, an unconfirmed one reserves nothing (decision 807); how many invitations it was given (decision 808); when it was paused and by whom (the admin or its member), and the day it is deleted when it is being removed (decision 801); when its member was last seen, to the hour, which the Librarian's scheduled runs ask (decision 990) |
 | Item | Anything saved | type, URL, title, author, the day it says it was published (decision 327), source site, language, shelf (reading, reference, done, stacks) with when and by whom it was moved, progress (unread, in progress or finished, with the share read and the text offset, PDF page or playback position; never changes the shelf), last touched, resurfaced (a Stacks item brought back to Up next), triage score, "not for publication" flag, "do not process" flag (no content sent to model providers) |
 | Snapshot | Original content at save time | belongs to Item; pointer to R2 object; capture method (client or server); content hash |
 | Content | Canonical extracted form | belongs to Item; structured blocks; extractor name and version; quality score |
