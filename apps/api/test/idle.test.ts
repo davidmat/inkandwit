@@ -10,6 +10,7 @@ import type { AgentRuntime, AgentTask } from "../src/agent/runtime";
 import { agentRuntime } from "../src/agent/runtime";
 import { encyclopediaSchedule, librarianSchedule } from "../src/agent/schedule";
 import { forgetSessions } from "../src/auth";
+import { LibrarianActions } from "../src/librarian";
 import { newId } from "../src/util";
 import { faux, type RecordedTurn, replay } from "./agent";
 import { call, createUser, testEnv } from "./helpers";
@@ -171,6 +172,7 @@ describe("the schedule on a day with nothing to do", () => {
 describe("the daily review", () => {
   it("asks the model only when the member added something since it last did", async () => {
     const { id } = await createUser();
+    await addItem(id, Date.now() - 3 * DAY);
     await addItem(id, Date.now() - DAY);
     const turns = [{ text: "Nothing worth a card." }] satisfies RecordedTurn[];
 
@@ -181,6 +183,33 @@ describe("the daily review", () => {
 
     // The next day nothing was added: the review does its housekeeping and no run starts.
     expect(await real.run(id, { kind: "review" }, "review:idle-2")).toMatchObject({
+      status: "done",
+      reason: "nothing new to look at",
+    });
+    expect(await insightsRuns(id)).toBe(1);
+
+    // The Librarian's own work is no material: merging two items moves the note on one of them,
+    // which changes the note, and the next review still has nothing new to look at.
+    const [kept, dup] = await env.DB.prepare(
+      "SELECT id FROM items WHERE user_id = ? ORDER BY created_at",
+    )
+      .bind(id)
+      .all<{ id: string }>()
+      .then(({ results }) => results.map((row) => row.id));
+    if (!kept || !dup) throw new Error("the member has two items");
+    await env.DB.prepare(
+      "INSERT INTO notes (id, user_id, item_id, target_type, target_id, body, created_at, updated_at) VALUES (?, ?, ?, 'item', ?, 'An old note.', ?, ?)",
+    )
+      .bind(newId(), id, dup, dup, Date.now() - 2 * DAY, Date.now() - 2 * DAY)
+      .run();
+    const merged = await new LibrarianActions(env.DB, id).mergeItems(dup, kept, "Saved twice.");
+    if (!("ok" in merged)) throw new Error(merged.error);
+    const note = await env.DB.prepare("SELECT item_id, updated_at FROM notes WHERE user_id = ?")
+      .bind(id)
+      .first<{ item_id: string; updated_at: number }>();
+    expect(note?.item_id).toBe(kept);
+    expect(note?.updated_at).toBeGreaterThan(Date.now() - DAY);
+    expect(await real.run(id, { kind: "review" }, "review:idle-merge")).toMatchObject({
       status: "done",
       reason: "nothing new to look at",
     });

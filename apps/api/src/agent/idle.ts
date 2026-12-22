@@ -49,7 +49,9 @@ export async function seenLately(db: D1Database, userId: string, at = now()): Pr
 /**
  * Whether the member added anything to the library after `since`: an item, a highlight or
  * capture, or a note. What the Librarian writes (pages, cards, tags) is not material, so a run
- * never earns the next one by its own work.
+ * never earns the next one by its own work. Each is asked by when it was made, never by when it
+ * last changed: the Librarian changes a member's rows too (merging two items moves their notes
+ * and highlights), and a note has no column that says who changed it.
  */
 export async function newMaterialSince(
   db: D1Database,
@@ -60,7 +62,7 @@ export async function newMaterialSince(
     .prepare(
       `SELECT EXISTS (SELECT 1 FROM items WHERE user_id = ?1 AND deleted_at IS NULL AND created_at > ?2)
          OR EXISTS (SELECT 1 FROM highlights WHERE user_id = ?1 AND deleted_at IS NULL AND created_at > ?2)
-         OR EXISTS (SELECT 1 FROM notes WHERE user_id = ?1 AND deleted_at IS NULL AND updated_at > ?2) AS found`,
+         OR EXISTS (SELECT 1 FROM notes WHERE user_id = ?1 AND deleted_at IS NULL AND created_at > ?2) AS found`,
     )
     .bind(userId, since)
     .first<{ found: number }>();
