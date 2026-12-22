@@ -48,6 +48,7 @@ const sections = [
       { text: "Test corpus", link: "/test-corpus" },
       { text: "Feed corpus", link: "/feed-corpus" },
       { text: "Model test bench", link: "/test-bench" },
+      { text: "Testing on staging", link: "/staging-testing" },
     ],
   },
   {

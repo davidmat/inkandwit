@@ -509,6 +509,9 @@ importers:
       '@modelcontextprotocol/conformance':
         specifier: 0.2.0-alpha.12
         version: 0.2.0-alpha.12(@cfworker/json-schema@4.1.8)
+      '@simplewebauthn/server':
+        specifier: ^14.1.0
+        version: 14.1.0
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.7
