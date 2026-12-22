@@ -31,6 +31,7 @@ import {
 import { forgetSettings, workloadConfig } from "../src/ai";
 import { NOT_VERIFIED } from "../src/auth";
 import { BenchService } from "../src/bench-service";
+import { answerDataRequest, askDataRequest } from "../src/data-requests";
 import { fairUse, fairUseFigures, setAllowance, setFairUse } from "../src/fair-use";
 import { through } from "../src/integrations/gateway";
 import {
@@ -170,6 +171,13 @@ async function requestFrom(name: string, words: string | null = null) {
     .bind(id, `${name}-${id.toLowerCase()}@example.test`, words, Date.now())
     .run();
   return id;
+}
+
+/** What a member asked about their data, as Membership stores it. */
+async function askedBy(memberId: string, words = "") {
+  const asked = await askDataRequest(env.DB, memberId, { kind: "access", words });
+  if ("error" in asked) throw new Error(asked.error);
+  return asked.id;
 }
 
 async function auditOf(adminId: string) {
@@ -465,6 +473,8 @@ const CALLS: Record<
   reports: (api, token) => api.reports(token),
   report: (api, token) => api.report(token, "no-such-report"),
   reportCopy: (api, token) => api.reportCopy(token, "no-such-report"),
+  dataRequests: (api, token) => api.dataRequests(token),
+  answerDataRequest: (api, token) => api.answerDataRequest(token, "no-such-request", "Done."),
   audit: (api, token) => api.audit(token),
   recordOutsideRead: (api, token) => api.recordOutsideRead(token, "security", "database"),
 };
@@ -666,6 +676,8 @@ describe("the audit log", () => {
       // The list of what members shared. Opening one page of it is recorded, as a read of a
       // library: `report` and `reportCopy` are not on this list.
       "reports",
+      // What members asked of the admin: words written to them, not a library.
+      "dataRequests",
       "audit",
     ];
     const { admin, token } = await signedIn("Recorder");
@@ -684,6 +696,8 @@ describe("the audit log", () => {
         api.approveRequest(session, await requestFrom("approve")),
       declineRequest: async (api, session) =>
         api.declineRequest(session, await requestFrom("decline")),
+      answerDataRequest: async (api, session) =>
+        api.answerDataRequest(session, await askedBy(member.id), "It is done."),
       report: (api, session) => api.report(session, page.share),
       reportCopy: (api, session) => api.reportCopy(session, page.share),
     };
@@ -780,6 +794,11 @@ describe("the audit log", () => {
     await env.DB.prepare("DELETE FROM invite_requests WHERE id = ?").bind(request).run();
 
     expect(queued.length).toBe(messages);
+
+    // A data request stays unanswered, and its member is told nothing.
+    const asked = await askedBy(member.id);
+    await expect(answerDataRequest(testEnv, lost, asked, "Done.")).rejects.toThrow();
+    expect(await count("data_requests WHERE id = ? AND answered_at IS NULL", asked)).toBe(1);
 
     // A shared page is not read, and its copy not handed out, without the record of it.
     const page = await sharedPage("Shares and is not read");
@@ -1204,6 +1223,16 @@ describe("what the portal can see", () => {
     });
     expect(await api.report(token, first)).toEqual({
       error: "This page is not shared, or no longer.",
+    });
+    // What she asked about her data is written to the admin, so her words are there. Beside them
+    // the answer holds nothing of her library.
+    const asked = await api.dataRequests(token);
+    if (isRefused(asked)) throw new Error("the data requests are not shown");
+    const hersAsked = asked.filter((request) => request.member.id === alice.id);
+    expect(hersAsked).toHaveLength(1);
+    expect(hersAsked[0]?.words).toContain(CANARY);
+    nothingOfHers({
+      dataRequests: hersAsked.map((request) => ({ ...request, words: "", answer: "" })),
     });
 
     // She shares the page: that page is shown, by the three calls that are for it, and by no

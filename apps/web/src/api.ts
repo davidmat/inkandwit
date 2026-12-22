@@ -12,6 +12,7 @@ import {
   type AiSetting,
   AiSettings,
   type AiWorkload,
+  type AskDataRequest,
   Card,
   CardActed,
   CardList,
@@ -32,6 +33,8 @@ import {
   type CreateHighlight,
   type CreateInvite,
   type CreateNote,
+  DataRequest,
+  DataRequestList,
   Draft,
   DraftList,
   type DraftUpdate,
@@ -213,6 +216,9 @@ export interface Api {
     itemId: string,
     capture: CreateCapture,
   ): Promise<{ highlight: Highlight; note: Note | null }>;
+  /** What the member asked about their data, with the answers (decision 966). */
+  dataRequests(): Promise<DataRequestList>;
+  askDataRequest(asked: AskDataRequest): Promise<DataRequest>;
   /** The archives that hold everything the library keeps (decision 965). */
   exportPlan(): Promise<ExportPlan>;
   /** Where one of them is downloaded from, for a link. */
@@ -569,6 +575,14 @@ export function createApi(
     async createCapture(itemId, capture) {
       return HighlightCreated.parse(
         await unwrap(client.POST("/items/{id}/captures", { ...id(itemId), body: json(capture) })),
+      );
+    },
+    async dataRequests() {
+      return DataRequestList.parse(await unwrap(client.GET("/membership/data-requests")));
+    },
+    async askDataRequest(asked) {
+      return DataRequest.parse(
+        await unwrap(client.POST("/membership/data-requests", { body: json(asked) })),
       );
     },
     async exportPlan() {

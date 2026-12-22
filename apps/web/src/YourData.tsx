@@ -68,7 +68,11 @@ export function DownloadSection({ api }: { api: Api }) {
   }
 
   return (
-    <section aria-labelledby="download" id="download-section" className="settings-section">
+    <section
+      aria-labelledby="download"
+      id="download-section"
+      className="settings-section own-heading"
+    >
       <h2 id="download">Download everything</h2>
       <p>
         Your whole library as ZIP archives: what you saved, your highlights, notes, pages and drafts

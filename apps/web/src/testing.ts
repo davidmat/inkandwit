@@ -85,6 +85,8 @@ export function emptyApi(): Api {
     listHighlights: vi.fn(async () => ({ highlights: [], notes: [] })),
     createHighlight: fail("createHighlight"),
     createCapture: fail("createCapture"),
+    dataRequests: vi.fn(async () => ({ requests: [] })),
+    askDataRequest: vi.fn(async () => Promise.reject(new Error("not asked"))),
     exportPlan: vi.fn(async () => ({ parts: [] })),
     exportUrl: (part: string) => `https://api.test/export/${part}`,
     captureMediaUrl: (id: string) => `https://api.test/highlights/${id}/media`,

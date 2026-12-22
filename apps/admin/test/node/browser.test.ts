@@ -317,6 +317,7 @@ describe("the portal in a browser", () => {
         "/reports",
         "/invites",
         "/requests",
+        "/data-requests",
         "/models",
         "/jobs",
         "/audit",

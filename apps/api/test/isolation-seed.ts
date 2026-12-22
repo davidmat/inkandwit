@@ -388,6 +388,17 @@ export async function seed(alice: { id: string; cookie: string }): Promise<Libra
     body: JSON.stringify({ note: `${CANARY} is cut off after the first paragraph` }),
   });
   if (shared.status !== 200) throw new Error(`the seed could not share the page: ${shared.status}`);
+  // What she asked about her data, and the answer.
+  await insert("data_requests", {
+    id: newId(),
+    user_id: alice.id,
+    kind: "correction",
+    words: `${CANARY} is spelled wrong`,
+    created_at: at,
+    due_at: at + 1,
+    answer: `${CANARY} is corrected`,
+    answered_at: at,
+  });
   // Her address, one waiting to be confirmed, and an invitation she sent.
   await db
     .prepare("UPDATE users SET email = ?, email_verified_at = ?, invites_granted = 3 WHERE id = ?")

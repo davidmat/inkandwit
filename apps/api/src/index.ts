@@ -5,6 +5,7 @@ import {
   AcquisitionState,
   ActivityQuery,
   AddToCollection,
+  AskDataRequest,
   CardAct,
   CardQuery,
   type CardsMarkedSeen,
@@ -24,6 +25,7 @@ import {
   CreateDraft,
   CreateHighlight,
   CreateNote,
+  type DataRequestList,
   type DownloadRefusal,
   type DraftList,
   DraftUpdate,
@@ -107,6 +109,7 @@ import { Cards } from "./cards";
 import { changesSince } from "./changes";
 import { Chat } from "./chat";
 import { Collections } from "./collections";
+import { askDataRequest, myDataRequests } from "./data-requests";
 import { Deletion } from "./deletion";
 import {
   fileSnapshotKey,
@@ -1573,6 +1576,22 @@ api.get("/membership/export/archive", async (c) => {
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
   });
+});
+
+// What a member asks about their data (milestone 20, decision 966), answered in the portal.
+api.get("/membership/data-requests", async (c) =>
+  c.json({ requests: await myDataRequests(c.env.DB, c.var.userId) } satisfies DataRequestList),
+);
+
+api.post("/membership/data-requests", async (c) => {
+  // As the account's other affairs: in the web app, not by the extension's token.
+  if (!webSession(c))
+    return c.json({ error: "Ask in the web app, under Your data in Membership." }, 403);
+  const body = AskDataRequest.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  const asked = await askDataRequest(c.env.DB, c.var.userId, body.data);
+  if ("error" in asked) return c.json({ error: asked.error }, asked.status);
+  return c.json(asked, 201);
 });
 
 const EXPORT_IN_APP = "Download your library in the web app, under Membership.";

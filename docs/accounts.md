@@ -278,13 +278,21 @@ Nothing is prepared or kept for it: an archive is written while it is downloaded
 
 The README names what is left out and why: secrets such as the keys of a session, copies of what is in the archives already, and what your use cost, which no member is shown (decision 840). For the admin and whoever changes the app: `EXPORT` in `apps/api/src/export.ts` has a rule for every table with a member's rows, and a test fails when one is missing.
 
+## Ask about your data
+
+What a member cannot do by themselves they ask for under **Your data** in Membership, below the archives (decision 966): what is kept about them, a correction, a deletion, that something is no longer used, or an objection to a use of it. They choose which and say in words what it is about; only a question about what is kept needs no words. Five requests can wait for an answer at once.
+
+The admin finds the request in the portal under [Data requests](admin-portal.md#data-requests), with the day it is due: a month after it was asked, which is what the regulation gives. The answer is words too, and it is read where the request was made. A message to the account's confirmed address says only that there is an answer. Answering changes nothing by itself: what was asked for is done by hand, before it is answered.
+
+An answered request is deleted a year after its answer, and every request goes with the account.
+
 ## What deletion removes
 
 The background job **Account removals** (`removals`, every 15 minutes) first deletes the requests for an invitation that waited 90 days, the links back into an account that were made more than a day ago, the unused invites that closed 30 days ago, what was kept for a round trip to Google that did not come back in its 10 minutes, and what was kept of a page shared with Report a problem once its share was stopped or is 30 days old ([Admin portal](admin-portal.md#reports)). It then looks for accounts whose day has passed and deletes, in this order (decision 804):
 
 1. what the Librarian keeps for the account in its Durable Object: its conversations and its schedule;
 2. the account's files: snapshots, renditions and EPUB pictures, media, captures, and uploads still waiting;
-3. its vectors in the search index and its rows in every table that belongs to a member, 61 of them, the Google account that opened it among them;
+3. its vectors in the search index and its rows in every table that belongs to a member, 62 of them, the Google account that opened it among them;
 4. the account itself with its e-mail address, its admin portal sessions if it ever had any, and the invite that created it. Invitations it sent that were never used are deleted too, open or not, with the addresses they were for.
 
 A large library takes more than one run. The job keeps no place: each run deletes from the start until nothing is left, so a run that failed is simply followed by the next, and **Run now** does no harm. An account that cannot be deleted does not hold back the ones behind it: the run goes on with the next account, then is recorded as failed with what it deleted, and the account is tried again on the next run.

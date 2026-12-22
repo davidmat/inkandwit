@@ -40,6 +40,7 @@ export const MEMBER_TABLES = [
   "concept_page_versions",
   "contents",
   "credentials",
+  "data_requests",
   "drafts",
   "email_confirmations",
   "encyclopedia_pending",

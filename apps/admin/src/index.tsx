@@ -32,6 +32,7 @@ import {
   startSignIn,
   toSignIn,
 } from "./auth";
+import { DataRequestsPage } from "./data-requests";
 import { IntegrationsPage } from "./integrations";
 import { settingFromForm } from "./models";
 import {
@@ -352,6 +353,32 @@ app.post("/reports/:id/copy", async (c) => {
     "Content-Type": "application/octet-stream",
     "Content-Disposition": `attachment; filename="${copyName(id, copy.contentType)}"`,
   });
+});
+
+// What members asked about their data (decision 966), and the answer to one.
+app.get("/data-requests", async (c) => {
+  const requests = need(await library(c.env).dataRequests(c.var.token));
+  return page(c, "Data requests", "data-requests", <DataRequestsPage requests={requests} />);
+});
+
+app.post("/data-requests/:id/answer", async (c) => {
+  const { answer } = await c.req.parseBody();
+  const done = need(
+    await library(c.env).answerDataRequest(
+      c.var.token,
+      c.req.param("id"),
+      typeof answer === "string" ? answer : "",
+    ),
+  );
+  if (!isFailed(done)) return c.redirect("/data-requests", 303);
+  const requests = need(await library(c.env).dataRequests(c.var.token));
+  return page(
+    c,
+    "Data requests",
+    "data-requests",
+    <DataRequestsPage requests={requests} error={done.error} />,
+    { status: 409 },
+  );
 });
 
 /** The invites page with what it needs, and whatever the last form answered. */
