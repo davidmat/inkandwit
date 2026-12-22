@@ -27,12 +27,12 @@ An item's content and an entry's are a list of blocks (`Block` in `packages/sche
 | `paragraph`, `heading` | `content`; a heading's `level`; a transcript passage's `time` | The words |
 | `code`, `math` | `text` and `language`; `latex` | The code, the LaTeX |
 | `list`, `quote`, `table` | `items`, `ordered`, `start`; `blocks`; `rows` | What they hold |
-| `image` | `src`, `alt`, `caption` | The caption |
+| `image` | `src` (an address, or for a drawing made in the page the drawing itself, `data:image/svg+xml`, decision 1059), `alt`, `caption` | The caption |
 | `video` | `src` (a file, or the canonical page of a YouTube or Vimeo video), `poster`, `caption`, `duration` in seconds, `loop` for a silent repeating clip, `captions` (the page's own captions files: `src`, `language`), `transcript` (paragraphs with a `time`) | The caption, then the transcript |
 | `audio` | `src`, `title`, `caption`, `duration`, `captions`, `transcript` | The caption, then the transcript |
 | `embed` | `url`, `title` | None |
 
-Of the last three only `src` and `url` are always there (decision 1041). No file of theirs is kept: they play from where their author published them (decision 1042). A transcript is part of its block (decision 1049): when it arrives, the item's content is written again and its highlights are found again, and content that is written again keeps the transcript of a block whose address it still holds (`keepTranscripts` in `apps/api/src/body-media.ts`). A block of a kind a reader does not know draws nothing and adds no text.
+Of the last three only `src` and `url` are always there (decision 1041). No file of theirs is kept: they play from where their author published them (decision 1042). A transcript is part of its block (decision 1049): when it arrives, the item's content is written again and its highlights are found again, and content that is written again keeps the transcript of a block whose address it still holds (`keepTranscripts` in `apps/api/src/body-media.ts`). A diagram is not a block of its own: it is an `image`, or `code` in the language `mermaid`, which the reader draws (decision 1060). A block of a kind a reader does not know draws nothing and adds no text.
 
 ## Organisation
 

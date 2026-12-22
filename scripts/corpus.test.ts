@@ -35,6 +35,11 @@ describe("corpus", () => {
       const media = JSON.parse(readFileSync(path, "utf8")) as { type: string; src: string }[];
       expect(media.length).toBeGreaterThan(0);
       for (const item of media) {
+        // A kept drawing has no address of its own: only that it was kept is listed (decision 1062).
+        if (item.type === "diagram") {
+          expect(Object.keys(item)).toEqual(["type"]);
+          continue;
+        }
         expect(Object.keys(item).sort()).toEqual(["src", "type"]);
         expect(["video", "audio", "embed"]).toContain(item.type);
         expect(new URL(item.src).protocol).toMatch(/^https?:$/);

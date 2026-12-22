@@ -297,7 +297,18 @@ const MIXED_ITEM = item({
   createdAt: NOW - 3 * HOUR,
 });
 
-export const itemById = (id: string) => [...ITEMS, ...DELETED, MIXED_ITEM].find((i) => i.id === id);
+/** An article with drawings, diagram source, an embedded post and a gist (step 4 of that page). */
+const DRAWN_ITEM = item({
+  id: "mm2",
+  title: "How a page reaches the press",
+  author: "Ines Prado",
+  site: "print.example.org",
+  url: "https://print.example.org/pipeline",
+  createdAt: NOW - 4 * HOUR,
+});
+
+export const itemById = (id: string) =>
+  [...ITEMS, ...DELETED, MIXED_ITEM, DRAWN_ITEM].find((i) => i.id === id);
 
 const p = (text: string): Block => ({ type: "paragraph", content: [{ text }] });
 
@@ -364,6 +375,62 @@ export const MIXED: Block[] = [
   p("The playlist the printers work to:"),
   { type: "embed", url: "https://open.spotify.com/embed/playlist/1", title: "Press day" },
   p("Then the sheets dry overnight, because the ink never quite does."),
+];
+
+/** A drawing as the extractor keeps it from a page. */
+const DRAWING = `data:image/svg+xml;base64,${btoa(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 200" width="520" height="200" font-family="sans-serif" font-size="16"><g fill="none" stroke="#22306e" stroke-width="2"><rect x="20" y="50" width="120" height="90"/><circle cx="260" cy="95" r="60"/><rect x="380" y="50" width="120" height="90" fill="#ffd9ea"/><path d="M140 95H200M320 95H380"/></g><g text-anchor="middle" fill="#22306e"><text x="80" y="100">Paper</text><text x="260" y="100">Drum</text><text x="440" y="100">Print</text></g></svg>`,
+)}`;
+
+export const DRAWN: Block[] = [
+  p(
+    "A page is scanned once for each colour. Every scan cuts one stencil, and the stencil goes around the drum.",
+  ),
+  {
+    type: "image",
+    src: DRAWING,
+    alt: "Paper goes under the drum and comes out printed",
+    caption: [{ text: "The way of one sheet through the press." }],
+  },
+  { type: "heading", level: 2, content: [{ text: "One colour or two" }] },
+  p("What happens to a page depends on its colours:"),
+  {
+    type: "code",
+    language: "mermaid",
+    text: "flowchart LR\n    scan[Scan the page] --> colours{Two colours?}\n    colours -->|Yes| two[Cut two stencils]\n    colours -->|No| one[Cut one stencil]\n    two --> print[Print]\n    one --> print",
+  },
+  p("A diagram whose source is broken stays what its author wrote:"),
+  { type: "code", language: "mermaid", text: "flowchart LR\n    scan[Scan the page" },
+  { type: "heading", level: 2, content: [{ text: "What printers say" }] },
+  {
+    type: "quote",
+    blocks: [
+      p("Nobody has ever lined up two drums on the first try. The second try is where the fun is."),
+      {
+        type: "paragraph",
+        content: [
+          { text: "— Ines Prado (@inesprints) " },
+          { text: "October 30, 2026", href: "https://x.com/inesprints/status/2116291909228634498" },
+        ],
+      },
+    ],
+  },
+  {
+    type: "embed",
+    url: "https://bsky.app/profile/did:plc:abc/post/3kx",
+    title: "Post on Bluesky",
+  },
+  { type: "heading", level: 2, content: [{ text: "The script that queues it" }] },
+  {
+    type: "code",
+    language: "python",
+    text: "def queue(page):\n    for colour in page.colours:\n        press.cut(page.scan(colour))\n    return press.print(page)",
+  },
+  {
+    type: "embed",
+    url: "https://gist.github.com/inesprado/ce8615e96a5002fbaf401678064c0ab8",
+    title: "Gist by inesprado",
+  },
 ];
 
 /** One of its players has a transcript, one is having it made, and one offers the button. */

@@ -2,6 +2,7 @@ import { platformVideo, platformVideoPage } from "@library/schema/urls";
 import { parseHTML } from "linkedom";
 import { codeLanguage, codeText } from "./blocks";
 import { EMBEDDED, embeddedBlock, standInForEmbedded } from "./embedded";
+import { codeOfFile, normaliseEmbeds } from "./embeds";
 
 /** Parses an HTML document with linkedom, which runs in Workers, Node and the browser. */
 export function parseDocument(html: string): Document {
@@ -51,11 +52,57 @@ export function parseFragment(html: string): Element {
   return root;
 }
 
+/** Diagram languages' first words, which tell Mermaid's source from other text in its box. */
+const MERMAID =
+  /^\s*(?:---\n[\s\S]*?\n---\s*|%%[^\n]*\s*)*(?:graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|journey|gitGraph|mindmap|timeline|quadrantChart|requirementDiagram|sankey|xychart|block|packet|kanban|architecture|radar|treemap|C4\w+)\b/;
+
+/**
+ * Mermaid's diagrams (decision 1060). The source is what an item keeps, and the reader draws it:
+ * where a page holds only the source, in the box Mermaid's script looks for, it becomes a code
+ * block; where the page holds the drawing beside its source, the drawing goes. A drawing alone
+ * stays, out of the `<pre>` it was drawn into.
+ */
+export function normaliseMermaid(document: Document): void {
+  for (const box of Array.from(document.querySelectorAll("pre.mermaid, div.mermaid"))) {
+    const drawing = box.querySelector("svg");
+    if (drawing) {
+      if (box.tagName === "PRE") box.replaceWith(drawing);
+      continue;
+    }
+    const text = box.textContent ?? "";
+    if (box.querySelector("div, p, pre") || !MERMAID.test(text)) continue;
+    const pre = document.createElement("pre");
+    pre.textContent = text;
+    pre.setAttribute("data-lang", "mermaid");
+    box.replaceWith(pre);
+  }
+  // GitHub names the language of a diagram's source as no other code block does.
+  for (const pre of Array.from(document.querySelectorAll('pre[lang="mermaid"]')))
+    pre.setAttribute("data-lang", "mermaid");
+  const drawn = "svg.mermaid, svg[aria-roledescription], svg[id^='mermaid']";
+  for (const drawing of Array.from(document.querySelectorAll(drawn))) {
+    let box = drawing.parentElement;
+    for (let up = 0; box && up < 4; up++, box = box.parentElement) {
+      const sources = Array.from(box.querySelectorAll("pre"));
+      if (!sources.length) continue;
+      // The nearest code is its source only where the two are alone together.
+      if (
+        sources.length === 1 &&
+        codeLanguage(sources[0] as Element) === "mermaid" &&
+        box.querySelectorAll(drawn).length === 1
+      )
+        drawing.remove();
+      break;
+    }
+  }
+}
+
 /**
  * Replaces every code block's markup with its plain text and an explicit language class, so that
  * no extractor can drop highlighted tokens or re-guess the language.
  */
 export function normaliseCodeBlocks(document: Document): void {
+  normaliseMermaid(document);
   // CodeMirror editors (interactive examples) hold code as one element per line.
   for (const content of Array.from(document.querySelectorAll(".cm-content"))) {
     const lines = Array.from(content.querySelectorAll(".cm-line")).map(
@@ -86,17 +133,10 @@ export function normaliseCodeBlocks(document: Document): void {
     if (language) pre.setAttribute("data-lang", language);
     editor.replaceWith(pre);
   }
-  // GitHub sets a file (an embedded gist) as a table with a line-number cell and a code cell
+  // GitHub sets a file as a table with a line-number cell and a code cell
   // per line.
   for (const table of Array.from(document.querySelectorAll("table.js-file-line-container"))) {
-    const lines = Array.from(table.querySelectorAll("td.blob-code")).map(
-      (cell) => cell.textContent ?? "",
-    );
-    const pre = document.createElement("pre");
-    pre.textContent = lines.join("\n");
-    const extension = /\.(\w+)$/.exec(table.getAttribute("data-tagsearch-path") ?? "")?.[1];
-    if (extension) pre.setAttribute("data-lang", extension);
-    table.replaceWith(pre);
+    table.replaceWith(codeOfFile(table, table.getAttribute("data-tagsearch-path") ?? ""));
   }
   // Ace editors (Rust by Example's runnable examples) hold one element per line beside a
   // gutter of line numbers.
@@ -504,6 +544,8 @@ function removeMainPlayer(
 /** Every normalisation a generic extractor's input gets; `url` is the page's address. */
 export function prepareForExtraction(document: Document, url?: string): void {
   removeNewsFurniture(document, url);
+  normaliseMermaid(document);
+  normaliseEmbeds(document);
   standInForEmbedded(document);
   normaliseFootnoteBacklinks(document);
   normaliseWidgets(document);

@@ -301,4 +301,33 @@ describe("EPUB limits (#251)", () => {
       /too large unpacked/,
     );
   });
+
+  it("keeps a drawing in a chapter, and not the frame of a cover (decision 1063)", () => {
+    const words = '<text x="10" y="40">Shelf</text><rect width="300" height="100"/>';
+    const book = extractEpub(
+      makeEpub(
+        [
+          {
+            file: "cover.xhtml",
+            html: '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="600" height="800" viewBox="0 0 600 800"><image width="600" height="800" xlink:href="../images/cover.jpg"/></svg><p>One.</p>',
+          },
+          {
+            file: "two.xhtml",
+            html: `<figure><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100"><title>A shelf</title>${words}</svg><figcaption>Where it <a href="cover.xhtml">stands</a>.</figcaption></figure>`,
+          },
+        ],
+        { title: "Shelves", author: "Ann Author", language: "en" },
+      ),
+    );
+    expect(book.blocks).toEqual([
+      { type: "paragraph", content: [{ text: "One." }] },
+      {
+        type: "image",
+        src: expect.stringMatching(/^data:image\/svg\+xml;base64,/),
+        alt: "A shelf",
+        caption: [{ text: "Where it stands." }],
+      },
+    ]);
+    expect(book.images).toEqual([]);
+  });
 });

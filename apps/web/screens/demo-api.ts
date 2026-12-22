@@ -221,7 +221,7 @@ export const demoApi: Api = {
   getContent: (id) =>
     ok({
       itemId: id,
-      blocks: id === "v1" ? F.VIDEO : id === "mm1" ? F.MIXED : F.ARTICLE,
+      blocks: id === "v1" ? F.VIDEO : id === "mm1" ? F.MIXED : id === "mm2" ? F.DRAWN : F.ARTICLE,
       extractor: { name: "defuddle", version: "1" },
       quality: 0.9,
     }),

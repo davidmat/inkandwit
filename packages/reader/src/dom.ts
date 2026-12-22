@@ -292,8 +292,29 @@ function folded(element: HTMLElement): boolean {
   return element.closest("details:not([open])") !== null;
 }
 
-/** Opens the transcript an element is folded away in, if it is. */
+/**
+ * Shows a diagram's source in the place of its drawing, or the drawing again. `data-diagram` says
+ * which: a source that was asked for before its diagram was drawn stays shown.
+ */
+export function showSource(figure: HTMLElement, shown: boolean): void {
+  figure.dataset.diagram = shown ? "asked" : "drawn";
+  const pre = figure.querySelector("pre");
+  const drawing = figure.querySelector<HTMLElement>(".reader-diagram");
+  if (!pre || !drawing) return;
+  pre.hidden = !shown;
+  drawing.hidden = shown;
+  figure.querySelector(".reader-source")?.setAttribute("aria-pressed", String(shown));
+}
+
+/** What stands on the page for a leaf: itself, or the diagram drawn from it. */
+function standing(leaf: HTMLElement): HTMLElement {
+  return leaf.closest<HTMLElement>('figure[data-diagram="drawn"]') ?? leaf;
+}
+
+/** Brings an element out of what hides it: a folded transcript, or a diagram drawn from it. */
 export function unfold(element: HTMLElement): void {
+  const diagram = element.closest<HTMLElement>("figure[data-diagram]");
+  if (diagram) showSource(diagram, true);
   const details = element.closest<HTMLDetailsElement>("details:not([open])");
   if (details) details.open = true;
 }
@@ -302,7 +323,7 @@ export function unfold(element: HTMLElement): void {
 export function offsetAtTop(root: HTMLElement, top = 0): number {
   const all = leaves(root);
   for (const leaf of all) {
-    const rect = leaf.getBoundingClientRect();
+    const rect = standing(leaf).getBoundingClientRect();
     // A browser may give what is folded away a place all the same.
     if (rect.bottom <= top || folded(leaf)) continue;
     // A tall leaf (a long code block) that starts above the line: estimate how far into it the
@@ -325,7 +346,8 @@ export function offsetAtTop(root: HTMLElement, top = 0): number {
 export function scrollToOffset(root: HTMLElement, offset: number): boolean {
   const leaf = leafAt(root, offset);
   if (!leaf) return false;
-  unfold(leaf);
-  leaf.scrollIntoView({ block: "start" });
+  // A place in a diagram's source is the diagram: only a highlight in it asks for the source.
+  if (!leaf.closest("figure[data-diagram]")) unfold(leaf);
+  standing(leaf).scrollIntoView({ block: "start" });
   return true;
 }
