@@ -752,6 +752,20 @@ describe("the audit log", () => {
     useKeeper({ health: async () => known });
     onTestFinished(() => useKeeper(null));
     expect(await service().health(token)).toEqual(known);
+    const failed = {
+      id: "b",
+      startedAt: 1,
+      finishedAt: 2,
+      rows: 0,
+      bytes: 0,
+      files: 0,
+      filesBytes: 0,
+      error: 'could not read https://diary.example/ann, "my private diary"',
+    };
+    useKeeper({ health: async () => ({ ...known, backups: [failed] }) });
+    expect(await service().health(token)).toMatchObject({
+      backups: [{ error: "could not read [address] [text]" }],
+    });
     useKeeper({
       health: async () => {
         throw new Error("no such Worker");
