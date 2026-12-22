@@ -54,9 +54,15 @@ export async function librarianSchedule(
   let reviews = 0;
   let readings = 0;
   // One user's failure never holds up the others; the next scheduler call tries again.
+  // "Run now" has an operation of its own: the day's review may be done already, with nothing
+  // new to look at, and its record would answer for this one too.
   for (const { id } of due.results)
     await runtime
-      .run(id, force ? { kind: "review", always: true } : { kind: "review" }, `review:${day}`)
+      .run(
+        id,
+        force ? { kind: "review", always: true } : { kind: "review" },
+        force ? `review:${day}:now` : `review:${day}`,
+      )
       .then(() => reviews++)
       .catch((error) => console.error("Librarian review failed", id, error));
   // Discovery looks for new things to read: only for a member who is here to read them.

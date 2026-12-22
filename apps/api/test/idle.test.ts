@@ -222,12 +222,33 @@ describe("the daily review", () => {
     await settleAll(id);
     expect(await insightsRuns(id)).toBe(2);
 
+    // The schedule's own "Run now" looks on a day the schedule has reviewed already and found
+    // nothing new: its operation is its own, so the day's record does not answer for it.
+    const at = Date.now();
+    const only = (runtime: AgentRuntime): AgentRuntime =>
+      ({
+        run: (userId: string, task: AgentTask, operationId?: string) =>
+          userId === id
+            ? runtime.run(userId, task, operationId)
+            : Promise.resolve({ runId: "", status: "skipped" as const }),
+      }) as unknown as AgentRuntime;
+    await env.DB.prepare("UPDATE users SET librarian_review_at = 0, seen_at = 0 WHERE id = ?")
+      .bind(id)
+      .run();
+    await librarianSchedule(testEnv, only(real), at, EVERYONE);
+    await settleAll(id);
+    expect(await insightsRuns(id)).toBe(2);
+    faux.setResponses(replay(turns, []));
+    await librarianSchedule(testEnv, only(real), at, { force: true, limit: -1 });
+    await settleAll(id);
+    expect(await insightsRuns(id)).toBe(3);
+
     // "Run now" looks whether or not anything is new.
     faux.setResponses(replay(turns, []));
     expect((await real.run(id, { kind: "review", always: true }, "review:idle-4")).status).toBe(
       "submitted",
     );
     await settleAll(id);
-    expect(await insightsRuns(id)).toBe(3);
+    expect(await insightsRuns(id)).toBe(4);
   });
 });
