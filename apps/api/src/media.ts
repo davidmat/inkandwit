@@ -25,7 +25,7 @@ import type {
 } from "@library/schema";
 import { inlineText, youtubeVideoId } from "@library/schema";
 import { FetchError, readCapped, readTextCapped } from "@library/schema/fetch";
-import { changeRow } from "./changes";
+import { changeRow, changeRowRead } from "./changes";
 import { WorkloadOff } from "./integrations/models";
 import type { Library, SnapshotRecord } from "./library";
 import { appendToItemIndex } from "./search";
@@ -584,13 +584,22 @@ async function partialOf(
   const file = await bucket.get(transcriptKey(userId, itemId));
   if (!file) return false;
   const partial = ((await file.json()) as { partial?: boolean }).partial === true;
-  await db
-    .prepare(
-      `UPDATE renditions SET data = json_set(data, '$.partial', json(?))
-       WHERE user_id = ? AND item_id = ? AND kind = 'transcript' AND json_extract(data, '$.partial') IS NULL`,
-    )
-    .bind(partial ? "true" : "false", userId, itemId)
-    .run();
+  const at = now();
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE renditions SET data = json_set(data, '$.partial', json(?)), updated_at = ?
+         WHERE user_id = ? AND item_id = ? AND kind = 'transcript' AND json_extract(data, '$.partial') IS NULL`,
+      )
+      .bind(partial ? "true" : "false", at, userId, itemId),
+    // Clients keep renditions too: the change row says what the row holds now.
+    changeRowRead(db, userId, "rendition", `${itemId}:transcript`, {
+      sql: `SELECT json_object('itemId', item_id, 'kind', kind, 'generator', generator, 'status', status,
+                'data', json(data), 'updatedAt', updated_at) AS fields
+              FROM renditions WHERE user_id = ? AND item_id = ? AND kind = 'transcript'`,
+      bind: [userId, itemId],
+    }),
+  ]);
   return partial;
 }
 
