@@ -1376,6 +1376,30 @@ describe("the pages", () => {
     expect(html).toContain("2.5 GB now, which is 24.5 MB for each item");
     // Nothing is near its limit, so no line says so.
     expect(html).not.toContain('role="status"');
+
+    // A day with the file's size and no weighing yet (the first hour after a deploy): the day
+    // before answers, and where no day was weighed a table shows no weight, not none.
+    library.figures = week(
+      {
+        items: last(100),
+        "capacity.database.bytes": [0, 0, 0, 0, 0, 2_000_000, 2_450_000_000],
+        "capacity.table.changes.rows": [0, 0, 0, 0, 0, 6_800, 0],
+        "capacity.table.changes.bytes": [0, 0, 0, 0, 0, 9_000_000, 0],
+      },
+      7,
+      { spentMicroEur: 0, ceilingMicroEur: 150_000_000 },
+    );
+    const before = await (await get("/statistics?days=7", cookie)).text();
+    expect(before).toContain(
+      row("The record of changes, for the apps to follow", "6,800", "9.0 MB", "90.0 kB"),
+    );
+    library.figures = week(
+      { items: last(100), "capacity.database.bytes": last(2_450_000_000) },
+      7,
+      { spentMicroEur: 0, ceilingMicroEur: 150_000_000 },
+    );
+    const never = await (await get("/statistics?days=7", cookie)).text();
+    expect(never).toContain(row("The record of changes, for the apps to follow", "–", "–", "–"));
   });
 
   it("says so at the top when a limit is past seventy percent", async () => {

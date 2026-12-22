@@ -290,10 +290,14 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
   const limits = limitsOf(stats);
   const items = latest(stats, "items");
   const each = (bytes: number) => (items > 0 && bytes > 0 ? size(bytes / items) : "–");
-  // A table's weight is read from the last day that was measured at all, which the file's size
-  // tells (it is never nothing): a table that was emptied weighs nothing that day, and must not
-  // be shown at the weight it last had.
-  const measuredOn = of(stats, STAT_CAPACITY.database).findLastIndex((bytes) => bytes > 0);
+  // The tables' weights are read from the last day they were weighed on, which is the last day
+  // on which any of them has rows (the schedule's own record is never empty): a table that was
+  // emptied weighs nothing that day, and must not be shown at the weight it last had. On a day
+  // not weighed yet (the first hour after a deploy) the day before still answers.
+  const rowsOn = CAPACITY_TABLES.map((table) => of(stats, tableFigures(table).rows));
+  const measuredOn = stats.days.findLastIndex((_, day) =>
+    rowsOn.some((rows) => (rows[day] ?? 0) > 0),
+  );
   const weighed = CAPACITY_TABLES.map((table) => ({
     table,
     rows: of(stats, tableFigures(table).rows)[measuredOn] ?? 0,
@@ -714,8 +718,8 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
                   {weighed.map(({ table, rows, bytes }) => (
                     <tr>
                       <th scope="row">{TABLES[table]}</th>
-                      <td class="num">{count(rows)}</td>
-                      <td class="num">{size(bytes)}</td>
+                      <td class="num">{measuredOn < 0 ? "–" : count(rows)}</td>
+                      <td class="num">{measuredOn < 0 ? "–" : size(bytes)}</td>
                       <td class="num">{each(bytes)}</td>
                     </tr>
                   ))}
