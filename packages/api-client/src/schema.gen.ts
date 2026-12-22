@@ -2504,9 +2504,29 @@ export interface components {
             /** @constant */
             type: "math";
             latex: string;
+        } | {
+            /** @constant */
+            type: "video";
+            src: string;
+            poster?: string;
+            caption?: components["schemas"]["Inline"][];
+            duration?: number;
+            loop?: boolean;
+        } | {
+            /** @constant */
+            type: "audio";
+            src: string;
+            title?: string;
+            caption?: components["schemas"]["Inline"][];
+            duration?: number;
+        } | {
+            /** @constant */
+            type: "embed";
+            url: string;
+            title?: string;
         };
         /** @enum {string} */
-        BlockType: "paragraph" | "heading" | "code" | "list" | "quote" | "image" | "table" | "math";
+        BlockType: "paragraph" | "heading" | "code" | "list" | "quote" | "image" | "table" | "math" | "video" | "audio" | "embed";
         /** @enum {string} */
         Boldness: "cautious" | "balanced" | "bold";
         Capture: {

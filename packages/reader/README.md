@@ -3,6 +3,7 @@
 The reading view and highlighter. Plain DOM and TypeScript with no framework, so the web app, the Chrome extension and the native apps' web view all use it (`docs/architecture.md`).
 
 - `ReaderView` renders canonical content blocks into an element, turns a selection into a highlight selector, shows highlights and reports clicks on them, and reads and restores the reading position.
+- Videos, recordings and embeds in the content are drawn by `src/players.ts`: nothing loads before it is pressed, and starting one pauses every other player of the page, those outside the content included.
 - `@library/reader/text` is DOM-free: the text model of content and the anchoring of highlights. The API Worker uses it to re-anchor highlights when content is regenerated.
 - `@library/reader/reader.css` holds the reading typography, the code theme and the highlight style, and imports KaTeX's stylesheet.
 

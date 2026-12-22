@@ -129,6 +129,7 @@ describe("the tab's title (#361)", () => {
     ["/share", "Library · Ink & Wit"],
     ["/items/a1", "The bitter lesson, revisited · Library · Ink & Wit"],
     ["/items/v1", "Building durable agents on Workers · Library · Ink & Wit"],
+    ["/items/mm1", "How a riso print is made · Library · Ink & Wit"],
     // No title was found for it: the reader's heading is the site's name.
     ["/items/f1", /^[^·]+ · Library · Ink & Wit$/],
     [

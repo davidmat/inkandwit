@@ -67,8 +67,10 @@ export function units(blocks: Block[]): Unit[] {
             add("row", row.cells.map((cell) => inlineText(cell.content)).join(" | "));
           break;
         case "image":
+        case "video":
+        case "audio":
           // A caption is text the reader sees, so it can supply expected text. It is part of its
-          // picture, never boilerplate, so it does not count towards leakage.
+          // picture (or its video or recording), never boilerplate, so it does not count towards leakage.
           if (block.caption) add("caption", inlineText(block.caption));
           break;
       }
@@ -283,6 +285,39 @@ export function scorePage(expectedBlocks: Block[], outputBlocks: Block[]): PageS
     leaked,
     codeMismatches,
   };
+}
+
+/** A video, a recording or an embed of a page, as `corpus/<slug>/media.json` lists it. */
+export interface MediaItem {
+  type: "video" | "audio" | "embed";
+  src: string;
+}
+
+/** The videos, recordings and embeds in a page's blocks, in order. */
+export function mediaIn(blocks: Block[]): MediaItem[] {
+  return blocks.flatMap((block): MediaItem[] => {
+    switch (block.type) {
+      case "video":
+      case "audio":
+        return [{ type: block.type, src: block.src }];
+      case "embed":
+        return [{ type: "embed", src: block.url }];
+      case "list":
+        return block.items.flatMap(mediaIn);
+      case "quote":
+        return mediaIn(block.blocks);
+      default:
+        return [];
+    }
+  });
+}
+
+/** The Media measure (decision 1045): exactly the expected media, in order. */
+export function mediaPasses(expected: MediaItem[], output: MediaItem[]): boolean {
+  return (
+    expected.length === output.length &&
+    expected.every((item, i) => item.type === output[i]?.type && item.src === output[i]?.src)
+  );
 }
 
 export function passes(score: PageScore): boolean {

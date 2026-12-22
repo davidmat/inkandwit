@@ -177,6 +177,8 @@ function blockToMarkdown(block: Block): string {
         })
         .join(block.items.some((item) => item.length > 1) ? "\n\n" : "\n");
     case "image":
+    case "video":
+    case "audio":
       // Expected files hold an image's caption as a paragraph (decision 187).
       return block.caption ? inlineMarkdown(block.caption) : "";
     case "table": {
@@ -194,6 +196,8 @@ function blockToMarkdown(block: Block): string {
       const [head, ...rest] = rows;
       return [head, `|${"---|".repeat(width)}`, ...rest].join("\n");
     }
+    case "embed":
+      return "";
   }
 }
 

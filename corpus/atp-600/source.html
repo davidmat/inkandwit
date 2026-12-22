@@ -1,0 +1,2257 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+        <title>ATP 600: Everyone Ends Up at Crab — Accidental Tech Podcast</title>
+        <meta name="description" content="Three nerds discussing tech, Apple, programming, and loosely related matters.">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0">
+        <link rel="alternate" type="application/rss+xml" title="RSS" href="/rss">
+        <!-- <link rel="icon" href="https://cdn.atp.fm/images/20231026-favicon.ico" sizes="48x48"> -->
+        <link rel="icon" href="https://cdn.atp.fm/images/20231026-favicon.svg" sizes="any" type="image/svg+xml">
+        <link rel="apple-touch-icon" href="https://cdn.atp.fm/images/20231026-favicon-180.png">
+        <style><!--
+:root {
+	color-scheme: light dark;
+}
+
+body {
+	font-size: 100%;
+	font-family: -apple-system, system-ui, Verdana, sans-serif;
+	padding-top: 20px;
+	max-width: 620px;
+	margin: 0 auto;
+	padding: 1em;
+}
+
+audio:focus {
+	outline: none;
+}
+
+svg {
+	overflow: hidden;
+	transform: translate3d(0,0,0);
+}
+
+a, #pagination a {
+	color: hsl(213, 53.8%, 26.0%);
+}
+
+a.current {
+	text-decoration: none;
+	color: hsl(213, 21.2%, 20.6%);
+}
+
+nav a {
+	font-weight: bold;
+}
+
+header h1 {
+	margin-top: 1em;
+	margin-bottom: 0.25em;
+}
+
+header h1 a {
+	color: #000;
+	text-decoration: none;
+}
+
+.metadata, .subtitle, footer, footer a {
+	color: #888;
+}
+
+header img {
+	width: 100%;
+}
+
+header img#logoimage {
+	width: 67%;
+}
+
+header, nav, .centertext, #subscriberedirect, #loginredirect {
+	text-align: center;
+}
+
+nav {
+	margin-top: 1em;
+	margin-bottom: 1.5em;
+	padding-bottom: 0.75em;
+	border-bottom: 4px solid hsl(213, 32.1%, 85.3%);
+	border-top: 4px solid hsl(213, 32.1%, 85.3%);
+}
+
+nav {
+	margin-top: 0;
+	margin-bottom: 2em;
+}
+
+nav:has(+ div.nav-page-info) {
+	margin-bottom: 0;
+}
+
+.nav-page-title {
+	font-size: 200%;
+}
+
+.nav-page-description {
+	text-align: left;
+	margin-bottom: 2em;
+}
+
+nav a, h2 a {
+	text-decoration: none;
+}
+
+nav a, #pagination a {
+	display: inline-block;
+	padding: 0.75em 0.5em 0.5em 0.5em;
+	padding-bottom: 0;
+	font-weight: bold;
+	text-transform: uppercase;
+}
+
+nav a:first-child, nav strong:first-child {
+	padding-left: 0;
+}
+
+nav a:last-child, nav strong:last-child {
+	padding-right: 0;
+}
+
+#pagination {
+	margin-bottom: 2em;
+}
+
+.prevnext {
+	text-align: center;
+	margin-top: 3em;
+}
+
+footer {
+	text-align: center;
+	padding-top: 3em;
+	line-height: 1.5em;
+}
+
+article {
+	margin-bottom: 4em;
+	line-height: 1.67;
+}
+
+article header h2 {
+	margin-bottom: 0.25em;
+}
+
+.metadata {
+	margin-top: 0;
+	font-size: 0.85em;
+	line-height: 1.0;
+}
+
+.metadata time {
+	display: block;
+	margin-bottom: 0.5em;
+}
+
+audio {
+	display: block;
+	width: 80%;
+	margin: 1em auto;
+}
+
+#topstrip .member {
+	color: #b9c2cc;
+	font-size: 11px;
+	vertical-align: middle;
+	position: absolute;
+	top: 0;
+	left: 0;
+	padding-left: 4px;
+	padding-top: 1px;
+}
+
+.subtitle {
+	width: 80%;
+	margin: 0 auto 2em auto;
+	font-size: 0.85em;
+	line-height: 1.33;
+}
+
+.subscribe {
+	width: 100%;
+	padding-bottom: 0.5em;
+	margin: 0 auto 3em auto;
+}
+
+.subscribe {
+	margin-top: 0;
+	margin-bottom: 1em;
+}
+
+.subscribe_title {
+	display: block;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	font-size: 0.75em;
+	padding-bottom: 0.5em;
+	color: hsl(213, 21.2%, 41.3%);
+}
+
+.subscribe_badge {
+	display: inline-block;
+	width: 4em;
+	text-align: center;
+	vertical-align: top;
+	padding-bottom: 0.5em;
+	cursor: pointer;
+}
+
+.subscribe_badge svg, .subscribe_badge .appname {
+	display: block;
+	margin: 0 auto;
+}
+
+.subscribe_badge svg {
+	width: 3em;
+	height: 3em;
+	padding-bottom: 0.25em;
+}
+
+.subscribe_badge a {
+	text-decoration: none;
+}
+
+.subscribe_badge .appname {
+	font-size: 0.75em;
+}
+
+#topstrip_container {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+}
+
+#topstrip {
+	position: relative;
+	width: 100%;
+	height: 1em;
+	background-image: linear-gradient(to right, hsl(213, 21.2%, 27.2%) 99%, transparent 100%);
+	background-repeat: no-repeat;
+	background-position-x: -3em;
+}
+
+#topstrip_corner {
+	position: absolute;
+	right: 0.05em;
+	top: 0;
+	height: 100%;
+}
+
+.navbull {
+	opacity: 0.33;
+}
+
+.error {
+	color: #c00;
+}
+
+.errors, .errors_inline {
+	color: #c00;
+}
+
+.errors {
+	border: 2px solid #fdd;
+	background-color: #fee;
+	padding: 0.5em;
+	line-height: 1.5em;
+}
+
+.memberaccount .errors {
+	margin-top: 1em;
+}
+
+.membersonlypromo {
+	text-align: center;
+	border: 2px solid hsl(213, 32.1%, 85.3%);
+	background-color: hsl(213, 36.1%, 95.3%);
+	color: hsl(213, 21.2%, 27.2%);
+	max-width: 28em;
+	margin: 1em auto;
+	padding: 1em;
+	border-radius: 1em;
+}
+
+#livestream {
+	margin-bottom: 2em;
+}
+
+#livestream p {
+	text-align: center;
+	margin-bottom: 0;
+}
+
+.livestream_on_air p {
+	font-weight: bold;
+}
+
+.livestream_off_air p {
+	opacity: 0.5;
+}
+
+#livestream audio {
+	margin-top: 0;
+}
+
+#livestream-embedded-client {
+	border: 0;
+    display: block;
+    position: relative;
+
+	/*
+	resize: vertical;
+	overflow: auto;
+	*/
+
+	width: calc(100vw - 50px);
+    max-width: 760px;
+	height: 600px;
+	min-height: 300px;
+
+    left: 50%;
+    transform: translateX(-50%);
+}
+
+#livestream-embedded-client > iframe {
+	width: 100%;
+	height: 100%;
+	border: 0;
+	display: block;
+}
+
+.patron-subscription-price::-webkit-inner-spin-button {
+	-webkit-appearance: none;
+}
+
+.patron-subscription-price {
+	width: 3.1em;
+}
+
+select.patron-subscription-interval {
+	font-size: 100%;
+}
+
+#memberhome {
+	margin: 0 auto;
+}
+
+#memberhome .tabcontainer {
+	width: 80%;
+}
+
+#memberhome .tabcontainer.feeds {
+	width: 100%;
+}
+
+#memberhome .tabcontainer.feeds h3, #memberhome .tabcontainer.feeds p {
+	margin-left: 0.5em;
+	margin-right: 0.5em;
+}
+
+#memberhome table.account-info td {
+	vertical-align: baseline;
+}
+
+#memberhome table.account-info th.email {
+	width: 40px;
+	white-space: nowrap;
+}
+
+#memberhome table.account-info,
+#memberhome table.subscription-info {
+	border-spacing: 0;
+}
+
+#memberhome .subscription-info.multiple tbody.status tr:last-child th, #memberhome .subscription-info.multiple tbody.status tr:last-child td, #memberhome .subscription-info.multiple tbody.subscription tr:last-child th, #memberhome .subscription-info.multiple tbody.subscription tr:last-child td {
+	border-bottom: 0.5em solid transparent;
+}
+
+#memberhome .subscription-info.multiple tbody.subscription:last-child tr:last-child th, #memberhome .subscription-info.multiple tbody.subscription:last-child tr:last-child td {
+	border-bottom: 0;
+}
+
+#memberhome .account-info td, #memberhome .account-info th,
+#memberhome .subscription-info td, #memberhome .subscription-info th {
+	vertical-align: baseline;
+}
+
+#memberhome .account-info td,
+#memberhome .subscription-info td {
+	padding-bottom: 0.4em;
+}
+
+#memberhome .account-info th,
+#memberhome .subscription-info th {
+	text-align: left;
+	padding-right: 0.4em;
+	padding-left: 0;
+}
+
+#memberhome .gift-memberships h3 {
+	margin-bottom: 0.5em
+}
+
+#memberhome .gift-memberships > li {
+	margin-bottom: 0.75em;
+	line-height: 1.5;
+}
+
+#memberhome .gift-memberships li:last-child {
+	margin-bottom: 0;
+}
+
+#memberhome .gift-more {
+	margin-top: 0.25em;
+	margin-left: 1em;
+	display: none;
+}
+
+#memberhome .gift-more li {
+	margin-bottom: 0.5em;
+}
+
+#memberhome .gift-more ul {
+	margin-bottom: 0.5em;
+}
+
+#memberhome .gift-more .redemption {
+	margin-top: 0.5em;
+	margin-bottom: 0.5em;
+	padding-left: 0;
+}
+
+#memberhome .gift-more small.reassurance {
+	margin-top: 0.25em;
+}
+
+#memberhome .gift-more .redemption .message {
+	font-size: 90%;
+}
+
+.member-message {
+	width: fit-content;
+	max-width: 28em;
+	border: 1px solid hsl(213, 32.1%, 85.3%);
+	background-color: hsl(213, 36.1%, 95.3%);
+	color: hsl(213, 21.2%, 27.2%);
+	margin: auto;
+	padding: 0.75em 1em;
+}
+
+.patron-badge {
+	display: inline-block;
+	background-color: #ffda00;
+	border: 1px solid #d29f25;
+	font-variant: small-caps;
+	padding: 0px 3px 1.5px 3px;
+	margin: -1px 0 2px 3px;
+	font-size: 13px;
+	text-transform: lowercase;
+	color: black;
+	cursor: default;
+	line-height: 1;
+	vertical-align: middle;
+}
+
+article.faq h1 {
+	margin-top: 0;
+	margin-bottom: -0.5em;
+}
+
+article.faq h2.question {
+	font-size: 130%;
+	margin-bottom: 0;
+	margin-top: 1em;
+}
+
+article.faq :target, #memberhome :target {
+	background-color: #ffa;
+}
+
+input {
+	font-size: 0.9em;
+}
+
+input[type=submit] {
+	font-size: 1em;
+}
+
+select {
+	font-size: 1.1em;
+}
+
+img.verified-badge {
+	display: inline-block;
+	margin-bottom: -2px;
+}
+
+.existing-member-login {
+	text-align: center;
+	margin-top: -1em;
+}
+
+#start-a-new-subscription-form {
+	display: none;
+}
+
+#start-a-new-subscription-form .new-subscription-explanation p:last-child {
+	margin-bottom: 1.5em;
+}
+
+form.gift-membership.publisher input[type=text] {
+	display: inline-block;
+}
+
+form.memberaccount {
+	width: 80%;
+	text-align: center;
+	margin: 1em auto;
+}
+
+form.memberaccount .gift-memberships p, form.memberaccount h3 {
+	text-align: left;
+}
+
+form.memberaccount .gift-memberships p:last-child {
+	margin-bottom: 2em;
+}
+
+form.memberaccount label {
+	display: block;
+	width: 100%;
+	margin-top: 1em;
+	margin-bottom: 0.5em;
+}
+
+form.memberaccount label p {
+	margin-top: 0.25em;
+	opacity: 0.5;
+	font-size: 0.8em;
+}
+
+form.loginform input[type=password],
+form.memberaccount input[type=email] {
+	display: block;
+	width: 16em;
+	margin-left: auto;
+	margin-right: auto;
+	margin-bottom: 1em;
+}
+
+/* Visually hides an element while keeping it in the render tree (and thus
+   visible to password managers and accessibility tools) */
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+form.loginform .errors {
+	text-align: left;
+}
+
+form.loginform .or {
+	margin-top: 2em;
+	margin-bottom: 1em;
+}
+
+form.memberaccount input[type=checkbox] {
+	margin-right: 0.25em;
+}
+
+form.memberaccount input[type=submit] {
+	display: inline-block;
+	margin-top: 0.5em;
+}
+
+form.loginform input[type=submit] {
+	margin-top: 0;
+}
+
+form.memberaccount.gift-membership {
+	width: 100%;
+}
+
+form.memberaccount.gift-membership .membership-form {
+	margin: auto;
+	width: 80%;
+}
+
+form.memberaccount.gift-membership #hide-sender-email-option {
+	vertical-align: middle;
+	margin-top: 0.5em;
+}
+
+form.memberaccount.gift-membership #hide-sender-email-option label {
+	font-size: 85%;
+}
+
+form.memberaccount.gift-membership #hide-sender-email-option input {
+	vertical-align: middle;
+	margin: 0;
+}
+
+form.memberaccount.gift-membership p.info {
+	text-align: left;
+}
+
+form.memberaccount.gift-membership label.checkbox {
+	display: inline;
+}
+
+form.memberaccount.gift-membership input[type=email], form.memberaccount.gift-membership input[type=text] {
+	width: 20em;
+}
+
+.gift-validate p {
+	line-height: 1.67;
+}
+
+.gift-membership-redemption code.redemption {
+	font-weight: bold;
+}
+
+.gift-validate .redeem-url {
+	text-align: center;
+	font-weight: bold;
+}
+
+.gift-validate code.redeem {
+	font-size: 125%;
+}
+
+.gift-validate .important {
+	color: #d00;
+	font-weight: bold;
+	font-style: italic;
+	font-size: 125%;
+}
+
+.memberspinner {
+	display: inline-block;
+	position: relative;
+	width: 1em;
+	height: 1em;
+}
+
+.memberspinner div {
+	transform-origin: 0.5em 0.5em;
+	animation: memberspinner 1.2s linear infinite;
+}
+
+@keyframes memberspinner {
+0% {
+	opacity: 1;
+}
+
+100% {
+	opacity: 0;
+}
+}
+
+.memberspinner div:after {
+	content: " ";
+	display: block;
+	position: absolute;
+	top: 0.0375em;
+	left: 0.4525em;
+	width: 0.095em;
+	height: 0.225em;
+	border-radius: 30%;
+	background: hsl(213, 53.8%, 26.0%);
+}
+
+.memberspinner div:nth-child(1) {
+	transform: rotate(0deg);
+	animation-delay: -1.05s;
+}
+
+.memberspinner div:nth-child(2) {
+	transform: rotate(45deg);
+	animation-delay: -0.90s;
+}
+
+.memberspinner div:nth-child(3) {
+	transform: rotate(90deg);
+	animation-delay: -0.75s;
+}
+
+.memberspinner div:nth-child(4) {
+	transform: rotate(135deg);
+	animation-delay: -0.60s;
+}
+
+.memberspinner div:nth-child(5) {
+	transform: rotate(180deg);
+	animation-delay: -0.45s;
+}
+
+.memberspinner div:nth-child(6) {
+	transform: rotate(225deg);
+	animation-delay: -0.30s;
+}
+
+.memberspinner div:nth-child(7) {
+	transform: rotate(270deg);
+	animation-delay: -0.15s;
+}
+
+.memberspinner div:nth-child(8) {
+	transform: rotate(315deg);
+	animation-delay: 0s;
+}
+
+#loginredirect p {
+	opacity: 0.5;
+}
+
+#loginredirect a {
+	display: inline-block;
+	margin-top: 2em;
+}
+
+#recaptcha > div {
+	margin: 0 auto;
+}
+
+.lightmode_inline {
+	display: inline;
+}
+
+.darkmode_inline {
+	display: none;
+}
+
+@media (prefers-color-scheme: light) {
+	.lightmode_inline {
+		display: inline;
+	}
+
+	.darkmode_inline {
+		display: none;
+	}
+}
+
+@media (prefers-color-scheme: dark) {
+	.lightmode_inline {
+		display: none;
+	}
+
+	.darkmode_inline {
+		display: inline;
+	}
+
+	header h1 a {
+		color: #fff;
+	}
+
+	.metadata, .subtitle, footer {
+		color: #888;
+	}
+
+	a, #pagination a {
+		color: hsl(213, 64.3%, 72.0%);
+	}
+
+	a.current {
+		text-decoration: none;
+		color: hsl(213, 100.0%, 90.0%);
+	}
+
+	nav {
+		border-bottom-color: hsl(213, 3.1%, 24.3%);
+		border-top-color: hsl(213, 3.1%, 24.3%);
+	}
+
+	.subscribe_title {
+		color: hsl(213, 21.2%, 41.3%);
+	}
+
+	#topstrip {
+		background-image: linear-gradient(to right, hsl(213, 11.1%, 29.7%) 99%, transparent 100%);
+	}
+
+	.membersonlypromo {
+		color: white;
+		border-color: hsl(213, 31.8%, 56.0%);
+		background-color: hsl(213, 53.8%, 16.3%);
+	}
+
+	.member-message {
+		color: white;
+		border-color: hsl(213, 31.8%, 56.0%);
+		background-color: hsl(213, 53.8%, 16.3%);
+	}
+
+	.memberspinner div:after {
+		background: hsl(213, 64.3%, 72.0%);
+	}
+
+	article.faq :target {
+		background-color: #606000;
+		box-shadow: 0 0 0px 5px #5d5d04;
+	}
+}
+
+.tabbar {
+	display: flex;
+	justify-content: flex-start;
+}
+
+.tab {
+	display: inline-block;
+	text-decoration: none;
+	background-color: transparent;
+	border: 1px solid hsl(213, 13.6%, 88.4%);
+	border-bottom-color: transparent;
+	padding: 0.67em 1.2em;
+	margin-bottom: -1px;
+	margin-left: -1px;
+	border-top-left-radius: 0.75em;
+	border-top-right-radius: 0.75em;
+	flex-grow: 1;
+	text-align: center;
+}
+
+.tab:first-child {
+	margin-left: 0;
+}
+
+.tab.selected {
+	background-color: hsl(213, 94.6%, 98.2%);
+	border-bottom-color: hsl(213, 94.6%, 98.2%);
+}
+
+.tabcontent {
+	background-color: hsl(213, 94.6%, 98.2%);
+	border: 1px solid hsl(213, 13.6%, 88.4%);
+	padding: 0.5em 0.5em 1em 0.5em;
+	border-bottom-left-radius: 0.75em;
+	border-bottom-right-radius: 0.75em;
+}
+
+.tab_conditional {
+	display: none;
+}
+
+.tab_conditional.selected {
+	display: block;
+}
+
+.tab_description {
+	margin: 0.5em 0.67em;
+	padding-bottom: 1em;
+	border-bottom: 1px solid hsl(213, 13.6%, 88.4%);
+	color: hsl(213, 9.6%, 45.6%);
+}
+
+#currency_selection {
+	margin: 0 auto;
+	width: 100%;
+}
+
+#currency_selection .tab {
+	font-size: 1.5em;
+	padding: 0.33em;
+}
+
+.subscription_price_container {
+	display: flex;
+	justify-content: center;
+	flex-wrap: wrap;
+}
+
+.subscription_price_option {
+	text-align: center;
+}
+
+#qrcode {
+	width: 12.5em;
+	height: 12.5em;
+	margin: 0 auto;
+	padding: 0.5em;
+	background-color: white;
+	border: 1px solid hsl(213, 13.6%, 88.4%);
+}
+
+#qrcode img {
+	width: 100%;
+	height: 100%;
+	image-rendering: pixelated;
+}
+
+.memberbutton, #qrdirectlink, .subscribebutton, .patron-price {
+	text-decoration: none;
+	display: inline-block;
+	color: black;
+	border: 1px solid hsl(213, 100.0%, 73.8%);
+	border-radius: 1em;
+	padding: 0.5em 1em;
+	background-color: hsl(213, 62.9%, 91.9%);
+}
+
+.memberbutton.copybutton {
+	margin-top: 0.5em;
+}
+
+.memberbutton.copybutton.link {
+	margin: 0 0.25em;
+}
+
+.memberbutton.redeem {
+	padding: 0.5em 0.75em;
+	font-size: 90%;
+	float: right;
+	clear: both;
+	margin-left: 0.5em;
+}
+
+.memberbutton.change-email, .memberbutton.copy-redemption-url, .memberbutton.copy-redemption-code {
+	padding: 0.25em 0.6em;
+	margin-top: 0.5em;
+	margin-left: 0.25em;
+	font-size: 90%;
+}
+
+.memberbutton.copy-redemption-url, .memberbutton.redemption-code {
+	margin-top: 0;
+}
+
+.gift-membership-redemption .memberbutton.redeem {
+	float: none;
+}
+
+.gift-membership-redemption label {
+	font-size: 125%;
+	font-weight: bold;
+}
+
+.gift-membership-redemption #redemption-code {
+	font-size: 125%;
+	font-family: Courier, monospace;
+}
+
+.gift-membership-redemption form, .gift-membership-redemption div {
+	text-align: center;
+}
+
+.gift-membership-redemption div.errors {
+	text-align: left;
+}
+
+.gift-membership-redemption div {
+	margin: 0.75em 0;
+}
+
+.subscribebutton {
+	margin: 1em;
+}
+
+.subscribebutton.selected, .patron-price.selected {
+	border-color: hsl(213, 53.8%, 26.0%);
+	box-shadow: 0 0 0 5px hsl(213, 64.3%, 72.0%);
+}
+
+#selectedappcontainer {
+	display: none;
+}
+
+#selectedappcontainer.appselected {
+	display: block;
+}
+
+#qrdirectlinkcontainer {
+	text-align: center;
+	margin-bottom: 2em;
+}
+
+#qrdirectlinkcontainer h4 {
+	margin-bottom: 0.5em;
+}
+
+#qrdirectlink {
+	margin: 0 auto;
+}
+
+.memberbutton:hover, #qrdirectlink:hover, .subscribebutton:hover, .subscribebutton.selected, .patron-price:hover, #patron-price.selected {
+	background-color: hsl(213, 53.8%, 26.0%);
+	color: white;
+}
+
+.flex-break {
+	flex-basis: 100%;
+	height: 0;
+}
+
+.member-subscribe-button-container, #errors-placeholder {
+	text-align: center;
+	margin-top: 1em;
+}
+
+#member-subscribe-button {
+	font-size: 1em;
+}
+
+.patron-price, .patron-price-explanation {
+	display: none;
+}
+
+.patron-price-explanation {
+	text-align: left;
+	max-width: 80%;
+	margin-top: 0.9em
+}
+
+.patron-price-amount-help, .patron-price-amount-error {
+	display: none;
+	font-size: 80%;
+	text-align: left;
+	max-width: 80%;
+}
+
+.patron-amoount-and-interval {
+	display: inline;
+	white-space: nowrap;
+}
+
+.patron-currency-and-amount {
+	white-space: nowrap;
+}
+
+@media screen and (max-width: 535px) {
+	.patron-price-explanation, .patron-price-amount-help, .patron-price-amount-error {
+		max-width: 90%;
+	}
+
+	.patron-amoount-and-interval {
+		line-height: 210%;
+	}
+
+	.tab {
+		padding-left: 0.5em;
+		padding-right: 0.5em;
+	}
+
+	#memberhome {
+		width: 95%;
+	}
+
+	#memberhome .tabcontainer {
+		width: 95%;
+	}
+
+	form.memberaccount.gift-membership .membership-form {
+		width: 100%;
+	}
+}
+
+@media screen and (max-width: 212px) {
+	.patron-amoount-and-interval {
+		white-space: normal;
+	}
+}
+
+.patron-subscription-price {
+	padding-bottom: 0;
+	padding-top: 1px;
+}
+
+#show-membership-benefits, #membership-benefits {
+	margin-bottom: 1.75em;
+}
+
+.copyfixed {
+	width: 20em;
+}
+
+.qrtoggle {
+	padding-top: 0.5em;
+	padding-bottom: 0.5em;
+	border-radius: 0.5em;
+}
+
+.qrtoggle.selected {
+	background-color: hsl(213, 49.9%, 90.0%);
+}
+
+img.help-icon {
+	display: inline-block;
+	vertical-align: text-bottom;
+	vertical-align: bottom;
+	width: 1em;
+	height:1em;
+}
+
+form.add-password {
+	margin-top: 1em;
+}
+
+#add-password-help-icon {
+	cursor: pointer;
+}
+
+#add-password-form {
+    font-size: 95%;
+    opacity: 80%;
+}
+
+#add-password-form table + p {
+	margin-top: 0.75em;
+}
+
+#cancel-password-button {
+	margin-left: 10px;
+}
+
+#memberhome .passkey-list {
+	padding-left: 0;
+	margin: 0;
+	list-style: none;
+}
+
+#memberhome #add-passkey-button {
+	scroll-margin-top: 150px;
+}
+
+#register-passkey-button {
+	font-size: 1em;
+}
+
+#add-passkey-form-fields,
+#add-passkey-form-fields .passkey-actions {
+	margin-top: 1em;
+}
+
+#add-passkey-form-fields label {
+	font-weight: bold;
+}
+
+#add-passkey-form-fields #passkey-name {
+	font-size: 1em;
+}
+
+@media (prefers-color-scheme: dark) {
+	.subscribebutton {
+		color: #555;
+	}
+
+	.memberbutton, #qrdirectlink, #subscribecontainer {
+		border: 1px solid hsl(213, 64.3%, 72.0%);
+		color: hsl(213, 64.3%, 72.0%);
+		background-color: hsl(213, 3.1%, 24.3%);
+	}
+
+	.memberbutton:hover, #qrdirectlink:hover, .subscribebutton:hover {
+		background-color: hsl(213, 64.3%, 72.0%);
+	}
+
+	.qrtoggle.selected {
+		background-color: hsl(213, 3.1%, 24.3%);
+	}
+
+	#qrcode {
+		border-color: hsl(213, 8.3%, 89.1%);
+	}
+
+	.tabcontent {
+		background-color: hsl(213, 3.1%, 24.3%);
+		border-color: hsl(213, 1.0%, 49.5%);
+	}
+
+	.tab {
+		border-color: hsl(213, 1.0%, 49.5%);
+		border-bottom-color: transparent;
+	}
+
+	.tab.selected {
+		background-color: hsl(213, 3.1%, 24.3%);
+		border-bottom-color: hsl(213, 3.1%, 24.3%);
+	}
+
+	.tab_description {
+		margin: 0.5em 0.67em;
+		padding-bottom: 1em;
+		border-bottom: 1px solid hsl(213, 1.0%, 49.5%);
+		color: hsl(213, 20.8%, 68.4%);
+	}
+
+	.error {
+		color: #ff5959;
+	}
+}
+
+
+--></style>                <script>// Polyfill for Element.closest()
+if (typeof Element !== "undefined") {
+    if (!Element.prototype.matches) {
+        Element.prototype.matches = Element.prototype.msMatchesSelector || Element.prototype.webkitMatchesSelector;
+    }
+
+    if (!Element.prototype.closest) {
+        Element.prototype.closest = function (s) {
+            var el = this;
+
+            do {
+                if (el.matches(s)) return el;
+                el = el.parentElement || el.parentNode;
+            } while (el !== null && el.nodeType === 1);
+
+            return null;
+        };
+    }
+}
+
+// member_subscribe
+//
+//     Either select a subscription or do the subscribe action.
+//
+// e:
+//
+//     The subsciption element in the DOM (or an event)
+//
+// memberSubscribe:
+//
+//     True if this call is in response to the "Subscribe" button being
+//     pressed on the /member page
+//
+function member_subscribe(e, memberSubscribe)
+{
+    if (! e) return;
+
+    var target = null;
+    if (e instanceof Event) {
+        e.preventDefault();
+        target = e.target;
+    } else {
+        target = e;
+    }
+
+    var patron;     // true if a patron subscription is selected
+    var price;      // a price id for normal subscriptions, or a price amount for patrons
+    var interval;   // month or year
+    var currency;   // USD, GBP, etc.
+    var billingCycleAnchor; // a unix timestamp
+
+    var giftId; // a gift membership id
+
+    // If the target looks like an element
+    if (target.classList) {
+        // If this is a subscribe redirect, get all the info out of the data elements
+        if (target.id == 'subscriberedirect') {
+            patron   = target.getAttribute('data-patron');
+            interval = target.getAttribute('data-interval');
+            price    = target.getAttribute('data-price');
+            currency = target.getAttribute('data-currency');
+            billingCycleAnchor = target.getAttribute('data-billing-cycle-anchor');
+
+            giftId = target.getAttribute('data-gift-id');
+        }
+        else {
+            // If the element is not a subscribe button, find the subscribe button
+            // by searching up the DOM tree.
+            if (!target.classList.contains('subscribebutton')) {
+                target = target.closest('.subscribebutton');
+            }
+
+            if (target.classList.contains('patron-price')) {
+                patron = 1; // a patron subscription is selected
+                price = target.querySelector('input.patron-subscription-price').value;
+                interval = target.querySelector('select.patron-subscription-interval').value;
+            }
+        }
+    }
+
+    // If this is not a patron subscription, find the subscribe button and get the price from it
+    if (!patron) {
+        while (target && target.parentNode && ! target.getAttribute('data-price')) target = target.parentNode;
+        price = target.getAttribute('data-price');
+        clearAllPatronPriceFields();
+    }
+
+    // If we don't have a price and this is not a patron subscription, return
+    if (! price  && ! patron) return;
+
+    if (!billingCycleAnchor) {
+        var billingCycleAnchorHiddenField = document.getElementById('subscription_billing_cycle_anchor');
+
+        if (billingCycleAnchorHiddenField) {
+            billingCycleAnchor = billingCycleAnchorHiddenField.value;
+        }
+    }
+
+    if (!currency) {
+        currency = target.getAttribute('data-currency');
+    }
+
+    if (target.getAttribute('data-form-value-mode')) {
+        if (! currency) return;
+
+        document.getElementById('subscription_patron').value = patron ? 1 : '';
+        document.getElementById('subscription_interval').value = interval ? interval : '';
+        document.getElementById('subscription_currency_input').value = currency;
+        document.getElementById('subscription_price_input').value = price;
+
+        var subscribeButtons = Array.from(document.querySelectorAll('.subscribebutton'));
+        for (var i = 0; i < subscribeButtons.length; i++) subscribeButtons[i].classList.remove('selected');
+        target.classList.add('selected');
+
+        // If the selected subscription is not a patron subscription
+        if (!patron) {
+            var interval = target.getAttribute('data-interval');
+
+            // Set the interval on all the patron subscription pop-up menus to match the selected
+            // non-patron subscription's interval.
+            document.querySelectorAll('.patron-subscription-interval').forEach(function(item) {
+                item.value = interval;
+            });
+
+            // Update the patron price help text to match the newly set interval
+            updatePatronPriceHelpText();
+
+            // Clear any previous subscription errors
+            clearSubscriptionErrors();
+
+            // Hide the patron price help text
+            document.querySelectorAll('.patron-price-amount-help').forEach(function(item) {
+                item.style.display = "none";
+            });
+        }
+
+        if (!memberSubscribe) {
+            return;
+        }
+    }
+
+    var existingMemberCurrency = target.getAttribute('data-member-currency');
+
+    if (existingMemberCurrency && currency && existingMemberCurrency != currency) {
+        if (!confirmCurrencyChange()) {
+            return;
+        }
+    }
+
+    if (target.subscribeInProgress) return;
+    target.subscribeInProgress = true;
+
+    disableSubscribeButtons();
+
+    var fail = function(msg) {
+        if (e) {
+            alert(msg);
+            target.subscribeInProgress = false;
+        } else {
+            window.location.href = '/member';
+        }
+    };
+
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', '/member/new_checkout_session');
+    xhr.onreadystatechange = function() {
+        if (xhr.readyState == 4) {
+            if (xhr.status == 200) {
+                Stripe('pk_live_3stlnZxwZqbPzWVfmQCk9CmX00tKbA98Gk').redirectToCheckout({ sessionId: xhr.responseText }).then(function (result) { fail(result.error.message); });
+            } else {
+                enableSubscribeButtons();
+                fail('Sorry, an error occurred while contacting our payment processor. Please try again.\n\n(Status: ' + xhr.status + ')');
+            }
+        }
+    };
+
+    var formData = new FormData();
+
+    formData.append('price', price);
+
+    if (billingCycleAnchor) {
+        formData.append('billing_cycle_anchor', billingCycleAnchor);
+    }
+
+    if (patron) {
+        formData.append('patron', 1);
+        formData.append('interval', interval);
+        formData.append('currency', currency);
+    }
+
+    if (giftId) {
+        formData.append('gift_id', giftId);
+    }
+
+    xhr.send(formData);
+}
+
+function disableSubscribeButtons() {
+    [ 'member-subscribe-button', 'join-button' ]
+        .map(function (id) { return document.getElementById(id) }).forEach(function (e) {
+
+        if (e) {
+            e.disabled = true;
+        }
+    });
+}
+
+function enableSubscribeButtons() {
+    [ 'member-subscribe-button', 'join-button' ]
+        .map(function (id) { return document.getElementById(id) }).forEach(function (e) {
+
+        if (e) {
+            e.disabled = false;
+        }
+    });
+}
+
+function confirmCurrencyChange() {
+    return confirm(
+        'After changing currency, any previous subscription, billing information, and history will no longer be accessible IMMEDIATELY—even if you do not complete the payment process in the new currency.\n\n' +
+        'Are you sure you want to change currency?'
+    );
+}
+
+function select_tab(tab)
+{
+    if (tab instanceof Event) {
+        tab.preventDefault();
+        tab = tab.target;
+    }
+    while (tab && ! tab.classList.contains('tab')) tab = tab.parentNode;
+    if (! tab) return;
+
+    var tabcontainer = tab.parentNode;
+    while (tabcontainer && ! tabcontainer.classList.contains('tabcontainer')) tabcontainer = tabcontainer.parentNode;
+    if (! tabcontainer) return;
+
+    var tabvalue = tab.getAttribute('data-tab-value');
+    tabcontainer.value = tabvalue;
+
+    if (tab.classList.contains('currency_value')) {
+        var existingMemberCurrencyElement = document.getElementById('member-currency');
+        var existingMemberCurrency = existingMemberCurrencyElement ? existingMemberCurrencyElement.value : null;
+        var canceledSubscriptionInfo = document.getElementById('canceled-subscription-info');
+        var tabCurrency = tabvalue;
+
+        if (canceledSubscriptionInfo && existingMemberCurrency && existingMemberCurrency != tabCurrency) {
+            if (!confirmCurrencyChange()) {
+                return;
+            }
+        }
+    }
+
+    var tabs = Array.from(tabcontainer.querySelectorAll('.tab'));
+    for (var i = 0; i < tabs.length; i++) tabs[i].classList.remove('selected');
+    tab.classList.add('selected');
+
+    var conds = Array.from(tabcontainer.querySelectorAll('.tab_conditional'));
+    for (var i = 0; i < conds.length; i++) {
+        var condvalue = conds[i].getAttribute('data-tab-value');
+        if (condvalue && condvalue == tabvalue) conds[i].classList.add('selected');
+        else conds[i].classList.remove('selected');
+    }
+
+    var event = document.createEvent('Event');
+    event.initEvent('tabchange', true, true);
+    tabcontainer.dispatchEvent(event);
+}
+
+function currency_tab_changed(e)
+{
+    var tabvalue = e.target.getAttribute('data-tab-value');
+    var buttons = Array.from(e.target.querySelectorAll('.tab_conditional.selected .subscribebutton'));
+    if (! buttons.length) return;
+    var firstButton = buttons[0];
+    if (firstButton.getAttribute('data-form-value-mode')) member_subscribe(firstButton);
+}
+
+function updatePatronPriceHelpText() {
+    document.querySelectorAll('input.patron-subscription-price').forEach(function(input) {
+        input.querySelectorAll('.patron-price-amount-help').forEach(function(item) {
+            item.style.display = 'block';
+
+            var currency = item.getAttribute('data-currency');
+
+            var interval;
+
+            document.querySelectorAll('.patron-subscription-interval').forEach(function(item) {
+                interval = item.value
+            });
+
+            var amount;
+
+            document.querySelectorAll('.subscribebutton').forEach(function(item) {
+                if (item.getAttribute('data-currency') != currency || item.getAttribute('data-interval') != interval) {
+                    return;
+                }
+
+                amount = item.getAttribute('data-amount');
+            });
+
+            var minimumAmount = parseFloat(parseFloat(amount) + parseFloat(1)).toFixed(2);
+
+            item.querySelector('.patron-price-min-amount').innerHTML = minimumAmount;
+        });
+    });
+}
+
+function clearAllPatronPriceFields() {
+    // Clear the contents of all patron price text fields
+    document.querySelectorAll('input.patron-subscription-price').forEach(function (e) {
+        e.value = "";
+    });
+}
+
+function clearSubscriptionErrors() {
+    var errorsPlaceholder = document.getElementById('errors-placeholder');
+
+    if (errorsPlaceholder) {
+        errorsPlaceholder.innerHTML = "";
+    }
+
+    document.querySelectorAll('.errors').forEach(function (item) {
+        item.style.display = 'none';
+    });
+
+    document.querySelectorAll('.patron-price-amount-help').forEach(function (item) {
+        item.classList.remove('error');
+    });
+}
+
+function memberSubscriptionError(message) {
+    var errorsPlaceholder = document.getElementById('errors-placeholder');
+
+    if (!errorsPlaceholder) {
+        console.error('Missing errors placeholder');
+        alert('Subscription validation failed due to an unexpected condition. Please contact membership@atp.fm');
+        return;
+    }
+
+    errorsPlaceholder.innerHTML =
+        '<div class="errors">' + message + '</div>';
+}
+
+// Update the help text below all the patron price text fields
+function updatePatronPriceHelpText(interval) {
+    // For each patron price help text element
+    document.querySelectorAll('.patron-price-amount-help').forEach(function(item) {
+        item.style.display = 'block';
+
+        var currency = item.getAttribute('data-currency');
+
+        // If interval was not passed, get it from the pop-up menu that corresponds to this help text
+        if (!interval) {
+            document.querySelectorAll('select.patron-subscription-interval').forEach(function(item) {
+                interval = item.value
+            });
+        }
+
+        var amount;
+
+        // Get the amount from the fixed-price subscribe button that matches this currency and interval
+        document.querySelectorAll('.subscribebutton').forEach(function(item) {
+            if (item.getAttribute('data-currency') == currency &&
+                item.getAttribute('data-interval') == interval &&
+                !item.classList.contains('patron-price')
+            ) {
+                if (amount) {
+                    console.error('Found multiple standard subscription elements when looking for amount');
+                    alert('Subscription failed due to an unexpected condition. Please contact membership@atp.fm');
+                    throw new Error('Found multiple standard subscription elements when looking for amount');
+                }
+
+                amount = item.getAttribute('data-amount');
+            }
+        });
+
+        var minimumAmount = parseFloat(parseFloat(amount) + parseFloat(1)).toFixed(2);
+
+        // Set the "min" attribute on the text field (even though browsers seem to ignore it?)
+        item.parentElement.querySelector('input.patron-subscription-price').setAttribute('min', minimumAmount);
+
+        // Set the minimum price value in the help text
+        item.querySelector('.patron-price-min-amount').innerHTML = minimumAmount;
+    });
+}
+
+var currencyFormatters = {};
+
+function formatCurrency(amount, currency) {
+    currency = currency.toUpperCase();
+
+    if (!Intl || !Intl.NumberFormat) {
+        return currency + " " + amount;
+    }
+
+    var formatter = currencyFormatters[currency] ??= new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: currency,
+    });
+
+    return formatter.format(amount);
+}
+
+function validateSubscription(e, join) {
+    clearSubscriptionErrors();
+
+    var subscriptionElement;
+
+    // Find the selected subscription element
+    document.querySelectorAll('.subscribebutton').forEach(function(item) {
+        if (!item.classList.contains('selected') || isHidden(item)) {
+            return;
+        }
+
+        // There should be only one of these
+        if (subscriptionElement) {
+            console.error('Found multiple subscription elements');
+            alert('Subscription failed due to an unexpected condition. Please contact membership@atp.fm');
+            throw new Error('Found multiple subscription elements');
+        }
+
+        subscriptionElement = item;
+    });
+
+    // Do client-side validation
+    var currency = document.getElementById('subscription_currency_input').value
+    var price    = document.getElementById('subscription_price_input').value;
+    var patron   = document.getElementById('subscription_patron').value > 0;
+    var interval = document.getElementById('subscription_interval').value;
+
+    if (patron) {
+        if (!price || !price.match(/\S/)) {
+            memberSubscriptionError('Please enter a valid price or select a fixed-price subscription.');
+            return false;
+        }
+
+        if (!interval || !interval.match(/\S/)) {
+            memberSubscriptionError('Invalid subscription currency.');
+            return false;
+        }
+
+        if (interval != 'month' && interval != 'year') {
+            memberSubscriptionError('Invalid subscription interval.');
+            return false;
+        }
+
+        if (!currency || !currency.match(/\S/)) {
+            memberSubscriptionError('Missing subscription currency.');
+            return false;
+        }
+
+        if (!['USD', 'GBP', 'EUR'].includes(currency)) {
+            memberSubscriptionError('Invalid subscription currency.');
+            return false;
+        }
+
+        var standardElement;
+        var standardPrice;
+
+        // Find the subscription element for the patron currency and interval
+        document.querySelectorAll('.subscribebutton').forEach(function(item) {
+            if (item.getAttribute('data-currency') == currency &&
+                item.getAttribute('data-interval') == interval &&
+                !item.classList.contains('patron-price')
+            ) {
+                // There should be only one of these
+                if (standardElement) {
+                    // Failing client-side validation is not fatal. Server-side
+                    // validation will catch any errors, in the end.
+                    console.error('Found multiple standard subscription elements');
+                    return;
+                }
+
+                standardElement = item;
+
+                standardPrice = standardElement.getAttribute('data-amount');
+            }
+        });
+
+        if (standardPrice) {
+            var minimumPatronPrice = parseFloat(standardPrice) + parseFloat(1);
+
+            if (parseFloat(price) < minimumPatronPrice) {
+                memberSubscriptionError('Please enter a valid price or select a fixed-price subscription.');
+
+                document.querySelectorAll('.patron-price-amount-help').forEach(function (item) {
+                    if (!isHidden(item)) {
+                        item.classList.add('error');
+                    }
+                });
+
+                return false;
+            }
+
+            // Add an additional confirmation for monthly subscriptions that are very high
+            if (interval == 'month' && parseFloat(price) > (parseFloat(standardPrice) * 10)) {
+                var ok = confirm('It seems like you might have accidentally selected "month" ' +
+                    'instead of "year" from the month/year pop-up menu.\n\nAre you sure you ' +
+                    'really want to subscribe for ' + formatCurrency(price, currency) +
+                    ' per MONTH!?');
+
+                if (!ok) {
+                    return false;
+                }
+            }
+        }
+        else {
+            // Failing client-side validation is not fatal. Server-side
+            // validation will catch any errors, in the end.
+            console.error('Failed to find standard subscription price for ' + currency + ', ' + interval);
+        }
+    }
+    else {
+        // Non-patron subscription
+        //
+        // Redirect to the renewal screen if this is an attempt to start a new
+        // subscription for an existing canceled subscription of the same kind.
+        var canceledSubscriptionInfo = document.getElementById('canceled-subscription-info');
+
+        if (canceledSubscriptionInfo) {
+            var info = canceledSubscriptionInfo.value.split(':');
+            var canceledAmount   = parseFloat(info[0]);
+            var canceledCurrency = (info[1] || '').toLowerCase();
+            var canceledInterval = (info[2] || '').toLowerCase();
+
+            // Find the subscription element for the selected currency and interval
+            var selectedSubscription = document.querySelector('.subscribebutton.selected');
+
+            if (selectedSubscription) {
+                if ((selectedSubscription.getAttribute('data-currency') || '').toLowerCase() == canceledCurrency
+                    && (selectedSubscription.getAttribute('data-interval') || '').toLowerCase() == canceledInterval
+                    && parseFloat(selectedSubscription.getAttribute('data-amount')) == canceledAmount
+                ) {
+                    window.location.href = '/member/billing';
+                    return true;
+                }
+            }
+            else {
+                console.error('Could not find selected subscription during non-patron subscription validation.');
+            }
+        }
+    }
+
+    if (join) {
+        return true;
+    }
+    else {
+        member_subscribe(subscriptionElement, true);
+    }
+}
+
+function showNewSubscriptionForm() {
+    var startNewSubscriptionLink = document.getElementById('start-a-new-subscription-link');
+    var startNewSubscriptionText = document.getElementById('start-a-new-subscription-text');
+    var startNewSubscriptionForm = document.getElementById('start-a-new-subscription-form');
+    var startPostGiftSubscriptionText = document.getElementById('start-a-post-gift-subscription-text');
+
+    if (startNewSubscriptionForm) {
+        startNewSubscriptionLink.style.display = 'none';
+        startNewSubscriptionText.style.display = 'none';
+        startNewSubscriptionForm.style.display = 'block';
+
+        if (startPostGiftSubscriptionText) {
+            startPostGiftSubscriptionText.style.display = 'none';
+        }
+    }
+    else {
+        alert('Sorry, an error occurred while attempting to configure the subscription form.');
+    }
+}
+
+function isHidden(element) {
+    if (element.offsetWidth || element.offsetHeight || element.getClientRects().length) {
+        return false;
+    }
+    else  {
+        return true;
+    }
+}
+
+window.addEventListener('DOMContentLoaded', function(e) {
+    var spinners = Array.from(document.querySelectorAll('.memberspinner'));
+    for (var i = 0; i < spinners.length; i++) {
+        for (var j = 0; j < 8; j++) spinners[i].appendChild(document.createElement('div'));
+    }
+
+    var loginredirect = document.getElementById('loginredirect');
+    if (loginredirect) setTimeout(function() { window.location.href = loginredirect.getAttribute('data-redirect'); }, 500);
+
+    var subscriberedirect = document.getElementById('subscriberedirect');
+    if (subscriberedirect) member_subscribe(subscriberedirect);
+
+    var subscribeButtons = Array.from(document.querySelectorAll('.subscribebutton'));
+    for (var i = 0; i < subscribeButtons.length; i++) subscribeButtons[i].addEventListener('click', member_subscribe);
+
+    var tabcontainers = Array.from(document.querySelectorAll('.tabcontainer'));
+    for (var i = 0; i < tabcontainers.length; i++) {
+        tabcontainers[i].value = tabcontainers[i].getAttribute('data-value');
+        var lastSelTab = tabcontainers[i].querySelector('.tab[data-tab-value="' + tabcontainers[i].value + '"]');
+        if (lastSelTab) select_tab(lastSelTab);
+
+        var tabs = Array.from(tabcontainers[i].querySelectorAll('.tab'));
+        for (var j = 0; j < tabs.length; j++) tabs[j].addEventListener('click', select_tab);
+    }
+
+    var currencyselector = document.getElementById('currency_selection');
+    if (currencyselector) currencyselector.addEventListener('tabchange', currency_tab_changed);
+
+    // Handle events for the "I want to pay more!" link
+    document.querySelectorAll('.patron-opt-in a').forEach(function(link) {
+        link.addEventListener('click', function(e) {
+            e.preventDefault();
+
+            // Hide the link, now that it's been clicked
+            document.querySelectorAll('.patron-opt-in').forEach(function(item) {
+                item.style.display = 'none';
+            });
+
+            // Unselect all the subscription buttons
+            document.querySelectorAll('.subscribebutton').forEach(function(item) {
+                item.classList.remove('selected');
+            });
+
+            // Show the patron price explanation text
+            document.querySelectorAll('.patron-price-explanation').forEach(function(item) {
+                item.style.display = 'block';
+            });
+
+            // Show and select all the patron price buttons
+            document.querySelectorAll('.patron-price').forEach(function(item) {
+                item.style.display = 'block';
+                item.classList.add("selected");
+            });
+
+            // Get the element for the patron button that corresponds to link that was clicked
+            var patronButton = e.target.closest('.subscription_price_container').querySelector('.patron-price.subscribebutton');
+
+            // Run the normal subscription handler, as if the button had been clicked
+            member_subscribe(patronButton);
+        });
+    });
+
+    // Handle events for the patron price amount text field
+    document.querySelectorAll('input.patron-subscription-price').forEach(function(input) {
+        input.addEventListener('focus', function(e) {
+            updatePatronPriceHelpText();
+        });
+
+        // Keep the subscription_price_input hidden field value in sync with the text field value
+        input.addEventListener('input', function(e) {
+            document.getElementById('subscription_price_input').value = e.target.value;
+        });
+
+        // Keep the subscription_price_input hidden field value in sync with the text field value
+        input.addEventListener('propertyChange', function(e) {
+            document.getElementById('subscription_price_input').value = e.target.value;
+        });
+    });
+
+    // Handle events for the patron interval pop-up menu
+    document.querySelectorAll('select.patron-subscription-interval').forEach(function(select) {
+        select.addEventListener('change', function(e) {
+            document.getElementById('subscription_interval').value = select.value;
+
+            // When switching to month, clear the patron price value to prevent
+            // people from accidentally submitting a large value entered when
+            // the interval was set to "year".
+            if (select.value == "month") {
+                clearAllPatronPriceFields();
+                // Also clear the subscription_price_input hidden field value
+                document.getElementById('subscription_price_input').value = "";
+            }
+
+            updatePatronPriceHelpText(select.value);
+        });
+    });
+
+    var joinButton = document.getElementById('join-button');
+
+    if (joinButton) {
+        // Handle events for the "Create Membership Account" button on the join page
+        joinButton.addEventListener('click', function(e) {
+            var ok = validateSubscription(e.target, true);
+
+            if (!ok) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+        });
+    }
+
+    var memberSubscribeButton = document.getElementById('member-subscribe-button');
+
+    if (memberSubscribeButton) {
+        // Handle events for the "Subscribe" button on the member page
+        memberSubscribeButton.addEventListener('click', function(e) {
+            validateSubscription(e.target, false);
+        });
+    }
+
+    // Enable the "Show me the benefits of membership" link on the member page
+    var showMembershipBenefitsLink = document.getElementById('show-membership-benefits');
+    var memberBenefits = document.getElementById('membership-benefits');
+
+    if (showMembershipBenefitsLink) {
+        showMembershipBenefitsLink.addEventListener('click', function (e) {
+            if (memberBenefits) {
+                memberBenefits.style.display = 'block';
+                showMembershipBenefitsLink.style.display = 'none';
+                e.preventDefault();
+            }
+            else {
+                window.location.href = '/join';
+            }
+        });
+    }
+
+    if (window.location.hash == '#new-subscription') {
+        if (document.getElementById('start-a-new-subscription-form')) {
+            showNewSubscriptionForm();
+        }
+        else {
+            // Remove the fragment without causing a page reload
+            window.location.replace("#");
+
+            if (typeof window.history.replaceState == 'function') {
+                history.replaceState({}, '', window.location.href.slice(0, -1));
+            }
+        }
+    }
+
+    var startNewSubscriptionLink = document.getElementById('start-a-new-subscription-link');
+
+    if (startNewSubscriptionLink) {
+        startNewSubscriptionLink.addEventListener('click', showNewSubscriptionForm);
+    }
+
+    var startPostGiftSubscriptionLink = document.getElementById('start-a-post-gift-subscription-link');
+
+    if (startPostGiftSubscriptionLink) {
+        startPostGiftSubscriptionLink.addEventListener('click', showNewSubscriptionForm);
+    }
+
+    if (window.performance && window.performance.navigation && window.performance.navigation.type === window.performance.navigation.TYPE_BACK_FORWARD) {
+        enableSubscribeButtons();
+    }
+
+    document.querySelectorAll('form.gift-membership').forEach(function(form) {
+        form.addEventListener('submit', function(e) {
+            var senderEmailField = document.getElementById('sender-email');
+            var recipientEmailField = document.getElementById('recipient-email');
+            var recipientEmail2Field = document.getElementById('recipient-email2');
+
+            if (!(senderEmailField && recipientEmailField && recipientEmail2Field)) {
+                return;
+            }
+
+            var senderEmail = senderEmailField.innerText.replace(/\s+/g, '').toLowerCase();
+            var recipientEmail = recipientEmailField.value.replace(/\s+/g, '').toLowerCase();
+            var recipientEmail2 = recipientEmail2Field.value.replace(/\s+/g, '').toLowerCase();
+
+            // This is handled server-side
+            if (recipientEmail != recipientEmail2) {
+                return;
+            }
+
+            if (senderEmail == recipientEmail) {
+                var ok = confirm("The sender email and recipient email for this gift are the same. Are you sure you want to buy a gift membership for yourself?\n\n(This is a perfectly acceptable thing to do. We’re just making sure you’re doing it intentionally. If this is not what you intended, click “Cancel”)");
+
+                if (!ok) {
+                    e.preventDefault();
+                }
+            }
+        });
+    });
+
+    var giftMembershipForm = document.querySelector('form.gift-membership');
+
+    var loginWithEmailButton = document.getElementById('login-with-email');
+
+    var loginWithHiddenField = document.getElementById('login-with');
+
+    if (loginWithEmailButton && loginWithHiddenField) {
+        loginWithEmailButton.addEventListener('click', function(e) {
+            loginWithHiddenField.value = 'email';
+        });
+    }
+
+    var loginWithPasswordButton = document.getElementById('login-with-password');
+
+    if (loginWithPasswordButton) {
+        loginWithPasswordButton.addEventListener('click', function(e) {
+            loginWithHiddenField.value = 'password';
+        });
+    }
+
+    var loginEmailField = document.getElementById('email');
+    var loginPasswordField = document.getElementById('password');
+    var loginEnterKeyField = document.getElementById('login-enter-key');
+
+    if (loginEmailField && loginPasswordField && loginEnterKeyField && loginWithEmailButton && loginWithPasswordButton) {
+        loginEmailField.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                loginEnterKeyField.value = 1;
+            }
+        });
+
+        loginPasswordField.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                loginEnterKeyField.value = 1;
+            }
+        });
+    }
+
+    // Passkey login
+    (function() {
+        var passkeySection = document.getElementById('passkey-login-section');
+        var loginButton = document.getElementById('login-with-passkey');
+        var status = document.getElementById('passkey-login-status');
+        var emailField = document.getElementById('email');
+        var loginTypeField = document.getElementById('login-type');
+
+        var adminLogin = loginTypeField ? loginTypeField.value == 'admin' : false;
+
+        if (!(passkeySection && loginButton && status && emailField)) {
+            return;
+        }
+
+        if (typeof isWebAuthnSupported === 'function' && isWebAuthnSupported()) {
+            passkeySection.style.display = 'block';
+
+            if (typeof startPasskeyAutofill === 'function') {
+                startPasskeyAutofill(adminLogin);
+            }
+        }
+        else {
+            return;
+        }
+
+        loginButton.addEventListener('click', async function(e) {
+            e.preventDefault();
+
+            // Abort any pending conditional UI request to avoid conflicts
+            if (typeof abortPasskeyAutofill === 'function') {
+                abortPasskeyAutofill();
+            }
+
+            var email = emailField ? emailField.value.trim() : '';
+
+            status.textContent = '';
+            loginButton.disabled = true;
+
+            try {
+                if (!email) {
+                    // No email entered - show the passkey picker modal
+                    var conditionalFormData = new FormData();
+                    if (adminLogin) conditionalFormData.append('admin_login', '1');
+
+                    var optionsResponse = await fetch('/login/passkey_auth_options_conditional', {
+                        method: 'POST',
+                        body: conditionalFormData
+                    });
+                    var options = await optionsResponse.json();
+
+                    if (options.error) {
+                        throw new Error(options.error);
+                    }
+
+                    options.publicKey.challenge = base64urlToBuffer(options.publicKey.challenge);
+
+                    // Call without conditional mediation to show the full picker modal
+                    var credential = await navigator.credentials.get(options);
+
+                    // User selected a passkey, complete authentication
+                    var response = await fetch('/login/passkey_auth', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            adminLogin: adminLogin,
+                            id: credential.id,
+                            rawId: bufferToBase64URL(credential.rawId),
+                            type: credential.type,
+                            response: {
+                                clientDataJSON: bufferToBase64URL(credential.response.clientDataJSON),
+                                authenticatorData: bufferToBase64URL(credential.response.authenticatorData),
+                                signature: bufferToBase64URL(credential.response.signature),
+                                userHandle: credential.response.userHandle
+                                    ? bufferToBase64URL(credential.response.userHandle)
+                                    : null
+                            }
+                        })
+                    });
+
+                    var result = await response.json();
+
+                    if (result.success && result.redirect) {
+                        window.location.href = result.redirect;
+                    }
+                    else {
+                        status.textContent = result.error || 'Authentication failed.';
+                        loginButton.disabled = false;
+                    }
+                }
+                else {
+                    // Email was entered - use the existing email-based flow
+                    if (typeof authenticateWithPasskey !== 'function') {
+                        throw new Error('Passkey support not loaded.');
+                    }
+
+                    var result = await authenticateWithPasskey(email, adminLogin);
+
+                    if (!result.success) {
+                        status.textContent = result.error || 'Authentication failed.';
+                        loginButton.disabled = false;
+                    }
+                    // Success redirects automatically via authenticateWithPasskey
+                }
+            }
+            catch (err) {
+                status.textContent = err.message || 'An error occurred.';
+                loginButton.disabled = false;
+            }
+        });
+    })();
+});
+
+</script>        <meta name="og:image" content="https://cdn.atp.fm/artwork">
+        <meta name="twitter:site" content="@atpfm">        <meta name="og:title" content="Accidental Tech Podcast: 600: Everyone Ends Up at Crab">
+<meta name="og:description" content="Three nerds discussing tech, Apple, programming, and loosely related matters.">
+
+                    <link rel="me" href="https://mastodon.social/@atpfm">
+            </head>
+    <body>
+        <div id="topstrip_container"><div id="topstrip"><svg id="topstrip_corner" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 194 44"><path fill="#119AD6" d="M73.93 44.02l24.55-44h14.74l-24.56 44H73.93zm0 0"></path><path fill="#934196" d="M59.19 44.02l24.56-44h14.73l-24.55 44H59.19zm0 0"></path><path fill="#E33A41" d="M44.46 44.02l24.55-44h14.74l-24.56 44H44.46zm0 0"></path><path fill="#F17F21" d="M29.72 44.02l24.56-44h14.73l-24.55 44H29.72zm0 0"></path><path fill="#F6B421" d="M14.99 44.02l24.56-44h14.73l-24.56 44H14.99zm0 0"></path><path fill="#64B648" d="M.26 44.02l24.55-44h14.74l-24.56 44H.26zm0 0"></path><path fill="#BAC2CC" d="M91.12 44.02l24.55-44h14.74v44h-14.74V24.46l-9.82 19.56H91.12zm0 0M132.86.02v14.66h7.37v29.34h14.73V14.68h7.37V.02h-29.47zm0 0M179.52.02h-14.73v44h14.73V29.35c8.14 0 14.74-6.57 14.74-14.67S187.66.02 179.52.02zm0 0"></path></svg></div></div>        <header>
+                        <h1><span class="header_svg_container"><a title="Home" href="/"><svg role="img" aria-label="Accidental Tech Podcast" class="header_svg lightmode_inline" viewBox="0 0 211 18"><title>Accidental Tech Podcast</title><image xlink:href="https://cdn.atp.fm/header-text" width="211" height="18"></image></svg><svg role="img" aria-label="Accidental Tech Podcast" class="header_svg darkmode_inline" viewBox="0 0 211 18"><title>Accidental Tech Podcast</title><image xlink:href="https://cdn.atp.fm/header-text-dark" width="211" height="18"></image></svg></a></span></h1>
+
+            <div class="subtitle">Three nerds discussing tech, Apple, programming, and loosely related matters. Hosted by <a href="https://marco.org/">Marco Arment</a>, <a href="https://www.caseyliss.com/">Casey Liss</a>, and <a href="https://hypercritical.co/">John Siracusa</a>.</div>
+
+                            <div class="subscribe">
+                    <div class="subscribe_title">Listen for free in your favorite podcast app:</div>
+                                            <div class="subscribe_badge">
+                            <a href="https://podcasts.apple.com/us/podcast/id617416468"><svg role="img" aria-label="Apple Podcasts" class="" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26"><defs><linearGradient id="apl_a" x1="13.08" y1=".5" x2="13.08" y2="25.66" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#F452FF"></stop><stop offset="1" stop-color="#832BC1"></stop></linearGradient></defs><path fill-rule="evenodd" fill="url(#apl_a)" d="M25.16 22.31c-.24.62-.81 1.49-1.61 2.11-.46.36-1.01.7-1.77.92-.81.24-1.8.32-3.04.32H7.42c-1.24 0-2.24-.08-3.04-.32-.76-.22-1.31-.56-1.78-.92-.8-.62-1.36-1.49-1.61-2.11C.5 21.06.5 19.64.5 18.74V7.42c0-.9 0-2.32.49-3.57.25-.62.81-1.49 1.61-2.11.47-.36 1.02-.7 1.78-.92C5.18.58 6.18.5 7.42.5h11.32c1.24 0 2.23.08 3.04.32.76.22 1.31.56 1.77.92.8.62 1.37 1.49 1.61 2.11.49 1.25.5 2.67.5 3.57v11.32c0 .9-.01 2.32-.5 3.57zm0 0"></path><path fill="#FFF" d="M14.9 14.96c-.37-.4-1.04-.65-1.82-.65s-1.45.25-1.82.65c-.2.21-.31.42-.34.73-.06.58-.03 1.09.04 1.9.07.77.19 1.8.36 2.85.11.74.21 1.14.29 1.43.14.47.66.88 1.47.88.81 0 1.33-.41 1.47-.88.08-.29.18-.69.29-1.43.17-1.05.29-2.08.36-2.85.07-.81.1-1.32.04-1.9-.04-.31-.14-.52-.34-.73zm-3.88-3.55c0 1.14.92 2.06 2.06 2.06 1.14 0 2.06-.92 2.06-2.06 0-1.13-.92-2.06-2.06-2.06-1.14 0-2.06.93-2.06 2.06zm2.04-8.12c-4.82.01-8.77 3.92-8.83 8.73-.04 3.91 2.45 7.24 5.92 8.47.09.03.17-.04.16-.13-.05-.31-.09-.61-.13-.91a.285.285 0 00-.18-.24c-2.75-1.2-4.67-3.96-4.63-7.15.04-4.19 3.46-7.61 7.65-7.64 4.28-.03 7.78 3.44 7.78 7.72 0 3.16-1.91 5.88-4.64 7.07-.1.04-.16.14-.18.24-.04.3-.08.6-.13.91-.01.09.08.16.16.13 3.44-1.22 5.92-4.5 5.92-8.35 0-4.89-3.98-8.87-8.87-8.85zm-.16 4.06c2.73-.11 4.98 2.08 4.98 4.79 0 1.38-.58 2.62-1.51 3.49-.08.08-.13.18-.12.29.02.33.01.65-.01 1.01-.01.1.1.16.18.11a5.918 5.918 0 002.59-4.9c0-3.35-2.78-6.06-6.16-5.92-3.14.12-5.65 2.7-5.69 5.84-.03 2.07 1.01 3.89 2.59 4.98.08.05.19-.01.18-.11-.02-.36-.03-.68-.01-1.01a.391.391 0 00-.11-.29c-.97-.9-1.56-2.19-1.52-3.62.07-2.51 2.09-4.57 4.61-4.66zm0 0"></path><title>Apple Podcasts</title></svg></a>
+                            <a class="appname" href="https://podcasts.apple.com/us/podcast/id617416468">Apple Podcasts</a>
+                        </div>
+                                                <div class="subscribe_badge">
+                            <a href="https://overcast.fm/itunes617416468"><svg role="img" aria-label="Overcast" class="" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26"><defs><linearGradient id="ocst_a" x1="13" y1="-.08" x2="13" y2="26.08" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#F93"></stop><stop offset="1" stop-color="#FF7833"></stop></linearGradient><linearGradient id="b" x1="13" y1="23.5" x2="13" y2="2.5" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#292E33"></stop><stop offset="1" stop-color="#434E59"></stop></linearGradient></defs><path fill-rule="evenodd" fill="url(#ocst_a)" d="M25.01 22.17c-.25.62-.81 1.49-1.6 2.1-.46.35-1.01.69-1.76.91-.8.24-1.79.32-3.02.32H7.37c-1.22 0-2.22-.08-3.02-.32a5.28 5.28 0 01-1.76-.91c-.79-.61-1.35-1.48-1.59-2.1-.49-1.25-.5-2.65-.5-3.54V7.37c0-.89.01-2.29.5-3.53.24-.63.8-1.5 1.59-2.11A5.28 5.28 0 014.35.82C5.15.58 6.15.5 7.37.5h11.26c1.23 0 2.22.08 3.02.32.75.22 1.3.56 1.76.91.79.61 1.35 1.48 1.6 2.11.49 1.24.49 2.64.49 3.53v11.26c0 .89 0 2.29-.49 3.54zm0 0"></path><circle fill="#FFF" cx="13" cy="13" r="9.5"></circle><path fill-rule="evenodd" fill="url(#b)" d="M13 23.5C7.2 23.5 2.5 18.8 2.5 13S7.2 2.5 13 2.5 23.5 7.2 23.5 13 18.8 23.5 13 23.5zm0-4.13l.81-.81-.81-3.02-.81 3.02.81.81zm-1-.08l-.4 1.47.94-.93-.54-.54zm2 0l-.53.54.93.93-.4-1.47zm.73 2.73L13 20.29l-1.73 1.73h.01c1.14.22 2.3.22 3.43 0h.02zM13 3.82v-.01c-5.08 0-9.18 4.11-9.18 9.19 0 3.91 2.48 7.4 6.18 8.68l1.95-7.29c-.77-.58-.93-1.68-.34-2.45a1.73 1.73 0 012.44-.34 1.743 1.743 0 010 2.79l1.96 7.29H16c4.79-1.65 7.34-6.88 5.69-11.68A9.2 9.2 0 0013 3.81v.01zm0 0"></path><path fill-rule="evenodd" fill="#F93" d="M19 17.55l-.01.01a.66.66 0 01-.91.12h.01a.612.612 0 01-.16-.85l.02-.02.03-.05a6.752 6.752 0 00-.06-7.63l.03.06a.596.596 0 01.11-.85c.01-.01.02-.02.03-.02v-.01c.29-.2.69-.14.91.14a7.942 7.942 0 010 9.1zm-3.19-1.72h-.01a.75.75 0 01.04-1c.88-1.06.88-2.6 0-3.66a.763.763 0 01-.04-1.01h.01c.22-.26.61-.29.87-.07.02.01.04.03.05.05l.03.02a4.318 4.318 0 01-.06 5.73l.03-.03a.63.63 0 01-.89.02c0-.02-.02-.04-.03-.05zm-5.62 0c-.22.26-.61.3-.87.08-.02-.02-.04-.03-.05-.05l-.03-.03a4.318 4.318 0 01.06-5.73l-.03.04a.63.63 0 01.89-.02c0 .02.02.03.03.04h.01c.24.3.23.73-.04 1.01-.88 1.06-.88 2.6 0 3.66.27.28.28.71.04 1h-.01zm-2.28 1.86c-.29.2-.69.14-.91-.14a7.942 7.942 0 010-9.1l.01-.01c.21-.28.62-.33.91-.12h-.01c.28.19.35.58.15.85 0 .01 0 .01-.01.02l-.03.05a6.752 6.752 0 00.06 7.63l-.03-.06a.596.596 0 01-.14.87v.01zm0 0"></path><title>Overcast</title></svg></a>
+                            <a class="appname" href="https://overcast.fm/itunes617416468">Overcast</a>
+                        </div>
+                                                <div class="subscribe_badge">
+                            <a href="https://pca.st/itunes/617416468"><svg role="img" aria-label="Pocket Casts" class="" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26"><path fill-rule="evenodd" fill="#F43E37" d="M9.21.5h7.57c2.51 0 3.77 0 5.11.42 1.49.54 2.64 1.7 3.18 3.18.43 1.35.43 2.6.43 5.11v7.57c0 2.51 0 3.77-.43 5.11a5.295 5.295 0 01-3.18 3.18c-1.34.43-2.6.43-5.11.43H9.21c-2.51 0-3.76 0-5.11-.43a5.295 5.295 0 01-3.18-3.18C.5 20.55.5 19.29.5 16.78V9.21C.5 6.7.5 5.45.92 4.1A5.32 5.32 0 014.1.92C5.45.5 6.7.5 9.21.5zm0 0"></path><path fill-rule="evenodd" fill="#FFF" d="M2.89 12.89c0-5.52 4.48-10 10-10s10 4.48 10 10h-2.5c0-4.14-3.36-7.5-7.5-7.5-4.14 0-7.5 3.36-7.5 7.5 0 4.14 3.36 7.5 7.5 7.5v2.5c-5.52 0-10-4.48-10-10zm10 6c-3.31 0-6-2.69-6-6s2.69-6 6-6 6 2.69 6 6h-2.18a3.82 3.82 0 10-3.82 3.82v2.18zm0 0"></path><title>Pocket Casts</title></svg></a>
+                            <a class="appname" href="https://pca.st/itunes/617416468">Pocket Casts</a>
+                        </div>
+                                                <div class="subscribe_badge">
+                            <a href="https://castro.fm/itunes/617416468"><svg role="img" aria-label="Castro" class="" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26"><defs><linearGradient id="cstr_a" x1="0" y1="0" x2="0" y2="26" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#00CCBF"></stop><stop offset="1" stop-color="#00B265"></stop></linearGradient><linearGradient id="cstr_b" x1="2" y1="2" x2="2" y2="24" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#151515"></stop><stop offset="1" stop-color="#353535"></stop></linearGradient><linearGradient id="cstr_c" x1="4.95" y1="4.92" x2="4.95" y2="19.46" gradientUnits="userSpaceOnUse"><stop offset=".3" stop-color="#FFF"></stop><stop offset="1" stop-color="#9CC0B7"></stop></linearGradient></defs><path fill-rule="evenodd" fill="url(#cstr_a)" d="M9.21.5h7.57c2.51 0 3.77 0 5.11.42 1.49.54 2.64 1.7 3.18 3.18.43 1.35.43 2.6.43 5.11v7.57c0 2.51 0 3.77-.43 5.11a5.295 5.295 0 01-3.18 3.18c-1.34.43-2.6.43-5.11.43H9.21c-2.51 0-3.76 0-5.11-.43a5.295 5.295 0 01-3.18-3.18C.5 20.55.5 19.29.5 16.78V9.21C.5 6.7.5 5.45.92 4.1A5.32 5.32 0 014.1.92C5.45.5 6.7.5 9.21.5zm0 0"></path><circle fill="url(#cstr_b)" cx="13" cy="13" r="11"></circle><path fill-rule="evenodd" fill="url(#cstr_c)" d="M17.72 19.44l-1.9-2.62c1.19-.88 1.97-2.28 1.97-3.87a4.8 4.8 0 00-4.8-4.79c-2.64 0-4.79 2.15-4.79 4.79 0 1.59.78 3.01 1.98 3.88l-1.9 2.63a8.038 8.038 0 01-3.33-6.51c0-4.44 3.6-8.03 8.04-8.03 4.44 0 8.04 3.59 8.04 8.03 0 2.67-1.31 5.03-3.31 6.49zm-4.71-8.43a1.931 1.931 0 11-.002 3.862 1.931 1.931 0 01.002-3.862zm0 0"></path><title>Castro</title></svg></a>
+                            <a class="appname" href="https://castro.fm/itunes/617416468">Castro</a>
+                        </div>
+                                                <div class="subscribe_badge">
+                            <a href="/rss"><svg role="img" aria-label="RSS" class="" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 26 26"><defs><linearGradient id="rss_a" x1="13" y1="-.08" x2="13" y2="26.08" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#F93"></stop><stop offset="1" stop-color="#FF7833"></stop></linearGradient></defs><path fill-rule="evenodd" fill="url(#rss_a)" d="M25.01 22.17c-.25.62-.81 1.49-1.6 2.1-.46.35-1.01.69-1.76.91-.8.24-1.79.32-3.02.32H7.37c-1.22 0-2.22-.08-3.02-.32a5.28 5.28 0 01-1.76-.91c-.79-.61-1.35-1.48-1.59-2.1-.49-1.25-.5-2.65-.5-3.54V7.37c0-.89.01-2.29.5-3.53.24-.63.8-1.5 1.59-2.11A5.28 5.28 0 014.35.82C5.15.58 6.15.5 7.37.5h11.26c1.23 0 2.22.08 3.02.32.75.22 1.3.56 1.76.91.79.61 1.35 1.48 1.6 2.11.49 1.24.49 2.64.49 3.53v11.26c0 .89 0 2.29-.49 3.54zm0 0"></path><path fill="#FFF" d="M5 17c2.76 0 5 2.24 5 5H5v-5zm0 0"></path><g stroke="#FFF" stroke-width="3" stroke-miterlimit="10" fill="none"><path d="M4.75 12.5c5.38 0 9.75 4.37 9.75 9.75M4.75 6.5c8.7 0 15.75 7.05 15.75 15.75"></path></g><title>RSS</title></svg></a>
+                            <a class="appname" href="/rss">RSS</a>
+                        </div>
+                                        </div>
+                                    
+            <nav><a href="/">Episodes</a> <a href="/feedback">Feedback</a> <a href="/live">Live</a> <a href="/sponsor">Sponsor</a> <a href="/store">Store</a> <a href="/join">Membership</a> </nav>
+
+            
+        </header>
+        <main>
+            <article>
+    <header>
+        <h2><a class="current" href="/600">600: Everyone Ends Up at Crab</a></h2>
+        <div class="metadata">
+            <time datetime="2024-08-15T15:50:16+00:00">August 15, 2024</time>
+                            02:08:27 •
+                                   <a href="https://traffic.libsyn.com/atpfm/atp600.mp3" download="">Download</a> (124 MB)
+                                    </div>
+    </header>
+
+                        <audio controls="" preload="none" src="https://traffic.libsyn.com/atpfm/atp600.mp3"></audio>
+                <p class="subtitle">
+            The latest iPhone and Mac Mini rumors, "new" "content" for the Vision Pro, and Apple's latest attack on creators.        </p>
+    
+        <ul>
+<li>Pre-show: 🎉 Happy 600 Episodes, ATP! 🎉
+
+<ul>
+<li><a href="https://en.wikipedia.org/wiki/IHeartMedia">Clear Channel</a></li>
+<li><a href="https://atp.fm/400">ATP #400: Reach Is the Next Frontier</a></li>
+</ul></li>
+<li>Follow-up:
+
+<ul>
+<li><a href="https://en.wikipedia.org/wiki/Windows_Vista#User_Account_Control">Vista</a>-fication of macOS
+
+<ul>
+<li>Is the problem really the UI? (via Nathanial Cohen)</li>
+<li>What if it’s actually about domestic abuse?</li>
+<li>The alerts <a href="https://9to5mac.com/2024/08/14/macos-sequoia-screen-recording-prompt-monthly/">will now be monthly</a></li>
+</ul></li>
+<li>How gas stations make money (via David)</li>
+<li><a href="https://www.bloomberg.com/news/newsletters/2024-08-11/iphone-16-preview-bigger-screens-new-colors-camera-button-ai-and-a18-chip-lzpk5495">Gurman news dump</a>
+
+<ul>
+<li>iPhone 16 camera button</li>
+<li>Advantages of a plastic Apple Watch SE</li>
+<li>iPhone 17 Slim won’t fold</li>
+</ul></li>
+<li><a href="https://www.theverge.com/2024/8/5/24213718/apple-butterfly-keyboard-settlement-checks-macbook-pro-air">Apple sends checks for butterfly keyboards</a></li>
+<li>Vision Pro updates
+
+<ul>
+<li><a href="https://www.macrumors.com/2024/07/24/apple-vision-pro-lake-vrangla-environment/">New Lake Vrangla Environment</a></li>
+<li><a href="https://www.apple.com/newsroom/2024/07/new-apple-immersive-video-series-and-films-premiere-on-vision-pro/">New immersive videos</a></li>
+<li><a href="https://9to5mac.com/2024/08/08/2500-native-vision-pro-apps/">There are now 2500 native apps</a></li>
+</ul></li>
+</ul></li>
+<li><a href="https://www.bloomberg.com/news/articles/2024-08-08/mac-mini-m4-apple-plans-to-release-smallest-desktop-computer-yet">The M4 Mac mini will be <em>very</em> mini</a>
+
+<ul>
+<li><a href="https://en.wikipedia.org/wiki/Carcinisation">Carcinisation</a></li>
+</ul></li>
+<li><a href="https://news.patreon.com/articles/understanding-apple-requirements-for-patreon">Apple vs. Patreon</a>
+
+<ul>
+<li><a href="https://news.patreon.com/articles/an-update-on-commerce-purchases-in-the-ios-app">Original announcement post</a></li>
+<li><a href="https://universeodon.com/@siderea/112952590968353057">Siderea’s Mastodon thread</a></li>
+<li><a href="https://hypercritical.co/2020/06/20/the-art-of-the-possible">The Art of the Possible</a></li>
+<li><a href="https://support.patreon.com/hc/en-us/articles/11111747095181-Creator-fees-overview">Patreon’s creator fees</a></li>
+<li><a href="https://www.theverge.com/2024/8/12/24218629/patreon-membership-ios-30-percent-apple-tax">More from The Verge</a></li>
+<li><a href="https://daringfireball.net/linked/2024/08/13/patreon-apple-threats">Gruber’s take</a></li>
+</ul></li>
+<li>Post-show: John uses a Meta Quest
+
+<ul>
+<li><a href="https://en.wikipedia.org/wiki/PlayStation_Move">Playstation Move</a></li>
+</ul></li>
+<li><a href="https://atp.fm/join">Members-only</a> ATP Overtime: <a href="https://appleinsider.com/articles/24/03/06/macbook-pro-and-macbook-air-overwhelmingly-drive-apple-mac-sales">2023 Mac sales</a> as per <a href="https://cirpapple.substack.com/p/the-state-of-mac-computers">CIRP</a></li>
+</ul>
+
+<p>Sponsored by:</p>
+
+<ul>
+<li><a href="https://tailscale.com/atp">Tailscale</a>: A secure network that just works.</li>
+<li><a href="https://1password.com/xam">1Password Extended Access Manager</a>: Secure every sign-in for every app on every device.</li>
+</ul>
+
+<p><a href="https://atp.fm/join">Become a member</a> for ATP Overtime, ad-free episodes, member specials, and our early-release, unedited “bootleg” feed!</p>
+
+    
+            <div class="prevnext">
+            ←&nbsp;<a href="/599">Previous Episode</a>            &nbsp;•&nbsp;            <a href="/601">Next Episode</a>&nbsp;→        </div>
+    </article>
+        </main>
+        <footer>
+                        ©&nbsp;2013–2026            Accidental Tech Podcast            <br>
+            <a href="/privacy">Privacy Policy</a> • <a href="/terms">Terms</a>
+        </footer>
+    
+
+</body></html>

@@ -260,9 +260,62 @@ export const DELETED: Item[] = [
   }),
 ];
 
-export const itemById = (id: string) => [...ITEMS, ...DELETED].find((i) => i.id === id);
+/** An article with everything a body can play (docs/mixed-media.md); in no list, only by address. */
+const MIXED_ITEM = item({
+  id: "mm1",
+  title: "How a riso print is made",
+  author: "Ines Prado",
+  site: "print.example.org",
+  url: "https://print.example.org/riso",
+  createdAt: NOW - 3 * HOUR,
+});
+
+export const itemById = (id: string) => [...ITEMS, ...DELETED, MIXED_ITEM].find((i) => i.id === id);
 
 const p = (text: string): Block => ({ type: "paragraph", content: [{ text }] });
+
+/** A poster drawn here, so a test asks no site for a picture. */
+const poster = (words: string) =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="#2f5ae0"/><circle cx="930" cy="330" r="210" fill="#ff7fb6"/><text x="70" y="640" font-family="sans-serif" font-size="76" font-weight="800" fill="#fff">${words}</text></svg>`,
+  )}`;
+
+export const MIXED: Block[] = [
+  p(
+    "A riso press prints one colour at a time, through a stencil it cuts itself. Two passes that do not quite meet give the print its look, and no two sheets are the same.",
+  ),
+  {
+    type: "video",
+    src: "https://media.example.org/drum.mp4",
+    poster: poster("The drum"),
+    caption: [{ text: "The drum turns once for every sheet." }],
+    duration: 48,
+  },
+  { type: "heading", level: 2, content: [{ text: "Cutting the stencil" }] },
+  p("The talk below shows the whole process, from the scan to the first sheet."),
+  {
+    type: "video",
+    src: "https://www.youtube.com/watch?v=riso-print1",
+    poster: poster("The talk"),
+  },
+  p("Watch the second colour land beside the first:"),
+  {
+    type: "video",
+    src: "https://media.example.org/overprint.mp4",
+    poster: poster("Overprint"),
+    loop: true,
+  },
+  { type: "heading", level: 2, content: [{ text: "What it sounds like" }] },
+  {
+    type: "audio",
+    src: "https://media.example.org/press.mp3",
+    title: "The press at ninety sheets a minute",
+    caption: [{ text: "Recorded in the shop, with the lid open." }],
+  },
+  p("The playlist the printers work to:"),
+  { type: "embed", url: "https://open.spotify.com/embed/playlist/1", title: "Press day" },
+  p("Then the sheets dry overnight, because the ink never quite does."),
+];
 
 const said = (start: number, text: string): Block => ({
   type: "paragraph",
