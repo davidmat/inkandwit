@@ -253,12 +253,11 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   "again.ts: SELECT kind, COUNT(*) AS count, SUM(again_at IS NULL) AS stuck, MIN(created_at) AS oldest, #2b68820d":
     "letters",
   "again.ts: (SELECT COUNT(*) FROM dead_letters WHERE kind = ?) #bec7d465": "letters",
-  "again.ts: json_object('kept', (SELECT COUNT(*) FROM dead_letters WHERE kind = ?)) #ac026bae":
+  "again.ts: (SELECT COUNT(*) FROM dead_letters WHERE kind = ? AND again_at IS NULL) #46a8d527":
     "letters",
-  "again.ts: (SELECT COUNT(*) FROM dead_letters WHERE kind = ?) > 0 #91dc13db": "letters",
+  "again.ts: DELETE FROM dead_letters WHERE kind = ? AND again_at IS NULL #1f56583b": "letters",
   "again.ts: SELECT id, message FROM dead_letters d WHERE kind = ? AND (d.user_id IS NULL OR ${accountO #b4ffffbd":
     "letters",
-  "again.ts: DELETE FROM dead_letters WHERE kind = ? #009c0aeb": "letters",
   // Accounts whose vectors a restore asks to be made again: each is then counted by its own id.
   "reembed.ts: SELECT user_id FROM reembeds WHERE model = '' AND finished_at IS NULL LIMIT 100 #6ac3af16":
     "everyone",

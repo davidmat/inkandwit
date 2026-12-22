@@ -593,7 +593,7 @@ export interface AdminApi {
   letters(token: string): Promise<Answer<DeadLetters[]>>;
   /** Sends those of a kind again, at most a hundred at once. */
   resendLetters(token: string, kind: string): Promise<Answer<{ count: number } | Failed>>;
-  /** Deletes those of a kind: their work is not done. */
+  /** Deletes those of a kind that wait for the admin: their work is not done. */
   dropLetters(token: string, kind: string): Promise<Answer<{ count: number } | Failed>>;
 
   /** The feeds made from pages (issue #154), failing ones first. None says who asked for it. */

@@ -295,7 +295,11 @@ describe("a message the queue gave up on", () => {
     expect(queued).toEqual([]);
     expect(await ground()).toMatchObject({ count: 1 });
     await pause(null);
+    // Deleting takes what waits for the admin, never what is still tried by itself.
+    expect(await dropDeadLetters(env.DB, actor, "ground")).toMatchObject({ status: 404 });
+    await arrive([{ ...message, again: 3 }]);
     expect(await dropDeadLetters(env.DB, actor, "ground")).toEqual({ count: 1 });
+    expect(await ground()).toMatchObject({ count: 1, stuck: 0 });
     expect(await dropDeadLetters(env.DB, actor, "ground")).toMatchObject({ status: 404 });
     const { results } = await env.DB.prepare(
       "SELECT action, subject, before FROM admin_audit WHERE admin_id = ? ORDER BY seq",

@@ -138,8 +138,8 @@
         "max_retries": 5,
         "dead_letter_queue": "library-local-dead"
       },
-      // What the queue gave up on, to be kept (decision 1082). Asked again every 15 minutes
-      // for a day while the database is away.
+      // What the queue gave up on, to be kept (decision 1082). Asked again every hour,
+      // for almost four days, while the database is away.
       { "queue": "library-local-dead", "max_retries": 100 }
     ]
   },
@@ -269,8 +269,8 @@
             "max_retries": 5,
             "dead_letter_queue": "library-staging-dead"
           },
-          // What the queue gave up on, to be kept (decision 1082). Asked again every 15 minutes
-          // for a day while the database is away.
+          // What the queue gave up on, to be kept (decision 1082). Asked again every hour,
+          // for almost four days, while the database is away.
           { "queue": "library-staging-dead", "max_retries": 100 }
         ]
       },
@@ -404,8 +404,8 @@
             "max_retries": 5,
             "dead_letter_queue": "library-production-dead"
           },
-          // What the queue gave up on, to be kept (decision 1082). Asked again every 15 minutes
-          // for a day while the database is away.
+          // What the queue gave up on, to be kept (decision 1082). Asked again every hour,
+          // for almost four days, while the database is away.
           { "queue": "library-production-dead", "max_retries": 100 }
         ]
       },

@@ -762,7 +762,11 @@ export class Library implements AdminApi {
     return this.#call(token, "resendLetters", [kind], () => this.#answerLetters(kind));
   }
   async dropLetters(token: string, kind: string) {
-    return this.#call(token, "dropLetters", [kind], () => this.#answerLetters(kind));
+    return this.#call(token, "dropLetters", [kind], () => {
+      const there = this.letterList.find((letter) => letter.kind === kind);
+      if (!there?.stuck) return { error: "None of that kind waits for you any more." };
+      return this.#answerLetters(kind);
+    });
   }
   #answerLetters(kind: string) {
     const there = this.letterList.find((letter) => letter.kind === kind);

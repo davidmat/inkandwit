@@ -79,8 +79,9 @@ const Letters: FC<{ letters: DeadLetters[]; error?: string | undefined }> = ({
     ) : (
       <>
         <p class="muted">
-          Each is tried again one, six and twenty-four hours after it failed, and then waits here.
-          All are deleted after 30 days. Whose they are is not shown.
+          Each is tried again one, six and twenty-four hours after it failed, and then waits for
+          you. Delete takes only what waits. All are deleted after 30 days. Whose they are is not
+          shown.
         </p>
         <section class="table-wrap" aria-label="Work that failed" tabindex={0}>
           <table>
@@ -116,11 +117,13 @@ const Letters: FC<{ letters: DeadLetters[]; error?: string | undefined }> = ({
                             Send again
                           </button>
                         </form>
-                        <form method="post" action={`${path}/drop`}>
-                          <button type="submit" aria-label={`Delete: ${work}`}>
-                            Delete
-                          </button>
-                        </form>
+                        {letter.stuck > 0 ? (
+                          <form method="post" action={`${path}/drop`}>
+                            <button type="submit" aria-label={`Delete what waits for you: ${work}`}>
+                              Delete
+                            </button>
+                          </form>
+                        ) : null}
                       </div>
                     </td>
                   </tr>

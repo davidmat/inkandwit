@@ -23,7 +23,11 @@ const LIMIT = 50;
 
 type Kept = PipelineMessage | JobMessage;
 
-/** Keeps what arrives in the dead-letter queue. A failure here leaves it there for the next try. */
+/**
+ * Keeps what arrives in the dead-letter queue. A failure here leaves it there for the next try:
+ * every 15 minutes for two hours, then every hour, which a hundred retries make almost four days.
+ * That is as long as the queue keeps a message at all.
+ */
 export async function keepDeadLetters(
   db: D1Database,
   messages: readonly Message<Kept>[],
@@ -53,7 +57,7 @@ export async function keepDeadLetters(
       message.ack();
     } catch (error) {
       console.error("could not keep a dead letter", body.stage, (error as Error).message);
-      message.retry({ delaySeconds: 15 * 60 });
+      message.retry({ delaySeconds: (message.attempts <= 8 ? 15 : 60) * 60 });
     }
   }
 }
@@ -136,18 +140,20 @@ export async function deadLetters(db: D1Database): Promise<DeadLetters[]> {
 }
 
 const NONE_LEFT = { error: "There are no messages of that kind any more.", status: 404 as const };
+const NONE_STUCK = { error: "None of that kind waits for you any more.", status: 404 as const };
 const COUNT_OF_KIND = "(SELECT COUNT(*) FROM dead_letters WHERE kind = ?)";
+const STUCK_OF_KIND = "(SELECT COUNT(*) FROM dead_letters WHERE kind = ? AND again_at IS NULL)";
 
 /** The record of an admin's answer to the messages of a kind; only while there are any. */
-const answered = (db: D1Database, actor: Actor, action: string, kind: string) =>
+const answered = (db: D1Database, actor: Actor, action: string, kind: string, count: string) =>
   auditRecord(
     db,
     actor,
     action,
     kind,
-    { beforeSql: { sql: `json_object('kept', ${COUNT_OF_KIND})`, binds: [kind] } },
+    { beforeSql: { sql: `json_object('kept', ${count})`, binds: [kind] } },
     now(),
-    { sql: `${COUNT_OF_KIND} > 0`, binds: [kind] },
+    { sql: `${count} > 0`, binds: [kind] },
   );
 
 /** Sends the kept messages of a kind again, as if for the first time, up to a hundred. */
@@ -156,7 +162,7 @@ export async function resendDeadLetters(
   actor: Actor,
   kind: string,
 ): Promise<{ count: number } | typeof NONE_LEFT> {
-  const asked = await answered(env.DB, actor, "letters.resend", kind).run();
+  const asked = await answered(env.DB, actor, "letters.resend", kind, COUNT_OF_KIND).run();
   if (!asked.meta.changes) return NONE_LEFT;
   const { results } = await env.DB.prepare(
     // The queue would drop one of a paused account unread: it stays until the account is resumed.
@@ -174,15 +180,15 @@ export async function resendDeadLetters(
   return { count };
 }
 
-/** Deletes the kept messages of a kind. */
+/** Deletes the messages of a kind that wait for the admin; one still tried by itself stays. */
 export async function dropDeadLetters(
   db: D1Database,
   actor: Actor,
   kind: string,
-): Promise<{ count: number } | typeof NONE_LEFT> {
+): Promise<{ count: number } | typeof NONE_STUCK> {
   const [, gone] = await db.batch([
-    answered(db, actor, "letters.drop", kind),
-    db.prepare("DELETE FROM dead_letters WHERE kind = ?").bind(kind),
+    answered(db, actor, "letters.drop", kind, STUCK_OF_KIND),
+    db.prepare("DELETE FROM dead_letters WHERE kind = ? AND again_at IS NULL").bind(kind),
   ]);
-  return gone?.meta.changes ? { count: gone.meta.changes } : NONE_LEFT;
+  return gone?.meta.changes ? { count: gone.meta.changes } : NONE_STUCK;
 }
