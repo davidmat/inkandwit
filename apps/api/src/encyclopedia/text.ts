@@ -404,19 +404,24 @@ export function withoutSources(body: string, gone: Set<string>): string {
  * marks. Headings are left out with `headings: false`, kept as words otherwise.
  */
 export function plainWords(body: string, headings = true): string {
-  return body
-    .split("\n")
-    .filter((line) => !FIGURE_LINE.test(line))
-    .filter((line) => headings || !/^\s*#{1,6}\s/.test(line))
-    .map((line) =>
-      line
-        .replace(/^\s*#{1,6}\s+/, "")
-        .replace(/^\s*>\s?/, "")
-        .replace(/^\s*(?:[-*+]|\d+\.)\s+/, ""),
-    )
-    .join("\n")
-    .replace(CITATION, "")
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/(\*\*|__|\*|`)/g, "")
-    .replace(/[ \t]+([.,;:!?])/g, "$1");
+  return (
+    body
+      .split("\n")
+      .filter((line) => !FIGURE_LINE.test(line))
+      .filter((line) => headings || !/^\s*#{1,6}\s/.test(line))
+      .map((line) =>
+        line
+          .replace(/^\s*#{1,6}\s+/, "")
+          .replace(/^\s*>\s?/, "")
+          .replace(/^\s*(?:[-*+]|\d+\.)\s+/, ""),
+      )
+      .join("\n")
+      .replace(CITATION, "")
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+      // Only paired marks: a lone `*` or `__` (2 * 3, snake__case) is a word's own.
+      .replace(/(\*\*|__)(?=\S)([^\n]*?\S)\1/g, "$2")
+      .replace(/(?<![\w*])\*(?=\S)([^*\n]*?\S)\*(?![\w*])/g, "$1")
+      .replace(/`([^`\n]+)`/g, "$1")
+      .replace(/[ \t]+([.,;:!?])/g, "$1")
+  );
 }

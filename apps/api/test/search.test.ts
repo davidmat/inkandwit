@@ -106,6 +106,10 @@ describe("search", () => {
     expect(prose).toBe(
       "A short summary. Risograph is a Japanese digital duplicator. It was made by Riso Kagaku in 1986.",
     );
+    // Lone marks are a word's own: only paired ones are emphasis.
+    expect(pageSnippet("Run `make` with *two* or 2 * 3 jobs in snake__case.", "jobs")).toBe(
+      "Run make with two or 2 * 3 jobs in snake__case.",
+    );
     // A word found only in a heading still shows, around that heading.
     expect(pageSnippet(body, "stencils")).toContain("History of stencils");
     for (const excerpt of [prose, pageSnippet(body, "stencils"), pageSnippet(body, "nothing")]) {
