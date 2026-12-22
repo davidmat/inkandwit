@@ -290,10 +290,14 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
   const limits = limitsOf(stats);
   const items = latest(stats, "items");
   const each = (bytes: number) => (items > 0 && bytes > 0 ? size(bytes / items) : "–");
+  // A table's weight is read from the last day that was measured at all, which the file's size
+  // tells (it is never nothing): a table that was emptied weighs nothing that day, and must not
+  // be shown at the weight it last had.
+  const measuredOn = of(stats, STAT_CAPACITY.database).findLastIndex((bytes) => bytes > 0);
   const weighed = CAPACITY_TABLES.map((table) => ({
     table,
-    rows: latest(stats, tableFigures(table).rows),
-    bytes: latest(stats, tableFigures(table).bytes),
+    rows: of(stats, tableFigures(table).rows)[measuredOn] ?? 0,
+    bytes: of(stats, tableFigures(table).bytes)[measuredOn] ?? 0,
   })).sort((a, b) => b.bytes - a.bytes);
   const database = latest(stats, STAT_CAPACITY.database);
 

@@ -1346,6 +1346,9 @@ describe("the pages", () => {
         "capacity.table.contents.bytes": last(2_000_000),
         "capacity.table.changes.rows": last(6_800),
         "capacity.table.changes.bytes": last(9_000_000),
+        // Emptied since: today's weighing found nothing, and that is what the page says.
+        "capacity.table.usage.rows": [0, 0, 0, 0, 0, 5_000, 0],
+        "capacity.table.usage.bytes": [0, 0, 0, 0, 0, 400_000, 0],
       },
       7,
       { spentMicroEur: 12_500_000, ceilingMicroEur: 150_000_000 },
@@ -1369,6 +1372,7 @@ describe("the pages", () => {
     expect(html.indexOf("The record of changes")).toBeLessThan(
       html.indexOf("The text of saved items"),
     );
+    expect(html).not.toContain("5,000");
     expect(html).toContain("2.5 GB now, which is 24.5 MB for each item");
     // Nothing is near its limit, so no line says so.
     expect(html).not.toContain('role="status"');
