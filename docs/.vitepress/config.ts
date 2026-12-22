@@ -31,6 +31,7 @@ const sections = [
     items: [
       { text: "Periodicals as a feed reader", link: "/periodicals-reader" },
       { text: "Modern web standards", link: "/web-standards" },
+      { text: "Mixed media in one item", link: "/mixed-media" },
     ],
   },
   {

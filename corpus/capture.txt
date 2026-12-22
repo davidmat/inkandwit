@@ -122,3 +122,14 @@ wikipedia-de-rest non-english https://de.wikipedia.org/wiki/Representational_Sta
 wikipedia-es-aprendizaje-automatico non-english https://es.wikipedia.org/wiki/Aprendizaje_autom%C3%A1tico
 wikipedia-ja-sqlite non-english https://ja.wikipedia.org/wiki/SQLite
 wikipedia-it-algoritmo non-english https://it.wikipedia.org/wiki/Algoritmo
+# mixed media: text with video, audio, recipes, diagrams (epic #496)
+dwarkesh-karpathy-interview mixed-media https://www.dwarkesh.com/p/andrej-karpathy
+acquired-nvidia-part-1 mixed-media https://www.acquired.fm/episodes/nvidia-the-gpu-company-1993-2006
+changelog-interviews-584 mixed-media https://changelog.com/podcast/584
+atp-600 mixed-media https://atp.fm/600
+kingarthur-no-knead-bread mixed-media https://www.kingarthurbaking.com/recipes/no-knead-crusty-white-bread-recipe
+simonw-weird-world-of-llms mixed-media https://simonwillison.net/2023/Aug/3/weird-world-of-llms/
+joshwcomeau-flexbox mixed-media https://www.joshwcomeau.com/css/interactive-guide-to-flexbox/
+wikipedia-doppler-effect mixed-media https://en.wikipedia.org/wiki/Doppler_effect
+mermaid-flowchart mixed-media https://mermaid.js.org/syntax/flowchart.html
+redblobgames-hexagons mixed-media https://www.redblobgames.com/grids/hexagons/
