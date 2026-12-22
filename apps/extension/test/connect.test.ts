@@ -117,6 +117,25 @@ describe("connecting the extension", () => {
         true,
       );
       expect(await sync(session)).toBe("sign in first");
+
+      // A session the API refuses had ended already: nothing is left in Membership to end.
+      await connect(session);
+      api.endSessionStatus = 401;
+      await page.reload();
+      await expect.poll(() => disconnect.isVisible()).toBe(true);
+      await disconnect.click();
+      await expect
+        .poll(() => page.locator("#status").textContent())
+        .toBe("Disconnected. Connect again to save from this computer.");
+      // With no answer, it says the connection may still show in Membership.
+      await connect(session);
+      api.endSessionStatus = 503;
+      await page.reload();
+      await expect.poll(() => disconnect.isVisible()).toBe(true);
+      await disconnect.click();
+      await expect
+        .poll(() => page.locator("#status").textContent())
+        .toContain("could not be reached");
     } finally {
       await session.close();
     }

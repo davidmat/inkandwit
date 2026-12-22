@@ -56,7 +56,11 @@ export const api = {
     try {
       await unwrap(client.DELETE("/extension/sessions"));
       ended = true;
-    } catch {}
+    } catch (error) {
+      // A refusal is an answer: the session had already ended. Only no answer, a fault or a
+      // limit leaves it in place on the API.
+      if (error instanceof ApiError && error.status < 500 && error.status !== 429) ended = true;
+    }
     await forgetSession();
     return ended;
   },

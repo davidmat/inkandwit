@@ -61,6 +61,8 @@ export class FakeApi {
    * not about connecting.
    */
   requireSession = false;
+  /** What `DELETE /extension/sessions` answers (#240). */
+  endSessionStatus = 204;
   readonly sessions = new Set<string>();
   private readonly codes = new Map<string, string>();
   /** Static files served under /static/ (the reader harness). */
@@ -176,6 +178,7 @@ export class FakeApi {
     }
     if (method === "DELETE" && path === "/extension/sessions") {
       const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+      if (this.endSessionStatus !== 204) return send(res, this.endSessionStatus, { error: "no" });
       if (token) this.sessions.delete(token);
       res.writeHead(204);
       res.end();
