@@ -1,0 +1,52 @@
+# Testing on staging
+
+Claude threads see a change working in the real app on staging, never on production (decision 940). They sign in to staging as their own test account, an ordinary member, with a passkey kept in software.
+
+## The rule
+
+- **Staging only.** A thread may save, highlight, subscribe, chat with the Librarian and change settings on staging, as the test account. It never inserts, changes or deletes anything on production, and does not sign in there.
+- **The test account, not the owner's.** On staging a thread works in the test account, not in the owner's own staging account, so what a thread leaves behind is in one place and the owner's account stays as the owner left it.
+- **No shortcuts into the database.** What a thread does on staging, it does through the app: the web app, the API, the extension or the connector. The test account is made and signed in to through the app's own invite and passkey sign-in.
+
+## The test account
+
+| | |
+|---|---|
+| Environment | Staging (`members.stage.inkandwit.app`, API `api.stage.inkandwit.app`) |
+| Name | Claude (test) |
+| Role | Member. Not an admin, so it does not open the admin portal |
+| Way to sign in | One passkey, kept as a file in the project's private files, never in this repository |
+
+The passkey is bound to staging's web host (its relying party), so the same file is refused anywhere else, and production has no such account. The script below also refuses to talk to any address but staging's and a local `pnpm dev`.
+
+## Signing in
+
+The script is `scripts/staging-account.ts`, run by Node:
+
+```sh
+node scripts/staging-account.ts sign-in --passkey <file> --storage-state /tmp/staging.json
+```
+
+It asks the API for a sign-in challenge, answers it with the passkey as a browser would, and writes the session as a Playwright storage state. A browser opened with it is signed in on staging:
+
+```ts
+const context = await browser.newContext({ storageState: "/tmp/staging.json" });
+const page = await context.newPage();
+await page.goto("https://members.stage.inkandwit.app/");
+```
+
+Without `--storage-state` it prints the account and the session's `Cookie` header, for calls to the API with `curl` or `fetch`. A state-changing call also sends `Origin: https://members.stage.inkandwit.app`, as the web app does. The session lasts 30 days, as any web session does. From it the extension's and the connector's sign-in hand-offs work as they do for any member.
+
+The passkey answers that it checked who is using it (user verification), so a session it starts counts as a recent passkey check: Membership's changes that ask for one (an e-mail address, the ways to sign in) work too.
+
+A thread's container reaches staging only when the cloud environment allows its hosts (`api.stage.inkandwit.app` and `members.stage.inkandwit.app`).
+
+## Making the account again
+
+The account is made once. Should it be lost (removed in the portal, or its passkey file lost), make a new one from an invite of staging's:
+
+```sh
+node scripts/staging-account.ts register '<invite link>' --passkey <file>
+```
+
+The script registers a new passkey through the invite, as the register page would, makes the account "Claude (test)" (`--name` to change it) and writes the passkey to the file, which it will not overwrite. The invite is made by staging's admin in the portal, like any other.

@@ -59,6 +59,7 @@ The analysis and specification of an epic, written before it was built, with an 
 | [Test corpus](test-corpus.md) | The saved pages the extractor is tested against, and how to add one |
 | [Feed corpus](feed-corpus.md) | The real feeds the Periodicals parser is tested against |
 | [Model test bench](test-bench.md) | The bench that compares models on every AI task, and its recorded runs |
+| [Testing on staging](staging-testing.md) | The rule that threads test on staging and never on production, and the test account they sign in as |
 
 ### Operations
 
