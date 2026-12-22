@@ -312,6 +312,41 @@ describe("deleted means deleted", () => {
     });
     expect(await count("activities WHERE id = ? AND undone_at IS NULL", line.id)).toBe(1);
   });
+
+  it("brings back the rest of what an action did, unless the rest hangs on what is gone", async () => {
+    const alice = await member();
+    const { topic, item } = alice.library;
+    const lost = newId();
+    const undo = async (steps: Parameters<Activities["record"]>[0]["undo"]) => {
+      const activities = new Activities(env.DB, alice.id);
+      const line = activities.record({
+        action: "tidy",
+        targetType: "topic",
+        targetId: newId(),
+        summary: "Tidied up",
+        reason: "They were one.",
+        undo: steps,
+      });
+      await env.DB.batch(line.statements);
+      return activities.undo(line.id);
+    };
+    await env.DB.prepare("UPDATE topics SET deleted_at = 1 WHERE id = ?").bind(topic).run();
+    const done = await undo([
+      { op: "restore", table: "topics", id: lost },
+      { op: "restore", table: "topics", id: topic },
+    ]);
+    expect(done).toMatchObject({ summary: "Tidied up" });
+    expect(await count("topics WHERE id = ? AND deleted_at IS NULL", topic)).toBe(1);
+    // A highlight is never moved to an item that is no more.
+    expect(
+      await undo([
+        { op: "restore_item", table: "items", id: lost },
+        { op: "restore", table: "topics", id: topic },
+        { op: "set", table: "highlights", id: alice.library.highlight, values: { item_id: lost } },
+      ]),
+    ).toBe("gone");
+    expect(await count("highlights WHERE item_id = ?", item)).toBeGreaterThanOrEqual(1);
+  });
 });
 
 describe("what is over by its age", () => {
@@ -574,5 +609,21 @@ describe("the shared X cache", () => {
       .run();
     expect(await forgetXPosts(env.DB)).toBe(1);
     expect(await there("x_captures", saved)).toBe(0);
+
+    // The step asks once a day, since it reads every library's addresses.
+    await env.DB.prepare("DELETE FROM items WHERE url LIKE ?").bind(`%${waiting}`).run();
+    const due = (looked: number) =>
+      env.DB.prepare("UPDATE x_captures SET looked_at = ? WHERE post_id = ?")
+        .bind(ago(8), waiting)
+        .run()
+        .then(() =>
+          env.DB.prepare("UPDATE x_captures SET looked_at = ? WHERE post_id <> ?")
+            .bind(ago(looked), waiting)
+            .run(),
+        );
+    await due(0.5);
+    expect((await runRetention(testEnv)).posts).toBe(0);
+    await due(2);
+    expect((await runRetention(testEnv)).posts).toBe(1);
   });
 });

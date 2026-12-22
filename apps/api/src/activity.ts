@@ -289,18 +289,28 @@ export class Activities {
     // Pages revised because an item was deleted come back when the item is restored, not before:
     // a page must not cite something in Deleted (decision 224).
     if (row.action === "withdraw_sources") return "restore";
-    const steps = JSON.parse(row.undo) as UndoStep[];
+    const all = JSON.parse(row.undo) as UndoStep[];
     // What was deleted for good since (`retention.ts`, an item deleted from Deleted) cannot come
-    // back, and an undo that brings back a part of it would say that it was undone.
-    for (const step of steps) {
+    // back. The rest of what the action did still can, unless it hung on what is gone.
+    const gone = new Set<string>();
+    let brings = 0;
+    for (const step of all) {
       if (step.op !== "restore" && step.op !== "restore_item") continue;
       if (!(step.table in UNDO_TABLES)) throw new Error(`cannot undo writes to ${step.table}`);
       const there = await this.db
         .prepare(`SELECT 1 FROM ${step.table} WHERE user_id = ? AND id = ?`)
         .bind(this.userId, step.id)
         .first();
-      if (!there) return "gone";
+      brings++;
+      if (!there) gone.add(step.id);
     }
+    const steps = all.filter(
+      (step) => !((step.op === "restore" || step.op === "restore_item") && gone.has(step.id)),
+    );
+    const points = steps.some(
+      (step) => step.op === "set" && Object.values(step.values).some((v) => gone.has(String(v))),
+    );
+    if (gone.size && (points || steps.length === all.length - brings)) return "gone";
     const restoreItems = steps.filter((s) => s.op === "restore_item").map((s) => s.id);
     // An item an agent added is moved to Deleted the way the owner deletes one (#261): with its
     // highlights and notes, and out of the Encyclopedia. It writes its own change rows.

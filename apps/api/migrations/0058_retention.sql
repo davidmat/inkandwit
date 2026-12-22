@@ -52,3 +52,4 @@ CREATE INDEX concept_page_highlights_highlight_fk ON concept_page_highlights(hig
 -- When a kept X post was last checked for an item that still holds it. A kept post nobody holds
 -- any more is deleted.
 ALTER TABLE x_captures ADD COLUMN looked_at INTEGER;
+CREATE INDEX x_captures_looked ON x_captures(looked_at);

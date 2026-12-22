@@ -530,7 +530,11 @@ export async function runRetention(
       if (!(await erase(env, kind, at, budget, counts))) break;
     }
   }
-  counts.posts = await forgetXPosts(env.DB, at);
+  // Whether a post is held takes a reading of every library's addresses, so it is asked once a day.
+  const looked = await env.DB.prepare("SELECT 1 FROM x_captures WHERE looked_at > ? LIMIT 1")
+    .bind(at - DAY_MS)
+    .first();
+  if (!looked) counts.posts = await forgetXPosts(env.DB, at);
   return counts;
 }
 
@@ -595,7 +599,8 @@ async function erase(
     };
     const statements = (kind.first ?? []).map(run);
     // History goes by its own age, with its rows in the change log and without a new one: a line
-    // for each old line would grow for ever. A device drops it by the same age (docs/data-model.md).
+    // for each old line would grow for ever. The web app keeps no synced
+    // copy; a client that will has to drop it by the same age (docs/data-model.md).
     const remove = `DELETE FROM ${table} WHERE user_id = ?1 AND id IN (DUE)`;
     const last = !entity
       ? [remove]
@@ -614,8 +619,8 @@ async function erase(
   return results.length === THINGS;
 }
 
-/** Kept posts looked at in one run. */
-const POSTS_A_RUN = 100;
+/** Kept posts looked at in one run, which is once a day. */
+const POSTS_A_RUN = 2000;
 
 /**
  * Deletes the kept X posts that no library holds: none of the thread's posts is the address of
