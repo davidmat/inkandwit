@@ -2,7 +2,7 @@
 
 This is the analysis and specification for the epic "Mixed media in one item" ([#496](https://github.com/davidmat/inkandwit/issues/496)). The owner asked for it on 22/12/2026, after saving an X post that holds an Article with a video in it: "is there a way to extend the reading experience to proper native multimodal support - text, video, images, audio (podcasts...), code snippets, diagrams, etc etc and any combination of these in an item?"
 
-All four steps below are **built**. The decisions behind this page are numbers 1040 to 1063 in [decisions](decisions.md).
+The five steps below are **built**. The decisions behind this page are numbers 1040 to 1068 in [decisions](decisions.md).
 
 ## What an item was before this epic
 
@@ -98,7 +98,7 @@ A video or a recording in a body was as closed to the summary, search and the En
 - **It stays.** When an item's content is written again (an X Article read again, a page saved again), a block with the same address keeps its transcript.
 - **In the reader** it is folded under the player ("Transcript", closed), opens when a highlight or a search hit inside it is opened, and a passage plays its player from that time. While it is made the player says so, and a transcript that failed says why in a sentence, with a way to try again.
 
-A description for every picture in a body is not part of this step: an article can hold dozens, each a model call, for text that mostly repeats the caption. It is its own issue.
+A description for every picture in a body is not part of this step: an article can hold dozens, each a model call, for text that mostly repeats the caption. It is step 5.
 
 Acceptance:
 
@@ -151,6 +151,37 @@ Acceptance:
 6. A drawn gist becomes code blocks with their languages; an undrawn one a card.
 7. Every corpus page passes the Media measure with its diagrams listed, and no page that passed before fails.
 8. The new blocks' controls work by keyboard and on a phone, and the walk over every screen passes.
+
+### 5. What a picture shows (built)
+
+Decisions 1064 to 1068. A picture in a body has only its caption and its alt text, so a chart whose caption is "Figure 3" was closed to search, the summary and the Librarian. A capture already got a description (the `describe` workload); this gives one to the pictures that are worth it ([#518](https://github.com/davidmat/inkandwit/issues/518)).
+
+- **Which pictures.** A picture is worth a description when it is a figure: it has a caption, or it is a drawing kept from the page (step 4). It is not when its author already described it (an alt text of 80 characters or more), when it is a `data:` picture that is no drawing, or when its address is one this item described before. Of those, the first four in an item are described by themselves, in the order of the text.
+- **When.** Only for an item on the Reading shelf, as optional work that waits from 80% of the allowance (decision 840), and never for an item marked "do not process". Any other picture gets its description the way it does today: the member captures it.
+- **How.** A raster picture is fetched from its host for the call, 8 MB at most, as a capture, and only PNG, JPEG, GIF or WebP, and nothing of it is kept (decision 1042). A drawing is described from its markup, without a fetch. The call is the `describe` workload with the picture's caption, its alt text and the item's title beside it, booked to the member.
+- **Where it is kept.** In the block: an `image` block gains `description`. It is not part of the text model, so no highlight moves when it arrives. It stays when the content is written again and the picture is still there, as a transcript does.
+- **What knows it.** The item's search entry, the text the summary and the Librarian read (`read_item` too), and the export. In the reader it is what a screen reader hears for a picture whose alt text is empty, and it is shown to nobody else: a sighted reader has the picture.
+- **Enrichment waits for it** as it waits for the transcripts that are made by themselves, and no longer than they do.
+
+As built:
+
+- It is the pipeline stage `picture`, one job for each picture, named by a digest of its address: a drawing's address is the drawing itself, too long for a queue message. An item moved to Reading later gets its descriptions then, and its summary is written again with them.
+- In the text the app and assistants read, a description stands in square brackets after the picture's caption: `[Picture: …]`. It is not in the text model, so it cannot be highlighted.
+- The words the app itself puts under the still of a video ("Watch on YouTube", "Video") are no caption of an author's, so they make no figure of it.
+- A figure in an EPUB is read from the book's own pictures in the library, which it is part of, without a fetch.
+- A picture that cannot be described (too large, of another type, or refused by its site) is not tried again. When its site or the model does not answer, the stage is tried again as any other is.
+- The Publicist, which writes from an author's own words, and a page shared with the admin do not get the descriptions.
+
+Acceptance:
+
+1. A captioned picture in an article gets a description from the `describe` workload, and search finds the item by words only the description holds.
+2. Only figures are described: a picture with no caption, one whose alt text is 80 characters or more, and a `data:` picture that is no drawing get none.
+3. Only the first four are described, only on the Reading shelf, never for "do not process", and none from 80% of the allowance.
+4. A kept drawing is described from its markup without a fetch; a raster picture is fetched, and one over 8 MB or of another type gets none and fails nothing.
+5. Nothing of a fetched picture is in storage after the stage, whether it succeeded or not.
+6. No highlight moves when a description arrives, and a page read again keeps the description of a picture it still holds.
+7. The summary's input and `read_item` carry the description; the reader gives it as the alt text of a picture that had none.
+8. Each description is a model call booked to its member, another member cannot read it, and it is in the member's export.
 
 ## What this does not do
 

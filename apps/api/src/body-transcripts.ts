@@ -48,7 +48,7 @@ export async function clearPassing(
 /** What an address answers with when it is no file to listen to: a page, or a playlist. */
 const NOT_A_FILE = /^text\/|html|json|xml|mpegurl/i;
 /** Answers that will be the same on the next try. */
-const REFUSED = new Set([401, 403, 404, 410, 451]);
+export const REFUSED = new Set([401, 403, 404, 410, 451]);
 
 /** The words of a file: fetched, held while the speech model reads it, and deleted. */
 async function listen(

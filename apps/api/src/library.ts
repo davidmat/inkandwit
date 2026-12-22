@@ -2,7 +2,7 @@
  * Data access for one user's library. Every query filters on the user, so a caller holding one
  * user's Library cannot reach another user's rows (docs/data-model.md, "Scoping").
  */
-import { anchor, contentText, describe } from "@library/reader/text";
+import { anchor, contentText, describe, describedText } from "@library/reader/text";
 import {
   type Block,
   type EnrichmentStatus,
@@ -25,7 +25,14 @@ import {
   type ShelfMover,
   withPlace,
 } from "@library/schema";
-import { keepTranscripts, mediaOf, withTranscript } from "./body-media";
+import {
+  keepDescriptions,
+  keepTranscripts,
+  mediaOf,
+  picturesOf,
+  withDescription,
+  withTranscript,
+} from "./body-media";
 import { changeRow } from "./changes";
 import { pendingStatements, sourcePageInsert } from "./encyclopedia/pending";
 import { DayFull, saveBooking, withinDailySaves } from "./fair-use";
@@ -70,7 +77,8 @@ export interface ItemRow {
 /**
  * Pipeline stages with a job row (docs/architecture.md, "Capture and ingestion flow"). The stage
  * `media` has none of its own: its job is a `transcribe` job whose target is the address of the
- * video or recording in the body (decision 1053).
+ * video or recording in the body (decision 1053). Nor has the stage `picture`: its job is a `visual`
+ * job whose target is the picture (`pictureTarget` in body-pictures.ts).
  */
 export type Stage = "snapshot" | "extract" | "transcribe" | "enrich" | "connect" | "visual";
 
@@ -688,11 +696,54 @@ export class Library {
     });
   }
 
-  /** Whether a transcript of the item, or of something in its body, waits or is being made. */
-  async transcriptUnderWay(itemId: string): Promise<boolean> {
+  /**
+   * Puts the description of the pictures at `src` in the item's content (decision 1065), ends its
+   * job in the same batch, and has the item enriched (again), so its summary knows what they show.
+   * The text model is as it was, so no highlight and no reading place moves.
+   */
+  async recordDescription(
+    itemId: string,
+    src: string,
+    target: string,
+    description: string,
+  ): Promise<void> {
+    await this.fromStored(itemId, async (stored) => {
+      const at = Math.max(now(), (stored?.updatedAt ?? 0) + 1);
+      const item = await this.getItem(itemId);
+      // The item, or the picture, went while the description was made.
+      if (!item || !stored || !picturesOf(stored.blocks).some((block) => block.src === src)) {
+        await this.jobDone(itemId, "visual", at, target).run();
+        return;
+      }
+      const enrich = !item.doNotProcess && item.enrichment !== "skipped";
+      await this.db.batch([
+        this.contentUnchanged(itemId, stored),
+        appendToItemIndex(this.db, this.userId, itemId, description),
+        ...(enrich
+          ? [
+              this.jobRow(itemId, "enrich", "queued", at),
+              ...this.itemUpdate(itemId, { enrichment: "pending" }, at),
+            ]
+          : []),
+        ...this.contentWrite(
+          itemId,
+          { ...stored, blocks: withDescription(stored.blocks, src, description) },
+          at,
+        ),
+        this.jobDone(itemId, "visual", at, target),
+      ]);
+    });
+  }
+
+  /**
+   * Whether words the item's summary should know wait or are being made: a transcript of the item
+   * or of something in its body, or the description of a picture in it. An item's own visual pass
+   * comes after its summary, and is not one of them.
+   */
+  async wordsUnderWay(itemId: string): Promise<boolean> {
     const row = await this.db
       .prepare(
-        "SELECT 1 FROM jobs WHERE user_id = ? AND item_id = ? AND stage = 'transcribe' AND status IN ('queued', 'running') LIMIT 1",
+        "SELECT 1 FROM jobs WHERE user_id = ? AND item_id = ? AND (stage = 'transcribe' OR (stage = 'visual' AND target_id <> '')) AND status IN ('queued', 'running') LIMIT 1",
       )
       .bind(this.userId, itemId)
       .first();
@@ -748,8 +799,9 @@ export class Library {
 
   /**
    * Stores the canonical content (replacing any earlier extraction) and marks the item ready. A
-   * video or a recording in it keeps the transcript it had (decision 1049): this is the one place
-   * where that is seen to, whoever writes the content.
+   * video or a recording in it keeps the transcript it had (decision 1049), and a picture its
+   * description (decision 1065): this is the one place where that is seen to, whoever writes the
+   * content.
    */
   async recordContent(
     itemId: string,
@@ -769,13 +821,11 @@ export class Library {
       layout?: PdfLayout | null;
     },
   ): Promise<{ enrich: boolean }> {
-    return this.fromStored(itemId, (stored) =>
-      this.replaceContent(
-        itemId,
-        { ...content, blocks: keepTranscripts(content.blocks, stored?.blocks ?? []) },
-        stored,
-      ),
-    );
+    return this.fromStored(itemId, (stored) => {
+      const before = stored?.blocks ?? [];
+      const blocks = keepDescriptions(keepTranscripts(content.blocks, before), before);
+      return this.replaceContent(itemId, { ...content, blocks }, stored);
+    });
   }
 
   private async replaceContent(
@@ -827,7 +877,15 @@ export class Library {
       this.contentUnchanged(itemId, stored),
       this.placesUnchanged(itemId, places),
       ...settled,
-      ...indexStatements(this.db, this.userId, "item", itemId, itemId, content.title ?? "", text),
+      ...indexStatements(
+        this.db,
+        this.userId,
+        "item",
+        itemId,
+        itemId,
+        content.title ?? "",
+        describedText(content.blocks),
+      ),
       ...(enrichment === "pending" ? [this.jobRow(itemId, "enrich", "queued", at)] : []),
       ...this.contentWrite(itemId, { ...content, trace: JSON.stringify(content.trace) }, at),
       ...this.itemUpdate(

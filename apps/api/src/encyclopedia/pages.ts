@@ -5,7 +5,7 @@
  * pipeline without a model).
  */
 
-import { contentText } from "@library/reader/text";
+import { describedText } from "@library/reader/text";
 import type {
   Block,
   EncyclopediaIndex,
@@ -511,7 +511,7 @@ export class Encyclopedia {
         const parts = [row.title ?? "", row.url];
         if (row.summary) parts.push(JSON.parse(row.summary) as string);
         if (row.points) parts.push(...(JSON.parse(row.points) as string[]));
-        if (row.blocks) parts.push(contentText(JSON.parse(row.blocks) as Block[]));
+        if (row.blocks) parts.push(describedText(JSON.parse(row.blocks) as Block[]));
         const { results: quotes } = await this.db
           .prepare(
             "SELECT quote FROM highlights WHERE user_id = ? AND item_id = ? AND deleted_at IS NULL",

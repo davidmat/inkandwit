@@ -473,6 +473,7 @@ describe("every library stays private", () => {
         requested: true,
       },
     ],
+    picture: (userId, a) => [{ stage: "picture", userId, itemId: a.item, picture: "a".repeat(64) }],
     connect: (userId, a) => [
       { stage: "connect", userId, itemId: a.item, highlightId: a.highlight },
     ],

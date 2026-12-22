@@ -316,8 +316,8 @@
             </li>
             <li>
               <strong>Anthropic</strong> receives the text of what you saved, your highlights and
-              notes, pictures you captured, and what you ask in Chat, to summarise, link, describe
-              and answer. What the library learned about you and what you told the Librarian go
+              notes, pictures you captured, at most four figures of a page you saved, and what you
+              ask in Chat, to summarise, link, describe and answer. What the library learned about you and what you told the Librarian go
               with it, where an answer or a suggestion needs them. When you ask for a feed to be
               made from a page, it receives an outline of that page.
             </li>
@@ -378,6 +378,13 @@
             sound to Cloudflare Workers AI; one inside a page is deleted as soon as that is done.
             For a video on YouTube, its address is sent to Google, which watches it. In a page this
             happens by itself for at most the first three, and for any other when you ask.
+          </p>
+          <p>
+            The first four figures of a page on your Reading shelf (pictures with a caption, and
+            drawings) are described in words, so that search and the summary know what they show.
+            The service fetches the picture from its site and sends it to Anthropic for that, and
+            keeps only the description. It never does so for a page you marked &ldquo;do not
+            process&rdquo;.
           </p>
           <p>
             Pictures, videos and recordings inside a page you read are otherwise not copied: your

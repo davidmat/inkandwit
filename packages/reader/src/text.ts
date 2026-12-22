@@ -7,6 +7,7 @@
  * - inline text as written, inline math as its LaTeX source;
  * - a code block's text exactly, a math block's LaTeX, the caption of an image, a video or a
  *   recording (one without a caption adds nothing); an embed adds nothing;
+ * - the description of an image is not in it (decision 1065; `describedText` is the text with it);
  * - the transcript of a video or a recording after its caption, as blocks of their own: "\n"
  *   between the two where there is a caption (decision 1049);
  * - "\n" between blocks, between list items and between the blocks inside a list item or quote;
@@ -54,6 +55,27 @@ export function blockText(block: Block): string {
 /** The text model of a list of blocks. */
 export function contentText(blocks: Block[]): string {
   return blocks.map(blockText).join("\n");
+}
+
+/** The blocks with each picture's description written after its caption, as words of the text. */
+function spelledOut(blocks: Block[]): Block[] {
+  return blocks.map((block): Block => {
+    if (block.type === "quote") return { ...block, blocks: spelledOut(block.blocks) };
+    if (block.type === "list") return { ...block, items: block.items.map(spelledOut) };
+    if (block.type !== "image" || !block.description) return block;
+    const caption = block.caption ?? [];
+    const text = `${inlinesText(caption) ? "\n" : ""}[Picture: ${block.description}]`;
+    return { ...block, caption: [...caption, { text }] };
+  });
+}
+
+/**
+ * The content as search, the summary, the Librarian and an assistant read it: the text model, with
+ * what each described picture shows in square brackets after its caption (decision 1065). Positions
+ * in it are not positions in the text model, so nothing is anchored to it.
+ */
+export function describedText(blocks: Block[]): string {
+  return contentText(spelledOut(blocks));
 }
 
 /** A span of the text model, end exclusive. */

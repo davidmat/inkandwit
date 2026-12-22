@@ -14,7 +14,7 @@
  */
 
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { contentText } from "@library/reader/text";
+import { describedText } from "@library/reader/text";
 import type {
   AssistantAcquisition,
   AssistantAnswer,
@@ -211,7 +211,7 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
       collections.ofItem(item.id),
       collections.list(),
     ]);
-    const text = content ? contentText(content.blocks) : null;
+    const text = content ? describedText(content.blocks) : null;
     const start = Math.min(query.offset ?? 0, text?.length ?? 0);
     const end = Math.min(start + (query.maxLength ?? 20_000), text?.length ?? 0);
     return {

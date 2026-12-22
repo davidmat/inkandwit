@@ -17,6 +17,7 @@ import { itemTypeForUrl, MAX_UPLOAD_BYTES, youtubeVideoId } from "@library/schem
 import { FetchError, isPublicHost, publicFetch, readTextCapped } from "@library/schema/fetch";
 import { agentRuntime } from "./agent/runtime";
 import { effectiveConfig, gatewayRunner, modelsFor, modelsWith } from "./ai";
+import { describePicture, queueDescriptions } from "./body-pictures";
 import { clearPassing, queueAutomaticTranscripts, transcribeBlock } from "./body-transcripts";
 import { saveThreadArticles } from "./captures";
 import { connectHighlight, indexNote } from "./connect";
@@ -58,6 +59,8 @@ export type PipelineMessage =
   | { stage: "visual"; userId: string; itemId: string; requested: boolean }
   /** The transcript of one video or recording in the item's body, named by its address. */
   | { stage: "media"; userId: string; itemId: string; src: string; requested: boolean }
+  /** What one figure in the item's body shows; `picture` names it (`pictureTarget`). */
+  | { stage: "picture"; userId: string; itemId: string; picture: string }
   | { stage: "connect"; userId: string; itemId: string; highlightId: string }
   | { stage: "index"; userId: string; noteId: string }
   /** The Librarian's grounding check of a new pitch (decision 45); `check` counts the tries. */
@@ -67,11 +70,14 @@ export type PipelineMessage =
   | CheckMessage;
 
 /** The job of a message about an item (`Stage` in library.ts). */
-function jobOf(message: Extract<PipelineMessage, { itemId: string; stage: Stage | "media" }>): {
+function jobOf(
+  message: Extract<PipelineMessage, { itemId: string; stage: Stage | "media" | "picture" }>,
+): {
   stage: Stage;
   target: string;
 } {
   if (message.stage === "media") return { stage: "transcribe", target: message.src };
+  if (message.stage === "picture") return { stage: "visual", target: message.picture };
   return {
     stage: message.stage,
     target: message.stage === "connect" ? message.highlightId : "",
@@ -266,6 +272,19 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
     await enrichWhenHeard(env, library, item.id);
     return;
   }
+  if (message.stage === "picture") {
+    if (claim === "claimed")
+      await describePicture(
+        env,
+        library,
+        models,
+        item,
+        message.picture,
+        deps.fetchFile ?? fetchFile,
+      );
+    await enrichWhenHeard(env, library, item.id);
+    return;
+  }
   if (message.stage === "visual") {
     if (claim === "claimed")
       await visualPassItem(env.DB, library, models, item.id, message.requested);
@@ -340,7 +359,10 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
   const file = await extractFile(env, library, item.id, item.url, snapshot);
   if (file) {
     if (file.type === "audio" || file.type === "video") await sendTranscribe(env, library, item.id);
-    else if (file.enrich) await sendEnrich(env, library.userId, item.id);
+    else {
+      await queueDescriptions(env, library, item.id);
+      if (file.enrich) await enrichWhenHeard(env, library, item.id);
+    }
     return;
   }
   const object = await env.SNAPSHOTS.get(snapshot.key);
@@ -372,7 +394,7 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
   // A thread's linked articles become items of their own (decision 14).
   if (final === "tweet") await saveThreadArticles(env, library, item.id, result.blocks);
   if (final === "video" || final === "audio") await sendTranscribe(env, library, item.id);
-  await queueAutomaticTranscripts(env, library, item.id);
+  await queueBodyWork(env, library, item.id);
   if (enrich) await enrichWhenHeard(env, library, item.id);
 }
 
@@ -388,16 +410,29 @@ async function afterExtract(env: Env, library: Library, itemId: string): Promise
   if (item.type === "video" || item.type === "audio") {
     if ((await library.jobStatus(itemId, "transcribe")) === null)
       await sendTranscribe(env, library, itemId);
-    await queueAutomaticTranscripts(env, library, itemId);
+    await queueBodyWork(env, library, itemId);
     return;
   }
-  await queueAutomaticTranscripts(env, library, itemId);
+  await queueBodyWork(env, library, itemId);
   await enrichWhenHeard(env, library, itemId);
 }
 
 /**
- * Sends an item's enrichment if it waits, once every transcript of the item is made or given up
- * on, so one summary knows them all. One whose transcripts take longer than a stalled job may
+ * Queues what is made of an item's body without being asked for: the transcripts of what it plays
+ * and the descriptions of its figures.
+ */
+export async function queueBodyWork(
+  env: Pick<Env, "DB" | "INGEST">,
+  library: Library,
+  itemId: string,
+): Promise<void> {
+  await queueAutomaticTranscripts(env, library, itemId);
+  await queueDescriptions(env, library, itemId);
+}
+
+/**
+ * Sends an item's enrichment if it waits, once every transcript of the item and every description
+ * of a figure is made or given up on, so one summary knows them all. One whose transcripts take longer than a stalled job may
  * (`recoverStalledJobs`) is enriched without them, and again when they are there.
  */
 async function enrichWhenHeard(
@@ -406,7 +441,7 @@ async function enrichWhenHeard(
   itemId: string,
 ): Promise<void> {
   if ((await library.jobStatus(itemId, "enrich")) !== "queued") return;
-  if (await library.transcriptUnderWay(itemId)) return;
+  if (await library.wordsUnderWay(itemId)) return;
   await sendEnrich(env, library.userId, itemId);
 }
 
@@ -551,6 +586,7 @@ export async function handleBatch(
         // Without a transcript the item is still enriched from what its page said.
         if (body.stage === "transcribe") await sendEnrich(env, body.userId, body.itemId);
         if (body.stage === "media") await giveUpTranscript(env, library, body.itemId, target);
+        if (body.stage === "picture") await enrichWhenHeard(env, library, body.itemId);
         message.ack();
       } else {
         await library.releaseAfterError(body.itemId, stage, reason, target);
@@ -637,6 +673,7 @@ export async function recoverStalledJobs(
       if (stage === "transcribe" && job.target_id)
         await giveUpTranscript(env, library, itemId, job.target_id);
       else if (stage === "transcribe") await sendEnrich(env, userId, itemId);
+      else if (stage === "visual" && job.target_id) await enrichWhenHeard(env, library, itemId);
       failed++;
       continue;
     }
@@ -649,7 +686,9 @@ export async function recoverStalledJobs(
       stage === "connect"
         ? { stage, userId, itemId, highlightId: job.target_id }
         : stage === "visual"
-          ? { stage, userId, itemId, requested: true }
+          ? job.target_id
+            ? { stage: "picture", userId, itemId, picture: job.target_id }
+            : { stage, userId, itemId, requested: true }
           : stage === "transcribe" && job.target_id
             ? { stage: "media", userId, itemId, src: job.target_id, requested: false }
             : { stage, userId, itemId };
