@@ -108,6 +108,7 @@ import {
   SignInOffer,
   SignInWays,
   Source,
+  SourceDiscovery,
   SourceImport,
   SourceList,
   type SourceUpdate,
@@ -267,6 +268,8 @@ export interface Api {
   subscribe(kind: string, settings: Record<string, string>): Promise<Source>;
   /** What each pasted link is, before Add saves it (decision 851). */
   checkLinks(urls: string[]): Promise<LinkChecks>;
+  /** The sources an address leads to, to choose from before subscribing (decision 1010). */
+  discoverSources(kind: string, settings: Record<string, string>): Promise<SourceDiscovery>;
   unsubscribe(id: string): Promise<void>;
   checkSource(id: string): Promise<void>;
   entries(query?: Partial<EntryQuery>): Promise<EntryList>;
@@ -775,6 +778,11 @@ export function createApi(
     },
     async checkLinks(urls) {
       return LinkChecks.parse(await unwrap(client.POST("/links/check", { body: { urls } })));
+    },
+    async discoverSources(kind, settings) {
+      return SourceDiscovery.parse(
+        await unwrap(client.POST("/sources/discover", { body: { kind, settings } })),
+      );
     },
     async unsubscribe(sourceId) {
       await unwrap(client.DELETE("/sources/{id}", id(sourceId)));
