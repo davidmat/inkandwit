@@ -208,6 +208,19 @@ describe("the extension's session", () => {
       expect([one, two].some((token) => token.includes(connection.id))).toBe(false);
     }
     const [first, second] = listed.connections;
+    // An extension's own session can neither list nor end the others.
+    for (const [path, method] of [
+      ["/membership/extensions", "GET"],
+      [`/membership/extensions/${second?.id}`, "DELETE"],
+    ] as const)
+      expect(
+        (
+          await call(path, {
+            method,
+            headers: { Origin: EXTENSION, Authorization: `Bearer ${one}` },
+          })
+        ).status,
+      ).toBe(403);
     const removed = await call(`/membership/extensions/${first?.id}`, { method: "DELETE", cookie });
     expect(removed.status).toBe(200);
     expect(ExtensionConnections.parse(await removed.json()).connections).toEqual([second]);

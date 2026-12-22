@@ -328,7 +328,8 @@ describe("every library stays private", () => {
 
   /**
    * What only the web app's own session may do (`webSession` in index.ts): change the account's
-   * address or its ways to sign in, close it, send an invitation, or download the whole library. The extension's session is
+   * address or its ways to sign in, close it, send an invitation, download the whole library, or
+   * see and end its extensions' sessions. The extension's session is
    * answered 403 there before anything is looked up, for its own account too, so that answer says
    * nothing about anyone's things.
    */
@@ -342,6 +343,8 @@ describe("every library stays private", () => {
     "sendInvite",
     "exportPlan",
     "exportArchive",
+    "extensionConnections",
+    "disconnectExtension",
   ];
 
   // Criterion 20: a second member's extension reaches only their own library. The extension has

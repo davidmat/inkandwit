@@ -1605,12 +1605,17 @@ api.post("/membership/email", async (c) => {
   return c.json(asked, 202);
 });
 
-// The Chrome extensions connected to the account, each of which can be disconnected (#240).
-api.get("/membership/extensions", async (c) =>
-  c.json(await extensionConnections(c.env.DB, c.var.userId)),
-);
+// The Chrome extensions connected to the account, each of which can be disconnected (#240). Only
+// the web app's own session sees them: an extension's session cannot list or end the others.
+const EXTENSIONS_IN_APP = "See your connected extensions in the web app, under Membership.";
+
+api.get("/membership/extensions", async (c) => {
+  if (!webSession(c)) return c.json({ error: EXTENSIONS_IN_APP }, 403);
+  return c.json(await extensionConnections(c.env.DB, c.var.userId));
+});
 
 api.delete("/membership/extensions/:id", async (c) => {
+  if (!webSession(c)) return c.json({ error: EXTENSIONS_IN_APP }, 403);
   if (!(await disconnectExtension(c.env.DB, c.var.userId, c.req.param("id"))))
     return c.json({ error: "not found" }, 404);
   return c.json(await extensionConnections(c.env.DB, c.var.userId));
