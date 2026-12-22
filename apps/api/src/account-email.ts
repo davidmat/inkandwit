@@ -21,7 +21,7 @@ import {
 import type { Condition } from "./admin-audit";
 import { CONFIRMED, releaseUnconfirmed } from "./limits";
 import { addressChangedMail, addressInUseMail, confirmAddressMail, sendMail } from "./mail";
-import { fresh, type WayCheck } from "./sign-in-ways";
+import { fresh, heldBack, type WayCheck } from "./sign-in-ways";
 import { newId, now, randomToken, sha256Hex } from "./util";
 
 export const EMAIL_CONFIRM_MS = EMAIL_CONFIRM_HOURS * 3600_000;
@@ -83,6 +83,7 @@ export async function askEmailChange(
   const at = now();
   if (!fresh(checked, at, EMAIL_CHANGE_FRESH_MS))
     return { error: checked.check === "passkey" ? SIGN_IN_AGAIN : GOOGLE_AGAIN, status: 403 };
+  if (checked.heldUntil !== null) return heldBack(checked.heldUntil, "cannot change the address");
   const current = await accountEmail(env.DB, userId);
   if (current.email === email && current.verified)
     return { error: "This is already your address.", status: 409 };

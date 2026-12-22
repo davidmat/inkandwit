@@ -20,6 +20,7 @@ app.use("*", async (c, next) => {
   c.res.headers.set("X-Robots-Tag", "noindex");
   c.res.headers.set("X-Content-Type-Options", "nosniff");
   c.res.headers.set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+  c.res.headers.set("Strict-Transport-Security", "max-age=31536000");
 });
 
 app.get("/health", (c) =>

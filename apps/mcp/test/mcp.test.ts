@@ -24,12 +24,13 @@ const ctx = {
 } as unknown as ExecutionContext;
 
 const library = new FakeLibrary();
-/** Addresses over their registration limit; every other address may register. */
+/** Addresses and members over their limit; every other one is let through. */
 const throttled = new Set<string>();
 const testEnv = {
   ...env,
   LIBRARY: library,
   REGISTER_LIMIT: { limit: async ({ key }: { key: string }) => ({ success: !throttled.has(key) }) },
+  CALL_LIMIT: { limit: async ({ key }: { key: string }) => ({ success: !throttled.has(key) }) },
 } as unknown as Env;
 
 /** Fetch into the Worker, as an MCP client or a browser would (over HTTP, with a Host header). */
@@ -181,6 +182,17 @@ const textOf = (result: unknown) => (result as ToolText).content[0]?.text ?? "";
 const jsonOf = <T>(result: unknown): T => JSON.parse(textOf(result)) as T;
 
 describe("the MCP Worker", () => {
+  it("has its headers on data, refusals and what is not there (decision 1085)", async () => {
+    for (const path of ["/health", "/mcp", "/nowhere", "/.well-known/oauth-authorization-server"]) {
+      const { headers } = await worker(new URL(path, ORIGIN));
+      expect(headers.get("Content-Security-Policy"), path).toBe(
+        "default-src 'none'; frame-ancestors 'none'",
+      );
+      expect(headers.get("X-Content-Type-Options"), path).toBe("nosniff");
+      expect(headers.get("Strict-Transport-Security"), path).toBeTruthy();
+    }
+  });
+
   it("reports its build at /health", async () => {
     expect(await (await worker(new URL("/health", ORIGIN))).json()).toEqual({
       status: "ok",
@@ -427,6 +439,18 @@ describe("OAuth", () => {
     expect(refused.status).toBe(429);
     expect(refused.headers.get("Retry-After")).toBe("60");
     expect((await register("203.0.113.10")).status).toBe(201);
+  });
+
+  it("limits what a member's assistants call in a minute, and nobody else's (decision 1086)", async () => {
+    const owner = library.addUser(crypto.randomUUID());
+    const other = library.addUser(crypto.randomUUID());
+    const { client } = await connect(owner);
+    const { client: others } = await connect(other);
+    throttled.add(owner);
+    await expect(client.listTools()).rejects.toThrow(/too_many_requests|429|Too many/);
+    expect((await others.listTools()).tools.length).toBeGreaterThan(0);
+    throttled.delete(owner);
+    expect((await client.listTools()).tools.length).toBeGreaterThan(0);
   });
 
   it("answers a consent post that is not a form with 400 (#281)", async () => {

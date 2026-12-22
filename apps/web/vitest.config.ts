@@ -9,6 +9,7 @@ import { BaseSequencer, type TestSpecification } from "vitest/node";
 const BROWSER = [
   "test/diagrams.test.ts",
   "test/drop.test.ts",
+  "test/headers.test.ts",
   "test/offline.test.ts",
   "test/outbox.test.ts",
   "test/push.test.ts",

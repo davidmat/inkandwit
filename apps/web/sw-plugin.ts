@@ -31,7 +31,7 @@ export function keptAhead(path: string, size: number, essential = false): boolea
   if (/\.(woff|ttf)$/.test(path)) return false;
   if (path.startsWith("/screenshots/")) return false;
   if (path === SW_PATH || path.endsWith(".map") || path === "/wrangler.json") return false;
-  if (path.startsWith("/.")) return false;
+  if (path.startsWith("/.") || path === "/_headers") return false;
   return true;
 }
 

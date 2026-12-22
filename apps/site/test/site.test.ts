@@ -216,6 +216,13 @@ const header = (name: string) =>
 const CSP = header("Content-Security-Policy");
 const REFERRER = header("Referrer-Policy");
 
+it("may be framed by nobody, and is asked for over HTTPS alone (decision 1085)", () => {
+  expect(CSP).toContain("default-src 'none'");
+  expect(CSP).toContain("frame-ancestors 'none'");
+  expect(header("X-Content-Type-Options")).toBe("nosniff");
+  expect(header("Strict-Transport-Security")).toBeTruthy();
+});
+
 /**
  * Serves dist/ as Workers static assets would: /privacy is privacy.html, unknown is 404.html, and
  * every answer carries the content security policy and the referrer policy. `api` stands in for

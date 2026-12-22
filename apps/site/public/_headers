@@ -8,6 +8,7 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: interest-cohort=()
+  Strict-Transport-Security: max-age=31536000
 
 # Built files carry a content hash in their name, so they never change.
 /assets/*

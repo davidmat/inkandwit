@@ -754,6 +754,24 @@ describe("Google as a way to sign in, in Membership", () => {
     expect(await identityOf(oli.id)).toBeNull();
   });
 
+  it("is not added with a passkey made by a link by e-mail, while that is held", async () => {
+    const ivy = await join("Ivy");
+    const hold = (until: number) =>
+      env.DB.prepare("UPDATE credentials SET held_until = ? WHERE user_id = ?")
+        .bind(until, ivy.id)
+        .run();
+    await hold(Date.now() + 60 * MINUTE);
+    const start = await ivy.browser.post("/auth/google/start", { purpose: "add" });
+    expect(start.status).toBe(409);
+    expect(((await start.json()) as { error: string }).error).toContain(
+      "cannot add a Google account",
+    );
+    expect(await identityOf(ivy.id)).toBeNull();
+    await hold(Date.now() - 1);
+    const back = await roundTrip(google, ivy.browser, { purpose: "add" }, person("ivy"));
+    expect(back.outcome).toBe("added");
+  });
+
   it("is not added when the check went stale while the member was at Google", async () => {
     const zed = await join("Zed");
     const who = person("zed");

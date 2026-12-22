@@ -7,7 +7,26 @@
 import type { Health } from "@library/schema";
 import { routeOAuth } from "./oauth";
 
+/**
+ * What every answer carries (decision 1085): an answer here is data for a program, never a page.
+ * The sign-in pages set a policy of their own, which stays.
+ */
+const HEADERS = {
+  "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+  "Strict-Transport-Security": "max-age=31536000",
+};
+
 export async function handle(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const answer = await route(request, env, ctx);
+  const headers = new Headers(answer.headers);
+  for (const [name, value] of Object.entries(HEADERS))
+    if (!headers.has(name)) headers.set(name, value);
+  return new Response(answer.body, { status: answer.status, headers });
+}
+
+async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const { pathname } = new URL(request.url);
   if (pathname === "/health" && request.method === "GET")
     return Response.json({

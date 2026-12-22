@@ -1,0 +1,145 @@
+# Security
+
+Who could attack Ink & Wit, what stops them, and which test shows it (milestone 21, decisions 1084 to 1087). It is written for whoever changes the app and for the owner, whose own steps are [at the end](#what-only-the-owner-can-do). Read it before adding a way in, an outside service, or a tool for an agent.
+
+The review was done on 22/12/2026 over the code as it was that day. What it found is under [What was found](#what-was-found).
+
+## What there is to protect
+
+- **Libraries.** What a member saves, highlights and writes is private to them. No other member and no admin sees it, but for a page its member shared.
+- **Accounts.** Whoever holds an account's session reads its library.
+- **The owner's money.** Models, searches and X posts are paid for by the owner.
+- **The portal and the deploys.** An admin sets what everybody may do. The Cloudflare token can change everything.
+
+## Who could attack
+
+| Who | What they can do without breaking anything |
+|---|---|
+| A stranger on the internet | Call every open door: sign-in, the request slip, the OAuth server, a feed's address |
+| A page, a feed or a file somebody made | Be saved or followed by a member. The app fetches it, shows it, and an agent reads it |
+| Another member | Everything a member may do, with a script and guessed ids |
+| Whoever reads a member's mailbox | Ask for a link back into the account |
+| Whoever holds a member's open browser | Use the web app's session |
+| A connected assistant, or what talks it into something | The connector's tools |
+| Whoever publishes a package or an action the app uses | Run code in a build |
+
+## The ways in
+
+The tests are named by their file. Those of the API are in `apps/api/test`, the others in the Worker's own `test`.
+
+### Signing in
+
+| Attack | What stops it | Shown by |
+|---|---|---|
+| Guess or steal a password | There is none: a passkey is bound to the app's own address, and Google is asked for an id, never matched by address | `auth.test.ts`, `google.test.ts` |
+| Use an answer or an invite twice, or in another browser | Each challenge, invite and round trip works once, for minutes, and the last one only in the browser that began it | `auth.test.ts`, `google.test.ts` |
+| Read a stolen database for sessions | Only a token's hash is stored | `extension-sign-in.test.ts`, `admin-service.test.ts` |
+| Send a member's browser to do something from another site | Changes are taken only from the app's own origin; cookies have the `__Host-` prefix | `auth.test.ts` |
+| Take an account over from an open browser | Changing the address or a way to sign in asks for the passkey again, and the account's address is told | `sign-in-ways.test.ts`, `account-email.test.ts` |
+| Take an account over from its mailbox | A link back in makes a passkey that can sign in and, for seven days, cannot remove another one, add or remove Google or change the address. Every other session ends within half a minute and the member is told, so whoever still has a passkey removes the new one | `recovery.test.ts`, `google.test.ts` |
+| Find out who is a member | Recovery, invitations and the request slip answer alike for every address | `recovery.test.ts`, `invite-requests.test.ts` |
+| Try all of it, fast | A limit a minute on every open door | `held.test.ts`, `rate-limits.test.ts` |
+
+### Other people's libraries
+
+Every statement on a member's table names the member, and a thing of somebody else is "not found". `isolation.test.ts` calls every route, every method for assistants and every queue message as a second member who holds the first one's ids; `queries.test.ts` reads the source for a statement that compares nothing; `librarian-isolation.test.ts` gives every tool of the agents another member's ids.
+
+### The OAuth server and the MCP server
+
+| Attack | What stops it | Shown by |
+|---|---|---|
+| Register a client that looks like another | The consent page names where access is sent, and says when an app registered itself | `mcp.test.ts` |
+| Have a member approve one request and use it for another | The ticket belongs to one request and is spent by the answer, whichever it is | `mcp.test.ts` |
+| Do harm with a token | Tools read or add. None archives, deletes or unsubscribes, each change is in the activity log and can be undone, and a question to the Librarian changes nothing | `mcp.test.ts`, `librarian-guards.test.ts` |
+| Keep a token after the account is paused or gone | The account is asked for at every call | `mcp.test.ts` |
+| Call in a loop | 240 calls a minute for a member's assistants together; 10 registrations a minute for an address | `mcp.test.ts` |
+
+A page a member saved can hold words meant for the assistant that reads it. What the connector lets it do is above; what the assistant can do elsewhere is for its own maker to guard.
+
+### The extension
+
+It names no site in its manifest and reads a page only when its member presses the button (`permissions.test.ts`, `store.test.ts`). Its session is its own: a bearer token, listed in Membership, that opens no change to the account (`extension-sign-in.test.ts`). What it draws on a page is in a closed shadow root, so the page cannot read it. A page that runs its own code can still see that something was drawn, and can change what is saved of itself.
+
+### The admin portal
+
+Only a passkey that checked who was using it, less than five minutes ago, opens it, and never Google. Its pages run no script, take forms from themselves alone, and are read by no other site, the app included (`admin.test.ts` and `node/browser.test.ts` of `apps/admin`). It is given nothing of a library, but for a page shared with it, and every change leaves a record that cannot be changed (`admin-service.test.ts`). The test bench is for the admin too, by the same kind of ticket, and holds no library.
+
+### The other open addresses
+
+The feeds Worker serves made feeds by an address that cannot be guessed, and never knows who asked. The keeper answers `/health` and `/status` with fixed words. The landing page runs no script; its one form is limited, answers alike for everybody and can be closed.
+
+## What saved content can do
+
+A page somebody else made is the one thing every member brings in by hand. It meets the app in three places.
+
+### When it is fetched
+
+Only public addresses are asked, at every hop of a redirect, with a deadline and a largest size (`packages/schema/src/fetch.test.ts`). A page is opened in a browser of Cloudflare's, never in a Worker.
+
+### When it is shown
+
+A saved page is not shown as a page. It becomes blocks of text, and the reader builds its own elements from those: no HTML of the page reaches the app, a link is `http`, `https` or `mailto` or is no link (`packages/reader/test/render.test.ts`). An inline drawing is cleaned, and a diagram is drawn into a picture (`apps/web/test/diagrams.test.ts`). A file is served with a policy under which nothing runs.
+
+Behind that stands the web app's own policy (decision 1085): a script that got in all the same does not run, and could send nothing to another site (`apps/web/test/headers.test.ts`). A picture can still be asked of any site, so a site can see that a page of its own was opened; the reader's pictures come from the sites they were saved from.
+
+### When an agent reads it
+
+An agent cannot tell a member's words from a stranger's by itself, so what it may do is held by code and not by its prompt:
+
+- **A run that reads the open web** (Periodicals, discovery, references) may read and suggest, and every other tool refuses (`librarian-guards.test.ts`).
+- **Nothing is archived, marked Done or deleted**, and no standing instruction or memory is kept, unless the member's own words in Chat or a comment say so, quoted.
+- **Nothing leaves the library but a search**, which goes to the search provider alone, only in discovery, upkeep and Chat, a few times a run, and outside Chat never with the words of a highlight or a note.
+- **Every change is in the activity log**, with its reason, and can be undone.
+
+What is left: the runs that write (after a save, the Encyclopedia's, upkeep, insights) read saved pages. Such a page could talk the Librarian into a wrong sentence, a wrong Topic, a merge or a card. The member sees it in the log and undoes it. Taking those tools away would take the Librarian's work away.
+
+Every tool, and the most it can do. `agent-tools.test.ts` fails when an agent has a tool that is not here.
+
+| Reach | The Librarian | The Publicist |
+|---|---|---|
+| Reads the member's library | `search_library`, `read_item`, `list_reading`, `list_topics`, `find_duplicates`, `link_catalogue`, `read_page`, `list_page_kinds` | `search_library`, `read_item` |
+| Sends words to the web search | `search_web` | |
+| Adds to it | `add_relation_type`, `create_page`, `link_pages`, `add_page_kind`, `answer_comment` | `propose_pitch` |
+| Puts a card or a suggestion before the member | `propose_acquisition`, `post_card`, `suggest_source`, `suggest_collection`, `post_recall` | |
+| Changes it, to be undone | `set_tags`, `set_topics`, `merge_topics`, `rename_topic`, `merge_items`, `resurface_item`, `adjust_interest`, `write_section`, `split_page`, `merge_pages`, `retire_page`, `change_collection` | `write_draft` |
+| Only on the member's own words | `archive_item`, `mark_done`, `move_to_deleted`, `remember_instruction`, `remember_about_owner`, `complete_task` | |
+| Starts another run | `compile_now` | |
+| Writes a verdict on a pitch | `record_grounding` | |
+
+## Limits
+
+Every route of the API is in one of the lists of `held.test.ts`: an open door is limited by the caller's address, what costs money or work by the member, and what is left is named as free. A new route fails there until it has its place. The numbers are in [Accounts](accounts.md#limits-on-calls). What the models cost in a month is held by [fair use](accounts.md#fair-use).
+
+Two open doors have no limit of the app's own. The token address of the OAuth server takes secrets that cannot be guessed, and is called from the few addresses of an assistant's maker for all of its users, so a limit by address would shut members out. A made feed is served from what was kept, whoever asks. Cloudflare's protection against floods stands before every address.
+
+## Headers
+
+| Where | What may load | Test |
+|---|---|---|
+| Web app | Its own scripts, and the one in the page by its hash; pictures and media from anywhere; YouTube's and Vimeo's players; the API | `apps/web/test/headers.test.ts`, and every test that runs the built app |
+| API | Nothing: an answer is data. The extension's hand-off page runs its own script by a nonce | `headers.test.ts` |
+| Admin portal, bench, landing page | Their own styles, fonts and pictures; no script | `admin.test.ts`, `bench.test.ts`, `site.test.ts` |
+| MCP and OAuth | Nothing; the consent page has its own styles and one form | `mcp.test.ts` |
+| Feeds, keeper | Nothing | `feeds.test.ts`, `health.test.ts` |
+
+All of them send `nosniff`, may be framed by nobody, and ask the browser to use HTTPS for a year.
+
+## Builds and deploys
+
+Merging to `main` is the one way to production, after the checks and staging. A pull request from a fork gets no secret, and GitHub looks for secrets in what is pushed. The repository is public, so its logs and issues hold fixed words and never a member's. Install scripts of packages do not run but for those named in `pnpm-workspace.yaml`.
+
+## What was found
+
+| Found | State |
+|---|---|
+| Whoever read a member's mailbox could take the account over at once: the link back in made a passkey that could remove every other one ([#410](https://github.com/davidmat/inkandwit/issues/410)) | Fixed (decision 1084) |
+| The web app and the bench sent no content policy, so a fault in the reader's cleaning would have had nothing behind it | Fixed (decision 1085) |
+| The hand-off addresses, and what a member's session or assistant can start, had no limit a minute | Fixed (decision 1086) |
+| An upkeep run that searched the web keeps the tools that write | [#540](https://github.com/davidmat/inkandwit/issues/540) |
+| The workflows name their actions by a tag that can be moved | [#539](https://github.com/davidmat/inkandwit/issues/539) |
+| One Cloudflare token deploys staging and production | [#72](https://github.com/davidmat/inkandwit/issues/72), the owner's |
+
+## What only the owner can do
+
+- **A Cloudflare token for each environment** ([#72](https://github.com/davidmat/inkandwit/issues/72)). In Cloudflare, under **My Profile**, **API Tokens**, make one for staging and one for production. In GitHub, under **Settings**, **Environments**, put each in its environment as `CLOUDFLARE_API_TOKEN`, then delete the repository's own secret of that name.
+- **A second passkey on the owner's account**, on another device. An admin's account has no link back in, on purpose.

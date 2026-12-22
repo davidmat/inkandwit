@@ -170,8 +170,11 @@ import { WritingDesk } from "./publicist";
 import { push } from "./push";
 import { type R2Part, servedRange } from "./ranges";
 import {
+  COSTLY,
   checksWithin,
   dayFull,
+  limitByAddress,
+  limitByMember,
   refuseSave,
   savingRefused,
   tooMany,
@@ -209,6 +212,22 @@ app.onError((error, c) => {
   return c.text("Internal Server Error", 500);
 });
 
+/**
+ * What every answer carries (decision 1085). An answer of the API is data, never a page: nothing
+ * in it may load, run or be framed, and no browser guesses its type. A route that answers with a
+ * page or a file sets a policy of its own, which stays.
+ */
+app.use("*", async (c, next) => {
+  await next();
+  const set = (name: string, value: string) => {
+    if (!c.res.headers.has(name)) c.res.headers.set(name, value);
+  };
+  set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+  set("X-Content-Type-Options", "nosniff");
+  set("Referrer-Policy", "no-referrer");
+  set("Strict-Transport-Security", "max-age=31536000");
+});
+
 // The landing page's form for asking for an invitation (decision 810). Before the checks below,
 // which let in only the web app and the extension: this route takes the landing page's origin
 // and nothing else, and reads no session.
@@ -244,6 +263,16 @@ app.get("/openapi.json", (c) => {
   return c.json(openApi);
 });
 
+// The doors that hand a session on, for anybody to knock at: each looks in the database first.
+for (const path of [
+  "/assistant-sign-in",
+  "/extension-sign-in",
+  "/extension/sessions",
+  "/bench-sign-in",
+  "/admin-sign-in",
+])
+  app.use(path, limitByAddress("DOOR_LIMIT"));
+
 /** The sign-in hand-off for an assistant connecting through the MCP Worker (decision 183). */
 app.get("/assistant-sign-in", assistantSignIn);
 /** The Chrome extension's sign-in: the hand-off page, and its code for a session (decision 507). */
@@ -276,6 +305,7 @@ const STREAM_POLL_MS = 500;
 
 const api = new Hono<AppEnv>();
 api.use("*", requireUser);
+for (const [method, path] of COSTLY) api.on(method, path, limitByMember);
 api.use("*", idempotency);
 
 api.get("/me", async (c) => {

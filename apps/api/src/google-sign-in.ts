@@ -50,7 +50,7 @@ import {
 import { memberLimits } from "./limits";
 import { closedState, stay, tellWays } from "./members";
 import { callerAddress, tooMany, withinLimit } from "./rate-limits";
-import { fresh, GOOGLE_AGAIN, PASSKEY_AGAIN, wayCheck } from "./sign-in-ways";
+import { fresh, GOOGLE_AGAIN, heldBack, PASSKEY_AGAIN, wayCheck } from "./sign-in-ways";
 import { newId, now, randomToken, sha256Hex } from "./util";
 
 /** Ties a round trip to the browser that began it. `__Host-`: only this host can set it. */
@@ -134,6 +134,12 @@ export async function startGoogle(c: Context<AppEnv>): Promise<Response> {
       const checked = await wayCheck(c.env.DB, user.id, token);
       if (!fresh(checked, at))
         return c.json({ error: checked.check === "passkey" ? PASSKEY_AGAIN : GOOGLE_AGAIN }, 403);
+      // A Google account would outlast the passkey of a link by e-mail, which its member may
+      // remove: one more passkey made meanwhile is held as long, and this could not be (1084).
+      if (checked.heldUntil !== null) {
+        const { error, status } = heldBack(checked.heldUntil, "cannot add a Google account");
+        return c.json({ error }, status);
+      }
       if (held)
         return c.json(
           { error: "A Google account already signs in to your account. Remove it first." },
@@ -365,7 +371,8 @@ export async function finishGoogle(c: Context<AppEnv>): Promise<Response> {
 
   // The check that let the round trip begin must still hold when it ends: a round trip may take
   // ten minutes, and a session left open must not add a way in that outlives it (decision 817).
-  if (!fresh(await wayCheck(c.env.DB, user.id, token), at)) return back(c, purpose, "failed");
+  const again = await wayCheck(c.env.DB, user.id, token);
+  if (!fresh(again, at) || again.heldUntil !== null) return back(c, purpose, "failed");
   const known = await accountOf(c.env.DB, person);
   if (known) return back(c, purpose, known.user_id === user.id ? "added" : "taken");
   try {
