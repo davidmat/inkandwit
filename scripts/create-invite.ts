@@ -73,7 +73,7 @@ export function passkeyInviteSql(
 /**
  * The statement that stores an invite for a new ordinary member of staging: the staging test
  * account's (decision 940). It is made for staging only and never makes an admin, since staging
- * has its admin already. It adds nothing while an open account carries the name, or while an invite
+ * has its admin already. It adds nothing while any account carries the name (paused or leaving too), or while an invite
  * made by it for that name can still be used. The name it guards is the one the account is then
  * registered with (`scripts/staging-account.ts register --name`, "Claude (test)" by default).
  */
@@ -90,8 +90,9 @@ export function memberInviteSql(
   const id = randomUUID();
   const expiresAt = now + days * 86_400_000;
   const note = quoted(`Staging test account: ${account.trim()}`);
-  // Not while an open account has the name, nor while an invite made for it can still be used.
-  return `INSERT INTO invites (id, token_hash, note, created_at, expires_at) SELECT '${id}', '${tokenHash}', ${note}, ${now}, ${expiresAt} WHERE EXISTS (SELECT 1 FROM users WHERE admin = 1) AND NOT EXISTS (SELECT 1 FROM users WHERE name = ${quoted(account.trim())} AND paused_at IS NULL) AND NOT EXISTS (SELECT 1 FROM invites WHERE note = ${note} AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ${now});`;
+  // Not while any account has the name (a paused or leaving one may come back; a removed one has
+  // no row), nor while an invite made for it can still be used.
+  return `INSERT INTO invites (id, token_hash, note, created_at, expires_at) SELECT '${id}', '${tokenHash}', ${note}, ${now}, ${expiresAt} WHERE EXISTS (SELECT 1 FROM users WHERE admin = 1) AND NOT EXISTS (SELECT 1 FROM users WHERE name = ${quoted(account.trim())}) AND NOT EXISTS (SELECT 1 FROM invites WHERE note = ${note} AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ${now});`;
 }
 
 const USAGE =

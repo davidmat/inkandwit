@@ -68,9 +68,7 @@ describe("member invite (the staging test account)", () => {
     expect(sql).not.toContain(token);
     expect(sql).not.toContain("user_id");
     expect(sql).toContain("WHERE EXISTS (SELECT 1 FROM users WHERE admin = 1)");
-    expect(sql).toContain(
-      "NOT EXISTS (SELECT 1 FROM users WHERE name = 'Claude (test)' AND paused_at IS NULL)",
-    );
+    expect(sql).toContain("NOT EXISTS (SELECT 1 FROM users WHERE name = 'Claude (test)')");
     expect(() => memberInviteSql("production", tokenHash, 0, "Claude (test)")).toThrow(
       /staging only/,
     );
@@ -100,6 +98,8 @@ describe("member invite (the staging test account)", () => {
     db.exec("INSERT INTO users VALUES ('t', 'Claude (test)', 0, NULL)");
     expect(store(9_000_000_000), "the account exists").toBe(0);
     db.exec("UPDATE users SET paused_at = 1 WHERE id = 't'");
-    expect(store(9_000_000_000), "the account is paused or leaving").toBe(1);
+    expect(store(9_000_000_000), "the account is paused or leaving, and may come back").toBe(0);
+    db.exec("DELETE FROM users WHERE id = 't'");
+    expect(store(9_000_000_000), "the account was removed").toBe(1);
   });
 });
