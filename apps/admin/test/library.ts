@@ -22,6 +22,7 @@ import type {
   PortalFairUse,
   PortalIntegration,
   PortalMember,
+  PortalMembers,
   PortalReportDetail,
   PortalStatistics,
   PortalWays,
@@ -90,6 +91,8 @@ export class Library implements AdminApi {
   };
   /** How many accounts one answer of fair use lists: 500 when deployed. */
   fairUsePage = 500;
+  /** How many accounts one answer of the members page lists. */
+  membersPage = 500;
   /** What each account keeps in files, in bytes, and when that was measured: by member id. */
   stored: Record<string, { storedBytes: number; measuredAt: number }> = {
     owner: { storedBytes: 3_420_000_000, measuredAt: Date.UTC(2026, 11, 20, 3) },
@@ -450,8 +453,17 @@ export class Library implements AdminApi {
       latest: this.log,
     }));
   }
-  async members(token: string) {
-    return this.#call(token, "members", [], () => this.membersList);
+  async members(token: string, from = 0) {
+    return this.#call(
+      token,
+      "members",
+      [from],
+      (): PortalMembers => ({
+        total: this.membersList.length,
+        from,
+        members: this.membersList.slice(from, from + this.membersPage),
+      }),
+    );
   }
   /** As the service does: each change only from the state it applies to, never to an admin. */
   async changeMember(token: string, change: MemberChange, id: string) {
