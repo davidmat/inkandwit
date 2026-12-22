@@ -1253,6 +1253,31 @@ describe("a post edited on X", () => {
     expect(await rereadEditedPosts(testEnv, empty.api, at + 300)).toEqual({});
     expect(empty.calls.length).toBe(lookups);
     expect((await capture(gone.first))?.thread).toContain("First version.");
+
+    // One X says it does not show (its own not-found for the post, #278) is an answer too: asked
+    // for twice, then left alone, not read on every run.
+    const hidden = editedPost();
+    expect(await xCapture(env.DB, hidden.api, hidden.address)).toContain("First version.");
+    hidden.edit();
+    const notFound = fakeX(() => ({
+      errors: [
+        {
+          title: "Not Found Error",
+          type: "https://api.twitter.com/2/problems/resource-not-found",
+          resource_id: hidden.first,
+        },
+      ],
+    }));
+    await noteEdits(env.DB, [hidden.first], at);
+    for (let tried = 1; tried <= TRIES; tried++) {
+      expect(await rereadEditedPosts(testEnv, notFound.api, at + 400 + tried)).toEqual({});
+      expect((await edit(hidden.first))?.tries).toBe(tried);
+    }
+    expect((await edit(hidden.first))?.read_at).toBe(at + 400 + TRIES);
+    expect(notFound.calls.length).toBe(TRIES);
+    expect(await rereadEditedPosts(testEnv, notFound.api, at + 500)).toEqual({});
+    expect(notFound.calls.length).toBe(TRIES);
+    expect((await capture(hidden.first))?.thread).toContain("First version.");
   });
 
   it("reads the kept copies once a run, however many reports wait", async () => {
