@@ -211,6 +211,9 @@ describe("video and audio", () => {
     gateway.transcriptBreaks = false;
     const again = await call(`/items/${id}/transcript`, { method: "POST", cookie });
     expect(again.status).toBe(202);
+    // Being made again, it says so, and offers nothing more meanwhile.
+    media = await json(`/items/${id}/media`, cookie, ItemMedia);
+    expect(media.transcript).toMatchObject({ status: "pending", partial: true });
     await drainQueue();
     media = await json(`/items/${id}/media`, cookie, ItemMedia);
     expect(media.transcript).toEqual({

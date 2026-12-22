@@ -616,15 +616,24 @@ export async function itemMedia(
     if (src) player = { kind: found?.audio ? "audio" : kind, src };
   }
   const transcribeJob = job("transcribe");
+  const partial = transcript?.partial === true;
   const visualJob = job("visual");
   return {
     itemId: item.id,
     player,
     transcript: {
-      status: stageStatus(transcribeJob, transcript !== null),
+      // A partial transcript being made again is pending, and one whose redo failed says why
+      // beside it (#215).
+      status:
+        partial && (transcribeJob?.status === "queued" || transcribeJob?.status === "running")
+          ? "pending"
+          : stageStatus(transcribeJob, transcript !== null),
       source: (transcript?.source as ItemMedia["transcript"]["source"]) ?? null,
-      partial: transcript?.partial === true,
-      error: transcript ? null : (transcribeJob?.error ?? null),
+      partial,
+      error:
+        !transcript || (partial && transcribeJob?.status === "failed")
+          ? (transcribeJob?.error ?? null)
+          : null,
     },
     visual: {
       status: stageStatus(visualJob, visual !== null),

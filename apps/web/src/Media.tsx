@@ -488,7 +488,7 @@ export const MediaPanel = forwardRef<
               ? transcript.source === "page"
                 ? "The transcript is the page's own text, below."
                 : transcript.partial
-                  ? "Part of this transcript could not be read: the model's answer broke off, and lines may be missing."
+                  ? `Part of this transcript could not be read: the model's answer broke off, and lines may be missing.${transcript.error ? ` Making it again failed: ${transcript.error.replace(/\.$/, "")}.` : ""}`
                   : `Transcript ${transcript.source === "captions" ? "from the platform's captions" : "made by a model"}. Click a passage to play from there.`
               : transcript.status === "pending"
                 ? "Making the transcript…"
