@@ -43,6 +43,7 @@ import {
   type EntryQuery,
   EntrySaved,
   ExportPlan,
+  ExtensionConnections,
   type GoogleStart,
   GoogleStarted,
   Health,
@@ -362,6 +363,10 @@ export interface Api {
   removePasskey(id: string): Promise<SignInWays>;
   /** Removes the Google account that signs in to the account, while a passkey remains. */
   removeGoogle(): Promise<SignInWays>;
+  /** The Chrome extensions connected to the account, newest first (#240). */
+  extensionConnections(): Promise<ExtensionConnections>;
+  /** Disconnects one of them: its session ends. Answers the ones left. */
+  disconnectExtension(id: string): Promise<ExtensionConnections>;
   /** The invitations the member sent, and how many more they can send. */
   myInvites(): Promise<MyInvites>;
   sendInvite(email: string): Promise<MyInvites>;
@@ -1054,6 +1059,14 @@ export function createApi(
     },
     async removeGoogle() {
       return SignInWays.parse(await unwrap(client.DELETE("/membership/google")));
+    },
+    async extensionConnections() {
+      return ExtensionConnections.parse(await unwrap(client.GET("/membership/extensions")));
+    },
+    async disconnectExtension(connectionId) {
+      return ExtensionConnections.parse(
+        await unwrap(client.DELETE("/membership/extensions/{id}", id(connectionId))),
+      );
     },
     async myInvites() {
       return MyInvites.parse(await unwrap(client.GET("/invites")));

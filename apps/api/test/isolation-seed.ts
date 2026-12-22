@@ -36,6 +36,8 @@ export interface Library {
   device: string;
   invite: string;
   passkey: string;
+  /** A connected Chrome extension's id: the start of its session's hash (#240). */
+  extension: string;
 }
 
 /**
@@ -95,6 +97,7 @@ export async function seed(alice: { id: string; cookie: string }): Promise<Libra
     device: newId(),
     invite: newId(),
     passkey: `passkey-${newId()}`,
+    extension: crypto.randomUUID().replaceAll("-", "").slice(0, 16),
   };
   const relation = newId();
   await insert("highlights", {
@@ -280,6 +283,13 @@ export async function seed(alice: { id: string; cookie: string }): Promise<Libra
       backed_up: 0,
       created_at: at,
     });
+  await insert("sessions", {
+    token_hash: `${library.extension}${"0".repeat(48)}`,
+    user_id: alice.id,
+    created_at: at,
+    expires_at: at + 86_400_000,
+    client: "extension",
+  });
   await insert("memberships", {
     user_id: alice.id,
     settings: JSON.stringify({ interests: [`${CANARY} interest`] }),

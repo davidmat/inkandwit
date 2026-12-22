@@ -645,3 +645,17 @@ export type ExtensionSignInCode = z.infer<typeof ExtensionSignInCode>;
 /** The extension's own session: a bearer token, shown once (decision 507). */
 export const ExtensionSession = z.object({ token: z.string(), expiresAt: z.number().int() });
 export type ExtensionSession = z.infer<typeof ExtensionSession>;
+
+/** A Chrome extension connected to the account (#240): its own session, never its token. */
+export const ExtensionConnection = z.object({
+  /** Names the connection to disconnect it; it is not the session's token, nor enough to make one. */
+  id: z.string(),
+  connectedAt: z.number().int(),
+  /** When the extension's session ends by itself, and it asks to be connected again. */
+  expiresAt: z.number().int(),
+});
+export type ExtensionConnection = z.infer<typeof ExtensionConnection>;
+
+/** Body of `GET /membership/extensions`: the connected extensions, newest first. */
+export const ExtensionConnections = z.object({ connections: z.array(ExtensionConnection) });
+export type ExtensionConnections = z.infer<typeof ExtensionConnections>;
