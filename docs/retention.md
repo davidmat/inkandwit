@@ -93,7 +93,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | `run_scores` | What a run of the Librarian cost and wrote | 400 days |
 | `events` | What was opened, read on, finished: the interest profile is learned from it | 180 days |
 | `usage` | The ledger: model calls, posts read from X and saves | 400 days |
-| `changes` | The change log that keeps devices in step | As long as the thing it is about. Of a deleted thing only its number stays |
+| `changes` | The change log that keeps devices in step | As long as the thing it is about. Of a thing that was deleted only its number stays; of history that aged out, nothing |
 | `idempotency_keys` | The answer to a change made offline, so it is made once | 7 days |
 | `bulletin_entries` | The Bulletin before it had cards; nothing writes it | A year |
 | `concept_pages` | Pages before the Encyclopedia; nothing writes them | As long as the account |

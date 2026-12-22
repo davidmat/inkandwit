@@ -363,6 +363,21 @@ describe("what is over by its age", () => {
       await runRetention(testEnv);
       expect(await count(`${table} WHERE user_id = ?`, alice.id), table).toBe(before + 1);
     }
+
+    // A line of history leaves nothing in the change log: neither what it said, nor that it went.
+    const id = newId();
+    const line = (pairs.find(([table]) => table === "activities") as (typeof pairs)[number])[1](
+      HISTORY_DAYS + 1,
+    );
+    await insert("activities", { ...line, id });
+    await env.DB.prepare(
+      "INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at) VALUES (?, 'activity', ?, 'upsert', '{}', 1)",
+    )
+      .bind(alice.id, id)
+      .run();
+    await runRetention(testEnv);
+    expect(await count("activities WHERE id = ?", id)).toBe(0);
+    expect(await count("changes WHERE entity_id = ?", id)).toBe(0);
     // Earlier versions of a page go after a year, with what they cite; the current one never.
     for (const revision of [0, -1])
       await insert("page_revisions", {

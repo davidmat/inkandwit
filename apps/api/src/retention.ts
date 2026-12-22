@@ -174,7 +174,7 @@ export const KEPT: Record<string, Kept> = {
     what: "The ledger: model calls, posts read from X and saves",
   },
   changes: {
-    how: "As long as the thing it is about. Of a deleted thing only its number stays",
+    how: "As long as the thing it is about. Of a thing that was deleted only its number stays; of history that aged out, nothing",
     what: "The change log that keeps devices in step",
   },
   idempotency_keys: {
@@ -583,10 +583,17 @@ async function erase(
         : statement.bind(userId, ids, before);
     };
     const statements = (kind.first ?? []).map(run);
-    const last = entity
-      ? erased(entity, table, "DUE", "?4")
-      : [`DELETE FROM ${table} WHERE user_id = ?1 AND id IN (DUE)`];
-    // The history goes by its own age, and nothing is written about it.
+    // History goes by its own age, with its rows in the change log and without a new one: a line
+    // for each old line would grow for ever. A device drops it by the same age (docs/data-model.md).
+    const remove = `DELETE FROM ${table} WHERE user_id = ?1 AND id IN (DUE)`;
+    const last = !entity
+      ? [remove]
+      : kind.count === "history"
+        ? [
+            `DELETE FROM changes WHERE user_id = ?1 AND entity = '${entity}' AND entity_id IN (DUE)`,
+            remove,
+          ]
+        : erased(entity, table, "DUE", "?4");
     if (kind.count === "erased") statements.push(...wordsAbout("DUE", "?4").map(run));
     statements.push(...last.map(run));
     const done = await env.DB.batch(statements);
