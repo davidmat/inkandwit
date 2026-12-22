@@ -1,9 +1,11 @@
-// The keeper Worker (milestone 21, decision 1071; docs/backups.md): copies the library's database
-// and files to a bucket of its own every day, tests the restore every week, and puts back what was
-// lost. No other Worker is bound to that bucket: the API reads the open web and runs an agent, and
-// nothing that goes wrong there may reach the backups. It answers nobody on the internet: it has no
-// address. Bindings are repeated per environment because Wrangler does not inherit them. Staging
-// and production D1 IDs are not committed: scripts/provision.ts writes them in the CI workspace.
+// The keeper Worker (milestone 21, decisions 1071 and 1079; docs/backups.md): copies the library's
+// database and files to a bucket of its own every day, tests the restore every week, and puts back
+// what was lost. It also counts the errors of every other Worker, which send it what their runs came
+// to (`tail_consumers`), and says at its address in fixed words whether all is well. No other Worker
+// is bound to that bucket: the API reads the open web and runs an agent, and nothing that goes wrong
+// there may reach the backups. Bindings are repeated per environment because Wrangler does not
+// inherit them. Staging and production D1 IDs are not committed: scripts/provision.ts writes them in
+// the CI workspace.
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "library-keeper",
@@ -53,6 +55,7 @@
   "env": {
     "staging": {
       "name": "library-keeper-staging",
+      "routes": [{ "pattern": "keeper.stage.inkandwit.app", "custom_domain": true }],
       "workers_dev": false,
       "preview_urls": false,
       "vars": { "ENVIRONMENT": "staging", "COMMIT": "unknown" },
@@ -103,6 +106,7 @@
     },
     "production": {
       "name": "library-keeper-production",
+      "routes": [{ "pattern": "keeper.inkandwit.app", "custom_domain": true }],
       "workers_dev": false,
       "preview_urls": false,
       "vars": { "ENVIRONMENT": "production", "COMMIT": "unknown" },

@@ -1,0 +1,268 @@
+/**
+ * The watch (docs/operations.md, "Alerts"; decision 1080): asks every hour whether each part of
+ * the app answers, whether the keeper finds something wrong, and whether the last deploy went
+ * through. What is wrong stands in one issue with the label `alert`, always the same one: it is
+ * opened when something goes wrong, edited while that changes, and closed after a day of being well.
+ * GitHub sends e-mail for an issue that is opened or closed and none for an edit, and the owner
+ * wants no e-mail alerts: a fault that comes and goes must not send one each time.
+ *
+ * The repository is public, so an issue is made of the fixed words below and of nothing an answer
+ * says: a word it does not know is left out.
+ */
+import { appendFileSync } from "node:fs";
+import { setTimeout as wait } from "node:timers/promises";
+import { KEEPER_LATE, type Trouble } from "../packages/schema/src/keeper.ts";
+
+const domain = (environment: Environment) =>
+  environment === "production" ? "inkandwit.app" : "stage.inkandwit.app";
+export type Environment = "staging" | "production";
+const ENVIRONMENTS: Environment[] = ["production", "staging"];
+
+/** What is asked, and what it means to a member when it does not answer. */
+const PARTS: Record<string, { name: string; path: string; means: string }> = {
+  api: { name: "The API", path: "/health", means: "Nobody can use the app, and nothing is saved." },
+  members: { name: "The web app", path: "/", means: "The app does not open." },
+  mcp: { name: "The MCP Worker", path: "/health", means: "Assistants cannot reach a library." },
+  admin: { name: "The admin portal", path: "/health", means: "The portal does not open." },
+  feeds: {
+    name: "The feeds Worker",
+    path: "/health",
+    means: "Feeds made from pages are not served.",
+  },
+  bench: { name: "The model test bench", path: "/health", means: "Models cannot be compared." },
+  keeper: {
+    name: "The keeper",
+    path: "/health",
+    means: "Errors are not counted, and backups may not be made.",
+  },
+  "": { name: "The landing page", path: "/", means: "inkandwit.app shows nothing." },
+};
+
+/** What the keeper finds, in words. */
+const TROUBLE_WORDS: Record<Trouble["what"], { title: string; body: string }> = {
+  database: {
+    title: "The library's database does not answer",
+    body: "The keeper could not read it. When it is gone, docs/backups.md has the way back.",
+  },
+  schedule: {
+    title: "The schedule stands still",
+    body: `No scheduled step of the API has started for ${KEEPER_LATE.schedule * 60} minutes; they run every 15.`,
+  },
+  step: {
+    title: "A scheduled step keeps failing",
+    body: "Its last three runs failed. The portal's Background jobs page has the reason.",
+  },
+  backup: {
+    title: "There is no fresh backup",
+    body: `The newest good one is more than ${KEEPER_LATE.backup} hours old. The portal's Health page has the reason; the workflow "Back up or restore" makes one now.`,
+  },
+  "restore-test": {
+    title: "The restore test did not pass",
+    body: `No restore test has passed for ${KEEPER_LATE.restoreTest / 24} days. Until one does, the backups may be of no use. The portal's Health page has the reason; the workflow "Back up or restore" runs one now.`,
+  },
+  errors: {
+    title: "Many errors at once",
+    body: `Nobody caught ${KEEPER_LATE.errors} errors or more within an hour. The portal's Health page says where they come from.`,
+  },
+};
+
+export interface Alert {
+  /** The same thing gone wrong has the same key; the issue carries it in a comment. */
+  key: string;
+  title: string;
+  body: string;
+}
+
+const inWords = (environment: Environment) =>
+  environment === "production" ? "Production" : "Staging";
+
+/** Whether an address answers well; asked again a few times, since a deploy makes a short gap. */
+async function answers(
+  url: string,
+  fetchImpl: typeof fetch,
+  pause: () => Promise<unknown>,
+): Promise<Response | null> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const answer = await fetchImpl(url, { signal: AbortSignal.timeout(20_000) });
+      if (answer.ok) return answer;
+    } catch {
+      // No answer at all: the same as a bad one.
+    }
+    if (attempt === 3) return null;
+    await pause();
+  }
+}
+
+/**
+ * What is wrong in one environment, and the start of the keys nothing could be found out about:
+ * their issues are left as they are.
+ */
+export async function look(
+  environment: Environment,
+  fetchImpl: typeof fetch = fetch,
+  pause: () => Promise<unknown> = () => wait(20_000),
+): Promise<{ alerts: Alert[]; unknown: string[] }> {
+  const at = (host: string, path: string) =>
+    `https://${host ? `${host}.` : ""}${domain(environment)}${path}`;
+  const alerts: Alert[] = [];
+  await Promise.all(
+    Object.entries(PARTS).map(async ([host, { name, path, means }]) => {
+      if (await answers(at(host, path), fetchImpl, pause)) return;
+      alerts.push({
+        key: `${environment}/away/${host || "site"}`,
+        title: `${inWords(environment)}: ${name} does not answer`,
+        body: `${at(host, path)} did not answer well three times in a row. ${means}`,
+      });
+    }),
+  );
+  const status = await answers(at("keeper", "/status"), fetchImpl, pause);
+  const told = (await status?.json().catch(() => null)) as { troubles?: Trouble[] } | null;
+  if (!Array.isArray(told?.troubles)) {
+    // Its host can answer while its database does not. Not knowing is no sign of being well.
+    if (!alerts.some((alert) => alert.key === `${environment}/away/keeper`))
+      alerts.push({
+        key: `${environment}/silent`,
+        title: `${inWords(environment)}: the keeper cannot say whether all is well`,
+        body: `${at("keeper", "/status")} did not answer well three times in a row. ${PARTS.keeper?.means}`,
+      });
+    return { alerts, unknown: [`${environment}/trouble/`] };
+  }
+  for (const { what, step } of told.troubles) {
+    const words = Object.hasOwn(TROUBLE_WORDS, what) ? TROUBLE_WORDS[what] : undefined;
+    if (!words) continue;
+    const named = what === "step" && /^[a-z][a-z-]{1,40}$/.test(step ?? "") ? step : undefined;
+    alerts.push({
+      key: `${environment}/trouble/${what}${named ? `/${named}` : ""}`,
+      title: `${inWords(environment)}: ${words.title}${named ? ` (${named})` : ""}`,
+      body: words.body,
+    });
+  }
+  return { alerts, unknown: [] };
+}
+
+export type GitHub = (method: string, path: string, body?: unknown) => Promise<unknown>;
+
+/** Whether the last deploy that ended went through. */
+export async function deploys(github: GitHub): Promise<Alert[]> {
+  const { workflow_runs: runs } = (await github(
+    "GET",
+    "/actions/workflows/deploy.yml/runs?branch=main&status=completed&per_page=20",
+  )) as { workflow_runs: { conclusion: string; html_url: string }[] };
+  // One that was cancelled or skipped says nothing.
+  const last = runs.find((run) => ["success", "failure", "timed_out"].includes(run.conclusion));
+  if (!last || last.conclusion === "success") return [];
+  return [
+    {
+      key: "deploy",
+      title: "The last deploy did not go through",
+      body: `What was merged is not live, at least not everywhere: ${last.html_url}. A failure that names Cloudflare's API is often over by the time the failed job is run again.`,
+    },
+  ];
+}
+
+const LABEL = "alert";
+/** The issue closes once all has been well for this long. */
+export const WELL_FOR_MS = 24 * 60 * 60 * 1000;
+const TITLE = "Alerts: what is wrong now";
+const MARK = "<!-- the watch's issue -->";
+const FOOTER =
+  "---\n_Written by the Watch workflow, which edits this every hour and closes it after a day of being well._";
+
+/** One thing that is wrong, as it stands in the issue: its key and since when, then its words. */
+const entry = ({ key, title, body }: Alert, since: string) =>
+  `<!-- alert: ${key} since ${since} -->\n### ${title}\n\nSince ${since.slice(0, 16).replace("T", " ")} UTC. ${body}\n<!-- end -->`;
+const ENTRY = /<!-- alert: (\S+) since (\S+) -->\n[\s\S]*?\n<!-- end -->/g;
+const WELL = /<!-- well since (\S+) -->/;
+
+/** Writes what is wrong into the one issue, and opens or closes it when that is due. */
+export async function settle(
+  github: GitHub,
+  alerts: Alert[],
+  unknown: string[],
+  log: (line: string) => void,
+  at = new Date(),
+): Promise<void> {
+  const now = at.toISOString();
+  // The label is one only the repository's own people and workflows can give.
+  const labelled = (await github(
+    "GET",
+    `/issues?state=all&labels=${LABEL}&sort=created&direction=asc&per_page=100`,
+  )) as { number: number; state: string; body: string | null }[];
+  // One somebody wrote by hand is theirs.
+  const issue = labelled.find(({ body }) => body?.startsWith(MARK));
+  const open = issue?.state === "open";
+  // What a closed issue says is over.
+  const before = open ? (issue?.body ?? "") : "";
+  const old = new Map(
+    [...before.matchAll(ENTRY)].map(([text, key, since]) => [key, { text, since }]),
+  );
+  const entries: string[] = [];
+  for (const alert of alerts) {
+    log(alert.title);
+    entries.push(entry(alert, old.get(alert.key)?.since ?? now));
+  }
+  // What nothing could be found out about stays as it was.
+  const wrong = new Set(alerts.map((alert) => alert.key));
+  for (const [key, { text }] of old)
+    if (key && !wrong.has(key) && unknown.some((start) => key.startsWith(start)))
+      entries.push(text);
+
+  if (entries.length) {
+    const body = [MARK, ...entries, FOOTER].join("\n\n");
+    if (!issue) await github("POST", "/issues", { title: TITLE, body, labels: [LABEL] });
+    else if (!open) await github("PATCH", `/issues/${issue.number}`, { body, state: "open" });
+    else if (body !== before) await github("PATCH", `/issues/${issue.number}`, { body });
+    return;
+  }
+  if (!issue || !open) return;
+  const since = before.match(WELL)?.[1];
+  if (since && at.getTime() - Date.parse(since) >= WELL_FOR_MS) {
+    await github("PATCH", `/issues/${issue.number}`, {
+      state: "closed",
+      state_reason: "completed",
+    });
+    log("Well for a day: the issue is closed");
+  } else if (!since) {
+    const body = [MARK, `<!-- well since ${now} -->`, "All is well again.", FOOTER].join("\n\n");
+    await github("PATCH", `/issues/${issue.number}`, { body });
+  }
+}
+
+async function main() {
+  const { GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_STEP_SUMMARY } = process.env;
+  if (!GITHUB_TOKEN || !GITHUB_REPOSITORY) throw new Error("This runs in GitHub Actions");
+  const github: GitHub = async (method, path, body) => {
+    const answer = await fetch(`https://api.github.com/repos/${GITHUB_REPOSITORY}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${GITHUB_TOKEN}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    if (!answer.ok) throw new Error(`GitHub answered ${answer.status} to ${method} ${path}`);
+    return answer.json();
+  };
+  const lines: string[] = [];
+  const log = (line: string) => {
+    console.log(line);
+    lines.push(`- ${line}`);
+  };
+  const found = await Promise.all([
+    ...ENVIRONMENTS.map((environment) => look(environment)),
+    deploys(github).then((alerts) => ({ alerts, unknown: [] as string[] })),
+  ]);
+  const alerts = found.flatMap((f) => f.alerts);
+  await settle(
+    github,
+    alerts,
+    found.flatMap((f) => f.unknown),
+    log,
+  );
+  if (!alerts.length) log("All is well.");
+  if (GITHUB_STEP_SUMMARY) appendFileSync(GITHUB_STEP_SUMMARY, `${lines.join("\n")}\n`);
+}
+
+if (import.meta.main) await main();

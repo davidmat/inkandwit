@@ -1,0 +1,158 @@
+import { describe, expect, it } from "vitest";
+import { TROUBLES } from "../packages/schema/src/keeper.ts";
+import { type Alert, deploys, type GitHub, look, settle } from "./watch.ts";
+
+const now = async () => {};
+/** Every address answers, but for those given. */
+const web = (troubles: unknown, away: string[] = []) =>
+  (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (away.some((host) => url.startsWith(`https://${host}/`))) throw new TypeError("no answer");
+    return url.endsWith("/status") ? Response.json({ troubles }) : new Response("ok");
+  }) as typeof fetch;
+
+/** GitHub's issues, in memory, and what was written to them. */
+function issues(...bodies: string[]) {
+  const all = bodies.map((body, i) => ({ number: i + 1, body, title: "", state: "open" }));
+  const writes: { method: string; body: Record<string, unknown> }[] = [];
+  const github: GitHub = async (method, path, body) => {
+    if (method === "GET") return structuredClone(all);
+    writes.push({ method, body: body as Record<string, unknown> });
+    if (path === "/issues") {
+      const issue = body as { title: string; body: string; labels: string[] };
+      expect(issue.labels).toEqual(["alert"]);
+      all.push({ ...issue, number: all.length + 1, state: "open" });
+      return {};
+    }
+    const found = all[Number(path.split("/")[2]) - 1];
+    if (found) Object.assign(found, body);
+    return {};
+  };
+  /** The writes GitHub sends e-mail for: an issue that is made, opened or closed, or a comment. */
+  const loud = () => writes.filter(({ method, body }) => method === "POST" || "state" in body);
+  return { all, writes, loud, github };
+}
+
+describe("looking at an environment", () => {
+  it("finds nothing when all is well", async () => {
+    expect(await look("production", web([]), now)).toEqual({ alerts: [], unknown: [] });
+  });
+
+  it("names what does not answer, and what the keeper finds", async () => {
+    const { alerts } = await look(
+      "staging",
+      web([{ what: "backup" }, { what: "step", step: "retention" }], ["mcp.stage.inkandwit.app"]),
+      now,
+    );
+    expect(alerts.map((a) => [a.key, a.title])).toEqual([
+      ["staging/away/mcp", "Staging: The MCP Worker does not answer"],
+      ["staging/trouble/backup", "Staging: There is no fresh backup"],
+      ["staging/trouble/step/retention", "Staging: A scheduled step keeps failing (retention)"],
+    ]);
+  });
+
+  it("has words for everything the keeper can find", async () => {
+    const all = TROUBLES.map((what) => ({ what }));
+    expect((await look("production", web(all), now)).alerts).toHaveLength(TROUBLES.length);
+  });
+
+  it("repeats nothing it does not know: the issues are public", async () => {
+    const odd = [
+      { what: "Ann's diary" },
+      { what: "toString" },
+      { what: "step", step: "Ann's diary @everyone" },
+    ];
+    const { alerts } = await look("production", web(odd), now);
+    expect(alerts.map((a) => a.key)).toEqual(["production/trouble/step"]);
+    expect(JSON.stringify(alerts)).not.toContain("Ann");
+  });
+
+  it("tries again before it says that something is away", async () => {
+    let failures = 2;
+    const steady = web([]);
+    const flaky = (async (input: RequestInfo | URL) =>
+      String(input).startsWith("https://api.") && failures-- > 0
+        ? new Response("no", { status: 503 })
+        : steady(input)) as typeof fetch;
+    expect((await look("production", flaky, now)).alerts).toEqual([]);
+  });
+
+  it("takes a keeper that cannot tell for something wrong", async () => {
+    const silent: typeof fetch = async (url) =>
+      new Response("{}", { status: String(url).endsWith("/status") ? 503 : 200 });
+    const { alerts, unknown } = await look("staging", silent, now);
+    expect(alerts.map((a) => a.key)).toEqual(["staging/silent"]);
+    expect(unknown).toEqual(["staging/trouble/"]);
+  });
+
+  it("knows what it could not ask", async () => {
+    const { alerts, unknown } = await look("production", web([], ["keeper.inkandwit.app"]), now);
+    expect(alerts.map((a) => a.key)).toEqual(["production/away/keeper"]);
+    expect(unknown).toEqual(["production/trouble/"]);
+  });
+});
+
+describe("the last deploy", () => {
+  const runs =
+    (...conclusions: string[]): GitHub =>
+    async () => ({
+      workflow_runs: conclusions.map((conclusion) => ({ conclusion, html_url: "https://run" })),
+    });
+
+  it("counts when it ended by itself", async () => {
+    expect(await deploys(runs())).toEqual([]);
+    expect(await deploys(runs("success", "failure"))).toEqual([]);
+    expect(await deploys(runs("cancelled", "failure", "success"))).toMatchObject([
+      { key: "deploy", body: expect.stringContaining("https://run") },
+    ]);
+  });
+});
+
+describe("the issue", () => {
+  const alert = (key: string): Alert => ({ key, title: key, body: "It is wrong." });
+  const quiet = () => {};
+  const hour = (n: number) => new Date(Date.UTC(2026, 11, 22) + n * 3_600_000);
+
+  it("is one for everything that is wrong, edited as that changes", async () => {
+    const { all, writes, loud, github } = issues();
+    await settle(github, [alert("production/away/api"), alert("deploy")], [], quiet, hour(0));
+    await settle(github, [alert("production/away/api"), alert("deploy")], [], quiet, hour(1));
+    // Nothing changed, so nothing was written.
+    expect(writes).toHaveLength(1);
+    await settle(github, [alert("deploy"), alert("staging/away/api")], [], quiet, hour(2));
+    expect(all).toHaveLength(1);
+    expect(all[0]?.body).not.toContain("production/away/api");
+    expect(all[0]?.body).toContain("alert: deploy since 2026-12-22T00:00");
+    expect(all[0]?.body).toContain("alert: staging/away/api since 2026-12-22T02:00");
+    expect(loud()).toHaveLength(1);
+  });
+
+  it("makes no noise for a fault that comes and goes, and closes after a day of being well", async () => {
+    const { all, loud, github } = issues();
+    for (let n = 0; n < 48; n++)
+      await settle(github, n % 2 ? [] : [alert("production/away/api")], [], quiet, hour(n));
+    expect(all).toHaveLength(1);
+    expect(loud()).toHaveLength(1);
+    // The last hour of those was well, and so are the next.
+    for (let n = 48; n < 71; n++) await settle(github, [], [], quiet, hour(n));
+    expect(all[0]?.state).toBe("open");
+    await settle(github, [], [], quiet, hour(71));
+    expect(all[0]?.state).toBe("closed");
+    await settle(github, [], [], quiet, hour(72));
+    expect(loud()).toHaveLength(2);
+    // The next time it is the same issue, and the time starts again.
+    await settle(github, [alert("production/away/api")], [], quiet, hour(100));
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ state: "open", body: expect.stringContaining("2026-12-26T04") });
+  });
+
+  it("keeps what nothing could be found out about, and leaves what somebody wrote", async () => {
+    const { all, github } = issues("Please look at this");
+    const both = [alert("production/trouble/backup"), alert("staging/trouble/backup")];
+    await settle(github, both, [], quiet, hour(0));
+    await settle(github, [], ["production/trouble/"], quiet, hour(1));
+    expect(all[1]?.body).toContain("production/trouble/backup");
+    expect(all[1]?.body).not.toContain("staging/trouble/backup");
+    expect(all[0]).toMatchObject({ body: "Please look at this", state: "open" });
+  });
+});

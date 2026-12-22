@@ -1,0 +1,235 @@
+import { env } from "cloudflare:test";
+import { beforeEach, describe, expect, it } from "vitest";
+import { countFaults, FAULT_DAYS, faultsIn, forgetFaults, frameOf, routeOf } from "../src/faults";
+import { health, troubles } from "../src/health";
+import worker from "../src/index";
+
+const HOUR = 3600_000;
+const now = Date.now();
+
+const run = (over: Record<string, unknown>) =>
+  ({
+    scriptName: "library-api-production",
+    eventTimestamp: now,
+    event: null,
+    logs: [],
+    exceptions: [],
+    outcome: "ok",
+    scriptVersion: { id: "0123456789abcdef" },
+    ...over,
+  }) as unknown as TraceItem;
+const request = (method: string, url: string, status = 200) => ({
+  request: { method, url, headers: { cookie: "__Host-session=secret-cookie" } },
+  response: { status },
+});
+const SECRET = "Private diary of Ann ann@example.test";
+const error = (name = "TypeError", message = SECRET) => ({
+  timestamp: now,
+  name,
+  message,
+  stack: `${name}: ${message}\n    at Library.getItem (index.js:120:15)\n    at async fetch (index.js:9:1)`,
+});
+
+beforeEach(async () => {
+  await env.KEEPER.batch(
+    ["faults", "backups", "restores"].map((t) => env.KEEPER.prepare(`DELETE FROM ${t}`)),
+  );
+  await env.LIBRARY_DB.prepare("DELETE FROM job_runs").run();
+});
+
+describe("counting errors", () => {
+  it("keeps where, what kind and when, and no word of it", async () => {
+    const url = "https://api.inkandwit.app/items/01HZXABCDEF/content?q=diary";
+    const items = [
+      run({ event: request("GET", url), exceptions: [error()], outcome: "exception" }),
+      run({ event: request("GET", url), exceptions: [error()], outcome: "exception" }),
+      // Caught by the Worker, which answered 500.
+      run({
+        event: request("POST", "https://api.inkandwit.app/items", 500),
+        logs: [{ level: "error", message: [SECRET], errorInfo: [error("RangeError")] }],
+      }),
+      run({ event: { queue: "library-production-ingest", batchSize: 3 }, outcome: "exceededCpu" }),
+      run({ event: { cron: "*/15 * * * *", scheduledTime: now }, outcome: "exceededMemory" }),
+      run({ event: { rpcMethod: "save" }, exceptions: [error("Ann's own", SECRET)] }),
+    ];
+    await countFaults(env.KEEPER, faultsIn(items, now));
+    const { results } = await env.KEEPER.prepare(
+      "SELECT worker, place, kind, frame, count, release FROM faults ORDER BY place",
+    ).all();
+    const from = "Library.getItem (index.js:120)";
+    const api = { worker: "api", release: "01234567", count: 1 };
+    expect(results).toEqual([
+      { ...api, place: "GET /items/:value/content", kind: "TypeError", frame: from, count: 2 },
+      { ...api, place: "POST /items", kind: "RangeError", frame: from },
+      { ...api, place: "cron", kind: "exceededMemory", frame: "" },
+      { ...api, place: "queue", kind: "exceededCpu", frame: "" },
+      { ...api, place: "rpc save", kind: "Error", frame: from },
+    ]);
+    const all = JSON.stringify((await env.KEEPER.prepare("SELECT * FROM faults").all()).results);
+    for (const word of ["diary", "Ann", "ann@", "secret", "01HZX"]) expect(all).not.toContain(word);
+  });
+
+  it("counts nothing that is no fault", () => {
+    const fine = [
+      run({ event: request("GET", "https://api.inkandwit.app/items", 404) }),
+      run({ outcome: "canceled" }),
+      run({ outcome: "responseStreamDisconnected" }),
+      run({ scriptName: "somebody-elses", exceptions: [error()] }),
+    ];
+    expect(faultsIn(fine, now)).toEqual([]);
+  });
+
+  it("takes no line of a message for a line of the stack", () => {
+    const message = "oops\n    at Ann.diary (secret.js:1:2)";
+    const stack = `Error: ${message}\n    at ok (index.js:3:4)`;
+    expect(frameOf(message, stack)).toBe("ok (index.js:3)");
+    // With another message in it than the one that is known, nothing is told apart.
+    expect(frameOf("shortened", stack)).toBe("");
+    expect(routeOf("no address")).toBe("/:value");
+  });
+
+  it("keeps no word of an address that is not a route's", () => {
+    expect(routeOf("https://a.test/items/my-private-diary")).toBe("/items/:value");
+    expect(routeOf("https://a.test/shared/my-private-diary?q=ann")).toBe("/:value/:value");
+  });
+
+  it("adds to the ten minutes, and forgets after a month", async () => {
+    const fault = {
+      worker: "mcp",
+      place: "queue",
+      kind: "Error",
+      frame: "",
+      release: "a",
+      at: now,
+    };
+    await countFaults(env.KEEPER, [fault]);
+    await countFaults(env.KEEPER, [fault, { ...fault, at: now - FAULT_DAYS * 25 * HOUR }]);
+    await forgetFaults(env.KEEPER, now);
+    const { results } = await env.KEEPER.prepare("SELECT count FROM faults").all();
+    expect(results).toEqual([{ count: 2 }]);
+  });
+});
+
+describe("whether all is well", () => {
+  const job = (name: string, status: string, ago: number) =>
+    env.LIBRARY_DB.prepare(
+      "INSERT INTO job_runs (id, job, trigger, status, queued_at, started_at) VALUES (?, ?, 'cron', ?, ?, ?)",
+    )
+      .bind(crypto.randomUUID(), name, status, now - ago, now - ago)
+      .run();
+  const backup = (ago: number, failed: string | null = null) =>
+    env.KEEPER.prepare(
+      "INSERT INTO backups (id, started_at, finished_at, error) VALUES (?, ?, ?, ?)",
+    )
+      .bind(crypto.randomUUID(), now - ago, now - ago, failed)
+      .run();
+  const tested = (ago: number, failed: string | null = null) =>
+    env.KEEPER.prepare(
+      "INSERT INTO restores (id, kind, started_at, finished_at, error) VALUES (?, 'test', ?, ?, ?)",
+    )
+      .bind(crypto.randomUUID(), now - ago, now - ago, failed)
+      .run();
+
+  it("says nothing on a good day, and nothing yet on the first", async () => {
+    expect(await troubles(env, now)).toEqual([]);
+    await job("push", "ok", 60_000);
+    await backup(20 * HOUR);
+    await tested(24 * HOUR);
+    expect(await troubles(env, now)).toEqual([]);
+  });
+
+  it("names each thing that is wrong", async () => {
+    for (const ago of [HOUR, 2 * HOUR, 3 * HOUR]) {
+      await job("retention", "failed", ago);
+      // One good run among them is enough.
+      await job("push", ago === 2 * HOUR ? "ok" : "failed", ago);
+    }
+    await backup(40 * HOUR);
+    await backup(HOUR, "it failed");
+    await tested(10 * 24 * HOUR);
+    await countFaults(
+      env.KEEPER,
+      Array.from({ length: 25 }, () => ({
+        worker: "api",
+        place: "queue",
+        kind: "Error",
+        frame: "",
+        release: "",
+        at: now,
+      })),
+    );
+    expect(await troubles(env, now)).toEqual([
+      { what: "schedule" },
+      { what: "step", step: "retention" },
+      { what: "backup" },
+      { what: "restore-test" },
+      { what: "errors" },
+    ]);
+  });
+
+  it("counts the errors of the last hour, not those before it", async () => {
+    await backup(HOUR);
+    await tested(HOUR);
+    const at = Date.UTC(2026, 11, 22, 11, 30);
+    const fault = { worker: "api", place: "queue", kind: "Error", frame: "", release: "a" };
+    const early = Array.from({ length: 24 }, () => ({ ...fault, at: at - 1.4 * HOUR }));
+    await countFaults(env.KEEPER, [...early, { ...fault, at: at - HOUR / 2 }]);
+    expect(await troubles(env, at)).not.toContainEqual({ what: "errors" });
+    await countFaults(
+      env.KEEPER,
+      early.map(() => ({ ...fault, at: at - HOUR / 3 })),
+    );
+    expect(await troubles(env, at)).toContainEqual({ what: "errors" });
+  });
+
+  it("notices when no backup was ever made", async () => {
+    const later = await troubles(env, now + 10 * 24 * HOUR);
+    expect(later).toEqual([{ what: "backup" }, { what: "restore-test" }]);
+  });
+
+  it("says so when the library's database does not answer", async () => {
+    const LIBRARY_DB = {
+      prepare() {
+        throw new Error("no such database");
+      },
+    } as unknown as D1Database;
+    expect(await troubles({ ...env, LIBRARY_DB }, now)).toEqual([{ what: "database" }]);
+  });
+
+  it("gives the portal the figures", async () => {
+    await backup(HOUR);
+    await tested(HOUR, "a part of the backup is missing");
+    await countFaults(env.KEEPER, faultsIn([run({ outcome: "exceededCpu" })], now));
+    const page = await health(env, now);
+    expect(page.backups).toHaveLength(1);
+    expect(page.restores[0]).toMatchObject({
+      kind: "test",
+      error: expect.stringContaining("part"),
+    });
+    expect(page.faults[0]).toMatchObject({ worker: "api", place: "start", count: 1, today: 1 });
+  });
+});
+
+describe("the keeper's address", () => {
+  const get = (path: string, init?: RequestInit) =>
+    worker.fetch(
+      new Request(`https://keeper.inkandwit.app${path}`, init) as Parameters<
+        typeof worker.fetch
+      >[0],
+      env,
+    );
+
+  it("says its version, and in fixed words whether all is well", async () => {
+    expect(await (await get("/health")).json()).toMatchObject({ service: "keeper" });
+    expect(await (await get("/status")).json()).toEqual({ troubles: [] });
+    for (const [path, init] of [
+      ["/", undefined],
+      ["/backups", undefined],
+      ["/status", { method: "POST" }],
+    ] as const) {
+      const answer = await get(path, init);
+      expect(answer.status).toBe(404);
+      expect(answer.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
+    }
+  });
+});
