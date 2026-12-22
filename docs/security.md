@@ -36,7 +36,7 @@ The tests are named by their file. Those of the API are in `apps/api/test`, the 
 | Read a stolen database for sessions | Only a token's hash is stored | `extension-sign-in.test.ts`, `admin-service.test.ts` |
 | Send a member's browser to do something from another site | Changes are taken only from the app's own origin; cookies have the `__Host-` prefix | `auth.test.ts` |
 | Take an account over from an open browser | Changing the address or a way to sign in asks for the passkey again, and the account's address is told | `sign-in-ways.test.ts`, `account-email.test.ts` |
-| Take an account over from its mailbox | A link back in makes a passkey that can sign in and, for seven days, cannot remove another one, add or remove Google or change the address. Every other session ends and the member is told, so whoever still has a passkey removes the new one | `recovery.test.ts`, `google.test.ts` |
+| Take an account over from its mailbox | A link back in makes a passkey that can sign in and, for seven days, cannot remove another one, add or remove Google or change the address. Every other session ends within half a minute and the member is told, so whoever still has a passkey removes the new one | `recovery.test.ts`, `google.test.ts` |
 | Find out who is a member | Recovery, invitations and the request slip answer alike for every address | `recovery.test.ts`, `invite-requests.test.ts` |
 | Try all of it, fast | A limit a minute on every open door | `held.test.ts`, `rate-limits.test.ts` |
 

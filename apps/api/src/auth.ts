@@ -376,37 +376,37 @@ auth.post("/register/verify", async (c) => {
     // A passkey link: one more passkey for the account it names. A link may add a few past what
     // a member adds in Membership, so that a full account still has a way back in, and no more:
     // the count is in the statement that adds one.
-    let added: D1Result;
-    try {
-      added = await c.env.DB.prepare(
-        `${CREDENTIAL} SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
+    let added: D1Result | undefined;
+    const add = c.env.DB.prepare(
+      `${CREDENTIAL} SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
          WHERE (SELECT COUNT(*) FROM credentials WHERE user_id = ?) < ?`,
-      )
-        .bind(
-          ...passkey,
-          // Whoever reads the mailbox for a moment gets in, and cannot shut the member out.
-          existing.recovery === 1 ? at + RECOVERY_HOLD_DAYS * 86_400_000 : null,
-          challenge.user_id,
-          PASSKEYS_MAX + PASSKEYS_BY_LINK,
-        )
-        .run();
+    ).bind(
+      ...passkey,
+      // Whoever reads the mailbox for a moment gets in, and cannot shut the member out.
+      existing.recovery === 1 ? at + RECOVERY_HOLD_DAYS * 86_400_000 : null,
+      challenge.user_id,
+      PASSKEYS_MAX + PASSKEYS_BY_LINK,
+    );
+    // A device that was lost is signed out with it, or neither happens: its own passkey cannot be
+    // removed for some days. Not when there was no room for the new one.
+    const signOut = c.env.DB.prepare(
+      `DELETE FROM sessions WHERE user_id = ?1
+         AND EXISTS (SELECT 1 FROM credentials WHERE id = ?2 AND user_id = ?1)`,
+    ).bind(challenge.user_id, credential.id);
+    try {
+      [added] = await c.env.DB.batch(existing.recovery === 1 ? [add, signOut] : [add]);
     } catch (error) {
       await release();
       if (!registeredAlready(error)) throw error;
       return c.json({ error: REGISTERED_ALREADY }, 409);
     }
-    if (added.meta.changes !== 1) {
+    if (added?.meta.changes !== 1) {
       // Refused, so the link is not spent: it works once the account has room.
       await release();
       return c.json({ error: NO_ROOM_FOR_A_PASSKEY }, 409);
     }
-    if (existing.recovery === 1) {
-      // A device that was lost is signed out: its passkey cannot be removed for some days.
-      await c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?")
-        .bind(challenge.user_id)
-        .run();
-      forgetSessions();
-    }
+    // Another instance of the Worker may know such a session for `SESSION_CHECK_MS` more.
+    if (existing.recovery === 1) forgetSessions();
     await startSession(c, challenge.user_id, userVerified, { passkey: credential.id });
     // The account's address hears of it, whoever held the link (decision 814).
     c.executionCtx.waitUntil(
