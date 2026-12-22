@@ -1287,7 +1287,14 @@ describe("saving a link to an X post", () => {
     const id = newPostId();
     // X answers a deleted or protected post with an error and no post.
     const x = fakeX(() => ({
-      errors: [{ title: "Not Found Error", detail: `Could not find tweet with ids: [${id}].` }],
+      errors: [
+        {
+          title: "Not Found Error",
+          type: "https://api.twitter.com/2/problems/resource-not-found",
+          detail: `Could not find tweet with id: [${id}].`,
+          resource_id: id,
+        },
+      ],
     }));
     const fetched: string[] = [];
     const deps = {
@@ -1317,6 +1324,32 @@ describe("saving a link to an X post", () => {
       .bind(id)
       .first<{ n: number }>();
     expect(kept?.n).toBe(0);
+  });
+
+  it("reads the page when X answers without the post for any other reason (#278)", async () => {
+    const id = newPostId();
+    const x = fakeX(() => ({
+      errors: [
+        {
+          title: "Client Forbidden",
+          type: "https://api.twitter.com/2/problems/client-forbidden",
+          resource_id: id,
+        },
+      ],
+    }));
+    const fetched: string[] = [];
+    const deps = {
+      ...noFetch,
+      xApi: x.api,
+      fetchPage: async (url: string) => {
+        fetched.push(url);
+        return "<html><body><p>Signed-out shell</p></body></html>";
+      },
+    };
+    const ada = await createUser();
+    await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    expect(fetched).toEqual([`https://x.com/adalovelace/status/${id}`]);
   });
 
   it("keeps the post it already read when the thread search fails", async () => {
