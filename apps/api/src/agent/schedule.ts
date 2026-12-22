@@ -41,7 +41,7 @@ export async function librarianSchedule(
       .bind(seenAfter, force ? Number.MAX_SAFE_INTEGER : at, force ? EVERY_USER : limit)
       .all<{ id: string; seen: number }>(),
     // Entries are read ahead only for a member who has been here lately (decision 990): the
-    // others' stay unread, and are read once their member is back.
+    // others' stay unread, and are read once their member is back, unless they expired by then.
     env.DB.prepare(
       `SELECT DISTINCT user_id AS id FROM entries WHERE state = 'unread' AND deleted_at IS NULL AND expires_at > ?
          AND ${accountOpenSql("entries.user_id")}
