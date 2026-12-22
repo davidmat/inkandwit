@@ -549,7 +549,13 @@ export class Library implements AdminApi {
       "statistics",
       [days],
       (): PortalStatistics =>
-        this.figures?.(days) ?? { days: [], closed: [], rolledAt: null, figures: {} },
+        this.figures?.(days) ?? {
+          days: [],
+          closed: [],
+          rolledAt: null,
+          figures: {},
+          month: { spentMicroEur: 0, ceilingMicroEur: 0 },
+        },
     );
   }
   async integrations(token: string) {

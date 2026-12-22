@@ -248,6 +248,10 @@ export class FakeVectors {
     return { mutationId: "fake" };
   }
 
+  async describe() {
+    return { vectorCount: this.vectors.size, dimensions: 0 };
+  }
+
   async deleteByIds(ids: string[]) {
     for (const key of [...this.vectors.keys()])
       if (ids.includes(key.split("|")[1] as string)) this.vectors.delete(key);

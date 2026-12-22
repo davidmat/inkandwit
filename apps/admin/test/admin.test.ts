@@ -1051,7 +1051,11 @@ describe("the pages", () => {
 
   /** A week of figures ending on the stand-in's day, as the roll-up would answer them. */
   const week =
-    (figures: Record<string, number[]>, counted = 7) =>
+    (
+      figures: Record<string, number[]>,
+      counted = 7,
+      month = { spentMicroEur: 0, ceilingMicroEur: 150_000_000 },
+    ) =>
     () => {
       const today = T0 - (T0 % 86_400_000);
       return {
@@ -1063,6 +1067,7 @@ describe("the pages", () => {
           members: Array.from({ length: 7 }, (_, i) => (i >= 7 - counted ? 4 : 0)),
           ...figures,
         },
+        month,
       };
     };
 
@@ -1178,6 +1183,63 @@ describe("the pages", () => {
     );
     expect(html).toMatch(/14 Dec<\/time><\/th><td colspan="8" class="muted">Not counted yet<\/td>/);
     expect(html.indexOf("19 Dec</time>")).toBeLessThan(html.indexOf("18 Dec</time>"));
+  });
+
+  it("shows how far each limit is, and what the tables weigh", async () => {
+    const cookie = await signIn();
+    const last = (value: number) => [0, 0, 0, 0, 0, 0, value];
+    library.figures = week(
+      {
+        items: last(100),
+        "capacity.database.bytes": last(2_450_000_000),
+        "capacity.vectors": last(210),
+        "capacity.queue.backlog": [0, 0, 0, 0, 0, 9, 0],
+        "capacity.queue.peak": [0, 0, 3, 41, 0, 9, 2],
+        "capacity.table.contents.rows": last(100),
+        "capacity.table.contents.bytes": last(2_000_000),
+        "capacity.table.changes.rows": last(6_800),
+        "capacity.table.changes.bytes": last(9_000_000),
+      },
+      7,
+      { spentMicroEur: 12_500_000, ceilingMicroEur: 150_000_000 },
+    );
+    const html = await (await get("/statistics?days=7", cookie)).text();
+    const row = (name: string, ...cells: string[]) =>
+      `<th scope="row">${name}</th>${cells.map((cell) => `<td class="num">${cell}</td>`).join("")}`;
+    expect(html).toContain(row("The database", "2.5 GB", "10.0 GB", "24.5%"));
+    expect(html).toContain(row("Vectors in the search index", "210", "20,000,000", "under 0.1%"));
+    expect(html).toContain(
+      row("Members, each a namespace of the index", "4", "50,000", "under 0.1%"),
+    );
+    expect(html).toContain(row("Spent this month, of the ceiling", "€12.50", "€150.00", "8.3%"));
+    // The queue now is today's measurement, and zero is a measurement.
+    expect(html).toContain(row("Now", "0"));
+    expect(html).toContain(row("The most a count found, in these 7 days", "41"));
+    // The heaviest table first, with what it is for each item kept.
+    expect(html).toContain(
+      row("The record of changes, for the apps to follow", "6,800", "9.0 MB", "90.0 kB"),
+    );
+    expect(html.indexOf("The record of changes")).toBeLessThan(
+      html.indexOf("The text of saved items"),
+    );
+    expect(html).toContain("2.5 GB now, which is 24.5 MB for each item");
+    // Nothing is near its limit, so no line says so.
+    expect(html).not.toContain('role="status"');
+  });
+
+  it("says so at the top when a limit is past seventy percent", async () => {
+    const cookie = await signIn();
+    library.figures = week({ "capacity.database.bytes": [0, 0, 0, 0, 0, 0, 7_100_000_000] }, 7, {
+      spentMicroEur: 149_000_000,
+      ceilingMicroEur: 150_000_000,
+    });
+    const html = await (await get("/statistics", cookie)).text();
+    expect(html).toContain(
+      '<p class="notice" role="status"><b>The database</b>: 7.1 GB of 10.0 GB, 71%. A database cannot be made larger',
+    );
+    expect(html).toContain("<b>Spent this month, of the ceiling</b>: €149.00 of €150.00, 99.3%.");
+    expect(html.match(/role="status"/g)).toHaveLength(2);
+    expect(html.indexOf('role="status"')).toBeLessThan(html.indexOf('<div class="grid tiles">'));
   });
 
   it("offers three periods, and reads thirty days when none of them is asked for", async () => {
