@@ -207,6 +207,9 @@ describe("video and audio", () => {
     let content = await json(`/items/${id}/content`, cookie, ItemContent);
     expect(JSON.stringify(content.blocks)).toContain("Welcome to a talk about queues.");
     expect(JSON.stringify(content.blocks)).not.toContain("retried without losing");
+    // A highlight made on the partial transcript...
+    const marked = await highlight(cookie, id, "Welcome to a talk about queues");
+    expect(marked.time).not.toBeNull();
 
     gateway.transcriptBreaks = false;
     const again = await call(`/items/${id}/transcript`, { method: "POST", cookie });
@@ -224,6 +227,12 @@ describe("video and audio", () => {
     });
     content = await json(`/items/${id}/content`, cookie, ItemContent);
     expect(JSON.stringify(content.blocks)).toContain("retried without losing earlier work");
+    // ...moves onto the new transcript, with its place and time.
+    const kept = (await json(`/items/${id}/highlights`, cookie, ItemHighlights)).highlights;
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).toMatchObject({ id: marked.id, quote: marked.quote });
+    expect(kept[0]?.position).not.toBeNull();
+    expect(kept[0]?.time).not.toBeNull();
   });
 
   it("uses the platform's captions when the page has them, without a model", async () => {
