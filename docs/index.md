@@ -66,6 +66,7 @@ The analysis and specification of an epic, written before it was built, with an 
 | Page | What it holds |
 |---|---|
 | [Deploys and workflows](operations.md) | The environments, how a merge reaches production, rolling back, every workflow, and where configuration and secrets live |
+| [What is kept, and for how long](retention.md) | The period of every kind of data, how a deleted thing goes for good, and the copies outside the database |
 | [Claude Code cloud setup](cloud-setup.md) | The cloud environment that builds the app, and the prompts that start a session |
 | [Chrome Web Store](chrome-web-store.md) | The extension's store listing, why it asks for each permission, and how it is published |
 
@@ -80,4 +81,4 @@ The analysis and specification of an epic, written before it was built, with an 
 
 Milestones 1 to 17 are built: saving, the reader and highlights, the Chrome extension, enrichment and search, media and documents, Periodicals, the Librarian, the Publicist, the MCP server, the Library shelves with the generated API client, the Encyclopedia, Chat with Bulletin cards, media captures, the redesign of every screen, the first acceptance round, and the AI optimisation round with WebMCP. So are the model test bench, Periodicals as a feed reader, the landing page at [inkandwit.app](https://inkandwit.app), and the modern web standards epic (installing, offline, sharing and push), which stays open for one check of push on the owner's iPhone.
 
-Milestone 19, multi-user, is current: the web app was accepted for one user on 19/12/2026, and the app is now being opened to invited members. GDPR compliance (20), hardening (21) and scaling (22) follow; the iOS and macOS apps are in the backlog. The [roadmap](roadmap.md) has the order, and each milestone's scope and acceptance criteria are in its [GitHub issue](https://github.com/davidmat/inkandwit/issues?q=label%3Aroadmap).
+Milestone 19, multi-user, is current: the web app was accepted for one user on 19/12/2026, and the app is now being opened to invited members. GDPR compliance (20) is being built beside its last steps. Hardening (21) and scaling (22) follow; the iOS and macOS apps are in the backlog. The [roadmap](roadmap.md) has the order, and each milestone's scope and acceptance criteria are in its [GitHub issue](https://github.com/davidmat/inkandwit/issues?q=label%3Aroadmap).

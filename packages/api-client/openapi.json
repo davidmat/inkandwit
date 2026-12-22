@@ -4208,6 +4208,7 @@
           "x-compliance",
           "storage",
           "statistics",
+          "retention",
           "removals"
         ]
       },
