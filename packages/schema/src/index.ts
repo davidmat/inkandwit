@@ -1,3 +1,5 @@
+import "./no-eval";
+
 export * from "./account";
 export * from "./admin";
 export * from "./api";

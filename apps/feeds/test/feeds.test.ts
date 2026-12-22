@@ -80,6 +80,15 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it("has its headers on every answer (decision 1085)", async () => {
+  for (const path of ["/health", "/", "/feeds/none.xml"]) {
+    const { headers } = await get(path);
+    expect(headers.get("Content-Security-Policy"), path).toContain("default-src 'none'");
+    expect(headers.get("X-Content-Type-Options"), path).toBe("nosniff");
+    expect(headers.get("Strict-Transport-Security"), path).toBeTruthy();
+  }
+});
+
 describe("how many feeds there may be", () => {
   /** Feeds made one after another, read or not. */
   const fill = (n: number, readAt: number | null) =>

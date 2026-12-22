@@ -11,6 +11,7 @@ import {
   PASSKEYS_BY_LINK,
   PASSKEYS_MAX,
   PasskeyVerifyRequest,
+  RECOVERY_HOLD_DAYS,
   RecoverRequest,
 } from "@library/schema";
 import {
@@ -60,7 +61,7 @@ const REGISTERED_ALREADY = "This passkey is registered already.";
 export const NO_ROOM_FOR_A_PASSKEY =
   "This account holds as many passkeys as an account can. Sign in with one of them and remove one in Membership, under Ways to sign in.";
 const CREDENTIAL =
-  "INSERT INTO credentials (id, user_id, public_key, counter, transports, device_type, backed_up, created_at)";
+  "INSERT INTO credentials (id, user_id, public_key, counter, transports, device_type, backed_up, created_at, held_until)";
 /** The credential's id is its table's key: a second row with it is refused by the database. */
 const registeredAlready = (error: unknown) =>
   /constraint failed: credentials\./i.test((error as Error).message);
@@ -213,7 +214,7 @@ export async function startSession(
   c: Context<AppEnv>,
   userId: string,
   verified: boolean,
-  by: "passkey" | "google" = "passkey",
+  by: "google" | { passkey: string },
 ) {
   const token = randomToken();
   const at = now();
@@ -229,14 +230,15 @@ export async function startSession(
       heldHash ?? "",
     ),
     c.env.DB.prepare(
-      "INSERT INTO sessions (token_hash, user_id, created_at, expires_at, passkey_at, google_at) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO sessions (token_hash, user_id, created_at, expires_at, passkey_at, google_at, credential_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
     ).bind(
       await sha256Hex(token),
       userId,
       at,
       at + SESSION_TTL_MS,
-      by === "passkey" && verified ? at : null,
+      by !== "google" && verified ? at : null,
       by === "google" ? at : null,
+      by === "google" ? null : by.passkey,
     ),
   ]);
   setCookie(c, SESSION_COOKIE, token, {
@@ -260,6 +262,7 @@ auth.use("/recover", limitByAddress("RECOVER_LIMIT"));
 // return from Google counts itself, so that a caller past the limit lands on a page.
 auth.use("/ways", limitByAddress("SIGN_IN_LIMIT"));
 auth.use("/google/start", limitByAddress("SIGN_IN_LIMIT"));
+auth.use("/sign-out", limitByAddress("DOOR_LIMIT"));
 auth.get("/ways", signInOffer);
 auth.post("/google/start", startGoogle);
 auth.get("/google/callback", finishGoogle);
@@ -356,12 +359,12 @@ auth.post("/register/verify", async (c) => {
   ] as const;
   const existing = await c.env.DB.prepare(
     `SELECT u.name, u.paused_at,
-            (i.recovery = 1 AND (u.admin = 1 OR u.email_verified_at IS NULL
+            i.recovery, (i.recovery = 1 AND (u.admin = 1 OR u.email_verified_at IS NULL
                                  OR u.email_verified_at > i.created_at)) AS shut
      FROM invites i JOIN users u ON u.id = i.user_id WHERE i.id = ?`,
   )
     .bind(challenge.invite_id)
-    .first<{ name: string; paused_at: number | null; shut: number }>();
+    .first<{ name: string; paused_at: number | null; recovery: number; shut: number }>();
   if (existing && (existing.paused_at !== null || existing.shut === 1)) {
     // The account a passkey link names was paused or removed after the link was opened, or a
     // link asked for by e-mail names an account that is an admin's now, or one that has
@@ -376,10 +379,16 @@ auth.post("/register/verify", async (c) => {
     let added: D1Result;
     try {
       added = await c.env.DB.prepare(
-        `${CREDENTIAL} SELECT ?, ?, ?, ?, ?, ?, ?, ?
+        `${CREDENTIAL} SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
          WHERE (SELECT COUNT(*) FROM credentials WHERE user_id = ?) < ?`,
       )
-        .bind(...passkey, challenge.user_id, PASSKEYS_MAX + PASSKEYS_BY_LINK)
+        .bind(
+          ...passkey,
+          // Whoever reads the mailbox for a moment gets in, and cannot shut the member out.
+          existing.recovery === 1 ? at + RECOVERY_HOLD_DAYS * 86_400_000 : null,
+          challenge.user_id,
+          PASSKEYS_MAX + PASSKEYS_BY_LINK,
+        )
         .run();
     } catch (error) {
       await release();
@@ -391,9 +400,22 @@ auth.post("/register/verify", async (c) => {
       await release();
       return c.json({ error: NO_ROOM_FOR_A_PASSKEY }, 409);
     }
-    await startSession(c, challenge.user_id, userVerified);
+    if (existing.recovery === 1) {
+      // A device that was lost is signed out: its passkey cannot be removed for some days.
+      await c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?")
+        .bind(challenge.user_id)
+        .run();
+      forgetSessions();
+    }
+    await startSession(c, challenge.user_id, userVerified, { passkey: credential.id });
     // The account's address hears of it, whoever held the link (decision 814).
-    c.executionCtx.waitUntil(tellWays(c.env, challenge.user_id, "passkey added by link"));
+    c.executionCtx.waitUntil(
+      tellWays(
+        c.env,
+        challenge.user_id,
+        existing.recovery === 1 ? "passkey added by recovery" : "passkey added by link",
+      ),
+    );
     return c.json({ id: challenge.user_id, name: existing.name });
   }
   const name = body.data.name;
@@ -406,7 +428,7 @@ auth.post("/register/verify", async (c) => {
     newAccount(
       c.env.DB,
       { id: challenge.user_id, name, inviteId: challenge.invite_id, invites: newMemberInvites },
-      c.env.DB.prepare(`${CREDENTIAL} VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).bind(...passkey),
+      c.env.DB.prepare(`${CREDENTIAL} VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)`).bind(...passkey),
       at,
     ),
   ).then(
@@ -419,7 +441,7 @@ auth.post("/register/verify", async (c) => {
     },
   );
   if (!made) return c.json({ error: REGISTERED_ALREADY }, 409);
-  await startSession(c, challenge.user_id, userVerified);
+  await startSession(c, challenge.user_id, userVerified, { passkey: credential.id });
   return c.json({ id: challenge.user_id, name });
 });
 
@@ -505,7 +527,7 @@ auth.post("/sign-in/verify", async (c) => {
       return c.json({ error: closed.message }, closed.status);
     }
   }
-  await startSession(c, stored.user_id, userVerified);
+  await startSession(c, stored.user_id, userVerified, { passkey: stored.id });
   return c.json({ id: stored.user_id, name: stored.name });
 });
 

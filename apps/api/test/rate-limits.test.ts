@@ -25,6 +25,8 @@ const LIMITS = {
   SAVE_LIMIT: 60,
   CHECK_LIMIT: 120,
   EXPORT_LIMIT: 30,
+  DOOR_LIMIT: 60,
+  WORK_LIMIT: 240,
 };
 
 /** An address no other test calls from (documentation range, RFC 5737 and 3849). */

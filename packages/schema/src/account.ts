@@ -168,6 +168,12 @@ export type InviteLink = z.infer<typeof InviteLink>;
 /** Minutes a recovery link works (milestone 19, criterion 10). */
 export const RECOVERY_MINUTES = 60;
 
+/**
+ * Days after a recovery during which the passkey made with the link opens the account but removes
+ * no other way in and leaves the address as it is (decision 1084).
+ */
+export const RECOVERY_HOLD_DAYS = 7;
+
 /** Body of `POST /auth/recover`: the address of the account to get back into. */
 export const RecoverRequest = z.object({ email: EmailAddress });
 export type RecoverRequest = z.infer<typeof RecoverRequest>;

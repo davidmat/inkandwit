@@ -16,7 +16,9 @@ export type Limit =
   | "RECOVER_LIMIT"
   | "SAVE_LIMIT"
   | "CHECK_LIMIT"
-  | "EXPORT_LIMIT";
+  | "EXPORT_LIMIT"
+  | "DOOR_LIMIT"
+  | "WORK_LIMIT";
 type Limits = Pick<Env, Limit>;
 
 /**
@@ -56,6 +58,53 @@ export const limitByAddress =
     if (!(await withinLimit(c.env, limit, callerAddress(c.req.raw)))) return tooMany(c);
     return next();
   };
+
+/**
+ * What a member asks for that costs money or work elsewhere (decision 1086): a model's answer, a
+ * run of the Librarian or the Publicist, a page read from the web, a search's vectors, a message
+ * sent. Fair use holds what the models cost in a month; this holds what a script with a member's
+ * session could start in a minute, far above what a person does. A save, a link check and an
+ * export have limits of their own. `test/held.test.ts` fails until a new route is here, behind
+ * another limit, or named there as one that costs nothing.
+ */
+export const COSTLY: readonly (readonly [method: string, path: string])[] = [
+  ["GET", "/search"],
+  ["GET", "/entries/:id/content"],
+  ["GET", "/chat/:id/stream"],
+  ["POST", "/items/:id/media/transcript"],
+  ["POST", "/items/:id/visual-pass"],
+  ["POST", "/items/:id/enrich"],
+  ["POST", "/items/:id/highlights"],
+  ["POST", "/items/:id/captures"],
+  ["POST", "/notes"],
+  ["PATCH", "/notes/:id"],
+  ["POST", "/pages/:id/comments"],
+  ["POST", "/comments/:id/replies"],
+  ["POST", "/sources"],
+  ["POST", "/sources/import"],
+  ["POST", "/sources/:id/check"],
+  ["POST", "/chat"],
+  ["POST", "/chat/:id/page"],
+  ["POST", "/cards/:id/act"],
+  ["POST", "/pitches/:id/draft"],
+  ["POST", "/membership/email"],
+  ["POST", "/membership/data-requests"],
+  ["POST", "/invites"],
+  ["POST", "/webmcp/items/:id/highlights"],
+  ["POST", "/webmcp/items/:id/notes"],
+  ["POST", "/webmcp/pages/:id/comments"],
+  ["POST", "/webmcp/ask"],
+  ["POST", "/push/devices/:id/test"],
+];
+
+/** Refuses a member past the minute's limit on what costs, before the route does any work. */
+export const limitByMember: MiddlewareHandler<{
+  Bindings: Env;
+  Variables: { userId: string };
+}> = async (c, next) => {
+  if (!(await withinLimit(c.env, "WORK_LIMIT", c.var.userId))) return tooMany(c);
+  return next();
+};
 
 /** Why a save is refused: past the minute's limit (try again), or past the day's (final). */
 export interface SaveRefusal {

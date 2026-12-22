@@ -5,7 +5,14 @@
  * member's.
  */
 import { env } from "cloudflare:test";
-import { InviteLink, PASSKEYS_BY_LINK, PASSKEYS_MAX, RECOVERY_MINUTES } from "@library/schema";
+import {
+  InviteLink,
+  PASSKEYS_BY_LINK,
+  PASSKEYS_MAX,
+  RECOVERY_HOLD_DAYS,
+  RECOVERY_MINUTES,
+  SignInWays,
+} from "@library/schema";
 import { afterEach, describe, expect, it } from "vitest";
 import { listInvites, revokeInvite } from "../src/admin";
 import { NO_ROOM_FOR_A_PASSKEY } from "../src/auth";
@@ -15,6 +22,7 @@ import { SoftwareAuthenticator } from "./authenticator";
 import {
   call,
   cookieFrom,
+  createInvite,
   createUser,
   passkeyChecked,
   settleBackground,
@@ -131,6 +139,92 @@ describe("a recovery link", () => {
     // Once: the link opens nothing a second time.
     expect((await linkOf(token)).status).toBe(403);
     expect((await addPasskeyWith(token, new SoftwareAuthenticator(WEB_ORIGIN))).status).toBe(403);
+  });
+
+  it("lets whoever read the mailbox in, and not take the account over", async () => {
+    // Eve has a passkey and is signed in. A stranger who can read her mailbox asks for a link.
+    const to = address("eve");
+    const eve = await withEmail("Eve", to);
+    const old = new SoftwareAuthenticator(WEB_ORIGIN);
+    const byHand = await createInvite(HOUR, eve.id);
+    expect((await addPasskeyWith(byHand, old)).status).toBe(200);
+    await ask(to);
+    const stranger = new SoftwareAuthenticator(WEB_ORIGIN);
+    const added = await addPasskeyWith(tokenIn(mailTo(to)), stranger);
+    const theirs = cookieFrom(added);
+    expect(mailTo(to)?.text).toContain(`For ${RECOVERY_HOLD_DAYS} days`);
+    // Every other device is signed out: a lost one cannot be, by removing its passkey, for days.
+    expect((await call("/me", { cookie: eve.cookie })).status).toBe(401);
+
+    const passkeys = async (cookie: string) =>
+      SignInWays.parse(await (await call("/membership/ways", { cookie })).json()).passkeys;
+    const mine = (await passkeys(theirs)).sort((a, b) => a.createdAt - b.createdAt)[0]
+      ?.id as string;
+    const remove = (id: string, cookie: string) =>
+      call(`/membership/passkeys/${encodeURIComponent(id)}`, { method: "DELETE", cookie });
+    const heldBack = async (cookie: string) => {
+      const removal = await remove(mine, cookie);
+      expect(removal.status).toBe(409);
+      expect(((await removal.json()) as { error: string }).error).toMatch(
+        /cannot remove a way to sign in until \d+ \w+\./,
+      );
+      const move = await post("/membership/email", { email: address("elsewhere") }, cookie);
+      expect(move.status).toBe(409);
+      expect(((await move.json()) as { error: string }).error).toContain("cannot change");
+    };
+    await heldBack(theirs);
+    // Nor by signing in again, nor with one more passkey made meanwhile.
+    await heldBack(cookieFrom(await signIn(stranger)));
+    const another = new SoftwareAuthenticator(WEB_ORIGIN);
+    const start = (await (await post("/membership/passkeys/options", {}, theirs)).json()) as {
+      challengeId: string;
+      options: { challenge: string; user: { id: string } };
+    };
+    const more = await post(
+      "/membership/passkeys/verify",
+      { challengeId: start.challengeId, response: await another.register(start.options) },
+      theirs,
+    );
+    expect(more.status).toBe(201);
+    await heldBack(cookieFrom(await signIn(another)));
+
+    // Eve signs in with the passkey she had, and puts the stranger out.
+    const hers = cookieFrom(await signIn(old));
+    for (const { id } of (await passkeys(hers)).filter((p) => p.id !== mine))
+      expect((await remove(id, hers)).status).toBe(200);
+    expect((await signIn(stranger)).status).toBe(401);
+    expect((await call("/me", { cookie: theirs })).status).toBe(401);
+    await settleBackground();
+  });
+
+  it("holds its passkey for some days only", async () => {
+    const to = address("flo");
+    const flo = await withEmail("Flo", to);
+    const lost = new SoftwareAuthenticator(WEB_ORIGIN);
+    await addPasskeyWith(await createInvite(HOUR, flo.id), lost);
+    await ask(to);
+    const cookie = cookieFrom(
+      await addPasskeyWith(tokenIn(mailTo(to)), new SoftwareAuthenticator(WEB_ORIGIN)),
+    );
+    const held = await env.DB.prepare(
+      "SELECT id, held_until FROM credentials WHERE user_id = ? ORDER BY held_until",
+    )
+      .bind(flo.id)
+      .all<{ id: string; held_until: number | null }>();
+    expect(held.results[0]?.held_until).toBeNull();
+    expect(((held.results[1]?.held_until ?? 0) - Date.now()) / 86_400_000).toBeCloseTo(
+      RECOVERY_HOLD_DAYS,
+      1,
+    );
+    await env.DB.prepare("UPDATE credentials SET held_until = ? WHERE id = ?")
+      .bind(Date.now() - 1, held.results[1]?.id)
+      .run();
+    const gone = await call(
+      `/membership/passkeys/${encodeURIComponent(held.results[0]?.id as string)}`,
+      { method: "DELETE", cookie },
+    );
+    expect(gone.status).toBe(200);
+    await settleBackground();
   });
 
   it("stops working after one hour", async () => {
