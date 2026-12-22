@@ -23,7 +23,7 @@ import {
 import { librarianRuns } from "../src/run-scores";
 import { faux, type RecordedTurn, replay } from "./agent";
 import { call, createUser, resetModels, testEnv } from "./helpers";
-import { article, saveAndProcess } from "./intelligence";
+import { article, saveAndProcess, withoutPictures } from "./intelligence";
 import baseline from "./scorecard.json";
 
 const runtime = agentRuntime(testEnv);
@@ -327,9 +327,24 @@ describe("a scored run", () => {
 describe("the scorecard on the corpus", () => {
   it("holds cost per article and support at the baseline", async () => {
     const { id, cookie } = await createUser();
-    await saveAndProcess(cookie, "https://arxiv.org/abs/1706.03762", attentionHtml);
-    await saveAndProcess(cookie, "https://brandur.org/idempotency-keys", idempotencyHtml);
-    await saveAndProcess(cookie, "https://brandur.org/postgres-queues", queuesHtml);
+    await saveAndProcess(
+      cookie,
+      "https://arxiv.org/abs/1706.03762",
+      attentionHtml,
+      withoutPictures,
+    );
+    await saveAndProcess(
+      cookie,
+      "https://brandur.org/idempotency-keys",
+      idempotencyHtml,
+      withoutPictures,
+    );
+    await saveAndProcess(
+      cookie,
+      "https://brandur.org/postgres-queues",
+      queuesHtml,
+      withoutPictures,
+    );
     recorded([
       {
         tools: [

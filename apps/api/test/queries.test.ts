@@ -256,7 +256,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
   "again.ts: json_object('kept', (SELECT COUNT(*) FROM dead_letters WHERE kind = ?)) #ac026bae":
     "letters",
   "again.ts: (SELECT COUNT(*) FROM dead_letters WHERE kind = ?) > 0 #91dc13db": "letters",
-  "again.ts: SELECT id, message FROM dead_letters WHERE kind = ? ORDER BY created_at LIMIT 100 #94270d15":
+  "again.ts: SELECT id, message FROM dead_letters d WHERE kind = ? AND (d.user_id IS NULL OR ${accountO #b4ffffbd":
     "letters",
   "again.ts: DELETE FROM dead_letters WHERE kind = ? #009c0aeb": "letters",
   // Accounts whose vectors a restore asks to be made again: each is then counted by its own id.

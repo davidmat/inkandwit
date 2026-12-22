@@ -1,3 +1,4 @@
+import type { Block } from "@library/schema";
 import { describe, expect, it } from "vitest";
 import { blocksToMarkdown, markdownToBlocks } from "../src/markdown";
 import { scorePage } from "../src/scoring";
@@ -38,6 +39,13 @@ describe("blocksToMarkdown", () => {
         },
       ]).trim(),
     ).toBe("**f(*a*, *\\*\\*kw*)** sets \\`\\_x\\` in snake_case");
+  });
+
+  it("writes what a picture shows after its caption, as words that are not the page's", () => {
+    const image: Block = { type: "image", src: "a.png", alt: "", description: "Birds, by year." };
+    expect(blocksToMarkdown([{ ...image, caption: [{ text: "Fig. 1" }] }, image])).toBe(
+      "Fig. 1\n\n*Picture: Birds, by year.*\n\n*Picture: Birds, by year.*\n",
+    );
   });
 
   it("writes an image's caption as a paragraph", () => {

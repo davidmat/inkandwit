@@ -6,7 +6,7 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import worker from "../src";
 import { deadLetters, dropDeadLetters, resendDeadLetters, tryAgain } from "../src/again";
-import { MAX_ATTEMPTS, type PipelineMessage } from "../src/pipeline";
+import { MAX_ATTEMPTS, messageOf, type PipelineMessage } from "../src/pipeline";
 import { newId } from "../src/util";
 import { call, createUser, drainQueue, noFetch, queued, testEnv } from "./helpers";
 import { article } from "./intelligence";
@@ -113,6 +113,12 @@ describe("a stage that failed while something was away", () => {
     expect(await job(id)).toMatchObject({ status: "queued", again: 0, again_at: null });
     await drainQueue(up);
     expect(await status(id)).toBe("ready");
+  });
+
+  it("is sent as the message it was: a figure of a body, or the item's own visual pass", () => {
+    expect(messageOf("u", "i", "visual", "p")).toMatchObject({ stage: "picture", picture: "p" });
+    expect(messageOf("u", "i", "visual", "")).toMatchObject({ stage: "visual" });
+    expect(messageOf("u", "i", "transcribe", "s")).toMatchObject({ stage: "media", src: "s" });
   });
 
   it("waits while its item is in Deleted or its account is paused", async () => {

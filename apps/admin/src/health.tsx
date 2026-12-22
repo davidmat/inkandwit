@@ -53,6 +53,7 @@ const LETTERS: Record<string, string> = {
   transcribe: "Making a transcript",
   media: "Making a transcript of something in a page",
   visual: "Looking at a video",
+  picture: "Describing a picture in a page",
   enrich: "Writing a summary",
   connect: "Linking a highlight",
   index: "Making a note findable",

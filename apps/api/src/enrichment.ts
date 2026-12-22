@@ -16,7 +16,7 @@ import {
   Renditions,
   summariseMessages,
 } from "@library/ai";
-import { contentText } from "@library/reader/text";
+import { describedText } from "@library/reader/text";
 import type { Item, ItemEnrichment, ItemType, Tag, Topic, VisualScene } from "@library/schema";
 import { changeRow } from "./changes";
 import { writeSourcePage } from "./encyclopedia/sources";
@@ -215,7 +215,7 @@ async function enrichInput(
     type: item.type,
     typeSettled: settled?.type_settled === 1,
     language: item.language,
-    text: contentText(content.blocks),
+    text: describedText(content.blocks),
   };
 }
 
