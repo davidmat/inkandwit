@@ -49,4 +49,11 @@ The account is made once. Should it be lost (removed in the portal, or its passk
 node scripts/staging-account.ts register '<invite link>' --passkey <file>
 ```
 
-The script registers a new passkey through the invite, as the register page would, makes the account "Claude (test)" (`--name` to change it) and writes the passkey to the file, which it will not overwrite. The invite is made by staging's admin in the portal, like any other.
+The script registers a new passkey through the invite, as the register page would, makes the account "Claude (test)" (`--name` to change it) and writes the passkey to the file, which it will not overwrite. It keeps the passkey in the file before it sends it to the API, so an answer lost on the way never leaves an account nobody can sign in to.
+
+The invite needs no one's passkey: a thread makes it with the **Create first invite** workflow, whose purpose **member** is for staging only.
+
+1. `node scripts/create-invite.ts token staging` prints the link (kept by the thread) and its hash.
+2. The workflow, run on `main` with the environment `staging`, the purpose `member`, the hash, and the account's name `Claude (test)`, stores the hash as an invite valid for one day. It stores nothing on production, nothing while staging has no admin, nothing while an account of that name exists (paused or leaving too, since it may come back), and nothing while an invite it made for that name can still be used. The name it guards is the one the script registers with, so give the same name to both.
+
+An admin of staging can also make the invite in the portal, like any other.

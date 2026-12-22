@@ -182,6 +182,20 @@ export class XApi {
     private readonly observe?: XObserver,
   ) {}
 
+  /**
+   * The headers for a compliance job's file. X answers the job with addresses on its own API now,
+   * which take the same bearer token as the job (a PUT without it was refused with 401, #396); an
+   * address anywhere else (a signed storage address, as X once gave) is sent no token.
+   */
+  fileHeaders(address: string): Record<string, string> {
+    try {
+      const { protocol, hostname } = new URL(address);
+      if (protocol === "https:" && (hostname === "api.x.com" || hostname === "api.twitter.com"))
+        return { Authorization: `Bearer ${this.token}` };
+    } catch {}
+    return {};
+  }
+
   async get(path: string, params: Record<string, string>): Promise<ApiAnswer> {
     const url = new URL(`${API}${path}`);
     for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
