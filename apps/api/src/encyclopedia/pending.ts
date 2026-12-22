@@ -197,13 +197,62 @@ export async function giveBackUnfinishedStyle(
 /** The reason a house-style mark takes once its page passes, so a later mark is an ordinary one. */
 export const RESTYLED = "restyled";
 
+/** The marks one look of the backfill writes at a time, and how many times in one day's look. */
+const BACKFILL_BATCH = 200;
+const BACKFILL_BATCHES = 10;
+const DAY_MS = 86_400_000;
+/** The name the day's look is kept under in `job_runs`: no step's, so no page lists it. */
+export const BACKFILL_LOOK = "encyclopedia.look";
+
+/**
+ * The backfill below, once a day: in the first run of the schedule that finds no look of the day
+ * (in UTC) yet, or when the admin's "Run now" asks. Its statement reads every item of every
+ * library to find one without a mark, and it has found none since the items of before the
+ * Encyclopedia were marked, so a look at every run was a library's worth of rows every 15 minutes
+ * for nothing (issue #531). A day's look marks up to 2,000 items; what is left waits a day.
+ *
+ * That the day was looked at is a row of `job_runs`, written once the look is through, so a look
+ * that failed is made again at the next run and a run that starts late looks all the same (the
+ * hour says nothing: the steps before this one may take minutes). Two runs at once may both look,
+ * which marks nothing twice. The row has no end time, so the statistics count it as no run, and it
+ * goes with the runs of its day.
+ */
+export async function backfillDaily(db: D1Database, at: number, force = false): Promise<number> {
+  const day = at - (at % DAY_MS);
+  if (!force) {
+    const looked = await db
+      .prepare("SELECT 1 FROM job_runs WHERE job = ? AND queued_at >= ? AND queued_at < ? LIMIT 1")
+      .bind(BACKFILL_LOOK, day, day + DAY_MS)
+      .first();
+    if (looked) return 0;
+  }
+  let marked = 0;
+  for (let batch = 0; batch < BACKFILL_BATCHES; batch++) {
+    const found = await backfillPending(db, at);
+    marked += found;
+    if (found < BACKFILL_BATCH) break;
+  }
+  await db
+    .prepare(
+      `INSERT INTO job_runs (id, job, trigger, status, result, queued_at, started_at)
+       VALUES (?, ?, 'cron', 'ok', ?, ?, ?)`,
+    )
+    .bind(newId(), BACKFILL_LOOK, JSON.stringify({ marked }), at, at)
+    .run();
+  return marked;
+}
+
 /**
  * Items saved before the Encyclopedia existed were never marked, so the compile run never took
- * them in (acceptance round 1: production had source pages but no concept page). Each cron marks
+ * them in (acceptance round 1: production had source pages but no concept page). Each look marks
  * a batch of items that have never had a mark, as if just saved; items saved since are marked by
  * the pipeline and are left alone.
  */
-export async function backfillPending(db: D1Database, at: number, limit = 200): Promise<number> {
+export async function backfillPending(
+  db: D1Database,
+  at: number,
+  limit = BACKFILL_BATCH,
+): Promise<number> {
   const { results } = await db
     .prepare(
       `SELECT i.user_id, i.id FROM items i

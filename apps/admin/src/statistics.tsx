@@ -700,10 +700,10 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
               ]}
             />
             <p class="muted">
-              What the database holds, by the tables that grow, weighed once a day. A table's bytes
-              are what its rows hold: its indexes and the room the file keeps around rows are only
-              in the file's size, {size(database)} now, which is {each(database)} for each item
-              kept.
+              What the database holds, by the tables that grow, weighed once a day, and once a week
+              when the database is over a gigabyte. A table's bytes are what its rows hold: its
+              indexes and the room the file keeps around rows are only in the file's size,{" "}
+              {size(database)} now, which is {each(database)} for each item kept.
             </p>
             <section class="table-wrap" aria-label="What the tables weigh" tabindex={0}>
               <table>
