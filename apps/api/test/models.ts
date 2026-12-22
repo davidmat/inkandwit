@@ -85,7 +85,11 @@ export class FakeGateway {
       options?: { gateway?: { metadata?: { workload?: string } } },
     ) => this.runner(model, body, (options?.gateway?.metadata?.workload ?? "summarise") as never),
     /** AI Gateway's Web Search API: the provider in place of a model, a `Response` back. */
-    websearch: async (request: { query: string; provider?: string; limit?: number }) => {
+    websearch: async (
+      request: { query: string; provider?: string; limit?: number },
+      params?: { extraHeaders?: Record<string, string> },
+    ) => {
+      this.webSearchHeaders = params?.extraHeaders;
       const { query, limit } = request;
       const reply = await this.runner(request.provider ?? "ceramic", { query, limit }, "websearch");
       if (this.webSearchStatus !== 200)
@@ -102,6 +106,8 @@ export class FakeGateway {
    */
   webResults: unknown = websearchReply;
   webSearchStatus = 200;
+  /** The headers the last web search was made with. */
+  webSearchHeaders: Record<string, string> | undefined;
 
   callsFor(workload: string): Call[] {
     return this.calls.filter((c) => c.workload === workload);

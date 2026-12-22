@@ -1172,6 +1172,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sources/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The sources an address leads to, to choose from before subscribing */
+        post: operations["discoverSources"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sources/import": {
         parameters: {
             query?: never;
@@ -2672,6 +2689,7 @@ export interface components {
                 name: string;
                 accept: string;
             };
+            finds?: string;
         };
         ConnectorList: {
             connectors: components["schemas"]["ConnectorInfo"][];
@@ -2753,6 +2771,19 @@ export interface components {
         };
         /** @enum {string} */
         DescriptionStatus: "pending" | "done" | "skipped" | "failed";
+        DiscoveredSource: {
+            settings: {
+                [key: string]: string;
+            };
+            title: string | null;
+            detail: string | null;
+            latest: {
+                title: string;
+                publishedAt: number | null;
+            }[];
+            self: boolean;
+            sourceId: string | null;
+        };
         Draft: {
             id: string;
             pitchId: string | null;
@@ -3787,6 +3818,10 @@ export interface components {
         };
         /** @enum {string} */
         SourceContent: "auto" | "feed" | "page";
+        SourceDiscovery: {
+            sources: components["schemas"]["DiscoveredSource"][];
+            problem: string | null;
+        };
         SourceField: {
             name: string;
             label: string;
@@ -6592,6 +6627,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Source"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    discoverSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    kind: string;
+                    settings: {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceDiscovery"];
                 };
             };
             /** @description The request failed; `error` says why. */

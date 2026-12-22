@@ -141,6 +141,7 @@ export function emptyApi(): Api {
     connectors: vi.fn(async () => ({ connectors: [] })),
     sources: vi.fn(async () => ({ sources: [] })),
     subscribe: fail("subscribe"),
+    discoverSources: fail("discoverSources"),
     checkLinks: vi.fn(async (urls: string[]) => ({
       links: urls.map((url) => ({ url, source: null })),
     })),

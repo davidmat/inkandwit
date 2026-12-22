@@ -325,6 +325,8 @@ export const demoApi: Api = {
   connectors: () => ok({ connectors: F.CONNECTORS }),
   sources: () => data({ sources: F.SOURCES }, { sources: [] }),
   subscribe: () => fail(),
+  // A site with a feed of posts, one of links that is followed already, and one of comments.
+  discoverSources: () => ok(F.DISCOVERY),
   // A feed's own address, and a site's front page that names one (decision 851).
   checkLinks: (urls) =>
     ok({

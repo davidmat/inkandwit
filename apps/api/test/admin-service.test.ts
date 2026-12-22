@@ -14,6 +14,7 @@ import {
   FAIR_USE_DEFAULTS,
   integrationFigures,
   isRefused,
+  MEMBERS_PAGE,
   type PortalIntegration,
   type PortalReport,
   type PortalStatistics,
@@ -790,6 +791,40 @@ describe("the audit log", () => {
 
     expect(queued.length).toBe(queuedBySave);
     expect(await count("admin_audit WHERE admin_id = ?", admin.id)).toBe(records);
+  });
+
+  it("lists the members a page at a time, with the count of all of them (#422)", async () => {
+    const { token } = await signedIn("Members pages");
+    const api = service();
+    const newest = await createUser("Newest member");
+    const first = await api.members(token);
+    if (isRefused(first)) throw new Error("refused");
+    const { n } = (await env.DB.prepare("SELECT COUNT(*) AS n FROM users").first<{
+      n: number;
+    }>()) ?? {
+      n: 0,
+    };
+    expect(first.total).toBe(n);
+    expect(first.from).toBe(0);
+    expect(first.members).toHaveLength(Math.min(n, MEMBERS_PAGE));
+    // The last account is reached however many come before it, and past it there is none.
+    const last = await api.members(token, first.total - 1);
+    if (isRefused(last)) throw new Error("refused");
+    expect(last.from).toBe(first.total - 1);
+    expect(last.members).toHaveLength(1);
+    // The newest account is among the last two (the admin's may share its moment).
+    const tail = await api.members(token, first.total - 2);
+    if (isRefused(tail)) throw new Error("refused");
+    expect(tail.members.map((m) => m.id)).toContain(newest.id);
+    const past = await api.members(token, first.total);
+    if (isRefused(past)) throw new Error("refused");
+    expect(past.members).toEqual([]);
+    // A start that is no count of accounts is the start.
+    for (const from of [-1, 1.5, Number.NaN]) {
+      const page = await api.members(token, from);
+      if (isRefused(page)) throw new Error("refused");
+      expect(page.from).toBe(0);
+    }
   });
 
   it("lists the accounts of fair use a page at a time, with the count of all of them", async () => {

@@ -22,6 +22,7 @@ import { Icon } from "./Icon";
 import { Dialog, Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
 import { type ArticleActions, PeriodicalsArticle, SourceIcon } from "./PeriodicalsArticle";
 import { type Place, placeHref, rememberView, sameList } from "./periodicals-place";
+import { SubscribeDialog } from "./Subscribe";
 import { usePageTitle } from "./title";
 import { Time } from "./when";
 
@@ -138,8 +139,6 @@ export function PeriodicalsPage({
   navigate: (href: string) => void;
 }) {
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
-  const [kind, setKind] = useState("");
-  const [values, setValues] = useState<Record<string, string>>({});
   const [sources, setSources] = useState<Source[] | null>(null);
   const [sourcesError, setSourcesError] = useState<string | null>(null);
   const [entries, setEntries] = useState<Entry[] | null>(null);
@@ -248,7 +247,6 @@ export function PeriodicalsPage({
     void run(async () => {
       const answer = await api.connectors();
       setConnectors(answer.connectors);
-      setKind((current) => current || (answer.connectors[0]?.kind ?? ""));
     });
     loadSources().catch((e) => setSourcesError((e as Error).message));
   }, [api, run, loadSources]);
@@ -529,7 +527,6 @@ export function PeriodicalsPage({
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  const connector = connectors.find((c) => c.kind === kind);
   const lists = connectors.filter((c) => c.listFormat);
   const askToSubscribe = () => {
     setError(null);
@@ -553,17 +550,6 @@ export function PeriodicalsPage({
   const before = sources === null && !sourcesError ? hadNone.get(api) : undefined;
   const waitingForNone = before === true && !openId;
   const offers = openId !== null || (sources === null ? before === false : !none);
-
-  async function subscribe(event: FormEvent) {
-    event.preventDefault();
-    if (!connector) return;
-    await run(async () => {
-      await api.subscribe(connector.kind, values);
-      setValues({});
-      setSubscribing(false);
-      await loadSources();
-    });
-  }
 
   async function importFile(file: File) {
     await run(async () => {
@@ -595,52 +581,6 @@ export function PeriodicalsPage({
       await loadEntries();
     });
   }
-
-  const subscribeForm = connector ? (
-    <form onSubmit={subscribe} aria-label="Subscribe" className="stack-form">
-      {connectors.length > 1 && (
-        <label>
-          Kind{" "}
-          <select
-            value={kind}
-            onChange={(e) => {
-              setKind(e.target.value);
-              setValues({});
-            }}
-          >
-            {connectors.map((c) => (
-              <option key={c.kind} value={c.kind}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <small>{connector.description}</small>
-      {connector.fields.map((field) => (
-        <label key={field.name}>
-          {field.label}
-          <input
-            type="text"
-            inputMode={field.type === "url" ? "url" : "text"}
-            required={field.required}
-            placeholder={field.placeholder}
-            value={values[field.name] ?? ""}
-            onChange={(e) => setValues({ ...values, [field.name]: e.target.value })}
-          />
-          {field.help && <small>{field.help}</small>}
-        </label>
-      ))}
-      {error && <p role="alert">{error}</p>}
-      <div className="page-actions">
-        <button type="submit" className="primary">
-          Subscribe
-        </button>
-      </div>
-    </form>
-  ) : (
-    <Loading rows={2} />
-  );
 
   const sourceRow = (source: Source) => {
     const href = placeHref({ ...list, source: source.id, folder: null, entry: null });
@@ -975,15 +915,12 @@ export function PeriodicalsPage({
       />
       {error && !subscribing && !editing ? <p role="alert">{error}</p> : null}
       {subscribing ? (
-        <Dialog
-          title="Subscribe"
-          onClose={() => {
-            setError(null);
-            setSubscribing(false);
-          }}
-        >
-          {subscribeForm}
-        </Dialog>
+        <SubscribeDialog
+          api={api}
+          connectors={connectors}
+          onClose={() => setSubscribing(false)}
+          onSubscribed={loadSources}
+        />
       ) : null}
       {editingSource && editing ? (
         <SourceDialog
