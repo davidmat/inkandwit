@@ -245,6 +245,9 @@ const REASONS = {
 } as const;
 
 const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
+  // Accounts whose vectors a restore asks to be made again: each is then counted by its own id.
+  "reembed.ts: SELECT user_id FROM reembeds WHERE model = '' AND finished_at IS NULL LIMIT 100 #6ac3af16":
+    "everyone",
   // What members asked the admin about their data (decision 966): counted for the portal, and
   // found by its id for the answer, which is then written with its member's id.
   "data-requests.ts: SELECT COUNT(*) AS waiting, COALESCE(SUM(due_at <= ?), 0) AS overdue FROM data_requests WH #9ad3dfe6":
