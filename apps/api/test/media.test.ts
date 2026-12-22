@@ -171,7 +171,12 @@ describe("video and audio", () => {
 
     const media = await json(`/items/${id}/media`, cookie, ItemMedia);
     expect(media.player).toEqual({ kind: "youtube", videoId: "q1Talk" });
-    expect(media.transcript).toEqual({ status: "done", source: "watch", error: null });
+    expect(media.transcript).toEqual({
+      status: "done",
+      source: "watch",
+      partial: false,
+      error: null,
+    });
 
     // A highlight on the transcript carries the time it is spoken at.
     const made = await highlight(cookie, id, "retried without losing");
@@ -184,6 +189,38 @@ describe("video and audio", () => {
     expect(listed.highlights[0]?.time).toEqual(made.time);
     // A highlight on the description has no time.
     expect((await highlight(cookie, id, "talk about queues")).time).toBeNull();
+  });
+
+  it("says a transcript whose answer broke is partial, and makes it again on request (#215)", async () => {
+    const { cookie } = await createUser();
+    gateway.transcriptBreaks = true;
+    const id = await save(cookie, YOUTUBE, YOUTUBE_PAGE);
+    await drainQueue();
+    let media = await json(`/items/${id}/media`, cookie, ItemMedia);
+    expect(media.transcript).toEqual({
+      status: "done",
+      source: "watch",
+      partial: true,
+      error: null,
+    });
+    // What came before the break is kept.
+    let content = await json(`/items/${id}/content`, cookie, ItemContent);
+    expect(JSON.stringify(content.blocks)).toContain("Welcome to a talk about queues.");
+    expect(JSON.stringify(content.blocks)).not.toContain("retried without losing");
+
+    gateway.transcriptBreaks = false;
+    const again = await call(`/items/${id}/transcript`, { method: "POST", cookie });
+    expect(again.status).toBe(202);
+    await drainQueue();
+    media = await json(`/items/${id}/media`, cookie, ItemMedia);
+    expect(media.transcript).toEqual({
+      status: "done",
+      source: "watch",
+      partial: false,
+      error: null,
+    });
+    content = await json(`/items/${id}/content`, cookie, ItemContent);
+    expect(JSON.stringify(content.blocks)).toContain("retried without losing earlier work");
   });
 
   it("uses the platform's captions when the page has them, without a model", async () => {
@@ -404,7 +441,12 @@ describe("video and audio", () => {
       enrichment: "done",
     });
     const media = await json(`/items/${id}/media`, cookie, ItemMedia);
-    expect(media.transcript).toEqual({ status: "done", source: "page", error: null });
+    expect(media.transcript).toEqual({
+      status: "done",
+      source: "page",
+      partial: false,
+      error: null,
+    });
     // The page plays only its episode's audio, so the item page plays that.
     expect(media.player).toEqual({
       kind: "audio",
@@ -432,7 +474,12 @@ describe("video and audio", () => {
     const item = await json(`/items/${id}`, cookie, Item);
     expect(item).toMatchObject({ doNotProcess: true, enrichment: "skipped" });
     const media = await json(`/items/${id}/media`, cookie, ItemMedia);
-    expect(media.transcript).toEqual({ status: "done", source: "page", error: null });
+    expect(media.transcript).toEqual({
+      status: "done",
+      source: "page",
+      partial: false,
+      error: null,
+    });
     expect(gateway.calls.length).toBe(before);
   });
 

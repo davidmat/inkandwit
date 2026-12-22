@@ -209,7 +209,7 @@ const TRANSCRIPT: Block[] = [
 const MEDIA: ItemMedia = {
   itemId: "item1",
   player: { kind: "youtube", videoId: "q1Talk" },
-  transcript: { status: "done", source: "watch", error: null },
+  transcript: { status: "done", source: "watch", partial: false, error: null },
   visual: { status: "none", scenes: [], error: null },
 };
 
@@ -433,7 +433,12 @@ describe("video item page", () => {
         api={videoApi({
           media: vi.fn(async () => ({
             ...MEDIA,
-            transcript: { status: "failed" as const, source: null, error: "no captions" },
+            transcript: {
+              status: "failed" as const,
+              source: null,
+              partial: false,
+              error: "no captions",
+            },
           })),
           requestTranscript,
         })}
@@ -447,6 +452,34 @@ describe("video item page", () => {
     expect(requestTranscript).toHaveBeenCalledWith("item1");
   });
 
+  it("says a transcript is partial and offers to make it again (#215)", async () => {
+    const requestTranscript = vi.fn(async () => {});
+    render(
+      <ItemPage
+        api={videoApi({
+          media: vi.fn(async () => ({
+            ...MEDIA,
+            transcript: {
+              status: "done" as const,
+              source: "watch" as const,
+              partial: true,
+              error: null,
+            },
+          })),
+          requestTranscript,
+        })}
+        itemId="item1"
+      />,
+    );
+    expect((await screen.findByTestId("transcript-status")).textContent).toContain(
+      "Part of this transcript could not be read",
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Make it again" }));
+    });
+    expect(requestTranscript).toHaveBeenCalledWith("item1");
+  });
+
   it("says why a recording found no room, as the one sentence the API answers with", async () => {
     const line =
       "The library has no room for more files. Deleting some permanently makes room, and links still save as always.";
@@ -455,7 +488,7 @@ describe("video item page", () => {
         api={videoApi({
           media: vi.fn(async () => ({
             ...MEDIA,
-            transcript: { status: "failed" as const, source: null, error: line },
+            transcript: { status: "failed" as const, source: null, partial: false, error: line },
           })),
         })}
         itemId="item1"

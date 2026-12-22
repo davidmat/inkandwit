@@ -325,6 +325,8 @@ export function transcriptRendition(
     duration: result.cues.at(-1)?.end ?? 0,
     mediaKey: result.mediaKey,
     mediaUrl: result.mediaUrl,
+    // Lines may be missing: the reader says so and offers to make it again (#215).
+    ...(result.partial ? { partial: true } : {}),
   };
   const generator = `${result.source}@1`;
   return [
@@ -454,7 +456,7 @@ export async function transcribeItem(
       cues: result.cues,
       source: result.source,
       language: result.language,
-      // Stored so that #215 can show it and redo the stage (decision 611).
+      // The rendition carries it too, for the reader (#215).
       ...(result.partial ? { partial: true } : {}),
     }),
     { httpMetadata: { contentType: "application/json" } },
@@ -621,6 +623,7 @@ export async function itemMedia(
     transcript: {
       status: stageStatus(transcribeJob, transcript !== null),
       source: (transcript?.source as ItemMedia["transcript"]["source"]) ?? null,
+      partial: transcript?.partial === true,
       error: transcript ? null : (transcribeJob?.error ?? null),
     },
     visual: {

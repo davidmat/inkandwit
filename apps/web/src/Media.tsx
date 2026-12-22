@@ -487,7 +487,9 @@ export const MediaPanel = forwardRef<
             {transcript.status === "done"
               ? transcript.source === "page"
                 ? "The transcript is the page's own text, below."
-                : `Transcript ${transcript.source === "captions" ? "from the platform's captions" : "made by a model"}. Click a passage to play from there.`
+                : transcript.partial
+                  ? "Part of this transcript could not be read: the model's answer broke off, and lines may be missing."
+                  : `Transcript ${transcript.source === "captions" ? "from the platform's captions" : "made by a model"}. Click a passage to play from there.`
               : transcript.status === "pending"
                 ? "Making the transcript…"
                 : transcript.status === "failed"
@@ -497,6 +499,11 @@ export const MediaPanel = forwardRef<
             {(transcript.status === "failed" || transcript.status === "none") && (
               <button type="button" onClick={() => void ask(() => api.requestTranscript(item.id))}>
                 Get transcript
+              </button>
+            )}
+            {transcript.status === "done" && transcript.partial && (
+              <button type="button" onClick={() => void ask(() => api.requestTranscript(item.id))}>
+                Make it again
               </button>
             )}
           </p>
