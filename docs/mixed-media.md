@@ -2,7 +2,7 @@
 
 This is the analysis and specification for the epic "Mixed media in one item" ([#496](https://github.com/davidmat/inkandwit/issues/496)). The owner asked for it on 22/12/2026, after saving an X post that holds an Article with a video in it: "is there a way to extend the reading experience to proper native multimodal support - text, video, images, audio (podcasts...), code snippets, diagrams, etc etc and any combination of these in an item?"
 
-Steps 1 and 2 below are **built**. Steps 3 and 4 are **planned**, and each says so. The decisions behind this page are numbers 1040 to 1053 in [decisions](decisions.md).
+Steps 1 to 3 below are **built**. Step 4 is **planned**, and says so. The decisions behind this page are numbers 1040 to 1057 in [decisions](decisions.md).
 
 ## What an item was before this epic
 
@@ -42,7 +42,7 @@ Periodicals reads entries into the same blocks with the same code, so an entry's
 - **Nothing is copied** (decision 1042). A video or a recording in a body plays from the address its author published it at, as a picture in a body is shown from its address. The app keeps the address, the poster's address and the caption. If the file does not play (it was removed, or its host refuses other sites), the reader shows the poster with a link to the source, in the app's own words.
 - **Nothing loads until it is pressed** (decision 1043). A file is drawn with its poster and `preload="none"`. A YouTube or Vimeo video is drawn as its poster with a play button; pressing it puts the platform's player there (YouTube's without cookies until it plays). No script of a third party runs in the reader, and a page that is only read tells no platform about it beyond asking for a poster, as for any picture: YouTube's comes from `i.ytimg.com`.
 - **One thing plays at a time.** Starting a video or a recording pauses whatever else plays on the page, the item's own player included.
-- **Controls** are the browser's own in step 1. A long recording in a body gets the app's moves (back 15, on 30, speed) with step 3, when its place is kept.
+- **Controls** are the browser's own. Since step 3 a long recording in an item's body has the app's moves too (back 15, on 30, speed), and its place is kept.
 
 ## The test corpus
 
@@ -111,9 +111,24 @@ Acceptance:
 7. An X Article read again keeps the transcript of a video it still holds.
 8. Each transcript is a model call booked to its member, and another member cannot ask for or read it.
 
-### 3. Captures and place (planned)
+### 3. Captures and place (built)
 
-A moment of a video in the body can be captured as a video moment (today only an item that is a video offers it), and a passage of a recording as an audio moment. The place in a recording longer than ten minutes is kept with the item, and the recording gets the app's moves and the lock screen's controls.
+Decisions 1054 to 1057.
+
+- **A moment of a video in the body.** Under a video in the body the reader offers "Capture moment" once it has played or been moved, as an item that is a video does. The capture is a video moment that names its video (`src`, the block's address) beside its second: it keeps the words said around it from the block's transcript when there is one, and for a YouTube video the `watch` description of those seconds (decision 421). It keeps no picture: a page may not read the frames of a file from another site, and YouTube shows none (decision 421). Opening the capture scrolls to that video and plays it from there.
+- **A passage of a recording** needs no new kind of capture: it is a highlight in the recording's transcript, which plays from its time (step 2).
+- **The place is kept.** For a video or a recording in the body that is ten minutes or longer, where the member stopped is kept with the item (`mediaPlaces`: the block's address and the second, at most twenty to an item, the oldest going first) and follows them to their other devices. The player starts there. A shorter one starts at its beginning, and so does one that was played to its end. The item's reading progress stays the measure of the item; a place moves no shelf.
+- **The app's moves.** A recording in the body that is ten minutes or longer plays with back 15, on 30 and the speed, and with the lock screen's and the headphones' controls (decision 852), as an episode does. A video keeps the browser's own controls. Few pages say how long a recording is: where the block does not, the moves appear once its player knows. An entry in Periodicals keeps no place and has no moves for what its text plays, since it is no item.
+
+Acceptance:
+
+1. A moment captured from a video in an article's body is a video moment that names that video and its second, with the transcript's words around it when there is a transcript.
+2. A moment of a YouTube video in a body gets its description from the `watch` workload, booked to its member; one of a file gets none.
+3. Opening the capture plays that video from its second, and the item's own player, where there is one, stays as it was.
+4. The place in a recording of ten minutes or more is kept, comes back on another device, and the player starts there; a shorter one keeps no place.
+5. An item holds at most twenty places, and a place for an address its content no longer holds is dropped when the content is written again.
+6. A long recording in the body has back 15, on 30 and the speed, by keyboard and on a phone, and the walk over every screen passes.
+7. Another member can neither read nor set a place, and the place is in the member's export.
 
 ### 4. Diagrams and other embeds (planned)
 

@@ -10,7 +10,7 @@
  * means a body that points at Alice's things (`BODIES`).
  */
 import { ExtensionSession, Me, SaveResponse } from "@library/schema";
-import { CONTRACT, type Operation } from "@library/schema/contract";
+import { CONTRACT } from "@library/schema/contract";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AssistantService } from "../src/assistant-service";
 import { useLinkWeb } from "../src/link-check";
@@ -26,38 +26,7 @@ import {
   testEnv,
 } from "./helpers";
 import { addressOf, CANARY, everythingOf, type Library, PAGE, seed } from "./isolation-seed";
-
-/**
- * Which of Alice's things a route's parameters name, by the start of its path. A new route with a
- * parameter needs a line here, and Alice a thing of that kind in `seed`.
- */
-const OWNED: [prefix: string, params: Record<string, keyof Library | "literal">][] = [
-  ["/items/{id}/assets/{name}", { id: "item", name: "literal" }],
-  ["/collections/{id}/items/{itemId}", { id: "collection", itemId: "item" }],
-  ["/webmcp/items/{id}", { id: "item" }],
-  ["/webmcp/pages/{id}", { id: "page" }],
-  ["/items/{id}", { id: "item" }],
-  ["/invites/{id}", { id: "invite" }],
-  ["/highlights/{id}", { id: "highlight" }],
-  ["/notes/{id}", { id: "note" }],
-  ["/collections/{id}", { id: "collection" }],
-  ["/links/{id}", { id: "link" }],
-  ["/topics/{id}", { id: "topic" }],
-  ["/pages/{id}", { id: "page" }],
-  ["/comments/{id}", { id: "comment" }],
-  ["/sources/{id}", { id: "source" }],
-  ["/entries/{id}", { id: "entry" }],
-  ["/activity/{id}", { id: "activity" }],
-  ["/cards/{id}", { id: "card" }],
-  ["/chat/{id}", { id: "chat" }],
-  ["/acquisitions/{id}", { id: "acquisition" }],
-  ["/memories/{id}", { id: "memory" }],
-  ["/pitches/{id}", { id: "pitch" }],
-  ["/drafts/{id}", { id: "draft" }],
-  ["/push/devices/{id}", { id: "device" }],
-  ["/membership/passkeys/{id}", { id: "passkey" }],
-  ["/membership/extensions/{id}", { id: "extension" }],
-];
+import { OWNED, pathFor } from "./owned";
 
 /** How Bob's call must end. */
 type Outcome =
@@ -94,6 +63,9 @@ const BODIES: Record<string, (a: Library) => { body: unknown; outcome?: Outcome;
     createHighlight: () => ({ body: { quote: "Paragraph 1", prefix: "", suffix: "" } }),
     createCapture: () => ({ body: { kind: "image", source: "https://example.com/picture.png" } }),
     requestBlockTranscript: () => ({ body: { src: `https://media.example/${CANARY}.mp3` } }),
+    savePlace: () => ({
+      body: { src: `https://media.example/${CANARY}.mp3`, at: 60, duration: 3600 },
+    }),
     addNote: (a) => ({
       body: { targetType: "item", targetId: a.item, body: "Bob's note" },
       outcome: "not found",
@@ -155,17 +127,6 @@ const QUERIES: Record<string, (a: Library) => string> = {
   deleteItem: () => "?permanently=true",
   entryContent: () => "?fetch=false",
 };
-
-function pathFor(o: Operation, library: Library): string | null {
-  if (!o.path.includes("{")) return o.path;
-  const owned = OWNED.find(([prefix]) => o.path.startsWith(prefix));
-  if (!owned) return null;
-  return o.path.replace(/\{(\w+)\}/g, (_all, name: string) => {
-    const kind = owned[1][name];
-    if (!kind) throw new Error(`${o.path}: OWNED has no "${name}"`);
-    return kind === "literal" ? "picture.png" : library[kind];
-  });
-}
 
 /**
  * Personal tables whose rows hold no words of their owner: sign-in and session records, an

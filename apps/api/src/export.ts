@@ -121,6 +121,7 @@ const JSON_COLUMNS = new Set([
   "data",
   "enclosures",
   "evidence",
+  "media_places",
   "moment",
   "rects",
   "refs",
@@ -282,18 +283,27 @@ export function exportPart(
 
 const bytesOf = (text: string): Uint8Array[] => [new TextEncoder().encode(text)];
 
-/** A title as a file's name on any system, with the start of the id so that no two are equal. */
+/** How much of a title a file's name holds, in bytes: most systems take 255 for the whole name. */
+const TITLE_BYTES = 200;
+
+/**
+ * A title as a file's name on any system, with the whole id: two things of one title never share a
+ * name, also not when their archives are unpacked into one folder.
+ */
 function fileName(title: string | null, id: string): string {
   const plain = (title ?? "")
     // biome-ignore lint/suspicious/noControlCharactersInRegex: what a file's name cannot hold
     .replace(/[\u0000-\u001f\u007f/\\:*?"<>|]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  const short = [...plain]
-    .slice(0, 80)
-    .join("")
-    .replace(/^[. ]+|[. ]+$/g, "");
-  return `${short || "Untitled"} (${id.slice(0, 8)})`;
+  let short = "";
+  let bytes = 0;
+  for (const letter of [...plain].slice(0, 80)) {
+    bytes += new TextEncoder().encode(letter).length;
+    if (bytes > TITLE_BYTES) break;
+    short += letter;
+  }
+  return `${short.replace(/^[. ]+|[. ]+$/g, "") || "Untitled"} (${id})`;
 }
 
 type Row = Record<string, unknown>;
@@ -490,7 +500,11 @@ function itemMarkdown(
   if (with_.highlights.length) {
     parts.push("## Highlights");
     for (const highlight of with_.highlights) {
-      parts.push(quoted(highlight.quote || highlight.description || "A picture"));
+      const shown =
+        highlight.kind === "video_moment"
+          ? `The video at ${Math.floor(Number(highlight.moment))} seconds`
+          : "A picture";
+      parts.push(quoted(highlight.quote || highlight.description || shown));
       for (const note of about(highlight.id)) parts.push(`Note: ${note.body}`);
     }
   }

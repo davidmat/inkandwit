@@ -1276,10 +1276,16 @@ html:active-view-transition-type(screen) .content {
   gap: 4px 12px;
 }
 
-.content .reader .reader-transcript-state button {
+.content .reader :is(.reader-transcript-state, .reader-moment) button {
   font-size: var(--text-meta);
   min-height: 30px;
   padding: 0 10px;
+}
+
+/* The app's moves under a long recording speak as the app does, not as the text (decision 1056). */
+.content .reader .reader-moves {
+  font-family: var(--font-display);
+  line-height: 1.4;
 }
 
 .content .reader .reader-play,
@@ -6530,7 +6536,7 @@ kbd {
     line-height: 44px;
   }
 
-  .content .reader .reader-transcript-state button {
+  .content .reader :is(.reader-transcript-state, .reader-moment) button {
     min-height: 44px;
   }
 

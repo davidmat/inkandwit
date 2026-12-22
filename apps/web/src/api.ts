@@ -99,6 +99,7 @@ import {
   PdfLayout,
   Pitch,
   PitchList,
+  type PlaceUpdate,
   type ProgressUpdate,
   PushDevice,
   PushDeviceList,
@@ -207,6 +208,8 @@ export interface Api {
   getContent(id: string): Promise<ItemContent>;
   /** `keepalive` lets the request finish while the page unloads. */
   saveProgress(id: string, update: ProgressUpdate, keepalive?: boolean): Promise<Item>;
+  /** Where the member is in a long video or recording of the item's body (decision 1055). */
+  savePlace(id: string, place: PlaceUpdate): Promise<void>;
   /** Records the opening; a resurfaced Stacks item comes back to Reading. */
   opened(id: string): Promise<Item>;
   listHighlights(itemId: string): Promise<ItemHighlights>;
@@ -570,6 +573,9 @@ export function createApi(
           client.PUT("/items/{id}/progress", { ...id(itemId), body: json(update), keepalive }),
         ),
       );
+    },
+    async savePlace(itemId, place) {
+      await unwrap(client.PUT("/items/{id}/media/place", { ...id(itemId), body: json(place) }));
     },
     async opened(itemId) {
       return Item.parse(await unwrap(client.POST("/items/{id}/opened", id(itemId))));

@@ -130,11 +130,22 @@ describe("a member's archives", () => {
       .bind(its.item)
       .run();
     const files = await download(eve.cookie);
-    const name = [...files.keys()].find(
-      (n) => n.includes(its.item.slice(0, 8)) && n.endsWith(".md"),
-    );
+    const name = [...files.keys()].find((n) => n.includes(its.item) && n.endsWith(".md"));
     expect(files.get(name as string)).not.toContain("## Text");
     expect(files.get((name as string).replace(/md$/, "json"))).toContain('"blocks":"[broken"');
+  });
+
+  it("give a long title in any alphabet a name that every system takes", async () => {
+    const eve = await createUser("Eve");
+    const its = await seed(eve);
+    await env.DB.prepare("UPDATE items SET title = ? WHERE id = ?")
+      .bind("図書館".repeat(60), its.item)
+      .run();
+    const name = [...(await download(eve.cookie)).keys()].find((n) =>
+      n.endsWith(`(${its.item}).json`),
+    );
+    expect(name).toMatch(/^items\/図書館/);
+    expect(new TextEncoder().encode(name?.slice("items/".length)).length).toBeLessThanOrEqual(255);
   });
 
   it("send the browser back to the page with the reason when one is not downloaded", async () => {
@@ -185,6 +196,9 @@ describe("a member's archives", () => {
   it("split a large library, with each item and each file in one of them", async () => {
     const carol = await createUser("Carol");
     const ids = Array.from({ length: 1003 }, () => newId());
+    // Ids that begin alike, in one archive or in two, still give each item a file of its own.
+    for (let i = 1; i < ids.length; i += 2)
+      ids[i] = `${ids[i - 1]?.slice(0, 8)}${ids[i]?.slice(8)}`;
     for (let i = 0; i < ids.length; i += 50)
       await env.DB.batch(
         ids
@@ -220,7 +234,7 @@ describe("a member's archives", () => {
     expect(names.filter((name) => name.endsWith(".md"))).toHaveLength(1003);
     expect(names.filter((name) => name.startsWith("files/"))).toHaveLength(520);
     expect(names.find((name) => name.endsWith(".md"))).toMatch(
-      /^items\/Same title \([0-9a-f]{8}\)\.md$/,
+      /^items\/Same title \([0-9a-f-]{36}\)\.md$/,
     );
   }, 60_000);
 });

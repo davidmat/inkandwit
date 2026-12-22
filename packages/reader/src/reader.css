@@ -421,6 +421,12 @@
   width: fit-content;
 }
 
+/* The button under a video that was played: what it shows now, as a highlight (decision 1054). */
+.reader .reader-moment {
+  margin: 0.5rem 0 0;
+  user-select: none;
+}
+
 .reader .reader-transcript > div {
   border-left: 2px solid var(--reader-rule);
   margin-top: 0.5rem;

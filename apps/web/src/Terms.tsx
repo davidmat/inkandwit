@@ -13,7 +13,9 @@ export function TermsLine({ joining = false }: { joining?: boolean }) {
   return (
     <p className="muted terms-line">
       <small>
-        {joining ? "Making an account means agreeing to the " : "Your membership is under the "}
+        {joining
+          ? "You must be 18 or older. Making an account means agreeing to the "
+          : "Your membership is under the "}
         <a href={TERMS} {...outside}>
           terms of use
         </a>

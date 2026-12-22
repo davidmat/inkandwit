@@ -55,7 +55,7 @@ Only the address, the line and the time are kept: not where a request came from.
 
 ## A new member's first screen
 
-The page an invitation opens names the [terms of use](https://inkandwit.app/terms) and the [privacy policy](https://inkandwit.app/privacy) under its buttons: making the account means agreeing to the terms. Both stay linked under **Account** in Membership.
+The page an invitation opens names the [terms of use](https://inkandwit.app/terms) and the [privacy policy](https://inkandwit.app/privacy) under its buttons: making the account means agreeing to the terms, and being 18 or older (decision 968). Both stay linked under **Account** in Membership.
 
 The new library is empty, and Reading, the section the app opens on, says so with a welcome in place of the empty shelf's line (decision 848): three ways to fill it, each with the one thing to press.
 
@@ -311,4 +311,4 @@ What goes while an account is open, and after how long, is on a page of its own:
 
 Sessions are kept in the database and checked on every request (an API instance trusts a session for at most 30 seconds, decision 412), so signing out in the app ends that session at once. Signing out also removes the offline copies kept on that device.
 
-Each Chrome extension connected to the account is listed in Membership, under **Extension and assistants**, with the day it connected and the day its session ends (half a year later). **Disconnect** deletes that session, and the extension is refused within 30 seconds and asks to be connected again (decision 916). Only the web app's own session can see or end them.
+Each Chrome extension connected to the account is listed in Membership, under **Extension and assistants**, with the day it connected and the day its session ends (half a year later). **Disconnect** deletes that session, and the extension is refused within 30 seconds and asks to be connected again (decision 916). Only the web app's own session can see or end them. The extension can also end its own session: "Connect or disconnect" in its toolbar button's menu opens its connect page, which says it is connected and offers **Disconnect** (decision 918).

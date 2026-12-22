@@ -47,6 +47,23 @@ export const api = {
       ExtensionSession.parse(await unwrap(client.POST("/extension/sessions", { body: { code } }))),
     );
   },
+  /**
+   * Ends the extension's session on the API, then forgets it here whatever the API answered: the
+   * owner asked to be disconnected on this computer (#240). Answers whether the API ended it.
+   */
+  disconnect: async (): Promise<boolean> => {
+    let ended = false;
+    try {
+      await unwrap(client.DELETE("/extension/sessions"));
+      ended = true;
+    } catch (error) {
+      // A refusal is an answer: the session had already ended. Only no answer, a fault or a
+      // limit leaves it in place on the API.
+      if (error instanceof ApiError && error.status < 500 && error.status !== 429) ended = true;
+    }
+    await forgetSession();
+    return ended;
+  },
   save: async (url: string, html?: string) =>
     SaveResponse.parse(
       await unwrap(client.POST("/items", { body: html ? { url, html } : { url } })),

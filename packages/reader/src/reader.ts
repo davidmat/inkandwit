@@ -10,6 +10,13 @@ import {
   unfold,
   unpaint,
 } from "./dom";
+import {
+  type LongRecording,
+  type MediaTime,
+  offerMoment,
+  watchRecordings,
+  watchTimes,
+} from "./played";
 import { onePlaysAtATime, playFrom } from "./players";
 import { type RenderOptions, renderBlocks } from "./render";
 import { contentText, describe, type Position, type Selector } from "./text";
@@ -32,6 +39,20 @@ export interface ReaderOptions extends RenderOptions {
   onTimeClick?: (seconds: number) => void;
   /** Called with a player's address when the reader asks for its transcript. */
   onGetTranscript?: (src: string) => void;
+  /**
+   * Captures the moment a video in the text is at. With it, a video that has been played or moved
+   * offers "Capture moment" (decision 1054).
+   */
+  onCaptureMoment?: (src: string, at: number) => void | Promise<void>;
+  /** The second the player at an address starts at, where a place is kept (decision 1055). */
+  placeOf?: (src: string) => number | undefined;
+  /** Called with where a player in the text is: while it plays, when it stops, when it is moved. */
+  onMediaTime?: (time: MediaTime) => void;
+  /**
+   * Called with the long recordings in the text whenever they change: the app puts its moves in
+   * the room under each player (decision 1056).
+   */
+  onRecordings?: (recordings: LongRecording[]) => void;
 }
 
 const TRANSCRIPT = ".reader-transcript";
@@ -52,7 +73,7 @@ export class ReaderView {
   /** The text model of the content (text.ts). */
   text: string;
   private readonly shown = new Map<string, ShownHighlight>();
-  private readonly stopWatching: () => void;
+  private readonly stops: (() => void)[];
   private readonly onClick = (event: Event) => {
     const mark = (event.target as Element | null)?.closest?.<HTMLElement>(
       `mark.${HIGHLIGHT_CLASS}`,
@@ -87,7 +108,21 @@ export class ReaderView {
     root.classList.add("reader");
     root.replaceChildren(renderBlocks(root.ownerDocument, blocks, options).fragment);
     root.addEventListener("click", this.onClick);
-    this.stopWatching = onePlaysAtATime(root.ownerDocument);
+    const { onCaptureMoment, onMediaTime, onRecordings, placeOf } = options;
+    for (const figure of players(root)) {
+      const place = placeOf?.(figure.dataset.media ?? "");
+      if (place) figure.dataset.place = String(place);
+    }
+    this.stops = [onePlaysAtATime(root.ownerDocument)];
+    if (onCaptureMoment || onMediaTime)
+      this.stops.push(
+        watchTimes(root, (figure, time) => {
+          if (onCaptureMoment && figure.classList.contains("reader-video"))
+            offerMoment(figure, onCaptureMoment);
+          onMediaTime?.(time);
+        }),
+      );
+    if (onRecordings) this.stops.push(watchRecordings(root, onRecordings));
   }
 
   /** The selector for a DOM range in the content, or null if it covers no content text. */
@@ -148,6 +183,18 @@ export class ReaderView {
     const mark = this.markOf(id);
     const figure = mark && playerOf(mark);
     return figure ? playFrom(figure, seconds) : false;
+  }
+
+  /**
+   * Scrolls to the player at this address and plays it from a second in it: a moment captured
+   * from it was opened. False when the text holds none there.
+   */
+  playAt(src: string, seconds: number): boolean {
+    const figure = players(this.root).find((player) => player.dataset.media === src);
+    if (!figure) return false;
+    figure.scrollIntoView({ block: "center" });
+    playFrom(figure, seconds);
+    return true;
   }
 
   /** Whether the text holds a video or a recording. */
@@ -226,7 +273,7 @@ export class ReaderView {
 
   destroy(): void {
     this.root.removeEventListener("click", this.onClick);
-    this.stopWatching();
+    for (const stop of this.stops) stop();
     this.root.replaceChildren();
     this.shown.clear();
   }

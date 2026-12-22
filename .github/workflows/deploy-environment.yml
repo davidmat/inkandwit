@@ -137,6 +137,9 @@ jobs:
         env:
           VITE_COMMIT: ${{ github.sha }}
           VITE_API_URL: ${{ inputs.api-url }}
+          # Who answers for the data, named in the privacy policy and the terms (decision 967).
+          VITE_CONTROLLER_NAME: ${{ vars.CONTROLLER_NAME }}
+          VITE_CONTACT_EMAIL: ${{ vars.CONTACT_EMAIL }}
         run: |
           pnpm exec vite build
           node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }}
