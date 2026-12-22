@@ -9,7 +9,7 @@ A Worker of its own, the **keeper** (`apps/keeper`), works by its own clock, in 
 | When (UTC) | What |
 |---|---|
 | Every night at 02:00 | **A backup.** Every row of the library's database, and every file that is new or changed since the day before |
-| Sundays at 04:00 | **The restore test.** The newest backup is put into an empty trial database, compared with what was backed up, and the trial database is emptied again |
+| Sundays at 04:00 | **The restore test.** The newest backup is put into an empty trial database, compared with what was backed up, and the trial database is emptied again, also when the test fails |
 
 A backup goes to a bucket of its own (`library-<environment>-backups`). Only the keeper is bound to it: the API, which reads the open web and runs the Librarian, cannot reach it. The bucket itself refuses to have a day's rows overwritten or deleted for 27 days, also by the keeper, and deletes them after 28.
 

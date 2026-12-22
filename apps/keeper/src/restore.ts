@@ -111,6 +111,8 @@ export async function restore(
         .run();
       await forgetGone(env.KEEPER, instance);
     });
+    // A test that failed leaves no copy of anybody's library behind either.
+    if (kind === "test") await steps.do("empty after a failure", () => empty(env.TRIAL));
     throw error;
   }
 }

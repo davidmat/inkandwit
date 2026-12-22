@@ -312,7 +312,7 @@ describe("the weekly test", () => {
     expect((await readSchema(env.TRIAL)).tables).toEqual([]);
   });
 
-  it("runs again after one that stopped half way", async () => {
+  it("leaves no library behind when it stops half way, and runs again", async () => {
     await aMember("Ann");
     await backup();
     const stops: Steps = {
@@ -322,6 +322,15 @@ describe("the weekly test", () => {
       },
     };
     await expect(restore(env, stops, id(), { kind: "test" })).rejects.toThrow("stopped");
+    expect((await readSchema(env.TRIAL)).tables).toEqual([]);
+    // Not even that could be done, as when the Workflow itself was ended.
+    const ends: Steps = {
+      do: (name, work) =>
+        name === "empty after a failure"
+          ? Promise.reject(new Error("ended"))
+          : stops.do(name, work),
+    };
+    await expect(restore(env, ends, id(), { kind: "test" })).rejects.toThrow("ended");
     expect((await readSchema(env.TRIAL)).tables.length).toBeGreaterThan(50);
     expect(await put({ kind: "test" })).toMatchObject({ error: null });
     expect(await put({ kind: "test" }, twiceButTheFirst())).toMatchObject({ error: null });
@@ -344,6 +353,25 @@ describe("the weekly test", () => {
     await env.BACKUPS.delete(`files/${ann.file}`);
     expect(await refused({ kind: "test", backup: manifest.id })).toContain("saved copies");
     await backup();
+  });
+
+  it("takes no day whose files could not be copied", async () => {
+    await aMember("Ann");
+    await backup();
+    const breaks: Steps = {
+      do: (name, work) => {
+        if (name.startsWith("files ")) throw new Error("R2 is away");
+        return atOnce.do(name, work);
+      },
+    };
+    await expect(backUp(env, breaks, id())).rejects.toThrow("R2 is away");
+    const broken = await env.KEEPER.prepare(
+      "SELECT id FROM backups WHERE error LIKE '%R2 is away%'",
+    ).first<{ id: string }>();
+    expect(await env.BACKUPS.head(manifestKey(broken?.id as string))).toBeNull();
+    expect(await refused({ kind: "test", backup: broken?.id as string })).toContain(
+      "no finished backup",
+    );
   });
 
   it("leaves out a row whose parent went while the backup ran, and says so", async () => {

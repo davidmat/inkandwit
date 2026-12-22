@@ -64,7 +64,8 @@ export async function backUp(env: Env, steps: Steps, instance: string): Promise<
     return { id, at };
   });
   try {
-    const { rows, bytes, tables } = await backUpRows(env, steps, begun);
+    const written = await writeAllRows(env, steps, begun);
+    const { rows, bytes, tables } = written;
     const files = { copied: 0, bytes: 0, gone: 0 };
     for (const place of FILE_PLACES) {
       let after: string | null = "";
@@ -77,6 +78,8 @@ export async function backUp(env: Env, steps: Steps, instance: string): Promise<
         after = done.after;
       }
     }
+    // Not before the files are there: a restore takes any day with a manifest for a whole one.
+    await writeManifest(env, steps, written.manifest);
     await steps.do("end", async () => {
       await env.KEEPER.prepare(
         `UPDATE backups SET finished_at = ?, tables = ?, rows = ?, bytes = ?, files = ?,
@@ -96,13 +99,42 @@ export async function backUp(env: Env, steps: Steps, instance: string): Promise<
   }
 }
 
-/** Every row, or every row of one member, and the manifest that names where they are. */
+/** The rows of one member, or all of them, as a backup of rows alone. */
 export async function backUpRows(
+  env: Env,
+  steps: Steps,
+  begun: { id: string; at: number },
+  member?: string,
+): Promise<void> {
+  const { manifest } = await writeAllRows(env, steps, begun, member);
+  await writeManifest(env, steps, manifest);
+}
+
+async function writeManifest(
+  env: Env,
+  steps: Steps,
+  manifest: Omit<Manifest, "finishedAt">,
+): Promise<void> {
+  const key = manifestKey(manifest.id);
+  await steps.do(`manifest of ${manifest.id}`, async () => {
+    // A step that is tried again finds what its first try wrote, which nothing may overwrite.
+    if (!(await env.BACKUPS.head(key)))
+      await env.BACKUPS.put(key, JSON.stringify({ ...manifest, finishedAt: Date.now() }));
+  });
+}
+
+/** Every row, or every row of one member, and what the manifest says of where they are. */
+async function writeAllRows(
   env: Env,
   steps: Steps,
   { id, at }: { id: string; at: number },
   member?: string,
-): Promise<{ tables: number; rows: number; bytes: number }> {
+): Promise<{
+  tables: number;
+  rows: number;
+  bytes: number;
+  manifest: Omit<Manifest, "finishedAt">;
+}> {
   const schema = await steps.do(`tables of ${id}`, () => readSchema(env.LIBRARY_DB));
   const chunks: Record<string, Chunk[]> = {};
   let rows = 0;
@@ -127,20 +159,14 @@ export async function backUpRows(
     }
     chunks[table.name] = list;
   }
-  await steps.do(`manifest of ${id}`, async () => {
-    const manifest: Manifest = {
-      id,
-      startedAt: at,
-      finishedAt: Date.now(),
-      schema,
-      chunks,
-      ...(member === undefined ? {} : { member }),
-    };
-    // A step that is tried again finds what its first try wrote, which nothing may overwrite.
-    if (!(await env.BACKUPS.head(manifestKey(id))))
-      await env.BACKUPS.put(manifestKey(id), JSON.stringify(manifest));
-  });
-  return { tables: wanted.length, rows, bytes };
+  const manifest = {
+    id,
+    startedAt: at,
+    schema,
+    chunks,
+    ...(member === undefined ? {} : { member }),
+  };
+  return { tables: wanted.length, rows, bytes, manifest };
 }
 
 export const isMembers = (table: Table) => table.columns.some((c) => c.name === "user_id");
