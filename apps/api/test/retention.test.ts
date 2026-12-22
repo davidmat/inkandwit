@@ -535,6 +535,33 @@ describe("what is over by its age", () => {
     expect(await count("activities WHERE id = ?", line)).toBe(0);
   });
 
+  it("goes on past a kind that fails, and still ends as failed", async () => {
+    const alice = await member();
+    const [tag, topic] = [newId(), newId()];
+    const gone = ago(DELETED_DAYS + 1);
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO tags (id, user_id, name, created_at, updated_at, deleted_at) VALUES (?, ?, 'stuck', 1, 1, ?)",
+      ).bind(tag, alice.id, gone),
+      env.DB.prepare(
+        "INSERT INTO topics (id, user_id, name, created_at, updated_at, deleted_at) VALUES (?, ?, 'after it', 1, 1, ?)",
+      ).bind(topic, alice.id, gone),
+      env.DB.prepare(
+        `CREATE TRIGGER stuck_tag BEFORE DELETE ON tags WHEN OLD.name = 'stuck'
+         BEGIN SELECT RAISE(ABORT, 'stuck'); END`,
+      ),
+    ]);
+    try {
+      await expect(runRetention(testEnv)).rejects.toThrow("stuck");
+      expect(await count("tags WHERE id = ?", tag)).toBe(1);
+      expect(await count("topics WHERE id = ?", topic)).toBe(0);
+    } finally {
+      await env.DB.prepare("DROP TRIGGER stuck_tag").run();
+    }
+    await runRetention(testEnv);
+    expect(await count("tags WHERE id = ?", tag)).toBe(0);
+  });
+
   it("goes on in the next run when one run is not enough, and runs as a background job", async () => {
     const alice = await member();
     for (let i = 0; i < 250; i++)

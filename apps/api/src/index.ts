@@ -30,6 +30,7 @@ import {
   EntryContentQuery,
   EntryQuery,
   type EntrySaved,
+  ExportQuery,
   type Health,
   type HighlightCreated,
   InterestCorrection,
@@ -122,6 +123,7 @@ import { withdrawMark } from "./encyclopedia/lifecycle";
 import { Encyclopedia } from "./encyclopedia/pages";
 import { itemEnrichment } from "./enrichment";
 import { entryContent } from "./entry-content";
+import { exportPart, exportPlan } from "./export";
 import { endExtensionSession, extensionSession, extensionSignIn } from "./extension-sign-in";
 import { DayFull, restingNow } from "./fair-use";
 import { Highlights } from "./highlights";
@@ -150,7 +152,14 @@ import {
 import { WritingDesk } from "./publicist";
 import { push } from "./push";
 import { type R2Part, servedRange } from "./ranges";
-import { checksWithin, dayFull, refuseSave, savingRefused, tooMany } from "./rate-limits";
+import {
+  checksWithin,
+  dayFull,
+  refuseSave,
+  savingRefused,
+  tooMany,
+  withinLimit,
+} from "./rate-limits";
 import { endItemReport, itemReport, reportItem } from "./reports";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
@@ -1539,6 +1548,32 @@ api.post("/membership/leave", async (c) => {
   deleteCookie(c, SESSION_COOKIE, { path: "/", secure: true });
   return c.json(left);
 });
+
+// Everything a member keeps here, to take away (milestone 20, decision 965). Only in the web app:
+// the extension's token reads no whole library. An archive is a plain link's download, so a
+// refusal is what its page shows.
+api.get("/membership/export", async (c) => {
+  if (!webSession(c)) return c.json({ error: EXPORT_IN_APP }, 403);
+  if (!(await withinLimit(c.env, "EXPORT_LIMIT", c.var.userId))) return tooMany(c);
+  return c.json(await exportPlan(c.env, c.var.userId));
+});
+
+api.get("/membership/export/archive", async (c) => {
+  if (!webSession(c)) return c.json({ error: EXPORT_IN_APP }, 403);
+  const query = ExportQuery.safeParse(c.req.query());
+  if (!query.success) return c.json({ error: "invalid query", issues: query.error.issues }, 400);
+  if (!(await withinLimit(c.env, "EXPORT_LIMIT", c.var.userId))) return tooMany(c);
+  const archive = exportPart(c.env, c.var.userId, query.data.part);
+  if (!archive) return c.json({ error: "not found" }, 404);
+  return c.body(archive.body, 200, {
+    "Content-Type": "application/zip",
+    "Content-Disposition": `attachment; filename="${archive.filename}"`,
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+  });
+});
+
+const EXPORT_IN_APP = "Download your library in the web app, under Membership.";
 
 /** The web app's own session token: the cookie, and never the extension's bearer token. */
 const webSession = (c: Context<AppEnv>) =>

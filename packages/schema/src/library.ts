@@ -610,6 +610,25 @@ export const Setup = z.object({
 });
 export type Setup = z.infer<typeof Setup>;
 
+/**
+ * One archive of a member's library to download (decision 965): everything kept about them, some
+ * of their items, or some of their files.
+ */
+export const ExportPart = z.object({
+  /** What to ask `GET /membership/export/archive` for. */
+  id: z.string(),
+  kind: z.enum(["data", "items", "files"]),
+  /** How many items or files are in it; 0 for `data`. */
+  count: z.number().int(),
+  /** The files' size together; null where it is not known before it is written. */
+  bytes: z.number().int().nullable(),
+});
+export type ExportPart = z.infer<typeof ExportPart>;
+export const ExportPlan = z.object({ parts: z.array(ExportPart) });
+export type ExportPlan = z.infer<typeof ExportPlan>;
+export const ExportQuery = z.object({ part: z.string().min(1).max(1000) });
+export type ExportQuery = z.infer<typeof ExportQuery>;
+
 /** The one-time code the extension's sign-in hand-off gave it (decision 507). */
 export const ExtensionSignInCode = z.object({ code: z.string().min(20).max(200) });
 export type ExtensionSignInCode = z.infer<typeof ExtensionSignInCode>;
