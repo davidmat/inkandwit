@@ -128,7 +128,7 @@ export const demoApi: Api = {
       {
         itemId: id,
         player: { kind: "youtube", videoId: "durable-vid1" },
-        transcript: { status: "done", source: "captions", error: null },
+        transcript: { status: "done", source: "captions", partial: false, error: null },
         visual: {
           status: "done",
           scenes: [
@@ -143,7 +143,7 @@ export const demoApi: Api = {
       {
         itemId: id,
         player: null,
-        transcript: { status: "pending", source: null, error: null },
+        transcript: { status: "pending", source: null, partial: false, error: null },
         visual: { status: "none", scenes: [], error: null },
         body: [],
       },

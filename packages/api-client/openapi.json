@@ -4226,6 +4226,9 @@
                   }
                 ]
               },
+              "partial": {
+                "type": "boolean"
+              },
               "error": {
                 "type": [
                   "string",
@@ -4236,6 +4239,7 @@
             "required": [
               "status",
               "source",
+              "partial",
               "error"
             ],
             "additionalProperties": false

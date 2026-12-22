@@ -44,7 +44,7 @@ const content = (blocks: Block[]): ItemContent => ({
 const media = (states: BlockTranscript[]): ItemMedia => ({
   itemId: "item1",
   player: null,
-  transcript: { status: "none", source: null, error: null },
+  transcript: { status: "none", source: null, partial: false, error: null },
   visual: { status: "none", scenes: [], error: null },
   body: states,
 });

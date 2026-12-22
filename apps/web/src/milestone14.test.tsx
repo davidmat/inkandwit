@@ -236,7 +236,7 @@ const TRANSCRIPT: Block[] = [
 const YOUTUBE: ItemMedia = {
   itemId: "item1",
   player: { kind: "youtube", videoId: "q1Talk" },
-  transcript: { status: "done", source: "watch", error: null },
+  transcript: { status: "done", source: "watch", partial: false, error: null },
   visual: { status: "none", scenes: [], error: null },
   body: [],
 };

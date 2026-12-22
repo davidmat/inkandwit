@@ -1012,7 +1012,9 @@ describe("saving a link to an X post", () => {
       .bind(id)
       .first<{ thread: string }>();
     expect(kept?.thread).toContain('"asked":1');
-    const old = (JSON.parse(kept?.thread ?? "[]") as XPostData[]).map((p) => ({
+    const old = (
+      JSON.parse(kept?.thread ?? "[]") as { media: { kind: string; src: string; alt: string }[] }[]
+    ).map((p) => ({
       ...p,
       media: p.media.map(({ kind, src, alt }) => ({ kind, src, alt })),
     }));

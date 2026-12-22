@@ -3187,6 +3187,7 @@ export interface components {
             transcript: {
                 status: components["schemas"]["MediaStageStatus"];
                 source: ("captions" | "transcribe" | "watch" | "page") | null;
+                partial: boolean;
                 error: string | null;
             };
             visual: {

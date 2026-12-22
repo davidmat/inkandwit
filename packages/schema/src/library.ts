@@ -175,6 +175,11 @@ export const ItemMedia = z.object({
      * edited transcript published as the page's text, without timings; decision 470).
      */
     source: z.enum(["captions", "transcribe", "watch", "page"]).nullable(),
+    /**
+     * Lines may be missing: the video model's answer broke part way and what came before was kept
+     * (decision 611). The reader says so and offers to make it again (#215).
+     */
+    partial: z.boolean(),
     error: z.string().nullable(),
   }),
   visual: z.object({
