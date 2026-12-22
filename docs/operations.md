@@ -63,7 +63,7 @@ While something is wrong, [the issue with the label `alert`](https://github.com/
 
 | What it names | What it means | Where to look |
 |---|---|---|
-| An address that does not answer | Three tries in a row failed at the API, the web app, the MCP Worker, the portal, the bench, the feeds Worker, the keeper or the landing page | The last deploy; Cloudflare's status page; the Worker's log in the Cloudflare dashboard |
+| An address that does not answer | Three tries in a row failed at the API, the web app, the MCP Worker, the portal, the bench, the feeds Worker, the keeper or the landing page, or the keeper could not say whether all is well | The last deploy; Cloudflare's status page; the Worker's log in the Cloudflare dashboard |
 | The library's database | The keeper could not read it | [Backups and restores](backups.md#which-way-back) |
 | The schedule | No scheduled step has started for 45 minutes; they run every 15 | The API Worker's cron events in the Cloudflare dashboard |
 | A scheduled step | Its last three runs failed | **Background jobs** in the portal |

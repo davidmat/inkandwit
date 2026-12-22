@@ -118,7 +118,16 @@ export async function look(
   );
   const status = await answers(at("keeper", "/status"), fetchImpl, pause);
   const told = (await status?.json().catch(() => null)) as { troubles?: Trouble[] } | null;
-  if (!Array.isArray(told?.troubles)) return { alerts, unknown: [`${environment}/trouble/`] };
+  if (!Array.isArray(told?.troubles)) {
+    // Its host can answer while its database does not. Not knowing is no sign of being well.
+    if (!alerts.some((alert) => alert.key === `${environment}/away/keeper`))
+      alerts.push({
+        key: `${environment}/silent`,
+        title: `${inWords(environment)}: the keeper cannot say whether all is well`,
+        body: `${at("keeper", "/status")} did not answer well three times in a row. ${PARTS.keeper?.means}`,
+      });
+    return { alerts, unknown: [`${environment}/trouble/`] };
+  }
   for (const { what, step } of told.troubles) {
     const words = Object.hasOwn(TROUBLE_WORDS, what) ? TROUBLE_WORDS[what] : undefined;
     if (!words) continue;

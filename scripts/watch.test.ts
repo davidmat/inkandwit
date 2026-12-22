@@ -77,6 +77,14 @@ describe("looking at an environment", () => {
     expect((await look("production", flaky, now)).alerts).toEqual([]);
   });
 
+  it("takes a keeper that cannot tell for something wrong", async () => {
+    const silent: typeof fetch = async (url) =>
+      new Response("{}", { status: String(url).endsWith("/status") ? 503 : 200 });
+    const { alerts, unknown } = await look("staging", silent, now);
+    expect(alerts.map((a) => a.key)).toEqual(["staging/silent"]);
+    expect(unknown).toEqual(["staging/trouble/"]);
+  });
+
   it("knows what it could not ask", async () => {
     const { alerts, unknown } = await look("production", web([], ["keeper.inkandwit.app"]), now);
     expect(alerts.map((a) => a.key)).toEqual(["production/away/keeper"]);

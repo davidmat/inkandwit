@@ -75,7 +75,7 @@ The page runs no script. A headline figure's line is drawn on the server, and ea
 
 What the keeper knows ([Backups and restores](backups.md), decision 1079). It says first what is wrong now, in the same words as the [alerts](operations.md#alerts).
 
-**Errors** are those no code expected: a run that ended in an error, ran out of time or memory, or a request that was answered with a 500. Every Worker sends the keeper what its runs came to (`tail_consumers` in its `wrangler.jsonc`), and the keeper adds one to a count for the hour. A count says the Worker, what ran (`GET /items/:value`, `queue`, `cron`, `rpc` and a method), the error's class, the function and line it came from, and when it was first and last seen. It is kept 30 days. The error's own words are never kept there, nor an id, an address or a header, because they can hold a word of a library: they are in the Worker's log for seven days.
+**Errors** are those no code expected: a run that ended in an error, ran out of time or memory, or a request that was answered with a 500. Every Worker sends the keeper what its runs came to (`tail_consumers` in its `wrangler.jsonc`), and the keeper adds one to a count for those ten minutes. A count says the Worker, what ran (`GET /items/:value`, `queue`, `cron`, `rpc` and a method), the error's class, the function and line it came from, and when it was first and last seen. It is kept 30 days. The error's own words are never kept there, nor an id, an address or a header, because they can hold a word of a library: they are in the Worker's log for seven days.
 
 An error a step of the schedule or of a save had is not in this list: **Background jobs** and the item itself have it.
 
