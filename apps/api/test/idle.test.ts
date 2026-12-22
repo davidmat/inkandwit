@@ -9,6 +9,7 @@ import { SEEN_STEP_MS, SEEN_WITHIN_MS, SLICE_EVERY_MS } from "../src/agent/idle"
 import type { AgentRuntime, AgentTask } from "../src/agent/runtime";
 import { agentRuntime } from "../src/agent/runtime";
 import { encyclopediaSchedule, librarianSchedule } from "../src/agent/schedule";
+import { AssistantService } from "../src/assistant-service";
 import { forgetSessions } from "../src/auth";
 import { LibrarianActions } from "../src/librarian";
 import { newId } from "../src/util";
@@ -104,6 +105,20 @@ describe("a member is noted as here", () => {
 });
 
 describe("the schedule on a day with nothing to do", () => {
+  it("when the member's assistant uses the connector, as when they use the app", async () => {
+    const { id } = await createUser();
+    await env.DB.prepare("UPDATE users SET seen_at = NULL WHERE id = ?").bind(id).run();
+    const service = new AssistantService({} as ExecutionContext, testEnv);
+    expect(await service.userActive(id)).toBe(true);
+    expect(await seenAt(id)).toBeGreaterThan(Date.now() - 60_000);
+    // A paused account is refused and not noted.
+    await env.DB.prepare("UPDATE users SET seen_at = NULL, paused_at = 1 WHERE id = ?")
+      .bind(id)
+      .run();
+    expect(await service.userActive(id)).toBe(false);
+    expect(await seenAt(id)).toBeNull();
+  });
+
   it("starts only the review, which asks no model, for a member who stays away", async () => {
     const { id } = await createUser();
     const at = Date.now();
