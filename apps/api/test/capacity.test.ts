@@ -127,10 +127,15 @@ describe("capacity", () => {
     expect(figures[tableFigures("pages").rows]).toBeUndefined();
     expect(figures[tableFigures("contents").rows]).toBeGreaterThanOrEqual(0);
 
-    // The next run weighs the one that is missing, and no other.
+    // Not at every run: a weighing reads the whole table, so it waits for the next hour.
+    weighings.length = 0;
+    await measureCapacity(withDb, at + 15 * 60_000);
+    expect(weighings).toHaveLength(0);
+
+    // The hour's first run weighs the one that is missing, and no other.
     weighings.length = 0;
     refuse = false;
-    await measureCapacity(withDb, at + 15 * 60_000);
+    await measureCapacity(withDb, at + 60 * 60_000);
     expect(weighings).toHaveLength(1);
     expect(weighings[0]).toContain("JOIN pages x");
     figures = await figuresOn(at);
@@ -138,7 +143,7 @@ describe("capacity", () => {
 
     // And once every table has its weight, a run weighs none, unless it is "Run now".
     weighings.length = 0;
-    await measureCapacity(withDb, at + 30 * 60_000);
+    await measureCapacity(withDb, at + 120 * 60_000);
     expect(weighings).toHaveLength(0);
     await measureCapacity(withDb, at + 45 * 60_000, true);
     expect(weighings).toHaveLength(CAPACITY_TABLES.length);

@@ -11,7 +11,8 @@
  * - Every figure is one number for everyone together. The statements below read across every
  *   account on purpose and answer a count and a sum of lengths: no row, no id and no text of a
  *   member leaves the database (decision 763).
- * - A measurement that fails is left out and tried at the next run: the step never fails for it.
+ * - A measurement that fails is left out and tried again (a table's weight in the first run of
+ *   the next hour, the others at the next run): the step never fails for it.
  *
  * The figures are written as they are measured, under names the roll-up leaves alone, so a day
  * keeps what was measured in it.
@@ -19,6 +20,10 @@
 import { CAPACITY_TABLES, type CapacityTable, STAT_CAPACITY, tableFigures } from "@library/schema";
 import { dayStart } from "./fair-use";
 import { now } from "./util";
+
+const HOUR = 3600_000;
+/** The cron step runs this often. */
+const RUN_EVERY = 15 * 60_000;
 
 /** The columns that hold what a row weighs. A number is counted by its digits, which is near. */
 const COLUMNS: Record<Exclude<CapacityTable, "search">, string[]> = {
@@ -111,8 +116,11 @@ export async function measureCapacity(
   set(STAT_CAPACITY.backlog, backlog);
   if (backlog !== null)
     writes.push(db.prepare(PEAK_SQL).bind(day, STAT_CAPACITY.backlogPeak, backlog));
+  // A weighing reads every row of its table, so one that keeps failing (a table grown past what
+  // one statement may read) is tried in the first run of each hour, not at every run.
+  const mayWeigh = force || at % HOUR < RUN_EVERY;
   for (const table of CAPACITY_TABLES) {
-    if (!force && weighed.has(tableFigures(table).rows)) continue;
+    if (!mayWeigh || (!force && weighed.has(tableFigures(table).rows))) continue;
     const sql = table === "search" ? SEARCH_SQL : tableSql(table);
     let row: { n: number; bytes: number } | null = null;
     try {
@@ -126,12 +134,13 @@ export async function measureCapacity(
     set(names.bytes, Number(row.bytes) || 0);
   }
 
-  // The file's size last, so that it holds what the step itself has just written before it.
+  if (writes.length) await db.batch(writes);
+
+  // The file's size last and after those writes, so that it holds what the step itself wrote.
   const size = await measured("the database", async () => {
     const { meta } = await db.prepare("SELECT 1").run();
     return meta.size_after;
   });
-  set(STAT_CAPACITY.database, size);
-  if (writes.length) await db.batch(writes);
-  return { measured: writes.length };
+  if (size !== null) await db.prepare(SET_SQL).bind(day, STAT_CAPACITY.database, size).run();
+  return { measured: writes.length + (size === null ? 0 : 1) };
 }

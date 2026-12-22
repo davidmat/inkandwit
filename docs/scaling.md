@@ -35,6 +35,8 @@ The 245 KB an item includes fixed overhead and a young library's churn, so it wi
 
 Since decision 991 the app measures this itself: the **Statistics** step weighs the tables that grow once a day, and the portal's Statistics page shows them under **Capacity**, with the database, the vectors, the members and the month's spend against their limits and the queue's backlog ([Admin portal](admin-portal.md#statistics)). So the figures for production are on that page, from the first count after the deploy, and they stay current, which a table in this document cannot.
 
+A weighing reads every row of its table in one statement, once a day. That is nothing now and will not stay so: the rows it reads are billed, and somewhere in stage 100 a table grows past what one statement may read in its time. A table that could not be weighed shows no figure for the day and is tried again once an hour, and the fix then is to weigh a sample of it, or to keep its weight as rows are written.
+
 The same statements on staging on 22/12/2026, read through Cloudflare's API as sums only. Staging is the test library: 2 accounts, 7 items, 11 Encyclopedia pages, 33 Periodicals entries, a file of 5.65 MB. It is far too small to multiply, and it shows where the weight sits.
 
 | Table | Rows | Its rows hold | For each item (or as said) |
