@@ -116,8 +116,8 @@ What happens as a member's spend in the month grows:
 | Spent | What waits | What goes on |
 |---|---|---|
 | Under 80% of the allowance | Nothing | Everything |
-| From 80% | The Librarian's own initiatives: discovery, insights, upkeep of pages, links between highlights, pitches | Summaries, page writing, Chat, answers to comments, drafts the member asks for |
-| From 100% | Work on request too: Chat, page writing, answers to comments, drafts, search by meaning | The summary and the transcript of a new save. Search goes by keyword |
+| From 80% | The Librarian's own initiatives: discovery, insights, upkeep of pages, links between highlights, pitches, and the transcripts of videos and recordings inside an article that nobody asked for | Summaries, page writing, Chat, answers to comments, drafts the member asks for |
+| From 100% | Work on request too: Chat, page writing, answers to comments, drafts, search by meaning, the transcript of a video or a recording inside an article | The summary and the transcript of a new save. Search goes by keyword |
 | From 200% | The summary and the transcript of a new save too, and X posts are read as pages | Saving, reading, highlights, notes, search by keyword, Periodicals |
 
 Saving, reading and search always go on. A summary or a transcript that waited is made once the month has turned, or as soon as the admin raises the allowance: the background job **Stalled pipeline stages** queues it. Nothing is lost and nothing counts as failed.
@@ -136,7 +136,7 @@ At the limit four things find no room:
 
 - a PDF or EPUB the member uploads;
 - the file behind a saved link: a PDF, an EPUB, a recording;
-- the recording a transcript is made from;
+- the recording an episode's or a video's transcript is made from (one inside an article is held only while it is listened to, and needs no room: decision 1051);
 - the picture of a capture.
 
 Each is answered with the same line, which names no amount: "The library has no room for more files. Deleting some permanently makes room, and links still save as always."
@@ -310,3 +310,5 @@ What goes while an account is open, and after how long, is on a page of its own:
 ## Signing out
 
 Sessions are kept in the database and checked on every request (an API instance trusts a session for at most 30 seconds, decision 412), so signing out in the app ends that session at once. Signing out also removes the offline copies kept on that device.
+
+Each Chrome extension connected to the account is listed in Membership, under **Extension and assistants**, with the day it connected and the day its session ends (half a year later). **Disconnect** deletes that session, and the extension is refused within 30 seconds and asks to be connected again (decision 916). Only the web app's own session can see or end them.

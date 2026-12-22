@@ -12,6 +12,7 @@
  */
 import {
   ACTIVITY_TARGETS,
+  type BlockTranscript,
   type Card,
   type Item,
   type ItemReport,
@@ -81,6 +82,13 @@ const ok = <T>(value: T) => Promise.resolve(value);
 /** The pages shared with the admin (Report a problem): one from the start, and what is reported. */
 const shares = new Map<string, ItemReport>([[F.SHARED_ITEM, F.REPORT]]);
 
+/** The players whose transcript was asked for: each is being made from then on. */
+const asked = new Set<string>();
+const bodyTranscripts = (id: string): BlockTranscript[] =>
+  id === "mm1"
+    ? F.MIXED_TRANSCRIPTS.map((t) => (asked.has(t.src) ? { ...t, status: "pending" } : t))
+    : [];
+
 /** The cards the board reported as seen: the next reading of the Bulletin has them seen. */
 const seenCards = new Set<string>();
 const boardCards = (): Card[] =>
@@ -120,7 +128,7 @@ export const demoApi: Api = {
       {
         itemId: id,
         player: { kind: "youtube", videoId: "durable-vid1" },
-        transcript: { status: "done", source: "captions", error: null },
+        transcript: { status: "done", source: "captions", partial: false, error: null },
         visual: {
           status: "done",
           scenes: [
@@ -130,15 +138,21 @@ export const demoApi: Api = {
           ],
           error: null,
         },
+        body: bodyTranscripts(id),
       },
       {
         itemId: id,
         player: null,
-        transcript: { status: "pending", source: null, error: null },
+        transcript: { status: "pending", source: null, partial: false, error: null },
         visual: { status: "none", scenes: [], error: null },
+        body: [],
       },
     ),
   requestTranscript: () => ok(undefined),
+  requestBlockTranscript: (_, src) => {
+    asked.add(src);
+    return ok(undefined);
+  },
   requestVisualPass: () => ok(undefined),
   layout: () => ok({ pages: [] }),
   file: () => fail(),
@@ -206,7 +220,7 @@ export const demoApi: Api = {
   getContent: (id) =>
     ok({
       itemId: id,
-      blocks: id === "v1" ? F.VIDEO : F.ARTICLE,
+      blocks: id === "v1" ? F.VIDEO : id === "mm1" ? F.MIXED : F.ARTICLE,
       extractor: { name: "defuddle", version: "1" },
       quality: 0.9,
     }),
@@ -506,6 +520,9 @@ export const demoApi: Api = {
         )
       : fail(),
   removePasskey: () => fail(),
+  // Two extensions connected, the newest first; none for a new member.
+  extensionConnections: () => ok({ connections: state === "empty" ? [] : F.EXTENSION_CONNECTIONS }),
+  disconnectExtension: () => ok({ connections: F.EXTENSION_CONNECTIONS.slice(1) }),
   removeGoogle: () => fail(),
   myInvites: () => ok(state === "empty" ? { invites: [], left: 3 } : F.MY_INVITES),
   sendInvite: () => fail(),

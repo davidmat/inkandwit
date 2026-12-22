@@ -114,6 +114,7 @@ import {
   DataRequestList,
   ExportPlan,
   ExportQuery,
+  ExtensionConnections,
   ExtensionSession,
   ExtensionSignInCode,
   HighlightCreated,
@@ -131,6 +132,7 @@ import {
   PdfLayout,
   ProgressUpdate,
   ReportProblem,
+  RequestBlockTranscript,
   SaveRequest,
   SaveResponse,
   Setup,
@@ -564,8 +566,18 @@ export const CONTRACT: Operation[] = [
     id: "getMedia",
     method: "get",
     path: "/items/{id}/media",
-    summary: "The player, transcript state and visual pass of a video or audio item",
+    summary:
+      "The player, transcript state and visual pass of a video or audio item, and the transcripts of what plays in any item's body",
     response: ItemMedia,
+  }),
+  op({
+    id: "requestBlockTranscript",
+    method: "post",
+    path: "/items/{id}/media/transcript",
+    summary: "Makes the transcript of one video or recording in an item's body",
+    body: RequestBlockTranscript,
+    status: 202,
+    response: null,
   }),
   op({
     id: "requestTranscript",
@@ -1161,6 +1173,20 @@ export const CONTRACT: Operation[] = [
     summary:
       "Removes the Google account that signs in to the account while a passkey remains, and ends the account's other sessions",
     response: SignInWays,
+  }),
+  op({
+    id: "extensionConnections",
+    method: "get",
+    path: "/membership/extensions",
+    summary: "The Chrome extensions connected to the account, newest first",
+    response: ExtensionConnections,
+  }),
+  op({
+    id: "disconnectExtension",
+    method: "delete",
+    path: "/membership/extensions/{id}",
+    summary: "Disconnects one of the account's Chrome extensions: its session ends",
+    response: ExtensionConnections,
   }),
   op({
     id: "myInvites",

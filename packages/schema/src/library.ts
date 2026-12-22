@@ -146,7 +146,25 @@ export const VisualScene = z.object({
 });
 export type VisualScene = z.infer<typeof VisualScene>;
 
-/** Body of `GET /items/:id/media`: the player, the transcript's state and the visual pass. */
+/**
+ * The transcript of one video or recording in an item's body (decision 1050), named by its
+ * block's address. `none` is one nobody asked for: the reader offers it.
+ */
+export const BlockTranscript = z.object({
+  src: z.string(),
+  status: MediaStageStatus,
+  error: z.string().nullable(),
+});
+export type BlockTranscript = z.infer<typeof BlockTranscript>;
+
+/** Body of `POST /items/:id/media/transcript`: the address of the block it is for. */
+export const RequestBlockTranscript = z.object({ src: z.string().min(1).max(8192) });
+export type RequestBlockTranscript = z.infer<typeof RequestBlockTranscript>;
+
+/**
+ * Body of `GET /items/:id/media`: the player, the transcript's state and the visual pass of a
+ * video or audio item, and the transcripts of what plays in any item's body.
+ */
 export const ItemMedia = z.object({
   itemId: z.string(),
   player: MediaPlayer.nullable(),
@@ -157,6 +175,11 @@ export const ItemMedia = z.object({
      * edited transcript published as the page's text, without timings; decision 470).
      */
     source: z.enum(["captions", "transcribe", "watch", "page"]).nullable(),
+    /**
+     * Lines may be missing: the video model's answer broke part way and what came before was kept
+     * (decision 611). The reader says so and offers to make it again (#215).
+     */
+    partial: z.boolean(),
     error: z.string().nullable(),
   }),
   visual: z.object({
@@ -164,6 +187,11 @@ export const ItemMedia = z.object({
     scenes: z.array(VisualScene),
     error: z.string().nullable(),
   }),
+  /**
+   * The videos and recordings of the body that have a transcript or can get one, in order, each
+   * address once. One that is not here has none and offers none (a Vimeo video, a silent clip).
+   */
+  body: z.array(BlockTranscript),
 });
 export type ItemMedia = z.infer<typeof ItemMedia>;
 
@@ -679,3 +707,17 @@ export type ExtensionSignInCode = z.infer<typeof ExtensionSignInCode>;
 /** The extension's own session: a bearer token, shown once (decision 507). */
 export const ExtensionSession = z.object({ token: z.string(), expiresAt: z.number().int() });
 export type ExtensionSession = z.infer<typeof ExtensionSession>;
+
+/** A Chrome extension connected to the account (#240): its own session, never its token. */
+export const ExtensionConnection = z.object({
+  /** Names the connection to disconnect it; it is not the session's token, nor enough to make one. */
+  id: z.string(),
+  connectedAt: z.number().int(),
+  /** When the extension's session ends by itself, and it asks to be connected again. */
+  expiresAt: z.number().int(),
+});
+export type ExtensionConnection = z.infer<typeof ExtensionConnection>;
+
+/** Body of `GET /membership/extensions`: the connected extensions, newest first. */
+export const ExtensionConnections = z.object({ connections: z.array(ExtensionConnection) });
+export type ExtensionConnections = z.infer<typeof ExtensionConnections>;

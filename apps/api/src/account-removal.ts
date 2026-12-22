@@ -106,6 +106,15 @@ const VECTOR_KINDS: Partial<Record<MemberTable, VectorKind[]>> = {
 /** Where a member's files are kept in R2, each followed by `/<user id>/`. */
 export const FILE_PREFIXES = ["snapshots", "renditions", "media", "captures", "incoming"] as const;
 
+/**
+ * Where a body's file is while it is listened to (decision 1051). Not one of `FILE_PREFIXES`:
+ * it is deleted within the stage, so it is nothing the member keeps, and takes no room.
+ */
+export const PASSING_PREFIX = "passing";
+
+export const passingPrefix = (userId: string, itemId: string) =>
+  `${PASSING_PREFIX}/${userId}/${itemId}/`;
+
 /** Rows deleted by one statement. */
 const ROWS = 500;
 /** Rows whose vectors are deleted before the rows themselves, and vectors per call. */
@@ -204,7 +213,9 @@ async function removeAccount(
   if (!(await env.LIBRARIAN.get(env.LIBRARIAN.idFromName(userId)).forget(userId)))
     throw new Error("the Librarian did not forget an account that is being deleted");
 
-  for (const prefix of FILE_PREFIXES) {
+  // A file that was being listened to when the account closed is no file the member keeps, and
+  // goes all the same.
+  for (const prefix of [...FILE_PREFIXES, PASSING_PREFIX]) {
     for (;;) {
       if (budget.spent) return false;
       // Always from the start: what was listed last time is gone.

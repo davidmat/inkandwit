@@ -42,6 +42,7 @@ The analysis and specification of an epic, written before it was built, with an 
 |---|---|
 | [Periodicals as a feed reader](periodicals-reader.md) | Periodicals rebuilt on Feedbin's model: reading whole articles in the app (built, epic #152) |
 | [Modern web standards](web-standards.md) | Installing the app, offline reading, sharing and push, standard by standard (built, epic #131) |
+| [Mixed media in one item](mixed-media.md) | Video, audio, embeds and diagrams inside any item's body (steps 1 and 2 of 4 built, epic #496) |
 
 ### How it is built
 

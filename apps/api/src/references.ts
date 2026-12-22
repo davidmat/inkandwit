@@ -4,7 +4,7 @@
  * follow the text model of packages/reader (src/text.ts), so a highlight's position finds its links.
  */
 
-import { blockText, inlinesText } from "@library/reader/text";
+import { blockText, contentText, inlinesText } from "@library/reader/text";
 import type { Block, Inline } from "@library/schema";
 
 export interface Reference {
@@ -49,6 +49,18 @@ function walkBlocks(blocks: Block[], start: number, walk: Walk): number {
       case "image":
         if (block.caption) inlineLinks(block.caption, offset, walk);
         break;
+      case "video":
+      case "audio": {
+        if (block.caption) inlineLinks(block.caption, offset, walk);
+        if (!block.transcript) break;
+        // What is said is text of its own: a highlight there is not about the caption's links.
+        const end = offset + blockText(block).length;
+        const spoken = end - contentText(block.transcript).length;
+        if (spoken > offset) walk.blocks.push({ start: offset, end: spoken - 1 });
+        walkBlocks(block.transcript, spoken, walk);
+        offset = end;
+        return;
+      }
       case "list": {
         let itemOffset = offset;
         block.items.forEach((item, i) => {

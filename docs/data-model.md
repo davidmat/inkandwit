@@ -11,12 +11,28 @@ This describes entities and relationships, not final column lists. Milestones de
 | User | An account | identity, invite used, admin; its e-mail address, lower-cased, and when that address was confirmed: a confirmed address is unique, an unconfirmed one reserves nothing (decision 807); how many invitations it was given (decision 808); when it was paused and by whom (the admin or its member), and the day it is deleted when it is being removed (decision 801); when its member was last seen, to the hour, which the Librarian's scheduled runs ask (decision 990) |
 | Item | Anything saved | type, URL, title, author, the day it says it was published (decision 327), source site, language, shelf (reading, reference, done, stacks) with when and by whom it was moved, progress (unread, in progress or finished, with the share read and the text offset, PDF page or playback position; never changes the shelf), last touched, resurfaced (a Stacks item brought back to Up next), triage score, "not for publication" flag, "do not process" flag (no content sent to model providers) |
 | Snapshot | Original content at save time | belongs to Item; pointer to R2 object; capture method (client or server); content hash |
-| Content | Canonical extracted form | belongs to Item; structured blocks; extractor name and version; quality score |
-| Rendition | A derived form of an item | belongs to Item; kind (summary, key points, why-it-matters, transcript, later audio and others); generator and version; status; pointer to data |
+| Content | Canonical extracted form | belongs to Item; structured blocks, of any kind in any item ([Content blocks](#content-blocks)); extractor name and version; quality score |
+| Rendition | A derived form of an item | belongs to Item; kind (summary, key points, why-it-matters, transcript, later audio and others); generator and version; status; pointer to data (a transcript's data names its source and language, and carries `partial: true` when the model's answer broke off and lines may be missing, decision 616) |
 | Highlight | A marked passage or a capture | belongs to Item; kind (text, image, PDF region, video moment); quoted text; prefix and suffix context; position in Content; timestamp range or page coordinates where relevant; for a capture, the media in R2 and its generated description |
 | Note | Owner's writing | attaches to a Highlight, an Item or a Page |
 
 Renditions are the extension point for future forms. Adding a kind requires no schema change.
+
+## Content blocks
+
+An item's content and an entry's are a list of blocks (`Block` in `packages/schema/src/content.ts`). An item's type says what it mainly is, not what its body may hold (decision 1040), so any block may stand in any item.
+
+| Block | Fields | Text in the text model |
+|---|---|---|
+| `paragraph`, `heading` | `content`; a heading's `level`; a transcript passage's `time` | The words |
+| `code`, `math` | `text` and `language`; `latex` | The code, the LaTeX |
+| `list`, `quote`, `table` | `items`, `ordered`, `start`; `blocks`; `rows` | What they hold |
+| `image` | `src`, `alt`, `caption` | The caption |
+| `video` | `src` (a file, or the canonical page of a YouTube or Vimeo video), `poster`, `caption`, `duration` in seconds, `loop` for a silent repeating clip, `captions` (the page's own captions files: `src`, `language`), `transcript` (paragraphs with a `time`) | The caption, then the transcript |
+| `audio` | `src`, `title`, `caption`, `duration`, `captions`, `transcript` | The caption, then the transcript |
+| `embed` | `url`, `title` | None |
+
+Of the last three only `src` and `url` are always there (decision 1041). No file of theirs is kept: they play from where their author published them (decision 1042). A transcript is part of its block (decision 1049): when it arrives, the item's content is written again and its highlights are found again, and content that is written again keeps the transcript of a block whose address it still holds (`keepTranscripts` in `apps/api/src/body-media.ts`). A block of a kind a reader does not know draws nothing and adds no text.
 
 ## Organisation
 
@@ -77,7 +93,7 @@ As built in milestone 13 (migration 0017, decisions 268 to 278): cards are the t
 |---|---|---|
 | Event | Behaviour signal | kind (saved, opened, progress, highlighted, done, archived, aged, returned to Reading, accepted, declined); target; time |
 | Change | Sync change log | per-user cursor, entity, field-level change |
-| Job | Pipeline stage state | item, stage, status, attempts, error |
+| Job | Pipeline stage state | item, stage, target (what of the item the stage is about: a highlight for `connect`, the address of a video or a recording in the text for `transcribe`; empty for the item itself), status, attempts, error |
 | Usage | The ledger of what a member used: one row for each model call, one for each read of posts from X (workload `x`, units: the posts X returned; the row is written before X is asked, holding posts of the member's day at no cost, and takes what X returned after the read), and one for each save (workload `save`, no cost), from which a day's saves are counted, so a save still counts when its item is deleted | user, workload alias, tokens or units, cost, time |
 | Spend month | What everyone spent in a calendar month, in sum: read for the ceiling on fair use, added to with every ledger row, and kept when an account is removed (decision 840) | month, amount |
 | AI setting | The model behind a workload alias, set in the admin portal or on the app's admin page; applies to every account | workload alias, model and request options, price, changed by, time |

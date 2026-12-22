@@ -628,10 +628,27 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The player, transcript state and visual pass of a video or audio item */
+        /** The player, transcript state and visual pass of a video or audio item, and the transcripts of what plays in any item's body */
         get: operations["getMedia"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/items/{id}/media/transcript": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Makes the transcript of one video or recording in an item's body */
+        post: operations["requestBlockTranscript"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1738,6 +1755,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/membership/extensions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Chrome extensions connected to the account, newest first */
+        get: operations["extensionConnections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/membership/extensions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Disconnects one of the account's Chrome extensions: its session ends */
+        delete: operations["disconnectExtension"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invites": {
         parameters: {
             query?: never;
@@ -2527,9 +2578,44 @@ export interface components {
             /** @constant */
             type: "math";
             latex: string;
+        } | {
+            /** @constant */
+            type: "video";
+            src: string;
+            poster?: string;
+            caption?: components["schemas"]["Inline"][];
+            duration?: number;
+            loop?: boolean;
+            captions?: {
+                src: string;
+                language?: string;
+            }[];
+            transcript?: components["schemas"]["Block"][];
+        } | {
+            /** @constant */
+            type: "audio";
+            src: string;
+            title?: string;
+            caption?: components["schemas"]["Inline"][];
+            duration?: number;
+            captions?: {
+                src: string;
+                language?: string;
+            }[];
+            transcript?: components["schemas"]["Block"][];
+        } | {
+            /** @constant */
+            type: "embed";
+            url: string;
+            title?: string;
+        };
+        BlockTranscript: {
+            src: string;
+            status: components["schemas"]["MediaStageStatus"];
+            error: string | null;
         };
         /** @enum {string} */
-        BlockType: "paragraph" | "heading" | "code" | "list" | "quote" | "image" | "table" | "math";
+        BlockType: "paragraph" | "heading" | "code" | "list" | "quote" | "image" | "table" | "math" | "video" | "audio" | "embed";
         /** @enum {string} */
         Boldness: "cautious" | "balanced" | "bold";
         Capture: {
@@ -2991,6 +3077,14 @@ export interface components {
         ExportQuery: {
             part: string;
         };
+        ExtensionConnection: {
+            id: string;
+            connectedAt: number;
+            expiresAt: number;
+        };
+        ExtensionConnections: {
+            connections: components["schemas"]["ExtensionConnection"][];
+        };
         ExtensionSession: {
             token: string;
             expiresAt: number;
@@ -3172,6 +3266,7 @@ export interface components {
             transcript: {
                 status: components["schemas"]["MediaStageStatus"];
                 source: ("captions" | "transcribe" | "watch" | "page") | null;
+                partial: boolean;
                 error: string | null;
             };
             visual: {
@@ -3179,6 +3274,7 @@ export interface components {
                 scenes: components["schemas"]["VisualScene"][];
                 error: string | null;
             };
+            body: components["schemas"]["BlockTranscript"][];
         };
         ItemQuery: {
             limit?: number;
@@ -3791,6 +3887,9 @@ export interface components {
         ReportProblem: {
             /** @default  */
             note: string;
+        };
+        RequestBlockTranscript: {
+            src: string;
         };
         ResolvedSource: {
             type: components["schemas"]["SourceRefType"];
@@ -5423,6 +5522,41 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ItemMedia"];
                 };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    requestBlockTranscript: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    src: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description The request failed; `error` says why. */
             default: {
@@ -7969,6 +8103,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SignInWays"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    extensionConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtensionConnections"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    disconnectExtension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtensionConnections"];
                 };
             };
             /** @description The request failed; `error` says why. */

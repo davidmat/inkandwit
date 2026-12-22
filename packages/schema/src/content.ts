@@ -36,7 +36,57 @@ export type Block =
   | { type: "quote"; blocks: Block[] }
   | { type: "image"; src: string; alt: string; caption?: Inline[] }
   | { type: "table"; rows: TableRow[] }
-  | { type: "math"; latex: string };
+  | { type: "math"; latex: string }
+  | VideoBlock
+  | AudioBlock
+  | EmbedBlock;
+
+/**
+ * A video in the body (decision 1041). `src` is a file a browser can play, or the page of a video
+ * on YouTube or Vimeo in its canonical form (`platformVideo` in urls.ts reads it).
+ */
+export interface VideoBlock {
+  type: "video";
+  src: string;
+  poster?: string;
+  caption?: Inline[];
+  /** Seconds. */
+  duration?: number;
+  /** A silent clip that repeats (what X calls a GIF). */
+  loop?: boolean;
+  captions?: Captions[];
+  transcript?: Block[];
+}
+
+/** A recording in the body: a file a browser can play. */
+export interface AudioBlock {
+  type: "audio";
+  src: string;
+  title?: string;
+  caption?: Inline[];
+  /** Seconds. */
+  duration?: number;
+  captions?: Captions[];
+  /**
+   * What is said in it: timed paragraphs, as a video item's transcript is (decision 1049). Part
+   * of the text model, after the caption.
+   */
+  transcript?: Block[];
+}
+
+/** A captions or subtitles file the page gives with a player (`<track>`, WebVTT). */
+export interface Captions {
+  src: string;
+  /** The language the page says it is in (`srclang`). */
+  language?: string;
+}
+
+/** Something a page embedded that the app cannot show itself: its place, its name and its link. */
+export interface EmbedBlock {
+  type: "embed";
+  url: string;
+  title?: string;
+}
 
 export type TableRow = { cells: { header: boolean; content: Inline[] }[] };
 
@@ -49,6 +99,9 @@ export const BlockType = z.enum([
   "image",
   "table",
   "math",
+  "video",
+  "audio",
+  "embed",
 ]);
 export type BlockType = z.infer<typeof BlockType>;
 
@@ -60,6 +113,8 @@ const TimeRangeSchema = z.object({
 const TableRowSchema = z.object({
   cells: z.array(z.object({ header: z.boolean(), content: z.array(Inline) })),
 });
+
+const CaptionsSchema = z.object({ src: z.string(), language: z.string().optional() });
 
 export const Block: z.ZodType<Block> = z.lazy(() =>
   z.discriminatedUnion("type", [
@@ -96,6 +151,26 @@ export const Block: z.ZodType<Block> = z.lazy(() =>
     }),
     z.object({ type: z.literal("table"), rows: z.array(TableRowSchema) }),
     z.object({ type: z.literal("math"), latex: z.string() }),
+    z.object({
+      type: z.literal("video"),
+      src: z.string(),
+      poster: z.string().optional(),
+      caption: z.array(Inline).optional(),
+      duration: z.number().nonnegative().optional(),
+      loop: z.boolean().optional(),
+      captions: z.array(CaptionsSchema).optional(),
+      transcript: z.array(Block).optional(),
+    }),
+    z.object({
+      type: z.literal("audio"),
+      src: z.string(),
+      title: z.string().optional(),
+      caption: z.array(Inline).optional(),
+      duration: z.number().nonnegative().optional(),
+      captions: z.array(CaptionsSchema).optional(),
+      transcript: z.array(Block).optional(),
+    }),
+    z.object({ type: z.literal("embed"), url: z.string(), title: z.string().optional() }),
   ]),
 ) as z.ZodType<Block>;
 

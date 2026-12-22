@@ -1,5 +1,7 @@
+import { platformVideo, platformVideoPage } from "@library/schema/urls";
 import { parseHTML } from "linkedom";
 import { codeLanguage, codeText } from "./blocks";
+import { EMBEDDED, embeddedBlock, standInForEmbedded } from "./embedded";
 
 /** Parses an HTML document with linkedom, which runs in Workers, Node and the browser. */
 export function parseDocument(html: string): Document {
@@ -402,7 +404,7 @@ const MAX_PLAYER_TEXT = 120;
  * hold only its player, whose caption repeats the page's description (the player is the item's
  * media, not its text).
  */
-export function removeNewsFurniture(document: Document): void {
+export function removeNewsFurniture(document: Document, url?: string): void {
   for (const el of Array.from(document.querySelectorAll("p, a, span, div"))) {
     if (!el.isConnected || el.children.length > 0) continue;
     if (AD_LABEL.test((el.textContent ?? "").replace(/\s+/g, " ").trim())) el.remove();
@@ -410,7 +412,12 @@ export function removeNewsFurniture(document: Document): void {
   // Players are taken out only on the page of a video or an episode, where the player is the
   // item's media; an article that embeds a clip keeps it and its caption.
   const ogType = document.querySelector('meta[property="og:type"]')?.getAttribute("content") ?? "";
-  if (!/^video/i.test(ogType) && ownMedia(document).length === 0) return;
+  const own = ownMedia(document);
+  if (!/^video/i.test(ogType) && own.length === 0) {
+    removeMainPlayer(document, own, false, url);
+    return;
+  }
+  let gone = false;
   for (const figure of Array.from(document.querySelectorAll("figure"))) {
     if (figure.querySelector("img, picture, svg, table, pre, math, blockquote")) continue;
     // A player's own text is a label or two ("Video", the title, "Listen · 64 min"); a figure
@@ -425,13 +432,79 @@ export function removeNewsFurniture(document: Document): void {
         /-(player|betamax|video|audio)\b/i.test(el.tagName),
       );
     // Its caption goes too: on news pages it repeats the standfirst and credits the video.
-    if (player) figure.remove();
+    if (player) {
+      figure.remove();
+      gone = true;
+    }
   }
+  removeMainPlayer(document, own, gone, url);
 }
 
-/** Every normalisation a generic extractor's input gets. */
-export function prepareForExtraction(document: Document): void {
-  removeNewsFurniture(document);
+/**
+ * On the page of a video or an episode the main player is the item's own, so the body does not
+ * repeat it: every player of a file the page names as its own goes, and else the first one of
+ * the page's kind (unless its figure already went, `gone`). The others are part of the text.
+ */
+function removeMainPlayer(
+  document: Document,
+  own: LinkedMedia[],
+  gone: boolean,
+  url = "https://page.invalid/",
+): void {
+  const metas = (...properties: string[]) =>
+    properties.flatMap((property) => {
+      const content = document
+        .querySelector(`meta[property="${property}"], meta[name="${property}"]`)
+        ?.getAttribute("content");
+      return content ? [content] : [];
+    });
+  const audio = metas("og:audio", "og:audio:url", "og:audio:secure_url");
+  // The same order as `findMedia`, which decides what the item is.
+  const kind = audio.length
+    ? "audio"
+    : metas("og:type").some((type) => /^video/i.test(type)) ||
+        own.some((media) => media.type === "video")
+      ? "video"
+      : own.length
+        ? "audio"
+        : null;
+  if (!kind) return;
+  /** An address as a player would be given it: a platform's player as the page of its video. */
+  const address = (value: string) => {
+    try {
+      const { href } = new URL(value, url);
+      const video = platformVideo(href);
+      return video ? platformVideoPage(video) : href;
+    } catch {
+      return value;
+    }
+  };
+  const named = new Set(
+    [
+      ...audio,
+      ...metas("og:video", "og:video:url", "og:video:secure_url"),
+      ...own.flatMap((media) => media.contentUrl ?? []),
+    ].map(address),
+  );
+  let first: Element | null = null;
+  for (const el of Array.from(document.querySelectorAll(EMBEDDED))) {
+    if (el.closest("noscript, template")) continue;
+    const block = embeddedBlock(el, url);
+    // A video fed by a script comes back as its poster, and is a player all the same.
+    const type = block?.type === "image" ? "video" : block?.type;
+    if (type !== "video" && type !== "audio") continue;
+    if (block && "src" in block && named.has(block.src)) {
+      el.remove();
+      if (type === kind) gone = true;
+    } else if (type === kind) first ??= el;
+  }
+  if (!gone) first?.remove();
+}
+
+/** Every normalisation a generic extractor's input gets; `url` is the page's address. */
+export function prepareForExtraction(document: Document, url?: string): void {
+  removeNewsFurniture(document, url);
+  standInForEmbedded(document);
   normaliseFootnoteBacklinks(document);
   normaliseWidgets(document);
   normaliseCodeBlocks(document);

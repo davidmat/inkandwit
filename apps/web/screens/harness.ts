@@ -293,6 +293,19 @@ export const SCREENS: Screen[] = [
     },
   },
   { name: "reader-video", path: "/items/v1", states: ["ready"] },
+  // An article that holds a video file, a YouTube video, a silent clip, a recording and an embed.
+  // One of them has a transcript, one is having it made, and one offers to get it.
+  { name: "reader-mixed", path: "/items/mm1", states: ["ready"] },
+  {
+    // The transcript folded under a player, opened.
+    name: "reader-mixed-transcript",
+    path: "/items/mm1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.locator(".reader-transcript summary").click();
+      await page.locator(".reader-timed").first().waitFor();
+    },
+  },
   { name: "reader-failed", path: "/items/f1", states: ["ready"] },
   {
     // Report a problem (decision 847): what is shared is said before anything is.

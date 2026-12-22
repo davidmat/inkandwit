@@ -1043,8 +1043,162 @@
               "latex"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "video"
+              },
+              "src": {
+                "type": "string"
+              },
+              "poster": {
+                "type": "string"
+              },
+              "caption": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Inline"
+                }
+              },
+              "duration": {
+                "type": "number",
+                "minimum": 0
+              },
+              "loop": {
+                "type": "boolean"
+              },
+              "captions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "src": {
+                      "type": "string"
+                    },
+                    "language": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "src"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "transcript": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Block"
+                }
+              }
+            },
+            "required": [
+              "type",
+              "src"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "audio"
+              },
+              "src": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "caption": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Inline"
+                }
+              },
+              "duration": {
+                "type": "number",
+                "minimum": 0
+              },
+              "captions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "src": {
+                      "type": "string"
+                    },
+                    "language": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "src"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "transcript": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Block"
+                }
+              }
+            },
+            "required": [
+              "type",
+              "src"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "embed"
+              },
+              "url": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "url"
+            ],
+            "additionalProperties": false
           }
         ]
+      },
+      "BlockTranscript": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MediaStageStatus"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "src",
+          "status",
+          "error"
+        ],
+        "additionalProperties": false
       },
       "BlockType": {
         "type": "string",
@@ -1056,7 +1210,10 @@
           "quote",
           "image",
           "table",
-          "math"
+          "math",
+          "video",
+          "audio",
+          "embed"
         ]
       },
       "Boldness": {
@@ -3213,6 +3370,45 @@
         ],
         "additionalProperties": false
       },
+      "ExtensionConnection": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "connectedAt": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "expiresAt": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "connectedAt",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "ExtensionConnections": {
+        "type": "object",
+        "properties": {
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExtensionConnection"
+            }
+          }
+        },
+        "required": [
+          "connections"
+        ],
+        "additionalProperties": false
+      },
       "ExtensionSession": {
         "type": "object",
         "properties": {
@@ -4164,6 +4360,9 @@
                   }
                 ]
               },
+              "partial": {
+                "type": "boolean"
+              },
               "error": {
                 "type": [
                   "string",
@@ -4174,6 +4373,7 @@
             "required": [
               "status",
               "source",
+              "partial",
               "error"
             ],
             "additionalProperties": false
@@ -4203,13 +4403,20 @@
               "error"
             ],
             "additionalProperties": false
+          },
+          "body": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlockTranscript"
+            }
           }
         },
         "required": [
           "itemId",
           "player",
           "transcript",
-          "visual"
+          "visual",
+          "body"
         ],
         "additionalProperties": false
       },
@@ -7001,6 +7208,20 @@
         },
         "required": [
           "note"
+        ],
+        "additionalProperties": false
+      },
+      "RequestBlockTranscript": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          }
+        },
+        "required": [
+          "src"
         ],
         "additionalProperties": false
       },
@@ -10029,7 +10250,7 @@
     "/items/{id}/media": {
       "get": {
         "operationId": "getMedia",
-        "summary": "The player, transcript state and visual pass of a video or audio item",
+        "summary": "The player, transcript state and visual pass of a video or audio item, and the transcripts of what plays in any item's body",
         "security": [
           {
             "session": []
@@ -10055,6 +10276,62 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/items/{id}/media/transcript": {
+      "post": {
+        "operationId": "requestBlockTranscript",
+        "summary": "Makes the transcript of one video or recording in an item's body",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "src": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192
+                  }
+                },
+                "required": [
+                  "src"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Done."
           },
           "default": {
             "description": "The request failed; `error` says why.",
@@ -14112,6 +14389,82 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SignInWays"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/extensions": {
+      "get": {
+        "operationId": "extensionConnections",
+        "summary": "The Chrome extensions connected to the account, newest first",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionConnections"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/extensions/{id}": {
+      "delete": {
+        "operationId": "disconnectExtension",
+        "summary": "Disconnects one of the account's Chrome extensions: its session ends",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionConnections"
                 }
               }
             }

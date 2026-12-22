@@ -46,6 +46,7 @@ import {
   type EntryQuery,
   EntrySaved,
   ExportPlan,
+  ExtensionConnections,
   type GoogleStart,
   GoogleStarted,
   Health,
@@ -164,6 +165,8 @@ export interface Api {
   media(id: string): Promise<ItemMedia>;
   /** Asks for an item's transcript (again). */
   requestTranscript(id: string): Promise<void>;
+  /** Asks for the transcript of a video or a recording in an item's text, by its address. */
+  requestBlockTranscript(id: string, src: string): Promise<void>;
   /** Asks for the visual pass over a video. */
   requestVisualPass(id: string): Promise<void>;
   /** Where a PDF's text is on its pages. */
@@ -368,6 +371,10 @@ export interface Api {
   removePasskey(id: string): Promise<SignInWays>;
   /** Removes the Google account that signs in to the account, while a passkey remains. */
   removeGoogle(): Promise<SignInWays>;
+  /** The Chrome extensions connected to the account, newest first (#240). */
+  extensionConnections(): Promise<ExtensionConnections>;
+  /** Disconnects one of them: its session ends. Answers the ones left. */
+  disconnectExtension(id: string): Promise<ExtensionConnections>;
   /** The invitations the member sent, and how many more they can send. */
   myInvites(): Promise<MyInvites>;
   sendInvite(email: string): Promise<MyInvites>;
@@ -508,6 +515,9 @@ export function createApi(
     },
     async requestTranscript(itemId) {
       await unwrap(client.POST("/items/{id}/transcript", id(itemId)));
+    },
+    async requestBlockTranscript(itemId, src) {
+      await unwrap(client.POST("/items/{id}/media/transcript", { ...id(itemId), body: { src } }));
     },
     async requestVisualPass(itemId) {
       await unwrap(client.POST("/items/{id}/visual-pass", id(itemId)));
@@ -1068,6 +1078,14 @@ export function createApi(
     },
     async removeGoogle() {
       return SignInWays.parse(await unwrap(client.DELETE("/membership/google")));
+    },
+    async extensionConnections() {
+      return ExtensionConnections.parse(await unwrap(client.GET("/membership/extensions")));
+    },
+    async disconnectExtension(connectionId) {
+      return ExtensionConnections.parse(
+        await unwrap(client.DELETE("/membership/extensions/{id}", id(connectionId))),
+      );
     },
     async myInvites() {
       return MyInvites.parse(await unwrap(client.GET("/invites")));
