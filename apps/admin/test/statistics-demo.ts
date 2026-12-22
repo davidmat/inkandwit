@@ -33,6 +33,8 @@ export function demoStatistics(days: number, at: number): PortalStatistics {
   const today = at - (at % DAY_MS);
   const first = today - (STAT_DAYS_MAX - 1) * DAY_MS;
   const random = seeded(19);
+  // The jobs' own, drawn once for each of them: a new job then changes no other figure.
+  const jobRandom = seeded(23);
   const all: Record<string, number[]> = {};
   const set = (name: string, day: number, value: number) => {
     all[name] ??= new Array<number>(STAT_DAYS_MAX).fill(0);
@@ -171,10 +173,14 @@ export function demoStatistics(days: number, at: number): PortalStatistics {
     // The schedule runs every quarter of an hour.
     const turns = Math.round(96 * part);
     for (const job of JOB_NAMES) {
-      const failed = job === "periodicals" && random() < 0.05 ? 1 : 0;
+      const failed = job === "periodicals" && jobRandom() < 0.05 ? 1 : 0;
       set(`jobs.${job}.ok`, day, turns - failed);
       set(`jobs.${job}.failed`, day, failed);
-      set(`jobs.${job}.ms`, day, turns * (job === "periodicals" ? 2_400 : 260) * (0.8 + random()));
+      set(
+        `jobs.${job}.ms`,
+        day,
+        turns * (job === "periodicals" ? 2_400 : 260) * (0.8 + jobRandom()),
+      );
     }
   }
 

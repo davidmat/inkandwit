@@ -92,6 +92,17 @@ export interface AgentCase {
   mentions: string[];
 }
 
+export interface RecipeCase {
+  id: string;
+  url: string;
+  /** The saved listing page the recipe is run on. */
+  html: string;
+  /** What the model is shown of it (`pageOutline`). */
+  outline: string;
+  /** Entries of the site's own feed that the page lists. */
+  known: { url: string; title: string; published: number | null }[];
+}
+
 export interface CaseOf {
   decide: DecideCase;
   repair: RepairCase;
@@ -103,6 +114,7 @@ export interface CaseOf {
   agent: AgentCase;
   websearch: WebSearchCase;
   describe: DescribeCase;
+  recipe: RecipeCase;
 }
 
 export interface SharedOf {
@@ -116,6 +128,7 @@ export interface SharedOf {
   agent: { shelf: { id: string; title: string; text: string }[] };
   websearch: null;
   describe: null;
+  recipe: null;
 }
 
 export type BenchWorkload = keyof CaseOf;

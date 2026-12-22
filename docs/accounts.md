@@ -116,8 +116,8 @@ What happens as a member's spend in the month grows:
 | Spent | What waits | What goes on |
 |---|---|---|
 | Under 80% of the allowance | Nothing | Everything |
-| From 80% | The Librarian's own initiatives: discovery, insights, upkeep of pages, links between highlights, pitches | Summaries, page writing, Chat, answers to comments, drafts the member asks for |
-| From 100% | Work on request too: Chat, page writing, answers to comments, drafts, search by meaning | The summary and the transcript of a new save. Search goes by keyword |
+| From 80% | The Librarian's own initiatives: discovery, insights, upkeep of pages, links between highlights, pitches, and the transcripts of videos and recordings inside an article that nobody asked for | Summaries, page writing, Chat, answers to comments, drafts the member asks for |
+| From 100% | Work on request too: Chat, page writing, answers to comments, drafts, search by meaning, the transcript of a video or a recording inside an article | The summary and the transcript of a new save. Search goes by keyword |
 | From 200% | The summary and the transcript of a new save too, and X posts are read as pages | Saving, reading, highlights, notes, search by keyword, Periodicals |
 
 Saving, reading and search always go on. A summary or a transcript that waited is made once the month has turned, or as soon as the admin raises the allowance: the background job **Stalled pipeline stages** queues it. Nothing is lost and nothing counts as failed.
@@ -136,7 +136,7 @@ At the limit four things find no room:
 
 - a PDF or EPUB the member uploads;
 - the file behind a saved link: a PDF, an EPUB, a recording;
-- the recording a transcript is made from;
+- the recording an episode's or a video's transcript is made from (one inside an article is held only while it is listened to, and needs no room: decision 1051);
 - the picture of a capture.
 
 Each is answered with the same line, which names no amount: "The library has no room for more files. Deleting some permanently makes room, and links still save as always."
@@ -266,6 +266,18 @@ A member deletes their own account in the web app, at the end of **Account** in 
 
 Within the 30 days, signing in with the passkey says on which day the account will be gone and offers **Keep my account**. The passkey is asked for once more, and the account is open again with everything in it. An account that the admin removed cannot be kept this way: its member is told to ask the admin.
 
+## Download everything
+
+**Your data** in Membership lists the archives your library makes, and each is downloaded with its own link (decision 965). They are ZIP files, and they open everywhere:
+
+- **Data**: a README that says what is where, your Encyclopedia pages and your drafts as Markdown, and every other thing that is kept about you as JSON, a file for each kind.
+- **Items**, 500 to an archive: each thing you saved as Markdown to read, with its summary, your highlights and notes, and its text; and as JSON with everything read from it.
+- **Files**, up to 500 files or 500 MB to an archive: the saved copies of pages, your uploads, recordings and captures.
+
+Nothing is prepared or kept for it: an archive is written while it is downloaded. Only the web app's own session can do it, not the extension or a connected assistant.
+
+The README names what is left out and why: secrets such as the keys of a session, copies of what is in the archives already, and what your use cost, which no member is shown (decision 840). For the admin and whoever changes the app: `EXPORT` in `apps/api/src/export.ts` has a rule for every table with a member's rows, and a test fails when one is missing.
+
 ## What deletion removes
 
 The background job **Account removals** (`removals`, every 15 minutes) first deletes the requests for an invitation that waited 90 days, the links back into an account that were made more than a day ago, the unused invites that closed 30 days ago, what was kept for a round trip to Google that did not come back in its 10 minutes, and what was kept of a page shared with Report a problem once its share was stopped or is 30 days old ([Admin portal](admin-portal.md#reports)). It then looks for accounts whose day has passed and deletes, in this order (decision 804):
@@ -285,6 +297,10 @@ What is left afterwards (decision 805):
 - A connected assistant's grant is kept by the connector's own Worker. It is revoked the next time the assistant uses it, and it expires by itself after 30 days without use. It opens nothing in the meantime, because every call checks the account.
 - Cloudflare keeps 30 days of history of the database so that a mistake can be undone (D1 Time Travel). Deleted rows are in that history until it ages out. Nothing reads them unless the whole database is restored to an earlier moment.
 
+What goes while an account is open, and after how long, is on a page of its own: [What is kept, and for how long](retention.md).
+
 ## Signing out
 
 Sessions are kept in the database and checked on every request (an API instance trusts a session for at most 30 seconds, decision 412), so signing out in the app ends that session at once. Signing out also removes the offline copies kept on that device.
+
+Each Chrome extension connected to the account is listed in Membership, under **Extension and assistants**, with the day it connected and the day its session ends (half a year later). **Disconnect** deletes that session, and the extension is refused within 30 seconds and asks to be connected again (decision 916). Only the web app's own session can see or end them.

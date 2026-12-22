@@ -191,6 +191,8 @@ export class FakeGateway {
     { start: 6, end: 14, text: "Saving should never wait for extraction to finish." },
     { start: 16, end: 25, text: "Each stage can be retried without losing earlier work." },
   ];
+  /** Whether the transcript's JSON breaks after its first two segments, as a model's may (#215). */
+  transcriptBreaks = false;
   /** What the visual pass says a video shows. */
   scenes = [{ start: 30, end: 75, text: "A slide titled Backpressure lists three queue metrics." }];
 
@@ -204,8 +206,13 @@ export class FakeGateway {
     const reply = prompt.includes("Transcribe everything")
       ? { language: "en", segments: this.spoken }
       : { scenes: this.scenes };
+    let text = JSON.stringify(reply);
+    if (this.transcriptBreaks && "segments" in reply) {
+      const whole = JSON.stringify(reply.segments.slice(0, 2));
+      text = `{"language":"en","segments":${whole.slice(0, -1)},{"start":16,"end"`;
+    }
     return {
-      candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] } }],
+      candidates: [{ content: { parts: [{ text }] } }],
       usageMetadata: { promptTokenCount: 20_000, candidatesTokenCount: 800 },
     };
   }

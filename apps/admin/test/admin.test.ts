@@ -216,7 +216,9 @@ const pathOf = (pattern: string) =>
           ? "req-1"
           : pattern.startsWith("/reports/")
             ? "rep-2"
-            : "inv-open",
+            : pattern.startsWith("/feeds/")
+              ? "feed-1"
+              : "inv-open",
     );
 const OPEN = new Set(["/health", "/sign-in", "/auth", "/signed-out"]);
 const routes = () =>
@@ -469,6 +471,9 @@ describe("what every answer carries", () => {
       "/statistics?days=90",
       "/models",
       "/integrations",
+      "/feeds",
+      // A feed's name, its page's address and its entries, each with markup in it.
+      "/feeds/feed-2",
       "/reports",
       // A member's words, a page's address and its text, each with markup in it.
       "/reports/rep-1",
@@ -530,6 +535,45 @@ describe("the pages", () => {
     expect(html).toContain('<span class="chip">Admin</span>');
     expect(html).toContain("No session now");
     expect(called("members").length).toBe(1);
+  });
+
+  it("pages through the members when one answer does not hold them all (#422)", async () => {
+    const cookie = await signIn();
+    const whole = await (await get("/members", cookie)).text();
+    expect(whole).not.toContain("The next accounts");
+    expect(whole).not.toContain('name="from"');
+    library.membersPage = 1;
+    const first = await (await get("/members", cookie)).text();
+    expect(first).toContain("Accounts 1 to 1 of 2, oldest first.");
+    expect(first).toContain('<a href="/members?from=1">The next accounts</a>');
+    expect(first).not.toContain('action="/members/m2/pause"');
+    const second = await (await get("/members?from=1", cookie)).text();
+    expect(second).toContain("Accounts 2 to 2 of 2, oldest first.");
+    expect(second).toContain('<a href="/members">The first accounts</a>');
+    expect(second).toContain('href="/members/m2/remove?from=1"');
+    // A change on a later page comes back to that page, taken or refused.
+    expect(second).toMatch(/action="\/members\/m2\/pause"[\s\S]*?name="from" value="1"/);
+    const paused = await post("/members/m2/pause", cookie, { from: "1" });
+    expect(paused.status).toBe(303);
+    expect(paused.headers.get("Location")).toBe("/members?from=1");
+    const again = await post("/members/m2/pause", cookie, { from: "1" });
+    expect(again.status).toBe(409);
+    expect(await again.text()).toContain("Accounts 2 to 2 of 2");
+    const invites = await post("/members/m2/invites", cookie, { left: "2", from: "1" });
+    expect(invites.headers.get("Location")).toBe("/members?from=1");
+    // Ways to sign in sit on every page, and come back to the one they were set on.
+    expect(second).toMatch(
+      /action="\/ways\/google" id="ways">\s*<input type="hidden" name="from" value="1"/,
+    );
+    const google = await post("/ways/google", cookie, { on: "1", from: "1" });
+    expect(google.headers.get("Location")).toBe("/members?from=1#ways");
+    // The removal's own page finds the account on the page it was linked from.
+    const remove = await (await get("/members/m2/remove?from=1", cookie)).text();
+    expect(remove).toContain("Remove ");
+    expect(remove).toContain('href="/members?from=1"');
+    expect(await (await get("/members?from=7", cookie)).text()).toContain(
+      "No account from here on: there are 2.",
+    );
   });
 
   it("shows who signs in with Google, and turns it on and off where there is a client", async () => {
@@ -626,6 +670,109 @@ describe("the pages", () => {
     html = await (await get("/integrations", cookie)).text();
     expect(html).toContain('<h2 id="x-name">X <span class="chip">Not set up</span></h2>');
     expect(html).toContain("This environment has no X API token.");
+  });
+
+  it("lists the feeds made from pages, and what is wrong with one", async () => {
+    const cookie = await signIn();
+    const html = await (await get("/feeds", cookie)).text();
+    expect(called("feeds")).toEqual([["feeds"]]);
+    expect(html).toContain('<a href="/feeds" aria-current="page">Feeds</a>');
+    expect(html).toContain('<a href="/feeds/feed-1">Engineering notes</a>');
+    expect(html).toContain("notes.example");
+    expect(html).toContain('<span class="chip ok">Working</span>');
+    expect(html).toContain('<span class="chip failed">Failing</span>');
+    expect(html).toContain("the recipe finds nothing on the page, which may have changed");
+    expect(html).toContain("Has a feed of its own now");
+    library.feedList = [];
+    expect(await (await get("/feeds", cookie)).text()).toContain("No feed has been made yet.");
+  });
+
+  it("shows a feed with its recipe, and what a page says stays text", async () => {
+    const cookie = await signIn();
+    let html = await (await get("/feeds/feed-1", cookie)).text();
+    expect(html).toMatch(/name="entry" value="article\.post"/);
+    expect(html).toMatch(/name="link" value="h2 a"/);
+    expect(html).toMatch(/name="title-selector" value=""/);
+    expect(html).toContain("How we moved a queue");
+    const [, odd] = library.feedList;
+    if (!odd) throw new Error("no feed");
+    odd.ownFeed = "javascript:alert(2)";
+    html = await (await get("/feeds/feed-2", cookie)).text();
+    expect(html).not.toContain("<script>");
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain('href="javascript:');
+    expect(html).toContain('<span class="address">javascript:alert(2)</span>');
+    const gone = await get("/feeds/no-such-feed", cookie);
+    expect(gone.status).toBe(404);
+    expect(await gone.text()).toContain("There is no such feed, or no longer.");
+  });
+
+  it("tries a recipe before it is saved, and saves what was tried", async () => {
+    const cookie = await signIn();
+    const form = {
+      title: "Notes",
+      entry: " li.post ",
+      link: "a",
+      "title-selector": "h3",
+      date: "",
+      summary: "",
+    };
+    const recipe = { entry: "li.post", link: "a", title: "h3", date: null, summary: null };
+    const tried = await post("/feeds/feed-1/preview", cookie, form);
+    expect(tried.status).toBe(200);
+    expect(called("previewFeed")).toEqual([["previewFeed", "feed-1", recipe]]);
+    expect(called("changeFeed")).toEqual([]);
+    let html = await tried.text();
+    expect(html).toContain("1 entry on the page as it is now. The recipe is not saved yet.");
+    expect(html).toContain("Found &lt;b&gt;now&lt;/b&gt;");
+    // The form holds what was tried, so Save keeps it.
+    expect(html).toMatch(/name="entry" value="li\.post"/);
+    expect(html).toMatch(/name="title" value="Notes"/);
+    library.preview = { problem: "refused" };
+    html = await (await post("/feeds/feed-1/preview", cookie, form)).text();
+    expect(html).toContain("Nothing: the site refused to show the page.");
+
+    const saved = await post("/feeds/feed-1", cookie, form);
+    expect(saved.status).toBe(303);
+    expect(saved.headers.get("Location")).toBe("/feeds/feed-1");
+    expect(called("changeFeed")).toEqual([["changeFeed", "feed-1", { title: "Notes", recipe }]]);
+    // One that cannot be saved says so, and loses nothing that was typed.
+    const refused = await post("/feeds/feed-1", cookie, { ...form, entry: "", date: "time.at" });
+    expect(refused.status).toBe(400);
+    html = await refused.text();
+    expect(html).toContain("A recipe needs an entry.");
+    expect(html).toMatch(/name="date" value="time\.at"/);
+  });
+
+  it("has a model write a recipe again, and saves nothing by itself", async () => {
+    const cookie = await signIn();
+    const html = await (await post("/feeds/feed-1/repair", cookie)).text();
+    expect(called("repairFeed")).toEqual([["repairFeed", "feed-1"]]);
+    expect(html).toContain("What the model&#39;s recipe finds");
+    expect(html).toMatch(/name="entry" value="div\.repaired"/);
+    expect(called("changeFeed")).toEqual([]);
+  });
+
+  it("reads, pauses and deletes a feed, a deletion only when it was ticked", async () => {
+    const cookie = await signIn();
+    expect((await post("/feeds/feed-1/run", cookie)).status).toBe(303);
+    expect(called("runFeed")).toEqual([["runFeed", "feed-1"]]);
+    await post("/feeds/feed-1/pause", cookie, { paused: "1" });
+    expect(await (await get("/feeds/feed-1", cookie)).text()).toMatch(
+      /name="paused" value="0"[\s\S]*?Resume/,
+    );
+    await post("/feeds/feed-1/pause", cookie, { paused: "0" });
+    await post("/feeds/feed-1/pause", cookie, { paused: "yes" });
+    expect(called("setFeedPaused")).toEqual([
+      ["setFeedPaused", "feed-1", true],
+      ["setFeedPaused", "feed-1", false],
+    ]);
+    await post("/feeds/feed-1/delete", cookie);
+    expect(called("removeFeed")).toEqual([]);
+    const removed = await post("/feeds/feed-1/delete", cookie, { sure: "1" });
+    expect(removed.headers.get("Location")).toBe("/feeds");
+    expect(called("removeFeed")).toEqual([["removeFeed", "feed-1"]]);
+    expect((await post("/feeds/feed-1/run", cookie)).status).toBe(404);
   });
 
   it("lists the pages members shared, and counts them on the overview", async () => {

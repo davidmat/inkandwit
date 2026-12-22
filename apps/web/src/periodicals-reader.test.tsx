@@ -205,6 +205,19 @@ describe("Periodicals as a feed reader", () => {
     );
   });
 
+  it("says that a new subscription is being read, not that everything was", async () => {
+    render(
+      <Periodicals
+        api={api({
+          sources: async () => ({ sources: [source({ status: "pending", unreadCount: 0 })] }),
+          entries: async () => ({ entries: [], next: null }),
+        })}
+      />,
+    );
+    expect(await screen.findByText(/A new subscription is being read/)).toBeTruthy();
+    expect(screen.queryByText(/You have read everything/)).toBeNull();
+  });
+
   it("opens an entry in the reader, marks it read and keeps the row in the Unread list", async () => {
     const markEntryRead = vi.fn(async (id: string, read: boolean) =>
       entry({ id, readAt: read ? 99 : null }),
@@ -652,6 +665,50 @@ describe("Periodicals as a feed reader", () => {
     ).toEqual(["slides.pdf"]);
   });
 
+  it("draws the videos, recordings and embeds of an entry's text, and not again what plays above it", async () => {
+    render(
+      <Periodicals
+        at="/periodicals/entries/e1?view=all"
+        api={api({
+          entries: async () => ({ entries: [entry({ readAt: 5 })], next: null }),
+          entryContent: async () =>
+            content({
+              blocks: [
+                { type: "paragraph", content: [{ text: "The words." }] },
+                // WordPress writes the enclosure into the text too, with a query of its own.
+                { type: "audio", src: "https://cdn.example.org/show-12.mp3?_=1" },
+                { type: "video", src: "https://cdn.example.org/clip.mp4" },
+                { type: "video", src: "https://www.youtube.com/watch?v=q1Talk" },
+                { type: "audio", src: "https://cdn.example.org/other.mp3", title: "A bonus" },
+                { type: "embed", url: "https://codepen.io/a/embed/b", title: "A pen" },
+              ],
+              enclosures: [
+                { url: "https://cdn.example.org/show-12.mp3", type: "audio/mpeg", length: 1000 },
+              ],
+            }),
+        })}
+      />,
+    );
+    const text = await screen.findByTestId("reader");
+    await within(text).findByText("The words.");
+    expect(text.querySelector("video")?.getAttribute("src")).toBe(
+      "https://cdn.example.org/clip.mp4",
+    );
+    expect([...text.querySelectorAll("audio")].map((a) => a.getAttribute("src"))).toEqual([
+      "https://cdn.example.org/other.mp3",
+    ]);
+    expect(within(text).getByRole("button", { name: "Play on YouTube" })).toBeTruthy();
+    expect(text.querySelector("iframe")).toBeNull();
+    // An entry is not an item: no transcript, and none is offered (docs/mixed-media.md, step 2).
+    expect(text.querySelector(".reader-transcript, .reader-transcript-state")).toBeNull();
+    expect(within(text).queryByRole("button", { name: /transcript/i })).toBeNull();
+    expect(within(text).getByRole("link", { name: "A pen" }).getAttribute("href")).toBe(
+      "https://codepen.io/a/embed/b",
+    );
+    // The enclosure keeps its own player, above the text.
+    expect(document.querySelectorAll("audio")).toHaveLength(2);
+  });
+
   it("plays an episode in an entry with back, on and the kept speed, as the reader does (decision 915)", async () => {
     window.localStorage.setItem("library:playback-rate", "1.2");
     render(
@@ -714,6 +771,8 @@ describe("Periodicals as a feed reader", () => {
         />,
       );
       await waitFor(() => expect(document.querySelectorAll("audio")).toHaveLength(2));
+      // The players are drawn a moment before they listen for `play`.
+      await waitFor(() => expect(handlers.get("seekforward")).toBeTruthy());
       const [first, second] = [...document.querySelectorAll("audio")] as HTMLAudioElement[];
       for (const audio of [first, second]) {
         Object.defineProperty(audio, "duration", { configurable: true, value: 600 });

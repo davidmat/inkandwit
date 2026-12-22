@@ -9,6 +9,7 @@ import {
   BudgetRefused,
   type Cue,
   type Models,
+  type Priority,
   parseVtt,
   VISUAL_GENERATOR,
   visualPass,
@@ -17,6 +18,7 @@ import {
 import { findMedia } from "@library/extractor/documents";
 import type {
   Block,
+  BlockTranscript,
   Item,
   ItemMedia,
   MediaPlayer,
@@ -25,7 +27,7 @@ import type {
 } from "@library/schema";
 import { inlineText, youtubeVideoId } from "@library/schema";
 import { FetchError, readCapped, readTextCapped } from "@library/schema/fetch";
-import { changeRow } from "./changes";
+import { changeRow, changeRowRead } from "./changes";
 import { WorkloadOff } from "./integrations/models";
 import type { Library, SnapshotRecord } from "./library";
 import { appendToItemIndex } from "./search";
@@ -181,15 +183,15 @@ export async function storeMedia(
 
 /**
  * Transcribes stored audio with the speech workload, in pieces when it is long. Progress is kept
- * in R2 after every piece, so a retried delivery carries on where the last one stopped.
+ * in R2 (under `partial`) after every piece, so a retried delivery carries on where the last one
+ * stopped, unless the file is not the size it was.
  */
 export async function transcribeStored(
   bucket: R2Bucket,
   models: Models,
-  userId: string,
-  itemId: string,
-  key: string,
+  file: { key: string; partial: string; priority: Priority },
 ): Promise<{ cues: Cue[]; language: string | null }> {
+  const { key } = file;
   const head = await bucket.head(key);
   if (!head) throw new Error(`the media file ${key} is missing from R2`);
   const contentType = head.httpMetadata?.contentType ?? "";
@@ -201,21 +203,24 @@ export async function transcribeStored(
       `long ${contentType || "media"} files cannot be transcribed yet (only MP3 and AAC are split)`,
     );
   const step = SPLITTABLE.test(contentType) ? piece : Math.max(piece, head.size);
-  const partial = (await (
-    await bucket.get(partialKey(userId, itemId))
-  )?.json<{
+  const kept = await (await bucket.get(file.partial))?.json<{
+    size?: number;
     next: number;
     elapsed: number;
     cues: Cue[];
     language: string | null;
-  }>()) ?? { next: 0, elapsed: 0, cues: [], language: null };
+  }>();
+  const partial =
+    kept && (kept.size ?? head.size) === head.size
+      ? kept
+      : { size: head.size, next: 0, elapsed: 0, cues: [], language: null };
   while (partial.next < head.size) {
     const object = await bucket.get(key, { range: { offset: partial.next, length: step } });
     if (!object) throw new Error(`the media file ${key} is missing from R2`);
     const bytes = new Uint8Array(await object.arrayBuffer());
     // The file changed under the transcript (replaced or cut short): stop rather than loop.
     if (bytes.byteLength === 0) throw new Error(`the media file ${key} ended before its size`);
-    const result = await models.transcribe(bytes, "essential");
+    const result = await models.transcribe(bytes, file.priority);
     const offset = partial.elapsed;
     partial.cues.push(
       ...result.cues.map((c) => ({ start: c.start + offset, end: c.end + offset, text: c.text })),
@@ -224,18 +229,20 @@ export async function transcribeStored(
     // The piece's length: as the model measured it, else up to its last words.
     partial.elapsed += result.duration ?? result.cues.at(-1)?.end ?? 0;
     partial.next += bytes.byteLength;
-    if (partial.next < head.size)
-      await bucket.put(partialKey(userId, itemId), JSON.stringify(partial));
+    if (partial.next < head.size) await bucket.put(file.partial, JSON.stringify(partial));
   }
-  await bucket.delete(partialKey(userId, itemId));
+  await bucket.delete(file.partial);
   return { cues: partial.cues, language: partial.language };
 }
 
-/** Captions the platform publishes for a saved page, read from the first track that works. */
-async function captionsFor(html: string, url: string, deps: MediaDeps): Promise<Cue[] | null> {
-  for (const track of findMedia(html, url).captions) {
+/** The first of these caption files that can be read. */
+export async function readCaptions(
+  addresses: string[],
+  deps: Pick<MediaDeps, "fetchFile">,
+): Promise<Cue[] | null> {
+  for (const address of addresses) {
     try {
-      const response = await deps.fetchFile(track.url);
+      const response = await deps.fetchFile(address);
       if (!response.ok) {
         await response.body?.cancel().catch(() => {});
         continue;
@@ -262,7 +269,11 @@ export async function transcriptFor(
     ? await (await bucket.get(snapshot.key))?.text()
     : undefined;
   if (html) {
-    const cues = await captionsFor(html, item.url, deps);
+    // Captions the platform publishes for the saved page.
+    const cues = await readCaptions(
+      findMedia(html, item.url).captions.map((track) => track.url),
+      deps,
+    );
     if (cues) {
       const found = findMedia(html, item.url);
       const mediaUrl = youtubeUrl(item) ? null : (found.audio ?? found.video);
@@ -305,7 +316,11 @@ export async function transcriptFor(
       await (deps.keepFile ? deps.keepFile(response, store) : store());
     }
   }
-  const { cues, language } = await transcribeStored(bucket, models, userId, item.id, key);
+  const { cues, language } = await transcribeStored(bucket, models, {
+    key,
+    partial: partialKey(userId, item.id),
+    priority: "essential",
+  });
   return { cues, source: "transcribe", language, mediaKey: key, mediaUrl };
 }
 
@@ -325,6 +340,9 @@ export function transcriptRendition(
     duration: result.cues.at(-1)?.end ?? 0,
     mediaKey: result.mediaKey,
     mediaUrl: result.mediaUrl,
+    // Lines may be missing: the reader says so and offers to make it again (#215). Always
+    // written, so a rendition without it is one made before, read again once (`partialOf`).
+    partial: result.partial === true,
   };
   const generator = `${result.source}@1`;
   return [
@@ -454,7 +472,7 @@ export async function transcribeItem(
       cues: result.cues,
       source: result.source,
       language: result.language,
-      // Stored so that #215 can show it and redo the stage (decision 611).
+      // The rendition carries it too, for the reader (#215).
       ...(result.partial ? { partial: true } : {}),
     }),
     { httpMetadata: { contentType: "application/json" } },
@@ -563,12 +581,53 @@ function stageStatus(job: { status: string } | null, ready: boolean): MediaStage
   return job.status === "failed" ? "failed" : job.status === "done" ? "done" : "pending";
 }
 
-/** What the item page needs to play an item and show its transcript and visual pass. */
+/**
+ * Whether a transcript is partial. A rendition made before #215 has no flag, and a model's
+ * transcript of then kept it only in its file in R2 (decision 611): that file is read once, and
+ * the flag written onto the rendition, so it is never read again.
+ */
+async function partialOf(
+  db: D1Database,
+  userId: string,
+  itemId: string,
+  transcript: Record<string, unknown> | null,
+  bucket?: R2Bucket,
+): Promise<boolean> {
+  if (!transcript) return false;
+  if (typeof transcript.partial === "boolean") return transcript.partial;
+  if (transcript.source !== "watch" || !bucket) return false;
+  const file = await bucket.get(transcriptKey(userId, itemId));
+  if (!file) return false;
+  const partial = ((await file.json()) as { partial?: boolean }).partial === true;
+  const at = now();
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE renditions SET data = json_set(data, '$.partial', json(?)), updated_at = ?
+         WHERE user_id = ? AND item_id = ? AND kind = 'transcript' AND json_extract(data, '$.partial') IS NULL`,
+      )
+      .bind(partial ? "true" : "false", at, userId, itemId),
+    // Clients keep renditions too: the change row says what the row holds now.
+    changeRowRead(db, userId, "rendition", `${itemId}:transcript`, {
+      sql: `SELECT json_object('itemId', item_id, 'kind', kind, 'generator', generator, 'status', status,
+                'data', json(data), 'updatedAt', updated_at) AS fields
+              FROM renditions WHERE user_id = ? AND item_id = ? AND kind = 'transcript'`,
+      bind: [userId, itemId],
+    }),
+  ]);
+  return partial;
+}
+
+/**
+ * What the item page needs to play an item and show its transcript and visual pass, and how the
+ * transcripts of what plays in its body stand (`body`, from `blockTranscripts`).
+ */
 export async function itemMedia(
   db: D1Database,
   library: Library,
   item: Item,
   fileUrl: string,
+  body: BlockTranscript[],
   bucket?: R2Bucket,
 ): Promise<ItemMedia> {
   const [renditions, jobs, snapshot] = await Promise.all([
@@ -580,7 +639,8 @@ export async function itemMedia(
       .all<{ kind: string; data: string }>(),
     db
       .prepare(
-        "SELECT stage, status, error FROM jobs WHERE user_id = ? AND item_id = ? AND stage IN ('transcribe', 'visual')",
+        // The item's own: a transcript of something in its body names the block as its target.
+        "SELECT stage, status, error FROM jobs WHERE user_id = ? AND item_id = ? AND stage IN ('transcribe', 'visual') AND target_id = ''",
       )
       .bind(library.userId, item.id)
       .all<{ stage: string; status: string; error: string | null }>(),
@@ -596,7 +656,9 @@ export async function itemMedia(
   let player: MediaPlayer | null = null;
   const videoId = youtubeUrl(item) ? youtubeVideoId(new URL(item.url)) : null;
   const kind = item.type === "audio" ? "audio" : "video";
-  if (videoId) player = { kind: "youtube", videoId };
+  // Anything else opens as its text, and what it plays is in there (decision 1040).
+  if (item.type !== "video" && item.type !== "audio") player = null;
+  else if (videoId) player = { kind: "youtube", videoId };
   else if (snapshot && isMediaType(snapshot.contentType)) player = { kind, src: fileUrl };
   else if (transcript?.mediaKey) player = { kind, src: fileUrl };
   else if (typeof transcript?.mediaUrl === "string")
@@ -614,20 +676,31 @@ export async function itemMedia(
     if (src) player = { kind: found?.audio ? "audio" : kind, src };
   }
   const transcribeJob = job("transcribe");
+  const partial = await partialOf(db, library.userId, item.id, transcript, bucket);
   const visualJob = job("visual");
   return {
     itemId: item.id,
     player,
     transcript: {
-      status: stageStatus(transcribeJob, transcript !== null),
+      // A partial transcript being made again is pending, and one whose redo failed says why
+      // beside it (#215).
+      status:
+        partial && (transcribeJob?.status === "queued" || transcribeJob?.status === "running")
+          ? "pending"
+          : stageStatus(transcribeJob, transcript !== null),
       source: (transcript?.source as ItemMedia["transcript"]["source"]) ?? null,
-      error: transcript ? null : (transcribeJob?.error ?? null),
+      partial,
+      error:
+        !transcript || (partial && transcribeJob?.status === "failed")
+          ? (transcribeJob?.error ?? null)
+          : null,
     },
     visual: {
       status: stageStatus(visualJob, visual !== null),
       scenes: (visual?.scenes as VisualScene[] | undefined) ?? [],
       error: visual ? null : (visualJob?.error ?? null),
     },
+    body,
   };
 }
 

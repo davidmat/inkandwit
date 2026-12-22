@@ -1,7 +1,7 @@
 /**
- * X Articles kept in an older layout are read again into the items that hold them (#346, decision
- * 672), so no one has to save the link again, on every run of the cron step `x-compliance`. X is
- * read first; only once the new capture holds the Article's text in the current layout are the
+ * X Articles kept in an older layout, and posts whose video was kept as a poster, are read again
+ * into the items that hold them (#346 and #514, decisions 672, 1044 and 1058), so no one has to
+ * save the link again, on every run of the cron step `x-compliance`. X is read first; only once the new capture holds the Article's text in the current layout are the
  * items captured again (from that capture, without another read), so an item never loses text it
  * has to a read that came back with less. Once read, a capture is not picked again.
  */
@@ -14,8 +14,8 @@ import { ARTICLE_LAYOUT, type XApi, xArticleLacksText, xCapture } from "./x-api"
 import { xUpkeep } from "./x-booking";
 
 /**
- * Most captures looked at in one run. Only captures kept before the layout was marked match, a
- * set that stops growing with this change, so a capture no item can take (all deleted, or saved
+ * Most captures looked at in one run. Only captures kept in an older layout match, a set
+ * that stops growing once a new layout is deployed, so a capture no item can take (all deleted, or saved
  * from the browser) costs a look, never an X read. They are taken in no set order, so such
  * captures never keep the others out of the run.
  */
@@ -112,10 +112,13 @@ export async function refreshOldXArticles(
   if (!(await integrationOn(env.DB, "x"))) return {};
   const rows = await env.DB.prepare(
     `SELECT post_id FROM x_captures WHERE removed_at IS NULL
-       AND thread LIKE '%"article":{%' AND thread NOT LIKE ?
+       AND ((thread LIKE '%"article":{%' AND thread NOT LIKE ?
        -- An Article X gave only the title of is read again when its link is saved again (decision
        -- 670), not here: a layout cannot bring text X does not give.
-       AND thread NOT LIKE '%"html":""%'
+       AND thread NOT LIKE '%"html":""%')
+       -- A video kept as its poster, from before X was asked for its file (decision 1058). A
+       -- thread is read whole, so one video that was asked means all of its videos were.
+       OR (thread LIKE '%"kind":"video"%' AND thread NOT LIKE '%"asked":1%'))
      ORDER BY RANDOM() LIMIT ?`,
   )
     .bind(`%"layout":${ARTICLE_LAYOUT}%`, REFRESH_A_RUN)

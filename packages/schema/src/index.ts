@@ -6,6 +6,7 @@ export * from "./bench";
 export * from "./bounded";
 export * from "./content";
 export * from "./encyclopedia";
+export * from "./feeds";
 export * from "./health";
 export * from "./jobs";
 export * from "./knowledge";

@@ -56,6 +56,7 @@ const OWNED: [prefix: string, params: Record<string, keyof Library | "literal">]
   ["/drafts/{id}", { id: "draft" }],
   ["/push/devices/{id}", { id: "device" }],
   ["/membership/passkeys/{id}", { id: "passkey" }],
+  ["/membership/extensions/{id}", { id: "extension" }],
 ];
 
 /** How Bob's call must end. */
@@ -79,6 +80,10 @@ const BODIES: Record<string, (a: Library) => { body: unknown; outcome?: Outcome;
     discoverSources: () => ({
       body: { kind: "feed", settings: { address: "https://example.com/bobs-own" } },
     }),
+    // Makes a feed of a public page, by a Worker that is never told who asked.
+    makeSource: () => ({
+      body: { kind: "feed", settings: { address: "https://example.com/bobs-own" } },
+    }),
     upload: () => ({ body: null }),
     updateItem: () => ({ body: { doNotProcess: true } }),
     moveToShelf: () => ({ body: { shelf: "reference" } }),
@@ -87,6 +92,7 @@ const BODIES: Record<string, (a: Library) => { body: unknown; outcome?: Outcome;
     saveProgress: () => ({ body: { fraction: 0.5 } }),
     createHighlight: () => ({ body: { quote: "Paragraph 1", prefix: "", suffix: "" } }),
     createCapture: () => ({ body: { kind: "image", source: "https://example.com/picture.png" } }),
+    requestBlockTranscript: () => ({ body: { src: `https://media.example/${CANARY}.mp3` } }),
     addNote: (a) => ({
       body: { targetType: "item", targetId: a.item, body: "Bob's note" },
       outcome: "not found",
@@ -327,7 +333,8 @@ describe("every library stays private", () => {
 
   /**
    * What only the web app's own session may do (`webSession` in index.ts): change the account's
-   * address or its ways to sign in, close it, or send an invitation. The extension's session is
+   * address or its ways to sign in, close it, send an invitation, download the whole library, or
+   * see and end its extensions' sessions. The extension's session is
    * answered 403 there before anything is looked up, for its own account too, so that answer says
    * nothing about anyone's things.
    */
@@ -339,6 +346,10 @@ describe("every library stays private", () => {
     "removePasskey",
     "removeGoogle",
     "sendInvite",
+    "exportPlan",
+    "exportArchive",
+    "extensionConnections",
+    "disconnectExtension",
   ];
 
   // Criterion 20: a second member's extension reaches only their own library. The extension has
@@ -490,6 +501,15 @@ describe("every library stays private", () => {
     transcribe: (userId, a) => [{ stage: "transcribe", userId, itemId: a.item }],
     enrich: (userId, a) => [{ stage: "enrich", userId, itemId: a.item }],
     visual: (userId, a) => [{ stage: "visual", userId, itemId: a.item, requested: true }],
+    media: (userId, a) => [
+      {
+        stage: "media",
+        userId,
+        itemId: a.item,
+        src: `https://media.example/${CANARY}.mp3`,
+        requested: true,
+      },
+    ],
     connect: (userId, a) => [
       { stage: "connect", userId, itemId: a.item, highlightId: a.highlight },
     ],

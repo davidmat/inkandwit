@@ -1,0 +1,6 @@
+{
+  "page": "https://blog.ploeh.dk/archive/",
+  "feed": "https://blog.ploeh.dk/atom.xml",
+  "capturedAt": "2026-12-22T16:52:01Z",
+  "capturedWith": "fetch (Node, GitHub Actions) as \"Mozilla/5.0 (compatible; LibraryBot/1.0; feed reader)\""
+}

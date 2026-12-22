@@ -1,0 +1,46 @@
+# Pages that list articles, each with the feed of the same site: <slug> <page> <feed>. The
+# "Capture corpus pages" workflow (label `capture` on a pull request) fetches every listed page and
+# its feed side by side, when the page has no source file yet, and commits them. The feed says
+# which entries the page has, so a recipe for the page can be scored (docs/generated-feeds.md).
+
+jvns https://jvns.ca/ https://jvns.ca/atom.xml
+danluu https://danluu.com/ https://danluu.com/atom.xml
+brandur-articles https://brandur.org/articles https://brandur.org/articles.atom
+matklad https://matklad.github.io/ https://matklad.github.io/feed.xml
+eli-bendersky https://eli.thegreenplace.net/ https://eli.thegreenplace.net/feeds/all.atom.xml
+lilianweng https://lilianweng.github.io/ https://lilianweng.github.io/index.xml
+hillelwayne https://www.hillelwayne.com/post/ https://www.hillelwayne.com/index.xml
+xeiaso https://xeiaso.net/blog/ https://xeiaso.net/blog.rss
+drewdevault https://drewdevault.com/ https://drewdevault.com/blog/index.xml
+jeffgeerling https://www.jeffgeerling.com/blog https://www.jeffgeerling.com/blog.xml
+overreacted https://overreacted.io/ https://overreacted.io/rss.xml
+nullprogram https://nullprogram.com/index/ https://nullprogram.com/feed/
+without-boats https://without.boats/blog/ https://without.boats/index.xml
+ploeh https://blog.ploeh.dk/archive/ https://blog.ploeh.dk/atom.xml
+krebsonsecurity https://krebsonsecurity.com/ https://krebsonsecurity.com/feed/
+schneier https://www.schneier.com/ https://www.schneier.com/feed/atom/
+troyhunt https://www.troyhunt.com/ https://www.troyhunt.com/rss/
+simonwillison https://simonwillison.net/ https://simonwillison.net/atom/everything/
+fasterthanlime https://fasterthanli.me/articles https://fasterthanli.me/index.xml
+tonsky https://tonsky.me/ https://tonsky.me/atom.xml
+lethain https://lethain.com/ https://lethain.com/feeds.xml
+mitchellh https://mitchellh.com/writing https://mitchellh.com/feed.xml
+cloudflare-blog https://blog.cloudflare.com/ https://blog.cloudflare.com/rss/
+github-blog https://github.blog/latest/ https://github.blog/feed/
+github-changelog https://github.blog/changelog/ https://github.blog/changelog/feed/
+go-blog https://go.dev/blog/all https://go.dev/blog/feed.atom
+rust-blog https://blog.rust-lang.org/ https://blog.rust-lang.org/feed.xml
+kubernetes-blog https://kubernetes.io/blog/ https://kubernetes.io/feed.xml
+nodejs-blog https://nodejs.org/en/blog https://nodejs.org/en/feed/blog.xml
+webkit https://webkit.org/blog/ https://webkit.org/feed/
+tailscale-blog https://tailscale.com/blog https://tailscale.com/blog/index.xml
+fly-blog https://fly.io/blog/ https://fly.io/blog/feed.xml
+stripe-blog https://stripe.com/blog https://stripe.com/blog/feed.rss
+supabase-blog https://supabase.com/blog https://supabase.com/rss.xml
+stackoverflow-blog https://stackoverflow.blog/ https://stackoverflow.blog/feed/
+huggingface-blog https://huggingface.co/blog https://huggingface.co/blog/feed.xml
+bair-blog https://bair.berkeley.edu/blog/ https://bair.berkeley.edu/blog/feed.xml
+quanta https://www.quantamagazine.org/ https://www.quantamagazine.org/feed/
+smashing-magazine https://www.smashingmagazine.com/articles/ https://www.smashingmagazine.com/feed/
+postgresql-news https://www.postgresql.org/about/newsarchive/ https://www.postgresql.org/news.rss
+python-insider https://blog.python.org/ https://blog.python.org/feeds/posts/default

@@ -39,6 +39,52 @@ export function youtubeVideoId(url: URL): string | null {
   return id && VIDEO_ID.test(id) ? id : null;
 }
 
+/** A video on a platform whose player can be put in a page: YouTube or Vimeo. */
+export interface PlatformVideo {
+  platform: "youtube" | "vimeo";
+  id: string;
+  /** The key of an unlisted Vimeo video, without which its player shows nothing. */
+  key?: string;
+}
+
+/** Players of a playlist or a channel's stream, whose names look like a video's ID. */
+const NOT_VIDEOS = new Set(["videoseries", "live_stream"]);
+
+/** The YouTube or Vimeo video an address names: the video's own page, or its embedded player. */
+export function platformVideo(input: string): PlatformVideo | null {
+  let url: URL;
+  try {
+    url = new URL(input);
+  } catch {
+    return null;
+  }
+  if (!isWeb(url)) return null;
+  const h = host(url);
+  // The cookieless host serves the player only; everything else is read as YouTube's own.
+  if (h === "youtube-nocookie.com") url.hostname = "www.youtube.com";
+  const id = youtubeVideoId(url);
+  if (id) return NOT_VIDEOS.has(id) ? null : { platform: "youtube", id };
+  const vimeo =
+    h === "player.vimeo.com"
+      ? /^\/video\/(\d+)\/?$/.exec(url.pathname)
+      : h === "vimeo.com"
+        ? /^\/(\d+)(?:\/([0-9a-f]+))?\/?$/.exec(url.pathname)
+        : null;
+  if (!vimeo?.[1]) return null;
+  const key = vimeo[2] ?? url.searchParams.get("h");
+  return {
+    platform: "vimeo",
+    id: vimeo[1],
+    ...(key && /^[0-9a-f]+$/.test(key) ? { key } : {}),
+  };
+}
+
+/** The canonical page of a platform's video: what a `video` block holds as its `src`. */
+export function platformVideoPage({ platform, id, key }: PlatformVideo): string {
+  if (platform === "youtube") return `https://www.youtube.com/watch?v=${id}`;
+  return `https://vimeo.com/${id}${key ? `/${key}` : ""}`;
+}
+
 /** The X post a URL shows, if any: its author's handle and the post's ID. */
 export function xPost(url: URL): { handle: string; id: string } | null {
   if (!isWeb(url) || !X_HOSTS.has(host(url))) return null;

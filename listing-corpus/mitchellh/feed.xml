@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Mitchell Hashimoto</title>
+    <link>https://mitchellh.com</link>
+    <description>Mitchell Hashimoto&apos;s personal website.</description>
+    <language>en-us</language>
+    <atom:link href="https://mitchellh.com/feed.xml" rel="self" type="application/rss+xml"/>
+    <item>
+      <title>Libghostty 1.0</title>
+      <link>https://mitchellh.com/writing/libghostty-1-0</link>
+      <guid>https://mitchellh.com/writing/libghostty-1-0</guid>
+      <pubDate>Fri, 06 Nov 2026 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>A Terminal Protocol for Program Status (OSC 7501)</title>
+      <link>https://mitchellh.com/writing/program-status-osc7501</link>
+      <guid>https://mitchellh.com/writing/program-status-osc7501</guid>
+      <pubDate>Tue, 06 Oct 2026 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Superlogical</title>
+      <link>https://mitchellh.com/writing/superlogical</link>
+      <guid>https://mitchellh.com/writing/superlogical</guid>
+      <pubDate>Wed, 29 Jul 2026 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Everyone Should Know SIMD</title>
+      <link>https://mitchellh.com/writing/everyone-should-know-simd</link>
+      <guid>https://mitchellh.com/writing/everyone-should-know-simd</guid>
+      <pubDate>Wed, 22 Jul 2026 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Pledging Another $400,000 to the Zig Software Foundation</title>
+      <link>https://mitchellh.com/writing/zig-donation-2026</link>
+      <guid>https://mitchellh.com/writing/zig-donation-2026</guid>
+      <pubDate>Sun, 21 Jun 2026 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Ghostty Is Leaving GitHub</title>
+      <link>https://mitchellh.com/writing/ghostty-leaving-github</link>
+      <guid>https://mitchellh.com/writing/ghostty-leaving-github</guid>
+      <pubDate>Tue, 28 Apr 2026 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Simdutf Can Now Be Used Without libc++ or libc++abi</title>
+      <link>https://mitchellh.com/writing/simdutf-no-libcxx</link>
+      <guid>https://mitchellh.com/writing/simdutf-no-libcxx</guid>
+      <pubDate>Wed, 15 Apr 2026 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>The Building Block Economy</title>
+      <link>https://mitchellh.com/writing/building-block-economy</link>
+      <guid>https://mitchellh.com/writing/building-block-economy</guid>
+      <pubDate>Tue, 07 Apr 2026 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>My AI Adoption Journey</title>
+      <link>https://mitchellh.com/writing/my-ai-adoption-journey</link>
+      <guid>https://mitchellh.com/writing/my-ai-adoption-journey</guid>
+      <pubDate>Thu, 05 Feb 2026 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Don&apos;t Trip[wire] Yourself: Testing Error Recovery in Zig</title>
+      <link>https://mitchellh.com/writing/tripwire</link>
+      <guid>https://mitchellh.com/writing/tripwire</guid>
+      <pubDate>Wed, 21 Jan 2026 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Finding and Fixing Ghostty&apos;s Largest Memory Leak</title>
+      <link>https://mitchellh.com/writing/ghostty-memory-leak-fix</link>
+      <guid>https://mitchellh.com/writing/ghostty-memory-leak-fix</guid>
+      <pubDate>Sat, 10 Jan 2026 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Ghostty Is Now Non-Profit</title>
+      <link>https://mitchellh.com/writing/ghostty-non-profit</link>
+      <guid>https://mitchellh.com/writing/ghostty-non-profit</guid>
+      <pubDate>Wed, 03 Dec 2025 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Vibing a Non-Trivial Ghostty Feature</title>
+      <link>https://mitchellh.com/writing/non-trivial-vibing</link>
+      <guid>https://mitchellh.com/writing/non-trivial-vibing</guid>
+      <pubDate>Sat, 11 Oct 2025 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Zig Builds Are Getting Faster</title>
+      <link>https://mitchellh.com/writing/zig-builds-getting-faster</link>
+      <guid>https://mitchellh.com/writing/zig-builds-getting-faster</guid>
+      <pubDate>Fri, 03 Oct 2025 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Libghostty Is Coming</title>
+      <link>https://mitchellh.com/writing/libghostty-is-coming</link>
+      <guid>https://mitchellh.com/writing/libghostty-is-coming</guid>
+      <pubDate>Mon, 22 Sep 2025 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>You Have to Feel It</title>
+      <link>https://mitchellh.com/writing/feel-it</link>
+      <guid>https://mitchellh.com/writing/feel-it</guid>
+      <pubDate>Sat, 30 Aug 2025 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Advice for Tech Non-Profits</title>
+      <link>https://mitchellh.com/writing/advice-for-tech-nonprofits</link>
+      <guid>https://mitchellh.com/writing/advice-for-tech-nonprofits</guid>
+      <pubDate>Wed, 20 Aug 2025 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>We Rewrote the Ghostty GTK Application</title>
+      <link>https://mitchellh.com/writing/ghostty-gtk-rewrite</link>
+      <guid>https://mitchellh.com/writing/ghostty-gtk-rewrite</guid>
+      <pubDate>Thu, 14 Aug 2025 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>&quot;As Code&quot;</title>
+      <link>https://mitchellh.com/writing/as-code</link>
+      <guid>https://mitchellh.com/writing/as-code</guid>
+      <pubDate>Tue, 04 Mar 2025 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Welcoming Ghostty Subsystem Maintainers</title>
+      <link>https://mitchellh.com/writing/ghostty-subsystem-maintainers</link>
+      <guid>https://mitchellh.com/writing/ghostty-subsystem-maintainers</guid>
+      <pubDate>Fri, 07 Feb 2025 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Ghostty: Reflecting on Reaching 1.0</title>
+      <link>https://mitchellh.com/writing/ghostty-1-0-reflection</link>
+      <guid>https://mitchellh.com/writing/ghostty-1-0-reflection</guid>
+      <pubDate>Thu, 26 Dec 2024 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Ghostty 1.0 is Coming</title>
+      <link>https://mitchellh.com/writing/ghostty-is-coming</link>
+      <guid>https://mitchellh.com/writing/ghostty-is-coming</guid>
+      <pubDate>Tue, 22 Oct 2024 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Pledging $300,000 to the Zig Software Foundation</title>
+      <link>https://mitchellh.com/writing/zig-donation</link>
+      <guid>https://mitchellh.com/writing/zig-donation</guid>
+      <pubDate>Tue, 01 Oct 2024 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Tagged Union Subsets with Comptime in Zig</title>
+      <link>https://mitchellh.com/writing/zig-comptime-tagged-union-subset</link>
+      <guid>https://mitchellh.com/writing/zig-comptime-tagged-union-subset</guid>
+      <pubDate>Mon, 23 Sep 2024 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Conditionally Disabling Code with Comptime in Zig</title>
+      <link>https://mitchellh.com/writing/zig-comptime-conditional-disable</link>
+      <guid>https://mitchellh.com/writing/zig-comptime-conditional-disable</guid>
+      <pubDate>Thu, 12 Sep 2024 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Joining Polar as an Advisor</title>
+      <link>https://mitchellh.com/writing/polar</link>
+      <guid>https://mitchellh.com/writing/polar</guid>
+      <pubDate>Thu, 04 Apr 2024 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Ghostty Devlog 006</title>
+      <link>https://mitchellh.com/writing/ghostty-devlog-006</link>
+      <guid>https://mitchellh.com/writing/ghostty-devlog-006</guid>
+      <pubDate>Mon, 12 Feb 2024 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Ghostty Devlog 005</title>
+      <link>https://mitchellh.com/writing/ghostty-devlog-005</link>
+      <guid>https://mitchellh.com/writing/ghostty-devlog-005</guid>
+      <pubDate>Wed, 06 Dec 2023 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Grapheme Clusters and Terminal Emulators</title>
+      <link>https://mitchellh.com/writing/grapheme-clusters-in-terminals</link>
+      <guid>https://mitchellh.com/writing/grapheme-clusters-in-terminals</guid>
+      <pubDate>Mon, 02 Oct 2023 00:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Reorient GitHub Pull Requests Around Changesets</title>
+      <link>https://mitchellh.com/writing/github-changesets</link>
+      <guid>https://mitchellh.com/writing/github-changesets</guid>
+      <pubDate>Sat, 30 Sep 2023 00:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

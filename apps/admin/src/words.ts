@@ -55,6 +55,10 @@ export const FEATURES: Record<AiWorkload, { name: string; does: string }> = {
     name: "Describing captures",
     does: "Describes the images, PDF regions and video frames you capture, so they can be found by search. Needs a model that reads images.",
   },
+  recipe: {
+    name: "Feeds from pages",
+    does: "Writes the recipe that reads a page's list of articles, once, when somebody asks for a feed of a page that has none, and again when you ask for a repair. The checks afterwards use no model.",
+  },
 };
 
 /** What each job is called on the page, what it does, and how its counts read. */
@@ -157,6 +161,20 @@ export const JOBS: Record<
     counts: {
       days: ["day counted", "days counted"],
       closed: ["day closed", "days closed"],
+    },
+  },
+  retention: {
+    name: "Retention",
+    does: "Deletes what is past the time it is kept: what a member deleted 30 days ago, with its words in every log, its file and its vector; expired sessions and sign-ins; behaviour events after 180 days; activity, closed cards and earlier versions of a page after a year; the ledger after 400 days; and X posts no library holds any more. A lot to delete takes more than one run. Run now deletes nothing sooner.",
+    counts: {
+      leftovers: [
+        "leftover of signing in or syncing deleted",
+        "leftovers of signing in or syncing deleted",
+      ],
+      history: ["old record deleted", "old records deleted"],
+      erased: ["deleted thing erased", "deleted things erased"],
+      files: ["file deleted", "files deleted"],
+      posts: ["kept X post deleted", "kept X posts deleted"],
     },
   },
   removals: {

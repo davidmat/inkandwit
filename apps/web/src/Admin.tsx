@@ -63,6 +63,10 @@ export const FEATURES: Record<AiWorkload, { name: string; does: string }> = {
     name: "Describing captures",
     does: "Describes the images, PDF regions and video frames you capture, so they can be found by search. Needs a model that reads images.",
   },
+  recipe: {
+    name: "Feeds from pages",
+    does: "Writes the recipe that reads a page's list of articles, once, when somebody asks for a feed of a page that has none, and again when you ask for a repair. The checks afterwards use no model.",
+  },
 };
 
 const OTHER = "__other";

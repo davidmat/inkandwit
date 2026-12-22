@@ -314,6 +314,8 @@ describe("the portal in a browser", () => {
         "/fair-use",
         "/statistics",
         "/integrations",
+        "/feeds",
+        "/feeds/feed-2",
         "/reports",
         "/invites",
         "/requests",

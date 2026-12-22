@@ -30,7 +30,9 @@ const sections = [
     text: "Feature specs",
     items: [
       { text: "Periodicals as a feed reader", link: "/periodicals-reader" },
+      { text: "Generated feeds", link: "/generated-feeds" },
       { text: "Modern web standards", link: "/web-standards" },
+      { text: "Mixed media in one item", link: "/mixed-media" },
     ],
   },
   {
@@ -55,6 +57,7 @@ const sections = [
     text: "Operations",
     items: [
       { text: "Deploys and workflows", link: "/operations" },
+      { text: "What is kept, and for how long", link: "/retention" },
       { text: "Claude Code cloud setup", link: "/cloud-setup" },
       { text: "Chrome Web Store", link: "/chrome-web-store" },
     ],

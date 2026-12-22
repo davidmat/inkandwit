@@ -36,6 +36,11 @@ export const ConnectorInfo = z.object({
    * can: the form then asks `POST /sources/discover` and offers a choice (decision 1010).
    */
   finds: z.string().optional(),
+  /**
+   * What can be made of a page where nothing was found, in the singular ("feed"), when it can:
+   * the form then offers `POST /sources/make` (decision 1012).
+   */
+  makes: z.string().optional(),
 });
 export type ConnectorInfo = z.infer<typeof ConnectorInfo>;
 
@@ -67,7 +72,10 @@ export const DiscoveredSource = z.object({
 });
 export type DiscoveredSource = z.infer<typeof DiscoveredSource>;
 
-/** Body of `POST /sources/discover`; `problem` says why the address itself could not be read. */
+/**
+ * Body of `POST /sources/discover`; `problem` says why the address itself could not be read. Also
+ * of `POST /sources/make`: the one source that was made of the page, or why none could be.
+ */
 export const SourceDiscovery = z.object({
   sources: z.array(DiscoveredSource),
   problem: z.string().nullable(),

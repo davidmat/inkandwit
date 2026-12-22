@@ -4,7 +4,13 @@
  * requests now need.
  */
 import { env } from "cloudflare:test";
-import { EXTENSION_SIGN_IN_MESSAGE, ExtensionSession, Me, SaveResponse } from "@library/schema";
+import {
+  EXTENSION_SIGN_IN_MESSAGE,
+  ExtensionConnections,
+  ExtensionSession,
+  Me,
+  SaveResponse,
+} from "@library/schema";
 import { describe, expect, it } from "vitest";
 import { CODE_TTL_MS, EXTENSION_SESSION_TTL_MS } from "../src/extension-sign-in";
 import { call, createUser, testEnv, WEB_ORIGIN } from "./helpers";
@@ -184,6 +190,49 @@ describe("the extension's session", () => {
     expect((await asExtension(one)).status).toBe(401);
     expect((await asExtension(two)).status).toBe(200);
     expect((await call("/me", { cookie })).status).toBe(200);
+  });
+
+  it("is listed in Membership, and disconnected there, one at a time (#240)", async () => {
+    const { cookie } = await createUser();
+    const before = Date.now();
+    const [one, two] = [await connect(cookie), await connect(cookie)];
+    const listed = ExtensionConnections.parse(
+      await (await call("/membership/extensions", { cookie })).json(),
+    );
+    expect(listed.connections).toHaveLength(2);
+    for (const connection of listed.connections) {
+      expect(connection.id).toMatch(/^[0-9a-f]{16}$/);
+      expect(connection.connectedAt).toBeGreaterThanOrEqual(before);
+      expect(connection.expiresAt).toBe(connection.connectedAt + EXTENSION_SESSION_TTL_MS);
+      // Nothing of the token itself.
+      expect([one, two].some((token) => token.includes(connection.id))).toBe(false);
+    }
+    const [first, second] = listed.connections;
+    // An extension's own session can neither list nor end the others.
+    for (const [path, method] of [
+      ["/membership/extensions", "GET"],
+      [`/membership/extensions/${second?.id}`, "DELETE"],
+    ] as const)
+      expect(
+        (
+          await call(path, {
+            method,
+            headers: { Origin: EXTENSION, Authorization: `Bearer ${one}` },
+          })
+        ).status,
+      ).toBe(403);
+    const removed = await call(`/membership/extensions/${first?.id}`, { method: "DELETE", cookie });
+    expect(removed.status).toBe(200);
+    expect(ExtensionConnections.parse(await removed.json()).connections).toEqual([second]);
+    // Exactly one of the two extensions is signed out; the web app is not.
+    const statuses = [(await asExtension(one)).status, (await asExtension(two)).status].sort();
+    expect(statuses).toEqual([200, 401]);
+    expect((await call("/me", { cookie })).status).toBe(200);
+    // Gone, or never a connection: not found.
+    for (const id of [first?.id, "nothex", "0".repeat(64)])
+      expect(
+        (await call(`/membership/extensions/${id}`, { method: "DELETE", cookie })).status,
+      ).toBe(404);
   });
 
   it("stops after it expires", async () => {

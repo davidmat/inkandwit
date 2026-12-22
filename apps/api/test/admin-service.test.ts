@@ -14,11 +14,12 @@ import {
   FAIR_USE_DEFAULTS,
   integrationFigures,
   isRefused,
+  MEMBERS_PAGE,
   type PortalIntegration,
   type PortalReport,
   type PortalStatistics,
 } from "@library/schema";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import * as changes from "../src/admin";
 import { runJobNow, withoutLibraryWords } from "../src/admin-jobs";
 import {
@@ -40,11 +41,13 @@ import {
 } from "../src/invite-requests";
 import { setInvitesLeft } from "../src/invites";
 import { memberLimits, setMemberLimits } from "../src/limits";
+import { useFeeds } from "../src/made-feeds";
 import { changeMember } from "../src/members";
 import { readReport, readReportCopy } from "../src/reports";
 import { rollUp } from "../src/statistics";
 import { newId, sha256Hex } from "../src/util";
 import { SoftwareAuthenticator } from "./authenticator";
+import { StandInFeeds } from "./feeds";
 import {
   ARTICLE,
   call,
@@ -439,6 +442,15 @@ const CALLS: Record<
   integrations: (api, token) => api.integrations(token),
   // On, as every service is until it is turned off: the test files share one database.
   setIntegration: (api, token) => api.setIntegration(token, "websearch", true),
+  feeds: (api, token) => api.feeds(token),
+  feed: (api, token) => api.feed(token, "no-such-feed"),
+  previewFeed: (api, token) => api.previewFeed(token, "no-such-feed", { entry: "li" }),
+  changeFeed: (api, token) =>
+    api.changeFeed(token, "no-such-feed", { title: "", recipe: { entry: "li" } }),
+  repairFeed: (api, token) => api.repairFeed(token, "no-such-feed"),
+  setFeedPaused: (api, token) => api.setFeedPaused(token, "no-such-feed", true),
+  runFeed: (api, token) => api.runFeed(token, "no-such-feed"),
+  removeFeed: (api, token) => api.removeFeed(token, "no-such-feed"),
   models: (api, token) => api.models(token),
   setModel: (api, token) =>
     api.setModel(token, "summarise", {
@@ -467,6 +479,9 @@ const CALLS: Record<
   audit: (api, token) => api.audit(token),
   recordOutsideRead: (api, token) => api.recordOutsideRead(token, "security", "database"),
 };
+
+const FEED_PAGE = "https://listed.example.com/";
+const FEED_RECIPE = { entry: "li", link: "a", title: null, date: null, summary: null };
 
 describe("a portal session", () => {
   it("names every method of the service in the contract's list and in CALLS", () => {
@@ -657,6 +672,9 @@ describe("the audit log", () => {
       "fairUse",
       "statistics",
       "integrations",
+      "feeds",
+      "feed",
+      "previewFeed",
       "models",
       "invites",
       "requests",
@@ -673,6 +691,16 @@ describe("the audit log", () => {
     const made = await service().createInvite(token, { note: "to withdraw", days: 7 });
     if (isRefused(made) || "error" in made) throw new Error("no invite");
     const member = await createUser("Member");
+    const feeds = new StandInFeeds();
+    feeds.pages[FEED_PAGE] = "<html><body><p>Nothing listed</p></body></html>";
+    useFeeds(feeds);
+    onTestFinished(() => useFeeds(new StandInFeeds()));
+    const feed = await feeds.make({
+      pageUrl: FEED_PAGE,
+      title: "Listed",
+      recipe: FEED_RECIPE,
+      entries: [],
+    });
     const calls: typeof CALLS = {
       ...CALLS,
       revokeInvite: (api, session) => api.revokeInvite(session, made.invite.id),
@@ -683,6 +711,12 @@ describe("the audit log", () => {
         api.approveRequest(session, await requestFrom("approve")),
       declineRequest: async (api, session) =>
         api.declineRequest(session, await requestFrom("decline")),
+      changeFeed: (api, session) =>
+        api.changeFeed(session, feed.id, { title: "", recipe: FEED_RECIPE }),
+      repairFeed: (api, session) => api.repairFeed(session, feed.id),
+      setFeedPaused: (api, session) => api.setFeedPaused(session, feed.id, true),
+      runFeed: (api, session) => api.runFeed(session, feed.id),
+      removeFeed: (api, session) => api.removeFeed(session, feed.id),
       report: (api, session) => api.report(session, page.share),
       reportCopy: (api, session) => api.reportCopy(session, page.share),
     };
@@ -790,6 +824,40 @@ describe("the audit log", () => {
 
     expect(queued.length).toBe(queuedBySave);
     expect(await count("admin_audit WHERE admin_id = ?", admin.id)).toBe(records);
+  });
+
+  it("lists the members a page at a time, with the count of all of them (#422)", async () => {
+    const { token } = await signedIn("Members pages");
+    const api = service();
+    const newest = await createUser("Newest member");
+    const first = await api.members(token);
+    if (isRefused(first)) throw new Error("refused");
+    const { n } = (await env.DB.prepare("SELECT COUNT(*) AS n FROM users").first<{
+      n: number;
+    }>()) ?? {
+      n: 0,
+    };
+    expect(first.total).toBe(n);
+    expect(first.from).toBe(0);
+    expect(first.members).toHaveLength(Math.min(n, MEMBERS_PAGE));
+    // The last account is reached however many come before it, and past it there is none.
+    const last = await api.members(token, first.total - 1);
+    if (isRefused(last)) throw new Error("refused");
+    expect(last.from).toBe(first.total - 1);
+    expect(last.members).toHaveLength(1);
+    // The newest account is among the last two (the admin's may share its moment).
+    const tail = await api.members(token, first.total - 2);
+    if (isRefused(tail)) throw new Error("refused");
+    expect(tail.members.map((m) => m.id)).toContain(newest.id);
+    const past = await api.members(token, first.total);
+    if (isRefused(past)) throw new Error("refused");
+    expect(past.members).toEqual([]);
+    // A start that is no count of accounts is the start.
+    for (const from of [-1, 1.5, Number.NaN]) {
+      const page = await api.members(token, from);
+      if (isRefused(page)) throw new Error("refused");
+      expect(page.from).toBe(0);
+    }
   });
 
   it("lists the accounts of fair use a page at a time, with the count of all of them", async () => {
@@ -1142,6 +1210,7 @@ describe("what the portal can see", () => {
       statistics: await api.statistics(token, 90),
       integrations: await api.integrations(token),
       setIntegration: await api.setIntegration(token, "rendering", true),
+      feeds: await api.feeds(token),
       models: await api.models(token),
       invites: await api.invites(token),
       jobs: await api.jobs(token),

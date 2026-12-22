@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom"><title>Eli Bendersky's website</title><link href="https://eli.thegreenplace.net/" rel="alternate"/><link href="https://eli.thegreenplace.net/feeds/all.atom.xml" rel="self"/><id>https://eli.thegreenplace.net/</id><updated>2026-12-17T02:07:51.313774-08:00</updated><entry><title>A Lean introduction to dependent types</title><link href="https://eli.thegreenplace.net/2026/a-lean-introduction-to-dependent-types/" rel="alternate"/><published>2026-12-16T17:56:00-08:00</published><updated>2026-12-17T02:07:51.313774-08:00</updated><author><name>Eli Bendersky</name></author><id>tag:eli.thegreenplace.net,2026-12-16:/2026/a-lean-introduction-to-dependent-types/</id><summary type="html">&lt;p&gt;This post is a brief introduction to &lt;a class="reference external" href="https://en.wikipedia.org/wiki/Dependent_type"&gt;dependent types&lt;/a&gt;,
+using Lean 4. This topic is very deep, and the goal of the
+post is just to provide a brief taste with a bit of motivation for why such
+capabilities are useful. I hope to elaborate on these subjects much more …&lt;/p&gt;</summary><category term="misc"/><category term="Lean"/><category term="Functional programming"/></entry><entry><title>Notes on the discrete Fourier transform (DFT)</title><link href="https://eli.thegreenplace.net/2026/notes-on-the-discrete-fourier-transform-dft/" rel="alternate"/><published>2026-11-21T14:26:00-08:00</published><updated>2026-11-21T22:27:45.715273-08:00</updated><author><name>Eli Bendersky</name></author><id>tag:eli.thegreenplace.net,2026-11-21:/2026/notes-on-the-discrete-fourier-transform-dft/</id><summary type="html">&lt;p&gt;In the &lt;a class="reference external" href="https://eli.thegreenplace.net/2026/notes-on-discrete-time-fourier-series-and-transform/"&gt;previous post on this
+topic&lt;/a&gt;,
+we’ve seen how the Discrete-Time Fourier Series (DTFS) and transform
+(DTFT) are used to analyze infinite-duration periodic and non-periodic
+discrete signals. Now, it’s time to turn to realistic digital signal
+processing where signals are not only discrete, but also &lt;em&gt;finite in …&lt;/em&gt;&lt;/p&gt;</summary><category term="misc"/><category term="Math"/></entry><entry><title>Monads in Lean</title><link href="https://eli.thegreenplace.net/2026/monads-in-lean/" rel="alternate"/><published>2026-11-10T19:25:00-08:00</published><updated>2026-11-11T03:26:16.381058-08:00</updated><author><name>Eli Bendersky</name></author><id>tag:eli.thegreenplace.net,2026-11-10:/2026/monads-in-lean/</id><summary type="html">&lt;p&gt;This post demonstrates how to use monads in the Lean programming language
+(Lean 4, to be specific). If you're not familiar with Lean, this part of the
+language is very similar to other functional programming languages, like
+Haskell or OCaml.&lt;/p&gt;
+&lt;div class="section" id="motivating-example-evaluating-expressions"&gt;
+&lt;h2&gt;Motivating example - evaluating expressions&lt;/h2&gt;
+&lt;p&gt;Suppose we want to write a …&lt;/p&gt;&lt;/div&gt;</summary><category term="misc"/><category term="Lean"/><category term="Functional programming"/></entry><entry><title>Notes on the complex roots of unity</title><link href="https://eli.thegreenplace.net/2026/notes-on-the-complex-roots-of-unity/" rel="alternate"/><published>2026-10-17T18:18:00-07:00</published><updated>2026-10-18T01:18:06.134012-07:00</updated><author><name>Eli Bendersky</name></author><id>tag:eli.thegreenplace.net,2026-10-17:/2026/notes-on-the-complex-roots-of-unity/</id><summary type="html">&lt;link rel="stylesheet" href="https://eli.thegreenplace.net/demos/rootsunity/rootsunity.css"&gt;&lt;p&gt;One of the most wonderful aspects of math is how deep we can get by
+studying seemingly trivial questions. Consider the roots of unity, where
+&amp;quot;unity&amp;quot; simply means the number 1.&lt;/p&gt;
+&lt;div class="section" id="basics-roots-of-unity-for-real-numbers"&gt;
+&lt;h2&gt;Basics: roots of unity for real numbers&lt;/h2&gt;
+&lt;p&gt;Studying the roots of unity usually begins in middle school: what is …&lt;/p&gt;&lt;/div&gt;</summary><category term="misc"/><category term="Math"/></entry><entry><title>Monte-Carlo simulations</title><link href="https://eli.thegreenplace.net/2026/monte-carlo-simulations/" rel="alternate"/><published>2026-10-07T19:34:00-07:00</published><updated>2026-10-08T02:35:03.997683-07:00</updated><author><name>Eli Bendersky</name></author><id>tag:eli.thegreenplace.net,2026-10-07:/2026/monte-carlo-simulations/</id><summary type="html">&lt;p&gt;Monte Carlo simulations (or &lt;em&gt;methods&lt;/em&gt;) is the technique of applying
+randomness and the &lt;a class="reference external" href="https://en.wikipedia.org/wiki/Law_of_large_numbers"&gt;Law of large numbers&lt;/a&gt;
+to the solution of various scientific and engineering problems. One of its
+first documented uses was by Stanislaw Ulam and John von Neumann for nuclear
+weapon simulations after WWII &lt;a class="footnote-reference" href="#footnote-1" id="footnote-reference-1"&gt;[1]&lt;/a&gt;.&lt;/p&gt;
+&lt;p&gt;In this post …&lt;/p&gt;</summary><category term="misc"/><category term="Math"/><category term="Science"/><category term="Rust"/><category term="Python"/></entry></feed>
