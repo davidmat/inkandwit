@@ -571,6 +571,8 @@ export class Cards {
             error: "restore the deleted item from Deleted to put these pages back",
             status: 409,
           };
+        if (undone === "gone")
+          return { error: "What this would bring back was deleted for good.", status: 409 };
         // Once every line is undone there is nothing left to decide.
         const card = await this.get(id);
         if (card?.lines.every((l) => l.undone)) return done();

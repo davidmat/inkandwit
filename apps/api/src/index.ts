@@ -1248,6 +1248,8 @@ api.post("/activity/:id/undo", async (c) => {
   if (result === "already") return c.json({ error: "already undone" }, 409);
   if (result === "restore")
     return c.json({ error: "restore the deleted item from Deleted to put these pages back" }, 409);
+  if (result === "gone")
+    return c.json({ error: "What this would bring back was deleted for good." }, 409);
   return c.json(result);
 });
 

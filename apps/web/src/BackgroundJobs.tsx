@@ -109,6 +109,20 @@ export const JOBS: Record<
       closed: ["day closed", "days closed"],
     },
   },
+  retention: {
+    name: "Retention",
+    does: "Deletes what is past the time it is kept: what a member deleted 30 days ago, with its words in every log, its file and its vector; expired sessions and sign-ins; behaviour events after 180 days; activity, closed cards and earlier versions of a page after a year; the ledger after 400 days; and X posts no library holds any more. A lot to delete takes more than one run. Run now deletes nothing sooner.",
+    counts: {
+      leftovers: [
+        "leftover of signing in or syncing deleted",
+        "leftovers of signing in or syncing deleted",
+      ],
+      history: ["old record deleted", "old records deleted"],
+      erased: ["deleted thing erased", "deleted things erased"],
+      files: ["file deleted", "files deleted"],
+      posts: ["kept X post deleted", "kept X posts deleted"],
+    },
+  },
   removals: {
     name: "Account removals",
     does: "Deletes what is past its day: the accounts whose 30 days to undo have passed (every row, stored file, vector and the Librarian's own state), requests for an invitation that waited 90 days, invites nobody used, 30 days after they expired or were withdrawn, links back into an account, a day after they were made, round trips to Google that were given up, and reports of a problem whose page is no longer shared (stopped by its member, or 30 days old). A large library takes more than one run. Run now deletes nothing sooner.",

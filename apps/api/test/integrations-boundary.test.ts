@@ -160,7 +160,8 @@ describe("the integrations gateway's boundary", () => {
   });
 
   it("only the gateway writes a service's state and switch", () => {
-    expect(outside(/\bintegration_state\b/)).toEqual([]);
+    // The list of what is kept, and for how long, names every table (milestone 20).
+    expect(outside(/\bintegration_state\b/, ["apps/api/src/retention.ts"])).toEqual([]);
     // The switch's row of `portal_settings` is named by `switchKey` alone.
     expect(
       outside(/integration\.(\$\{|x\b|websearch\b|rendering\b|transcripts\b|podcasts\b)/),
