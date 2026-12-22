@@ -13,6 +13,8 @@ The lists below are the code's own: `KEPT` and `STORES` in `apps/api/src/retenti
 
 An Undo that would bring back something deleted for good is refused, and says so.
 
+A thing that something else still needs waits for it, marked and shown nowhere: a subscription for the entries that were saved from it, a Topic that was merged into another for the page it had, a page for the comments on it. It goes in the first run after what needed it is gone, and with the account at the latest.
+
 What the Librarian wrote is treated as what it is about. When an item, a highlight or a note is deleted, the Encyclopedia's pages are revised at once so that none cites it. An earlier version of such a page, which its history shows, may still tell what it said, and is deleted once it is a year old.
 
 ## Copies outside the database
