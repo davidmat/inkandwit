@@ -377,7 +377,8 @@
                 "transcribe",
                 "watch",
                 "websearch",
-                "describe"
+                "describe",
+                "recipe"
               ]
             },
             "additionalProperties": {
@@ -709,7 +710,8 @@
               "transcribe",
               "watch",
               "websearch",
-              "describe"
+              "describe",
+              "recipe"
             ]
           },
           "kind": {
@@ -767,6 +769,24 @@
         },
         "required": [
           "error"
+        ],
+        "additionalProperties": false
+      },
+      "AskDataRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/DataRequestKind"
+          },
+          "words": {
+            "default": "",
+            "type": "string",
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "kind",
+          "words"
         ],
         "additionalProperties": false
       },
@@ -1051,6 +1071,30 @@
               },
               "loop": {
                 "type": "boolean"
+              },
+              "captions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "src": {
+                      "type": "string"
+                    },
+                    "language": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "src"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "transcript": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Block"
+                }
               }
             },
             "required": [
@@ -1081,6 +1125,30 @@
               "duration": {
                 "type": "number",
                 "minimum": 0
+              },
+              "captions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "src": {
+                      "type": "string"
+                    },
+                    "language": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "src"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "transcript": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Block"
+                }
               }
             },
             "required": [
@@ -1110,6 +1178,29 @@
             "additionalProperties": false
           }
         ]
+      },
+      "BlockTranscript": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MediaStageStatus"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "src",
+          "status",
+          "error"
+        ],
+        "additionalProperties": false
       },
       "BlockType": {
         "type": "string",
@@ -2153,6 +2244,9 @@
           },
           "finds": {
             "type": "string"
+          },
+          "makes": {
+            "type": "string"
           }
         },
         "required": [
@@ -2466,6 +2560,83 @@
           "targetType",
           "targetId",
           "body"
+        ],
+        "additionalProperties": false
+      },
+      "DataRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DataRequestKind"
+          },
+          "words": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "dueAt": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "answer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "answeredAt": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "words",
+          "createdAt",
+          "dueAt",
+          "answer",
+          "answeredAt"
+        ],
+        "additionalProperties": false
+      },
+      "DataRequestKind": {
+        "type": "string",
+        "enum": [
+          "access",
+          "correction",
+          "erasure",
+          "restriction",
+          "objection"
+        ]
+      },
+      "DataRequestList": {
+        "type": "object",
+        "properties": {
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataRequest"
+            }
+          }
+        },
+        "required": [
+          "requests"
         ],
         "additionalProperties": false
       },
@@ -4241,13 +4412,20 @@
               "error"
             ],
             "additionalProperties": false
+          },
+          "body": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlockTranscript"
+            }
           }
         },
         "required": [
           "itemId",
           "player",
           "transcript",
-          "visual"
+          "visual",
+          "body"
         ],
         "additionalProperties": false
       },
@@ -7039,6 +7217,20 @@
         },
         "required": [
           "note"
+        ],
+        "additionalProperties": false
+      },
+      "RequestBlockTranscript": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          }
+        },
+        "required": [
+          "src"
         ],
         "additionalProperties": false
       },
@@ -10067,7 +10259,7 @@
     "/items/{id}/media": {
       "get": {
         "operationId": "getMedia",
-        "summary": "The player, transcript state and visual pass of a video or audio item",
+        "summary": "The player, transcript state and visual pass of a video or audio item, and the transcripts of what plays in any item's body",
         "security": [
           {
             "session": []
@@ -10093,6 +10285,62 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/items/{id}/media/transcript": {
+      "post": {
+        "operationId": "requestBlockTranscript",
+        "summary": "Makes the transcript of one video or recording in an item's body",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "src": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192
+                  }
+                },
+                "required": [
+                  "src"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Done."
           },
           "default": {
             "description": "The request failed; `error` says why.",
@@ -12200,6 +12448,71 @@
       "post": {
         "operationId": "discoverSources",
         "summary": "The sources an address leads to, to choose from before subscribing",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "settings": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 2000
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "settings"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDiscovery"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sources/make": {
+      "post": {
+        "operationId": "makeSource",
+        "summary": "Makes a source of a page that leads to none, to look at before subscribing",
         "security": [
           {
             "session": []
@@ -14432,6 +14745,100 @@
                 "schema": {
                   "type": "string",
                   "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/data-requests": {
+      "get": {
+        "operationId": "dataRequests",
+        "summary": "What you asked about the data kept about you, newest first, with the answers",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataRequestList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "askDataRequest",
+        "summary": "Asks the admin something about the data kept about you; answered within a month",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "access",
+                      "correction",
+                      "erasure",
+                      "restriction",
+                      "objection"
+                    ]
+                  },
+                  "words": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 4000
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataRequest"
                 }
               }
             }

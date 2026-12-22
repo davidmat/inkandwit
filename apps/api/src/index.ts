@@ -5,6 +5,7 @@ import {
   AcquisitionState,
   ActivityQuery,
   AddToCollection,
+  AskDataRequest,
   CardAct,
   CardQuery,
   type CardsMarkedSeen,
@@ -24,6 +25,7 @@ import {
   CreateDraft,
   CreateHighlight,
   CreateNote,
+  type DataRequestList,
   type DownloadRefusal,
   type DraftList,
   DraftUpdate,
@@ -60,6 +62,7 @@ import {
   ProgressUpdate,
   PublishDraft,
   ReportProblem,
+  RequestBlockTranscript,
   SaveRequest,
   type SaveResponse,
   SearchQuery,
@@ -102,11 +105,18 @@ import {
   sameOrigin,
 } from "./auth";
 import { benchSignIn } from "./bench-service";
+import { canHaveTranscript, mediaOf } from "./body-media";
+import {
+  blockTranscripts,
+  queueAutomaticTranscripts,
+  queueBlockTranscript,
+} from "./body-transcripts";
 import { Acquisitions } from "./bulletin";
 import { Cards } from "./cards";
 import { changesSince } from "./changes";
 import { Chat } from "./chat";
 import { Collections } from "./collections";
+import { askDataRequest, myDataRequests } from "./data-requests";
 import { Deletion } from "./deletion";
 import {
   fileSnapshotKey,
@@ -143,6 +153,7 @@ import { Knowledge } from "./knowledge";
 import { Ledger } from "./ledger";
 import { Library, uploadUrl } from "./library";
 import { checkLinks } from "./link-check";
+import { makeSource } from "./made-feeds";
 import { fileKey, itemMedia, visualPassAutomatic, youtubeUrl } from "./media";
 import { ASSET_PATH, assetKey, CaptureError, createCapture } from "./media-captures";
 import { leave, tellClosed, tellWays } from "./members";
@@ -497,6 +508,13 @@ api.put("/items/:id/shelf", async (c) => {
   // A video put on Reading gets its visual pass, as videos saved to Reading do (decision 16).
   if (item.shelf === "reading" && visualPassAutomatic(item) && item.enrichment === "done")
     await queueVisualPass(c.env, library, item.id, false).catch(() => {});
+  // What plays in its body gets its transcripts too, once extraction is past.
+  if (item.shelf === "reading" && before.shelf !== "reading" && item.status === "ready")
+    c.executionCtx.waitUntil(
+      queueAutomaticTranscripts(c.env, library, item.id).catch((error) =>
+        console.error("transcripts of a body could not be queued", error),
+      ),
+    );
   return c.json(item);
 });
 
@@ -603,13 +621,40 @@ api.get("/items/:id/layout", async (c) => {
   return layout ? c.json(layout) : c.json({ error: "the item has no page layout" }, 404);
 });
 
-/** The player, transcript state and visual pass of a video or audio item. */
+/**
+ * The player, transcript state and visual pass of a video or audio item, and how the transcripts
+ * of what plays in any item's body stand.
+ */
 api.get("/items/:id/media", async (c) => {
   const library = new Library(c.env.DB, c.var.userId);
   const item = await library.getItem(c.req.param("id"));
   if (!item) return c.json({ error: "not found" }, 404);
   const fileUrl = new URL(`/items/${item.id}/file`, c.req.url).href;
-  return c.json(await itemMedia(c.env.DB, library, item, fileUrl, c.env.SNAPSHOTS));
+  const body = await blockTranscripts(c.env.DB, library, item);
+  return c.json(await itemMedia(c.env.DB, library, item, fileUrl, body, c.env.SNAPSHOTS));
+});
+
+/**
+ * Makes the transcript of one video or recording in an item's body, on the member's request
+ * (decision 1050). It costs a fetch and a model call, so it counts in the minute's limit.
+ */
+api.post("/items/:id/media/transcript", async (c) => {
+  const body = RequestBlockTranscript.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  const library = new Library(c.env.DB, c.var.userId);
+  const item = await library.getItem(c.req.param("id"));
+  if (!item) return c.json({ error: "not found" }, 404);
+  const content = await library.getContent(item.id);
+  const block = mediaOf(content?.blocks ?? []).find((media) => media.src === body.data.src);
+  if (!block) return c.json({ error: "not found" }, 404);
+  if (block.transcript) return c.body(null, 202);
+  if (item.status !== "ready") return c.json({ error: "the item is still being processed" }, 409);
+  if (!canHaveTranscript(block, item.doNotProcess))
+    return c.json({ error: "no transcript of this can be made" }, 409);
+  const refusal = await savingRefused(c.env, c.var.userId);
+  if (refusal) return refuseSave(c, refusal);
+  await queueBlockTranscript(c.env, library, item.id, block.src, true);
+  return c.body(null, 202);
 });
 
 /** Makes (or makes again) the transcript of a video or audio item, then enrichment. */
@@ -1129,6 +1174,22 @@ api.post("/sources/discover", async (c) => {
   return c.json(result satisfies SourceDiscovery);
 });
 
+/** How many of the minute's link checks making a source of a page counts as. */
+const MAKING_CHECKS = 24;
+
+/**
+ * Makes a source of a page that leads to none (decision 1012), for the owner to look at before
+ * subscribing with `POST /sources`.
+ */
+api.post("/sources/make", async (c) => {
+  const body = Subscribe.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  if (!(await checksWithin(c.env, c.var.userId, MAKING_CHECKS))) return tooMany(c);
+  const result = await makeSource(c.env, c.var.userId, body.data.kind, body.data.settings);
+  if ("error" in result) return c.json({ error: result.error }, result.status);
+  return c.json(result satisfies SourceDiscovery);
+});
+
 /** At most this much of a list file is read. */
 const MAX_LIST_FILE_BYTES = 2_000_000;
 
@@ -1579,6 +1640,22 @@ api.get("/membership/export/archive", async (c) => {
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
   });
+});
+
+// What a member asks about their data (milestone 20, decision 966), answered in the portal.
+api.get("/membership/data-requests", async (c) =>
+  c.json({ requests: await myDataRequests(c.env.DB, c.var.userId) } satisfies DataRequestList),
+);
+
+api.post("/membership/data-requests", async (c) => {
+  // As the account's other affairs: in the web app, not by the extension's token.
+  if (!webSession(c))
+    return c.json({ error: "Ask in the web app, under Your data in Membership." }, 403);
+  const body = AskDataRequest.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  const asked = await askDataRequest(c.env.DB, c.var.userId, body.data);
+  if ("error" in asked) return c.json({ error: asked.error }, asked.status);
+  return c.json(asked, 201);
 });
 
 const EXPORT_IN_APP = "Download your library in the web app, under Membership.";

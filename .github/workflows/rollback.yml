@@ -68,6 +68,13 @@ jobs:
             node scripts/retry.ts pnpm --dir apps/api exec wrangler rollback \
               --name "library-$worker-$ENVIRONMENT" --cwd "$RUNNER_TEMP" --yes --message "$REASON"
           done
+      # The feeds Worker goes back after the API that calls it (decision 1012), and on its own for
+      # the same reason as the portal.
+      - name: Roll back the feeds Worker
+        continue-on-error: true
+        run: |
+          node scripts/retry.ts pnpm --dir apps/api exec wrangler rollback \
+            --name "library-feeds-$ENVIRONMENT" --cwd "$RUNNER_TEMP" --yes --message "$REASON"
       # The landing page depends on nothing, so it goes last and on its own: until its second
       # deploy it has no earlier version, and that refusal must not turn the run red. Any failure
       # still shows as a failed step, and the next step prints the commit the page serves.
@@ -79,10 +86,10 @@ jobs:
       - name: Show what each Worker reports now
         run: |
           case "$ENVIRONMENT" in
-            production) api=https://api.inkandwit.app; mcp=https://mcp.inkandwit.app; bench=https://bench.inkandwit.app; admin=https://admin.inkandwit.app; site=https://inkandwit.app ;;
-            *) api=https://api.stage.inkandwit.app; mcp=https://mcp.stage.inkandwit.app; bench=https://bench.stage.inkandwit.app; admin=https://admin.stage.inkandwit.app; site=https://stage.inkandwit.app ;;
+            production) api=https://api.inkandwit.app; mcp=https://mcp.inkandwit.app; bench=https://bench.inkandwit.app; admin=https://admin.inkandwit.app; feeds=https://feeds.inkandwit.app; site=https://inkandwit.app ;;
+            *) api=https://api.stage.inkandwit.app; mcp=https://mcp.stage.inkandwit.app; bench=https://bench.stage.inkandwit.app; admin=https://admin.stage.inkandwit.app; feeds=https://feeds.stage.inkandwit.app; site=https://stage.inkandwit.app ;;
           esac
-          for url in "$api/health" "$mcp/health" "$bench/health" "$admin/health"; do
+          for url in "$api/health" "$mcp/health" "$bench/health" "$admin/health" "$feeds/health"; do
             echo "$url: $(curl -fsS --retry 5 --retry-delay 5 "$url")" | tee -a "$GITHUB_STEP_SUMMARY"
           done
           commit=$(curl -fsS --retry 5 --retry-delay 5 "$site" | grep -o 'name="library-commit" content="[^"]*"' | cut -d'"' -f4)

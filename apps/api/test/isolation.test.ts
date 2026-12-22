@@ -73,11 +73,16 @@ type Outcome =
 const BODIES: Record<string, (a: Library) => { body: unknown; outcome?: Outcome; query?: string }> =
   {
     save: () => ({ body: { url: "https://example.com/bobs-own" } }),
+    askDataRequest: () => ({ body: { kind: "access", words: "" } }),
     // Reads the links and keeps nothing: there is nothing of Alice's to point at.
     checkLinks: () => ({ body: { urls: ["https://example.com/bobs-own"] } }),
     // Reads a site and keeps nothing: there is nothing of Alice's to point at. That a feed she
     // follows is not called followed to Bob is in link-check.test.ts.
     discoverSources: () => ({
+      body: { kind: "feed", settings: { address: "https://example.com/bobs-own" } },
+    }),
+    // Makes a feed of a public page, by a Worker that is never told who asked.
+    makeSource: () => ({
       body: { kind: "feed", settings: { address: "https://example.com/bobs-own" } },
     }),
     upload: () => ({ body: null }),
@@ -88,6 +93,7 @@ const BODIES: Record<string, (a: Library) => { body: unknown; outcome?: Outcome;
     saveProgress: () => ({ body: { fraction: 0.5 } }),
     createHighlight: () => ({ body: { quote: "Paragraph 1", prefix: "", suffix: "" } }),
     createCapture: () => ({ body: { kind: "image", source: "https://example.com/picture.png" } }),
+    requestBlockTranscript: () => ({ body: { src: `https://media.example/${CANARY}.mp3` } }),
     addNote: (a) => ({
       body: { targetType: "item", targetId: a.item, body: "Bob's note" },
       outcome: "not found",
@@ -343,6 +349,7 @@ describe("every library stays private", () => {
     "sendInvite",
     "exportPlan",
     "exportArchive",
+    "askDataRequest",
     "extensionConnections",
     "disconnectExtension",
   ];
@@ -496,6 +503,15 @@ describe("every library stays private", () => {
     transcribe: (userId, a) => [{ stage: "transcribe", userId, itemId: a.item }],
     enrich: (userId, a) => [{ stage: "enrich", userId, itemId: a.item }],
     visual: (userId, a) => [{ stage: "visual", userId, itemId: a.item, requested: true }],
+    media: (userId, a) => [
+      {
+        stage: "media",
+        userId,
+        itemId: a.item,
+        src: `https://media.example/${CANARY}.mp3`,
+        requested: true,
+      },
+    ],
     connect: (userId, a) => [
       { stage: "connect", userId, itemId: a.item, highlightId: a.highlight },
     ],

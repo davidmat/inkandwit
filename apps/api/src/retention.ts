@@ -118,6 +118,10 @@ export const KEPT: Record<string, Kept> = {
   links: { how: WITH_LIBRARY, what: "Links between highlights, items and pages" },
   relation_types: { how: WITH_ACCOUNT, what: "The kinds of link" },
   search_index: { how: "As long as what it finds", what: "Search by keyword" },
+  data_requests: {
+    how: "Until a year after its answer; at most as long as the account",
+    what: "What a member asked about the data kept about them, and the answer",
+  },
   reports: {
     how: "30 days, or until its member stops sharing",
     what: "A page shared with the admin with Report a problem",
@@ -251,6 +255,10 @@ export const STORES: Record<string, Kept> = {
     how: SERVICE,
     what: "Runs on the project's own test pages. Nothing of a library",
   },
+  "The database of the feeds made from pages": {
+    how: "Until the owner deletes the feed, or two days when nobody ever read it; each feed's newest 100 entries",
+    what: "Feeds made from public pages, shared by everyone, and when each was last read. Never who asked for one or reads it",
+  },
   "The member's own devices": {
     how: "Until signing out, or removing the offline copies",
     what: "Copies for reading offline and changes that wait to be sent",
@@ -297,6 +305,7 @@ const BY_AGE: { table: string; column: string; days: number; count: "leftovers" 
   { table: "email_confirmations", column: "created_at", days: 1, count: "leftovers" },
   { table: "idempotency_keys", column: "created_at", days: 7, count: "leftovers" },
   { table: "x_compliance_jobs", column: "created_at", days: 30, count: "leftovers" },
+  { table: "data_requests", column: "answered_at", days: HISTORY_DAYS, count: "history" },
   { table: "events", column: "created_at", days: EVENT_DAYS, count: "history" },
   { table: "usage", column: "created_at", days: LEDGER_DAYS, count: "history" },
   { table: "run_scores", column: "finished_at", days: LEDGER_DAYS, count: "history" },

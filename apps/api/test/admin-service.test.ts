@@ -19,7 +19,7 @@ import {
   type PortalReport,
   type PortalStatistics,
 } from "@library/schema";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import * as changes from "../src/admin";
 import { runJobNow, withoutLibraryWords } from "../src/admin-jobs";
 import {
@@ -31,6 +31,7 @@ import {
 import { forgetSettings, workloadConfig } from "../src/ai";
 import { NOT_VERIFIED } from "../src/auth";
 import { BenchService } from "../src/bench-service";
+import { answerDataRequest, askDataRequest } from "../src/data-requests";
 import { fairUse, fairUseFigures, setAllowance, setFairUse } from "../src/fair-use";
 import { through } from "../src/integrations/gateway";
 import {
@@ -41,11 +42,13 @@ import {
 } from "../src/invite-requests";
 import { setInvitesLeft } from "../src/invites";
 import { memberLimits, setMemberLimits } from "../src/limits";
+import { useFeeds } from "../src/made-feeds";
 import { changeMember } from "../src/members";
 import { readReport, readReportCopy } from "../src/reports";
 import { rollUp } from "../src/statistics";
 import { newId, sha256Hex } from "../src/util";
 import { SoftwareAuthenticator } from "./authenticator";
+import { StandInFeeds } from "./feeds";
 import {
   ARTICLE,
   call,
@@ -170,6 +173,13 @@ async function requestFrom(name: string, words: string | null = null) {
     .bind(id, `${name}-${id.toLowerCase()}@example.test`, words, Date.now())
     .run();
   return id;
+}
+
+/** What a member asked about their data, as Membership stores it. */
+async function askedBy(memberId: string, words = "") {
+  const asked = await askDataRequest(env.DB, memberId, { kind: "access", words });
+  if ("error" in asked) throw new Error(asked.error);
+  return asked.id;
 }
 
 async function auditOf(adminId: string) {
@@ -440,6 +450,15 @@ const CALLS: Record<
   integrations: (api, token) => api.integrations(token),
   // On, as every service is until it is turned off: the test files share one database.
   setIntegration: (api, token) => api.setIntegration(token, "websearch", true),
+  feeds: (api, token) => api.feeds(token),
+  feed: (api, token) => api.feed(token, "no-such-feed"),
+  previewFeed: (api, token) => api.previewFeed(token, "no-such-feed", { entry: "li" }),
+  changeFeed: (api, token) =>
+    api.changeFeed(token, "no-such-feed", { title: "", recipe: { entry: "li" } }),
+  repairFeed: (api, token) => api.repairFeed(token, "no-such-feed"),
+  setFeedPaused: (api, token) => api.setFeedPaused(token, "no-such-feed", true),
+  runFeed: (api, token) => api.runFeed(token, "no-such-feed"),
+  removeFeed: (api, token) => api.removeFeed(token, "no-such-feed"),
   models: (api, token) => api.models(token),
   setModel: (api, token) =>
     api.setModel(token, "summarise", {
@@ -465,9 +484,14 @@ const CALLS: Record<
   reports: (api, token) => api.reports(token),
   report: (api, token) => api.report(token, "no-such-report"),
   reportCopy: (api, token) => api.reportCopy(token, "no-such-report"),
+  dataRequests: (api, token) => api.dataRequests(token),
+  answerDataRequest: (api, token) => api.answerDataRequest(token, "no-such-request", "Done."),
   audit: (api, token) => api.audit(token),
   recordOutsideRead: (api, token) => api.recordOutsideRead(token, "security", "database"),
 };
+
+const FEED_PAGE = "https://listed.example.com/";
+const FEED_RECIPE = { entry: "li", link: "a", title: null, date: null, summary: null };
 
 describe("a portal session", () => {
   it("names every method of the service in the contract's list and in CALLS", () => {
@@ -658,6 +682,9 @@ describe("the audit log", () => {
       "fairUse",
       "statistics",
       "integrations",
+      "feeds",
+      "feed",
+      "previewFeed",
       "models",
       "invites",
       "requests",
@@ -666,6 +693,8 @@ describe("the audit log", () => {
       // The list of what members shared. Opening one page of it is recorded, as a read of a
       // library: `report` and `reportCopy` are not on this list.
       "reports",
+      // What members asked of the admin: words written to them, not a library.
+      "dataRequests",
       "audit",
     ];
     const { admin, token } = await signedIn("Recorder");
@@ -674,6 +703,16 @@ describe("the audit log", () => {
     const made = await service().createInvite(token, { note: "to withdraw", days: 7 });
     if (isRefused(made) || "error" in made) throw new Error("no invite");
     const member = await createUser("Member");
+    const feeds = new StandInFeeds();
+    feeds.pages[FEED_PAGE] = "<html><body><p>Nothing listed</p></body></html>";
+    useFeeds(feeds);
+    onTestFinished(() => useFeeds(new StandInFeeds()));
+    const feed = await feeds.make({
+      pageUrl: FEED_PAGE,
+      title: "Listed",
+      recipe: FEED_RECIPE,
+      entries: [],
+    });
     const calls: typeof CALLS = {
       ...CALLS,
       revokeInvite: (api, session) => api.revokeInvite(session, made.invite.id),
@@ -684,6 +723,14 @@ describe("the audit log", () => {
         api.approveRequest(session, await requestFrom("approve")),
       declineRequest: async (api, session) =>
         api.declineRequest(session, await requestFrom("decline")),
+      answerDataRequest: async (api, session) =>
+        api.answerDataRequest(session, await askedBy(member.id), "It is done."),
+      changeFeed: (api, session) =>
+        api.changeFeed(session, feed.id, { title: "", recipe: FEED_RECIPE }),
+      repairFeed: (api, session) => api.repairFeed(session, feed.id),
+      setFeedPaused: (api, session) => api.setFeedPaused(session, feed.id, true),
+      runFeed: (api, session) => api.runFeed(session, feed.id),
+      removeFeed: (api, session) => api.removeFeed(session, feed.id),
       report: (api, session) => api.report(session, page.share),
       reportCopy: (api, session) => api.reportCopy(session, page.share),
     };
@@ -780,6 +827,11 @@ describe("the audit log", () => {
     await env.DB.prepare("DELETE FROM invite_requests WHERE id = ?").bind(request).run();
 
     expect(queued.length).toBe(messages);
+
+    // A data request stays unanswered, and its member is told nothing.
+    const asked = await askedBy(member.id);
+    await expect(answerDataRequest(testEnv, lost, asked, "Done.")).rejects.toThrow();
+    expect(await count("data_requests WHERE id = ? AND answered_at IS NULL", asked)).toBe(1);
 
     // A shared page is not read, and its copy not handed out, without the record of it.
     const page = await sharedPage("Shares and is not read");
@@ -1177,6 +1229,7 @@ describe("what the portal can see", () => {
       statistics: await api.statistics(token, 90),
       integrations: await api.integrations(token),
       setIntegration: await api.setIntegration(token, "rendering", true),
+      feeds: await api.feeds(token),
       models: await api.models(token),
       invites: await api.invites(token),
       jobs: await api.jobs(token),
@@ -1204,6 +1257,16 @@ describe("what the portal can see", () => {
     });
     expect(await api.report(token, first)).toEqual({
       error: "This page is not shared, or no longer.",
+    });
+    // What she asked about her data is written to the admin, so her words are there. Beside them
+    // the answer holds nothing of her library.
+    const asked = await api.dataRequests(token);
+    if (isRefused(asked)) throw new Error("the data requests are not shown");
+    const hersAsked = asked.filter((request) => request.member.id === alice.id);
+    expect(hersAsked).toHaveLength(1);
+    expect(hersAsked[0]?.words).toContain(CANARY);
+    nothingOfHers({
+      dataRequests: hersAsked.map((request) => ({ ...request, words: "", answer: "" })),
     });
 
     // She shares the page: that page is shown, by the three calls that are for it, and by no

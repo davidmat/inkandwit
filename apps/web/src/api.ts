@@ -12,6 +12,7 @@ import {
   type AiSetting,
   AiSettings,
   type AiWorkload,
+  type AskDataRequest,
   Card,
   CardActed,
   CardList,
@@ -32,6 +33,8 @@ import {
   type CreateHighlight,
   type CreateInvite,
   type CreateNote,
+  DataRequest,
+  DataRequestList,
   Draft,
   DraftList,
   type DraftUpdate,
@@ -162,6 +165,8 @@ export interface Api {
   media(id: string): Promise<ItemMedia>;
   /** Asks for an item's transcript (again). */
   requestTranscript(id: string): Promise<void>;
+  /** Asks for the transcript of a video or a recording in an item's text, by its address. */
+  requestBlockTranscript(id: string, src: string): Promise<void>;
   /** Asks for the visual pass over a video. */
   requestVisualPass(id: string): Promise<void>;
   /** Where a PDF's text is on its pages. */
@@ -214,6 +219,9 @@ export interface Api {
     itemId: string,
     capture: CreateCapture,
   ): Promise<{ highlight: Highlight; note: Note | null }>;
+  /** What the member asked about their data, with the answers (decision 966). */
+  dataRequests(): Promise<DataRequestList>;
+  askDataRequest(asked: AskDataRequest): Promise<DataRequest>;
   /** The archives that hold everything the library keeps (decision 965). */
   exportPlan(): Promise<ExportPlan>;
   /** Where one of them is downloaded from, for a link. */
@@ -276,6 +284,8 @@ export interface Api {
   checkLinks(urls: string[]): Promise<LinkChecks>;
   /** The sources an address leads to, to choose from before subscribing (decision 1010). */
   discoverSources(kind: string, settings: Record<string, string>): Promise<SourceDiscovery>;
+  /** Makes a source of a page that leads to none, to look at before subscribing (decision 1012). */
+  makeSource(kind: string, settings: Record<string, string>): Promise<SourceDiscovery>;
   unsubscribe(id: string): Promise<void>;
   checkSource(id: string): Promise<void>;
   entries(query?: Partial<EntryQuery>): Promise<EntryList>;
@@ -508,6 +518,9 @@ export function createApi(
     async requestTranscript(itemId) {
       await unwrap(client.POST("/items/{id}/transcript", id(itemId)));
     },
+    async requestBlockTranscript(itemId, src) {
+      await unwrap(client.POST("/items/{id}/media/transcript", { ...id(itemId), body: { src } }));
+    },
     async requestVisualPass(itemId) {
       await unwrap(client.POST("/items/{id}/visual-pass", id(itemId)));
     },
@@ -574,6 +587,14 @@ export function createApi(
     async createCapture(itemId, capture) {
       return HighlightCreated.parse(
         await unwrap(client.POST("/items/{id}/captures", { ...id(itemId), body: json(capture) })),
+      );
+    },
+    async dataRequests() {
+      return DataRequestList.parse(await unwrap(client.GET("/membership/data-requests")));
+    },
+    async askDataRequest(asked) {
+      return DataRequest.parse(
+        await unwrap(client.POST("/membership/data-requests", { body: json(asked) })),
       );
     },
     async exportPlan() {
@@ -798,6 +819,11 @@ export function createApi(
     async discoverSources(kind, settings) {
       return SourceDiscovery.parse(
         await unwrap(client.POST("/sources/discover", { body: { kind, settings } })),
+      );
+    },
+    async makeSource(kind, settings) {
+      return SourceDiscovery.parse(
+        await unwrap(client.POST("/sources/make", { body: { kind, settings } })),
       );
     },
     async unsubscribe(sourceId) {

@@ -46,6 +46,33 @@ describe("videos, recordings and embeds of a page", () => {
     ]);
   });
 
+  it("keep the captions the page gives with a file, those it turns on first", async () => {
+    const tracks = `<track kind="captions" srclang="nl" src="/nl.vtt"><track default src="/en.vtt" srclang="en">
+      <track kind="chapters" src="/chapters.vtt"><track kind="subtitles" src="javascript:x">`;
+    expect(
+      await page(
+        `${para("One")}<video src="/a.mp4">${tracks}</video>${para("Two")}<audio src="/a.mp3"><track src="https://cdn.example/a.vtt"></audio>${para("Three")}`,
+      ),
+    ).toEqual([
+      "p",
+      {
+        type: "video",
+        src: "https://blog.example/a.mp4",
+        captions: [
+          { src: "https://blog.example/en.vtt", language: "en" },
+          { src: "https://blog.example/nl.vtt", language: "nl" },
+        ],
+      },
+      "p",
+      {
+        type: "audio",
+        src: "https://blog.example/a.mp3",
+        captions: [{ src: "https://cdn.example/a.vtt" }],
+      },
+      "p",
+    ]);
+  });
+
   it("stay when Readability reads the page", async () => {
     const result = await extract({
       url: BASE,

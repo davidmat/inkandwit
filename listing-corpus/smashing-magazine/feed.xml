@@ -1,0 +1,1248 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom">
+    <channel>
+        <title>Articles on Smashing Magazine — For Web Designers And Developers</title>
+        <link>https://www.smashingmagazine.com/</link>
+        <description>Recent content in Articles on Smashing Magazine — For Web Designers And Developers</description>
+        <lastBuildDate>Tue, 22 Dec 2026 16:37:45 GMT</lastBuildDate>
+        <docs>https://validator.w3.org/feed/docs/rss2.html</docs>
+        <generator>manual</generator>
+        <language>en</language>
+        <image>
+            <title>Articles on Smashing Magazine — For Web Designers And Developers</title>
+            <url>https://www.smashingmagazine.com/images/favicon/app-icon-512x512.png</url>
+            <link>https://www.smashingmagazine.com/</link>
+        </image>
+        <copyright>All rights reserved 2026, Smashing Media AG</copyright>
+        <category>Development</category>
+        <category>Design</category>
+        <category>UX</category>
+        <category>Mobile</category>
+        <category>Front-end</category>
+        <atom:link href="https://www.smashingmagazine.com/feed/" rel="self" type="application/rss+xml"/>
+        <item>
+            <title><![CDATA[The Accessibility Debt Of Vibe Coding]]></title>
+            <link>https://smashingmagazine.com/2026/12/accessibility-debt-vibe-coding/</link>
+            <guid>https://smashingmagazine.com/2026/12/accessibility-debt-vibe-coding/</guid>
+            <pubDate>Thu, 17 Dec 2026 08:00:00 GMT</pubDate>
+            <description><![CDATA[As vibe coding speeds up development, accessibility debt can quickly pile up. Learn why AI tools reproduce inaccessible design patterns, what automated testing can and can’t detect, and how to build accessibility into every stage of your workflow.]]></description>
+            <content:encoded><![CDATA[<p>Vibe coding is a modern term in the programming industry describing a new workflow in which coders use artificial intelligence (AI) to build websites and applications. AI creates most of the foundation with generative prompts and algorithms, and experts adjust the outputs based on colloquial “vibes” rather than rigorous auditing and editing. </p>
+<p>Delivery times may be faster, but <strong>accessibility debt</strong> accumulates because large language models miss what makes a user interface usable for people with disabilities. Teams that overlook vibe coding with accessibility in mind create <strong>functional barriers</strong> for assistive technology users and, in turn, increase <strong>legal risks</strong>.</p>
+Why AI-Generated Code Creates Accessibility Debt
+<p>Recent research found that <a href="https://webaim.org/projects/million/"><strong>95.9%</strong> of homepages had automatically detected</a> Web Content Accessibility Guidelines (WCAG 2) failures. Some of the most notable errors include low-contrast text, missing alt text, empty buttons, and more. </p>
+<h3>How Vibe Coding Increases the Speed and Volume of What Teams Ship</h3>
+<p>AI-generated code outputs are visually functional. However, researchers analyzed <a href="https://www.gitclear.com/coding_on_copilot_data_shows_ais_downward_pressure_on_code_quality">153 million lines of altered code</a> and found a rising trend of churn. More code is being changed within weeks of authorship.</p>
+<p>These habits correlate with the general rise of AI tools, as indicated by phenomena such as the increase in vibe-coded apps on digital storefronts — <a href="https://www.theatlantic.com/technology/2026/10/vibe-coders-are-clogging-app-store-slop/689150/">1.3 million new applications were introduced</a> in early 2026 alone. Teams are getting code out faster, but they are also making more revisions because they spend less time <a href="https://developer.mozilla.org/en-US/docs/Glossary/Accessibility_tree">considering any accessibility trees</a> and perfecting them. </p>
+<h3>Why AI Tools Reproduce Popular Design Patterns, Even Inaccessible Ones</h3>
+<p>AI models naturally <a href="https://mitsloanedtech.mit.edu/ai/basics/addressing-ai-hallucinations-and-bias/">reproduce biases of their training data</a>, which have historically treated accessibility as an afterthought. These public code repositories and common tutorial patterns do not consistently prioritize accessibility. </p>
+<p>For the <a href="https://www.traliant.com/blog/the-americans-with-disabilities-act-ada-fostering-a-disability-inclusive-work-culture/">one in four adults with a disability</a>, such as deafness, multiple sclerosis, or affected cognitive function, this lack of intentional markup creates immediate roadblocks to using the web. Without clear requirements in the prompt or review process, generated components may repeat those patterns instead of producing code that aligns with WCAG standards.</p>
+<h3>The Costs of Neglecting Vibe Coding Accessibility</h3>
+<p>Code that does not function is a concern, but so are the financial repercussions for noncompliance with accessibility guidelines, including:</p>
+<ul>
+<li><strong>Remediation costs</strong> to fix defects.  </li>
+<li><strong>Litigation risks</strong>, as surveys show the <a href="https://info.usablenet.com/2025-year-end-report-on-web-accessibility-lawsuits">most frequently requested standard</a> in a digital accessibility lawsuit is WCAG 2.1 AA.  </li>
+<li><strong>Regulatory compliance fines.</strong> </li>
+<li><strong>Lost sales</strong> from those looking to buy accessible products.</li>
+</ul>
+<p>Review these examples. The first is a typical AI-generated output, and the latter is semantic.</p>
+<pre><code>&lt;div class="custom-btn" onclick="submitOrder()"&gt;
+  &lt;span class="icon"&gt;🛒&lt;/span&gt; Checkout
+&lt;/div&gt;
+</code></pre>
+
+<pre><code>&lt;button type="button" class="custom-btn" onclick="submitOrder()"&gt;
+  &lt;span aria-hidden="true" class="icon"&gt;🛒&lt;/span&gt; Checkout
+&lt;/button&gt;
+</code></pre>
+
+<p><img src="https://files.smashing.media/articles/accessibility-debt-vibe-coding/1-code-accessibility-elements.png" /></p>
+Common Accessibility Failures In AI-Generated Components
+<p>These <a href="https://webaim.org/projects/million/">are the most common oversights</a> of inclusive programming when relying on vibe coding.</p>
+<table>
+    <thead>
+        <tr>
+            <th>Accessibility Failure</th>
+            <th>Reason for Fix</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>Nonsemantic buttons and links that don't work with a keyboard or screen reader</td>
+            <td>Elements need to work without a mouse, as many navigate digital spaces without them. Intuitive keyboard navigation is vital, and it could be an easy toggle via a key press.</td>
+        </tr>
+        <tr>
+            <td>Missing form labels and unhelpful error messages</td>
+            <td>Vibe coding could use placeholder text in place of a proper form label, which can disappear once the user starts typing. This may leave the field without an accessible name and prevent screen readers from announcing the input’s purpose or related error messages.</td>
+        </tr>
+        <tr>
+            <td>Modals and menus that trap or lose keyboard focus</td>
+            <td>AI-generated menus might not address usability with the Tab and Escape keys, requiring traditional HTML elements.</td>
+        </tr>
+        <tr>
+            <td>Misused ARIA attributes that confuse assistive technology</td>
+            <td>Vibe coding could introduce too many accessible rich internet applications (ARIA) when prompted. This creates redundant features or assigns roles to incorrect website elements, such as menu roles on navigation.</td>
+        </tr>
+        <tr>
+            <td>Low color contrast and excessive motion</td>
+            <td>Light gray text on white backgrounds is challenging to read, and vibe coding could prioritize aesthetics over industry recommendations. Transitions and animations also complicate usability, requiring developers to reduce motion and reorient stylized text.</td>
+        </tr>
+    </tbody>
+</table>
+
+
+
+Preventing Issues Before Code Is Generated
+<p>Developers can use well-trained generative models, such as DeepSeek-Coder-V2 or Anthropic Claude 3.7 Sonnet, and development environments like Cursor and GitHub Copilot to assist with coding. However, <strong>overreliance can erode quality-checking habits</strong>, necessitating their reintroduction into workflows.</p>
+<h3>Defining Accessibility Requirements in Prompts and Project Guidelines</h3>
+<p>Instead of letting AI models generate code based on public repositories without accessibility considerations, developers can institute project-level rules. For example, engineers can define system prompts that require all <code>&lt;img&gt;</code> elements to include descriptive alt text, while enforcing an empty <code>alt=""</code> (or <code>role="presentation"</code>) attribute on purely decorative graphics so screen readers ignore them, rather than reading raw file names.</p>
+<p>Setting up front-end prompts can help avoid easy-to-catch mistakes by establishing semantic priority. For example, it could require all fields to link to visible labels. It can also prevent Accessible Rich Internet Applications (ARIA) redundancies by telling models to ignore attributes where accessible elements already exist.</p>
+<h3>Directing AI Toward Native HTML Elements and Accessible Design System Components</h3>
+<p>Teams can mandate HTML elements, such as labels, links, and buttons, over standard containers. This is helpful for preventing code churn. Additionally, if code would need to be revised later, integrating an accessibility widget over already faulty code may not be a comprehensive fix. This was recently a concern for an e-commerce floral company, <a href="https://www.bloomsybox.com/">Bloomsybox</a>, which outsourced coding assistance to ensure its site complied with accessibility legislation. </p>
+<p>Bloomsybox sued the company that installed an accessibility widget on its site because its AI-powered widget did not work. It turned into a class-action lawsuit because, <a href="https://case-law.vlex.com/vid/bloomsybox-com-v-userway-1105743600">according to the case documents</a>, the “<em>Defendant claims that adding a single line of code to a website and installing its Widget will address accessibility problems, and its artificial intelligence will continue to scan the website and repair accessibility issues on an ongoing basis.</em>” However, it did not follow regulations, leaving the client vulnerable.</p>
+<p>Audiences are scrutinizing usability, with <a href="https://designerly.com/mobile-app-accessibility-checklist/">70% of Gen Zers seeking</a> intuitive interactivity and 45% leaving an app or site that is not pleasing to use. These experiences may affect those with disabilities even more.</p>
+Catching Issues After Code Is Generated
+<p>Prevention methods must work alongside quality reviews to eliminate issues caused by careless vibe coding. Putting them through a free checker, such as the <strong>Web Accessibility Evaluation Tool</strong>, can reveal countless insights for even the most popular sites. For example, the pop culture reporting site, IGN, features many errors, including redundant links, excessive plug-ins, alt text issues, and no-script elements. Use a thoughtful process to catch mistakes before publication.</p>
+<p><img src="https://files.smashing.media/articles/accessibility-debt-vibe-coding/2-accessibility-tools.png" /></p>
+<h3>A Code Review Checklist for AI-Generated Work</h3>
+<p>A holistic review needs to follow a consistent approach, combining automation and AI tools with human input. The checklist might follow a process like this:</p>
+<ul>
+<li><strong>Generating AI code:</strong> Include accessibility requirements in prompting, such as requesting semantic HTML5 elements and specific keyboard interactivity directions.  </li>
+<li><strong>Static linting:</strong> Use accessibility linters like ‘eslint-plugin-jsx-a11y’ to catch issues like missing alt attributes or noninteractive features.  </li>
+<li><strong>Automated scanning:</strong> Run automated auditing tools to detect base-level issues like low-contrast text or broken hierarchies.  </li>
+<li><strong>In-depth human-in-the-loop review:</strong> Manually inspect outputs with assistive technologies to find nuances scanners are unable to detect, such as whether interactive patterns feel fluid to use or if image descriptions feel comprehensive.  </li>
+<li><strong>Quick functionality checks:</strong> Perform standard keyboard tests using Tab, Shift+Tab, Esc, and more to test navigation and menus.</li>
+</ul>
+<h3>What Automated Testing Can and Can’t Detect</h3>
+<p>Automated testing should be mandatory, but teams must use it <strong>as a complement</strong> to other reviews. Research shows automated checkers may catch <a href="https://alphagov.github.io/accessibility-tool-audit/">only up to 40% of issues</a>, with some only finding 13%. It could uncover elements like missing attributes, including alt text, but it may not be able to verify how well they represent the image.</p>
+<h3>Quick Manual Checks</h3>
+<p>Reviewing the code for a couple of minutes can identify easy-to-fix problems that would otherwise lead to code churn:</p>
+<ul>
+<li>Do a zoom check to ensure legibility without clipping or overflow.  </li>
+<li>Check the code with a screen reader to ensure elements are read aloud accurately.  </li>
+<li>Navigate with only a keyboard to check interactive elements and other features.</li>
+</ul>
+Building a Repeatable Workflow
+<p>Developers crave expedited delivery windows but need to integrate accessibility considerations simultaneously. While it may slow down the process a little bit up-front, efficient integration will still make it faster than conventional methods, while training the next generation of models to be more considerate of accessibility needs. As models are trained, technical debt accumulates less and less.</p>
+<p>It’s important to combine accessibility requirements and standards into models and system prompts. Then, the generation is more likely to consider inclusivity from the beginning. Developers can even do automated continuous integration tests alongside manual keyboard checks to double-check the work without compromising speed.</p>
+<p>Several entities are setting the example for these standards. GitHub Primer Design System and Copilot <a href="https://accessibility.github.com/documentation/guide/copilot-instructions/">embed guidelines and allow custom instructions</a> to create more accessible outputs. The U.K. Government Digital Service also established institutional accessibility through its accessibility strategy, <a href="https://www.gov.uk/service-manual/helping-people-to-use-your-service/testing-for-accessibility">which runs automated testing</a> against WCAG design guidelines using Axe and Arc Toolkit, among other tools.</p>
+<p>Another organization that achieves this is <a href="https://www.deque.com/">Deque Systems</a>, which reviewed an AI-produced e-commerce storefront as a case study. The test demonstrated how to <a href="https://www.deque.com/blog/vibe-fixing-how-to-validate-ai-generated-code-and-achieve-accessibility-at-the-speed-of-ai/">execute design-to-code without compromising</a> accessibility. </p>
+<p><img src="https://files.smashing.media/articles/accessibility-debt-vibe-coding/3-ai-generated-code.png" /></p>
+<p>The output was a markup presenting many accessibility challenges, including:</p>
+<ul>
+<li>Links formed as plain text.  </li>
+<li>Too many <code>&lt;span&gt;</code> tags.  </li>
+<li>Unclear navigation and missing <code>&lt;header&gt;</code>, <code>&lt;nav&gt;</code> and <code>&lt;main&gt;</code> tags.  </li>
+<li>A lack of heading structure.</li>
+</ul>
+<p>To address the issues, Deque incorporated an <strong>automated accessibility-testing server</strong> into its AI editor called a model context protocol. When combined with an AI coding assistant, such as GitHub Copilot, it executed remediation commands after it found the violations. It reworked code to improve keyboard operability, navigation, semantic landmarks, and screen reader support. The review proved additional oversight can instantly fix issues inherent to vibe coding.</p>
+Using Strategic Resources for Vibe Coding Accessibility
+<p>AI-assisted coding can transform front-end development when coders adhere to rigorous standards and quality checks. Otherwise, overreliance on near-instantaneous prototyping can create accessibility debt at scale. Combining <strong>human-driven insights</strong> with <strong>rapid-coding architecture</strong> could yield inclusive, accessible outputs. </p>
+<p>It requires developers to question AI generations, challenge their biases, and change vibe coding’s reputation for a better path forward. Resources like WCAG 2 are nonnegotiable when developing accessible web components, alongside many other criteria and usability standards that can help developers:</p>
+<ul>
+<li><a href="https://www.w3.org/WAI/WCAG21/Techniques/html/H91"><strong>Technique H91</strong></a>: Describes how to use native HTML links and form controls for better focus  </li>
+<li><a href="https://www.w3.org/WAI/WCAG21/Techniques/general/G202"><strong>Technique G202</strong></a>: Explains how to achieve keyboard operability  </li>
+<li><a href="https://www.w3.org/WAI/WCAG21/Techniques/general/G183"><strong>Technique G183</strong></a>: Guides how to create appropriate interactive elements and high-contrast focus indicators  </li>
+<li><a href="https://www.w3.org/WAI/WCAG21/Techniques/aria/ARIA1"><strong>Technique ARIA1</strong></a>: Uses landmark roles like <code>&lt;main&gt;</code> and <code>&lt;nav&gt;</code> and equivalent structures for improved logic for tools like screen readers</li>
+</ul>
+<p>To learn more about building a more accessible and intentional workflow, peruse these guides and experiment with these tools:</p>
+<ul>
+<li><a href="https://www.w3.org/WAI/ARIA/apg/"><strong>W3C ARIA Authoring Practices Guide</strong></a>: The go-to framework for modern, accessible user interfaces and components, describing how they should behave on assistive devices  </li>
+<li><a href="https://webaim.org/techniques/keyboard/"><strong>WebAIM Keyboard Accessibility Guide</strong></a>: A thorough guide explaining focus management, keyboard testing methods and tab order  </li>
+<li><a href="https://www.w3.org/WAI/WCAG22/quickref/"><strong>WCAG 2.2 Quick Reference</strong></a>: The checklist for meeting accessibility guidelines and criteria for success</li>
+</ul>
+<p>Employ these techniques when prompting to review code and catch AI hallucinations and oversights before they lead to code churn.</p>
+]]></content:encoded>
+            <author>address@example.com (Eleanor Hecks)</author>
+            <enclosure url="http://files.smashing.media/articles/accessibility-debt-vibe-coding/accessibility-debt-vibe-coding.jpg" length="0" type="image/jpg"/>
+        </item>
+        <item>
+            <title><![CDATA[Debugging Mobile Applications On Real Devices]]></title>
+            <link>https://smashingmagazine.com/2026/12/debugging-mobile-applications-real-devices/</link>
+            <guid>https://smashingmagazine.com/2026/12/debugging-mobile-applications-real-devices/</guid>
+            <pubDate>Tue, 15 Dec 2026 10:00:00 GMT</pubDate>
+            <description><![CDATA[A mobile app can behave differently depending on the device, OS version, or network conditions. Here are the most common mobile app debugging challenges, along with best practices and tools for finding and fixing bugs on real Android and iOS devices before they affect users.]]></description>
+            <content:encoded><![CDATA[<p>This article is a sponsored by <a href="https://www.testmuai.com/">TestMu AI</a></p>
+<p>Building a mobile application is only one part of the development process. The real challenge is finding and fixing bugs before they affect users. Debugging plays an important role in verifying that an application behaves correctly across different devices, operating systems, and network conditions.</p>
+<p>Before exploring the debugging process on real devices, let's first understand what mobile application debugging is and why it is a crucial part of mobile application development.</p>
+What Is Mobile Application Debugging?
+<p>Mobile Application Debugging is the process of testing, inspecting, and fixing issues in a mobile and web app while it runs on an actual smartphone, tablet, or wearable. It is a critical part of the mobile development lifecycle, ensuring the app is stable, performs well, and delivers a uniform user experience across diverse devices, OS versions, and real-world conditions.</p>
+Why Debug Mobile Applications on Real Devices?
+<p>Here are some of the key reasons to debug mobile applications on real devices:</p>
+<ul>
+<li><strong>Accurate Hardware Performance</strong><br />Real devices show how an application performs under actual CPU, GPU, memory, and battery constraints, something an emulator cannot fully reproduce. They also reflect real chip behavior, thermal conditions, and resource usage, giving results that a simulated environment cannot match.</li>
+<li><strong>Genuine Network Behavior</strong><br />Real devices show how an application responds when switching between WiFi, 4G, and 5G during a session. They also expose how the application handles connection drops, limited bandwidth, and carrier-specific routing, situations that rarely appear in the controlled network environment used during development.</li>
+<li><strong>Working Sensors and Hardware Features</strong><br />GPS, camera, fingerprint readers, accelerometers, gyroscopes, and NFC only behave with real accuracy on actual hardware, since a simulated environment can mimic the presence of these features but cannot replicate the small inconsistencies and delays that show up when they're actually in use.</li>
+<li><strong>Coverage Across Device Fragmentation</strong><br />With thousands of device and OS combinations in use at any given time, testing across a representative mix of real devices catches issues tied to specific screen resolutions, chipset differences, or manufacturer-level software customizations layered on top of the base operating system.</li>
+<li><strong>Realistic Interruptions</strong><br />Phone calls, push notifications, low-battery alerts, background app refresh, and switching between multiple open apps all affect how an app behaves in ways that a simulator running in isolation cannot accurately recreate.</li>
+</ul>
+How To Debug Mobile Applications On Real Devices?
+<p>Debugging on a real device is not the same as debugging on a simulator or an emulator. The way an app behaves on actual hardware depends on the chip, memory, network signal, and even the battery state of that specific phone. Simply put, if your goal is to catch issues before users do, real device testing gives results that an emulator cannot match.</p>
+<p>The following is a step-by-step process of how teams approach this process.</p>
+<ol>
+<li><strong>Connect the Device and Enable Developer Access:</strong> Before any bug can be traced, the device needs to talk to your development machine. On Android, this means enabling USB debugging in Developer Options, and on iOS, it means trusting the computer and registering the device in Xcode. No matter the type, this first step makes every subsequent step possible.</li>
+<li><strong>Reproduce the Bug Consistently:</strong> A bug that shows up once is hard to fix. Testers try to repeat the same actions on the same screen under the same network conditions until the issue reappears on command. Ensure you write down the exact steps, because this record becomes the base for everything that follows.</li>
+<li><strong>Capture Logs and Stack Traces:</strong> Once the bug recurs, the next step is to pull logs directly from the device. These logs reveal, or at least point to, the line of code or the function call where things broke down.</li>
+<li><strong>Inspect Using Device-Specific Tool:</strong> This is where dedicated debugging platforms come in. A real device cloud lets QA teams choose from a wide range of real Android and iOS devices hosted online, so debugging doesn't require owning every phone model in-house.<ul>
+<li><strong>Real Device Coverage:</strong> Testers can choose from a wide range of real Android and iOS devices, including older models that still carry a large user base.</li>
+<li><strong>Live Debugging:</strong> Teams can interact with the device screen directly in the browser, tap through the app, and watch the bug happen in real time.</li>
+<li><strong>Network and Geolocation Simulation:</strong> Testers can mimic slow networks or specific regions to catch bugs that only appear under certain conditions.</li>
+</ul>
+</li>
+<li><strong>Check Memory and CPU Usage:</strong> Some bugs are not about broken code; they are about a device running out of resources. Checking memory and CPU spikes during the buggy action often points straight at the cause.</li>
+<li><strong>Fix, Rebuild, and Retest on the Same Device:</strong> After a fix, run the application again on the same device. A bug closed on one phone but never rechecked on the original device isn't truly closed.</li>
+<li><strong>Document the Fix for the Next Release:</strong> These days, teams keep a shared log of past bugs and their fixes so the same issue isn't debugged twice by two different people.</li>
+</ol>
+<p>In this way, debugging reflects how users actually experience the application on real devices, not just how it behaves in a simulated environment.</p>
+Which Tools Can Help In Debugging Mobile Applications?
+<p>The right tool depends on the type of bug you are investigating, whether it is a crash, a network issue, or a UI mismatch. Here are three tools commonly used for debugging.</p>
+<h3>TestMu AI</h3>
+<p><a href="https://www.testmuai.com?utm_source=smashingmagazine&amp;utm_medium=content_collab&amp;utm_campaign=debugging-mobile-applications"><strong>TestMu AI</strong></a> is an AI-native quality engineering platform that lets developers and testers debug mobile applications across 10,000+ real devices and 3,000+ browser and operating system combinations. It provides cloud-based access to real Android and iOS devices, allowing teams to reproduce, inspect, and troubleshoot issues without maintaining a physical device lab.</p>
+<p>The platform includes built-in browser developer tools for mobile debugging, making it easier to inspect page elements, monitor network requests, analyze console logs, and identify rendering or JavaScript issues in real time.</p>
+<p>To quickly reproduce a reported bug, <a href="https://www.testmuai.com/kane-cli/?utm_source=smashingmagazine&amp;utm_medium=content_collab&amp;utm_campaign=debugging-mobile-applications"><strong>Kane CLI</strong></a> lets you describe the failing flow in plain English and run it from the terminal. Each step comes back as passed or failed with a short remark, so you can pinpoint where the flow breaks before opening the developer tools to find out why.</p>
+<p>TestMu AI offers an all-in-one solution for your debugging and testing needs, giving you the ease and flexibility to perfect your mobile application.</p>
+<p>Here are some of the key features of TestMu AI:</p>
+<ul>
+<li><a href="https://www.testmuai.com/real-device-cloud/?utm_source=smashingmagazine&amp;utm_medium=content_collab&amp;utm_campaign=debugging-mobile-applications"><strong>Real Device Cloud</strong></a><strong>:</strong> Testers get instant access to real Android and iOS devices hosted online, including flagship and older models, so debugging does not require owning every phone in-house.</li>
+<li><strong>Live Interactive Debugging:</strong> Crashes, ANRs, network calls, and ADB or OS-level logs stream in real time, so a debugging session can continue without leaving the device screen.</li>
+<li><strong>Network and Sensor Simulation:</strong> Testers can throttle network speed to mimic 3G, 4G, 5G, or offline conditions and obtain accurate results for motion-sensitive features using real accelerometer, gyroscope, and barometer sensors.</li>
+<li><strong>Geographic and Location Testing:</strong> IP geolocation across 70+ countries and GPS simulation, useful for transportation, logistics, travel, and compliance apps.</li>
+<li><strong>eSIM Testing:</strong> SIM and eSIM support for SMS onboarding, two-factor authentication, and carrier-specific checks.</li>
+<li><strong>Developer Tools Integration:</strong> Native support for Chrome DevTools, Safari Web Inspector, ADB Shell, and UI Inspector.</li>
+<li><strong>Multi-Device Testing:</strong> Run up to 6 devices in one session, each with a different app or app version.</li>
+<li><strong>Comprehensive Gesture Support:</strong> Tap, long press, swipe, pinch, zoom, rotate, multi-touch, and iOS shortcuts, all replicated naturally.</li>
+</ul>
+<h3>Airbrake</h3>
+<p>Airbrake is a cloud-based error monitoring and bug-reporting platform suitable for small and mid-sized businesses. Built with developers in mind, it integrates with many popular development tools and applications.</p>
+<p>It is a preferred option for many development teams because of its simple setup, detailed error monitoring, and smooth integration with existing development workflows. Here are some of the key features of Airbrake:</p>
+<ul>
+<li><strong>Error Tracking:</strong> Captures errors and exceptions with detailed diagnostic information.</li>
+<li><strong>Detailed Error Reports:</strong> Displays detailed information, including stack traces, code locations, and user data.</li>
+<li><strong>Development Tool Integration:</strong> Connects with GitHub, GitLab, Jira, Slack, and other development platforms.</li>
+<li><strong>Custom Error Filtering:</strong> Filters selected error types to reduce unnecessary notifications.</li>
+<li><strong>Performance Metrics:</strong> Displays application metrics such as response times.</li>
+<li><strong>Error Trend Reports:</strong> Tracks recurring errors over time to identify common issues.</li>
+<li><strong>Custom Dashboards:</strong> Builds personalized dashboards to monitor errors and application metrics.</li>
+<li><strong>User Feedback Collection:</strong> Collects user feedback related to application errors.</li>
+<li><strong>Security and Compliance:</strong> Includes data protection and privacy features that support compliance requirements.</li>
+</ul>
+<h3>Chrome DevTools</h3>
+<p>Chrome DevTools is a built-in set of web development and debugging tools available in Google Chrome. For mobile application debugging, it is most useful for mobile web apps, Progressive Web Apps, and WebView content embedded inside native Android and iOS apps, rather than native app code itself.</p>
+<p>With Chrome DevTools, developers can inspect page elements, test responsive layouts, monitor network activity, and debug WebView-based components directly from the browser, either through device emulation or by connecting to a real Android device for remote debugging.</p>
+<p>The following features make Chrome DevTools a useful choice for debugging the web and WebView layer of mobile applications.</p>
+<ul>
+<li><strong>Element Inspection:</strong> Inspect and edit HTML and CSS in real time, useful for debugging WebView layouts and mobile web pages.</li>
+<li><strong>Console:</strong> View JavaScript logs, errors, and warnings while troubleshooting WebView or mobile web app code.</li>
+<li><strong>Network Monitoring:</strong> Examine network requests, response headers, and loading times for API calls made from WebView or mobile web content.</li>
+<li><strong>Application Panel:</strong> Inspect and manage client-side data such as local storage, session storage, IndexedDB, and cookies used by WebView components.</li>
+<li><strong>Audits and Lighthouse:</strong> Run automated audits for performance, accessibility, and best practices on mobile web pages and PWAs.</li>
+<li><strong>Device Emulation:</strong> Simulate different screen sizes and resolutions to check responsive layouts, useful for early-stage testing but not a substitute for real hardware.</li>
+<li><strong>Security Panel:</strong> Review page security details and certificate information for mobile web content.</li>
+<li><strong>Remote Debugging:</strong> Connect to a real, physical Android device over USB to inspect Chrome or WebView content running on that device in real time.</li>
+</ul>
+What Are the Most Common Mobile Application Debugging Challenges?
+<p>Debugging mobile applications comes with obstacles that desktop or web development rarely runs into. Here are the most common ones:</p>
+<ul>
+<li><strong>Device Fragmentation</strong><br />Thousands of device models, screen sizes, chipsets, and OS versions are in use at any given time, which means a bug that appears on one combination might not appear at all on another.</li>
+<li><strong>Unpredictable Network Conditions</strong><br />Apps need to function reliably across WiFi, 4G, 5G, and areas with weak or inconsistent signal, all of which behave very differently from the stable, low-latency connection most development happens on.</li>
+<li><strong>Limited Visibility Into Production Issues</strong><br />Once an application is live, reproducing a bug a real user encountered on their own device, with their own settings, storage levels, and installed apps, becomes far harder than catching the same issue during internal testing.</li>
+<li><strong>Battery and Resource Limits</strong><br />Background process restrictions, memory caps, and battery optimization settings vary considerably across manufacturers, and these differences can cause an application to behave in ways that did not appear during development on a single test device.</li>
+</ul>
+What Are the Best Practices for Debugging Mobile Applications?
+<p>A few consistent habits can make mobile application debugging quicker and more consistent across development teams. Here are some practices to include in your workflow:</p>
+<ul>
+<li><strong>Test on a Range of Real Devices.</strong><br />Run tests on devices from different manufacturers, operating system versions, and screen sizes, rather than relying on only one or two flagship models that may not represent the devices most users own.</li>
+<li><strong>Review Logs and Crash Reports First.</strong><br />Logs and crash reports often point directly to the file, method, or line responsible for the issue, reducing the time spent searching through the codebase.</li>
+<li><strong>Use Version Control History.</strong><br />Review recent commits to identify when the bug first appeared, making it easier to isolate the change that introduced the problem.</li>
+<li><strong>Place Breakpoints.</strong><br />Set breakpoints in the sections most closely related to the issue, rather than stepping through every line of code.</li>
+<li><strong>Address High-Impact Bugs First.</strong><br />Fix issues that affect the largest number of users or the application's most important features before moving to lower-priority items.</li>
+<li><strong>Automate Repetitive Test Cases.</strong><br />Use automated tests for recurring scenarios so manual debugging can concentrate on more complex issues that require investigation.</li>
+<li><strong>Record Fixes and Root Causes.</strong><br />Document each resolved issue and its root cause so similar problems can be identified and resolved more quickly in future releases.</li>
+</ul>
+Conclusion
+<p>Now that you understand why real device debugging is crucial, the process involved, and the tools available, choosing the right platform becomes much easier.</p>
+<p>If you are looking for a platform that combines real-device debugging, testing, and AI-powered automation in one place, use TestMu AI. It offers development and QA teams access to real Android and iOS devices, built-in debugging tools, and cloud infrastructure to identify and resolve mobile application issues faster.</p>
+]]></content:encoded>
+            <author>address@example.com (Vaishali Vatsayan)</author>
+            <enclosure url="http://files.smashing.media/articles/debugging-mobile-applications-real-devices/debugging-mobile-applications-real-devices.jpg" length="0" type="image/jpg"/>
+        </item>
+        <item>
+            <title><![CDATA[The Secret Of Tomorrow: Moving Beyond Flat Design To Interactive Experiences]]></title>
+            <link>https://smashingmagazine.com/2026/12/moving-beyond-flat-design-interactive-experiences/</link>
+            <guid>https://smashingmagazine.com/2026/12/moving-beyond-flat-design-interactive-experiences/</guid>
+            <pubDate>Fri, 11 Dec 2026 08:00:00 GMT</pubDate>
+            <description><![CDATA[UI design keeps evolving, and each new trend changes how interfaces look, feel, and behave. From skeuomorphism and flat design to neumorphism, glassmorphism, and Apple’s Liquid Glass, explore where different styles work best and how to combine their strengths to make interfaces more engaging and accessible.]]></description>
+            <content:encoded><![CDATA[<p>Remember when digital interfaces used to look like the real world? Buttons looked like physical buttons, calendars resembled leather-bound planners, and icons had textures that made them feel almost tangible. Then came Flat Design, which stripped away much of that visual decoration in favor of simplicity and clarity. <strong>But design has a habit of coming full circle.</strong></p>
+<p>Apple’s introduction of Liquid Glass in June 2025 brought translucent surfaces, dynamic reflections, fluid motion, and layered visual effects back into the spotlight. Released with iOS 26 on September 15, 2025, the design language extended across Apple’s major software platforms, including iPadOS, macOS, watchOS, and tvOS.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/1-liquid-glass-announcement.png" /></p>
+<p>More than a year later, Liquid Glass continues to evolve. Apple has refined its appearance in response to user feedback, introducing additional controls that let people adjust the level of transparency and visual density.</p>
+<p>Now, this is more than another visual makeover. It raises an important question for designers:</p>
+<blockquote>Are we moving away from the simplicity of flat design and returning to interfaces that prioritize depth, texture, and interaction?</blockquote>
+
+<p>To understand this shift, we need to look beyond Apple’s latest design decisions.</p>
+<p>The evolution of user interfaces has never been a straight line. Skeuomorphism, flat design, neumorphism, and glassmorphism have each influenced how people interact with digital products. Each brought something valuable to the table, along with its own usability challenges.</p>
+<p>And here’s the interesting part: <strong>none of these design styles has become completely irrelevant.</strong></p>
+<p>The real lesson is that design trends may change, but <strong>effective interaction remains essential</strong>. A beautiful interface means little if users cannot understand it, navigate it, or complete their intended actions. </p>
+<p>So, is flat design dead? Is glassmorphism the future? And should designers embrace the latest visual trends or stick to what works? Let’s explore how we got here, what these design movements teach us, and why combining the right elements of different styles might be the secret to creating better interactive experiences.</p>
+<h3>Table of Contents</h3>
+<p>Below you’ll find quick jumps to particular styles that you might need. Or <a href="#a-quick-glance-at-all-the-periods-that-shaped-ui-design">skip the table of contents</a>.</p>
+<ul>
+<li><a href="#what-is-skeuomorphism">Skeuomorphism</a></li>
+<li><a href="#what-is-flat-design">Flat Design</a></li>
+<li><a href="#enter-neumorphism-the-ui-design-with-softness-minimalism-and-interactivity">Neumorphism</a></li>
+<li><a href="#glassmorphism-is-the-future-frosted-glass-texture-or-liquid-glass">Glassmorphism</a></li>
+<li><a href="#liquid-glass-is-still-evolving">Liquid Glass</a></li>
+<li><a href="#why-blending-is-the-key-to-an-interactive-ui">Why Blending Is the Key to an Interactive UI?</a></li>
+<li><a href="#how-should-you-create-better-interactive-experiences">How Should You Create Better Interactive Experiences?</a></li>
+</ul>
+A Quick Glance At All the Periods That Shaped UI Design
+<p>A comprehensive understanding of the history of UI design can help us understand the UI design needs and practices today. </p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/02-evolution-user-interface.png" /></p>
+<p>The evolution of UI design can be traced back to three major periods:</p>
+<ul>
+<li>Age of Tools,</li>
+<li>Age of Machines,</li>
+<li>Age of Software.</li>
+</ul>
+<h3>Age Of Tools</h3>
+<p>Our earliest ancestors used drawings to represent nature and animals on stone using primitive tools. This was the way they communicated. Hieroglyphs were the first known method of visual communication. This later developed into what we call art and literature today. </p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/3-weathered-sandstone-hieroglyphs.png" /></p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/4-hieroglyphic-alphabet.png" /></p>
+<p>Over time, the tools evolved and resulted in some that are still being used today, like pens. </p>
+<p>However, there’s something important to note here. Instead of sophisticated words, the ancient people used iconography and symbols to communicate. <em>Yes, it’s just like the emojis we use today!</em> </p>
+<p>We use iconography and symbols to communicate in the form of emojis. We even communicate emotions more effectively this way without saying a single word. <strong>That’s the power of icons and symbols.</strong> So, we have come full circle when it comes to visual communication.</p>
+<h3>Age Of Machines</h3>
+<p>The Industrial Revolution was a major milestone for humankind. We started emphasizing productivity. During this time, we started building objects that would make our lives easier. In 1866, the prototype model was designed by John Pratt. This device led to the invention of the first typewriter.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/05-antique-wooden-mechanism.png" /></p>
+<p>In 1868, the typewriter was invented by Christopher Latham Sholes. This was inspired by the prototype model.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/06-typewriter.png" /></p>
+<p>But are you wondering how typewriters have come into the discussion? Well, just like computers, typewriters were built to help us make our lives easier. They saved time and effort through a seamless machine-user interaction. During this period, the hardware was the main UI (User Interface).</p>
+<p>However, using a typewriter required users to understand its keyboard layout, typing conventions, and mechanical controls. Unlike modern interfaces, it offered limited visual guidance or on-screen feedback. Users had to learn how the machine worked before they could operate it efficiently.</p>
+<h3>Age Of Software</h3>
+<p>The advent of software demanded a stronger visual communication between the machine and the user. So, UI designers came into the picture. At first, the designs were created in a way that mimicked real-world elements and hardware. This way, users could relate more to them and interact with them smoothly.</p>
+<p>The Age of Software went through a series of design styles like:</p>
+<ul>
+<li>Skeuomorphism,</li>
+<li>Flat design,</li>
+<li>Neumorphism,</li>
+<li>Glassmorphism.</li>
+</ul>
+<p>Let’s get a brief idea of these design styles, which we will be covering throughout this entire article.</p>
+<table>
+    <thead>
+        <tr>
+            <th></th>
+            <th>Skeuomorphism</th>
+      <th>Flat Designs</th>
+      <th>Neumorphism</th>
+      <th>Glassmorphism</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td><strong>Design Character</strong></td>
+            <td>Skeuomorphism mirrored real-life objects to give the UI a realistic look.</td>
+      <td>Flat Designs focus on a simple aesthetic and 2D elements.</td>
+      <td>Neumorphism is the blend of the realism of skeuomorphism and the minimalism of flat design.</td>
+      <td>Glassmorphism is a design style that makes the UI elements replicate the glass texture.</td>
+        </tr>
+        <tr>
+            <td><strong>Pioneer</strong></td>
+            <td>Steve Jobs (Apple)</td>
+      <td>Josef Müller-Brockmann and Armin Hofmann (Swiss Style)</td>
+      <td>Oleksandr Plyuto (Dribbble)</td>
+      <td>Michał Malewicz</td>
+        </tr>
+        <tr>
+            <td><strong>Time Period</strong></td>
+            <td>1980 to 2010</td>
+      <td>2011 to 2019</td>
+      <td>Late 2019 to Late 2020</td>
+      <td>Late 2020 - Present</td>
+        </tr>
+    </tbody>
+</table>
+
+<p>Although these timelines merely show the duration of the design style’s popularity, each and every design style mentioned above is still <strong>relevant</strong>. It just depends on the niche of the website or app you are working on. Let’s start with skeuomorphism, and then we will see how flat design evolved from it.  </p>
+Flat Design and Skeuomorphism: Relevant Today or Things of the Past?
+<p>Simply put, flat design is one of the most popular design styles that doesn’t have 3D visual effects or glossy elements in the UI. Some designers call flat design an <strong>offshoot of minimalist web design</strong>. </p>
+<p>Then what brought flat design into the spotlight of the design world? It was the Metro design language by Microsoft and the release of Windows 8 in 2011 that popularized flat design as a design style. Google later introduced Material Design in 2014, taking a slightly different approach. It retained the simplicity of flat design while reintroducing controlled depth through shadows, layered surfaces, and meaningful motion.</p>
+<p>These developments show that the industry wasn’t simply moving from one design style to another. Different companies were exploring ways to balance simplicity, visual hierarchy, and interaction. Apple wasn’t the only company shaping this transition.</p>
+<p>Unlike skeuomorphism, flat design was a way to explore the digital world without trying to mirror the physical world. But first, we need to understand what skeuomorphism is.</p>
+Before Skeuomorphism: The Glossy Era of Web 2.0
+<p>Remember the mid-2000s web? Shiny buttons, glossy surfaces, colourful gradients, rounded corners, and text shadows were everywhere. That was the Web 2.0 aesthetic.</p>
+<p>Websites wanted to look modern, polished, and exciting. Almost everything had a glossy finish, even when it served no real purpose. But Web 2.0 and skeuomorphism weren’t quite the same. Web 2.0 was a broader shift towards interactive and participatory online experiences, while skeuomorphism focused on <strong>making digital elements resemble familiar real-world objects</strong>. For instance, a glossy button wasn’t necessarily skeuomorphic. But a digital calendar designed with leather textures and stitched edges certainly was.</p>
+<p>And that’s where things get interesting. While Web 2.0 loved visual decoration, skeuomorphism took realism a step further. </p>
+<p>Let’s see how this design philosophy changed the way we interact with digital interfaces.</p>
+What Is Skeuomorphism?
+<p>In design, skeuomorphism is something that mimics real-world elements. So, this replication intends to help users navigate the design using their practical and prior knowledge about the real world.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/07-tablet-vintage-shelf-interface.png" /></p>
+<p>Can you see how the bookshelf mimics the real-world bookshelf? It even has 3D shapes and wooden textures. This bookshelf acts as a metaphor. It is made to look like an actual bookshelf, which will give users a feeling that they should organize the digital media (in a bookshelf) just as they would a physical one. This is a great example of skeuomorphism. The key factor is not the realism itself. The metaphor is effective only when it helps users understand the function. If the visual detail does not improve comprehension, it can become unnecessary decoration.</p>
+The Transformation That Changed Everything
+<p>While talking about the transformation, Apple’s homepage acts as a great benchmark for the emergence of flat design.</p>
+<p>Skeuomorphism and realism once ruled Apple’s UI and were a trademark for the company.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/8-apple-power-mac-webpage.png" /></p>
+<p>This was Apple’s homepage back in 2000. Can you see how a glossy texture with a 3D effect dominated the UI? Even the logo is painted red to mimic the real-world Apple. This is a great example of skeuomorphism.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/9-iphone.png" /></p>
+<p>This is the same site in 2007. The metaphorical dimension is gone. However, there is still gloss in the top-most tab. </p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/10-apple-watch-webpage.png" /></p>
+<p>This is how the website looked in 2015. Can you spot it? Yes, the skeuomorphic design elements are gone. No gloss, no realism, no metaphors; only flat minimalism.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/11-iphone16.png" /></p>
+<p>Apple’s current interfaces are more refined than a simple “flat vs. skeuomorphic” differentiation. Every modern product is a combination of minimal layouts and better depth, motion, translucency, and other visual treatments.</p>
+<p>So, the foundation of flat design was laid in the ruins of skeuomorphism. </p>
+Why Did Skeuomorphism Fail?
+<p>Skeuomorphism aimed at creating <strong>theatrics instead of experiences</strong>. And that was the primary reason for it to get out of fashion in the design landscape. As we already stated, if the design style starts getting in the way of interactivity, it starts getting unpopular.  </p>
+<p>Skeuomorphism was at the top during the early 2010s. The primary goal of the design was to create replicas of real-world experiences in the digital world. However, too much use of real-world aspects often sacrifices functionality. As this design style prioritized aesthetics and replication over digital accessibility, it lost its charm. It was true that skeuomorphism made unfamiliar UI more approachable. But this style led to <strong>cluttered interfaces</strong> and <strong>slow load times</strong> that negatively impacted the user experience. </p>
+<p>As a designer, you must be aware of the importance of fast load times in user interfaces. This is one of the major <a href="https://www.webskitters.com/15-key-tactics-for-building-a-winning-b2b-website-design">web design tactics</a> that are followed by designers to deliver an exceptional user experience.</p>
+<p>Let’s see an example that shows how skeuomorphism can kill user experience. In 2019, Pizza Hut tried to experiment with an innovative and fun approach based on skeuomorphism. They released an update on the App Store in which users could interact with their orders. They could drag or pinch to select the size of their pizza. They could even tilt their phones to add toppings.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/12-pizza-topping-selector.png" /></p>
+<p>This confused users. While Pizza Hut wanted to add interactivity, users failed to use the tilting motion, leading to a disconnection between functionality and user expectations.</p>
+What Is Flat Design?
+<p>Flat design is a style that focuses on minimalism, functionality, simplicity, and clarity over realism and hyper-realism. It removes all 3D UI elements like textures, gradients, or shadows. It generally relies on clean and bright geometric shapes to improve the UX, responsiveness, and performance.    </p>
+<p><strong>Are Flat Designs Relevant Today?</strong></p>
+<p>Flat designs have dominated the design industry for a considerable amount of time. And it’s for pretty good reasons. Instead of some critics arguing that flat designs make things boring, dull, or bland, they are still relevant, as they have influenced the look and feel of modern apps and websites. However, it doesn’t mean that flat designs look good on everything. There are certain places where it makes things boring or dull (just as the critics argue). Let’s look at an example. </p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/13-utomotive-logos.png" /></p>
+<p>Can you see how uninteresting these logos look when the skeuomorphic elements are removed? So, flat design doesn’t work everywhere.</p>
+<p>However, visual preference is just one part of the decision. Flat design is of great help, particularly when users need to scan information, move quickly between actions, or understand a clear hierarchy. Its worth therefore depends on the product rather than on whether the style looks visually exciting.</p>
+<p>Some experts argue that flat designs are losing their appeal with the rise of neumorphism and glassmorphism. But it can be a way through which flat designs evolve. People often get bored with the same thing and get excited by the shiny new thing on the market.</p>
+<p>Google’s search interface is a familiar example of functional minimalism. Its clean layout keeps the search bar and results at the center, allowing users to focus on their primary task without unnecessary visual distractions.</p>
+<p>Old trends can become outdated, but more often than not, they are resurrected with a new twist, especially in the design industry. That’s where neumorphism comes in.</p>
+Enter Neumorphism: The UI Design With Softness, Minimalism, And Interactivity
+<p>Before understanding neumorphism, let’s understand what made this design style popular in the first place.</p>
+<p>If we look at the origins, there’s no single inventor of neumorphism. While Michał Malewicz coined the term in 2019 in his article “<a href="https://uxdesign.cc/neumorphism-in-user-interfaces-b47cef3bf3a6">Neumorphism in user interfaces</a>”, Oleksandr Plyuto popularized it with his early innovative designs on Dribbble.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/14-neumorphic-interface.png" /></p>
+<p>This shot by a Dribbble user known as Oleksandr Plyuto blew up the internet. It has over 7000+ likes on Dribbble and has inspired other designers to follow this trend. However, if you look at his post on Dribbble, he says that this design is an offshoot of skeuomorphism (more of an evolved one). He is spot on when he says this. </p>
+<p>Some parts of this design don’t make any sense (like the slide-to-go-back arrow). But it was what the users needed to get excited (just like the shiny new thing in the design industry). So, thanks to Oleks for that!</p>
+<h3>What Is Neumorphism?</h3>
+<p>Neumorphism is a combination of two terms: “new” and “skeuomorphism”. This design style is a blend of realism, skeuomorphism, and the minimalism of flat design. To a degree, it is unbiased in colour transitions, colour gradients, shadows, textures, and so on.</p>
+<p>But it avoids the clutter and hyperrealism of skeuomorphism. It is a soft UI design with a plastic-like look (which can be called matte plastic) with a little bit of 3D trait.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/15-neumorphic-web-portfolio-homepage.png" /></p>
+<p>Now, it’s time to summarize the differences in the three discussed design styles: skeuomorphism, flat design, and neumorphism. </p>
+<h3>Skeuomorphism vs Flat Design vs Neumorphism</h3>
+<p>This is how the design styles look in UIs:</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/43-three-calculators.png" /></p>
+<p>Let’s break the differences down:</p>
+<table>
+    <thead>
+        <tr>
+            <th>Features</th>
+            <th>Skeuomorphism</th>
+            <th>Flat Designs</th>
+            <th>Neumorphism</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>Goal</td>
+            <td>The goal is to achieve a realistic representation of real-world objects, including shadows and textures.</td>
+            <td>The goal of Flat Designs is to create a minimalistic digital interface that eliminates non-essential elements, features clear typography, and incorporates essential elements, all within a framework of clear lines.</td>
+            <td>The aim is to create designs with subtle gradients and shadows without an excessive touch of realism.</td>
+        </tr>
+        <tr>
+            <td>User Experience</td>
+            <td>This design style is approachable and familiar, but is highly cluttered.</td>
+            <td>Flat designs aim for a user experience defined by enhanced usability, reduced cognitive load, and fast load times.</td>
+            <td>It aims to achieve a superior user experience with a touch of minimalism and tactility.</td>
+        </tr>
+        <tr>
+            <td>Design Philosophy</td>
+            <td>Skeuomorphism tries to bridge the gap between the physical and digital world. This way, it tries to enhance the familiarity of elements for users.</td>
+            <td>Flat design’s philosophy is to create simplicity, efficiency, and clarity by using 2D elements. This helps achieve an intuitive UX without clutter.</td>
+            <td>Neumorphism is a soft and minimalist yet interactive design style. It generally adds depth to Flat Design’s minimalistic features with a touch of realism. This is done to blend the best aspects of both these design styles.</td>
+        </tr>
+    </tbody>
+</table>
+
+<h3>Did Neumorphism Really Replace Flat Designs?</h3>
+<p>We know that Oleksandr Plyuto’s innovative designs on Dribbble took the internet by storm. This was the foundation of neumorphism. macOS Big Sur adopted a highly dimensional, nuanced visual language, but referring to the entire interface as “neumorphism” is superficial.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/16-restored-app-icon-grid-comparison.png" /></p>
+<p>This is how the icon design changed in line with neumorphism for macOS Big Sur. You can see how the design slightly aligns with neumorphism. You can also see that neumorphism focuses on how the light interacts with a wide variety of objects in a digital space.</p>
+<p>When something becomes popular quickly, it is bound to get scrutinized. While neumorphism received considerable criticism previously, the rollout of Big Sur opened the floodgates to criticism.</p>
+<p><strong>But</strong>: If this design style had remained unnoticed, it wouldn’t have become unfavorable so quickly.</p>
+<p>The critics mainly talked about usability issues. And that almost led to the abandonment of neumorphism. It failed to become a dominant interface language for general purposes because its low-contrast treatment developed major accessibility and usability concerns.</p>
+<p>So, what was the criticism all about? While the aestheticism of neumorphism brought a fresh change from flat designs, it was called out for <strong>usability issues due to low contrast</strong>. The fuss was all about the contrast. See, when UI designs fall below a specific color-contrast ratio, elements blend into the background. So, the buttons and fonts become inaccessible. This becomes especially true for people with visual impairments. </p>
+<p>Some experts also said that it has the same challenges as skeuomorphism. When the elements are in a monochromatic layout, with light and shadows being there to differentiate them from the background, it is next to impossible to tell whether they have been engaged or not. This design style might have been the “shiny new thing” in the design landscape. But <strong>accessibility</strong> and <strong>usability</strong> issues overpowered its aesthetics.</p>
+<p>This is something practical that designers can learn from neumorphism: depth should be able to support an interaction state instead of becoming the only signal that an element is interactive. If the <strong>pressed, selected, or disabled state</strong> of a button isn’t recognised with the help of subtle shadows, the visual treatment is delivering too much effort.</p>
+<h3>Is There a Future for Neumorphism?</h3>
+<p>Like everything, neumorphism has its flaws, but with capable designers and creative execution, it can go beyond these limitations.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/17-minimal-web-portfolio-feature-cards.png" /></p>
+<p>Let’s take this website as an example. This neumorphic UI avoids what the critics deem to be an issue with this design style. Do you see how it provides contrast between the elements’ edges and the background? How pronounced do these buttons look? It ensures the user is aware when they click on it. This shows that neumorphism has not disappeared entirely.</p>
+<p>Selective usage is a better way to make use of the UI design style. Designers can introduce tactile cues to a focused, controlled, or small group of components and ensure a new treatment is applied to every surface.</p>
+<p>The next big thing that came and conquered the design industry was Glassmorphism. </p>
+Glassmorphism: Is the Future Frosted Glass Texture or Liquid Glass?
+<p>It was once again Michał Malewicz, a renowned UI designer, who coined the term “Glassmorphism” in 2020. </p>
+<blockquote>“When users see a Glassmorphic design, they see different layers on top of each other. Each of these layers looks like a piece of <strong>Virtual Glass</strong>. Hence, naming this design style <strong>Glassmorphism</strong> made sense.”<br /><br />— Michał Malewicz.</blockquote>
+
+<h3>The Origins of Glassmorphism</h3>
+<p>The concept of giving elements in a UI a glass-like appearance can be traced back to 2013. The 2013 iOS update experimented with this. In that update, the menu was redesigned. It featured interface elements with a frosted-glass effect. </p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/18-restored-ipod-home-screen-control-center.png" /></p>
+<p>That’s how iOS 7 looked. This was the first time a glass-like approach was taken in designing a UI. So, the foundation of glassmorphism was laid. </p>
+<p>In 2017, Microsoft launched its <a href="https://fluent2.microsoft.design/">Fluent Design System</a>. This was a design system to create accessible and appealing UIs. This design system came with an effect called the “Acrylic Material”. Surprisingly, this translucent and blurred background resembled a glass-like effect. </p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/19-light-dark-comparison.png" /></p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/2-backgoround-acrylic.png" /></p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/21-in-app-acrylic.png" /></p>
+<p>This is the acrylic effect we were talking about. Do you think it resembles a frosted glass texture? Well, we think it does.</p>
+<p>This is a <strong>summarized version</strong> of the origin and evolution of glassmorphism and Liquid Glass:</p>
+<ul>
+<li><strong>2013:</strong> Apple incorporates translucent and blurred visual elements into iOS 7.</li>
+<li><strong>2017:</strong> Microsoft’s Fluent Design System introduces the “Acrylic Material,” bringing translucent and blurred surfaces into its interface design language.</li>
+<li><strong>2020:</strong> Designer Michał Malewicz coins the term “Glassmorphism”, while Apple introduces similar translucent and layered visual treatments in macOS Big Sur.</li>
+<li><strong>2021:</strong> Glassmorphism gains popularity among designers and begins appearing more widely across digital products.</li>
+<li><strong>2022:</strong> Glass-like interfaces become increasingly common across popular websites and apps.</li>
+<li><strong>2025:</strong> Apple introduces Liquid Glass, a new translucent material, and a system-wide design language across iOS 26, iPadOS 26, macOS 26, watchOS 26, and tvOS 26.</li>
+<li><strong>2026:</strong> Apple continues to refine Liquid Glass through its latest software updates. Users can make adjustments to the material with a slider ranging from “ultraclear” to “fully tinted”. This gives them greater control over its appearance. Apple also makes app icons sharper and more defined.</li>
+</ul>
+<h3>Is Glassmorphism Better than Neumorphism or Other Design Styles?</h3>
+<p>Glassmorphism isn’t better than neumorphism or any other design style. Whether or not it’s “better” depends entirely on the UI you’re working on. </p>
+<p><strong>Note</strong>: <em>We will explore that in the <a href="#skeuomorphism">next section</a>. To find out, just read on.</em></p>
+<p>In this section, we will discuss glassmorphism and how it can add value to your design. Before that, let’s explore what glassmorphism is.</p>
+<p>It’s pretty straightforward. As the term suggests, it is evident that glassmorphism is an amalgamation of two terms: “glass” and “morphism”. So, glassmorphism is a design style that makes the UI elements mirror the glass texture.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/22-reflect-homepage.png" /></p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/23-coffee-mac-time-tracking-desktop.png" /></p>
+<p>These are some great examples of websites incorporating glassmorphism in their UI. As you can see here, glassmorphism adds sophistication and sleekness to the interfaces by replicating the appearance of glass. It uses transparency, layered backgrounds, and blurs to maintain elegance. But why does it work? Let’s be honest, any UI with glassmorphism feels premium. When used thoughtfully, especially on dashboards or hero sections, it adds a futuristic touch without compromising functionality. Apple embraced this design style because of its clarity and dimensional layering. </p>
+<p><strong>Disclaimer</strong>: Glassmorphism for sure provides sophistication and visual depth, but only when used sparingly. If accessibility is a top priority for you, avoid blurring the important buttons or text.</p>
+<blockquote><strong>One Useful Rule:</strong> Keep critical controls and text stable visually even with changes in the background. Instead of making the interface’s most important information harder to read, transparency should back and reinforce hierarchy.</blockquote>
+
+<h3>Why the Latest Design Overhaul of Apple, based on Glassmorphism, Is the Riskiest Redesign Yet?</h3>
+<p>When glassmorphism worked so well for Apple for so long, what is this redesign hubbub all about? It’s actually a battle between Frosted Glass and Liquid Glass. One thing on which we all can agree is that risks are exciting in the design world. Apple was meant to release an update, which was indeed necessary. Another thing that Apple is often accused of is not pushing boundaries as it once did under Steve Jobs and Jony Ive. What’s a good way to shut down these accusations? It’s by trying something new. Apple has done exactly that. It took a bold move to redesign the core elements of its UI. However, just like any risky endeavor, there will surely be trade-offs. What’s the trade-off here? It’s <strong>accessibility</strong>.</p>
+<p>We think that the liquid glass redesign is pretty good. But there will be a lot of haters to bash Apple for it. And, honestly, we don’t blame them. Having clear and transparent UI elements may look futuristic, but when users try to use it, like trying to read text on the page, it can get messy. On the other hand, users may encounter a cluttered menu that conflicts with other UI elements. And then there’s a lack of proper contrast. We all know how that ended for aeumorphism.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/apple-liquid-glass.png" /></p>
+<p>Let’s take this screenshot, for instance. We don’t know about you, but what we see is a visual disaster. To be honest, this UI looks quite inaccessible to us. We are looking at a glassmorphic mess here. Critics are calling it futuristic yet completely unreadable.</p>
+<p>So, in July 2025 (Apple’s Beta 3 update), Apple readjusted the navigation bars’, tabs’, and buttons’ transparency. In its Beta 2 update (Liquid Glass), users were allowed to see the content beneath the element.</p>
+<p>Here’s a comparison for you:</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/24-inner-rebel-girl.png" /></p>
+<p>The one on the left is Apple’s Beta 2 release (Liquid Glass), and the one on the right is Apple’s Beta 3 release for iOS 26. Can you see how they have increased the opacity or decreased the transparency of the UI elements and have shifted towards the frosted glass texture in their Beta 3 release? </p>
+<blockquote>“iOS 26 completely nerfs Liquid Glass.”<br /><br />— <a href="https://appletrack.com/author/iupdate/">AppleTrack</a>’s Sam Kohl on X.</blockquote>
+
+<p><br /></p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/25-tweet.png" /></p>
+<p>Some users also noticed that the transparency varies depending on the app they are using.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/26-weather-forecast.png" /></p>
+<p>The one on the left is the Beta 2 version of the iOS 26 weather app, and the one on the right is the Beta 3 version of the same weather app. We can see that the transparency of the element here is quite different from the one in the comparison above. This is probably because it was just a developer Beta.</p>
+<p>But iOS 26 is no longer at the beta stage. Apple officially launched iOS 26 with Liquid Glass on September 15, 2025, bringing the new design to iPhone and even across iPadOS, macOS, watchOS, and tvOS. It described more refinements to the experience and approach and created a setting that now allows users to customize the material from “ultraclear” to <em>“fully tinted”</em>.</p>
+<p>Apple also introduced dynamic tab bars that shrink while users browse, giving content more room on screen, and expand again when navigation is needed. Developers can also access Liquid Glass materials and components through Apple’s APIs.</p>
+Liquid Glass Is Still Evolving
+<p>A design trend shouldn’t be treated as a finished product the moment it launches, and Liquid Glass is one fine example to justify that. After launching the design in 2025, Apple tested different levels of transparency during the beta period, released the first public version with iOS 26, and continued refining the experience afterward.</p>
+<p>In September 2026, Apple brought another Liquid Glass refinement into play with its latest software updates. Users can now make the necessary material adjustments using a slider ranging from “ultraclear” to “fully tinted,” ensuring they have more control over transparency and visual density. The company also modified app icons and made them appear relatively sharper.</p>
+Why Blending Is the Key to an Interactive UI
+<p>Now comes the question of the hour: What design style should you use when you design an interactive UI? There’s not one answer for that. </p>
+<p>A 2020 <a href="https://blog.ferpection.com/en/flat-design-skeuomorphism-which-style-for-designing-an-interface">Ferpection study</a> explored how people perceived different interface styles. It surveyed 137 French participants aged 18-55 and compared their preferences across several interface examples. These findings offer an interesting snapshot of user preferences, but the sample should not be treated as representative of all users.</p>
+<p>Here are 5 major takeaways from the findings about skeuomorphism, flat design, and neumorphism. </p>
+<h3>Changing Patterns Are Sensitive</h3>
+<p>There are 4 calculator designs here.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/27-calculator-design-comparison.png" /></p>
+<p>You can see how neumorphism is preferred by most users, followed by flat design.</p>
+<p>Now see the 4 clock designs.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/28-clock-design-comparison.png" /></p>
+<p>In this, skeuomorphism leads the way, followed by flat design. On the contrary, neumorphism is the least preferred.</p>
+<h3>Skeuomorphism Is More Approachable</h3>
+<p>From the clock designs above, we can see how most users preferred skeuomorphism. This is because it is more relatable and approachable than other designs. </p>
+<h3>Flat Designs Are Aesthetic But Strict</h3>
+<p>When design styles are added to the logo, a minimalist flat design leads the way. This is because it’s more aesthetically pleasing than the others pictured here.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/29-chrome-design-comparison.png" /></p>
+<p>In the form submission section, 62% of the respondents said that the flat design interface was more professional. On the other hand, 38% said neumorphism is better.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/30-form-mockup.png" /></p>
+<p>However, when asked about aestheticism or attractiveness, 60% of the respondents preferred neumorphism over flat design.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/31-form-mockup.png" /></p>
+<h3>Skeuomorphism Seems So Original</h3>
+<p>These were the results when users were asked about originality. Surprisingly, instead of skeuomorphism going out of fashion, 40% of users said the skeuomorphic icons seemed the most original.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/32-app-icon-comparison.png" /></p>
+<h3>Neumorphism is High-End but Lacks Contrast</h3>
+<p>For the calculators as well as the interface shown below, neumorphism comes out on top. Users consider it more premium than the flat design one.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/33-ui-controls-comparison.png" /></p>
+<p>This perception quickly changes. It’s for the same reason why neumorphism was widely criticized: low contrast. As a result, flat designs were the most preferred, while neumorphism was the least preferred.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/34-button-design-comparison.png" /></p>
+<p>From the above survey, we can understand that there’s no single style that can be called the best. One can be better than the others, depending on the context and situation. Let’s summarize what’s best for what.</p>
+<h3>Skeuomorphism</h3>
+
+<p><strong>Relevance</strong></p>
+<p>Real-life things are getting digitized today, with the rise of IoT. This is bringing skeuomorphism back into the design landscape. As people increasingly interact digitally with real-life surfaces beyond flat surfaces like mobile device screens, this design thinking is coming into the spotlight.</p>
+<p><strong>Example</strong></p>
+<p>It even works in certain website UIs.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/35-arrow-dynamics.png" /></p>
+<p>This website provides components for animations and is an interactive animation library. So, giving it a real-life feel of an interactive control panel makes much more sense, as it shows their expertise in providing these animated components themselves.</p>
+<p>But why does it work here? Because it is <strong>contextual</strong>. Metaphorically, the control panel shifts the product’s focus from decoration to interaction and animation.</p>
+<p><strong>When to Avoid?</strong></p>
+<p>If you want a fast and clear UI with a higher degree of functionality, you should avoid skeuomorphism.</p>
+<h3>Flat Designs</h3>
+<p><strong>Relevance</strong></p>
+<p>Let’s face it: flat designs have a universal appeal. When coupled with minimalism, this design style can be everything a website needs. What are the key elements you can incorporate into the UI with flat design?</p>
+<ul>
+<li>Icons, </li>
+<li>Mobile App Navigation Elements,</li>
+<li>UI Interactions,</li>
+<li>Illustrations,</li>
+<li>Logos (It’s even used by Apple on its website),</li>
+<li>Infographics.</li>
+</ul>
+<p><strong>Example</strong></p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/36-design-studio-homepage.png" /></p>
+<p>Just look at this website UI. Can you see how there’s a mix of interactivity, minimalism, and the flat design style? We think this UI looks amazing. </p>
+<p><strong>When to Avoid?</strong></p>
+<p>If you want to have a lot of interactivity and require complex user actions, then flat designs are not the best option. Too much simplicity can also lead to visual fatigue and a lack of interactivity.</p>
+<h3>Neumorphism</h3>
+<p><strong>Relevance</strong></p>
+<p>Neumorphism is for UIs that intend to have a tactile and calming experience. It works best for wellness apps and websites.</p>
+<p><strong>Example</strong></p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/37-pedometer-mockups.png" /></p>
+<p>This is the UI of a wellness app known as More Steps. The UI has a gentle shadowing effect and consistent lighting with proper contrast that gives the elements a dimensional feel. </p>
+<p><strong>When to Avoid?</strong></p>
+<p>Avoid using neumorphism for UIs that require high contrast. You don’t want to use this for apps or websites that are meant for users with visual impairments and have a dark theme. This will lead to usability and accessibility issues.</p>
+<h3>Glassmorphism</h3>
+<p><strong>Relevance</strong></p>
+<p>When it comes to Glassmorphism, UI elements that require a sense of depth and visual hierarchy demand this design style. These UI elements on a website or an app might include cards, notifications, dashboards, and onboarding screens. Apple iOS is a great example of that. Glassmorphism works more effectively when the background is complex or dynamic.</p>
+<p><strong>Example</strong></p>
+<p>Apart from Apple’s Textured glassmorphism, we loved the following designs.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/38-klack.png" /></p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/39-meedio.png" /></p>
+<p><strong>When to Avoid</strong></p>
+<p>When using Glassmorphism, proceed with caution for critical apps that require an interface that’s easy to read or is highly data-centric. It should also be avoided if your app is for low-resource devices. This is because the transparency and the blur effect cause performance and readability issues.</p>
+How Should You Create Better Interactive Experiences?
+<p>Understanding design trends is one thing, and applying them to an actual product is another. Here are five principles that can help you make better UI decisions.</p>
+<p><strong>1. Prioritize Visual Hierarchy.</strong>  </p>
+<p>Make important elements, such as product names, prices, and action buttons, easy to spot. Use contrast, spacing, and typography instead of unnecessary decoration.</p>
+<p><strong>Quick design tip:</strong> Ensure every visual element serves a clear purpose.</p>
+<p><strong>2. Make Interactive Elements Recognizable.</strong></p>
+<p>Buttons, tabs, and disabled controls should look distinct. Don’t rely only on subtle shadows or colour differences.</p>
+<p><strong>Quick design tip:</strong> Use clear shapes, labels, contrast, and interaction states.</p>
+<p><strong>3. Design for Accessibility.</strong></p>
+<p>Consider colour contrast, readable text, keyboard navigation, visible focus indicators, and reduced-motion preferences from the start.</p>
+<p><strong>Quick design tip:</strong> Test your interface across different devices and input methods.</p>
+<p><strong>4. Use Motion Meaningfully.</strong></p>
+<p>Animations should provide feedback or explain changes, not distract users. For example, show a clear response when an item is added to a cart.</p>
+<p><strong>Quick design tip:</strong> Keep motion purposeful and respect reduced-motion preferences.</p>
+<p><strong>5. Balance Visual Quality with Performance.</strong></p>
+<p>Blur effects, large images, and complex animations can affect responsiveness, especially on older devices.</p>
+<p><strong>Quick design tip:</strong> Test loading speed and usability across different devices and network conditions.</p>
+The Verdict
+<p>There’s no true king when it comes to design styles. Every interface requires unique design styles to achieve the best user experience.</p>
+<p>Using different design styles for different UI elements also delivers an exceptional user experience. In the end, giving a superior experience to the user is your ultimate goal, right?</p>
+<p>Here are some websites that do that. And they’re worth checking out.</p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/40-lusion.png" /></p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/41-siri.png" /></p>
+<p><img src="https://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/42-mona-sans.png" /></p>
+<p>And always remember the mantra proposed by the German industrial designer — Dieter Rams (known for the “<a href="https://www.vitsoe.com/gb/about/good-design">10 Styles of Good Design</a>”):</p>
+<blockquote>“Good design is as little design as possible.”</blockquote>
+
+Your Design Is Not Just What’s Trending: It’s All About Interactivity
+<p>Choosing between design styles isn’t just a decision. It’s a make-or-break moment for how users feel about your website or app. Your UI speaks louder than your actual product.</p>
+<p>Apple’s Liquid Glass evolution, Microsoft’s Fluent Design, and Google’s Material Design demonstrate that interface design continues to evolve in different directions. Their common lesson is simple: visual innovation matters only when it improves the user experience.</p>
+<p>The recent controversy regarding Apple’s UI update shows how much users care about UI. Critics of the Liquid Glass UI compelled the organization to change its UI altogether, as the user experience was negatively impacted by using this design style. That’s what businesses should do: <strong>adapt to user expectations</strong>.</p>
+<p><strong>Remember</strong>, as a designer, you should always keep your ego aside when choosing a design style. You’re not making a UI to impress yourself; the goal is to impress your users. That’s what makes a designer great.</p>
+<p>Design trends should inspire your UI design, not dictate it. Just because one design style is trending today does not mean it will fit the UI you’re attempting to create. The best UI is what prioritizes users, not trends. </p>
+<p>Although clever designs make users smile, clarity gets the click. So, instead of hopping on trends, always analyze which design style works best for you.</p>
+<p>Like any other design style, Flat Designs are neither obsolete nor trending. In this era of short user attention spans, interactivity should be a <em>top priority</em> — <strong>but so should accessibility, clarity, feedback, and everyday use.</strong></p>
+<p>If you can achieve the same level of interactivity with skeuomorphism, neumorphism, glassmorphism, or even antidesign, instead of flat designs, your product will be an instant hit.</p>
+<p>Do you remember what Steve Jobs once said?</p>
+<blockquote>“Design is not just what it looks and feels like. Design is how it works.”</blockquote>
+
+<p>That should be the motto of every designer out there.</p>
+]]></content:encoded>
+            <author>address@example.com (Soumyo Chaki)</author>
+            <enclosure url="http://files.smashing.media/articles/moving-beyond-flat-design-interactive-experiences/moving-beyond-flat-design-interactive-experiences.jpg" length="0" type="image/jpg"/>
+        </item>
+        <item>
+            <title><![CDATA[Meet Maturing Design Systems, A Brand-New Smashing Book]]></title>
+            <link>https://smashingmagazine.com/2026/12/maturing-design-systems-pre-release/</link>
+            <guid>https://smashingmagazine.com/2026/12/maturing-design-systems-pre-release/</guid>
+            <pubDate>Wed, 09 Dec 2026 11:00:00 GMT</pubDate>
+            <description><![CDATA[Meet our brand-new book, “Maturing Design Systems.” Ben Callahan pulls from years of experience building and consulting on design systems to create a framework for growth and stability. <a href="https://www.smashingmagazine.com/printed-books/maturing-design-systems/">Pre-order the print edition</a> or <a href="https://www.smashingmagazine.com/ebooks/maturing-design-systems-ebook/">get the eBook right away.</a>]]></description>
+            <content:encoded><![CDATA[<p>When we talk about design systems, we often focus on the rather technical side of things: How do we name our tokens? How do we structure our Figma libraries? How do we design a component API? The human side of design systems, the <strong>processes and culture</strong> that shape and mature the system are often not part of the discussion. For our brand-new book, “<a href="https://www.smashingmagazine.com/printed-books/maturing-design-systems/"><strong>Maturing Design Systems</strong></a>”, we’ve teamed up with Ben Callahan to change that.</p>
+
+<p><em>Maturing Design Systems</em> is your <strong>practical guide to funding, leading, or working on a design system</strong>. Instead of treating systems as a purely technical investment, it focuses on the people, culture, and hidden forces that determine whether a system <strong>delivers real value</strong>. Through clear mental models and a maturity framework, the book helps teams of all sizes understand where they are, where they’re headed, and how to build a sustainable, human-centered program that lasts. <a href="#contents"><strong>Jump to table of contents ↓</strong></a></p>
+
+<ul>
+<li><strong>Print shipping in March 2027</strong>.</li>
+<li><strong>eBook now available for download</strong>.</li>
+<li>First 149 print buyers <a href="#add-your-name-into-the-book">get their names featured in the book</a>.</li>
+<li><a href="https://www.smashingmagazine.com/2025/11/design-system-culture/">Read an excerpt from the book</a>.</li>
+<li><a href="https://www.smashingmagazine.com/printed-books/maturing-design-systems/"><strong>Pre-order print</strong></a> or <a href="https://www.smashingmagazine.com/ebooks/maturing-design-systems-ebook/">get the eBook right away</a> (PDF, ePUB, Kindle).</li>
+</ul>
+
+
+    <a href="https://www.smashingmagazine.com/printed-books/maturing-design-systems/">
+    <img src="https://files.smashing.media/articles/maturing-design-systems-release/maturing-design-systems-topple-high-res-opt.png" />
+    </a>
+
+
+
+
+About The Book
+
+<p>Design systems don’t succeed on components alone. <em>Maturing Design Systems</em> <strong>reframes systems work as an organizational practice</strong>, grounded in culture, sustainability, and change management. Drawing on years of research, coaching, and consulting, the book introduces a maturity model that reveals common origin stories, the four stages of maturity, and the patterns that help teams <strong>evolve from first release to enduring impact</strong>.</p>
+
+<p>You will explore the anatomy of a design system, learn how culture shapes outcomes, and get <strong>practical guidance for the challenges at each stage</strong> — from building v1 and growing healthy adoption to navigating “the teenage years” and ultimately running a stable, influential system.</p>
+
+
+    <a href="https://files.smashing.media/articles/maturing-design-systems-release/mds-where-systems-live.png">
+    <img src="https://files.smashing.media/articles/maturing-design-systems-release/mds-where-systems-live.png" />
+    </a>A look inside the book. Where design systems live: a layer between your brand and the digital experiences you create. (<a href="https://files.smashing.media/articles/maturing-design-systems-release/mds-where-systems-live.png">Large preview</a>)
+
+
+<h3>What You’ll Learn</h3>
+
+<ul>
+<li>The layers and parts that make up a design system,</li>
+<li>How an organization’s culture and values impact the design system approach most likely to succeed,</li>
+<li>Frameworks to help you mature your design system in a healthy way,</li>
+<li>How to get the first version of your design system live,</li>
+<li>How to get people to use your system,</li>
+<li>How to prove your system does what you said it would do,</li>
+<li>How a design system changes a company’s culture.</li>
+</ul>
+
+<p>Written by Ben Callahan. 309 pages. <strong>Print shipping in March 2027</strong>. eBook now available for download. <a href="https://www.smashingmagazine.com/2025/11/design-system-culture/">Read an excerpt from the book</a>.</p>
+
+Who This Book Is For
+
+<p><em>Maturing Design Systems</em> is for anyone…</p>
+
+<ul>
+<li><strong>Funding, leading, or working</strong> on a design system program,</li>
+<li><strong>Not seeing the value</strong> they expected from their design system,</li>
+<li>Concerned about whether their current approach to design systems is sustainable,</li>
+<li><strong>Unsure where to start</strong> with design system work.</li>
+</ul>
+
+<p>The book will give you the <strong>mental models to make sense of the chaos</strong>. From the anatomy of a design system to the culture of your organization, each section unpacks the less-considered aspects of systems work that truly make or break your approach.</p>
+
+
+    <a href="https://files.smashing.media/articles/maturing-design-systems-release/mds-layers-opt.png">
+    <img src="https://files.smashing.media/articles/maturing-design-systems-release/mds-layers-opt.png" />
+    </a>The anatomy of a design system: four layers, each made of assets, processes, and documentation. (<a href="https://files.smashing.media/articles/maturing-design-systems-release/mds-layers-opt.png">Large preview</a>)
+
+
+
+    <a href="https://files.smashing.media/articles/maturing-design-systems-release/mds-culture-opt.png">
+    <img src="https://files.smashing.media/articles/maturing-design-systems-release/mds-culture-opt.png" />
+    </a>Culture runs deeper than visible perks. Two models to help you understand how your organization works. (<a href="https://files.smashing.media/articles/maturing-design-systems-release/mds-culture-opt.png">Large preview</a>)
+
+
+
+    <a href="https://files.smashing.media/articles/maturing-design-systems-release/mds-change-management-opt.png">
+    <img src="https://files.smashing.media/articles/maturing-design-systems-release/mds-change-management-opt.png" />
+    </a>Design systems force changes in the way product teams work. Change management strategies vary by culture. (<a href="https://files.smashing.media/articles/maturing-design-systems-release/mds-change-management-opt.png">Large preview</a>)
+
+
+Contents
+
+<ol>
+<li><strong>Prologue: Context</strong>: An introduction to the context of design systems, understanding where they live in your organization, what feeds them, and whether you should build one.</li>
+<li><strong>Design System Culture</strong>: A deep dive into what culture is, why it’s important for design system teams to understand, and how it unlocks the ability for you to deliver real value.</li>
+<li><strong>The Anatomy of a Design System</strong>: An exploration of the layers and parts that make up a design system based on the evaluation of hundreds of design systems over many years.</li>
+<li><strong>Maturity</strong>: An overview of the design system maturity model including the four stages of maturity, origin stories, a framework for maturing in a healthy way, and a framework for creating design system stability.</li>
+<li><strong>Stage 1, Building Version One</strong>: A dive into what it means to be in stage 1 of the design system maturity and a few mental models to keep you focused on the right things in this early stage.</li>
+<li><strong>Stage 2, Growing Adoption</strong>: Unpacking stage 2 of the design system maturity model and a deep dive into adoption: broadening your perspective on adoption, the adoption curve, and how to create sustainable adoption.</li>
+<li><strong>Stage 3, Surviving the Teenage Years</strong>: Understanding the relevant concerns for stage 3 of the design system maturity model and how to address the more nuanced challenges that come with this level of maturity.</li>
+<li><strong>Stage 4, Evolving a Healthy Program</strong>: Exploring what it means to be in stage 4 of the design system maturity model, when you’ve become an influential leader in the eyes of the rest of your organization.</li>
+</ol>
+
+
+    <a href="https://www.smashingmagazine.com/printed-books/maturing-design-systems/">
+    <img src="https://files.smashing.media/articles/maturing-design-systems-release/maturing-design-systems-thanks-high-res-opt.png" />
+    </a>
+
+
+
+
+About the Author
+
+<p><a href="https://bencallahan.com/"><img src="https://files.smashing.media/authors/ben-callahan.jpg" /></a>Ben Callahan is an author, design system researcher, coach, and speaker. He founded <a href="https://joinredwoods.com/">Redwoods</a>, a design system community, and <a href="https://bencallahan.com/the-question">The Question</a>, a weekly forum for collaborative learning. As a founding partner at <a href="https://sparkbox.com/">Sparkbox</a>, he helps organizations embed human-centered culture into their design systems. His work bridges people and systems, emphasizing sustainable growth, team alignment, and meaningful impact in technology. He believes every interaction is an opportunity to learn.</p>
+
+Testimonials
+
+<blockquote><img src="https://files.smashing.media/articles/maturing-design-systems-release/lenora-porter-opt.png" />“This book is a clear and insightful blueprint for maturing design systems at scale. For well-supported teams, it offers strategy and clarity grounded in real examples. For smaller teams like mine, it serves as a <strong>North Star</strong> that helps you advocate for the work and find solutions that fit your team’s maturity. I highly recommend it to anyone building a design system.”<br /><br /><em>Lenora Porter, Senior Product Designer, HubSpot</em></blockquote>
+
+<blockquote><img src="https://files.smashing.media/articles/maturing-design-systems-release/ness-grixti-opt.png" />“Ben Callahan’s <em>Maturing Design Systems</em> puts language to the struggles many of us feel but can’t quite explain. It unpacks the <strong>hidden influence of culture, setup, and leadership</strong>, providing you with the clarity, tools, and frameworks to course-correct and move your system work forward, whether you’re navigating a growing startup or a scaling enterprise.”<br /><br /><em>Ness Grixti, Design Systems Lead &amp; Consultant, Wise</em></blockquote>
+
+<blockquote><img src="https://files.smashing.media/articles/maturing-design-systems-release/tarunya-varma-opt.png" />“Ben has a rare talent for transforming abstract concepts into tangible thought experiments. While many design system books live comfortably in the tactical and technical, this one <strong>moves beyond the how and into the why</strong>, inviting readers to reflect on their roles not just as product owners, designers or engineers, but as stewards of shared understanding within complex organizations.”<br /><br /><em>Tarunya Varma, Design Systems, Tide</em></blockquote>
+
+<blockquote><img src="https://files.smashing.media/articles/maturing-design-systems-release/frank%20stallone-opt.png" />“<em>Maturing Design Systems</em> shows us how successful design systems are built on shared language and culture. You’ll learn to <strong>recognize the deeper strategic shifts</strong> needed to mature your system — moving from ‘just’ shipping components to nurturing aligned, sustainable ways of working.”<br /><br /><em>Frank Stallone, Principal Design Engineer, TENEX.AI</em></blockquote>
+
+Add Your Name Into The Book
+
+<p>Producing a book takes quite a bit of time, and we couldn’t pull it off without the support of our wonderful community. That’s why we’ve decided to <strong>print the names of the first 149 print buyers</strong> into the book as a special thank-you. Of course, we will contact you first and ask if you’d like to be featured, so you can decide exactly how your name appears. <a href="/printed-books/maturing-design-systems/">Pre-order the print edition and get your name featured.</a></p>
+
+<p>Speaking of community: A huge shout-out to Smashing Members for their kind, ongoing support. The eBook is and always will be <a href="https://www.smashingmagazine.com/membership">free for <em>Smashing Members</em></a>. Plus, Members get a friendly discount when purchasing their printed copy. Just sayin’! ;-)</p>
+
+Technical Details
+
+<ul>
+<li>ISBN: 978-3-910835-06-1 (Print),</li>
+<li>309 pages,</li>
+<li><strong>Print shipping in March 2027</strong>,</li>
+<li><strong>eBook now available for download</strong> as PDF, ePUB, and Kindle.</li>
+<li><a href="https://www.smashingmagazine.com/printed-books/maturing-design-systems/"><strong>Pre-order the print edition</strong></a> or <a href="https://www.smashingmagazine.com/ebooks/maturing-design-systems-ebook/">get the eBook right away.</a></li>
+</ul>
+
+More Smashing Books &amp; Goodies
+
+<p>Promoting best practices and providing you with practical tips to master your daily design and coding challenges has always been (and will be) at the <strong>core of everything we do</strong> at Smashing.</p>
+
+<p>In the past few years, we were very lucky to have worked together with some talented, caring people from the web community to publish their wealth of experience as <a href="/printed-books/">books that stand the test of time</a>. Michele, Addy, and Heather are three of these people. Have you checked out their books already?</p>
+
+<div>
+
+<div><a href="/printed-books/accessible-ux-research"><img src="https://files.smashing.media/books/accessible-ux-research/accessible-ux-research-cover-varnish.png" /></a></div><h4><a href="/printed-books/accessible-ux-research/">Accessible UX Research</a></h4><p>Your guide to making UX research more inclusive of participants with different needs.</p><p><a href="/printed-books/accessible-ux-research/">Add to cart $54</a></p>
+
+<div><a href="/printed-books/success-at-scale/"><img src="https://files.smashing.media/books/success-at-scale-cover-release-opt.png" /></a></div><h4><a href="/printed-books/success-at-scale/">Success at Scale</a></h4><p>A deep dive into how production sites of different sizes tackle performance, accessibility, capabilities, and developer experience at scale.</p><p><a href="/printed-books/success-at-scale/">Add to cart $49</a></p>
+
+<div><a href="/printed-books/understanding-privacy/"><img src="https://archive.smashing.media/assets/344dbf88-fdf9-42bb-adb4-46f01eedd629/d2da7a90-acdb-43c7-82b2-5225c33ca4d7/understanding-privacy-cover-new-opt.png" /></a></div><h4><a href="/printed-books/understanding-privacy/">Understanding Privacy</a></h4><p>Everything you need to know to put your users first and make a better web.</p><p><a href="/printed-books/understanding-privacy/">Add to cart $49</a></p>
+
+</div>
+
+
+]]></content:encoded>
+            <author>address@example.com (Cosima Mielke)</author>
+            <enclosure url="http://files.smashing.media/articles/maturing-design-systems-release/maturing-design-systems-topple-high-res-opt.png" length="0" type="image/png"/>
+        </item>
+        <item>
+            <title><![CDATA[How To Make Your Design System Documentation AI-Ready]]></title>
+            <link>https://smashingmagazine.com/2026/12/how-make-design-system-documentation-ai-ready/</link>
+            <guid>https://smashingmagazine.com/2026/12/how-make-design-system-documentation-ai-ready/</guid>
+            <pubDate>Tue, 08 Dec 2026 10:00:00 GMT</pubDate>
+            <description><![CDATA[What happens when AI agents read your design system documentation? Drawing on around 1,000 agent runs, Luke Murphy shows what agents do with your docs, where they fall over, and what you can change on the page.]]></description>
+            <content:encoded><![CDATA[<p>This article is a sponsored by <a href="https://zeroheight.com/">zeroheight</a></p>
+<p>For most of the last decade, the design system has been the thing everyone agreed was important and nobody wanted to fund. Our small design system teams have been constantly battling to make people care about what we're doing, and trying to justify our existence. Then, everyone started building with AI. </p>
+<p>Folks who had never opened a code editor are now making stupid amounts of prototypes, and a fair chunk of it is ending up as real product code. In zeroheight’s <a href="https://zeroheight.com/resources/state-of-ai-in-design-systems/?utm_source=Smashing_Mag&amp;utm_medium=referral&amp;utm_campaign=smashing-article-2026-12-08&amp;utm_content=state-of-ai-report">State of AI in Design Systems report</a> this year, 82% of the 123 practitioners we surveyed said their team uses AI in some form, and 61% said that use had gone up significantly in the last year. </p>
+<p>The trouble is what comes out the other end. 59% told us UI is being built outside the design system, and half said other teams’ AI use is causing real problems. The top worry people had about AI was the <strong>quality</strong> of what it produces, which even surpassed their worries about their own job security. </p>
+<p>So who do you call when everything being built needs to be consistent and good, all at once? All of a sudden, our unloved design system has become the saviour. It’s the one place that already says what “right” looks like, and the quickest way to get an agent to build the right thing is to tell it what the right thing is. </p>
+<p>Cue a frantic scramble to get that context in front of the tools. Nearly half the teams in the survey (48%) already run an MCP server. However, only <strong>17%</strong> rate their documentation as “very AI-ready”, so a lot of us have laid the pipe before checking whether it’s liquid gold or poop flowing through it. </p>
+<p>Surely there was a way to build something that would check how agent-ready your documentation is? In October of this year, I released <a href="https://zeroheight.com/arc/?utm_source=Smashing_Mag&amp;utm_medium=referral&amp;utm_campaign=smashing-article-2026-12-08&amp;utm_content=ds-arc">DS ARC</a>, a <strong>free tool</strong> that points an AI agent at your design system documentation and asks it the things a developer would ask. Which component do I use for this? What props does it take? Which token is the border colour? It gives you <strong>an audit of machine-readability</strong> using a rubric based on the Design System Documentation Spec, and provides you with the transcripts of how the agents ran against your documentation. </p>
+<p><img src="https://files.smashing.media/articles/how-make-design-system-documentation-ai-ready/ds-arc.png" /></p>
+<p>I expected the failures to be about plumbing. Most of the advice on making a design system “AI-ready” is about plumbing (MCP servers, llms.txt files, token pipelines, component contracts), and it’s largely good advice. However, after around <strong>1,000 runs</strong> against hundreds of design systems, the thing that kept tripping the agent up was the <strong>writing</strong>. The docs had been written for a reader who already knew most of the answers. </p>
+<p>That reader is us, of course. We skim the page, then message the person who built the thing. An agent does none of that. It reads what’s on the page, takes it literally, and then either says it doesn’t know or (worse) has a go anyway. </p>
+<p>So this is a piece about writing, not plumbing. What does an agent do with your docs, where does it fall over, and what should you change on the page? </p>
+What Does An Agent Actually Do With Your Docs?
+<p>The test is pretty boring. DS ARC reads up to 40 pages of a documentation site the way an agent fetches them, with plain HTTP and no browser to try and replicate how an agent would read those pages. It then gives the agent eight jobs: </p>
+<ol>
+<li>Choose a component for a described need,</li>
+<li>Choose between two similar components,</li>
+<li>Tell apart components with look-alike names,</li>
+<li>List a component's props, with types and defaults,</li>
+<li>Give the allowed values for a prop,</li>
+<li>Find an exact token,</li>
+<li>Name the keyboard interactions,</li>
+<li>Say what to do about a component that doesn’t exist.</li>
+</ol>
+<p>Each job gets up to eight tool calls, and any question with a single right answer is asked up to five times, because LLMs love to deliver completely different answers if there's any ambiguity. </p>
+<p><img src="https://files.smashing.media/articles/how-make-design-system-documentation-ai-ready/2-smashing-zh-dsarc-carbon.png" /></p>
+Where Does It Go Wrong?
+<p>The failures sort into three piles. A gap is where the answer isn’t in the docs. Ambiguity is where the same question gets different answers on different runs. Hallucination risk is where the agent answers but can’t point to a real page that backs it up. </p>
+<p>Gaps were the most common, and the biggest one was <strong>props</strong>. In my pilot runs, three of the four systems couldn’t answer a props question at all. These are mature, well-loved systems, so the information exists somewhere, but it wasn’t on the page as text the agent could read. A person clicks through and finds the answers they’re looking for. The agent reports that the props aren’t documented, which, from where it’s sitting, is the truth. </p>
+<p>Ambiguity turned up wherever the answer was prose. Short answers (a token name, a yes or no) came back the same every time, but longer ones didn’t. When I asked the same question of the same docs over and over, the answers shared between 28 and 61% of their words. In one case, an identical prompt against identical docs returned a full answer on one run and “not documented” on the next. If a developer on your team asks twice and gets two answers, which one ships? </p>
+<p>Then there’s <strong>accessibility</strong>. One system described its components as “keyboard accessible” on page after page and never said which keys did what. It reads fine to a person, because we fill the gap with what we already know about how a menu or a dialog behaves. It’s like having a recipe that says “season to taste”, which is fine if you’ve eaten the dish and know what it’s supposed to taste like, and useless if you haven’t. Unfortunately, LLMs don’t have taste buds. </p>
+How Do You Write For A Reader That Takes You Literally?
+<p>The most useful structure I’ve found for this is the <a href="https://designsystemdocspec.org/">Design System Documentation Spec</a> (DSDS), a schema created by PJ Onori. It’s worth noting that this is a community draft, and it’s still changing, although there’s now a <a href="https://www.w3.org/groups/cg/designsystemdocs/">W3C community group</a> working on the same problem, born out of the original spec. It’s a great early resource for what we’re trying to do, and unsurprisingly, the failures I was seeing were documented in the spec as things you should focus on. </p>
+<h3>Put the API On The Page As Data</h3>
+<p>Props, types, defaults, and token values need to exist as text, ideally generated from the code. DSDS doesn’t try to redefine this bit; it points at the formats that already do it (Custom Elements Manifest for component APIs, the Design Tokens format for values). In my scoring, this carries more weight than anything else, because it’s the difference between the agent answering and the agent giving a useless shrug and making something up. </p>
+<p><img src="https://files.smashing.media/articles/how-make-design-system-documentation-ai-ready/1-smashing-zh-props-table.png" /></p>
+<h3>Say How Strong A Rule Is</h3>
+<p>DSDS gives every guideline a level: must, must-not, should, or should-not. Compare that with <em>“avoid using more than one primary button where possible.”</em> Is that a law or a preference? An agent can’t read tone, so it either treats everything as optional or everything as sacred. That approach to ambiguity is how you end up with inconsistent interfaces, <em>despite</em> it being documented. </p>
+<p><img src="https://files.smashing.media/articles/how-make-design-system-documentation-ai-ready/rule-strength-guideline-carbon-report.png" /></p>
+<p><img src="https://files.smashing.media/articles/how-make-design-system-documentation-ai-ready/3-smashing-zh-hard-rules.png" /></p>
+<h3>Write Down What Isn’t Allowed</h3>
+<p>Most of us document the happy path. However, an agent asked for a small destructive ghost button will happily make one unless something tells it that combination doesn’t exist. Invalid combinations are probably the cheapest thing on this list to add, because your team already knows them by heart. </p>
+<h3>Name The Keys</h3>
+<p>Enter, Space, Escape, the arrow keys, where focus goes when something closes. If your docs say “keyboard accessible”, an agent has nothing to build from. </p>
+<p><img src="https://files.smashing.media/articles/how-make-design-system-documentation-ai-ready/4-zh-keyboard.png" /></p>
+<p>Here’s a made-up example of the kind of thing I mean: </p>
+<blockquote>Buttons are keyboard accessible. Use primary buttons sparingly and avoid pairing them with other prominent actions where possible.</blockquote>
+
+<p>And the same guidance, rewritten: </p>
+<ul>
+<li><strong>Must</strong>: Use at most one primary button per view.</li>
+<li><strong>Must not</strong>: Combine the ghost variant with the destructive tone. Use the secondary variant instead.</li>
+<li>Enter and Space activate the button. Tab moves focus to it. A disabled button doesn’t take focus.</li>
+</ul>
+<p>If you want to go the whole way, the first two of those look like this in DSDS: </p>
+<div>
+<pre><code>kind: component
+id: button
+name: Button
+sections:
+  - kind: guidelines
+    for: all
+    items:
+      - level: must
+        statement: Use at most one primary button per view.
+        checkedBy: manual
+      - level: must-not
+        statement: Combine the ghost variant with the destructive tone.
+        checkedBy: automated
+</code></pre>
+</div>
+
+<p>I don’t think of this as writing for robots at the expense of people. A new starter gets as much out of <em>“must not combine ghost with destructive”</em> as the agent does. </p>
+Does A Well-structured Page Mean An Agent Can Use It?
+<p>Not necessarily. DS ARC gives you two numbers: a machine-readability score against 12 guidelines drawn from DSDS, and how many of the eight jobs the agent passed. I assumed they’d move together. Then I looked at two public systems that both ran in November:</p>
+<table>
+    <thead>
+        <tr>
+            <th>System</th>
+            <th>Machine-readability</th>
+      <th>Props available as data</th>
+      <th>Jobs passed</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>Carbon</td>
+            <td>56%</td>
+      <td>17 of 17 pages</td>
+      <td>8 of 8</td>
+        </tr>
+        <tr>
+            <td>Another public system</td>
+            <td>44%</td>
+      <td>0 of 30 pages</td>
+      <td>8 of 8</td>
+        </tr>
+    </tbody>
+</table>
+
+<p><img src="https://files.smashing.media/articles/how-make-design-system-documentation-ai-ready/carbon-top-level-stats.png" /></p>
+<p>How does a system score 44% and pass every job? On the second system, my rubric found props available as data on none of the 30 component pages it sampled, and keyboard behaviour listed key by key on 7 of 28. The agent still listed the Button’s props, and still named the keys for a dialog. The answers were there in a form the agent could read, even though the rubric didn’t recognise it. Carbon is a similar story at 56%, with its props coming from the Storybook it links to. Structure helps an agent find the right page and trust what it finds there, but what decides the job is whether somebody wrote the answer down. </p>
+<p>Some caveats: It’s one run per system on a sample of 40 pages. Scores moved enough between reruns of borderline systems that I ended up taking the “grading” of each system off the report, because it wasn’t reliable enough. I also threw out one guideline when I realised it favoured systems hosted on zeroheight. Bias helps nobody with a free tool like this. </p>
+<p>Still, I think it changes where you spend your time. If you’ve got a quarter to make your docs agent-ready, I’d fill the gaps before restructuring anything. That’s the opposite of what most of us reach for, because a new schema is a far more enjoyable project than writing out the keyboard behaviour of 60 components.</p>
+How Do You Keep It True Once It’s Written?
+<p>Everything above starts going stale the day after you fix it, because the code keeps moving and the docs don’t. The helpful irony is that the same agents can do a lot of the upkeep. </p>
+<p>I’ve been building <a href="https://zeroheight.com/mcp/use-cases/drafting-documentation-automatically-when-design-or-code-changes/?utm_source=Smashing_Mag&amp;utm_medium=referral&amp;utm_campaign=smashing-article-2026-12-08&amp;utm_content=mcp-scheduled-agent">a scheduled agent</a> that watches for changes in Figma, Storybook, and the component code, then drafts the documentation update for a person to review. Two rules have come out of that which I’d pass on.</p>
+<ul>
+<li>First, <strong>generate whatever can be generated</strong>. Props tables and token values should come straight from the code, which leaves the human writing for the things only humans know (when to use it, why, what not to do).</li>
+<li>Second, <strong>when design and code disagree, the agent should flag the drift and stop</strong>. If a component changed in Figma and not in code, documenting either one means you've automated writing down the wrong answer. </li>
+</ul>
+<p>One of the things that excites me about this is that we’re finally getting a good workflow for keeping our documentation in sync, no matter where that information lives. So much of what we need to document is a job of transcribing things like props, variants, and tokens from one place (like Figma, Code, or Tokens files) into another (your documentation site). Having this automated takes so much work off our plate and allows us to get closer to providing a <em>useful</em> single source of truth for your design system. </p>
+<p>You don’t need my tool, or anyone’s, to find out where you stand. Here’s the version you can run by hand: </p>
+<ol>
+<li>Turn JavaScript off and load a component page. Is the content still there?</li>
+<li>Pick one component. Can you copy its props, types, and defaults as text?</li>
+<li>Search your docs for “accessible”. Does each mention say which keys do what?</li>
+<li>Find a rule containing “avoid” or “where possible”. Is it a must or a should?</li>
+<li>Name one combination of props that shouldn’t exist. Is it written down anywhere?</li>
+<li>Ask an agent the same question about your docs five times. Do you get the same answer?</li>
+</ol>
+<p>Should you throw your existing documentation out the window and restructure the whole thing for agents? Probably not yet. Should you go through it and write down the things you’ve been leaving people to work out for themselves (the props, the keys, the combinations that aren’t allowed)? Definitely. </p>
+<p>Our unloved design system only gets to be the saviour if it can answer the question it’s being asked. The pipe is already laid, so it’s worth an afternoon checking that you’re not serving poop through it. </p>
+]]></content:encoded>
+            <author>address@example.com (Luke Murphy)</author>
+            <enclosure url="http://files.smashing.media/articles/how-make-design-system-documentation-ai-ready/how-make-design-system-documentation-ai-ready.jpg" length="0" type="image/jpg"/>
+        </item>
+        <item>
+            <title><![CDATA[Building A Personal Cross-Browser Testing Checklist From Hard-Won Mistakes]]></title>
+            <link>https://smashingmagazine.com/2026/12/building-personal-cross-browser-testing-checklist/</link>
+            <guid>https://smashingmagazine.com/2026/12/building-personal-cross-browser-testing-checklist/</guid>
+            <pubDate>Tue, 01 Dec 2026 10:00:00 GMT</pubDate>
+            <description><![CDATA[A practical cross-browser testing checklist covers what to test, how to automate those checks, and what teams have learned from running them on every release.]]></description>
+            <content:encoded><![CDATA[<p>This article is a sponsored by <a href="https://www.testmuai.com/">TestMu AI</a></p>
+<p>Pass the string <code>"10-03-2024"</code> to <code>new Date()</code>, and the answer is browser-dependent. Chrome, Edge, and Firefox all return 3rd October 2024 with no warning. Safari returns <code>Invalid Date</code>. A user in Berlin who entered the 10th of March has the wrong booking in three browsers, and the form will simply not submit in the fourth. Neither of those results looks like a browser bug until a support ticket comes in.</p>
+<p>I ran that line (along with a few dozen others) in Chrome, Edge, Firefox, and Safari on desktop and in Safari and Chrome on a real iPhone and a real Pixel using the TestMu AI grid. The majority of the differences we’ve found are minor and are already documented somewhere. All of them are completely invisible if you’re only testing in the browser that you develop in.</p>
+<p>This article turns that into a <a href="https://www.testmuai.com/cross-browser-testing/?utm_source=smashingmagazine&amp;utm_medium=content_collab&amp;utm_campaign=cross-browser-testing-checklist">cross-browser testing</a> checklist, shows you how to automate it, and covers what’s worked and what hasn’t for teams that do these checks on every release.</p>
+What Goes on a Cross-Browser Testing Checklist?
+<p>A cross-browser testing checklist is the set of checks you do prior to release to ensure the site works and looks correct in the browsers, devices, and OS’s that your users have. Most of the checklists you’ll see out there stop at the broad categories, of course: validate the HTML, check the fonts, check the layout, check the forms. Those are all perfectly valid as headings, but none of them actually tell you what to look at or what a failed check looks like.</p>
+<p>The checklists that catch bugs are written in a different way. Each entry has a browser/device, a condition, and a result you can see. <em>“Review responsiveness”</em> becomes <em>“On a real iPhone, the checkout button stays on screen whilst the Safari toolbar is expanded”</em>. Those sorts of entries are generally the result of a bug that’s actually hit a user at some point. That’s why a checklist built from your own past failures is going to be far sharper than a generic one.</p>
+The Mistakes Behind the Checklist
+<p>Every result in this section is from the same probe, run on the TestMu AI grid in Chrome 158, Edge 158 and Firefox 160 on Windows 11, Safari 26.4 on macOS, Safari 18.6 on an iPhone 16, Safari 26.2 on an iPhone 17 and Chrome 149 on a Pixel 9. It was run twice and produced the same results each time; the iPhone 17 was only part of the second run.</p>
+<h3>Letting the Browser Guess a Date Format</h3>
+<p>ECMAScript defines one date string format (a simplified ISO 8601 format such as <code>2024-03-10T14:30:00Z</code>). For everything else, <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/parse">MDN’s Date.parse reference</a> is very straightforward: <em>“Other formats are implementation-defined and may not work in all browsers.”</em> The probe returned:</p>
+<table>
+    <thead>
+        <tr>
+            <th>Input string</th>
+            <th>Chrome, Edge, Firefox, Chrome on Android</th>
+            <th>Safari on macOS and iPhone</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td><code>"2024-03-10T14:30"</code></td>
+            <td>March 10, 14:30</td>
+            <td>March 10, 14:30</td>
+        </tr>
+        <tr>
+            <td><code>"2024-03-10 14:30"</code></td>
+            <td>March 10, 14:30</td>
+            <td>March 10, 14:30</td>
+        </tr>
+        <tr>
+            <td><code>"10-03-2024"</code></td>
+            <td>October 3</td>
+            <td>Invalid Date</td>
+        </tr>
+        <tr>
+            <td><code>"10.03.2024"</code></td>
+            <td>October 3</td>
+            <td>Invalid Date</td>
+        </tr>
+        <tr>
+            <td><code>"10/03/2024"</code></td>
+            <td>October 3</td>
+            <td>October 3</td>
+        </tr>
+        <tr>
+            <td><code>"03-10-2024 14:30"</code></td>
+            <td>March 10, 14:30</td>
+            <td>Invalid Date</td>
+        </tr>
+    </tbody>
+</table>
+
+<p>The space-separated format in the second row is the one that the older checklists warn about, and it no longer fails. WebKit relaxed its parser in 2022 (<a href="https://bugs.webkit.org/show_bug.cgi?id=235468">bug 235468</a>), and Safari 16 and onwards accept it. The formats that still break are the European ones: <code>"10.03.2024"</code> (the usual way of writing a date in Germany) is October 3rd in Chromium and Firefox and invalid in Safari, whereas <code>"10/03/2024"</code> is October 3rd in all browsers with no error.</p>
+<blockquote><strong>Checklist item:</strong> Dates cross system boundaries as ISO 8601 strings. Dates that the user types are parsed using an explicit format (by your own code or a date library), not via new Date(string), and the tests for that code run in both Safari and Chrome.</blockquote>
+
+<h3>Sizing Full-Screen Elements With 100vh</h3>
+<p>On phones, <code>vh</code> is measured against the largest possible viewport with the browser toolbar retracted. The <a href="https://drafts.csswg.org/css-values-4/">CSS Values 4 draft</a> states that content sized in that way <em>“could be hidden behind such interfaces when they are expanded”</em>. On a freshly loaded page with the toolbar visible, the gap was:</p>
+<table>
+    <thead>
+        <tr>
+            <th>Device and browser</th>
+            <th>Visible height (<code>innerHeight</code>)</th>
+            <th><code>100vh</code></th>
+            <th><code>100svh</code> and <code>100dvh</code></th>
+            <th>Hidden behind the toolbar</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>iPhone 16, Safari 18.6</td>
+            <td>659px</td>
+            <td>741px</td>
+            <td>659px</td>
+            <td>82px</td>
+        </tr>
+        <tr>
+            <td>Pixel 9, Chrome 149</td>
+            <td>765px</td>
+            <td>821px</td>
+            <td>765px</td>
+            <td>56px</td>
+        </tr>
+        <tr>
+            <td>iPhone 17, Safari 26.2</td>
+            <td>714px</td>
+            <td>754px</td>
+            <td>714px</td>
+            <td>40px</td>
+        </tr>
+        <tr>
+            <td>Desktop browsers</td>
+            <td>Same as <code>100vh</code></td>
+            <td>Same</td>
+            <td>Same</td>
+            <td>0px</td>
+        </tr>
+    </tbody>
+</table>
+
+<p>A 56px “Buy now” bar pinned to the bottom of a <code>100vh</code> section is either partially or completely hidden on all three devices until you scroll. <code>100svh</code> and <code>100dvh</code> match the visible height on all phones, and <a href="https://web.dev/blog/viewport-units">web.dev</a> has support listed since Safari 15.4, Chrome 108, and Firefox 101. There was no difference at all on the desktop browsers, which is how this bug got through a design review.</p>
+<blockquote><strong>Checklist item:</strong> On a real iPhone and a real Android phone with the toolbar expanded, the full-height sections and the bottom pinned buttons are all visible.</blockquote>
+
+<h3>Using 100vw for Full-Width Sections</h3>
+<p>Viewport units are sized as if scrollbars don’t exist, so where scrollbars take up space, <code>100vw</code> is wider than the page. Chrome and Edge on Windows 11 both reported a 15px scrollbar, and in each case a <code>100vw</code> element caused the page to scroll sideways by exactly 15px. Firefox on Windows 11 reported a 0px scrollbar, and so did every browser on macOS, so a reviewer on a MacBook with default settings never sees the bug.</p>
+<p>The portable fix is simply <code>width: 100%</code> on an element within a full-width parent. Chrome 145 and later will subtract the scrollbar from <code>100vw</code> when the root element has <code>scrollbar-gutter: stable</code> or <code>overflow-y: scroll</code> (as per the CSS Values 4 draft), though Firefox and Safari have not yet shipped that.</p>
+<blockquote><strong>Checklist item:</strong> In Chrome and Edge on Windows, there is no horizontal scrolling of a page at any width you support.</blockquote>
+
+<h3>Treating Chrome’s Device Mode as an iPhone</h3>
+<p>Chrome’s device mode changes the viewport, the pixel ratio, touch input, and the user-agent string. <a href="https://developer.chrome.com/docs/devtools/device-mode">Chrome’s own documentation</a> refers to it as <em>“a first-order approximation”</em> of a mobile device. The page still renders in <a href="https://www.chromium.org/blink/">Blink</a>. On iPhone, every browser (Chrome and Firefox included) is required to use WebKit under App Store Review Guideline 2.5.6. The only exception is where Apple grants an alternative engine entitlement (currently in the <a href="https://developer.apple.com/support/alternative-browser-engines/">EU</a> (iOS 17.4 and later) and <a href="https://developer.apple.com/support/alternative-browser-engines-jp/">Japan</a> (iOS 26.2 and later)).</p>
+<p>The difference is in the feature set. Safari 18.6 on the iPhone 16 had nothing at all in the way of the Navigation API, no CSS anchor positioning, <strong>no field sizing, and no way of reporting LCP or INP</strong>. Safari 26.2 on the iPhone 17 had all five. Chrome in device mode reports all of them as available (as it’s Chrome), whereas Safari only updates with iOS, so anyone still on iOS 18 is still on Safari 18.</p>
+<blockquote><strong>Checklist item:</strong> iPhone checks run in Safari on real iPhones covering at least two major iOS versions. Device mode is for quick layout previews only.</blockquote>
+
+<h3>Detecting Browsers Instead of Features</h3>
+<p>User agent strings are pretty much dead. Chrome 158 just reports Chrome/158.0.0.0, and the Pixel 9 reports Android 10. K is both of them - frozen by Chrome’s <a href="https://www.chromium.org/updates/ua-reduction/">user agent reduction</a>. Safari is frozen as well — Safari 26.4 on macOS Tahoe is still reporting Mac OS X 10_15_7, and Safari 26.2 on iOS 26 is still reporting iPhone OS 18_7.</p>
+<p><code>navigator.userAgentData</code> (the structured replacement) only existed in Chrome and Edge and was undefined in Firefox and both versions of Safari. Safari was also missing the APIs that the others had: <code>requestIdleCallback</code> and <code>scheduler</code> were absent in Safari 26.4 and on both iPhones and present in Chrome, Edge, and Firefox. Code that calls either of those without a check will throw an error in Safari and will work in all the other browsers.</p>
+<blockquote><strong>Checklist item:</strong> no feature decision reads the user agent string. Every API outside of baseline is behind a check of the type <code>requestIdleCallback</code> in window, and the fallback runs in CI in a browser that doesn’t have the API.</blockquote>
+
+<h3>Assuming Third-Party Cookies Work Everywhere</h3>
+<p>Embedded sign-in, payment, and support widgets that keep state in a cross-site iframe all behave differently in each engine. Safari has <a href="https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/">blocked third-party cookies by default</a> since Safari 13.1 (2020). Firefox has had Total Cookie Protection, where each site gets its own cookie jar by default since 2022.</p>
+<p>Chrome still allows them. In April 2025, Google said it <em>“will not be rolling out a new standalone prompt for third-party cookies”</em> (<a href="https://privacysandbox.google.com/blog/privacy-sandbox-next-steps">Privacy Sandbox blog</a>), so a widget that loses its session in Safari and Firefox will still work in Chrome.</p>
+<blockquote><strong>Checklist item:</strong> Embedded logins, payments, and chat widgets all work in Safari and Firefox with the default privacy settings (i.e., they work after a page reload).</blockquote>
+
+<h3>Reading Performance Data From One Engine</h3>
+<p>The <a href="https://developer.chrome.com/docs/crux">Chrome UX Report</a> ‘is’ Chrome numbers, as it reflects how real-world Chrome users experience popular web destinations. In our runs, only the Chromium browsers exposed the layout shift entries that CLS is derived from. LCP and the Event Timing data that goes into INP were present in Firefox 160 and Safari 26.x and were missing from Safari 18.6, which is consistent with <a href="https://web.dev/blog/web-platform-12-2025">web.dev’s note</a> that both of those metrics were available to all engines with Safari 26.2 in December 2025.</p>
+<p>This supersedes the “load handling across browsers” entries in the older checklists. Server load is unaffected by the browser; it’s what each browser allows you to measure that’s the issue.</p>
+<blockquote><strong>Checklist item:</strong> Performance budgets record which engine the data comes from. Layout stability in Safari and Firefox is checked via visual tests and lab runs, as those browsers don’t report CLS.</blockquote>
+
+The Cross-Browser Testing Checklist
+<p>The items listed above plus a few that don’t need a story make up the initial checklist. Add a row each time a cross-browser bug makes it into production.</p>
+<table>
+    <thead>
+        <tr>
+            <th>Area</th>
+            <th>Check</th>
+            <th>Where it fails</th>
+            <th>How to automate it</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td>Layout</td>
+            <td>No horizontal scroll at any supported width</td>
+            <td>Chrome and Edge on Windows, where the scrollbar takes 15px</td>
+            <td>Assert <code>scrollWidth</code> equals <code>clientWidth</code> in each browser</td>
+        </tr>
+        <tr>
+            <td>Layout</td>
+            <td>Full-height sections and pinned buttons stay visible with the toolbar expanded</td>
+            <td>Safari on iPhone, Chrome on Android</td>
+            <td>On real phones, compare the element’s bottom edge with <code>innerHeight</code></td>
+        </tr>
+        <tr>
+            <td>Layout</td>
+            <td>Each page matches the approved screenshot for that browser</td>
+            <td>Any browser, most often after CSS or font changes</td>
+            <td>Visual regression against a baseline per browser</td>
+        </tr>
+        <tr>
+            <td>Layout</td>
+            <td>Text resizes to 200% without content being cut off</td>
+            <td>Fixed-height containers in every browser</td>
+            <td>Zoom to 200% in each browser and run the visual check</td>
+        </tr>
+        <tr>
+            <td>Layout</td>
+            <td>Prefixed CSS still has its prefix where needed, such as <code>-webkit-backdrop-filter</code></td>
+            <td>Safari 17 and earlier, which need the prefix</td>
+            <td>Autoprefixer or a Stylelint rule fed by your browserslist</td>
+        </tr>
+        <tr>
+            <td>Forms</td>
+            <td>Text inputs use a font size of 16px or more</td>
+            <td>Safari on iPhone, which zooms in on focus below 16px</td>
+            <td>Assert the computed <code>font-size</code> of every input</td>
+        </tr>
+        <tr>
+            <td>Forms</td>
+            <td>Typed dates are parsed with an explicit format</td>
+            <td>Safari rejects <code>10-03-2024</code>; Chromium and Firefox read it as October 3</td>
+            <td>Run date tests in real browsers, not only in Node</td>
+        </tr>
+        <tr>
+            <td>Interaction</td>
+            <td>Hover menus also open on tap and with the keyboard</td>
+            <td>Phones, tablets, keyboard users</td>
+            <td>A real-device run and a Tab-key pass through each menu</td>
+        </tr>
+        <tr>
+            <td>JavaScript</td>
+            <td>APIs outside Baseline sit behind feature checks</td>
+            <td>Safari lacks <code>requestIdleCallback</code> and <code>scheduler</code>; <code>userAgentData</code> is Chromium-only</td>
+            <td>One CI job in a browser without the API</td>
+        </tr>
+        <tr>
+            <td>JavaScript</td>
+            <td>No logic reads the user-agent string</td>
+            <td>Every browser, since version numbers and OS fields are frozen</td>
+            <td>A lint rule that flags <code>navigator.userAgent</code></td>
+        </tr>
+        <tr>
+            <td>Privacy</td>
+            <td>Embedded logins, payments and chat survive a reload</td>
+            <td>Safari blocks third-party cookies; Firefox partitions them</td>
+            <td>End-to-end sign-in test in Safari and Firefox</td>
+        </tr>
+        <tr>
+            <td>Media</td>
+            <td>Video autoplays only when muted, and sound starts after a user gesture</td>
+            <td>Chrome and Safari block autoplay with sound</td>
+            <td>Assert <code>video.paused</code> is <code>false</code> for muted autoplay</td>
+        </tr>
+        <tr>
+            <td>Performance</td>
+            <td>Field metrics are labeled with the engines they come from</td>
+            <td>CLS exists only in Chromium; LCP and INP arrived in Safari 26.2</td>
+            <td>Lab runs per browser plus the visual check for layout shifts</td>
+        </tr>
+        <tr>
+            <td>Devices</td>
+            <td>iPhone checks cover two iOS major versions on real devices</td>
+            <td>Safari 18 and Safari 26 differ on five of the APIs we checked</td>
+            <td>A nightly real-device job</td>
+        </tr>
+    </tbody>
+</table>
+
+<p>The input zoom threshold comes straight out of WebKit’s source (<a href="https://github.com/WebKit/WebKit/blob/main/Source/WebKit/UIProcess/API/ios/WKWebViewIOS.mm">scales focused inputs</a> against a 16pt standard font size on iPhone). 200% is the figure from <a href="https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html">WCAG success criterion 1.4.4</a>, which states that text <em>“can be resized without assistive technology up to 200% without loss of content or functionality”</em>. For autoplay, <a href="https://developer.chrome.com/blog/autoplay">Chrome’s policy</a> is <em>“Muted autoplay is always allowed,”</em> and <a href="https://webkit.org/blog/6784/new-video-policies-for-ios/">WebKit’s iOS policy</a> is that a video will be paused if it is unmuted without a user gesture.</p>
+<h3>Items to Retire From an Older Checklist</h3>
+<p>Some of the items on the older checklists simply don’t find anything anymore. The X-UA-Compatible meta tag only ever had any effect on Internet Explorer (which Microsoft <a href="https://blogs.windows.com/windowsexperience/2022/06/15/internet-explorer-11-has-retired-and-is-officially-out-of-support-what-you-need-to-know/">retired on 15th June 2022)</a>, and MDN now states that <em>“user agents now ignore this pragma”</em>. Flash is likewise gone, with Adobe ceasing to support <a href="https://www.adobe.com/products/flashplayer/end-of-life.html">Flash Player</a> on 31st December 2020 and blocking Flash content on 12th January 2021.</p>
+<p>The bit about browsers handling broken HTML in different ways is also obsolete. The <a href="https://html.spec.whatwg.org/multipage/parsing.html">HTML spec</a> <em>“defines the parsing rules for HTML documents whether or not they’re syntactically correct,”</em> and Chrome, Firefox, and Safari all implement that parsing algorithm, so an unclosed tag will result in the same DOM in each of them. Keep validation in the build for the errors it does catch and just log that under code quality.</p>
+What Has Worked for TestMu AI Customers, and What Hasn’t
+<p>The single most transferable lesson from our customer stories is tiering. The teams have worked out which of their checks run on every commit and which are happy to wait until the nightly run. That’s the lesson from the TestMu AI case studies that they’ve published.</p>
+<h3>Tier the Checklist by Cost</h3>
+<p>Dashlane’s quality engineering team of 40 engineers had built their own test infrastructure, and maintaining that <em>“took a huge amount of time and effort,”</em> as per the <a href="https://www.testmuai.com/customers/dashlane/">Dashlane case study</a>. Their pipeline runs smoke tests on every commit, regression tests on every merge to master, and multi-browser tests in their nightly builds. After moving that pipeline over to HyperExecute, they went from 70 tests taking around 80 seconds to 40 seconds, and their flaky failures from infrastructure are down to almost zero.</p>
+<p>The same split applies to a checklist. The overflow and date assertions finish in a matter of seconds, so they can run on every commit, whereas the real device and visual checks are better suited to a nightly run.</p>
+<h3>Keep Test Data Out of the Browser Matrix</h3>
+<p>Adding browsers created a whole new problem at Locusnine (an IT services company in Pune). Prior to that, you’d just check a script in Safari, and that meant setting up a whole machine. Once they’d expanded their coverage, it was <em>“a whole host of different combinations of browsers running tests, each with its own test data set”</em>, which massively slowed down regression testing (<a href="https://www.testmuai.com/customers/locusnine/">Locusnine case study</a>). They still managed to cut the time and money spent on cross-browser testing by 50%, and QA automation engineer Jayesh Motwani said the number of browser-specific issues they found was “an eye-opener”.</p>
+<p>The fix we’d recommend is a single set of fixtures with the browser as the only variable. A failure in Safari would then be down to something specific to Safari, and you could compare it line by line against the Chrome pass.</p>
+<h3>Investigate Flaky Tests Before Adding Retries</h3>
+<p>At Snap One, their tests on the prior setup were failing inconsistently even when no code changes had been made (<a href="https://www.testmuai.com/customers/snapone/">Snap One case study</a>). They used TestMu AI Test Insights to identify which of the tests were flaky and then performed root cause analysis to determine why. They also added real iPhone 15 devices, which helped to reduce the device-specific issues on iOS 17. A simple retry would have turned all of those failures green without any of them being explained.</p>
+<h3>Move Off Device Labs You Have to Maintain</h3>
+<p>KAYAK ran device labs in a number of locations, which resulted in connectivity issues, node failures, and unpredictable downtime for both their mobile and automation testing (<a href="https://www.testmuai.com/customers/kayak/">KAYAK case study</a>). Having moved over to TestMu AI’s real devices, they’ve added SmartUI visual regression and have now captured over 15k screenshots across platforms.</p>
+<p>Lots of teams are still in the same position as KAYAK was. In TestMu AI’s <a href="https://www.testmuai.com/future-of-quality-assurance-survey/">Future of QA survey</a> of 1,615 respondents, 81.1% said they test on fewer than 10 devices, and 25% of the companies said they test their apps in browser mobile viewports. A viewport in a desktop browser will show neither of the phone-only results above (the <code>100vh</code> gap or the APIs missing from Safari).</p>
+How Can You Automate Your Cross-Browser Testing Checklist?
+<p>The vast majority of the rows in the checklist just amount to a statement that a script can make, so automation is pretty much a case of working out in which browsers each assertion runs and how often.</p>
+<h3>Turn Each Row Into an Assertion</h3>
+<p>The horizontal scroll row is a good first test. It’s a single line of JavaScript and only fails in the browsers that have the bug. The script below runs it in parallel in Chrome, Edge, and Firefox on Windows 11 and in Safari on macOS using Selenium and the <a href="https://www.testmuai.com/?utm_source=smashingmagazine&amp;utm_medium=content_collab&amp;utm_campaign=cross-browser-testing-checklist">TestMu AI</a> grid:</p>
+<div>
+<pre><code>import { Builder } from 'selenium-webdriver';
+import assert from 'node:assert/strict';
+
+const HUB = <code>https://${process.env.LT&amp;#95;USERNAME}:${process.env.LT&amp;#95;ACCESS_KEY}@hub.lambdatest.com/wd/hub</code>;
+const APP_URL = process.env.APP_URL ?? '<a href="https://www.testmuai.com/selenium-playground/'">https://www.testmuai.com/selenium-playground/'</a>;
+
+const MATRIX = [
+ { browserName: 'Chrome', platform: 'Windows 11' },
+ { browserName: 'MicrosoftEdge', platform: 'Windows 11' },
+ { browserName: 'Firefox', platform: 'Windows 11' },
+ { browserName: 'Safari', platform: 'macOS Tahoe' },
+];
+
+async function checkBrowser({ browserName, platform }) {
+ const driver = await new Builder()
+   .usingServer(HUB)
+   .withCapabilities({
+     browserName,
+     browserVersion: 'latest',
+     'LT:Options': { platform, build: 'Cross-browser checklist', name: <code>${browserName} on ${platform}</code> },
+   })
+   .build();
+ try {
+   await driver.get(APP_URL);
+   const page = await driver.executeScript(() =&gt; ({
+     overflowPx: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+     scrollbarPx: window.innerWidth - document.documentElement.clientWidth,
+   }));
+   console.log(browserName, platform, page);
+   // Checklist: no horizontal scroll (including on Windows with a classic scrollbar).
+   assert.equal(page.overflowPx, 0, <code>${browserName} on ${platform} scrolls sideways by ${page.overflowPx}px</code>);
+ } finally {
+   await driver.quit();
+ }
+}
+
+const results = await Promise.allSettled(MATRIX.map(checkBrowser));
+const failures = results.filter((r) =&gt; r.status === 'rejected');
+failures.forEach((f) =&gt; console.error(f.reason.message));
+process.exitCode = failures.length ? 1 : 0;
+</code></pre>
+</div>
+
+<p>On the Selenium Playground page, all four browsers pass. Add a single <code>&lt;div style="width: 100vw"&gt;</code> to that page, and the run fails in Chrome and Edge (both reporting ‘scrolls sideways by 15px’) with Firefox and Safari still passing. A designer looking at that page on a MacBook would have approved it.</p>
+<p>The other rows are identical in translation. The pinned button row becomes <code>button.getBoundingClientRect().bottom &lt;= window.innerHeight</code> on a real phone. The feature detection row becomes one CI job in a browser that doesn’t have the API, so the fallback path runs at least once per build.</p>
+<p>Date parsing requires one further step, as unit tests typically run in Node and Node uses V8 (the same engine as Chrome). In Node 22, <code>new Date("10-03-2024")</code> will return 3rd October just as it does in Chrome, so a suite that only runs in Node will never see Safari’s <code>Invalid Date</code>. You need to run your date handling tests in real browsers too (Safari included).</p>
+<h3>Compare Each Browser With Its Own Baseline</h3>
+<p>Screenshot comparison catches the layout rows, but only when you’re comparing each browser against its own approved screenshot. A pixel diff of Chrome on Windows against Safari on Mac will pick up almost every line of text as the two browsers render fonts and anti-aliasing in very different ways.</p>
+<p>SmartUI’s Smart Ignore mode filters out that rendering noise before the diff gets to the reviewer, and its layout comparison is actually a comparison of the layout structure across browsers rather than a pixel-by-pixel comparison. KAYAK and Dashlane from the stories above both run SmartUI as part of their regression suites.</p>
+<h3>Put Real Devices Where the Checklist Needs Them</h3>
+<p>Only a few rows actually need a real phone (the viewport-height checks, the iOS Safari API checks, and anything at all to do with the on-screen keyboard or the toolbar). For those, you need to run on real devices on at least two iOS major versions, as Safari comes with the OS, and our iOS 18 and iOS 26 iPhones diverged on 5 of the APIs I checked. TestMu AI has 50,000+ real devices for those rows and 3,000+ browser and OS combinations for the desktop ones.</p>
+<h3>Schedule the Full Matrix</h3>
+<p><code>browserVersion: 'latest'</code> maps to the most recent stable release (which is how our runs ended up on Chrome 158, Firefox 160, and Safari 26.4 with no changes to the script). A nightly run against ‘latest’ will pick up a new browser release in the week that it ships. The grid also includes Chrome Beta for those who want to be warned before a release goes stable. Each session can record video, console logs, and network logs so a failure from a scheduled run comes with the browser, the OS, and the evidence.</p>
+<p>For checks that are awkward to script, Kane CLI will run a plain English objective in a real browser (either locally or in CI). It’s a very practical way of checking what a coding agent has shipped, for instance, <em>“open the pricing page, close the cookie banner, and confirm the checkout button is still there”</em> before a human even looks at it.</p>
+<p>If the product you test includes an AI agent that takes real actions, <a href="https://www.testmuai.com/agent-assurance/?utm_source=smashingmagazine&amp;utm_medium=content_collab&amp;utm_campaign=cross-browser-testing-checklist">Agent Assurance</a> covers that part. It derives test scenarios from your code or docs, runs the agent for real, and grades each run on what the agent changed rather than on what it reported doing. Together, TestMu AI’s agents cover the rest of the SDLC as well, from test planning and authoring through automation, infrastructure, execution, root cause analysis, and reporting.</p>
+Conclusion
+<p>Start with your own bug tracker. Pull the last five cross-browser bugs that reached users, write each one as a row with a browser, a condition, and a result someone can observe, then add the rows from the table above that apply to your stack.</p>
+<p>Automate the cheapest row first, usually the horizontal-scroll assertion, and run it on every commit in Chrome and Edge on Windows, Firefox, and Safari. The phone rows need real hardware, and TestMu AI runs the same scripts across 3,000+ browser and OS combinations and 50,000+ real devices, so every result in this article can be reproduced from one test suite.</p>
+]]></content:encoded>
+            <author>address@example.com (Naima Nasrullah)</author>
+            <enclosure url="http://files.smashing.media/articles/building-personal-cross-browser-testing-checklist/building-personal-cross-browser-testing-checklist.jpg" length="0" type="image/jpg"/>
+        </item>
+    </channel>
+</rss>

@@ -205,6 +205,19 @@ describe("Periodicals as a feed reader", () => {
     );
   });
 
+  it("says that a new subscription is being read, not that everything was", async () => {
+    render(
+      <Periodicals
+        api={api({
+          sources: async () => ({ sources: [source({ status: "pending", unreadCount: 0 })] }),
+          entries: async () => ({ entries: [], next: null }),
+        })}
+      />,
+    );
+    expect(await screen.findByText(/A new subscription is being read/)).toBeTruthy();
+    expect(screen.queryByText(/You have read everything/)).toBeNull();
+  });
+
   it("opens an entry in the reader, marks it read and keeps the row in the Unread list", async () => {
     const markEntryRead = vi.fn(async (id: string, read: boolean) =>
       entry({ id, readAt: read ? 99 : null }),
@@ -686,6 +699,9 @@ describe("Periodicals as a feed reader", () => {
     ]);
     expect(within(text).getByRole("button", { name: "Play on YouTube" })).toBeTruthy();
     expect(text.querySelector("iframe")).toBeNull();
+    // An entry is not an item: no transcript, and none is offered (docs/mixed-media.md, step 2).
+    expect(text.querySelector(".reader-transcript, .reader-transcript-state")).toBeNull();
+    expect(within(text).queryByRole("button", { name: /transcript/i })).toBeNull();
     expect(within(text).getByRole("link", { name: "A pen" }).getAttribute("href")).toBe(
       "https://codepen.io/a/embed/b",
     );

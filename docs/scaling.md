@@ -29,7 +29,38 @@ Production on 20/12/2026: one member, thirteen days of real use.
 
 Average cost of one Librarian run: upkeep 0.48 euros, compile 0.30, discovery 0.18, insights 0.13, a Chat answer 0.11, a Periodicals reading 0.05.
 
-The 245 KB an item includes fixed overhead and a young library's churn, so it will fall somewhat as a library grows; which tables hold it is not yet measured ([#436](https://github.com/davidmat/inkandwit/issues/436)). The sums below use 150 KB an item as a hopeful figure, 2 vectors an item, and two kinds of member: typical (1,000 items) and full (10,000, the size milestone 22 names).
+The 245 KB an item includes fixed overhead and a young library's churn, so it will fall somewhat as a library grows. Which tables hold it is measured by the app itself since decision 991 ([What the tables weigh](#what-the-tables-weigh)). The sums below use 150 KB an item as a hopeful figure, 2 vectors an item, and two kinds of member: typical (1,000 items) and full (10,000, the size milestone 22 names).
+
+### What the tables weigh
+
+Since decision 991 the app measures this itself: the **Statistics** step weighs the tables that grow once a day, and the portal's Statistics page shows them under **Capacity**, with the database, the vectors, the members and the month's spend against their limits and the queue's backlog ([Admin portal](admin-portal.md#statistics)). So the figures for production are on that page, from the first count after the deploy, and they stay current, which a table in this document cannot.
+
+A weighing reads every row of its table in one statement, once a day. That is nothing now and will not stay so: the rows it reads are billed, and somewhere in stage 100 a table grows past what one statement may read in its time. A table that could not be weighed shows no figure for the day and is tried again once an hour, and the fix then is to weigh a sample of it, or to keep its weight as rows are written.
+
+The same statements on staging on 22/12/2026, read through Cloudflare's API as sums only. Staging is the test library: 2 accounts, 7 items, 11 Encyclopedia pages, 33 Periodicals entries, a file of 5.65 MB. It is far too small to multiply, and it shows where the weight sits.
+
+| Table | Rows | Its rows hold | For each item (or as said) |
+|---|---|---|---|
+| The schedule's record of its runs (`job_runs`) | 11,198 | 1.25 MB | none: about 850 rows a day whatever the library, kept 14 days |
+| The search index (its copy of the text, and the index) | 20 | 504 KB | 72 KB |
+| The text of saved items (`contents`) | 7 | 444 KB | 63 KB |
+| The full text of entries (`entry_contents`) | 32 | 198 KB | 6 KB an entry |
+| The record of changes (`changes`) | 744 | 192 KB | 27 KB, 106 rows |
+| Entries of Periodicals (`entries`) | 33 | 170 KB | 5 KB an entry |
+| Earlier revisions of pages (`page_revisions`) | 45 | 110 KB | 10 KB a page, 4 revisions |
+| The activity logs (`activities`) | 53 | 109 KB | 16 KB |
+| Encyclopedia pages (`pages`) | 11 | 15 KB | 1.4 KB a page |
+| The ledger of calls (`usage`) | 233 | 14 KB | 2 KB |
+| Together | | 3.0 MB | |
+| The file | | 5.65 MB | |
+
+What this says:
+
+- **The rows explain half the file.** The other 2.6 MB is 180 indexes, the pages of 87 tables that are mostly empty, and room SQLite keeps free. It is a fixed cost of some megabytes and does not grow with members in that proportion; on a database of gigabytes it is the indexes that remain, which the portal shows as the gap between the file and the tables.
+- **The search index weighs more than the text it indexes**, because it keeps its own copy of the text beside the index. The figure above counted its title and body and the index, and left out the four columns it stores beside them for each row (the account, the kind and two ids): for staging's 20 rows that is a few kilobytes, but a row of a short highlight or note is mostly those, so the app's own weighing counts them (a row of no text grew the figure by 7 bytes before, and by what its ids hold now). Moving long text out of D1 ([#439](https://github.com/davidmat/inkandwit/issues/439)) therefore saves under half of an item's weight unless the index stops keeping its copy as well ([#447](https://github.com/davidmat/inkandwit/issues/447)).
+- **An item's own text and index are about 135 KB here**, with the change log, the activity log and the ledger adding 45 KB. That is in line with the 150 KB the sums below use, and it is seven items: production's page is the figure to plan with.
+- **The schedule's record is the largest table of a small database** and is no risk: it is already pruned after 14 days, so it stays near 12,000 rows.
+- **Files in R2** were 3.1 MB for the 7 items, about 440 KB an item, nearly all of it the saved copies of pages. **Vectors** were 13, about 2 an item, as on production.
 
 ## The limits that matter
 
@@ -82,7 +113,7 @@ So each stage is also a question of what a member's month may cost and who pays 
 
 **The architecture stays exactly as it is.** Milestone 19 is this stage. Ten typical members are 1.5 GB of database and 100 euros a month. What can go wrong is one full library (a seventh of the database by itself) and not seeing a limit coming.
 
-- See the limits: bytes per item by table, and the database, vectors, queue and spend against their limits in the portal ([#436](https://github.com/davidmat/inkandwit/issues/436)).
+- See the limits: bytes per item by table, and the database, vectors, queue and spend against their limits in the portal ([#436](https://github.com/davidmat/inkandwit/issues/436)). Built on 22/12/2026 (decision 991): see [What the tables weigh](#what-the-tables-weigh).
 - Stop paying for idle accounts ([#437](https://github.com/davidmat/inkandwit/issues/437)). Built on 22/12/2026 (decision 990): see [What an idle day costs now](#what-an-idle-day-costs-now).
 - A load rig with synthetic members, because the largest library that exists holds 48 items ([#438](https://github.com/davidmat/inkandwit/issues/438)).
 - Built: the limit on what a member stores (decision 870, [Accounts](accounts.md#room-for-files)).

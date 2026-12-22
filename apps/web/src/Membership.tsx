@@ -26,6 +26,7 @@ import { EmailSection } from "./AccountEmail";
 import { AppearanceSetting } from "./Appearance";
 import type { Api } from "./api";
 import { type Autosave, useAutosave } from "./autosave";
+import { DataRequestsSection } from "./DataRequests";
 import { DeleteAccountSection } from "./DeleteAccount";
 import { Icon } from "./Icon";
 import { InvitationsSection } from "./Invitations";
@@ -707,7 +708,7 @@ export const PARTS = [
   {
     id: "data",
     label: "Your data",
-    about: "Download everything your library keeps.",
+    about: "Download everything your library keeps, and ask about it.",
   },
   {
     id: "account",
@@ -1140,7 +1141,12 @@ export function MembershipPage({
       </>
     ),
     connections: <ConnectionsSection api={api} />,
-    data: <DownloadSection api={api} />,
+    data: (
+      <>
+        <DownloadSection api={api} />
+        <DataRequestsSection api={api} />
+      </>
+    ),
     device: (
       <>
         <ThisDeviceSection api={api} pushOn={push} />

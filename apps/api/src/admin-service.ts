@@ -21,16 +21,21 @@ import type {
   CreatedInvite,
   Failed,
   FairUse,
+  FeedPreview,
+  FeedRecipe,
   Invite,
   InviteList,
   InviteRequests,
   JobRun,
   JobState,
+  ManagedFeed,
+  ManagedFeedDetail,
   MemberChange,
   MemberLimits,
   OutsideReason,
   OutsideStore,
   PortalAdmin,
+  PortalDataRequest,
   PortalFairUse,
   PortalIntegration,
   PortalMembers,
@@ -44,7 +49,7 @@ import type {
   ReportCopy,
   WebSearchTrial,
 } from "@library/schema";
-import { MEMBER_CHANGES, MEMBERS_PAGE } from "@library/schema";
+import { DATA_WORDS_MAX, MEMBER_CHANGES, MEMBERS_PAGE } from "@library/schema";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import {
@@ -61,8 +66,18 @@ import {
   tryWebSearch,
 } from "./admin";
 import { type Actor, auditPage, auditRecord, recordOutsideRead } from "./admin-audit";
+import {
+  changeFeed,
+  NO_FEED,
+  previewFeed,
+  removeFeed,
+  repairFeed,
+  runFeed,
+  setFeedPaused,
+} from "./admin-feeds";
 import { portalJobs, runJobNow } from "./admin-jobs";
 import { type AppEnv, forgetSessions, SESSION_COOKIE } from "./auth";
+import { answerDataRequest, listDataRequests, waitingDataRequests } from "./data-requests";
 import { fairUseFigures, setAllowance, setFairUse } from "./fair-use";
 import { portalIntegrations, setIntegration } from "./integrations";
 import {
@@ -74,6 +89,7 @@ import {
 } from "./invite-requests";
 import { setInvitesLeft } from "./invites";
 import { memberLimits, OPEN_INVITE, setMemberLimits } from "./limits";
+import { feedsApi } from "./made-feeds";
 import { changeMember, type MemberChanged, stateOf, tellClosed } from "./members";
 import { reembedProgress } from "./reembed";
 import { listReports, openReports, readReport, readReportCopy } from "./reports";
@@ -241,6 +257,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
       memberCeiling: (await memberLimits(this.env.DB)).memberCeiling,
       waitingRequests: await waitingRequests(this.env.DB),
       openReports: await openReports(this.env.DB, at),
+      dataRequests: await waitingDataRequests(this.env.DB, at),
       failedJobs: jobs.filter((job) => job.last?.status === "failed").length,
       reembedding: reembed?.running ?? false,
       latest: (await auditPage(this.env.DB, undefined, 8)).entries,
@@ -385,6 +402,66 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     return isProblem(set) ? failed(set) : set;
   }
 
+  async feeds(token: string): Promise<Answer<ManagedFeed[]>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return feedsApi(this.env).list();
+  }
+
+  async feed(token: string, id: string): Promise<Answer<ManagedFeedDetail | Failed>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return (await feedsApi(this.env).feed(String(id))) ?? NO_FEED;
+  }
+
+  async previewFeed(
+    token: string,
+    id: string,
+    recipe: unknown,
+  ): Promise<Answer<FeedPreview | Failed>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return previewFeed(this.env, String(id), recipe);
+  }
+
+  async changeFeed(
+    token: string,
+    id: string,
+    input: unknown,
+  ): Promise<Answer<ManagedFeedDetail | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return changeFeed(this.env, actor, String(id), input);
+  }
+
+  async repairFeed(
+    token: string,
+    id: string,
+  ): Promise<Answer<{ recipe: FeedRecipe; preview: FeedPreview } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return repairFeed(this.env, actor, String(id));
+  }
+
+  async setFeedPaused(
+    token: string,
+    id: string,
+    paused: boolean,
+  ): Promise<Answer<ManagedFeed | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return setFeedPaused(this.env, actor, String(id), paused === true);
+  }
+
+  async runFeed(token: string, id: string): Promise<Answer<ManagedFeed | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return runFeed(this.env, actor, String(id));
+  }
+
+  async removeFeed(token: string, id: string): Promise<Answer<{ ok: true } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return removeFeed(this.env, actor, String(id));
+  }
+
   async models(token: string): Promise<Answer<AiSettings>> {
     if (!(await this.#actor(token))) return REFUSED;
     return aiSettings(this.env);
@@ -469,6 +546,25 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
   async reports(token: string): Promise<Answer<PortalReport[]>> {
     if (!(await this.#actor(token))) return REFUSED;
     return listReports(this.env.DB);
+  }
+
+  async dataRequests(token: string): Promise<Answer<PortalDataRequest[]>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return listDataRequests(this.env.DB);
+  }
+
+  async answerDataRequest(
+    token: string,
+    id: string,
+    answer: string,
+  ): Promise<Answer<{ ok: true } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const words = typeof answer === "string" ? answer.trim() : "";
+    if (!words || words.length > DATA_WORDS_MAX)
+      return { error: `Write an answer of at most ${DATA_WORDS_MAX} characters.` };
+    const done = await answerDataRequest(this.env, actor, String(id), words);
+    return isProblem(done) ? failed(done) : done;
   }
 
   async report(token: string, id: string): Promise<Answer<PortalReportDetail | Failed>> {

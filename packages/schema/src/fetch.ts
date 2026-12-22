@@ -123,6 +123,8 @@ export interface PublicFetchOptions {
    * hop and for every part of the body, so a long download that keeps coming is never cut off.
    */
   deadline?: "total" | "idle";
+  /** Asked before each hop's request, the first one too: what it throws ends the fetch as it is. */
+  before?: (url: URL) => Promise<void>;
   /** Tests answer with their own fetch. */
   fetch?: typeof fetch;
 }
@@ -150,6 +152,7 @@ export async function publicFetch(
       throw new FetchError("the address is not on the web", "address");
     if (!isPublicHost(url.hostname))
       throw new FetchError("the address is not on a public host", "host");
+    await options.before?.(url);
     let response: Response;
     idle?.arm();
     try {

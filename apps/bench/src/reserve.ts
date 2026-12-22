@@ -3,7 +3,13 @@
  * candidate's price, the judge's call when the workload has one, and reading a paragraph aloud.
  * A run reserves this before the case starts, so it cannot spend past its budget or the month's.
  */
-import { estimateTokens, type Usage, type WorkloadConfig, type WorkloadSetting } from "@library/ai";
+import {
+  estimateTokens,
+  RECIPE_MAX_TOKENS,
+  type Usage,
+  type WorkloadConfig,
+  type WorkloadSetting,
+} from "@library/ai";
 import { candidateCost } from "./candidate";
 import type { BenchWorkload, CaseOf, SharedOf } from "./cases";
 import type { BenchConfig } from "./config";
@@ -39,6 +45,12 @@ export function highestUsage<W extends BenchWorkload>(
         : { input: 2 * (text + OVERHEAD), output: 850 };
     case "repair":
       return { input: text + OVERHEAD, output: 4_000 };
+    case "recipe":
+      // The page itself stays here: the model is sent its outline.
+      return {
+        input: estimateTokens((c as CaseOf["recipe"]).outline) + OVERHEAD,
+        output: RECIPE_MAX_TOKENS,
+      };
     case "describe":
       return { input: text + OVERHEAD + IMAGE_TOKENS, output: 400 };
     case "agent":

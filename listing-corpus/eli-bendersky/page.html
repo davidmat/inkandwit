@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:og="http://ogp.me/ns#"
+      xmlns:fb="https://www.facebook.com/2008/fbml">
+<head>
+    <title>Eli Bendersky's website</title>
+
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link href="https://eli.thegreenplace.net/favicon.ico" rel="icon" type="image/x-icon">
+    <link href="https://eli.thegreenplace.net/favicon-32.png" rel="icon" type="image/png">
+
+        <link rel="stylesheet" href="https://eli.thegreenplace.net/theme/css/bootstrap.min.css" type="text/css"/>
+    <link href="https://eli.thegreenplace.net/theme/css/font-awesome.min.css" rel="stylesheet">
+
+    <link href="https://eli.thegreenplace.net/theme/css/pygments/vs.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://eli.thegreenplace.net/theme/css/style.css" type="text/css"/>
+
+        <link href="https://eli.thegreenplace.net/feeds/all.atom.xml" type="application/atom+xml" rel="alternate"
+              title="Eli Bendersky's website ATOM Feed"/>
+
+</head>
+<body>
+
+<div class="navbar navbar-default navbar-fixed-top" role="navigation">
+    <div class="container">
+        <div class="navbar-header">
+            <button type="button" class="navbar-toggle" data-toggle="collapse" data-target=".navbar-ex1-collapse">
+                <span class="sr-only">Toggle navigation</span>
+                <span class="icon-bar"></span>
+                <span class="icon-bar"></span>
+                <span class="icon-bar"></span>
+            </button>
+            <a href="https://eli.thegreenplace.net/" class="navbar-brand">
+                <img src="https://eli.thegreenplace.net/images/logosmall.png" width="32" height="32"/>
+Eli Bendersky's website            </a>
+        </div>
+        <div class="collapse navbar-collapse navbar-ex1-collapse">
+            <ul class="nav navbar-nav navbar-right">
+                <li>
+                    <a href="https://eli.thegreenplace.net/pages/about">
+                        <i class="fa fa-question"></i>
+                        <span class="icon-label">About</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="https://eli.thegreenplace.net/pages/projects">
+                        <i class="fa fa-github"></i>
+                        <span class="icon-label">Projects</span>
+                    </a>
+                </li>
+                <li>
+                    <a href="https://eli.thegreenplace.net/archives/all">
+                        <i class="fa fa-th-list"></i>
+                        <span class="icon-label">Archives</span>
+                    </a>
+                </li>
+            </ul>
+        </div>
+
+    </div>
+</div>
+
+<div class="container">
+    <div class="row">
+
+        <article>
+            <h1><a href="https://eli.thegreenplace.net/2026/a-lean-introduction-to-dependent-types/">A Lean introduction to dependent types</a>
+            </h1>
+
+            <span class="published">
+                <i class="fa fa-calendar"></i>
+                <time> December 16, 2026 at 17:56</time>
+            </span>
+            <br/><br/>
+
+            <div class="entry-content">
+                <p>This post is a brief introduction to <a class="reference external" href="https://en.wikipedia.org/wiki/Dependent_type">dependent types</a>,
+using Lean 4. This topic is very deep, and the goal of the
+post is just to provide a brief taste with a bit of motivation for why such
+capabilities are useful. I hope to elaborate on these subjects much more in
+future posts.</p>
+<div class="section" id="motivating-example-zipping-two-sequences">
+<h2>Motivating example: zipping two sequences</h2>
+<p>Suppose we want to <tt class="docutils literal">zip</tt> two sequences together. This is a very common
+operation; for example, in Python:</p>
+<div class="highlight"><pre><span></span><span class="o">&gt;&gt;&gt;</span> <span class="nb">list</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="mi">3</span><span class="p">),</span> <span class="p">[</span><span class="s1">&#39;fee&#39;</span><span class="p">,</span> <span class="s1">&#39;fi&#39;</span><span class="p">,</span> <span class="s1">&#39;fo&#39;</span><span class="p">]))</span>
+<span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="s1">&#39;fee&#39;</span><span class="p">),</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="s1">&#39;fi&#39;</span><span class="p">),</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="s1">&#39;fo&#39;</span><span class="p">)]</span>
+</pre></div>
+<p>Seeing this, an experienced programmer will immediately wonder &quot;what happens
+if the two sequences have different lengths?&quot;; according to the
+<a class="reference external" href="https://docs.python.org/3/builtins/functions.html#zip">Python documentation</a>,
+this is detected at run-time and the behavior can be controlled with
+a named parameter. By default, the length is trimmed to the shorter sequence:</p>
+<div class="highlight"><pre><span></span><span class="o">&gt;&gt;&gt;</span> <span class="nb">list</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="mi">3</span><span class="p">),</span> <span class="p">[</span><span class="s1">&#39;fee&#39;</span><span class="p">,</span> <span class="s1">&#39;fi&#39;</span><span class="p">,</span> <span class="s1">&#39;fo&#39;</span><span class="p">,</span> <span class="s1">&#39;fa&#39;</span><span class="p">]))</span>
+<span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="s1">&#39;fee&#39;</span><span class="p">),</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="s1">&#39;fi&#39;</span><span class="p">),</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="s1">&#39;fo&#39;</span><span class="p">)]</span>
+</pre></div>
+<p>But when <tt class="docutils literal">strict=True</tt> is passed, an exception is raised instead:</p>
+<div class="highlight"><pre><span></span><span class="o">&gt;&gt;&gt;</span> <span class="nb">list</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="mi">3</span><span class="p">),</span> <span class="p">[</span><span class="s1">&#39;fee&#39;</span><span class="p">,</span> <span class="s1">&#39;fi&#39;</span><span class="p">,</span> <span class="s1">&#39;fo&#39;</span><span class="p">,</span> <span class="s1">&#39;fa&#39;</span><span class="p">],</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+<span class="o">---------------------------------------------------------------------------</span>
+<span class="ne">ValueError</span>                                <span class="n">Traceback</span> <span class="p">(</span><span class="n">most</span> <span class="n">recent</span> <span class="n">call</span> <span class="n">last</span><span class="p">)</span>
+</pre></div>
+<p>There's also a third variant of this behavior: <tt class="docutils literal">itertools.zip_longest</tt> can
+be used to pad the shorter sequence with a configurable value until it matches
+the length of the longer sequence.</p>
+<p>Python is a dynamically typed language in which these semantics are to be
+expected. Let's talk about something more strict now: Rust.</p>
+<p>Rust's standard <tt class="docutils literal">zip</tt> behaves like Python's default, trimming to the shorter
+input:</p>
+<div class="highlight"><pre><span></span><span class="kd">let</span><span class="w"> </span><span class="n">pairs</span><span class="p">:</span><span class="w"> </span><span class="nb">Vec</span><span class="o">&lt;</span><span class="n">_</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="mi">0</span><span class="o">..</span><span class="mi">3</span><span class="p">).</span><span class="n">zip</span><span class="p">([</span><span class="s">&quot;fee&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;fi&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;fo&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;fa&quot;</span><span class="p">]).</span><span class="n">collect</span><span class="p">();</span>
+<span class="fm">println!</span><span class="p">(</span><span class="s">&quot;{pairs:?}&quot;</span><span class="p">);</span>
+<span class="c1">// [(0, &quot;fee&quot;), (1, &quot;fi&quot;), (2, &quot;fo&quot;)]</span>
+</pre></div>
+<p>For stricter behavior, we can reach for the popular <tt class="docutils literal">itertools</tt> crate:</p>
+<div class="highlight"><pre><span></span><span class="k">use</span><span class="w"> </span><span class="n">itertools</span><span class="p">::</span><span class="n">Itertools</span><span class="p">;</span>
+
+<span class="kd">let</span><span class="w"> </span><span class="n">pairs</span><span class="p">:</span><span class="w"> </span><span class="nb">Vec</span><span class="o">&lt;</span><span class="n">_</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="mi">0</span><span class="o">..</span><span class="mi">3</span><span class="p">)</span>
+<span class="w">    </span><span class="p">.</span><span class="n">zip_eq</span><span class="p">([</span><span class="s">&quot;fee&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;fi&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;fo&quot;</span><span class="p">,</span><span class="w"> </span><span class="s">&quot;fa&quot;</span><span class="p">])</span>
+<span class="w">    </span><span class="p">.</span><span class="n">collect</span><span class="p">();</span>
+<span class="c1">// Panics: itertools: .zip_eq() reached end of one iterator before the other</span>
+</pre></div>
+<p>But what if we want to reject such mismatches earlier? Can we somehow encode
+the size of the sequence in the type, so that the type checker can help us
+reject invalid <tt class="docutils literal">zip</tt> calls?</p>
+<p>Yes, using dependent types!</p>
+</div>
+<div class="section" id="zipping-in-lean-with-dependent-types">
+<h2>zipping in Lean with dependent types</h2>
+<p>Let's begin by defining a new type <tt class="docutils literal">Vect</tt>: a list whose length is part of
+its type:</p>
+<div class="highlight"><pre><span></span><span class="kn">inductive</span><span class="w"> </span><span class="n">Vect</span><span class="w"> </span><span class="o">(</span><span class="n">α</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="kt">Type</span><span class="o">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="w"> </span><span class="bp">→</span><span class="w"> </span><span class="kt">Type</span><span class="w"> </span><span class="kn">where</span>
+<span class="w">  </span><span class="bp">|</span><span class="w"> </span><span class="n">nil</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Vect</span><span class="w"> </span><span class="n">α</span><span class="w"> </span><span class="mi">0</span>
+<span class="w">  </span><span class="bp">|</span><span class="w"> </span><span class="n">cons</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">α</span><span class="w"> </span><span class="bp">→</span><span class="w"> </span><span class="n">Vect</span><span class="w"> </span><span class="n">α</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="bp">→</span><span class="w"> </span><span class="n">Vect</span><span class="w"> </span><span class="n">α</span><span class="w"> </span><span class="o">(</span><span class="n">n</span><span class="w"> </span><span class="bp">+</span><span class="w"> </span><span class="mi">1</span><span class="o">)</span>
+<span class="w">  </span><span class="n">deriving</span><span class="w"> </span><span class="n">Repr</span>
+</pre></div>
+<p>The <tt class="docutils literal">Vect</tt> type is parameterized by <tt class="docutils literal">α</tt> - the type of its element, and
+a <tt class="docutils literal">Nat</tt> representing its length. For example, here's a function that creates
+a <tt class="docutils literal">Vect</tt> by replicating <tt class="docutils literal">n</tt> instances of the value <tt class="docutils literal">x</tt>:</p>
+<div class="highlight"><pre><span></span><span class="kn">def</span><span class="w"> </span><span class="n">replicate</span><span class="w"> </span><span class="o">{</span><span class="n">α</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="kt">Type</span><span class="o">}</span><span class="w"> </span><span class="o">(</span><span class="n">n</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="n">x</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">α</span><span class="o">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Vect</span><span class="w"> </span><span class="n">α</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">:=</span>
+<span class="w">  </span><span class="k">match</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="k">with</span>
+<span class="w">  </span><span class="bp">|</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="bp">.</span><span class="n">nil</span>
+<span class="w">  </span><span class="bp">|</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="bp">+</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">(</span><span class="n">replicate</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="n">x</span><span class="o">)</span>
+</pre></div>
+<p>We'll also add a function that makes <tt class="docutils literal">Vect</tt>s easier to print out using
+Lean's <tt class="docutils literal">#eval</tt> directive:</p>
+<div class="highlight"><pre><span></span><span class="kn">def</span><span class="w"> </span><span class="n">toList</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Vect</span><span class="w"> </span><span class="n">α</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="bp">→</span><span class="w"> </span><span class="n">List</span><span class="w"> </span><span class="n">α</span>
+<span class="w">  </span><span class="bp">|</span><span class="w"> </span><span class="bp">.</span><span class="n">nil</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="o">[]</span>
+<span class="w">  </span><span class="bp">|</span><span class="w"> </span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="n">xs</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="bp">::</span><span class="w"> </span><span class="n">toList</span><span class="w"> </span><span class="n">xs</span>
+</pre></div>
+<p>Now we can implement a <tt class="docutils literal">zip</tt> function; let's make it a bit more generic,
+taking any function to apply to each pair of elements from the input <tt class="docutils literal">Vect</tt>s:</p>
+<div class="highlight"><pre><span></span><span class="c1">-- Both inputs must have the same length n; the result also has length n.</span>
+<span class="kn">def</span><span class="w"> </span><span class="n">zipWith</span><span class="w"> </span><span class="o">(</span><span class="n">f</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">α</span><span class="w"> </span><span class="bp">→</span><span class="w"> </span><span class="n">β</span><span class="w"> </span><span class="bp">→</span><span class="w"> </span><span class="n">γ</span><span class="o">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Vect</span><span class="w"> </span><span class="n">α</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="bp">→</span><span class="w"> </span><span class="n">Vect</span><span class="w"> </span><span class="n">β</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="bp">→</span><span class="w"> </span><span class="n">Vect</span><span class="w"> </span><span class="n">γ</span><span class="w"> </span><span class="n">n</span>
+<span class="w">  </span><span class="bp">|</span><span class="w"> </span><span class="bp">.</span><span class="n">nil</span><span class="o">,</span><span class="w"> </span><span class="bp">.</span><span class="n">nil</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="bp">.</span><span class="n">nil</span>
+<span class="w">  </span><span class="bp">|</span><span class="w"> </span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="n">xs</span><span class="o">,</span><span class="w"> </span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="n">y</span><span class="w"> </span><span class="n">ys</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="o">(</span><span class="n">f</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="n">y</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="n">zipWith</span><span class="w"> </span><span class="n">f</span><span class="w"> </span><span class="n">xs</span><span class="w"> </span><span class="n">ys</span><span class="o">)</span>
+</pre></div>
+<p>Here, <tt class="docutils literal">zipWith</tt> enforces - <em>at compile time</em> - that the two input <tt class="docutils literal">Vect</tt>s
+have the same length <tt class="docutils literal">n</tt> and - moreover - guarantees that the returned
+vector also has the same length:</p>
+<div class="highlight"><pre><span></span><span class="kn">def</span><span class="w"> </span><span class="n">nums</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Vect</span><span class="w"> </span><span class="n">Nat</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="o">(</span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="o">(</span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="bp">.</span><span class="n">nil</span><span class="o">))</span>
+<span class="kn">def</span><span class="w"> </span><span class="n">fs3</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Vect</span><span class="w"> </span><span class="n">String</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="s2">&quot;fee&quot;</span><span class="w"> </span><span class="o">(</span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="s2">&quot;fi&quot;</span><span class="w"> </span><span class="o">(</span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="s2">&quot;fo&quot;</span><span class="w"> </span><span class="bp">.</span><span class="n">nil</span><span class="o">))</span>
+
+<span class="bp">#</span><span class="n">eval</span><span class="w"> </span><span class="o">(</span><span class="n">Vect</span><span class="bp">.</span><span class="n">zipWith</span><span class="w"> </span><span class="n">Prod</span><span class="bp">.</span><span class="n">mk</span><span class="w"> </span><span class="n">nums</span><span class="w"> </span><span class="n">fs3</span><span class="o">)</span><span class="bp">.</span><span class="n">toList</span>
+<span class="c1">-- [(0, &quot;fee&quot;), (1, &quot;fi&quot;), (3, &quot;fo&quot;)]</span>
+</pre></div>
+<p>But if we try to zip two <tt class="docutils literal">Vect</tt>s with different lengths, we get a type error
+at compile time:</p>
+<div class="highlight"><pre><span></span><span class="kn">def</span><span class="w"> </span><span class="n">fs4</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Vect</span><span class="w"> </span><span class="n">String</span><span class="w"> </span><span class="mi">4</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="s2">&quot;fee&quot;</span><span class="w"> </span><span class="o">(</span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="s2">&quot;fi&quot;</span><span class="w"> </span><span class="o">(</span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="s2">&quot;fo&quot;</span><span class="w"> </span><span class="o">(</span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="s2">&quot;fa&quot;</span><span class="w"> </span><span class="bp">.</span><span class="n">nil</span><span class="o">)))</span>
+
+<span class="bp">#</span><span class="n">eval</span><span class="w"> </span><span class="o">(</span><span class="n">Vect</span><span class="bp">.</span><span class="n">zipWith</span><span class="w"> </span><span class="n">Prod</span><span class="bp">.</span><span class="n">mk</span><span class="w"> </span><span class="n">nums</span><span class="w"> </span><span class="n">fs4</span><span class="o">)</span><span class="bp">.</span><span class="n">toList</span>
+<span class="c1">-- Application type mismatch: The argument</span>
+<span class="c1">--   fs4</span>
+<span class="c1">-- has type</span>
+<span class="c1">--   Vect String 4</span>
+<span class="c1">-- but is expected to have type</span>
+<span class="c1">--   Vect ?m.7 3</span>
+</pre></div>
+<p>These examples demonstrate Lean's <em>dependent typing</em>: types can depend on
+values. Here, the vector types appearing in function signatures depend on the
+length <tt class="docutils literal">n</tt>.</p>
+<p>Hold on, you may be thinking, doesn't Rust enable the same capability with
+its const generics? We can write:</p>
+<div class="highlight"><pre><span></span><span class="k">struct</span><span class="w"> </span><span class="nc">Vect</span><span class="o">&lt;</span><span class="n">T</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">N</span><span class="p">:</span><span class="w"> </span><span class="kt">usize</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">data</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="n">T</span><span class="p">;</span><span class="w"> </span><span class="n">N</span><span class="p">],</span>
+<span class="p">}</span>
+
+<span class="k">fn</span><span class="w"> </span><span class="nf">zip_with</span><span class="o">&lt;</span><span class="n">A</span><span class="p">,</span><span class="w"> </span><span class="n">B</span><span class="p">,</span><span class="w"> </span><span class="n">C</span><span class="p">,</span><span class="w"> </span><span class="n">F</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">N</span><span class="p">:</span><span class="w"> </span><span class="kt">usize</span><span class="o">&gt;</span><span class="p">(</span>
+<span class="w">    </span><span class="n">a</span><span class="p">:</span><span class="w"> </span><span class="nc">Vect</span><span class="o">&lt;</span><span class="n">A</span><span class="p">,</span><span class="w"> </span><span class="n">N</span><span class="o">&gt;</span><span class="p">,</span>
+<span class="w">    </span><span class="n">b</span><span class="p">:</span><span class="w"> </span><span class="nc">Vect</span><span class="o">&lt;</span><span class="n">B</span><span class="p">,</span><span class="w"> </span><span class="n">N</span><span class="o">&gt;</span><span class="p">,</span>
+<span class="w">    </span><span class="n">f</span><span class="p">:</span><span class="w"> </span><span class="nc">F</span><span class="p">,</span>
+<span class="p">)</span><span class="w"> </span><span class="p">-&gt;</span><span class="w"> </span><span class="nc">Vect</span><span class="o">&lt;</span><span class="n">C</span><span class="p">,</span><span class="w"> </span><span class="n">N</span><span class="o">&gt;</span>
+<span class="k">where</span>
+<span class="w">    </span><span class="n">F</span><span class="p">:</span><span class="w"> </span><span class="nb">FnMut</span><span class="p">(</span><span class="n">A</span><span class="p">,</span><span class="w"> </span><span class="n">B</span><span class="p">)</span><span class="w"> </span><span class="p">-&gt;</span><span class="w"> </span><span class="nc">C</span><span class="p">;</span>
+<span class="c1">// ... implementation here</span>
+</pre></div>
+<p>This works - the shared <tt class="docutils literal">N</tt> in <tt class="docutils literal">zip_with</tt> enforces input lengths and
+preserves that length in the output. However, it also requires <tt class="docutils literal">N</tt> to be
+a compile-time constant, whereas in Lean, <tt class="docutils literal">n</tt> does not have to be known at
+compile time. Consider:</p>
+<div class="highlight"><pre><span></span><span class="kn">def</span><span class="w"> </span><span class="n">makePairs</span><span class="w"> </span><span class="o">(</span><span class="n">n</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="o">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Vect</span><span class="w"> </span><span class="o">(</span><span class="n">Nat</span><span class="w"> </span><span class="bp">×</span><span class="w"> </span><span class="n">Nat</span><span class="o">)</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">:=</span>
+<span class="w">  </span><span class="k">let</span><span class="w"> </span><span class="n">a</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">Vect</span><span class="bp">.</span><span class="n">replicate</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="mi">10</span>
+<span class="w">  </span><span class="k">let</span><span class="w"> </span><span class="n">b</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">Vect</span><span class="bp">.</span><span class="n">replicate</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="mi">20</span>
+<span class="w">  </span><span class="n">Vect</span><span class="bp">.</span><span class="n">zipWith</span><span class="w"> </span><span class="n">Prod</span><span class="bp">.</span><span class="n">mk</span><span class="w"> </span><span class="n">a</span><span class="w"> </span><span class="n">b</span>
+</pre></div>
+<p>Note that in <tt class="docutils literal">makePairs</tt>, <tt class="docutils literal">n</tt> is a regular argument. It's not a compile
+time constant. We can write a program like this one:</p>
+<div class="highlight"><pre><span></span><span class="kn">def</span><span class="w"> </span><span class="n">main</span><span class="w"> </span><span class="o">(</span><span class="n">args</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">List</span><span class="w"> </span><span class="n">String</span><span class="o">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">IO</span><span class="w"> </span><span class="n">Unit</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="k">do</span>
+<span class="w">  </span><span class="k">let</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">args</span><span class="bp">.</span><span class="n">head!</span><span class="bp">.</span><span class="n">toNat!</span>
+<span class="w">  </span><span class="n">IO</span><span class="bp">.</span><span class="n">println</span><span class="w"> </span><span class="o">(</span><span class="n">repr</span><span class="w"> </span><span class="o">((</span><span class="n">makePairs</span><span class="w"> </span><span class="n">n</span><span class="o">)</span><span class="bp">.</span><span class="n">toList</span><span class="o">))</span>
+</pre></div>
+<p><tt class="docutils literal">n</tt> is taken from the run-time argument of the program, and yet it
+can be passed to <tt class="docutils literal">makePairs</tt> to generate a <tt class="docutils literal">Vect (Nat × Nat) n</tt>, etc.</p>
+<p>To further consider what dependent types are capable of in the context of our
+<tt class="docutils literal">Vect</tt> type, consider this function:</p>
+<div class="highlight"><pre><span></span><span class="c1">-- Duplicate each element: each input cons produces two output cons cells.</span>
+<span class="kn">def</span><span class="w"> </span><span class="n">duplicate</span><span class="w"> </span><span class="o">{</span><span class="n">α</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="kt">Type</span><span class="o">}</span><span class="w"> </span><span class="o">{</span><span class="n">n</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="o">}</span><span class="w"> </span><span class="o">(</span><span class="n">xs</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Vect</span><span class="w"> </span><span class="n">α</span><span class="w"> </span><span class="n">n</span><span class="o">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Vect</span><span class="w"> </span><span class="n">α</span><span class="w"> </span><span class="o">(</span><span class="mi">2</span><span class="w"> </span><span class="bp">*</span><span class="w"> </span><span class="n">n</span><span class="o">)</span><span class="w"> </span><span class="o">:=</span>
+<span class="w">  </span><span class="k">match</span><span class="w"> </span><span class="n">xs</span><span class="w"> </span><span class="k">with</span>
+<span class="w">  </span><span class="bp">|</span><span class="w"> </span><span class="bp">.</span><span class="n">nil</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="bp">.</span><span class="n">nil</span>
+<span class="w">  </span><span class="bp">|</span><span class="w"> </span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="n">rest</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">(</span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">(</span><span class="n">duplicate</span><span class="w"> </span><span class="n">rest</span><span class="o">))</span>
+</pre></div>
+<p>It takes each element of <tt class="docutils literal">xs</tt> and emits it twice:</p>
+<div class="highlight"><pre><span></span><span class="kn">def</span><span class="w"> </span><span class="n">ys</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Vect</span><span class="w"> </span><span class="n">Nat</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="mi">10</span><span class="w"> </span><span class="o">(</span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="mi">20</span><span class="w"> </span><span class="o">(</span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="mi">30</span><span class="w"> </span><span class="bp">.</span><span class="n">nil</span><span class="o">))</span>
+<span class="bp">#</span><span class="n">eval</span><span class="w"> </span><span class="n">ys</span><span class="bp">.</span><span class="n">duplicate</span><span class="bp">.</span><span class="n">toList</span>
+<span class="c1">-- [10, 10, 20, 20, 30, 30]</span>
+</pre></div>
+<p>Note that the computed length of the returned <tt class="docutils literal">Vect</tt> is <tt class="docutils literal">2 * n</tt>. Doing
+arithmetic on values in types is supported! Now Lean knows that the length
+of the <tt class="docutils literal">Vect</tt> returned by <tt class="docutils literal">duplicate</tt> is twice the length of the input
+<tt class="docutils literal">Vect</tt>:</p>
+<div class="highlight"><pre><span></span><span class="bp">#</span><span class="n">eval</span><span class="w"> </span><span class="o">(</span><span class="n">Vect</span><span class="bp">.</span><span class="n">zipWith</span><span class="w"> </span><span class="n">Nat</span><span class="bp">.</span><span class="n">add</span><span class="w"> </span><span class="n">ys</span><span class="bp">.</span><span class="n">duplicate</span><span class="w"> </span><span class="o">(</span><span class="n">Vect</span><span class="bp">.</span><span class="n">replicate</span><span class="w"> </span><span class="mi">6</span><span class="w"> </span><span class="mi">1</span><span class="o">))</span><span class="bp">.</span><span class="n">toList</span>
+<span class="c1">-- [11, 11, 21, 21, 31, 31]</span>
+</pre></div>
+<p>But this won't work:</p>
+<div class="highlight"><pre><span></span><span class="bp">#</span><span class="n">eval</span><span class="w"> </span><span class="o">(</span><span class="n">Vect</span><span class="bp">.</span><span class="n">zipWith</span><span class="w"> </span><span class="n">Nat</span><span class="bp">.</span><span class="n">add</span><span class="w"> </span><span class="n">ys</span><span class="bp">.</span><span class="n">duplicate</span><span class="w"> </span><span class="o">(</span><span class="n">Vect</span><span class="bp">.</span><span class="n">replicate</span><span class="w"> </span><span class="mi">5</span><span class="w"> </span><span class="mi">1</span><span class="o">))</span><span class="bp">.</span><span class="n">toList</span>
+<span class="c1">-- Application type mismatch: The argument</span>
+<span class="c1">--   Vect.replicate 5 1</span>
+<span class="c1">-- has type</span>
+<span class="c1">--   Vect Nat 5</span>
+<span class="c1">-- but is expected to have type</span>
+<span class="c1">--   Vect Nat (2 * 3)</span>
+</pre></div>
+</div>
+<div class="section" id="proving-properties-on-type-bounds">
+<h2>Proving properties on type bounds</h2>
+<p>Let's look at a more advanced example now. Suppose we want to have an inner
+layer of some library where out-of-bounds access on a <tt class="docutils literal">Vect</tt> is impossible;
+not just behaving safely (by raising an error or returning <tt class="docutils literal">none</tt>), but
+actually <em>impossible to represent</em>. We can write the following function to
+obtain an element from a <tt class="docutils literal">Vect</tt>:</p>
+<div class="highlight"><pre><span></span><span class="kn">def</span><span class="w"> </span><span class="n">getAt</span><span class="w"> </span><span class="o">{</span><span class="n">α</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="kt">Type</span><span class="o">}</span><span class="w"> </span><span class="o">{</span><span class="n">n</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="o">}</span><span class="w"> </span><span class="o">(</span><span class="n">xs</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Vect</span><span class="w"> </span><span class="n">α</span><span class="w"> </span><span class="n">n</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="n">i</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="n">h</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="bp">&lt;</span><span class="w"> </span><span class="n">n</span><span class="o">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">α</span><span class="w"> </span><span class="o">:=</span>
+<span class="w">  </span><span class="k">match</span><span class="w"> </span><span class="n">xs</span><span class="o">,</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="k">with</span>
+<span class="w">  </span><span class="bp">|</span><span class="w"> </span><span class="bp">.</span><span class="n">nil</span><span class="o">,</span><span class="w"> </span><span class="bp">_</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="k">nomatch</span><span class="w"> </span><span class="n">h</span><span class="w"> </span><span class="c1">-- No natural number is less than 0.</span>
+<span class="w">  </span><span class="bp">|</span><span class="w"> </span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="bp">_</span><span class="o">,</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="n">x</span>
+<span class="w">  </span><span class="bp">|</span><span class="w"> </span><span class="bp">.</span><span class="n">cons</span><span class="w"> </span><span class="bp">_</span><span class="w"> </span><span class="n">rest</span><span class="o">,</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="bp">+</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="bp">=&gt;</span>
+<span class="w">      </span><span class="c1">-- A proof of i + 1 &lt; k + 1 gives i &lt; k for the recursive call.</span>
+<span class="w">      </span><span class="n">getAt</span><span class="w"> </span><span class="n">rest</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="o">(</span><span class="n">Nat</span><span class="bp">.</span><span class="n">lt_of_succ_lt_succ</span><span class="w"> </span><span class="n">h</span><span class="o">)</span>
+</pre></div>
+<p>Here, <tt class="docutils literal">h</tt> is a <em>proof</em> for the proposition that <tt class="docutils literal">i &lt; n</tt>, meaning that
+the access is in-bounds. Whenever <tt class="docutils literal">getAt</tt> is invoked, this proof has to
+be provided. Then, <tt class="docutils literal">getAt</tt> will never perform an out-of-bounds access.
+Consider something like:</p>
+<div class="highlight"><pre><span></span><span class="kn">def</span><span class="w"> </span><span class="n">lookupScore</span><span class="w"> </span><span class="o">{</span><span class="n">n</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="o">}</span>
+<span class="w">    </span><span class="o">(</span><span class="n">names</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Vect</span><span class="w"> </span><span class="n">String</span><span class="w"> </span><span class="n">n</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="n">scores</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Vect</span><span class="w"> </span><span class="n">Nat</span><span class="w"> </span><span class="n">n</span><span class="o">)</span>
+<span class="w">    </span><span class="o">(</span><span class="n">i</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="o">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Option</span><span class="w"> </span><span class="o">(</span><span class="n">String</span><span class="w"> </span><span class="bp">×</span><span class="w"> </span><span class="n">Nat</span><span class="o">)</span><span class="w"> </span><span class="o">:=</span>
+<span class="w">  </span><span class="k">if</span><span class="w"> </span><span class="n">h</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="bp">&lt;</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="k">then</span>
+<span class="w">    </span><span class="n">some</span><span class="w"> </span><span class="o">(</span><span class="n">names</span><span class="bp">.</span><span class="n">getAt</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="n">h</span><span class="o">,</span><span class="w"> </span><span class="n">scores</span><span class="bp">.</span><span class="n">getAt</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="n">h</span><span class="o">)</span>
+<span class="w">  </span><span class="k">else</span>
+<span class="w">    </span><span class="n">none</span>
+</pre></div>
+<p>Names and scores are kept in two parallel <tt class="docutils literal">Vect</tt>s with the same length.
+This function then performs a single run-time check that <tt class="docutils literal">i &lt; n</tt> and returns
+<tt class="docutils literal">none</tt> if not. If this condition is true, <tt class="docutils literal">getAt</tt> can be invoked with
+<tt class="docutils literal">h</tt> as proof, and we know that <tt class="docutils literal">getAt</tt> never performs an out of bounds
+access. This lets us layer our code:</p>
+<ol class="arabic simple">
+<li>Internal parts that are safe by design (and verified by the type checker)</li>
+<li>External-facing parts that treat failure conditions explicitly (using
+<tt class="docutils literal">Option</tt> or some other mechanism)</li>
+</ol>
+<p>Note that propositions and their proofs are <em>erased</em> <a class="footnote-reference" href="#footnote-1" id="footnote-reference-1">[1]</a> during compilation in Lean
+- they have no run-time representation. Once the type checker is satisfied,
+these constructs have finished their jobs. The run-time check in <tt class="docutils literal">lookupScore</tt>
+remains, and its presence makes it possible for the type checker to assume <tt class="docutils literal">i &lt;
+n</tt> inside the <tt class="docutils literal">then</tt> branch.</p>
+</div>
+<div class="section" id="case-study-lean-s-own-vector-type">
+<h2>Case study: Lean's own <tt class="docutils literal">Vector</tt> type</h2>
+<p>Lean 4 already has a type like our <tt class="docutils literal">Vect</tt> that's implemented more efficiently:</p>
+<div class="highlight"><pre><span></span><span class="kn">structure</span><span class="w"> </span><span class="n">Vector</span><span class="w"> </span><span class="o">(</span><span class="n">α</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="kt">Type</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="n">n</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="o">)</span><span class="w"> </span><span class="kn">where</span>
+<span class="w">  </span><span class="n">toArray</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Array</span><span class="w"> </span><span class="n">α</span>
+<span class="w">  </span><span class="n">size_toArray</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">toArray</span><span class="bp">.</span><span class="n">size</span><span class="w"> </span><span class="bp">=</span><span class="w"> </span><span class="n">n</span>
+</pre></div>
+<p>The <tt class="docutils literal">Vector</tt> is an <tt class="docutils literal">Array</tt>, with a proof that its size is equal to the
+type parameter <tt class="docutils literal">n</tt>. In Lean, the type <tt class="docutils literal">toArray.size = n</tt> is a (dependent)
+<em>proposition</em>, and whenever a <tt class="docutils literal">Vector</tt> is constructed, it has to be passed
+a proof that the size of the given array is equal to <tt class="docutils literal">n</tt>. For example,
+when constructed with the <tt class="docutils literal">#v[]</tt> macro, this is provided automatically:</p>
+<div class="highlight"><pre><span></span><span class="kn">def</span><span class="w"> </span><span class="n">xs</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Vector</span><span class="w"> </span><span class="n">Nat</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="bp">#</span><span class="n">v</span><span class="o">[</span><span class="mi">1</span><span class="o">,</span><span class="w"> </span><span class="mi">2</span><span class="o">,</span><span class="w"> </span><span class="mi">3</span><span class="o">]</span>
+</pre></div>
+<p>Which is equivalent to this, more explicit construction:</p>
+<div class="highlight"><pre><span></span><span class="kn">def</span><span class="w"> </span><span class="n">xs</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Vector</span><span class="w"> </span><span class="n">Nat</span><span class="w"> </span><span class="mi">3</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="o">{</span>
+<span class="w">  </span><span class="n">toArray</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="bp">#</span><span class="o">[</span><span class="mi">1</span><span class="o">,</span><span class="w"> </span><span class="mi">2</span><span class="o">,</span><span class="w"> </span><span class="mi">3</span><span class="o">]</span>
+<span class="w">  </span><span class="n">size_toArray</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">rfl</span>
+<span class="o">}</span>
+</pre></div>
+<p>Here the internal array is initialized, and the proof is done by <tt class="docutils literal">rfl</tt>, which
+is Lean's &quot;reflexivity&quot; proof tactic. Since <tt class="docutils literal">#[1, 2, 3]</tt> has compile-time
+known size 3, the proof needs to show that <tt class="docutils literal">3 = 3</tt>, which <tt class="docutils literal">rfl</tt> can do.</p>
+<p><tt class="docutils literal">Vector</tt> already has a <tt class="docutils literal">zipWith</tt> method, so we can do:</p>
+<div class="highlight"><pre><span></span><span class="bp">#</span><span class="n">eval</span><span class="w"> </span><span class="n">Vector</span><span class="bp">.</span><span class="n">zipWith</span><span class="w"> </span><span class="n">Prod</span><span class="bp">.</span><span class="n">mk</span><span class="w"> </span><span class="n">xs</span><span class="w"> </span><span class="bp">#</span><span class="n">v</span><span class="o">[</span><span class="s2">&quot;a&quot;</span><span class="o">,</span><span class="w"> </span><span class="s2">&quot;b&quot;</span><span class="o">,</span><span class="w"> </span><span class="s2">&quot;c&quot;</span><span class="o">]</span>
+<span class="c1">-- #v[(1, &quot;a&quot;), (2, &quot;b&quot;), (3, &quot;c&quot;)]</span>
+</pre></div>
+<p>And zipping <tt class="docutils literal">Vector</tt>s of different sizes will be rejected at compile time.
+Types like <tt class="docutils literal">Vector</tt> can be useful in many contexts; for example, when dealing
+with binary data they can represent buffers of fixed lengths:</p>
+<div class="highlight"><pre><span></span><span class="kn">def</span><span class="w"> </span><span class="n">readU16BE</span><span class="w"> </span><span class="o">(</span><span class="n">bytes</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Vector</span><span class="w"> </span><span class="n">UInt8</span><span class="w"> </span><span class="mi">2</span><span class="o">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">UInt16</span><span class="w"> </span><span class="o">:=</span>
+<span class="w">  </span><span class="k">let</span><span class="w"> </span><span class="n">high</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">bytes</span><span class="o">[</span><span class="mi">0</span><span class="o">]</span><span class="bp">.</span><span class="n">toUInt16</span>
+<span class="w">  </span><span class="k">let</span><span class="w"> </span><span class="n">low</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="n">bytes</span><span class="o">[</span><span class="mi">1</span><span class="o">]</span><span class="bp">.</span><span class="n">toUInt16</span>
+<span class="w">  </span><span class="n">high</span><span class="w"> </span><span class="bp">*</span><span class="w"> </span><span class="mi">256</span><span class="w"> </span><span class="bp">+</span><span class="w"> </span><span class="n">low</span>
+
+<span class="bp">#</span><span class="n">eval</span><span class="w"> </span><span class="n">readU16BE</span><span class="w"> </span><span class="bp">#</span><span class="n">v</span><span class="o">[</span><span class="mi">0</span><span class="n">x12</span><span class="o">,</span><span class="w"> </span><span class="mi">0</span><span class="n">x34</span><span class="o">]</span><span class="w"> </span><span class="c1">-- 4660, i.e. 0x1234</span>
+<span class="bp">#</span><span class="n">eval</span><span class="w"> </span><span class="n">readU16BE</span><span class="w"> </span><span class="bp">#</span><span class="n">v</span><span class="o">[</span><span class="mi">0</span><span class="n">xFF</span><span class="o">,</span><span class="w"> </span><span class="mi">0</span><span class="n">xFF</span><span class="o">]</span><span class="w"> </span><span class="c1">-- 65535</span>
+</pre></div>
+<p>The indexed accesses <tt class="docutils literal">bytes[0]</tt> and <tt class="docutils literal">bytes[1]</tt> are proven correct by Lean
+at compile-time, expanding to a <tt class="docutils literal">getElem</tt> that's similar to the <tt class="docutils literal">getAt</tt>
+we've defined before. Here's a sketch (though the details inside Lean are a bit
+more involved due to implementing common interfaces):</p>
+<div class="highlight"><pre><span></span><span class="kn">def</span><span class="w"> </span><span class="n">vectorGetElem</span><span class="w"> </span><span class="o">{</span><span class="n">α</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="kt">Type</span><span class="o">}</span><span class="w"> </span><span class="o">{</span><span class="n">n</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="o">}</span>
+<span class="w">    </span><span class="o">(</span><span class="n">xs</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Vector</span><span class="w"> </span><span class="n">α</span><span class="w"> </span><span class="n">n</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="n">i</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="n">h</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="bp">&lt;</span><span class="w"> </span><span class="n">n</span><span class="o">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">α</span><span class="w"> </span><span class="o">:=</span>
+<span class="w">  </span><span class="k">have</span><span class="w"> </span><span class="n">arrayBound</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="bp">&lt;</span><span class="w"> </span><span class="n">xs</span><span class="bp">.</span><span class="n">toArray</span><span class="bp">.</span><span class="n">size</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="k">by</span>
+<span class="w">    </span><span class="n">rw</span><span class="w"> </span><span class="o">[</span><span class="n">xs</span><span class="bp">.</span><span class="n">size_toArray</span><span class="o">]</span>
+<span class="w">    </span><span class="n">exact</span><span class="w"> </span><span class="n">h</span>
+<span class="w">  </span><span class="n">getElem</span><span class="w"> </span><span class="n">xs</span><span class="bp">.</span><span class="n">toArray</span><span class="w"> </span><span class="n">i</span><span class="w"> </span><span class="n">arrayBound</span>
+</pre></div>
+<p>In the case of our <tt class="docutils literal">readU16BE</tt> function, Lean automatically proves that
+indices 0 and 1 are within bounds of <tt class="docutils literal">Vector UInt8 2</tt>, so no explicit proofs
+are required.</p>
+</div>
+<div class="section" id="advanced-case-study-matrix-dimensions">
+<h2>Advanced case study: matrix dimensions</h2>
+<p>You could plausibly claim that in the previous example, typically the binary
+protocol is known at compile time; therefore, the same functionality
+(compile-time checking of bounds) could be accomplished by languages with
+advanced generics capabilities <a class="footnote-reference" href="#footnote-2" id="footnote-reference-2">[2]</a>.</p>
+<p>So let's see something much more involved and interesting. We can define a
+<tt class="docutils literal">Matrix</tt> type using <tt class="docutils literal">Vector</tt>, employing dependent types to represent the
+matrix dimensions:</p>
+<div class="highlight"><pre><span></span><span class="kn">structure</span><span class="w"> </span><span class="n">Matrix</span><span class="w"> </span><span class="o">(</span><span class="n">α</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="kt">Type</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="n">rows</span><span class="w"> </span><span class="n">cols</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="o">)</span><span class="w"> </span><span class="kn">where</span>
+<span class="w">  </span><span class="n">data</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Vector</span><span class="w"> </span><span class="n">α</span><span class="w"> </span><span class="o">(</span><span class="n">rows</span><span class="w"> </span><span class="bp">*</span><span class="w"> </span><span class="n">cols</span><span class="o">)</span>
+</pre></div>
+<p>As with <tt class="docutils literal">Vector</tt> earlier, <tt class="docutils literal">rows</tt> and <tt class="docutils literal">cols</tt> need not be compile-time
+constants: they can come run-time user input, and Lean can still enforce
+relationships between these dimensions through the function signatures. For
+example, matrix multiplication:</p>
+<div class="highlight"><pre><span></span><span class="kn">def</span><span class="w"> </span><span class="n">mul</span><span class="w"> </span><span class="o">{</span><span class="n">rows</span><span class="w"> </span><span class="n">inner</span><span class="w"> </span><span class="n">cols</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="o">}</span>
+<span class="w">    </span><span class="o">(</span><span class="n">a</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Matrix</span><span class="w"> </span><span class="n">Int</span><span class="w"> </span><span class="n">rows</span><span class="w"> </span><span class="n">inner</span><span class="o">)</span>
+<span class="w">    </span><span class="o">(</span><span class="n">b</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Matrix</span><span class="w"> </span><span class="n">Int</span><span class="w"> </span><span class="n">inner</span><span class="w"> </span><span class="n">cols</span><span class="o">)</span><span class="w"> </span><span class="o">:</span>
+<span class="w">    </span><span class="n">Matrix</span><span class="w"> </span><span class="n">Int</span><span class="w"> </span><span class="n">rows</span><span class="w"> </span><span class="n">cols</span><span class="w"> </span><span class="o">:=</span>
+<span class="w">    </span><span class="c1">-- ... implementation ...</span>
+</pre></div>
+<p>The types encode the invariant of matrix multiplication, multiplying a
+<tt class="docutils literal">m1 x n1</tt> matrix by a <tt class="docutils literal">m2 x n2</tt> only works if <tt class="docutils literal">n1 == m2</tt>, and the
+resulting dimensions are <tt class="docutils literal">m1 x n2</tt>. Lean has a library called
+<a class="reference external" href="https://github.com/leanprover/hex-matrix">hex-matrix</a> that implements
+exactly this (as well as other familiar matrix operations, like transposes,
+matrix-vector products and so on). The <a class="reference external" href="https://github.com/eliben/code-for-blog/tree/main/2026/leandep-samples">accompanying code sample</a>
+for this post shows some examples of using it.</p>
+<p>But there's more. The <a class="reference external" href="https://en.wikipedia.org/wiki/Kernel_(linear_algebra)">nullspace</a> (a.k.a. &quot;Kernel&quot;)
+of a matrix is the vector subspace of all the vectors that give 0 when
+left-multiplied by that matrix <a class="footnote-reference" href="#footnote-3" id="footnote-reference-3">[3]</a>. The dimension of the nullspace (number of
+basis vectors required to span it) for a matrix <tt class="docutils literal">M</tt> with <tt class="docutils literal">m</tt> rows and <tt class="docutils literal">n</tt>
+columns is:</p>
+<object class="align-center" data="https://eli.thegreenplace.net/images/math/4777bba336f08cdbdcda93daebdb704273554d1f.svg" type="image/svg+xml">\[n - \operatorname{rank}(M)\]</object>
+<p>A Lean function to compute the basis for the nullspace of a given matrix can be
+expressed as:</p>
+<div class="highlight"><pre><span></span><span class="kn">def</span><span class="w"> </span><span class="n">nullspace</span><span class="w"> </span><span class="o">{</span><span class="n">rows</span><span class="w"> </span><span class="n">cols</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="o">}</span>
+<span class="w">    </span><span class="o">(</span><span class="n">M</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Matrix</span><span class="w"> </span><span class="n">Rat</span><span class="w"> </span><span class="n">rows</span><span class="w"> </span><span class="n">cols</span><span class="o">)</span><span class="w"> </span><span class="o">:</span>
+<span class="w">    </span><span class="n">Vector</span><span class="w"> </span><span class="o">(</span><span class="n">Vector</span><span class="w"> </span><span class="n">Rat</span><span class="w"> </span><span class="n">cols</span><span class="o">)</span><span class="w"> </span><span class="o">(</span><span class="n">cols</span><span class="w"> </span><span class="bp">-</span><span class="w"> </span><span class="n">Matrix</span><span class="bp">.</span><span class="n">rowReduce_rank</span><span class="w"> </span><span class="n">M</span><span class="o">)</span>
+<span class="w">    </span><span class="c1">-- ... implementation ...</span>
+</pre></div>
+<p>Note that the return type is a <tt class="docutils literal">Vector</tt> of <tt class="docutils literal">Vector</tt>s, and its size is
+computed from the value parameter <tt class="docutils literal">cols</tt> but also from the actual input
+<tt class="docutils literal">M</tt>! This would be extremely challenging to accomplish in a language that
+doesn't have dependent types.</p>
+<p>This is not magic, however. The <a class="reference external" href="https://github.com/leanprover/hex-row-reduce">hex-row-reduce</a> library,
+where this functionality is implemented, carries a <em>proof</em> that for any
+matrix <tt class="docutils literal">M</tt>, the returned <tt class="docutils literal">Vector</tt> has the appropriate length.</p>
+<p>The proofs establishing these properties are erased during compilation, so they
+introduce no run-time proof processing overhead. Computing the nullspace itself
+still happens at run time.</p>
+</div>
+<div class="section" id="code">
+<h2>Code</h2>
+<p>All the code samples for this post, in full, runnable files are
+<a class="reference external" href="https://github.com/eliben/code-for-blog/tree/main/2026/leandep-samples">available on GitHub</a>.</p>
+</div>
+<div class="section" id="appendix-the-curry-howard-correspondence">
+<h2>Appendix: the Curry-Howard correspondence</h2>
+<p>A key insight closely related to the inner workings of Lean is the
+<a class="reference external" href="https://en.wikipedia.org/wiki/Curry%E2%80%93Howard_correspondence">Curry-Howard Correspondence</a>,
+also known as &quot;propositions as types&quot;. It connects mathematical logic with
+computation in general and type checking specifically.</p>
+<p>The most basic example to think about is:</p>
+<blockquote>
+Establishing the implication <tt class="docutils literal">P → Q</tt> amounts to defining a function of type
+<tt class="docutils literal">P → Q</tt>: one that takes a value of type <tt class="docutils literal">P</tt> and returns a value of type
+<tt class="docutils literal">Q</tt>.</blockquote>
+<p>Going slightly further, the logical conjunction <object class="valign-0 latex-math" data="https://eli.thegreenplace.net/images/math/160ebdcb5e0c9bad1d16d2cca9574c16155a30ea.svg" type="image/svg+xml">\land</object> is equivalent to
+a <em>product type</em> (like a structure or a tuple), while the logical disjunction
+<object class="valign-0 latex-math" data="https://eli.thegreenplace.net/images/math/b31aaa1e8148d0354d5ce22960459dfdb6039f49.svg" type="image/svg+xml">\lor</object> is equivalent to a <em>sum type</em> (like an enumeration). Here's an
+example of a logic theorem expressed and proven in Lean:</p>
+<div class="highlight"><pre><span></span><span class="kn">theorem</span><span class="w"> </span><span class="n">and_left</span><span class="w"> </span><span class="o">(</span><span class="n">P</span><span class="w"> </span><span class="n">Q</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="kt">Prop</span><span class="o">)</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="o">(</span><span class="n">P</span><span class="w"> </span><span class="bp">∧</span><span class="w"> </span><span class="n">Q</span><span class="o">)</span><span class="w"> </span><span class="bp">→</span><span class="w"> </span><span class="n">P</span><span class="w"> </span><span class="o">:=</span>
+<span class="w">  </span><span class="k">fun</span><span class="w"> </span><span class="o">(</span><span class="n">h</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="o">(</span><span class="n">P</span><span class="w"> </span><span class="bp">∧</span><span class="w"> </span><span class="n">Q</span><span class="o">))</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="n">h</span><span class="bp">.</span><span class="n">left</span>
+</pre></div>
+<p>How to read this:</p>
+<ul class="simple">
+<li>The theorem named <tt class="docutils literal">and_left</tt> posits that for any two propositions <tt class="docutils literal">P</tt>
+and <tt class="docutils literal">Q</tt>, <tt class="docutils literal">(P ∧ Q)</tt> implies <tt class="docutils literal">P</tt></li>
+<li>Following <tt class="docutils literal">:=</tt> we provide a proof of the proposition</li>
+<li>The proof is an anonymous function that takes a value of type <tt class="docutils literal">(P ∧ Q)</tt>
+(which is a product type in Lean), and returns its left element</li>
+</ul>
+<p>Since the function can be type-checked to verify its signature is correct,
+Lean considers this a proof of the theorem <tt class="docutils literal">and_left</tt>.</p>
+<blockquote>
+A proof is a program, and the formula it proves is the type for the program.</blockquote>
+<p>If you've encountered the adage that in some programming languages with strong,
+static typing &quot;if the code compiles, it's probably correct&quot; <a class="footnote-reference" href="#footnote-4" id="footnote-reference-4">[4]</a>, the idea is
+related, but taken much further. By supporting dependent types, Lean
+extends the mathematical correspondence from simple propositional logic to
+first-order logic which includes quantifiers like <object class="valign-0 latex-math" data="https://eli.thegreenplace.net/images/math/983e5873ee8f04444f8ba6eb605d1782b7824754.svg" type="image/svg+xml">\forall</object> and
+<object class="valign-0 latex-math" data="https://eli.thegreenplace.net/images/math/e3dfe77c1ac2f8ab03a40b2d38f594cdd0ed77c4.svg" type="image/svg+xml">\exists</object>. For example, a trivial theorem stating that for every
+natural <tt class="docutils literal">n</tt>, there exists a vector of natural numbers of length <tt class="docutils literal">n</tt>:</p>
+<div class="highlight"><pre><span></span><span class="kn">theorem</span><span class="w"> </span><span class="n">allLengths</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="bp">∀</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="o">,</span><span class="w"> </span><span class="n">Nonempty</span><span class="w"> </span><span class="o">(</span><span class="n">Vector</span><span class="w"> </span><span class="n">Nat</span><span class="w"> </span><span class="n">n</span><span class="o">)</span><span class="w"> </span><span class="o">:=</span>
+<span class="w">  </span><span class="k">fun</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="n">Nat</span><span class="w"> </span><span class="bp">=&gt;</span><span class="w"> </span><span class="n">Nonempty</span><span class="bp">.</span><span class="n">intro</span><span class="w"> </span><span class="o">(</span><span class="n">Vector</span><span class="bp">.</span><span class="n">replicate</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="mi">0</span><span class="o">)</span>
+</pre></div>
+<p>Here, <tt class="docutils literal">Nonempty (Vector Nat n)</tt> says that the type <tt class="docutils literal">Vector Nat n</tt> has at
+least one value implementing it.</p>
+<p>The theorem is proved by providing a function / program that takes <tt class="docutils literal">n</tt>,
+creates a <tt class="docutils literal">Vector</tt> of length <tt class="docutils literal">n</tt> by using <tt class="docutils literal">replicate</tt>, and then supplies
+this vector as a witness to <tt class="docutils literal">Nonempty</tt>. This function can prove the
+property for any <tt class="docutils literal">n</tt>, therefore the theorem works <tt class="docutils literal">∀ n</tt>.</p>
+<p>As a somewhat more advanced example of these concepts in action, look back
+at the <tt class="docutils literal">vectorGetElem</tt> function shown before. It takes a proof of <tt class="docutils literal">i &lt; n</tt>,
+transforms it to a proof of <tt class="docutils literal">i &lt; xs.toArray.size</tt> and uses that to invoke
+<tt class="docutils literal">getElem</tt>, which itself requires a proof that the index is within the array
+bounds.</p>
+<p>The Curry-Howard correspondence is a deep subject - many articles and several
+books have been written about it; Lean synthesizes decades of research, so it's
+difficult to cover in an introductory blog post. If you're interested, the
+semi-official book <em>Theorem Proving in Lean 4</em> has a chapter on
+<a class="reference external" href="https://leanprover.github.io/theorem_proving_in_lean4/Propositions-and-Proofs/">Propositions and Proofs</a> that
+covers this material in more depth.</p>
+<hr class="docutils" />
+<table class="docutils footnote" frame="void" id="footnote-1" rules="none">
+<colgroup><col class="label" /><col /></colgroup>
+<tbody valign="top">
+<tr><td class="label"><a class="fn-backref" href="#footnote-reference-1">[1]</a></td><td>Proof erasure is closely related to <a class="reference external" href="https://eli.thegreenplace.net/2018/type-erasure-and-reification/">type erasure</a>.</td></tr>
+</tbody>
+</table>
+<table class="docutils footnote" frame="void" id="footnote-2" rules="none">
+<colgroup><col class="label" /><col /></colgroup>
+<tbody valign="top">
+<tr><td class="label"><a class="fn-backref" href="#footnote-reference-2">[2]</a></td><td>E.g. in Rust:</td></tr>
+</tbody>
+</table>
+<div class="highlight"><pre><span></span><span class="k">struct</span><span class="w"> </span><span class="nc">Buffer</span><span class="o">&lt;</span><span class="k">const</span><span class="w"> </span><span class="n">N</span><span class="p">:</span><span class="w"> </span><span class="kt">usize</span><span class="o">&gt;</span><span class="p">([</span><span class="kt">u8</span><span class="p">;</span><span class="w"> </span><span class="n">N</span><span class="p">]);</span>
+</pre></div>
+<table class="docutils footnote" frame="void" id="footnote-3" rules="none">
+<colgroup><col class="label" /><col /></colgroup>
+<tbody valign="top">
+<tr><td class="label"><a class="fn-backref" href="#footnote-reference-3">[3]</a></td><td>In other words, for matrix <object class="valign-0 latex-math" data="https://eli.thegreenplace.net/images/math/c63ae6dd4fc9f9dda66970e827d13f7c73fe841c.svg" type="image/svg+xml">M</object>, these are the solutions to the
+equation <object class="valign-0 latex-math" data="https://eli.thegreenplace.net/images/math/8e62d2a08a930c2a797cbc4f13e4521c1a9d051f.svg" type="image/svg+xml">Mx=0</object>.</td></tr>
+</tbody>
+</table>
+<table class="docutils footnote" frame="void" id="footnote-4" rules="none">
+<colgroup><col class="label" /><col /></colgroup>
+<tbody valign="top">
+<tr><td class="label"><a class="fn-backref" href="#footnote-reference-4">[4]</a></td><td>Haskell and Rust come to mind.</td></tr>
+</tbody>
+</table>
+</div>
+
+            </div>
+        </article>
+
+        <hr class="style-eight"/>
+
+        <h3>Recent posts</h3>
+
+        <table class="archive-list">
+            <tr>
+                <td>2026.11.21:</td>
+                <td><a href='https://eli.thegreenplace.net/2026/notes-on-the-discrete-fourier-transform-dft/'>Notes on the discrete Fourier transform (DFT)</a></td>
+            </tr>
+            <tr>
+                <td>2026.11.10:</td>
+                <td><a href='https://eli.thegreenplace.net/2026/monads-in-lean/'>Monads in Lean</a></td>
+            </tr>
+            <tr>
+                <td>2026.10.17:</td>
+                <td><a href='https://eli.thegreenplace.net/2026/notes-on-the-complex-roots-of-unity/'>Notes on the complex roots of unity</a></td>
+            </tr>
+            <tr>
+                <td>2026.10.07:</td>
+                <td><a href='https://eli.thegreenplace.net/2026/monte-carlo-simulations/'>Monte-Carlo simulations</a></td>
+            </tr>
+            <tr>
+                <td>2026.09.30:</td>
+                <td><a href='https://eli.thegreenplace.net/2026/summary-of-reading-july-september-2026/'>Summary of reading: July - September 2026</a></td>
+            </tr>
+            <tr>
+                <td>2026.09.26:</td>
+                <td><a href='https://eli.thegreenplace.net/2026/rusty-thoughts-on-parse-dont-validate/'>Rusty thoughts on &quot;Parse, don't validate&quot;</a></td>
+            </tr>
+            <tr>
+                <td>2026.09.19:</td>
+                <td><a href='https://eli.thegreenplace.net/2026/notes-on-discrete-time-fourier-series-and-transform/'>Notes on discrete-time Fourier series and transform</a></td>
+            </tr>
+            <tr>
+                <td>2026.08.27:</td>
+                <td><a href='https://eli.thegreenplace.net/2026/how-big-are-factorials/'>How big are factorials?</a></td>
+            </tr>
+            <tr>
+                <td>2026.08.22:</td>
+                <td><a href='https://eli.thegreenplace.net/2026/concurrent-servers-part-8-go/'>Concurrent Servers: Part 8 - Go</a></td>
+            </tr>
+            <tr>
+                <td>2026.08.15:</td>
+                <td><a href='https://eli.thegreenplace.net/2026/concurrent-servers-part-7-rust/'>Concurrent Servers: Part 7 - Rust</a></td>
+            </tr>
+        </table>
+        <br/>
+        See <a href="https://eli.thegreenplace.net/archives/all">Archives</a> for a full list.
+    </div>
+</div>
+<footer>
+   <div class="container">
+      <hr>
+      <div class="row">
+         <div class="col-xs-10">
+            &copy; 2003-2026 Eli Bendersky
+         </div>
+         <div class="col-xs-2"><p class="pull-right"><i class="fa fa-arrow-up"></i> <a href="#">Back to top</a></p></div>
+      </div>
+   </div>
+</footer>
+
+</body>
+</html>

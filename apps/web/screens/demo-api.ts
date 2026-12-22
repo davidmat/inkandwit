@@ -12,6 +12,7 @@
  */
 import {
   ACTIVITY_TARGETS,
+  type BlockTranscript,
   type Card,
   type Item,
   type ItemReport,
@@ -81,6 +82,13 @@ const ok = <T>(value: T) => Promise.resolve(value);
 /** The pages shared with the admin (Report a problem): one from the start, and what is reported. */
 const shares = new Map<string, ItemReport>([[F.SHARED_ITEM, F.REPORT]]);
 
+/** The players whose transcript was asked for: each is being made from then on. */
+const asked = new Set<string>();
+const bodyTranscripts = (id: string): BlockTranscript[] =>
+  id === "mm1"
+    ? F.MIXED_TRANSCRIPTS.map((t) => (asked.has(t.src) ? { ...t, status: "pending" } : t))
+    : [];
+
 /** The cards the board reported as seen: the next reading of the Bulletin has them seen. */
 const seenCards = new Set<string>();
 const boardCards = (): Card[] =>
@@ -131,15 +139,21 @@ export const demoApi: Api = {
           partial: false,
           error: null,
         },
+        body: bodyTranscripts(id),
       },
       {
         itemId: id,
         player: null,
         transcript: { status: "pending", source: null, partial: false, error: null },
         visual: { status: "none", scenes: [], partial: false, error: null },
+        body: [],
       },
     ),
   requestTranscript: () => ok(undefined),
+  requestBlockTranscript: (_, src) => {
+    asked.add(src);
+    return ok(undefined);
+  },
   requestVisualPass: () => ok(undefined),
   layout: () => ok({ pages: [] }),
   file: () => fail(),
@@ -238,6 +252,8 @@ export const demoApi: Api = {
       note: null,
     }),
   createCapture: () => fail(),
+  dataRequests: () => ok({ requests: state === "empty" ? [] : F.DATA_REQUESTS }),
+  askDataRequest: () => ok(F.DATA_REQUESTS[0] as (typeof F.DATA_REQUESTS)[number]),
   exportPlan: () => ok(F.EXPORT_PLAN),
   exportUrl: (part) => `/screens-media/${part}.zip`,
   captureMediaUrl: (id) => `/screens-media/${id}.png`,
@@ -329,7 +345,10 @@ export const demoApi: Api = {
   sources: () => data({ sources: F.SOURCES }, { sources: [] }),
   subscribe: () => fail(),
   // A site with a feed of posts, one of links that is followed already, and one of comments.
-  discoverSources: () => ok(F.DISCOVERY),
+  discoverSources: (_kind, settings) =>
+    ok(settings.url?.includes("no-feed") ? { problem: null, sources: [] } : F.DISCOVERY),
+  // A site with no feed, and the one made of its page.
+  makeSource: () => ok(F.MADE),
   // A feed's own address, and a site's front page that names one (decision 851).
   checkLinks: (urls) =>
     ok({

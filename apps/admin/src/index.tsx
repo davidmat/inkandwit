@@ -9,6 +9,7 @@ import {
   type AiWorkload,
   type Answer,
   type CreatedInvite,
+  type FeedRecipe,
   isFailed,
   isRefused,
   MEMBER_CHANGES,
@@ -32,6 +33,8 @@ import {
   startSignIn,
   toSignIn,
 } from "./auth";
+import { DataRequestsPage } from "./data-requests";
+import { FeedPage, FeedsPage, type Trial } from "./feeds";
 import { IntegrationsPage } from "./integrations";
 import { settingFromForm } from "./models";
 import {
@@ -354,6 +357,32 @@ app.post("/reports/:id/copy", async (c) => {
   });
 });
 
+// What members asked about their data (decision 966), and the answer to one.
+app.get("/data-requests", async (c) => {
+  const requests = need(await library(c.env).dataRequests(c.var.token));
+  return page(c, "Data requests", "data-requests", <DataRequestsPage requests={requests} />);
+});
+
+app.post("/data-requests/:id/answer", async (c) => {
+  const { answer } = await c.req.parseBody();
+  const done = need(
+    await library(c.env).answerDataRequest(
+      c.var.token,
+      c.req.param("id"),
+      typeof answer === "string" ? answer : "",
+    ),
+  );
+  if (!isFailed(done)) return c.redirect("/data-requests", 303);
+  const requests = need(await library(c.env).dataRequests(c.var.token));
+  return page(
+    c,
+    "Data requests",
+    "data-requests",
+    <DataRequestsPage requests={requests} error={done.error} />,
+    { status: 409 },
+  );
+});
+
 /** The invites page with what it needs, and whatever the last form answered. */
 async function invitesPage(
   c: Context<PortalEnv>,
@@ -453,6 +482,111 @@ app.post("/requests/:id/:answer", async (c) => {
   // A link that was not e-mailed exists in this answer only, so it is shown here and not after a
   // redirect.
   return isFailed(created) ? refused(created.error) : requestsPage(c, { created });
+});
+
+// Feeds made from pages that have none (issue #154, decision 1012).
+app.get("/feeds", async (c) =>
+  page(c, "Feeds", "feeds", <FeedsPage feeds={need(await library(c.env).feeds(c.var.token))} />),
+);
+
+/** One feed's page, with what was tried on it; the list, with a word, when it is gone. */
+async function feedPage(c: Context<PortalEnv>, trial?: Trial) {
+  const feed = need(await library(c.env).feed(c.var.token, c.req.param("id") ?? ""));
+  if (isFailed(feed))
+    return page(
+      c,
+      "Feeds",
+      "feeds",
+      <>
+        <p class="notice">{feed.error}</p>
+        <p>
+          <a href="/feeds">All feeds</a>
+        </p>
+      </>,
+      { status: 404 },
+    );
+  return page(
+    c,
+    feed.title,
+    "feeds",
+    <FeedPage feed={feed} {...(trial ? { trial } : {})} />,
+    trial?.error ? { status: 400 } : {},
+  );
+}
+
+/** The recipe form's values. An empty field is a part the page does not have. */
+function recipeForm(form: Record<string, unknown>): { title: string; recipe: FeedRecipe } {
+  const field = (name: string) => (typeof form[name] === "string" ? form[name].trim() : "");
+  return {
+    title: field("title"),
+    recipe: {
+      entry: field("entry"),
+      link: field("link") || null,
+      title: field("title-selector") || null,
+      date: field("date") || null,
+      summary: field("summary") || null,
+    },
+  };
+}
+
+app.get("/feeds/:id", (c) => feedPage(c));
+
+app.post("/feeds/:id/preview", async (c) => {
+  const tried = recipeForm(await c.req.parseBody());
+  const preview = need(
+    await library(c.env).previewFeed(c.var.token, c.req.param("id"), tried.recipe),
+  );
+  return feedPage(c, {
+    ...tried,
+    ...(isFailed(preview) ? { error: preview.error } : { preview }),
+  });
+});
+
+app.post("/feeds/:id/repair", async (c) => {
+  const id = c.req.param("id");
+  const feed = need(await library(c.env).feed(c.var.token, id));
+  if (isFailed(feed)) return feedPage(c);
+  const repaired = need(await library(c.env).repairFeed(c.var.token, id));
+  return feedPage(c, {
+    title: feed.title,
+    ...(isFailed(repaired)
+      ? { recipe: feed.recipe, error: repaired.error }
+      : { ...repaired, repaired: true }),
+  });
+});
+
+app.post("/feeds/:id/run", async (c) => {
+  const id = c.req.param("id");
+  const done = need(await library(c.env).runFeed(c.var.token, id));
+  return isFailed(done) ? feedPage(c) : c.redirect(`/feeds/${encodeURIComponent(id)}`, 303);
+});
+
+app.post("/feeds/:id/pause", async (c) => {
+  const id = c.req.param("id");
+  const form = await c.req.parseBody();
+  // Only the form's own two values change anything.
+  if (form.paused === "1" || form.paused === "0") {
+    const done = need(await library(c.env).setFeedPaused(c.var.token, id, form.paused === "1"));
+    if (isFailed(done)) return feedPage(c);
+  }
+  return c.redirect(`/feeds/${encodeURIComponent(id)}`, 303);
+});
+
+app.post("/feeds/:id/delete", async (c) => {
+  const id = c.req.param("id");
+  if ((await c.req.parseBody()).sure !== "1")
+    return c.redirect(`/feeds/${encodeURIComponent(id)}`, 303);
+  const done = need(await library(c.env).removeFeed(c.var.token, id));
+  return isFailed(done) ? feedPage(c) : c.redirect("/feeds", 303);
+});
+
+app.post("/feeds/:id", async (c) => {
+  const id = c.req.param("id");
+  const wanted = recipeForm(await c.req.parseBody());
+  const done = need(await library(c.env).changeFeed(c.var.token, id, wanted));
+  return isFailed(done)
+    ? feedPage(c, { ...wanted, error: done.error })
+    : c.redirect(`/feeds/${encodeURIComponent(id)}`, 303);
 });
 
 const isWorkload = (name: string): name is AiWorkload =>

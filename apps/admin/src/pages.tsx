@@ -47,9 +47,11 @@ export type Section =
   | "invites"
   | "requests"
   | "reports"
+  | "data-requests"
   | "fair-use"
   | "statistics"
   | "integrations"
+  | "feeds"
   | "models"
   | "jobs"
   | "audit";
@@ -108,10 +110,12 @@ export const Layout: FC<{ title: string; chrome: Chrome; refresh?: number; child
             {nav("/invites", "Invites", "invites")}
             {nav("/requests", "Requests", "requests")}
             {nav("/reports", "Reports", "reports")}
+            {nav("/data-requests", "Data requests", "data-requests")}
             {nav("/fair-use", "Fair use", "fair-use")}
             {nav("/statistics", "Statistics", "statistics")}
             {nav("/models", "Models", "models")}
             {nav("/integrations", "Integrations", "integrations")}
+            {nav("/feeds", "Feeds", "feeds")}
             {nav("/jobs", "Background jobs", "jobs")}
             {nav("/audit", "Audit log", "audit")}
             <div class="who">
@@ -172,6 +176,12 @@ const ACTIONS: Record<string, string> = {
   "member.allowance": "Set a member's monthly allowance",
   "fair-use.set": "Changed the fair-use settings",
   "integration.set": "Turned an outside service on or off",
+  "data.answer": "Answered what a member asked about their data",
+  "feed.change": "Changed a feed made from a page",
+  "feed.repair": "Had a model write a feed's recipe again",
+  "feed.pause": "Paused or resumed a feed made from a page",
+  "feed.run": "Read the page of a feed",
+  "feed.remove": "Deleted a feed made from a page",
   "report.read": "Opened a page a member shared",
   "report.copy": "Downloaded the saved copy of a shared page",
   "outside.read": "Read a library's data outside the portal",
@@ -258,6 +268,17 @@ export const OverviewPage: FC<{ overview: PortalOverview }> = ({ overview }) => 
           {overview.waitingRequests === 1 ? "request" : "requests"} for an invitation{" "}
           {overview.waitingRequests === 1 ? "waits" : "wait"} for your answer
           <a href="/requests">Requests</a>
+        </div>
+      ) : null}
+      {overview.dataRequests.waiting ? (
+        <div class="card stat">
+          <b>{overview.dataRequests.waiting}</b>
+          {overview.dataRequests.waiting === 1 ? "member's request" : "requests"} about personal
+          data to answer
+          {overview.dataRequests.overdue ? (
+            <span class="chip failed">{overview.dataRequests.overdue} overdue</span>
+          ) : null}
+          <a href="/data-requests">Data requests</a>
         </div>
       ) : null}
       {overview.openReports ? (

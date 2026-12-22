@@ -1,0 +1,444 @@
+﻿<!doctype html>
+<html class="no-js" lang="en">
+
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+
+    <title>Troy Hunt: Troy Hunt</title>
+    <meta name="description" content="">
+
+    <meta name="HandheldFriendly" content="True" />
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <link rel="stylesheet" href="https://www.troyhunt.com/assets/css/main.min.css?v=22g8TkqBz9zJKESk">
+
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+
+    <meta name="description" content="Hi, I&#x27;m Troy Hunt, I write this blog, run &quot;Have I Been Pwned&quot; and am a Microsoft Regional Director and MVP who travels the world speaking at events and training technology professionals">
+    <link rel="icon" href="https://storage.ghost.io/c/fb/33/fb3391dc-723d-4e74-b95a-d641b5feb38e/content/images/size/w256h256/2021/12/Troy-Hunt-LM-0059_square.png" type="image/png">
+    <link rel="canonical" href="https://www.troyhunt.com/">
+    <meta name="robots" content="max-image-preview:large">
+    <meta name="referrer" content="no-referrer-when-downgrade">
+    <link rel="next" href="https://www.troyhunt.com/page/2/">
+
+    <meta property="og:site_name" content="Troy Hunt">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="Troy Hunt">
+    <meta property="og:description" content="Hi, I&#x27;m Troy Hunt, I write this blog, run &quot;Have I Been Pwned&quot; and am a Microsoft Regional Director and MVP who travels the world speaking at events and training technology professionals">
+    <meta property="og:url" content="https://www.troyhunt.com/">
+    <meta property="og:image" content="https://storage.ghost.io/c/fb/33/fb3391dc-723d-4e74-b95a-d641b5feb38e/content/images/2017/01/1.jpg">
+    <meta property="article:publisher" content="https://www.facebook.com/troyahunt">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Troy Hunt">
+    <meta name="twitter:description" content="Hi, I&#x27;m Troy Hunt, I write this blog, run &quot;Have I Been Pwned&quot; and am a Microsoft Regional Director and MVP who travels the world speaking at events and training technology professionals">
+    <meta name="twitter:url" content="https://www.troyhunt.com/">
+    <meta name="twitter:image" content="https://storage.ghost.io/c/fb/33/fb3391dc-723d-4e74-b95a-d641b5feb38e/content/images/2017/01/1.jpg">
+    <meta name="twitter:site" content="@troyhunt">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="640">
+
+    <meta name="generator" content="Ghost 6.84">
+    <link rel="alternate" type="application/rss+xml" title="Troy Hunt" href="https://www.troyhunt.com/rss/">
+
+    <link href="https://www.troyhunt.com/webmentions/receive/" rel="webmention">
+
+    <link rel="stylesheet" type="text/css" href="/public/cards.min.css?v=cxfuODurji2bBYMs">
+
+    <a rel="me" href="https://infosec.exchange/@troyhunt">Mastodon</a>
+
+
+  </head>
+
+  <body class="home-template">
+
+    <div id="container">
+
+<div class="header_block container">
+    <div class="header">
+        <button class="header_navMenu_button i-menu" id="open-button"></button>
+            <div class="header_navMenu_wrap">
+        <nav role="navigation">
+            <ul class="header_navMenu">
+            <li class="navMenu_list" role="presentation">
+                <a class="navMenu_link" href="https://www.troyhunt.com/">Home</a>
+            </li>
+            <li class="navMenu_list" role="presentation">
+                <a class="navMenu_link" href="https://www.troyhunt.com/workshops/">Workshops</a>
+            </li>
+            <li class="navMenu_list" role="presentation">
+                <a class="navMenu_link" href="https://www.troyhunt.com/speaking/">Speaking</a>
+            </li>
+            <li class="navMenu_list" role="presentation">
+                <a class="navMenu_link" href="https://www.troyhunt.com/media/">Media</a>
+            </li>
+            <li class="navMenu_list" role="presentation">
+                <a class="navMenu_link" href="https://www.troyhunt.com/about/">About</a>
+            </li>
+            <li class="navMenu_list" role="presentation">
+                <a class="navMenu_link" href="https://www.troyhunt.com/contact/">Contact</a>
+            </li>
+            <li class="navMenu_list" role="presentation">
+                <a class="navMenu_link" href="https://www.troyhunt.com/sponsorship/">Sponsor</a>
+            </li>
+            </ul>
+        </nav>
+    </div>
+        <div class="header_socialIcons light">
+            <ul>
+    <li class="socialIcons_link">
+        <a class="fa-brands fa-x-twitter" href="https://twitter.com/troyhunt"></a>
+    </li>
+    <li class="socialIcons_link">
+        <a class="fa-brands fa-facebook-f" href="https://www.facebook.com/troyahunt"></a>
+    </li>
+    <li class="socialIcons_link">
+        <a class="fa-brands fa-linkedin-in" href="https://www.linkedin.com/in/troyhunt"></a>
+    </li>
+    <li class="socialIcons_link">
+        <a class="fa-brands fa-youtube" href="https://www.youtube.com/user/troyhuntdotcom"></a>
+    </li>
+    <li class="socialIcons_link">
+        <a class="fa fa-rss" href="https://feeds.feedburner.com/TroyHunt"></a>
+    </li>
+</ul>        </div>
+    </div>
+</div>
+<div class="sponsor_bar content">
+    <p id="sponsor_message"><strong>Sponsored by:</strong> <i class="fa fa-circle-o-notch fa-spin fa-3x fa-fw"></i></p>
+</div>
+
+<div class="article_feature_first-img container ">
+    <div class="hover"></div>
+    <article class="article_item_first wrap hover container">
+        <header class="post_head">
+            <h1>Troy Hunt</h1>
+        </header>
+        <section>
+            <p class="blog_description post_text" itemprop="description">Hi, I&#x27;m Troy Hunt, I write this blog, run &quot;Have I Been Pwned&quot; and am a Microsoft Regional Director who travels the world speaking at events and training technology professionals
+                <a href="/about" class="article_link-more fa fa-long-arrow-right"></a>
+            </p>
+        </section>
+    </article>
+</div>
+
+<div class="extra-pagination">
+    <nav class="pagination container" role="navigation">
+	<div class="pagination_content wrap">
+          <a class="pagination_prev fa fa-long-arrow-right" href="/page/2/"></a>
+          <a class="pagination_prev" href="/page/2/">Older posts</a>
+    	<ul class="pagination_pages">
+          <li><span>Page 1 of 141</span></li>
+    	</ul>
+    </div>
+</nav>
+</div>
+
+<div class="main-wrapper">
+    <div class="content-wrapper">
+
+        <div class="article container">
+            <article class="article_content wrap" itemscope itemtype="http://schema.org/BlogPosting" role="article">
+                <header class="post_head post">
+                    <h2 class="post_title"><a href="/weekly-update-535/">Weekly Update 535: Live From Oslo With Stefán</a></h2>
+                    <time datetime="22 December 2026">22 December 2026</time>
+                </header>
+                <section class="article_text post">
+                    <p itemprop="description">Every year - at least once - we spend some time with Stefán planning how to best run Have I Been Pwned. A really dominant theme throughout the official 2026 HIBP All Hands Offsite (ugh!) was how we&#39;re using AI to build code. That&#39;s the dominant theme in this week&#39;s video, and after this discussion, I&#39;ve now rolled from Copilot in the CLI to Codex within the ChatGPT app. A richer UI is genuinely useful, and it consolidates a bunch of the costs we were already paying for various AI things. And per...
+                        <a href="/weekly-update-535/" class="article_link-more fa fa-long-arrow-right"></a>
+                    </p>
+                </section>
+                <footer class="post_tag">
+                    <a class="tag" href="/tag/have-i-been-pwned-3f/">Have I Been Pwned</a>
+                </footer>
+            </article>
+        </div>
+        <div class="article container">
+            <article class="article_content wrap" itemscope itemtype="http://schema.org/BlogPosting" role="article">
+                <header class="post_head post">
+                    <h2 class="post_title"><a href="/introducing-pwned-rewind-your-data-breach-history-in-review/">Introducing Pwned Rewind: Your Data Breach History in Review</a></h2>
+                    <time datetime="16 December 2026">16 December 2026</time>
+                </header>
+                <section class="article_text post">
+                    <p itemprop="description">I found my Spotify &quot;Wrapped&quot; review of 2026 kinda interesting. The Duolingo equivalent was also pretty neat. But given the current unprecedented climate of data breaches, where&#39;s my Have I Been Pwned version? Pondering this right as ChatGPT Astra 6.3 dropped and people started building (even more) amazing things with a few prompts, I decided to just get on and build it. Ok, have the AI build it, and here it is:
+
+But a static image would never do it justice, so here&#39;s a link to run the entire...
+                        <a href="/introducing-pwned-rewind-your-data-breach-history-in-review/" class="article_link-more fa fa-long-arrow-right"></a>
+                    </p>
+                </section>
+                <footer class="post_tag">
+                    <a class="tag" href="/tag/have-i-been-pwned-3f/">Have I Been Pwned</a>
+                </footer>
+            </article>
+        </div>
+        <div class="article container">
+            <article class="article_content wrap" itemscope itemtype="http://schema.org/BlogPosting" role="article">
+                <header class="post_head post">
+                    <h2 class="post_title"><a href="/weekly-update-534/">Weekly Update 534: Live from Vienna, all the week’s data breaches</a></h2>
+                    <time datetime="15 December 2026">15 December 2026</time>
+                </header>
+                <section class="article_text post">
+                    <p itemprop="description">These are genuinely unprecedented times. We&#39;re presently at a rate of breaches we&#39;ve not seen before, and Australia has undoubtedly been hardest hit. Not deliberately - there&#39;s no &quot;let&#39;s target Australia&quot; agreement between nefarious parties - we&#39;re just on the internet, and occasionally patterns like this emerge. We had a spate of bad ones from late 2022 to early 2023. French breaches have been overrepresented over the course of 2026. The UK has had their periods too. Whilst some of this can be...
+                        <a href="/weekly-update-534/" class="article_link-more fa fa-long-arrow-right"></a>
+                    </p>
+                </section>
+                <footer class="post_tag">
+                    <a class="tag" href="/tag/weekly-update/">Weekly update</a>
+                </footer>
+            </article>
+        </div>
+        <div class="article container">
+            <article class="article_content wrap" itemscope itemtype="http://schema.org/BlogPosting" role="article">
+                <header class="post_head post">
+                    <h2 class="post_title"><a href="/weekly-update-533/">Weekly Update 533: The LifeStance Breach</a></h2>
+                    <time datetime="08 December 2026">08 December 2026</time>
+                </header>
+                <section class="article_text post">
+                    <p itemprop="description">It&#39;s telling that, as I sit here in Vienna just 4 and a bit days after recording this, the details of that LifeStance breach are already a little hazy. Things have gone nuts in data breach land just since then, and I won&#39;t delve into that now as it&#39;s awesome material for my next vid, but yeah, just crazy times. But LifeStance is still significant in terms of how quickly it went from completely unknown to a huge number of breach victims suddenly receiving emails from the hacker... with a link thr...
+                        <a href="/weekly-update-533/" class="article_link-more fa fa-long-arrow-right"></a>
+                    </p>
+                </section>
+                <footer class="post_tag">
+                    <a class="tag" href="/tag/weekly-update/">Weekly update</a>
+                </footer>
+            </article>
+        </div>
+        <div class="article container">
+            <article class="article_content wrap" itemscope itemtype="http://schema.org/BlogPosting" role="article">
+                <header class="post_head post">
+                    <h2 class="post_title"><a href="/weekly-update-532/">Weekly Update 532: The HIBP CLI, MZK9-GH0, AI Breach Disclosure Analysis</a></h2>
+                    <time datetime="30 November 2026">30 November 2026</time>
+                </header>
+                <section class="article_text post">
+                    <p itemprop="description">It&#39;s kinda freaky reading a blog post written about my own emails. It&#39;s so familiar, yet so foreign. But I do think Claude did a very impressive job of the readability and many other people have made comments to that effect. What a remarkable year we&#39;ve had with AI, definitely a lot I didn&#39;t see coming for 2026!
+
+Separately, I&#39;m conscious that whilst the audio quality and lighting on my new mobile rig are a big improvement, the lip sync is off. I have no idea why; is it YouTube&#39;s or DJI&#39;s fault?...
+                        <a href="/weekly-update-532/" class="article_link-more fa fa-long-arrow-right"></a>
+                    </p>
+                </section>
+                <footer class="post_tag">
+                    <a class="tag" href="/tag/weekly-update/">Weekly update</a>
+                </footer>
+            </article>
+        </div>
+        <div class="article container">
+            <article class="article_content wrap" itemscope itemtype="http://schema.org/BlogPosting" role="article">
+                <header class="post_head post">
+                    <h2 class="post_title"><a href="/heres-why-data-breach-disclosure-is-so-hard-lessons-from-hundreds-of-emails-with-hacked-companies/">Here&#x27;s Why Data Breach Disclosure is so Hard: Lessons from Hundreds of Emails with Hacked Companies</a></h2>
+                    <time datetime="23 November 2026">23 November 2026</time>
+                </header>
+                <section class="article_text post">
+                    <p itemprop="description">When I asked Claude to write the blog post below, I already knew what was in the messages it would read. Hundreds of emails back and forth with companies that had had data breaches, and some very common patterns. I knew the emails contained standoffish behaviour, deliberate delays, heavy involvement from lawyers, and a constant theme: prioritising corporate interests over those of their customers. But I didn&#39;t know just how stark it would be to read such a candid analysis of my own emails, nor h...
+                        <a href="/heres-why-data-breach-disclosure-is-so-hard-lessons-from-hundreds-of-emails-with-hacked-companies/" class="article_link-more fa fa-long-arrow-right"></a>
+                    </p>
+                </section>
+                <footer class="post_tag">
+                    <a class="tag" href="/tag/have-i-been-pwned-3f/">Have I Been Pwned</a>
+                </footer>
+            </article>
+        </div>
+        <div class="article container">
+            <article class="article_content wrap" itemscope itemtype="http://schema.org/BlogPosting" role="article">
+                <header class="post_head post">
+                    <h2 class="post_title"><a href="/weekly-update-531/">Weekly Update 531: Optimizely. Script Dependencies &amp; Third Parties</a></h2>
+                    <time datetime="22 November 2026">22 November 2026</time>
+                </header>
+                <section class="article_text post">
+                    <p itemprop="description">&quot;You can&#39;t outsource accountability&quot;. But it feels like that&#39;s what&#39;s happening when a disclosure notice refers to &quot;an incident being at a third party&quot;, as though somehow that makes it better. It feels like the intent is to deflect responsibility, but ultimately, accountability remains with the party we entrusted our data to in the first place. It&#39;s also ultimately them who needs to decide whether to disclose the incident, so in the case of Optimizely this week, even though it&#39;s clearly their fa...
+                        <a href="/weekly-update-531/" class="article_link-more fa fa-long-arrow-right"></a>
+                    </p>
+                </section>
+                <footer class="post_tag">
+                    <a class="tag" href="/tag/weekly-update/">Weekly update</a>
+                </footer>
+            </article>
+        </div>
+        <div class="article container">
+            <article class="article_content wrap" itemscope itemtype="http://schema.org/BlogPosting" role="article">
+                <header class="post_head post">
+                    <h2 class="post_title"><a href="/weekly-update-530/">Weekly Update 530: Email Dependencies &amp; Apps</a></h2>
+                    <time datetime="16 November 2026">16 November 2026</time>
+                </header>
+                <section class="article_text post">
+                    <p itemprop="description">Email is just one of those utilities like power or water where you always expect it to just, well, to just be there. You sign up with a provider and use as much of it as you need, when you need it, and the idea of it being unavailable for any extended period of time is foreign. Microsoft&#39;s outage a few days ago was one of those exceptional circumstances, and whilst it absolutely rocked the whole internet, it&#39;s far from a reason not to decry using email for most of the things we currently apply i...
+                        <a href="/weekly-update-530/" class="article_link-more fa fa-long-arrow-right"></a>
+                    </p>
+                </section>
+                <footer class="post_tag">
+                    <a class="tag" href="/tag/weekly-update/">Weekly update</a>
+                </footer>
+            </article>
+        </div>
+        <div class="article container">
+            <article class="article_content wrap" itemscope itemtype="http://schema.org/BlogPosting" role="article">
+                <header class="post_head post">
+                    <h2 class="post_title"><a href="/finally-payment-by-bank-transfer-comes-to-have-i-been-pwned/">Finally, Payment by Bank Transfer Comes to Have I Been Pwned</a></h2>
+                    <time datetime="11 November 2026">11 November 2026</time>
+                </header>
+                <section class="article_text post">
+                    <p itemprop="description">This is simultaneously the most boring yet exciting blog title I&#39;ve written in a long time. How you pay for services isn&#39;t exactly a sexy topic, but it solves a problem that&#39;s been a massive bugbear for a long time.
+
+Here&#39;s a brief history of the issue: many organisations have policies that make it extremely hard to purchase goods and services with a credit card. I wrote about this more than two years ago now, where I referred to &quot;Neville&quot; in the procurement department who, because &quot;reasons&quot;, de...
+                        <a href="/finally-payment-by-bank-transfer-comes-to-have-i-been-pwned/" class="article_link-more fa fa-long-arrow-right"></a>
+                    </p>
+                </section>
+                <footer class="post_tag">
+                    <a class="tag" href="/tag/have-i-been-pwned-3f/">Have I Been Pwned</a>
+                </footer>
+            </article>
+        </div>
+        <div class="article container">
+            <article class="article_content wrap" itemscope itemtype="http://schema.org/BlogPosting" role="article">
+                <header class="post_head post">
+                    <h2 class="post_title"><a href="/weekly-update-529/">Weekly Update 529: Kids Social Media Bans (and Everything Else)</a></h2>
+                    <time datetime="10 November 2026">10 November 2026</time>
+                </header>
+                <section class="article_text post">
+                    <p itemprop="description">The kids-and-social-media discussion is just dumb. It&#39;s not the premise of delaying their access until 16, but the inability of those who should know better to grasp where the responsibility for enforcement lies. Here&#39;s our PM&#39;s explainer after the laws passed down here a couple of years ago:
+
+The onus won&#39;t be on parents or young people. There will be no penalties for users.
+
+And it&#39;s been expressed many times since, in similar terms, always to the effect of placing responsibility for implement...
+                        <a href="/weekly-update-529/" class="article_link-more fa fa-long-arrow-right"></a>
+                    </p>
+                </section>
+                <footer class="post_tag">
+                    <a class="tag" href="/tag/weekly-update/">Weekly update</a>
+                </footer>
+            </article>
+        </div>
+    </div>
+    <div class="content-sidebar">
+
+  <div class="widget sidebar-featured">
+    <h4 class="sidebar-featured-header">Upcoming Events</h4>
+    <p>I often run <a href="/workshops">private workshops</a> around these, here's upcoming events I'll be at:</p>
+    <div id="events_list"><i class="fa fa-circle-o-notch fa-spin fa-3x fa-fw"></i></div>
+  </div>
+
+  <div class="widget sidebar-featured">
+    <h4 class="sidebar-featured-header">Must Read</h4>
+    <ul>
+      <li><a href="/data-breach-disclosure-101-how-to-succeed-after-youve-failed/">Data breach disclosure 101: How to succeed after you've failed</a></li>
+      <li><a href="/data-from-connected-cloudpets-teddy-bears-leaked-and-ransomed-exposing-kids-voice-messages/">Data from connected CloudPets teddy bears leaked and ransomed, exposing kids' voice messages</a></li>
+      <li><a href="/heres-how-i-verify-data-breaches/">Here's how I verify data breaches</a></li>
+      <li><a href="/when-nation-is-hacked-understanding/">When a nation is hacked: Understanding the ginormous Philippines data breach</a></li>
+      <li><a href="/how-i-optimised-my-life-to-make-my-job/">How I optimised my life to make my job redundant</a></li>
+    </ul>
+  </div>
+
+  <div class="widget sidebar-featured">
+    <a href="https://pluralsight.pxf.io/c/1196446/424552/7490?u=https%3A%2F%2Fwww.pluralsight.com%2F" class="pluralsight-logo">
+
+    </a>
+    <p>Don't have Pluralsight already? <a href="https://pluralsight.pxf.io/c/1196446/424552/7490?u=https%3A%2F%2Fbilling.pluralsight.com%2Findividual%2Fcheckout">How about a 10 day free trial?</a> That'll get you access to thousands of courses amongst which are dozens of my own including:</p>
+    <ol>
+      <li><a href="https://pluralsight.pxf.io/c/1196446/424552/7490?u=https%3A%2F%2Fwww.pluralsight.com%2Fcourses%2Fowasp-top10-aspdotnet-application-security-risks">OWASP Top 10 Web Application Security Risks for ASP.NET</a></li>
+      <li><a href="https://pluralsight.pxf.io/c/1196446/424552/7490?u=https%3A%2F%2Fwww.pluralsight.com%2Fcourses%2Fhttps-every-developer-must-know">What Every Developer Must Know About HTTPS</a></li>
+      <li><a href="https://pluralsight.pxf.io/c/1196446/424552/7490?u=https%3A%2F%2Fwww.pluralsight.com%2Fcourses%2Fhack-yourself-first">Hack Yourself First: How to go on the Cyber-Offense</a></li>
+      <li><a href="https://pluralsight.pxf.io/c/1196446/424552/7490?u=https%3A%2F%2Fwww.pluralsight.com%2Fcourses%2Finformation-security-big-picture">The Information Security Big Picture</a></li>
+      <li><a href="https://pluralsight.pxf.io/c/1196446/424552/7490?u=https%3A%2F%2Fwww.pluralsight.com%2Fcourses%2Fethical-hacking-social-engineering">Ethical Hacking: Social Engineering</a></li>
+      <li><a href="https://pluralsight.pxf.io/c/1196446/424552/7490?u=https%3A%2F%2Fwww.pluralsight.com%2Fcourses%2Fmodernizing-websites-microsoft-azure">Modernizing Your Websites with Azure Platform as a Service</a></li>
+      <li><a href="https://pluralsight.pxf.io/c/1196446/424552/7490?u=https%3A%2F%2Fwww.pluralsight.com%2Fcourses%2Fbrowser-security-headers">Introduction to Browser Security Headers</a></li>
+      <li><a href="https://pluralsight.pxf.io/c/1196446/424552/7490?u=https%3A%2F%2Fwww.pluralsight.com%2Fcourses%2Fethical-hacking-sql-injection">Ethical Hacking: SQL Injection</a></li>
+      <li><a href="https://pluralsight.pxf.io/c/1196446/424552/7490?u=https%3A%2F%2Fwww.pluralsight.com%2Fcourses%2Fweb-security-owasp-top10-big-picture">Web Security and the OWASP Top 10: The Big Picture</a></li>
+      <li><a href="https://pluralsight.pxf.io/c/1196446/424552/7490?u=https%3A%2F%2Fwww.pluralsight.com%2Fcourses%2Fethical-hacking-web-applications">Ethical Hacking: Hacking Web Applications</a></li>
+    </ol>
+  </div>
+
+</div>
+</div>
+
+<nav class="pagination container" role="navigation">
+	<div class="pagination_content wrap">
+          <a class="pagination_prev fa fa-long-arrow-right" href="/page/2/"></a>
+          <a class="pagination_prev" href="/page/2/">Older posts</a>
+    	<ul class="pagination_pages">
+          <li><span>Page 1 of 141</span></li>
+    	</ul>
+    </div>
+</nav>
+
+    </div>
+
+    <footer id="footer">
+
+<div class="footer_block" id="floating_subscribe">
+      <div class="footer">
+        <a href="#subscribe" id="subscribe_link">Subscribe <i class="fa fa-envelope-o" aria-hidden="true"></i></a>
+        <div class="subscribe_close">
+            <a href="#" id="close_floating_subscribe"><i class="fa fa-times" aria-hidden="true"></i></a>
+        </div>
+    </div>
+</div>
+
+<div class="footer_subscription_block container">
+  <div class="footer_subscription wrap">
+    <div class="footer_subscription_formGroup">
+      <a id="subscribe"></a>
+      <h4>Subscribe Now!</h4>
+      <form name="subscribe_form" id="subscribe_form">
+        <div id="new_subscription">
+          <div id="subscribe_unsuccessful"></div>
+          <p>
+            Send new blog posts:<br />
+            <div class="radio_button_group"><input type="radio" name="email_cadence" id="Daily" value="Daily" checked> <label for="Daily">daily</label></div>
+            <div class="radio_button_group"><input type="radio" name="email_cadence" id="Weekly" value="Weekly"> <label for="Weekly">weekly</label></div>
+          </p>
+          <input type="email" value="" name="email_to_subscribe" id="email_to_subscribe" placeholder="email address" required>
+          <input type="submit" value="go!" id="submit_subscribe" />
+        </div>
+        <div id="confirm_captcha"><p>Hey, just quickly confirm you're not a robot:</p></div>
+        <div id="subscribe_loading"><p><i class="fa fa-cog fa-spin" aria-hidden="true"></i> Submitting...</p></div>
+        <div id="subscribe_successful"><p>Got it! Check your email, click the confirmation link I just sent you and we're done.</p></div>
+      </form>
+    </div>
+  </div>
+</div>
+    <div class="footer_informations_block container">
+    <div class="footer_informations wrap">
+        <div class="footer_information-1 col-3">
+            <h6>Copyright 2026, Troy Hunt</h6>
+            <p>This work is licensed under a <a rel="license" href="https://creativecommons.org/licenses/by/4.0/">Creative Commons Attribution 4.0 International License</a>. In other words, share generously but provide attribution.</p>
+        </div>
+        <div class="footer_information-2 col-3">
+            <h6>Disclaimer</h6>
+            <p>Opinions expressed here are my own and may not reflect those of others. Unless I'm quoting someone, they're just my own views.</p>
+        </div>
+        <div class="footer_information-3 col-3">
+            <h6>Published with Ghost</h6>
+            <p>This site runs entirely on <a href="https://ghost.org/">Ghost</a> and is made possible thanks to their kind support. Read more about <a href="https://www.troyhunt.com/its-a-new-blog/">why I chose to use Ghost</a>.</p>
+        </div>
+    </div>
+</div>
+
+    <div class="footer_info_block container">
+        <div class="footer_info wrap">
+            <div class="footer_socialIcons">
+                <ul>
+    <li class="socialIcons_link">
+        <a class="fa-brands fa-x-twitter" href="https://twitter.com/troyhunt"></a>
+    </li>
+    <li class="socialIcons_link">
+        <a class="fa-brands fa-facebook-f" href="https://www.facebook.com/troyahunt"></a>
+    </li>
+    <li class="socialIcons_link">
+        <a class="fa-brands fa-linkedin-in" href="https://www.linkedin.com/in/troyhunt"></a>
+    </li>
+    <li class="socialIcons_link">
+        <a class="fa-brands fa-youtube" href="https://www.youtube.com/user/troyhuntdotcom"></a>
+    </li>
+    <li class="socialIcons_link">
+        <a class="fa fa-rss" href="https://feeds.feedburner.com/TroyHunt"></a>
+    </li>
+</ul>            </div>
+        </div>
+    </div>
+    </footer>
+
+
+
+
+
+</body>
+</html>

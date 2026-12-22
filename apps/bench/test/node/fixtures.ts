@@ -16,6 +16,7 @@ export const BASE: WorkloadConfig = {
   relate: { model: "@cf/test/chat" },
   agent: { model: "@cf/test/chat" },
   describe: { model: "@cf/test/chat" },
+  recipe: { model: "@cf/test/chat" },
   prices: {
     decide: { input: 1, output: 0 },
     embed: { input: 1, output: 0 },
@@ -27,6 +28,7 @@ export const BASE: WorkloadConfig = {
     websearch: { input: 1, output: 0 },
     agent: { input: 1, output: 1 },
     describe: { input: 1, output: 1 },
+    recipe: { input: 1, output: 1 },
   },
 };
 

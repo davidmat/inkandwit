@@ -57,7 +57,7 @@
     <main class="page">
       <div class="column">
         <h1>Privacy policy</h1>
-        <p class="dateline">Effective 20/12/2026</p>
+        <p class="dateline">Effective 22/12/2026</p>
         <div class="prose">
           <p>
             This policy covers Ink&nbsp;&amp;&nbsp;Wit, a private reading library, its Chrome
@@ -192,6 +192,13 @@
               about them: summaries, tags, links, Encyclopedia pages, cards and Chat.
             </li>
             <li>
+              <strong>Feeds made for you.</strong> When a site has no feed and you ask for one to
+              be made from a page, the page&rsquo;s address and the titles, links, dates and short
+              summaries it lists are kept outside your library, in a feed that everyone who asks
+              for that page shares. It is not kept with it who asked. The feed has a public address
+              that is listed nowhere. The owner sees which pages feeds are made from.
+            </li>
+            <li>
               <strong>A log of changes,</strong> so that they can be undone.
             </li>
             <li>
@@ -244,12 +251,20 @@
             meaning, sorts and classifies items, transcribes audio, and stands in for summaries and
             links when another provider is unavailable. When the Librarian searches the web, its
             queries go to Exa. When you save a link to a post on X, its address is sent to the X
-            API to read the post. These providers process the content to answer the request, under
+            API to read the post. When you ask for a feed to be made from a page, an outline of
+            that page is sent to a model provider. These providers process the content to answer the request, under
             their API terms.
           </p>
           <p>
-            Pictures, videos and recordings inside a page you read are not copied: your browser
-            asks the site they were published on for them, which sees your internet address as it
+            What is said in a video or a recording you saved, or in one inside a page you saved, can
+            be written down as its transcript. The service then fetches the file and sends its
+            sound to Cloudflare Workers AI; one inside a page is deleted as soon as that is done.
+            For a video on YouTube, its address is sent to Google, which watches it. In a page this
+            happens by itself for at most the first three, and for any other when you ask.
+          </p>
+          <p>
+            Pictures, videos and recordings inside a page you read are otherwise not copied: your
+            browser asks the site they were published on for them, which sees your internet address as it
             would if you visited it. A video or a recording is asked for only when you press play.
             A YouTube or Vimeo video then opens that platform&rsquo;s own player, which follows the
             platform&rsquo;s own privacy policy; before that only its still picture is loaded, for
@@ -323,7 +338,8 @@
           </p>
           <p>
             You can download a copy of your library and of the data kept about you, under Your data
-            in Membership. The archive names the few things it leaves out, with the reason.
+            in Membership. The archive names the few things it leaves out, with the reason. Ask
+            there for what you cannot do yourself; the owner answers within a month.
             You can delete your whole account yourself, at the end of Membership in the app, or ask
             the owner to as described under Contact. The account closes at once, and a message to
             your address says so. Everything in it

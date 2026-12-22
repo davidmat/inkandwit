@@ -72,6 +72,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | `links` | Links between highlights, items and pages | Until its member deletes it, then 30 days; at most as long as the account |
 | `relation_types` | The kinds of link | As long as the account |
 | `search_index` | Search by keyword | As long as what it finds |
+| `data_requests` | What a member asked about the data kept about them, and the answer | Until a year after its answer; at most as long as the account |
 | `reports` | A page shared with the admin with Report a problem | 30 days, or until its member stops sharing |
 | `pages` | Encyclopedia pages | Until its member deletes it, then 30 days; at most as long as the account |
 | `page_revisions` | Versions of a page | The current one as long as the page; an earlier one a year after it was replaced |
@@ -129,6 +130,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | The Workers' logs | One line a request, with the internet address and without what follows the question mark; the words of an error | 7 days |
 | The AI Gateway's log | Which model was called, when, how much text and what it cost; of a web search also the query and the results | Until the owner deletes it, or its room is full |
 | The model test bench's database | Runs on the project's own test pages. Nothing of a library | As long as the service runs |
+| The database of the feeds made from pages | Feeds made from public pages, shared by everyone, and when each was last read. Never who asked for one or reads it | Until the owner deletes the feed, or two days when nobody ever read it; each feed's newest 100 entries |
 | The member's own devices | Copies for reading offline and changes that wait to be sent | Until signing out, or removing the offline copies |
 
 <!-- the lists end -->

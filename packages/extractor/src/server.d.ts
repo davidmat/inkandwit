@@ -39,6 +39,8 @@ export interface XMedia {
   file?: string;
   duration?: number;
   loop?: boolean;
+  /** Set on a video the X API was asked the file of (decision 1058). */
+  asked?: 1;
 }
 /** An X Article: title, cover and body as cleaned HTML. */
 export interface XArticle {

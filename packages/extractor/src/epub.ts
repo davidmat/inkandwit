@@ -132,11 +132,18 @@ function clean(blocks: Block[], image: (src: string) => string | null): Block[] 
       // caption of one that cannot stays, as a picture's does.
       case "video":
       case "audio": {
-        const { caption, ...media } = block;
+        const { caption, captions, ...media } = block;
+        const web = captions?.filter((track) => !track.src.startsWith(BOOK)) ?? [];
         if (block.src.startsWith(BOOK))
           return caption?.length ? [{ type: "paragraph", content: inlines(caption) }] : [];
         if (media.type === "video" && media.poster?.startsWith(BOOK)) delete media.poster;
-        return [{ ...media, ...(caption ? { caption: inlines(caption) } : {}) }];
+        return [
+          {
+            ...media,
+            ...(web.length ? { captions: web } : {}),
+            ...(caption ? { caption: inlines(caption) } : {}),
+          },
+        ];
       }
       case "paragraph":
       case "heading":

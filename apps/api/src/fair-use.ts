@@ -53,6 +53,11 @@ const setting = (name: keyof FairUse, stored: string | null | undefined): number
   return Number.isFinite(value) && value >= 0 ? value : FAIR_USE_DEFAULTS[name];
 };
 
+/** The key the month's ceiling is stored under, and a stored ceiling in the ledger's units. */
+export const CEILING_KEY = KEYS.ceilingEur;
+export const ceilingMicroEur = (stored: string | null | undefined): number =>
+  microEur(setting("ceilingEur", stored));
+
 /** The admin's settings, over the defaults. */
 export async function fairUse(db: D1Database): Promise<FairUse> {
   const { results } = await db

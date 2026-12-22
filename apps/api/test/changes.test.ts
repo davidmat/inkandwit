@@ -114,6 +114,9 @@ describe("change log", () => {
         text.match(
           /UPDATE (items|collections|pages|activities|acquisitions) SET (used_at|type_settled|queued_by|checked_at|card_id|claimed_at) = [^,]*? WHERE/g,
         ) ?? [];
+      // Changes no row: where it finds one it breaks its batch, NULL being refused there
+      // (`contentUnchanged` in library.ts).
+      const checks = text.match(/UPDATE contents SET blocks = NULL WHERE/g) ?? [];
       if (writes.length === 0) continue;
       expect(file).toMatch(
         /(library|highlights|collections|enrichment|connect|knowledge|media|documents|librarian|activity|bulletin|cards|membership|deletion|retention|captures|touch|memories|x-compliance|encyclopedia\/\w+)\.ts$/,
@@ -123,7 +126,7 @@ describe("change log", () => {
       expect(
         text.match(/changeRow(Read)?\(|INSERT INTO changes/g)?.length ?? 0,
         file,
-      ).toBeGreaterThanOrEqual(writes.length - serverOnly.length);
+      ).toBeGreaterThanOrEqual(writes.length - serverOnly.length - checks.length);
     }
   });
 });

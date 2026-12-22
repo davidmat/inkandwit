@@ -6,11 +6,11 @@
  * elements with `data-l` (rendered math, line breaks) that stand for that many characters of the
  * model and whose inside is not model text. Separators between blocks are in the model only.
  */
-import type { Block, Inline, Mark } from "@library/schema";
+import type { AudioBlock, Block, Inline, Mark, VideoBlock } from "@library/schema";
 import hljs from "highlight.js/lib/common";
 import katex from "katex";
-import { audioPlayer, embedCard, videoPlayer } from "./players";
-import { inlinesText } from "./text";
+import { audioPlayer, embedCard, safeMediaSrc, videoPlayer } from "./players";
+import { contentText, inlinesText } from "./text";
 
 const MARK_TAGS: Record<Mark, string> = {
   bold: "strong",
@@ -105,16 +105,20 @@ class Renderer {
       }
       case "video": {
         const figure = this.el("figure", "reader-video");
+        this.names(figure, block.src);
         const name = inlinesText(block.caption ?? []).trim();
         figure.append(videoPlayer(this.doc, block, safeImageSrc(block.poster), name));
         this.caption(block.caption, figure);
+        this.transcript(block, figure);
         return figure;
       }
       case "audio": {
         const figure = this.el("figure", "reader-audio");
+        this.names(figure, block.src);
         const name = inlinesText(block.caption ?? []).trim();
         figure.append(...audioPlayer(this.doc, block, name));
         this.caption(block.caption, figure);
+        this.transcript(block, figure);
         return figure;
       }
       case "embed":
@@ -168,6 +172,28 @@ class Renderer {
     const caption = this.el("figcaption");
     this.inlines(content, caption);
     figure.appendChild(caption);
+  }
+
+  /** Names a figure's media, so its state and its transcript's passages find the player. */
+  names(figure: HTMLElement, address: string): void {
+    const src = safeMediaSrc(address);
+    if (src) figure.dataset.media = src;
+  }
+
+  /**
+   * What is said in a player, folded under it. In the text model a separator stands between the
+   * caption and the transcript only where there is a caption (`blockText`).
+   */
+  transcript(block: VideoBlock | AudioBlock, figure: HTMLElement): void {
+    if (!block.transcript || !contentText(block.transcript)) return;
+    if (block.caption && inlinesText(block.caption)) this.pos += 1;
+    const details = this.el("details", "reader-transcript");
+    const summary = this.el("summary");
+    summary.textContent = "Transcript";
+    const body = this.el("div");
+    this.blocks(block.transcript, body);
+    details.append(summary, body);
+    figure.appendChild(details);
   }
 
   code(text: string, language: string | null): HTMLElement {

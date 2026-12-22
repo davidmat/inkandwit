@@ -1,0 +1,1318 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+ 
+ <title>ploeh blog</title>
+ <link rel="alternate" type="text/html" href="https://blog.ploeh.dk" />
+ <link rel="self" href="https://blog.ploeh.dk/atom.xml" />
+ <updated>2026-12-21T06:58:11+00:00</updated>
+ <author>
+   <name>Mark Seemann</name>
+ </author>
+ <subtitle>danish software design</subtitle> 
+ <id>https://blog.ploeh.dk</id>
+
+ 
+ <entry>
+ 	<title>Units of measure and alternatives</title>
+   	<link rel="alternate" type="text/html" href="https://blog.ploeh.dk/2026/12/21/units-of-measure-and-alternatives/"/>   
+   	<id>https://blog.ploeh.dk/2026/12/21/units-of-measure-and-alternatives</id>
+   	<updated>2026-12-21T06:57:00+00:00</updated>
+   	<author>
+   		<name>Mark Seemann</name>
+ 	</author>
+   	<content type="html">
+
+
+&lt;div id=&quot;post&quot;&gt;
+    &lt;p&gt;
+        &lt;em&gt;A language feature mostly great in theory.&lt;/em&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        It&apos;s my subjective impression that most mature programming languages have features that turned out less useful in practice than they looked on paper. C# has &lt;a href=&quot;https://learn.microsoft.com/dotnet/csharp/advanced-topics/interop/using-type-dynamic&quot;&gt;dynamic typing&lt;/a&gt; and, more debatable, &lt;a href=&quot;https://learn.microsoft.com/dotnet/csharp/linq/&quot;&gt;query syntax&lt;/a&gt;; a feature that I personally find occasionally useful, but most other C# developers seem to eschew. &lt;a href=&quot;https://www.haskell.org/&quot;&gt;Haskell&lt;/a&gt; has &lt;a href=&quot;https://www.haskell.org/arrows/syntax.html&quot;&gt;arrow syntax&lt;/a&gt;. And &lt;a href=&quot;https://fsharp.org/&quot;&gt;F#&lt;/a&gt; has &lt;a href=&quot;https://learn.microsoft.com/dotnet/fsharp/tutorials/type-providers/&quot;&gt;type providers&lt;/a&gt; and &lt;a href=&quot;https://learn.microsoft.com/dotnet/fsharp/language-reference/units-of-measure&quot;&gt;units of measure&lt;/a&gt;.
+    &lt;/p&gt;
+    &lt;p&gt;
+        The latter looks good in theory, particularly, perhaps, in light of then-recent events. In 1999, the &lt;a href=&quot;https://en.wikipedia.org/wiki/Mars_Climate_Orbiter&quot;&gt;Mars Climate Orbiter&lt;/a&gt;, a 327.6 million-dollar space craft, was lost due to a software defect stemming from incorrect use of units. One piece of software produced results in &lt;a href=&quot;https://en.wikipedia.org/wiki/Foot%E2%80%93pound%E2%80%93second_system_of_units&quot;&gt;pound-force seconds&lt;/a&gt; while another expected values to be reported in &lt;a href=&quot;https://en.wikipedia.org/wiki/Newton-second&quot;&gt;Newton-seconds&lt;/a&gt;.
+    &lt;/p&gt;
+    &lt;p&gt;
+        Units of measure was &lt;a href=&quot;https://en.wikipedia.org/wiki/F_Sharp_(programming_language)&quot;&gt;added to F# in 2010&lt;/a&gt;; granted: a decade after the incident. Still, we must assume that language design and implementation work had started some years before that. But to be honest, I&apos;m speculating.
+    &lt;/p&gt;
+    &lt;p&gt;
+        I think I&apos;ve seen more &apos;real&apos; F# code bases than most people, and the majority don&apos;t use the units-of-measure feature. The most recent code base I worked on, however, did, and that experience initially inspired me to write this article.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;704d23cb1c0a4165b3a0a541e88674d5&quot;&gt;
+        What works and what doesn&apos;t work &lt;a href=&quot;#704d23cb1c0a4165b3a0a541e88674d5&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        In short, the language feature works as advertised. If the Mars Climate Orbiter software had been written in F# with units of measure, the code would have failed to compile. The producing software would have delivered results typed by, say, &lt;code&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;lbf&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;s&lt;/span&gt;&amp;gt;&lt;/code&gt;, while the consuming software would expect units given in &lt;code&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;N&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;s&lt;/span&gt;&amp;gt;&lt;/code&gt;.
+    &lt;/p&gt;
+    &lt;p&gt;
+        A static type error would have made the mistake impossible to miss, and easy to fix: Add a conversion between the two software modules, or, more appropriately, insist that the producing software use proper scientific units.
+    &lt;/p&gt;
+    &lt;p&gt;
+        While the language feature does, indeed, identify the kind of error it was intended to address, it&apos;s more awkward to work with than you would expect. It also strikes me as nudging developers towards a variation of &lt;a href=&quot;/2011/05/25/DesignSmellPrimitiveObsession&quot;&gt;primitive obsession&lt;/a&gt;. It may be that all possible floating-point values are valid for &lt;code&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;N&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;s&lt;/span&gt;&amp;gt;&lt;/code&gt;, but &lt;code&gt;-100.&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;K&lt;/span&gt;&amp;gt;&lt;/code&gt; also compiles, even when you take &lt;code&gt;K&lt;/code&gt; as signifying the &lt;a href=&quot;https://en.wikipedia.org/wiki/Kelvin&quot;&gt;Kelvin temperature scale&lt;/a&gt;.
+    &lt;/p&gt;
+    &lt;p&gt;
+        This suggests both a lack of &lt;a href=&quot;/encapsulation-and-solid/&quot;&gt;encapsulation&lt;/a&gt; and a missing abstraction. Instead of &lt;code&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;lbf&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;s&lt;/span&gt;&amp;gt;&lt;/code&gt; and &lt;code&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;N&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;s&lt;/span&gt;&amp;gt;&lt;/code&gt; units of measure, an &lt;code&gt;Impulse&lt;/code&gt; type sounds appropriate. Instead of &lt;code&gt;&amp;lt;K&amp;gt;&lt;/code&gt;, &lt;code&gt;&amp;lt;C&amp;gt;&lt;/code&gt;, and &lt;code&gt;&amp;lt;F&amp;gt;&lt;/code&gt; units of measure, a &lt;code&gt;Temperature&lt;/code&gt; type might be more useful.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;fc091050ff7c4ca08933f5f9c23bc01f&quot;&gt;
+        Toward better abstractions &lt;a href=&quot;#fc091050ff7c4ca08933f5f9c23bc01f&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        In the following articles, I&apos;ll go over an example, first showing how F# units of measure work as intended, but also demonstrating how this language feature leaves something to be desired when it comes to &lt;a href=&quot;/2024/05/13/gratification&quot;&gt;developer experience&lt;/a&gt;. Subsequently, you&apos;ll see how &lt;a href=&quot;/2015/01/19/from-primitive-obsession-to-domain-modelling&quot;&gt;introducing a Domain Model&lt;/a&gt; improves things.
+    &lt;/p&gt;
+    &lt;ul&gt;
+        &lt;li&gt;Calculating travel time with units of measure&lt;/li&gt;
+        &lt;li&gt;Calculating travel time with Value Objects&lt;/li&gt;
+    &lt;/ul&gt;
+    &lt;p&gt;
+        The term &lt;a href=&quot;https://martinfowler.com/eaaCatalog/domainModel.html&quot;&gt;Domain Model&lt;/a&gt; may sound more glorious than is actually the case. In essence, the idea is to define a wrapper over a standardized value, just like &lt;a href=&quot;https://learn.microsoft.com/dotnet/api/system.timespan&quot;&gt;TimeSpan&lt;/a&gt; or &lt;a href=&quot;https://learn.microsoft.com/dotnet/api/system.datetime&quot;&gt;DateTime&lt;/a&gt; work.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;d756b4ddfda54c8e97f8f0e04621ea84&quot;&gt;
+        Conclusion &lt;a href=&quot;#d756b4ddfda54c8e97f8f0e04621ea84&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        F#&apos;s unit-of-measure language feature works as intended, but is more awkward in actual use than one would expect. Additionally, it may dissuade developers from introducing more useful data abstractions.
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;strong&gt;Next:&lt;/strong&gt; Calculating travel time with units of measure.
+    &lt;/p&gt;
+&lt;/div&gt;&lt;hr&gt;
+   		This blog is totally free, but if you like it, please consider &lt;a href="https://blog.ploeh.dk/support"&gt;supporting it&lt;/a&gt;.</content>
+ </entry>
+ 
+ <entry>
+ 	<title>Learning the wrong lesson from a success</title>
+   	<link rel="alternate" type="text/html" href="https://blog.ploeh.dk/2026/12/14/learning-the-wrong-lesson-from-a-success/"/>   
+   	<id>https://blog.ploeh.dk/2026/12/14/learning-the-wrong-lesson-from-a-success</id>
+   	<updated>2026-12-14T06:49:00+00:00</updated>
+   	<author>
+   		<name>Mark Seemann</name>
+ 	</author>
+   	<content type="html">
+
+
+&lt;div id=&quot;post&quot;&gt;
+    &lt;p&gt;
+        &lt;em&gt;Nothing happened at New Year 2000.&lt;/em&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        I was recently listening to a podcast in which the host and a guest discussed existential risk related to &lt;a href=&quot;https://en.wikipedia.org/wiki/Large_language_model&quot;&gt;Large Language Models&lt;/a&gt; (LLMs). The immediate occasion was a recent event in which an employee had quit one of the LLM companies and made a big stink about it. The specifics aren&apos;t that important, but the general concern is outlined &lt;a href=&quot;/ref/iabied&quot;&gt;If Anyone Builds It, Everyone Dies&lt;/a&gt;.
+    &lt;/p&gt;
+    &lt;p&gt;
+        You can think of this line of reasoning as you like. If you are interested in my perspective, &lt;a href=&quot;https://www.goodreads.com/review/show/8154098606&quot;&gt;my review of the book&lt;/a&gt; still reflects my position.
+    &lt;/p&gt;
+    &lt;p&gt;
+        That discussion is not what I want to discuss here. Rather, the host and guest proceeded to compare the current concern to their experiences with the &lt;a href=&quot;https://en.wikipedia.org/wiki/Year_2000_problem&quot;&gt;Y2k problem&lt;/a&gt;.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;53c63f62d27b4121bf0e09984cc7c79b&quot;&gt;
+        Much ado about nothing? &lt;a href=&quot;#53c63f62d27b4121bf0e09984cc7c79b&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        The argument went like this (not an accurate transcription):
+    &lt;/p&gt;
+    &lt;p&gt;
+        - New Year&apos;s Eve 2000 we were all waiting for the lights to go out, but nothing happened. Afterwards, I looked up what had happened world-wide, and I think two or three things happened, very locally. Otherwise, nothing happened. But the press was all over it, on beforehand, because that kind of thing sells.
+    &lt;/p&gt;
+    &lt;p&gt;
+        The host and guest generally agreed that the Y2k problem had been a storm in a teacup and moved on to apply that lesson to the current situation.
+    &lt;/p&gt;
+    &lt;p&gt;
+        The guest clearly had an agenda to paint LLMs in a positive light, and the host admitted to having a technology-positive bias. Even so, I was appalled at the stupidity on display.
+    &lt;/p&gt;
+    &lt;p&gt;
+        The argument is so clearly invalid that it shouldn&apos;t be necessary to explain why, but apparently it is. Of course, the short version is that the argument is wrong because there might be another explanation that nothing happened: Thousands of programmers worked for years making sure that the problem would be addressed before New Year&apos;s Eve 2000.
+    &lt;/p&gt;
+    &lt;p&gt;
+        I, too, worked in software development at the time, and I remember it. The Y2k problem was a big thing, and much energy was poured into addressing it.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;ebf4afacb2fe4487a643ddcfebdb5260&quot;&gt;
+        Symbolization &lt;a href=&quot;#ebf4afacb2fe4487a643ddcfebdb5260&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        Even though the above informal counterargument should be enough, apparently sloppy thinkers believe that they can get away with their false framing. It&apos;s not the first time I&apos;ve heard that line of reasoning presented. So let&apos;s bring out formal machinery to show that the claim is invalid. I&apos;ll use the techniques shown in &lt;a href=&quot;/ref/predicate-logic&quot;&gt;Howard Pospesel&apos;s introduction to predicate logic&lt;/a&gt;.
+    &lt;/p&gt;
+    &lt;p&gt;
+        We can begin by symbolizing the natural-language arguments into well-formed formulas. I&apos;ll keep this as simple as possible:
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;Ck ∧ ¬Hb  ⊢ ¬Jk
+(Domain: the Y2k problem;
+ Cx = x caused a commotion;
+ Jx = x was justified;
+ Hx = x happened;
+ k = attention to the Y2k problem;
+ b = the bug caused widespread problems)&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        Basically this says that all the attention to the Y2k problem caused a commotion, and no widespread problems were observed from the bug; therefore, the attention to the problem wasn&apos;t justified.
+    &lt;/p&gt;
+    &lt;p&gt;
+        You can trivially prove this &lt;a href=&quot;https://en.wikipedia.org/wiki/Sequent&quot;&gt;sequent&lt;/a&gt; invalid.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;78878bf85e2444dcb2f971cd75b8ef8c&quot;&gt;
+        Logical fallacy &lt;a href=&quot;#78878bf85e2444dcb2f971cd75b8ef8c&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        One way to prove the sequent invalid is to use a truth tree:
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;img src=&quot;/content/binary/truth-tree-open-y2k-commotion-not-justified.png&quot; alt=&quot;Truth tree disproving the claim that the Y2k hubbub was unjustified.&quot; width=&quot;200&quot;&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        Basically, the way such a truth tree works is that you put truths on the left-hand side, and falsehoods on the right-hand side. Particularly you put the antecedent &lt;code&gt;Ck ∧ ¬Hb&lt;/code&gt; on the left-hand side, assuming that the premise is true. The consequent &lt;code&gt;¬Jk&lt;/code&gt; goes on the right-hand side, indicating that the conclusion is false. What&apos;s really going on is an attempted proof by contradiction: Assume that the sequent is false and show that this leads to a contradiction.
+    &lt;/p&gt;
+    &lt;p&gt;
+        Specifically, we would like to see at least one of the claims (i.e. &lt;code&gt;Ck&lt;/code&gt;, &lt;code&gt;Hb&lt;/code&gt;, or &lt;code&gt;Jk&lt;/code&gt;) to appear on both sides of the tree, thereby indicating that they are both true and false. This doesn&apos;t happen here. The tree remains &lt;em&gt;open&lt;/em&gt;, indicating that the original sequent is invalid: Assuming the opposite does &lt;em&gt;not&lt;/em&gt; lead to a logical contradiction.
+    &lt;/p&gt;
+    &lt;p&gt;
+        But really, it shouldn&apos;t be necessary to go to such lengths to prove the original argument wrong.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;c5e7eb51e935447b8761df9e38d3b1c0&quot;&gt;
+        Conclusion &lt;a href=&quot;#c5e7eb51e935447b8761df9e38d3b1c0&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        A good 25 years after the year 2000, a false story about the Y2k problem seems to spread. The claim is that since nothing happened, all the hubbub about it was a storm in a teacup.
+    &lt;/p&gt;
+    &lt;p&gt;
+        This argument is not logically consistent. While, to be honest, it&apos;s &lt;em&gt;one&lt;/em&gt; possible explanation, another is that mature and knowledgeable people predicted the problem well in advance. The industry as a whole then exhibited due diligence by investing in solving the problem.
+    &lt;/p&gt;
+    &lt;p&gt;
+        I was &apos;there&apos; in the late 1990s. I know which of these two stories are true.
+    &lt;/p&gt;
+&lt;/div&gt;&lt;hr&gt;
+   		This blog is totally free, but if you like it, please consider &lt;a href="https://blog.ploeh.dk/support"&gt;supporting it&lt;/a&gt;.</content>
+ </entry>
+ 
+ <entry>
+ 	<title>QuickCheck property: Monotonicity in categories</title>
+   	<link rel="alternate" type="text/html" href="https://blog.ploeh.dk/2026/12/07/quickcheck-property-monotonicity-in-categories/"/>   
+   	<id>https://blog.ploeh.dk/2026/12/07/quickcheck-property-monotonicity-in-categories</id>
+   	<updated>2026-12-07T06:53:00+00:00</updated>
+   	<author>
+   		<name>Mark Seemann</name>
+ 	</author>
+   	<content type="html">
+
+
+&lt;div id=&quot;post&quot;&gt;
+    &lt;p&gt;
+        &lt;em&gt;Trouble with exhausted test cases.&lt;/em&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        This article is one of a series on &lt;a href=&quot;/2026/10/19/properties-for-a-budgeting-exercise&quot;&gt;finding properties for a budgeting kata&lt;/a&gt;. I expect you to have read the previous articles in the series.
+    &lt;/p&gt;
+    &lt;p&gt;
+        In this article, I go back to respecting the &lt;a href=&quot;https://blog.cleancoder.com/uncle-bob/2013/05/27/TheTransformationPriorityPremise.html&quot;&gt;transformation priority premise&lt;/a&gt; (TPP), but on the other hand, it turns out that the property I&apos;d like to have is impractical. Some flailing ensues.
+    &lt;/p&gt;
+    &lt;p&gt;
+        The code is &lt;a href=&quot;https://github.com/ploeh/BudgetingHaskell&quot;&gt;available on GitHub&lt;/a&gt;, in the commits &lt;code&gt;0ebedfb&lt;/code&gt;, &lt;code&gt;d6a35a6&lt;/code&gt;, &lt;code&gt;6bcc9c3&lt;/code&gt;, and &lt;code&gt;9fdf874&lt;/code&gt;.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;75d27aa9e9b84f15b29eb574a0d55793&quot;&gt;
+        Monotonicity in categories &lt;a href=&quot;#75d27aa9e9b84f15b29eb574a0d55793&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        In the spirit of the TPP, I wanted to target the &lt;code&gt;all&lt;/code&gt; expression in the implementation of &lt;code&gt;canAfford&lt;/code&gt;, as it so far looked. Checking all categories is too restrictive. Perhaps I could flip it to &lt;code&gt;any&lt;/code&gt;.
+    &lt;/p&gt;
+    &lt;p&gt;
+        The property I had in mind is analogous to &lt;a href=&quot;/2026/11/23/quickcheck-property-monotonicity-in-items&quot;&gt;the previous property&lt;/a&gt;, but instead of &lt;a href=&quot;https://en.wikipedia.org/wiki/Monotonic_function&quot;&gt;monotonicity&lt;/a&gt; in items, I intended to express a property about adding more categories to a budget.
+    &lt;/p&gt;
+    &lt;p&gt;
+        An example may be useful. Imagine that you have this budget:
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;budget&amp;nbsp;=&amp;nbsp;Budget&amp;nbsp;4&amp;nbsp;$&amp;nbsp;Map.fromList&amp;nbsp;[(&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;#39;a&amp;#39;&lt;/span&gt;,&amp;nbsp;2),&amp;nbsp;(&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;#39;b&amp;#39;&lt;/span&gt;,&amp;nbsp;2)]&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        Imagine, as well, that you have this bill:
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;bill&amp;nbsp;=&amp;nbsp;[Item&amp;nbsp;2&amp;nbsp;1&amp;nbsp;$&amp;nbsp;Set.fromList&amp;nbsp;[&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;#39;a&amp;#39;&lt;/span&gt;,&amp;nbsp;&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;#39;c&amp;#39;&lt;/span&gt;],&amp;nbsp;Item&amp;nbsp;2&amp;nbsp;1&amp;nbsp;$&amp;nbsp;Set.fromList&amp;nbsp;[&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;#39;b&amp;#39;&lt;/span&gt;,&amp;nbsp;&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;#39;c&amp;#39;&lt;/span&gt;]]&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        Given that &lt;code&gt;budget&lt;/code&gt;, this &lt;code&gt;bill&lt;/code&gt; is affordable, because you can charge the first item to the &apos;a&apos; category, and the second item to the &apos;b&apos; category. Since this distribution is valid, and &lt;code&gt;canAfford&lt;/code&gt; must return &lt;code&gt;True&lt;/code&gt; if just one such distribution can be found, we can&apos;t possibly add another category to make it invalid. For example, adding a low &apos;c&apos; category to the budget doesn&apos;t change the affordability of the &lt;code&gt;bill&lt;/code&gt;.
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;budget&amp;nbsp;=&amp;nbsp;Budget&amp;nbsp;4&amp;nbsp;$&amp;nbsp;Map.fromList&amp;nbsp;[(&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;#39;a&amp;#39;&lt;/span&gt;,&amp;nbsp;2),&amp;nbsp;(&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;#39;b&amp;#39;&lt;/span&gt;,&amp;nbsp;2),&amp;nbsp;(&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;#39;c&amp;#39;&lt;/span&gt;,&amp;nbsp;1)]&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        You could, on the other hand, start out with this budget:
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;budget&amp;nbsp;=&amp;nbsp;Budget&amp;nbsp;4&amp;nbsp;$&amp;nbsp;Map.fromList&amp;nbsp;[(&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;#39;c&amp;#39;&lt;/span&gt;,&amp;nbsp;1)]&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        With that &lt;code&gt;budget&lt;/code&gt; the &lt;code&gt;bill&lt;/code&gt; is unaffordable. If you then add only the &apos;a&apos; category, it remains unaffordable:
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;budget&amp;nbsp;=&amp;nbsp;Budget&amp;nbsp;4&amp;nbsp;$&amp;nbsp;Map.fromList&amp;nbsp;[(&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;#39;a&amp;#39;&lt;/span&gt;,&amp;nbsp;2),&amp;nbsp;(&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;#39;c&amp;#39;&lt;/span&gt;,&amp;nbsp;1)]&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        Only when you also add &apos;b&apos;, as above, the bill becomes affordable. This suggests a graph similar to the graph in the &lt;a href=&quot;/2026/11/23/quickcheck-property-monotonicity-in-items&quot;&gt;previous article&lt;/a&gt;.
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;img src=&quot;/content/binary/budget-monotonicity-in-categories.png&quot; alt=&quot;Graph with categories on the horizontal axis and nought and one on the vertical. A step function starts at nought, but after four categories jumps to one and stays there to the right of four categories.&quot; width=&quot;600&quot;&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        There is, however, no guarantee that a jump like the one illustrated ever takes place. Consider the example &lt;code&gt;bill&lt;/code&gt; above. We may be &apos;unlucky&apos; and add both &apos;a&apos; and &apos;b&apos; limits of &lt;em&gt;1&lt;/em&gt;, in which case we can never make the bill affordable. In such a case, the function graph would start and remain forever at nought.
+    &lt;/p&gt;
+    &lt;p&gt;
+        Another detail that makes this property more complicated is that we must assume that the horizontal axis starts at a budget where all items are already assigned to some category. Otherwise, if we start with the above &lt;code&gt;bill&lt;/code&gt;, a budget without categories, or perhaps with only categories &apos;f&apos;, &apos;u&apos;, and &apos;r&apos;, would make the bill affordable.
+    &lt;/p&gt;
+    &lt;p&gt;
+        In other words, this monotonicity property comes with complicated preconditions.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;a191b8d673254b97b215b274a13e5da5&quot;&gt;
+        A small universe of categories &lt;a href=&quot;#a191b8d673254b97b215b274a13e5da5&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        At first, I thought that if I asked &lt;a href=&quot;https://hackage.haskell.org/package/QuickCheck&quot;&gt;QuickCheck&lt;/a&gt; to pick category identifiers from a small set, it would be more likely that the test data generator would pick the &apos;right&apos; combination of categories and items. Ultimately, this turned out not to be the case, but nonetheless, I added this test-specific data type:
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;A&amp;nbsp;type&amp;nbsp;to&amp;nbsp;define&amp;nbsp;a&amp;nbsp;small,&amp;nbsp;closed&amp;nbsp;universe&amp;nbsp;of&amp;nbsp;categories&amp;nbsp;for&amp;nbsp;testing.
+&lt;/span&gt;&lt;span style=&quot;color:blue;&quot;&gt;data&lt;/span&gt;&amp;nbsp;Cat10&amp;nbsp;=
+&amp;nbsp;&amp;nbsp;C0&amp;nbsp;|&amp;nbsp;C1&amp;nbsp;|&amp;nbsp;C2&amp;nbsp;|&amp;nbsp;C3&amp;nbsp;|&amp;nbsp;C4&amp;nbsp;|&amp;nbsp;C5&amp;nbsp;|&amp;nbsp;C6&amp;nbsp;|&amp;nbsp;C7&amp;nbsp;|&amp;nbsp;C8&amp;nbsp;|&amp;nbsp;C9
+&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;deriving&lt;/span&gt;&amp;nbsp;(&lt;span style=&quot;color:#2b91af;&quot;&gt;Show&lt;/span&gt;,&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Eq&lt;/span&gt;,&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Ord&lt;/span&gt;,&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Enum&lt;/span&gt;,&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Bounded&lt;/span&gt;)
+ 
+&lt;span style=&quot;color:blue;&quot;&gt;instance&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;Arbitrary&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;Cat10&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;where&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;arbitrary&amp;nbsp;=&amp;nbsp;chooseEnum&amp;nbsp;(&lt;span style=&quot;color:blue;&quot;&gt;minBound&lt;/span&gt;,&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;maxBound&lt;/span&gt;)
+&amp;nbsp;&amp;nbsp;shrink&amp;nbsp;=&amp;nbsp;shrinkBoundedEnum&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        The idea was that by making the type contain only ten possible values, this would increase the chance that some category identifiers would be reused across items, or between bills and budgets.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;68153965cc9944c585f4a2434681014a&quot;&gt;
+        First attempt &lt;a href=&quot;#68153965cc9944c585f4a2434681014a&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        My first attempt at getting all the preconditions right and finding a good counterexample was this:
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;testProperty&amp;nbsp;&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;Monotonocity:&amp;nbsp;Adding&amp;nbsp;category&amp;nbsp;to&amp;nbsp;affordable&amp;nbsp;bill&amp;nbsp;never&amp;nbsp;makes&amp;nbsp;it&amp;nbsp;unaffordable&amp;quot;&lt;/span&gt;&amp;nbsp;$&amp;nbsp;\
+&amp;nbsp;&amp;nbsp;(Positive&amp;nbsp;totLim)
+&amp;nbsp;&amp;nbsp;(&lt;span style=&quot;color:blue;&quot;&gt;fmap&lt;/span&gt;&amp;nbsp;getPositive&amp;nbsp;.&amp;nbsp;Map.fromList&amp;nbsp;.&amp;nbsp;getNonEmpty&amp;nbsp;-&amp;gt;&amp;nbsp;cls)
+&amp;nbsp;&amp;nbsp;(&lt;span style=&quot;color:blue;&quot;&gt;fmap&lt;/span&gt;&amp;nbsp;getItem&amp;nbsp;.&amp;nbsp;getNonEmpty&amp;nbsp;-&amp;gt;&amp;nbsp;bill&amp;nbsp;::&amp;nbsp;Bill&amp;nbsp;Cat10)
+&amp;nbsp;&amp;nbsp;newCat
+&amp;nbsp;&amp;nbsp;(Positive&amp;nbsp;lim)&amp;nbsp;-&amp;gt;
+&amp;nbsp;&amp;nbsp;withMaxSuccess&amp;nbsp;10_000&amp;nbsp;$
+&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;Filter&amp;nbsp;out&amp;nbsp;the&amp;nbsp;case&amp;nbsp;where&amp;nbsp;the&amp;nbsp;new&amp;nbsp;category&amp;nbsp;is&amp;nbsp;already&amp;nbsp;present&amp;nbsp;in&amp;nbsp;the
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;budget,&amp;nbsp;since&amp;nbsp;that&amp;nbsp;would&amp;nbsp;not&amp;nbsp;be&amp;nbsp;a&amp;nbsp;valid&amp;nbsp;test&amp;nbsp;of&amp;nbsp;adding&amp;nbsp;a&amp;nbsp;NEW&amp;nbsp;limit:
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;not&lt;/span&gt;&amp;nbsp;(Map.member&amp;nbsp;newCat&amp;nbsp;cls)&amp;nbsp;==&amp;gt;
+&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;let&lt;/span&gt;&amp;nbsp;budget&amp;nbsp;=&amp;nbsp;Budget&amp;nbsp;totLim&amp;nbsp;cls
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;Only&amp;nbsp;keep&amp;nbsp;those&amp;nbsp;items&amp;nbsp;that&amp;nbsp;are&amp;nbsp;already&amp;nbsp;covered&amp;nbsp;by&amp;nbsp;the&amp;nbsp;existing
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;budget&amp;nbsp;categories.&amp;nbsp;If&amp;nbsp;these&amp;nbsp;are&amp;nbsp;already&amp;nbsp;affordable,&amp;nbsp;then&amp;nbsp;adding&amp;nbsp;a
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;new&amp;nbsp;category&amp;nbsp;limit&amp;nbsp;should&amp;nbsp;not&amp;nbsp;make&amp;nbsp;them&amp;nbsp;unaffordable:
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;existingCats&amp;nbsp;=&amp;nbsp;Set.fromList&amp;nbsp;$&amp;nbsp;Map.keys&amp;nbsp;(categoryLimits&amp;nbsp;budget)
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;isAlreadyCovered&amp;nbsp;=
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;not&lt;/span&gt;&amp;nbsp;.&amp;nbsp;Set.&lt;span style=&quot;color:blue;&quot;&gt;null&lt;/span&gt;&amp;nbsp;.&amp;nbsp;Set.intersection&amp;nbsp;existingCats&amp;nbsp;.&amp;nbsp;itemCategories
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;bill&amp;#39;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;filter&lt;/span&gt;&amp;nbsp;isAlreadyCovered&amp;nbsp;bill
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;Now&amp;nbsp;add&amp;nbsp;the&amp;nbsp;new&amp;nbsp;category&amp;nbsp;limit&amp;nbsp;to&amp;nbsp;the&amp;nbsp;budget:
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;budget&amp;#39;&amp;nbsp;=&amp;nbsp;budget
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;{&amp;nbsp;categoryLimits&amp;nbsp;=
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;Map.insert&amp;nbsp;newCat&amp;nbsp;lim&amp;nbsp;(categoryLimits&amp;nbsp;budget)&amp;nbsp;}
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;actual&amp;nbsp;=&amp;nbsp;canAfford&amp;nbsp;budget&amp;#39;&amp;nbsp;bill&amp;#39;
+ 
+&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;in&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;cover&amp;nbsp;90&amp;nbsp;(canAfford&amp;nbsp;budget&amp;nbsp;bill&amp;#39;)&amp;nbsp;&amp;quot;Original&amp;nbsp;budget&amp;nbsp;affordable&amp;quot;&amp;nbsp;$
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;cover&amp;nbsp;90&amp;nbsp;(not&amp;nbsp;$&amp;nbsp;null&amp;nbsp;bill&amp;#39;)&amp;nbsp;&amp;quot;Bill&amp;nbsp;has&amp;nbsp;items&amp;quot;&amp;nbsp;$
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;cover&amp;nbsp;90&amp;nbsp;(any&amp;nbsp;(\i&amp;nbsp;-&amp;gt;&amp;nbsp;Set.size&amp;nbsp;(itemCategories&amp;nbsp;i)&amp;nbsp;&amp;gt;&amp;nbsp;1)&amp;nbsp;bill&amp;#39;)
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;quot;Items&amp;nbsp;have&amp;nbsp;more&amp;nbsp;than&amp;nbsp;one&amp;nbsp;category&amp;quot;&amp;nbsp;$
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;checkCoverage&amp;nbsp;$&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;counterexample&amp;nbsp;(&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;Modified&amp;nbsp;budget:&amp;nbsp;&amp;quot;&lt;/span&gt;&amp;nbsp;++&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;show&lt;/span&gt;&amp;nbsp;budget&amp;#39;)&amp;nbsp;$
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;counterexample&amp;nbsp;(&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;Modified&amp;nbsp;bill:&amp;nbsp;&amp;quot;&lt;/span&gt;&amp;nbsp;++&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;show&lt;/span&gt;&amp;nbsp;bill&amp;#39;)&amp;nbsp;$
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;not&lt;/span&gt;&amp;nbsp;(canAfford&amp;nbsp;budget&amp;nbsp;bill&amp;#39;)&amp;nbsp;||&amp;nbsp;actual&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        As is usual in this article series, I use &lt;a href=&quot;/2018/05/14/project-arbitraries-with-view-patterns&quot;&gt;view patterns to pull the generated values out of their wrappers&lt;/a&gt;. The entire type for the lambda expression (everything after &lt;code&gt;$&amp;nbsp;\&lt;/code&gt; ) is
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;&lt;span style=&quot;color:blue;&quot;&gt;Positive&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Int&lt;/span&gt;
+&lt;span style=&quot;color:blue;&quot;&gt;-&amp;gt;&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;NonEmptyList&lt;/span&gt;&amp;nbsp;(&lt;span style=&quot;color:blue;&quot;&gt;Cat10&lt;/span&gt;,&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;Positive&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Int&lt;/span&gt;)
+&lt;span style=&quot;color:blue;&quot;&gt;-&amp;gt;&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;NonEmptyList&lt;/span&gt;&amp;nbsp;(&lt;span style=&quot;color:blue;&quot;&gt;AnyItem&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;Cat10&lt;/span&gt;)
+&lt;span style=&quot;color:blue;&quot;&gt;-&amp;gt;&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;Cat10&lt;/span&gt;
+&lt;span style=&quot;color:blue;&quot;&gt;-&amp;gt;&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;Positive&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Int&lt;/span&gt;
+&lt;span style=&quot;color:blue;&quot;&gt;-&amp;gt;&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;Property&lt;/span&gt;&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        Other characteristics are the desperate(?) use of &lt;code&gt;withMaxSuccess 10_000&lt;/code&gt;, &lt;a href=&quot;http://butunclebob.com/ArticleS.TimOttinger.ApologizeIncode&quot;&gt;code comments&lt;/a&gt;, and &lt;a href=&quot;https://www.bitnative.com/2012/10/22/kill-the-zombies-in-your-code/&quot;&gt;Zombie Code&lt;/a&gt;. Signs of things not going great.
+    &lt;/p&gt;
+    &lt;p&gt;
+        I&apos;m not going to spend too much time walking through this property line by line. Together with the introduction to this article, the comments do a decent job of explaining what&apos;s going on.
+    &lt;/p&gt;
+    &lt;p&gt;
+        A more serious problem with the property is that it requires many attempts before finding a counterexample. Typically over a thousand test cases, and I have once observed it go through all 10,000 without finding any problems.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;2139ffddc9c54b748598083a84edd49e&quot;&gt;
+        Second attempt &lt;a href=&quot;#2139ffddc9c54b748598083a84edd49e&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        It turned out that one problem with the above test was that, after all, &lt;code&gt;Cat10&lt;/code&gt; is too small a universe. As the QuickCheck &lt;code&gt;size&lt;/code&gt; parameter grows, the generated values do, too. This particularly means that &lt;code&gt;cls&lt;/code&gt; becomes larger and larger. As it grows larger than, say, ten values, the risk increases that &lt;code&gt;cls&lt;/code&gt; contains all ten values. This again means that the predicate &lt;code&gt;&lt;span style=&quot;color:blue;&quot;&gt;not&lt;/span&gt;&amp;nbsp;(Map.member&amp;nbsp;newCat&amp;nbsp;cls)&lt;/code&gt; for the &lt;a href=&quot;https://hackage-content.haskell.org/package/QuickCheck/docs/Test-QuickCheck.html#v:-61--61--62-&quot;&gt;implication operator&lt;/a&gt; &lt;code&gt;==&amp;gt;&lt;/code&gt; is almost always false. Thus, QuickCheck spends most of its time generating test cases that it has to throw away.
+    &lt;/p&gt;
+    &lt;p&gt;
+        One consequence was that I deleted &lt;code&gt;Cat10&lt;/code&gt; and picked &lt;code&gt;Word8&lt;/code&gt; as a larger universe.
+    &lt;/p&gt;
+    &lt;p&gt;
+        I also realized that I could simplify the code a bit by postponing creation of a budget until the test actually needs it.
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;testProperty&amp;nbsp;&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;Monotonocity:&amp;nbsp;Adding&amp;nbsp;category&amp;nbsp;to&amp;nbsp;affordable&amp;nbsp;bill&amp;nbsp;never&amp;nbsp;makes&amp;nbsp;it&amp;nbsp;unaffordable&amp;quot;&lt;/span&gt;&amp;nbsp;$&amp;nbsp;\
+&amp;nbsp;&amp;nbsp;(Positive&amp;nbsp;totLim)
+&amp;nbsp;&amp;nbsp;(&lt;span style=&quot;color:blue;&quot;&gt;fmap&lt;/span&gt;&amp;nbsp;getPositive&amp;nbsp;.&amp;nbsp;Map.fromList&amp;nbsp;.&amp;nbsp;getNonEmpty&amp;nbsp;-&amp;gt;&amp;nbsp;cls)
+&amp;nbsp;&amp;nbsp;(&lt;span style=&quot;color:blue;&quot;&gt;fmap&lt;/span&gt;&amp;nbsp;getItem&amp;nbsp;.&amp;nbsp;getNonEmpty&amp;nbsp;-&amp;gt;&amp;nbsp;bill&amp;nbsp;::&amp;nbsp;Bill&amp;nbsp;Word8)
+&amp;nbsp;&amp;nbsp;newCat
+&amp;nbsp;&amp;nbsp;(Positive&amp;nbsp;lim)&amp;nbsp;-&amp;gt;
+&amp;nbsp;&amp;nbsp;withMaxSuccess&amp;nbsp;10_000&amp;nbsp;$
+&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;Filter&amp;nbsp;out&amp;nbsp;the&amp;nbsp;case&amp;nbsp;where&amp;nbsp;the&amp;nbsp;new&amp;nbsp;category&amp;nbsp;is&amp;nbsp;already&amp;nbsp;present&amp;nbsp;in&amp;nbsp;the
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;budget,&amp;nbsp;since&amp;nbsp;that&amp;nbsp;would&amp;nbsp;not&amp;nbsp;be&amp;nbsp;a&amp;nbsp;valid&amp;nbsp;test&amp;nbsp;of&amp;nbsp;adding&amp;nbsp;a&amp;nbsp;NEW&amp;nbsp;limit:
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;not&lt;/span&gt;&amp;nbsp;(Map.member&amp;nbsp;newCat&amp;nbsp;cls)&amp;nbsp;==&amp;gt;
+&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;let&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;Only&amp;nbsp;keep&amp;nbsp;those&amp;nbsp;items&amp;nbsp;that&amp;nbsp;are&amp;nbsp;already&amp;nbsp;covered&amp;nbsp;by&amp;nbsp;the&amp;nbsp;existing
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;budget&amp;nbsp;categories.&amp;nbsp;If&amp;nbsp;these&amp;nbsp;are&amp;nbsp;already&amp;nbsp;affordable,&amp;nbsp;then&amp;nbsp;adding&amp;nbsp;a
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;new&amp;nbsp;category&amp;nbsp;limit&amp;nbsp;should&amp;nbsp;not&amp;nbsp;make&amp;nbsp;them&amp;nbsp;unaffordable:
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;existingCats&amp;nbsp;=&amp;nbsp;Set.fromList&amp;nbsp;$&amp;nbsp;Map.keys&amp;nbsp;cls
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;isAlreadyCovered&amp;nbsp;=
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;not&lt;/span&gt;&amp;nbsp;.&amp;nbsp;Set.&lt;span style=&quot;color:blue;&quot;&gt;null&lt;/span&gt;&amp;nbsp;.&amp;nbsp;Set.intersection&amp;nbsp;existingCats&amp;nbsp;.&amp;nbsp;itemCategories
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;bill&amp;#39;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;filter&lt;/span&gt;&amp;nbsp;isAlreadyCovered&amp;nbsp;bill
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;Now&amp;nbsp;add&amp;nbsp;the&amp;nbsp;new&amp;nbsp;category&amp;nbsp;limit&amp;nbsp;to&amp;nbsp;the&amp;nbsp;budget:
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;budget&amp;nbsp;=&amp;nbsp;Budget&amp;nbsp;totLim&amp;nbsp;(Map.insert&amp;nbsp;newCat&amp;nbsp;lim&amp;nbsp;cls)
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;actual&amp;nbsp;=&amp;nbsp;canAfford&amp;nbsp;budget&amp;nbsp;bill&amp;#39;
+ 
+&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;in&lt;/span&gt;&amp;nbsp;counterexample&amp;nbsp;(&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;Modified&amp;nbsp;budget:&amp;nbsp;&amp;quot;&lt;/span&gt;&amp;nbsp;++&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;show&lt;/span&gt;&amp;nbsp;budget)&amp;nbsp;$
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;counterexample&amp;nbsp;(&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;Modified&amp;nbsp;bill:&amp;nbsp;&amp;quot;&lt;/span&gt;&amp;nbsp;++&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;show&lt;/span&gt;&amp;nbsp;bill&amp;#39;)&amp;nbsp;$
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;not&lt;/span&gt;&amp;nbsp;(canAfford&amp;nbsp;(Budget&amp;nbsp;totLim&amp;nbsp;cls)&amp;nbsp;bill&amp;#39;)&amp;nbsp;||&amp;nbsp;actual&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        This is only a minor tweak and doesn&apos;t solve the issue with needing 10,000 test cases to reliably produce a counterexample.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;3ef150b0e69b4bab87d0f90249abeac0&quot;&gt;
+        Third attempt &lt;a href=&quot;#3ef150b0e69b4bab87d0f90249abeac0&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        Impressed by the observation that the predicate &lt;code&gt;&lt;span style=&quot;color:blue;&quot;&gt;not&lt;/span&gt;&amp;nbsp;(Map.member&amp;nbsp;newCat&amp;nbsp;cls)&lt;/code&gt; was mostly false, I got the idea that it would perhaps help if I could get rid of the implication operator &lt;code&gt;==&amp;gt;&lt;/code&gt; entirely. This is, in general, considered good QuickCheck practice, for reasons that should now be clear.
+    &lt;/p&gt;
+    &lt;p&gt;
+        Easier said that done, though. The test &lt;em&gt;needs&lt;/em&gt; a category that&apos;s not already in the budget. In a sense, we need a &lt;a href=&quot;https://en.wikipedia.org/wiki/Partition_of_a_set&quot;&gt;set partition&lt;/a&gt;, but not just any partition: A partition that singles out one element from a larger set.
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;img src=&quot;/content/binary/partion-of-set-by-isolating-on-element.png&quot; alt=&quot;Set partition where one element has been isolated&quot; width=&quot;200&quot;&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        I could probably write a generator or combinator that did something like that, but it seemed a bit more awkward than you would think. Another precondition of the test is that the set of category limits is non-empty, so I couldn&apos;t just make a partition by picking one element from a non-empty set. That would make the set difference (i.e. the remaining categories) potentially empty. This seems to suggest that any such generator needs at least two distinct elements. If picking random values from the same set, you could draw the same element multiple times, from which it follows that any such generator would need to engage in some sort of predicate-based filtering. Most likely such an at-least-two-distinct-elements predicate would be easier to satisfy than the rule I&apos;m trying to get rid of, but even so, this sounded less elegant than I would prefer. Still not constructive.
+    &lt;/p&gt;
+    &lt;p&gt;
+        What would a constructive solution to this problem look like? We could take inspiration from how you can &lt;a href=&quot;/2018/04/03/maybe-monoids&quot;&gt;turn any semigroup into a monoid by adding a completely new element to the mix&lt;/a&gt;.
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;img src=&quot;/content/binary/constructive-isolation-of-single-element.png&quot; alt=&quot;Union of a set and a singleton set into a set with the element from the singleton set naturally isolated.&quot; width=&quot;200&quot;&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        You randomly draw a non-empty set from one set and then combine it with another set from which you pick the isolated element. This new set may be a singleton set, although it doesn&apos;t have to be.
+    &lt;/p&gt;
+    &lt;p&gt;
+        This diagram effectively depicts a &lt;a href=&quot;https://en.wikipedia.org/wiki/Tagged_union&quot;&gt;sum type&lt;/a&gt;, and while I could define a custom type for the purpose, why not use an existing type? What&apos;s the canonical type that adds a single element to any other set? Strictly speaking, that would be &lt;code&gt;Either ()&lt;/code&gt;, but that&apos;s isomorphic to &lt;code&gt;Maybe&lt;/code&gt;.
+    &lt;/p&gt;
+    &lt;p&gt;
+        In this case it means generating categories from &lt;code&gt;Word8&lt;/code&gt;, map both budget and bill to &lt;code&gt;Maybe Word8&lt;/code&gt;, and use &lt;code&gt;Nothing&lt;/code&gt; as the new category.
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;testProperty&amp;nbsp;&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;Monotonocity:&amp;nbsp;Adding&amp;nbsp;category&amp;nbsp;to&amp;nbsp;affordable&amp;nbsp;bill&amp;nbsp;never&amp;nbsp;makes&amp;nbsp;it&amp;nbsp;unaffordable&amp;quot;&lt;/span&gt;&amp;nbsp;$&amp;nbsp;\
+&amp;nbsp;&amp;nbsp;(Positive&amp;nbsp;totLim)
+&amp;nbsp;&amp;nbsp;(Map.mapKeys&amp;nbsp;Just&amp;nbsp;.&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;fmap&lt;/span&gt;&amp;nbsp;getPositive&amp;nbsp;.&amp;nbsp;Map.fromList&amp;nbsp;.&amp;nbsp;getNonEmpty&amp;nbsp;-&amp;gt;&amp;nbsp;cls)
+&amp;nbsp;&amp;nbsp;(&lt;span style=&quot;color:blue;&quot;&gt;fmap&lt;/span&gt;&amp;nbsp;getItem&amp;nbsp;.&amp;nbsp;getNonEmpty&amp;nbsp;-&amp;gt;&amp;nbsp;bill&amp;nbsp;::&amp;nbsp;Bill&amp;nbsp;(Maybe&amp;nbsp;Word8))
+&amp;nbsp;&amp;nbsp;(Positive&amp;nbsp;lim)&amp;nbsp;-&amp;gt;
+&amp;nbsp;&amp;nbsp;withMaxSuccess&amp;nbsp;10_000&amp;nbsp;$
+&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;let&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;Only&amp;nbsp;keep&amp;nbsp;those&amp;nbsp;items&amp;nbsp;that&amp;nbsp;are&amp;nbsp;already&amp;nbsp;covered&amp;nbsp;by&amp;nbsp;the&amp;nbsp;existing
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;budget&amp;nbsp;categories.&amp;nbsp;If&amp;nbsp;these&amp;nbsp;are&amp;nbsp;already&amp;nbsp;affordable,&amp;nbsp;then&amp;nbsp;adding&amp;nbsp;a
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;new&amp;nbsp;category&amp;nbsp;limit&amp;nbsp;should&amp;nbsp;not&amp;nbsp;make&amp;nbsp;them&amp;nbsp;unaffordable:
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;existingCats&amp;nbsp;=&amp;nbsp;Set.fromList&amp;nbsp;$&amp;nbsp;Map.keys&amp;nbsp;cls
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;isAlreadyCovered&amp;nbsp;=
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;not&lt;/span&gt;&amp;nbsp;.&amp;nbsp;Set.&lt;span style=&quot;color:blue;&quot;&gt;null&lt;/span&gt;&amp;nbsp;.&amp;nbsp;Set.intersection&amp;nbsp;existingCats&amp;nbsp;.&amp;nbsp;itemCategories
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;bill&amp;#39;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;filter&lt;/span&gt;&amp;nbsp;isAlreadyCovered&amp;nbsp;bill
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;Now&amp;nbsp;add&amp;nbsp;the&amp;nbsp;new&amp;nbsp;category&amp;nbsp;limit&amp;nbsp;to&amp;nbsp;the&amp;nbsp;budget:
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;budget&amp;nbsp;=&amp;nbsp;Budget&amp;nbsp;totLim&amp;nbsp;(Map.insert&amp;nbsp;Nothing&amp;nbsp;lim&amp;nbsp;cls)
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;actual&amp;nbsp;=&amp;nbsp;canAfford&amp;nbsp;budget&amp;nbsp;bill&amp;#39;
+ 
+&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;in&lt;/span&gt;&amp;nbsp;counterexample&amp;nbsp;(&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;Modified&amp;nbsp;budget:&amp;nbsp;&amp;quot;&lt;/span&gt;&amp;nbsp;++&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;show&lt;/span&gt;&amp;nbsp;budget)&amp;nbsp;$
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;counterexample&amp;nbsp;(&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;Modified&amp;nbsp;bill:&amp;nbsp;&amp;quot;&lt;/span&gt;&amp;nbsp;++&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;show&lt;/span&gt;&amp;nbsp;bill&amp;#39;)&amp;nbsp;$
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;not&lt;/span&gt;&amp;nbsp;(canAfford&amp;nbsp;(Budget&amp;nbsp;totLim&amp;nbsp;&amp;nbsp;cls)&amp;nbsp;bill&amp;#39;)&amp;nbsp;||&amp;nbsp;actual&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        Due to the view pattern, &lt;code&gt;cls&lt;/code&gt; has the type &lt;code&gt;Map (Maybe Word8) Int&lt;/code&gt;, while the type for the entire lambda expression (everything after &lt;code&gt;$&amp;nbsp;\&lt;/code&gt; ) is
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;&lt;span style=&quot;color:blue;&quot;&gt;Positive&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Int&lt;/span&gt;
+&lt;span style=&quot;color:blue;&quot;&gt;-&amp;gt;&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;NonEmptyList&lt;/span&gt;&amp;nbsp;(&lt;span style=&quot;color:blue;&quot;&gt;Word8&lt;/span&gt;,&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;Positive&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Int&lt;/span&gt;)
+&lt;span style=&quot;color:blue;&quot;&gt;-&amp;gt;&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;NonEmptyList&lt;/span&gt;&amp;nbsp;(&lt;span style=&quot;color:blue;&quot;&gt;AnyItem&lt;/span&gt;&amp;nbsp;(&lt;span style=&quot;color:#2b91af;&quot;&gt;Maybe&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;Word8&lt;/span&gt;))
+&lt;span style=&quot;color:blue;&quot;&gt;-&amp;gt;&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;Positive&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Int&lt;/span&gt;
+&lt;span style=&quot;color:blue;&quot;&gt;-&amp;gt;&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;Property&lt;/span&gt;&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        Notice that the &lt;code&gt;budget&lt;/code&gt; is explicitly constructed by inserting the new category &lt;code&gt;Nothing&lt;/code&gt; with some arbitrary limit &lt;code&gt;lim&lt;/code&gt;. This elegantly obviates the need for the implication operator &lt;code&gt;==&amp;gt;&lt;/code&gt;. Unfortunately, it doesn&apos;t solve the problem. The &lt;code&gt;withMaxSuccess 10_000&lt;/code&gt; combinator is still there, and it still typically takes several hundreds of test cases to identify a counterexample.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;d466ddba51c040598bb40e2d94cafeac&quot;&gt;
+        Fourth attempt &lt;a href=&quot;#d466ddba51c040598bb40e2d94cafeac&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        It turns out that the real problem seems to be related to &lt;code&gt;totLim&lt;/code&gt; being randomly generated. The assertion does take into account that the bill may have been unaffordable already under an &apos;original budget&apos;:
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;&lt;span style=&quot;color:blue;&quot;&gt;not&lt;/span&gt;&amp;nbsp;(canAfford&amp;nbsp;(Budget&amp;nbsp;totLim&amp;nbsp;&amp;nbsp;cls)&amp;nbsp;bill&amp;#39;)&amp;nbsp;||&amp;nbsp;actual&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        This assertion may seem odd, but it&apos;s logically equivalent to
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;&lt;span style=&quot;color:blue;&quot;&gt;if&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;not&lt;/span&gt;&amp;nbsp;(canAfford&amp;nbsp;(Budget&amp;nbsp;totLim&amp;nbsp;&amp;nbsp;cls)&amp;nbsp;bill&amp;#39;)&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;then&lt;/span&gt;&amp;nbsp;True&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;else&lt;/span&gt;&amp;nbsp;actual&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        This is really a consequence of the monotonicity property: If the bill was unaffordable under an &apos;old&apos; budget, it may or may not become affordable if we add a category. In other words, in that case, &lt;code&gt;actual&lt;/code&gt; may be both &lt;code&gt;False&lt;/code&gt; or &lt;code&gt;True&lt;/code&gt;, so we have no opinion in that case. Only if the bill was already affordable with the &apos;original&apos; budget do we expect that it stays affordable.
+    &lt;/p&gt;
+    &lt;p&gt;
+        Measuring with &lt;a href=&quot;https://hackage-content.haskell.org/package/QuickCheck/docs/Test-QuickCheck.html#v:classify&quot;&gt;classify&lt;/a&gt; and &lt;a href=&quot;https://hackage-content.haskell.org/package/QuickCheck/docs/Test-QuickCheck.html#v:tabulate&quot;&gt;tabulate&lt;/a&gt; it turns out that more than 95% of the bills exceed &lt;code&gt;totLim&lt;/code&gt;, and so fall in the first &apos;bucket&apos; of bills that were never affordable to begin with.
+    &lt;/p&gt;
+    &lt;p&gt;
+        The reason for this lies in how test data is being generated. By default, QuickCheck starts with a small &lt;code&gt;size&lt;/code&gt; which grows as more and more test cases are generated. As a single number, &lt;code&gt;totLim&lt;/code&gt; increases linearly with &lt;code&gt;size&lt;/code&gt;. The same is true for both &lt;code&gt;itemCost&lt;/code&gt; and &lt;code&gt;itemCount&lt;/code&gt; for each item. The complete cost for an item, however, is &lt;code&gt;itemCost&lt;/code&gt; times &lt;code&gt;itemCount&lt;/code&gt;, which means that the cost of even a single-item bill grows by the square of &lt;code&gt;size&lt;/code&gt;. Bills containing multiple items only exacerbate this effect.
+    &lt;/p&gt;
+    &lt;p&gt;
+        I don&apos;t much like the solution, because it seems to pull in the direction of &apos;examples on steroids&apos;, but rather than relying on a chance combination of budget and bill, we have to take a more constructive approach.
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;testProperty&amp;nbsp;&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;Monotonocity:&amp;nbsp;Adding&amp;nbsp;category&amp;nbsp;to&amp;nbsp;affordable&amp;nbsp;bill&amp;nbsp;never&amp;nbsp;makes&amp;nbsp;it&amp;nbsp;unaffordable&amp;quot;&lt;/span&gt;&amp;nbsp;$&amp;nbsp;\
+&amp;nbsp;&amp;nbsp;(&lt;span style=&quot;color:blue;&quot;&gt;fmap&lt;/span&gt;&amp;nbsp;getItem&amp;nbsp;.&amp;nbsp;getNonEmpty&amp;nbsp;-&amp;gt;&amp;nbsp;bill&amp;nbsp;::&amp;nbsp;Bill&amp;nbsp;(Maybe&amp;nbsp;Word8))
+&amp;nbsp;&amp;nbsp;(Positive&amp;nbsp;lim)&amp;nbsp;-&amp;gt;
+&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;let&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;Only&amp;nbsp;keep&amp;nbsp;those&amp;nbsp;items&amp;nbsp;that&amp;nbsp;are&amp;nbsp;already&amp;nbsp;covered&amp;nbsp;by&amp;nbsp;the&amp;nbsp;existing
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;budget&amp;nbsp;categories,&amp;nbsp;except&amp;nbsp;Nothing,&amp;nbsp;which&amp;nbsp;is&amp;nbsp;going&amp;nbsp;to&amp;nbsp;be&amp;nbsp;the&amp;nbsp;new
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;category.
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;If&amp;nbsp;these&amp;nbsp;items&amp;nbsp;are&amp;nbsp;already&amp;nbsp;affordable,&amp;nbsp;then&amp;nbsp;adding&amp;nbsp;a&amp;nbsp;&amp;nbsp;new&amp;nbsp;category
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;limit&amp;nbsp;should&amp;nbsp;not&amp;nbsp;make&amp;nbsp;them&amp;nbsp;unaffordable.
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;This&amp;nbsp;step&amp;nbsp;most&amp;nbsp;importantly&amp;nbsp;removes&amp;nbsp;any&amp;nbsp;items&amp;nbsp;that&amp;nbsp;are&amp;nbsp;ONLY&amp;nbsp;in&amp;nbsp;the
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;new&amp;nbsp;category,&amp;nbsp;because&amp;nbsp;those&amp;nbsp;items&amp;nbsp;could&amp;nbsp;become&amp;nbsp;unaffordable&amp;nbsp;if&amp;nbsp;the
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;new&amp;nbsp;category&amp;nbsp;limit&amp;nbsp;is&amp;nbsp;too&amp;nbsp;low.
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;existingCats&amp;nbsp;=
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;Set.delete&amp;nbsp;Nothing&amp;nbsp;$&amp;nbsp;Set.unions&amp;nbsp;$&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;fmap&lt;/span&gt;&amp;nbsp;itemCategories&amp;nbsp;bill
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;isAlreadyCovered&amp;nbsp;=
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;not&lt;/span&gt;&amp;nbsp;.&amp;nbsp;Set.&lt;span style=&quot;color:blue;&quot;&gt;null&lt;/span&gt;&amp;nbsp;.&amp;nbsp;Set.intersection&amp;nbsp;existingCats&amp;nbsp;.&amp;nbsp;itemCategories
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;bill&amp;#39;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;filter&lt;/span&gt;&amp;nbsp;isAlreadyCovered&amp;nbsp;bill
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;Now&amp;nbsp;construct&amp;nbsp;the&amp;nbsp;first&amp;nbsp;budget&amp;nbsp;so&amp;nbsp;that&amp;nbsp;the&amp;nbsp;bill&amp;nbsp;is&amp;nbsp;affordable:
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;categoryCosts&amp;nbsp;=
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;Map.delete&amp;nbsp;Nothing&amp;nbsp;$
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;foldr&lt;/span&gt;&amp;nbsp;(Map.insert&amp;nbsp;&amp;lt;*&amp;gt;&amp;nbsp;(`categoryCost`&amp;nbsp;bill&amp;#39;))&amp;nbsp;mempty&amp;nbsp;$
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;Set.unions&amp;nbsp;$
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;fmap&lt;/span&gt;&amp;nbsp;itemCategories&amp;nbsp;bill&amp;#39;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;budget1&amp;nbsp;=&amp;nbsp;Budget&amp;nbsp;(billCost&amp;nbsp;bill&amp;#39;)&amp;nbsp;categoryCosts
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;Now&amp;nbsp;add&amp;nbsp;the&amp;nbsp;new&amp;nbsp;category&amp;nbsp;limit&amp;nbsp;to&amp;nbsp;the&amp;nbsp;budget:
+&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;budget2&amp;nbsp;=
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;budget1&amp;nbsp;{
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;categoryLimits&amp;nbsp;=&amp;nbsp;Map.insert&amp;nbsp;Nothing&amp;nbsp;lim&amp;nbsp;(categoryLimits&amp;nbsp;budget1)
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;}
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;actual&amp;nbsp;=&amp;nbsp;canAfford&amp;nbsp;budget2&amp;nbsp;bill&amp;#39;
+ 
+&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;in&lt;/span&gt;&amp;nbsp;canAfford&amp;nbsp;budget1&amp;nbsp;bill&amp;#39;&amp;nbsp;==&amp;gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;counterexample&amp;nbsp;(&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;Modified&amp;nbsp;budget:&amp;nbsp;&amp;quot;&lt;/span&gt;&amp;nbsp;++&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;show&lt;/span&gt;&amp;nbsp;budget2)&amp;nbsp;$
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;counterexample&amp;nbsp;(&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;Modified&amp;nbsp;bill:&amp;nbsp;&amp;quot;&lt;/span&gt;&amp;nbsp;++&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;show&lt;/span&gt;&amp;nbsp;bill&amp;#39;)
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;actual&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        As you can see, much more apologizing in the form of comments were necessary. On the positive side, we no longer need to run 10,000 test cases in order to find a counterexample, because &lt;code&gt;budget1&lt;/code&gt; is constructed in such a way that &lt;code&gt;bill&apos;&lt;/code&gt; is always affordable.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;c00102fe2bf84ca488b82a7d4e69dcb4&quot;&gt;
+        Implementation &lt;a href=&quot;#c00102fe2bf84ca488b82a7d4e69dcb4&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        This is the simplest implementation I could think of that passes all tests:
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;canAfford&amp;nbsp;budget&amp;nbsp;bill&amp;nbsp;=
+&amp;nbsp;&amp;nbsp;billCost&amp;nbsp;bill&amp;nbsp;&amp;lt;=&amp;nbsp;totalLimit&amp;nbsp;budget&amp;nbsp;&amp;amp;&amp;amp;
+&amp;nbsp;&amp;nbsp;(&lt;span style=&quot;color:blue;&quot;&gt;null&lt;/span&gt;&amp;nbsp;(categoryLimits&amp;nbsp;budget)&amp;nbsp;||
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;any&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;(\(cat,&amp;nbsp;lim)&amp;nbsp;-&amp;gt;&amp;nbsp;categoryCost&amp;nbsp;cat&amp;nbsp;bill&amp;nbsp;&amp;lt;=&amp;nbsp;lim)
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;(Map.toList&amp;nbsp;$&amp;nbsp;categoryLimits&amp;nbsp;budget))&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        This is, of course, still not the correct implementation, but we can finally move on to another property.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;c10e0711a013431197e55d56cc4764b0&quot;&gt;
+        Conclusion &lt;a href=&quot;#c10e0711a013431197e55d56cc4764b0&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        This monotonicity property sounded better on paper than it turned out. Some interesting lessons presented themselves along the way. One was the notion of using a sum type to isolate a value from all other generated test data. Another was that QuickCheck&apos;s features for tabulation and coverage are useful.
+    &lt;/p&gt;
+    &lt;p&gt;
+        Of all the properties I added, this was the most difficult to get right. The next one isn&apos;t quite as complicated.
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;strong&gt;Next:&lt;/strong&gt; QuickCheck property: Valid assignment.
+    &lt;/p&gt;
+&lt;/div&gt;&lt;hr&gt;
+   		This blog is totally free, but if you like it, please consider &lt;a href="https://blog.ploeh.dk/support"&gt;supporting it&lt;/a&gt;.</content>
+ </entry>
+ 
+ <entry>
+ 	<title>A sandwich with extra data</title>
+   	<link rel="alternate" type="text/html" href="https://blog.ploeh.dk/2026/11/30/a-sandwich-with-extra-data/"/>   
+   	<id>https://blog.ploeh.dk/2026/11/30/a-sandwich-with-extra-data</id>
+   	<updated>2026-11-30T06:50:00+00:00</updated>
+   	<author>
+   		<name>Mark Seemann</name>
+ 	</author>
+   	<content type="html">
+
+
+&lt;div id=&quot;post&quot;&gt;
+    &lt;p&gt;
+        &lt;em&gt;Weighing unnecessary network calls against simplicity and expected cost.&lt;/em&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        Ever since I first started talking about &lt;a href=&quot;/2020/03/02/impureim-sandwich&quot;&gt;Impueriem Sandwiches&lt;/a&gt;, and later &lt;a href=&quot;/2025/01/13/recawr-sandwich&quot;&gt;Recawr Sandwiches&lt;/a&gt;, the most common question has been: &lt;em&gt;What if I need to fetch some data, make a decision based on that data, and so on?&lt;/em&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        I&apos;ve already responded to such questions a few times:
+    &lt;/p&gt;
+    &lt;ul&gt;
+        &lt;li&gt;&lt;a href=&quot;/2022/02/14/a-conditional-sandwich-example&quot;&gt;A conditional sandwich example&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;&lt;a href=&quot;/2025/04/28/song-recommendations-as-an-impureim-sandwich&quot;&gt;Song recommendations as an Impureim Sandwich&lt;/a&gt;&lt;/li&gt;
+    &lt;/ul&gt;
+    &lt;p&gt;
+        As I have also stated, the problem with selling this design pattern is exactly that it&apos;s not a general-purpose architecture. No design pattern is. I am, therefore, always happy when I receive particular questions about it, because I believe that the more examples I give, the easier it is to see the value.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;9b739ce5469140c48d7e6e9ef0b88c11&quot;&gt;
+        A letter from a reader &lt;a href=&quot;#9b739ce5469140c48d7e6e9ef0b88c11&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        &lt;a href=&quot;https://github.com/samfrances&quot;&gt;Sam Frances&lt;/a&gt; recently wrote to me:
+    &lt;/p&gt;
+    &lt;blockquote&gt;
+        &lt;p&gt;
+            &quot;Lets say you have a pure function like the following:
+        &lt;/p&gt;
+        &lt;p&gt;
+            &lt;pre&gt;&lt;span style=&quot;color:blue;&quot;&gt;def&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;choose_command&lt;/span&gt;(config,&amp;nbsp;permissions):
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;if&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;my_feature_flag&amp;quot;&lt;/span&gt;&amp;nbsp;in&amp;nbsp;config&amp;nbsp;and&amp;nbsp;&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;my_perm&amp;quot;&lt;/span&gt;&amp;nbsp;in&amp;nbsp;permissions:
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;return&lt;/span&gt;&amp;nbsp;FooCommand()
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;return&lt;/span&gt;&amp;nbsp;BarCommand()&lt;/pre&gt;
+        &lt;/p&gt;
+        &lt;p&gt;
+            &quot;This is nice and pure, easily testable etc. My real example is more complex, of course, but I&apos;m not free to share that.
+        &lt;/p&gt;
+        &lt;p&gt;
+            &quot;I&apos;m envisaging a impureim sandwich:
+        &lt;/p&gt;
+        &lt;p&gt;
+            &lt;pre&gt;&lt;span style=&quot;color:green;&quot;&gt;#&amp;nbsp;config&amp;nbsp;already&amp;nbsp;in&amp;nbsp;scope&lt;/span&gt;
+permissions&amp;nbsp;=&amp;nbsp;fetch_permissions()&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;#&amp;nbsp;impure&lt;/span&gt;
+command&amp;nbsp;=&amp;nbsp;choose_command(config,&amp;nbsp;permissions)&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;#&amp;nbsp;pure&lt;/span&gt;
+command.execute()&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;#&amp;nbsp;impure&lt;/span&gt;&lt;/pre&gt;
+        &lt;/p&gt;
+        &lt;p&gt;
+            &quot;However, you can probably already see an inefficiency there. Say permissions requires a network call, which you don&apos;t want to make unless needed. I.e. if the feature flag isnt there, you didn&apos;t need to fetch permissions. But if you fetch permissions from within choose_command(), you lose functionality purity, have to mock to test it, etc.
+        &lt;/p&gt;
+        &lt;p&gt;
+            &lt;pre&gt;&lt;span style=&quot;color:blue;&quot;&gt;def&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;choose_command&lt;/span&gt;(config):
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;if&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;my_feature_flag&amp;quot;&lt;/span&gt;&amp;nbsp;in&amp;nbsp;config&amp;nbsp;and&amp;nbsp;&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;my_perm&amp;quot;&lt;/span&gt;&amp;nbsp;in&amp;nbsp;fetch_permissions():
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;return&lt;/span&gt;&amp;nbsp;FooCommand()
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;return&lt;/span&gt;&amp;nbsp;BarCommand()&lt;/pre&gt;
+        &lt;/p&gt;
+        &lt;p&gt;
+            &quot;Is there a functional way to address cases like this? Or do we just swallow a slight inefficiency in return for functional purity?&quot;
+        &lt;/p&gt;
+    &lt;/blockquote&gt;
+    &lt;p&gt;
+        The short answer is that the easiest solution is indeed to swallow a slight inefficiency, but I still find it important to elaborate.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;5f06b5ec3ef24c24b7e0d38036f4fd06&quot;&gt;
+        Optimize for the common path &lt;a href=&quot;#5f06b5ec3ef24c24b7e0d38036f4fd06&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        Software architecture is often a question of trade-offs. Lose something to gain something. I&apos;m often ready to sacrifice small inefficiencies if I can thereby keep things simpler. A good rule of thumb is to optimize for the common scenario. I have previously &lt;a href=&quot;/2022/12/12/when-do-tests-fail&quot;&gt;discussed this in relation to test failures&lt;/a&gt;. I think a similar mindset is often useful when it comes to discussions about Recawr Sandwiches.
+    &lt;/p&gt;
+    &lt;p&gt;
+        People are often, like Sam Frances, concerned about making a network call if there&apos;s a risk that the data goes unused. This may be a rational concern, and is certainly worth considering. When, however, analyzing a situation like this one, you should also ask additional questions: How expensive is the network call? How likely is it that the call is wasted? Can the result be cached? What consequences are associated with a wasted network call?
+    &lt;/p&gt;
+    &lt;p&gt;
+        Such questions may have varied answers. Consider the consequences. In the above example, calling &lt;code&gt;fetch_permissions&lt;/code&gt; imply a network roundtrip to retrieve a set of permissions. What are the consequences of calling &lt;code&gt;fetch_permissions&lt;/code&gt; if we don&apos;t need the permissions because the feature flag is off?
+    &lt;/p&gt;
+    &lt;p&gt;
+        Is the problem that it takes a long time, and we are concerned that if we make the user wait too long, he or she will abandon our system in favour of a competitor? Or are we worried that we waste server resources?
+    &lt;/p&gt;
+    &lt;p&gt;
+        The solution we arrive at relate to answers to such questions. If we assume, as I hope is most realistic, that the &lt;code&gt;fetch_permissions&lt;/code&gt; call itself is fairly inexpensive, the concern may be mostly related to wasted server resources. If so, however, analyze how much that waste amounts to. Particularly when it comes to feature flags, there ought to be two outcomes:
+    &lt;/p&gt;
+    &lt;ul&gt;
+        &lt;li&gt;
+            Either the feature becomes permanent, in which case we can eventually remove the feature-flag check altogether. This then implies that the &lt;a href=&quot;/2011/07/28/CompositionRoot&quot;&gt;Composition Root&lt;/a&gt; needs to call &lt;code&gt;fetch_permissions&lt;/code&gt; unconditionally. In this outcome, there are no wasted network calls.
+        &lt;/li&gt;
+        &lt;li&gt;
+            The other alternative is that after a period of testing, the feature is turned off again. In that case, the associated code should be deleted. If the call to &lt;code&gt;fetch_permissions&lt;/code&gt; was contingent on the flag, that call can be deleted too.
+        &lt;/li&gt;
+    &lt;/ul&gt;
+    &lt;p&gt;
+        In both cases, the potential inefficiency is temporary.
+    &lt;/p&gt;
+    &lt;p&gt;
+        This analysis may, however, be disingeneous. After all, Sam Frances&apos; example code is a stand-in for something more complicated. Perhaps it&apos;s not even related to feature flags. In a more general case, the inefficiency may be permanent: If you choose to always make a network call, even in the cases where you don&apos;t need to, you waste some compute and network resources. The question remains: Can you live with such &apos;waste&apos;? As I discussed in &lt;a href=&quot;/2025/04/28/song-recommendations-as-an-impureim-sandwich&quot;&gt;Song recommendations as an Impureim Sandwich&lt;/a&gt;, it may be more efficient to add an extra server, or an extra network card, than to make the architecture more efficient but more complicated.
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;img src=&quot;/content/binary/optimizing-command-choice-for-common-scenario.png&quot; alt=&quot;A fat arrow pointing to foo, with two much smaller arrows branching off pointing to bar.&quot;&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        In many cases, if the common scenario (e.g. when the feature flag is raised &lt;em&gt;and&lt;/em&gt; the permission is granted) dominates the alternatives (when you may perform the network operation in vain), then it makes sense to accept the slight inefficiency.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;6d48019814d34359b19f423a898fde9b&quot;&gt;
+        Caching &lt;a href=&quot;#6d48019814d34359b19f423a898fde9b&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        Another way to deal with an apparent inefficiency related to making a network call is to decrease its cost. Can you cache the data? If so, it may not matter that you call &lt;code&gt;fetch_permissions&lt;/code&gt; in vain, because it&apos;s essentially only a memory lookup.
+    &lt;/p&gt;
+    &lt;p&gt;
+        It&apos;s often surprising what you can cache, particularly if you adopt an eventual-consistency mindset. Even so, you may think: &lt;em&gt;Surely, when it comes to security, caching is unsafe&lt;/em&gt;.
+    &lt;/p&gt;
+    &lt;p&gt;
+        You&apos;ll be surprised. Most IT security infrastructure relies on caching. &lt;a href=&quot;https://en.wikipedia.org/wiki/X.509&quot;&gt;X.509&lt;/a&gt; certificates come with an expiry date, until which they are considered valid. In order to deal with certificates that shouldn&apos;t have been issued, there&apos;s typically also a certificate revocation list that you&apos;re supposed to consult, but many don&apos;t do that, or at the very least cache the list. There&apos;s a reason why various institutions are working on making domain certificates more ephemeral. Even so, a certificate is effectively a cache document, complete with an expiry policy.
+    &lt;/p&gt;
+    &lt;p&gt;
+        If you use &lt;a href=&quot;https://en.wikipedia.org/wiki/OAuth&quot;&gt;OAuth&lt;/a&gt;, &lt;em&gt;claims&lt;/em&gt; about the security actor are embedded in security tokens. Systems use those claims to make security decisions. How long does an OAuth token live? Usually the lifetime is measured in minutes, and may be as much as an hour.
+    &lt;/p&gt;
+    &lt;p&gt;
+        Back when I worked with &lt;a href=&quot;https://en.wikipedia.org/wiki/WS-Federation&quot;&gt;WS-Federation&lt;/a&gt; and &lt;a href=&quot;https://en.wikipedia.org/wiki/SAML&quot;&gt;SAML&lt;/a&gt; it was the same story.
+    &lt;/p&gt;
+    &lt;p&gt;
+        And back when I worked as an IT pro and sysadmin with an international Windows network, I learned that &lt;a href=&quot;https://en.wikipedia.org/wiki/Kerberos_(protocol)&quot;&gt;Kerberos&lt;/a&gt; worked essentially the same: All your group memberships would be attached to a security token issued to your session when you logged into Windows. This was nothing but an array of GUIDs, and it would last until you logged out. If a sysadmin made changes to your group memberships, they wouldn&apos;t take effect until you logged out and in again. This included membership revocation.
+    &lt;/p&gt;
+    &lt;p&gt;
+        This all sounds dangerous. After all, if you discover that a user is misusing privileges, you can&apos;t immediately revoke them. As I understand it, this is a calculated risk in the design, and reflects what I meant by an eventual-consistency mindset. Instead of &apos;right now&apos;, you may have discovered the user&apos;s abuse an hour later. In the end, exactly &lt;em&gt;when&lt;/em&gt; events happen is random.
+    &lt;/p&gt;
+    &lt;p&gt;
+        This all does sugest, however, that you can aggresively cache credentials. Sam Frances doesn&apos;t quite write what &lt;code&gt;fetch_permissions&lt;/code&gt; does, but I can only imagine two scenarios.
+    &lt;/p&gt;
+    &lt;ul&gt;
+        &lt;li&gt;
+            If &lt;code&gt;fetch_permissions&lt;/code&gt; retrieves group memmberships or claims related to role-based security, you may already have those as part of a Kerberos, SAML, or OAuth token. In this case, no network hop is involved.
+        &lt;/li&gt;
+        &lt;li&gt;
+            Alternatively, &lt;code&gt;fetch_permissions&lt;/code&gt; may query for permissions on a particular resource; that is, some Access Control List (ACL) is involved. Again, you may consider how often such ACLs change. If they only change infrequently, then caching may be appropriate.
+        &lt;/li&gt;
+    &lt;/ul&gt;
+    &lt;p&gt;
+        In the latter case, for a sufficiently small system, all ACLs might actually fit in RAM, in which case you might consider just loading all of them and refreshing the cache periodically.
+    &lt;/p&gt;
+    &lt;p&gt;
+        As usual, when caching is involved, you need to consider how to deal with systems running on more than one server.
+    &lt;/p&gt;
+    &lt;p&gt;
+        I always consider caching an advanced optional architecture that I&apos;d do much to avoid. The good thing about it, though, is that it&apos;s a &lt;a href=&quot;https://en.wikipedia.org/wiki/Cross-cutting_concern&quot;&gt;cross-cutting concern&lt;/a&gt;, so you should be able to add it to an existing system architecture with only moderate effort.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;7bcb2661370945d4ab353d6cc1d440b1&quot;&gt;
+        Combinators &lt;a href=&quot;#7bcb2661370945d4ab353d6cc1d440b1&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        Another option is to surface the decision to make the network call in such a way that you can make the call conditional in the Composition Root. Although &apos;we&apos; frown upon introducing branching or looping constructs into the Composition Root, we can sometimes hide them behind a &apos;combinator&apos;. My article &lt;a href=&quot;/2019/12/02/refactoring-registration-flow-to-functional-architecture&quot;&gt;Refactoring registration flow to functional architecture&lt;/a&gt; has many examples of those. In the present &lt;code&gt;choose_command&lt;/code&gt; example, the combinator is less compelling, but I&apos;ll cover it for completeness.
+    &lt;/p&gt;
+    &lt;p&gt;
+        Image refactoring &lt;code&gt;choose_command&lt;/code&gt; so that the first conditional is promoted to a separate function:
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;&lt;span style=&quot;color:blue;&quot;&gt;def&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;has_feature&lt;/span&gt;(config):
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;return&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;my_feature_flag&amp;quot;&lt;/span&gt;&amp;nbsp;in&amp;nbsp;config
+ 
+ 
+&lt;span style=&quot;color:blue;&quot;&gt;def&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;choose_command&lt;/span&gt;(config,&amp;nbsp;permissions):
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;if&lt;/span&gt;&amp;nbsp;has_feature(config)&amp;nbsp;and&amp;nbsp;&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;my_perm&amp;quot;&lt;/span&gt;&amp;nbsp;in&amp;nbsp;permissions:
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;return&lt;/span&gt;&amp;nbsp;FooCommand()
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;return&lt;/span&gt;&amp;nbsp;BarCommand()&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        This means that the Composition Root can now make the call conditional on that function:
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;&lt;span style=&quot;color:green;&quot;&gt;#&amp;nbsp;config&amp;nbsp;already&amp;nbsp;in&amp;nbsp;scope&lt;/span&gt;
+permissions&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;await&lt;/span&gt;&amp;nbsp;fetch_permissions()&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;if&lt;/span&gt;&amp;nbsp;has_feature(config)&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;else&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;set&lt;/span&gt;()&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;#&amp;nbsp;impure&lt;/span&gt;
+command&amp;nbsp;=&amp;nbsp;choose_command(config,&amp;nbsp;permissions)&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;#&amp;nbsp;pure&lt;/span&gt;
+command.execute()&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;#&amp;nbsp;impure&lt;/span&gt;&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        Of course this introduces branching into the Composition Root. Is this permitted?
+    &lt;/p&gt;
+    &lt;p&gt;
+        In software architecture, there are no hard rules, so whether this should be considered legal is always up for debate. That said, if you wish to use &lt;a href=&quot;/2020/04/13/curb-code-rot-with-thresholds&quot;&gt;thresholds as heuristics&lt;/a&gt;, some limit values work better than others. Just like &lt;a href=&quot;/2023/01/23/agilean&quot;&gt;the correct number of compiler warnings is zero&lt;/a&gt;, the most appropriate boundary value for &lt;a href=&quot;/2019/12/09/put-cyclomatic-complexity-to-good-use&quot;&gt;cyclomatic complexity&lt;/a&gt; in the Composition Root is &lt;em&gt;1&lt;/em&gt; (the lowest possible number). This may seem unnecessarily strict and ideal, but is really based on pragmatism: If you allow any other cutoff, then why not one more? If you allow cyclomatic complexity of 2, then why not 3? If 3, why not 4? At least 1, being the minimum, comes with a mathematical property in its defence.
+    &lt;/p&gt;
+    &lt;p&gt;
+        If we adopt this attitude, then the above Composition Root with an &lt;code&gt;if&lt;/code&gt;/&lt;code&gt;else&lt;/code&gt; expression is illegal. Can we fix it somehow?
+    &lt;/p&gt;
+    &lt;p&gt;
+        This is where my knowledge of &lt;a href=&quot;https://www.python.org/&quot;&gt;Python&lt;/a&gt; is too shallow, so I ported the example to &lt;a href=&quot;https://www.haskell.org/&quot;&gt;Haskell&lt;/a&gt;, which I still use as the gold standard for &lt;a href=&quot;/2018/11/19/functional-architecture-a-definition&quot;&gt;functional architecture&lt;/a&gt;.
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;permissions&amp;nbsp;&amp;lt;-&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;if&lt;/span&gt;&amp;nbsp;hasFeature&amp;nbsp;config&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;then&lt;/span&gt;&amp;nbsp;fetchPermissions&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;else&lt;/span&gt;&amp;nbsp;pure&amp;nbsp;Set.empty&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;impure&lt;/span&gt;
+&lt;span style=&quot;color:blue;&quot;&gt;let&lt;/span&gt;&amp;nbsp;command&amp;nbsp;=&amp;nbsp;chooseCommand&amp;nbsp;config&amp;nbsp;permissions&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;pure&lt;/span&gt;
+execute&amp;nbsp;command&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;impure&lt;/span&gt;&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        This, at first glance, is no improvement. Like the Python example, this Composition Root has a cyclomatic complexity of 2. Is there some combinator that enables us to hide the complexity? Yes, we can use the &lt;a href=&quot;https://hackage-content.haskell.org/package/base/docs/Data-Bool.html#v:bool&quot;&gt;bool&lt;/a&gt; case analysis:
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;permissions&amp;nbsp;&amp;lt;-&amp;nbsp;bool&amp;nbsp;(pure&amp;nbsp;Set.empty)&amp;nbsp;fetchPermissions&amp;nbsp;(hasFeature&amp;nbsp;config)&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;impure&lt;/span&gt;
+&lt;span style=&quot;color:blue;&quot;&gt;let&lt;/span&gt;&amp;nbsp;command&amp;nbsp;=&amp;nbsp;chooseCommand&amp;nbsp;config&amp;nbsp;permissions&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;pure&lt;/span&gt;
+execute&amp;nbsp;command&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;--&amp;nbsp;impure&lt;/span&gt;&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        You may think of &lt;code&gt;bool&lt;/code&gt; as nothing but a glorified &lt;a href=&quot;https://en.wikipedia.org/wiki/Ternary_conditional_operator&quot;&gt;ternary conditional operator&lt;/a&gt;, and that this is really cheating. I am sympathetic to such an objection. It does, however, formally reduce the cyclomatic complexity to 1, per the above discussion.
+    &lt;/p&gt;
+    &lt;p&gt;
+        I&apos;m not aware that Python (or my other go-to languages &lt;a href=&quot;https://fsharp.org/&quot;&gt;F#&lt;/a&gt; and C#, for that matter) comes with an equivalent &lt;code&gt;bool&lt;/code&gt; function in its base library. Even so, you could always add it yourself (and cover it with unit tests). If you don&apos;t like the name &lt;code&gt;bool&lt;/code&gt;, you may find inspiration in the knowledge that this function is the &lt;a href=&quot;/2019/05/06/boolean-catamorphism&quot;&gt;Boolean catamorphism&lt;/a&gt;. Perhaps names like &lt;code&gt;cata_bool&lt;/code&gt; or &lt;code&gt;fold_bool&lt;/code&gt; work better for you?
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;&lt;span style=&quot;color:green;&quot;&gt;#&amp;nbsp;config&amp;nbsp;already&amp;nbsp;in&amp;nbsp;scope&lt;/span&gt;
+permissions&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;await&lt;/span&gt;&amp;nbsp;fold_bool(has_feature(config),&amp;nbsp;fetch_permissions,&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;set&lt;/span&gt;())&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;#&amp;nbsp;impure&lt;/span&gt;
+command&amp;nbsp;=&amp;nbsp;choose_command(config,&amp;nbsp;permissions)&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;#&amp;nbsp;pure&lt;/span&gt;
+command.execute()&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;#&amp;nbsp;impure&lt;/span&gt;&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        This is possible in Python, too, but less elegant. This is not a recommendation; only an exploration of options.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;95137d41bd984dcd8f3182ca3a812cf5&quot;&gt;
+        Relationship with algorithm analysis &lt;a href=&quot;#95137d41bd984dcd8f3182ca3a812cf5&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        The concern behind many questions related to the Sandwich patterns is one of efficiency. It seems wrong to make a network call (or other expensive calculation) if you don&apos;t need it. This is a reasonable concern, but first, the usual caveats apply: If you are concerned about perfomance, measure. Only address the inefficiency if you can measure a problem. I&apos;m sure I don&apos;t need to quote &lt;a href=&quot;https://en.wikipedia.org/wiki/Donald_Knuth&quot; title=&quot;premature optimization is the root of all evil&quot;&gt;Knuth&lt;/a&gt; here.
+    &lt;/p&gt;
+    &lt;p&gt;
+        Assume that you have already measured the size of the problem, and it turns out that it is, in fact, one that should be addressed. My point about optimizing for the common path relates to algorithmic analysis of &lt;em&gt;expected&lt;/em&gt; versus &lt;em&gt;worst-case&lt;/em&gt; running time. If you can live with a few outliers, then opting for a good expected running time is the better solution. Only solve the problem if the expected running time is bad, or you can&apos;t live with the outliers (that is, the worst-case running time).
+    &lt;/p&gt;
+    &lt;p&gt;
+        Bringing caching into the mix is reminiscent of &lt;a href=&quot;https://en.wikipedia.org/wiki/Amortized_analysis&quot;&gt;ammortized analysis&lt;/a&gt;. Every cache miss has a high cost, which is then ammortized over several cache hits. The more cache hits, the better the ammortization.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;6d3ebd39c93c45f99008ee64770acbb6&quot;&gt;
+        Conclusion &lt;a href=&quot;#6d3ebd39c93c45f99008ee64770acbb6&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        A design pattern is never universal. It&apos;s
+    &lt;/p&gt;
+    &lt;blockquote&gt;
+        &lt;p&gt;
+            &quot;a solution to a problem in a context.&quot;
+        &lt;/p&gt;
+        &lt;footer&gt;&lt;cite&gt;&lt;a href=&quot;/ref/dp&quot;&gt;Design Patterns&lt;/a&gt;&lt;/cite&gt;, Erich Gamma et al, Addison-Wesley, 1994, p. 3&lt;/footer&gt;
+    &lt;/blockquote&gt;
+    &lt;p&gt;
+        Even so, a common question that arises from the Sandwich patterns is how to deal with conditional data fetches. The answer often lies in challenging the underlying assumption. Such questions usually imply that it&apos;s important that you only make a secondary query once you have the result of the first query.
+    &lt;/p&gt;
+    &lt;p&gt;
+        Suprisingly often it proves fruitful to examine that assumption. Once you start taking into consideration the actual cost of making the second query, it may turn out that it&apos;s not worth the trouble trying to avoid it. Particularly if algorithmic analysis shows that the expected or ammortized cost is low.
+    &lt;/p&gt;
+    &lt;p&gt;
+        This article is an example of such analysis. It demonstrates that simplification may be found if you combine analytical and pragmatic thinking.
+    &lt;/p&gt;
+    &lt;p&gt;
+        As I have previously asserted,
+    &lt;/p&gt;
+    &lt;blockquote&gt;
+        &lt;p&gt;
+            &quot;a surprisingly large proportion of problems can be rephrased and organised in such a way that the impureim sandwich architecture applies. Actually, I surmise that most problems can be addressed in that way.&quot;
+        &lt;/p&gt;
+        &lt;footer&gt;&lt;cite&gt;&lt;a href=&quot;/2022/02/14/a-conditional-sandwich-example&quot;&gt;A conditional sandwich example&lt;/a&gt;&lt;/cite&gt;, me, 2022&lt;/footer&gt;
+    &lt;/blockquote&gt;
+    &lt;p&gt;
+        The problem is that so far, I see no way to &lt;em&gt;prove&lt;/em&gt; that conjecture. Instead, I attempt to argue it case-by-case, because my own experience is that the pattern is much more applicable than people realize. This article, then, is one such argument.
+    &lt;/p&gt;
+    &lt;p&gt;
+        I welcome further examples, should you have some.
+    &lt;/p&gt;
+&lt;/div&gt;
+
+&lt;div id=&quot;comments&quot;&gt;
+    &lt;hr&gt;
+    &lt;h2 id=&quot;comments-header&quot;&gt;Comments&lt;/h2&gt;
+    &lt;div class=&quot;comment&quot; id=&quot;e3e7403d9a0c4beea45609649c4e927c&quot;&gt;
+        &lt;div class=&quot;comment-author&quot;&gt;&lt;a href=&quot;https://sven.memcmp.org&quot;&gt;Sven van Heugten&lt;/a&gt; &lt;a href=&quot;#e3e7403d9a0c4beea45609649c4e927c&quot;&gt;#&lt;/a&gt;&lt;/div&gt;
+        &lt;div class=&quot;comment-content&quot;&gt;
+            &lt;p&gt;You could even argue that an impureim sandwich can help you to &lt;em&gt;improve&lt;/em&gt; performance.&lt;/p&gt;
+
+            &lt;p&gt;If the main way that you reuse the business logic in your application is through impure functions that fetch their own data, then you will sooner or later end up in a situation where you have to call several of these functions to handle a single request, with each one potentially making its own round-trip to the same data source, sometimes even for the exact same data. In the worst case, you might have to call one of those functions in a loop (the N+1 query problem), although you could have fetched all of the data that it needs in a single batched query.&lt;/p&gt;
+
+            &lt;p&gt;To get out of this mess, you will need to push data fetching further and further up the stack, which ends up bringing you closer and closer to an impureim sandwich. Doing so retroactively is often cumbersome, though. The data fetching could be buried several calls deep, and every function between the endpoint and the fetch will suddenly need to get a variant that takes the data as an argument instead. And since those functions probably have callers outside of the request that you&apos;re trying to optimize, you will also have to keep the variants that fetch their own data around. Strictly separating data fetching and business logic from the very beginning puts you in a much better place for optimizing data fetching later, even if it means occasionally making an unnecessary call.&lt;/p&gt;
+
+            &lt;p&gt;&lt;a href=&quot;https://github.com/meta/Haxl&quot;&gt;Haxl&lt;/a&gt; and &lt;a href=&quot;https://github.com/graphql/dataloader&quot;&gt;DataLoader&lt;/a&gt; offer an alternative solution and let you batch and deduplicate data fetching without pushing it up the stack, but they make it much less obvious &lt;em&gt;when&lt;/em&gt; data is fetched, and they complicate your code in other ways.&lt;/p&gt;
+        &lt;/div&gt;
+        &lt;div class=&quot;comment-date&quot;&gt;2026-12-07 07:58 UTC&lt;/div&gt;
+    &lt;/div&gt;
+
+    &lt;div class=&quot;comment&quot; id=&quot;dd0a057c0ea34c9d95e3bfdee164695f&quot;&gt;
+        &lt;div class=&quot;comment-author&quot;&gt;&lt;a href=&quot;/&quot;&gt;Mark Seemann&lt;/a&gt; &lt;a href=&quot;#dd0a057c0ea34c9d95e3bfdee164695f&quot;&gt;#&lt;/a&gt;&lt;/div&gt;
+        &lt;div class=&quot;comment-content&quot;&gt;
+            &lt;p&gt;
+                Thank you for writing. Indeed this is a good point. Over on LinkedIn &lt;a href=&quot;https://lnkd.in/p/eM5RX-Ec&quot;&gt;Urs Enzler made a similar observation&lt;/a&gt;. I think an interesting article could be written about this characteristic, too, and I&apos;m on the lookout for good examples.
+            &lt;/p&gt;
+        &lt;/div&gt;
+        &lt;div class=&quot;comment-date&quot;&gt;2026-12-09 7:30 UTC&lt;/div&gt;
+    &lt;/div&gt;
+&lt;/div&gt;
+&lt;hr&gt;
+   		This blog is totally free, but if you like it, please consider &lt;a href="https://blog.ploeh.dk/support"&gt;supporting it&lt;/a&gt;.</content>
+ </entry>
+ 
+ <entry>
+ 	<title>QuickCheck property: Monotonicity in items</title>
+   	<link rel="alternate" type="text/html" href="https://blog.ploeh.dk/2026/11/23/quickcheck-property-monotonicity-in-items/"/>   
+   	<id>https://blog.ploeh.dk/2026/11/23/quickcheck-property-monotonicity-in-items</id>
+   	<updated>2026-11-23T07:53:00+00:00</updated>
+   	<author>
+   		<name>Mark Seemann</name>
+ 	</author>
+   	<content type="html">
+
+
+&lt;div id=&quot;post&quot;&gt;
+    &lt;p&gt;
+        &lt;em&gt;A testing dead end that felt appropriate at the time.&lt;/em&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        This article is one of a series on &lt;a href=&quot;/2026/10/19/properties-for-a-budgeting-exercise&quot;&gt;finding properties for a budgeting kata&lt;/a&gt;. I expect you to have read the previous articles in the series.
+    &lt;/p&gt;
+    &lt;p&gt;
+        As I often do &lt;a href=&quot;/2020/01/13/on-doing-katas&quot;&gt;when I do katas&lt;/a&gt;, I imposed some constraints in addition to &apos;just&apos; solving the problem. I wanted to do test-driven development (TDD) with &lt;a href=&quot;https://hackage.haskell.org/package/QuickCheck&quot;&gt;QuickCheck&lt;/a&gt; properties taking the place of individual test cases. I also desired to identify &apos;mathematical&apos; or computer-science-like properties instead of (which is much easier) &apos;examples on steroids&apos;. All this made me add the next property although, should I had followed the &lt;a href=&quot;https://blog.cleancoder.com/uncle-bob/2013/05/27/TheTransformationPriorityPremise.html&quot;&gt;transformation priority premise&lt;/a&gt;, I should have chosen a property that would have prompted a change to the System Under Test.
+    &lt;/p&gt;
+    &lt;p&gt;
+        This didn&apos;t happen here, but still I felt that it was worthwhile establishing this property as groundwork for the property I intended to add after this one.
+    &lt;/p&gt;
+    &lt;p&gt;
+        The code is &lt;a href=&quot;https://github.com/ploeh/BudgetingHaskell&quot;&gt;available on GitHub&lt;/a&gt;, in the commit &lt;code&gt;1051c2d&lt;/code&gt;.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;68f1d0d02e5f4a609522b25bfa389f36&quot;&gt;
+        An Arbitrary instance for Budget &lt;a href=&quot;#68f1d0d02e5f4a609522b25bfa389f36&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        So far, the properties I defined all constructed budgets from QuickCheck-generated bills. For this property, I wanted to be able to work with arbitrary budgets. As I also did with &lt;code&gt;Item&lt;/code&gt;, I first &lt;a href=&quot;/2019/09/02/naming-newtypes-for-quickcheck-arbitraries&quot;&gt;added a newtype wrapper&lt;/a&gt; for &lt;code&gt;Budget&lt;/code&gt;:
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;&lt;span style=&quot;color:blue;&quot;&gt;newtype&lt;/span&gt;&amp;nbsp;AnyBudget&amp;nbsp;a&amp;nbsp;=&amp;nbsp;AnyBudget&amp;nbsp;{&amp;nbsp;getBudget&amp;nbsp;::&amp;nbsp;Budget&amp;nbsp;a&amp;nbsp;}&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;deriving&lt;/span&gt;&amp;nbsp;(&lt;span style=&quot;color:#2b91af;&quot;&gt;Show&lt;/span&gt;,&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Eq&lt;/span&gt;)&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        You can now give &lt;code&gt;AnyBudget&lt;/code&gt; an &lt;code&gt;Arbitrary&lt;/code&gt; instance.
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;&lt;span style=&quot;color:blue;&quot;&gt;instance&lt;/span&gt;&amp;nbsp;(&lt;span style=&quot;color:blue;&quot;&gt;Arbitrary&lt;/span&gt;&amp;nbsp;a,&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;Ord&lt;/span&gt;&amp;nbsp;a)&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;=&amp;gt;&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;Arbitrary&lt;/span&gt;&amp;nbsp;(&lt;span style=&quot;color:blue;&quot;&gt;AnyBudget&lt;/span&gt;&amp;nbsp;a)&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;where&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;arbitrary&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;do&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;Positive&amp;nbsp;tl&amp;nbsp;&amp;lt;-&amp;nbsp;arbitrary
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;cls&amp;nbsp;&amp;lt;-&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;fmap&lt;/span&gt;&amp;nbsp;getPositive&amp;nbsp;.&amp;nbsp;Map.fromList&amp;nbsp;&amp;lt;$&amp;gt;&amp;nbsp;arbitrary
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;return&lt;/span&gt;&amp;nbsp;$&amp;nbsp;AnyBudget&amp;nbsp;$&amp;nbsp;Budget&amp;nbsp;tl&amp;nbsp;cls
+&amp;nbsp;&amp;nbsp;shrink&amp;nbsp;(AnyBudget&amp;nbsp;(Budget&amp;nbsp;tl&amp;nbsp;cls))&amp;nbsp;=
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;[&amp;nbsp;AnyBudget&amp;nbsp;$&amp;nbsp;Budget&amp;nbsp;tl&amp;#39;&amp;nbsp;(&lt;span style=&quot;color:blue;&quot;&gt;fmap&lt;/span&gt;&amp;nbsp;getPositive&amp;nbsp;.&amp;nbsp;Map.fromList&amp;nbsp;$&amp;nbsp;cls&amp;#39;)
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;|&amp;nbsp;(Positive&amp;nbsp;tl&amp;#39;,&amp;nbsp;cls&amp;#39;)&amp;nbsp;&amp;lt;-
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;shrink&amp;nbsp;(Positive&amp;nbsp;tl,&amp;nbsp;Map.toList&amp;nbsp;(&lt;span style=&quot;color:blue;&quot;&gt;fmap&lt;/span&gt;&amp;nbsp;Positive&amp;nbsp;cls))
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;]&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        Although &lt;a href=&quot;https://www.haskell.org/&quot;&gt;Haskell&lt;/a&gt; syntax can be dense, there&apos;s not a lot going on. Each category limit is generated from some identifier and a &lt;a href=&quot;https://hackage-content.haskell.org/package/QuickCheck/docs/Test-QuickCheck.html#t:Positive&quot;&gt;Positive&lt;/a&gt; &lt;code&gt;Int&lt;/code&gt;. The &lt;code&gt;shrink&lt;/code&gt; method is similar to &lt;a href=&quot;/2026/10/26/quickcheck-property-uncategorised-bill&quot;&gt;AnyItem&lt;/a&gt;: Wrap both the total limit (&lt;code&gt;tl&lt;/code&gt;) and the category limits (&lt;code&gt;cls&lt;/code&gt;) in &lt;code&gt;Positive&lt;/code&gt;, then shrink that tuple, and unwrap the values again.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;761a4e9e9a3c4b07a3ad24358fcf00c4&quot;&gt;
+        Monotonicity in items &lt;a href=&quot;#761a4e9e9a3c4b07a3ad24358fcf00c4&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        A fundamental property of many functions is whether or not they are &lt;a href=&quot;https://en.wikipedia.org/wiki/Monotonic_function&quot;&gt;monotonic&lt;/a&gt;. If you have a function that returns a complex object, such as a list of customers, the concept of monotonicity may not be meaningful, but when the return value is a simple value, it may. Even though the return type of &lt;code&gt;canAfford&lt;/code&gt; is &lt;code&gt;Bool&lt;/code&gt;, if we (as I think is intuitive) associate &lt;code&gt;False&lt;/code&gt; with nought and &lt;code&gt;True&lt;/code&gt; with one, we can meaningfully talk about monotonicity.
+    &lt;/p&gt;
+    &lt;p&gt;
+        Consider a fixed sequence of items and a budget. You may begin with an empty bill, which should always be affordable. Then you pick the first item from your given sequence and add it to the bill. Perhaps the bill is still affordable. Then you take the second item and add it to the bill. Perhaps it&apos;s &lt;em&gt;still&lt;/em&gt; affordable. Depending on the budget and the sequence of items, there will come an item that, when you add it, causes the bill to become unaffordable. After that, no matter how many more items you add, the bill will remain unaffordable.
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;img src=&quot;/content/binary/budget-monotonicity-in-items.png&quot; alt=&quot;Graph with items on the horizontal axis and nought and one on the vertical. A step function starts at one, but after twelve items drops to nought and stays there to the right of twelve items.&quot; width=&quot;600&quot;&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        It may be that for a given budget and a sequence of items, only the empty bill is affordable, and adding even a single item immediately makes it unaffordable. Even so, for a given budget and sequence of items, the &lt;code&gt;canAfford&lt;/code&gt; function is non-increasing in items. Or, as it turned out that I expressed the following property, &lt;em&gt;removing&lt;/em&gt; an item can never make an affordable bill unaffordable. Removing an item means &apos;moving left&apos; on the above graph. Once you&apos;re in the part of the graph where the bill is affordable, removing an item (i.e. going left) will never make the bill unaffordable.
+    &lt;/p&gt;
+    &lt;p&gt;
+        This suggests a property like this:
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;testProperty&amp;nbsp;&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;Monotonocity:&amp;nbsp;Removing&amp;nbsp;item&amp;nbsp;from&amp;nbsp;affordable&amp;nbsp;bill&amp;nbsp;can&amp;nbsp;never&amp;nbsp;make&amp;nbsp;it&amp;nbsp;unaffordable&amp;quot;&lt;/span&gt;&amp;nbsp;$&amp;nbsp;\
+&amp;nbsp;&amp;nbsp;(AnyBudget&amp;nbsp;(budget&amp;nbsp;::&amp;nbsp;Budget&amp;nbsp;String))
+&amp;nbsp;&amp;nbsp;(&lt;span style=&quot;color:blue;&quot;&gt;fmap&lt;/span&gt;&amp;nbsp;getItem&amp;nbsp;.&amp;nbsp;getNonEmpty&amp;nbsp;-&amp;gt;&amp;nbsp;bill&amp;nbsp;::&amp;nbsp;Bill&amp;nbsp;String)&amp;nbsp;-&amp;gt;
+&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;do&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;itemToRemove&amp;nbsp;&amp;lt;-&amp;nbsp;elements&amp;nbsp;bill
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;let&lt;/span&gt;&amp;nbsp;bill&amp;#39;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;filter&lt;/span&gt;&amp;nbsp;(/=&amp;nbsp;itemToRemove)&amp;nbsp;bill
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;actual&amp;nbsp;=&amp;nbsp;canAfford&amp;nbsp;budget&amp;nbsp;bill&amp;#39;
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;return&lt;/span&gt;&amp;nbsp;$&amp;nbsp;counterexample&amp;nbsp;(&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;Modified&amp;nbsp;bill:&amp;nbsp;&amp;quot;&lt;/span&gt;&amp;nbsp;++&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;show&lt;/span&gt;&amp;nbsp;bill&amp;#39;)&amp;nbsp;$
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;not&lt;/span&gt;&amp;nbsp;(canAfford&amp;nbsp;budget&amp;nbsp;bill)&amp;nbsp;||&amp;nbsp;actual&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        Like previous properties this one also &lt;a href=&quot;/2018/05/14/project-arbitraries-with-view-patterns&quot;&gt;uses view patterns to pull the &lt;code&gt;bill&lt;/code&gt; out of a list of &lt;code&gt;AnyItem&lt;/code&gt; values&lt;/a&gt;, but now this list is a &lt;a href=&quot;https://hackage-content.haskell.org/package/QuickCheck/docs/Test-QuickCheck.html#t:NonEmptyList&quot;&gt;NonEmptyList&lt;/a&gt;. Likewise, pattern matching on &lt;code&gt;AnyBudget&lt;/code&gt; makes &lt;code&gt;budget&lt;/code&gt; a &lt;code&gt;Budget String&lt;/code&gt;. The entire type for the lambda expression (everything after &lt;code&gt;$&amp;nbsp;\&lt;/code&gt; ) is
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;&lt;span style=&quot;color:blue;&quot;&gt;AnyBudget&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;String&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;-&amp;gt;&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;NonEmptyList&lt;/span&gt;&amp;nbsp;(&lt;span style=&quot;color:blue;&quot;&gt;AnyItem&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;String&lt;/span&gt;)&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;-&amp;gt;&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;Gen&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;Property&lt;/span&gt;&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        Since &lt;code&gt;bill&lt;/code&gt; is guaranteed to be non-empty, it&apos;s safe to pick one of the items to remove. In fact, now that I think about it, the &lt;code&gt;filter&lt;/code&gt; expression might actually remove more than one item, but that would only correspond to moving more than one step to the left on the above graph, so that&apos;s not consequential.
+    &lt;/p&gt;
+    &lt;p&gt;
+        The assertion finally states that if the original &lt;code&gt;bill&lt;/code&gt; was unaffordable, we can&apos;t really say anything, in which case the property automatically passes. If, on the other hand, that&apos;s not the case (i.e. the original &lt;code&gt;bill&lt;/code&gt; was affordable), we also expect &lt;code&gt;actual&lt;/code&gt; to be &lt;code&gt;True&lt;/code&gt;.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;f2371c2d126644699e0b45776b541b60&quot;&gt;
+        Conclusion &lt;a href=&quot;#f2371c2d126644699e0b45776b541b60&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        This property seems redundant, since it immediately passes. The incarnation of &lt;code&gt;canAfford&lt;/code&gt; that exists so far already has the desired monotonicity property. I don&apos;t quite remember what I had in mind when I added this one, but I think that I thought that this property would become an underlying assumption for a later property, so it felt safer to add this one explicitly.
+    &lt;/p&gt;
+    &lt;p&gt;
+        If nothing else, this introduced the concept of monotonicity, which the next property will also explore.
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;strong&gt;Next:&lt;/strong&gt; &lt;a href=&quot;/2026/12/07/quickcheck-property-monotonicity-in-categories&quot;&gt;QuickCheck property: Monotonicity in categories&lt;/a&gt;.
+    &lt;/p&gt;
+&lt;/div&gt;&lt;hr&gt;
+   		This blog is totally free, but if you like it, please consider &lt;a href="https://blog.ploeh.dk/support"&gt;supporting it&lt;/a&gt;.</content>
+ </entry>
+ 
+ <entry>
+ 	<title>Worse is better: async/await versus syntactic sugar for monadic composition</title>
+   	<link rel="alternate" type="text/html" href="https://blog.ploeh.dk/2026/11/16/worse-is-better-asyncawait-versus-syntactic-sugar-for-monadic-composition/"/>   
+   	<id>https://blog.ploeh.dk/2026/11/16/worse-is-better-asyncawait-versus-syntactic-sugar-for-monadic-composition</id>
+   	<updated>2026-11-16T07:36:00+00:00</updated>
+   	<author>
+   		<name>Mark Seemann</name>
+ 	</author>
+   	<content type="html">
+
+
+&lt;div id=&quot;post&quot;&gt;
+    &lt;p&gt;
+        &lt;em&gt;A missed opportunity masquerading as a killer feature.&lt;/em&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        This article is part of a series called &lt;a href=&quot;/2026/06/29/worse-is-better&quot;&gt;Worse is better&lt;/a&gt;, in which I muse on technologies and techniques that became popular despite superior alternatives. Think &lt;a href=&quot;https://en.wikipedia.org/wiki/Videotape_format_war&quot;&gt;VHS versus Betamax&lt;/a&gt;.
+    &lt;/p&gt;
+    &lt;p&gt;
+        In this article, I will argue that the celebrated &lt;code&gt;async&lt;/code&gt;/&lt;code&gt;await&lt;/code&gt; language feature &lt;a href=&quot;https://en.wikipedia.org/wiki/Async/await&quot;&gt;pioneered by C#&lt;/a&gt; should rather be classified as a missed opportunity. &lt;a href=&quot;https://fsharp.org/&quot;&gt;F#&lt;/a&gt; did async first, and better, but of course &lt;a href=&quot;https://www.haskell.org/&quot;&gt;Haskell&lt;/a&gt; does &lt;a href=&quot;/2022/03/28/monads&quot;&gt;monads&lt;/a&gt; even better.
+    &lt;/p&gt;
+    &lt;p&gt;
+        Since the introduction in C# the &lt;code&gt;async&lt;/code&gt; and &lt;code&gt;await&lt;/code&gt; keywords have been ported to multiple other languages, including &lt;a href=&quot;https://en.wikipedia.org/wiki/C%2B%2B&quot;&gt;&lt;span class=&quot;no-break&quot;&gt;C++&lt;/span&gt;&lt;/a&gt;, &lt;a href=&quot;https://www.python.org/&quot;&gt;Python&lt;/a&gt;, &lt;a href=&quot;https://en.wikipedia.org/wiki/JavaScript&quot;&gt;JavaScript&lt;/a&gt;, and more. With such apparent success, it seems odd to complain that it&apos;s worse than alternatives.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;a8019e8efded47589781223e8cba5911&quot;&gt;
+        My Richard-Gabriel moment &lt;a href=&quot;#a8019e8efded47589781223e8cba5911&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        To be honest, &lt;code&gt;async&lt;/code&gt;/&lt;code&gt;await&lt;/code&gt; is perfectly cromulent. Pragmatically it solves real problems. What&apos;s the complaint?
+    &lt;/p&gt;
+    &lt;p&gt;
+        As examples go, this is perhaps the most direct counterpart to &lt;a href=&quot;https://dreamsongs.com/WorseIsBetter.html&quot;&gt;Gabriel&apos;s original lament about C++ and Lisp&lt;/a&gt;. Gabriel considered &lt;a href=&quot;https://en.wikipedia.org/wiki/Lisp_(programming_language)&quot;&gt;Lisp&lt;/a&gt; superior to &lt;a href=&quot;https://en.wikipedia.org/wiki/C%2B%2B&quot;&gt;C++&lt;/a&gt; because Lisp was a coherent and elegant system. Still, the heterogeneous hacked-together nature of C++ enabled faster time to market, eventually outcompeting Lisp.
+    &lt;/p&gt;
+    &lt;p&gt;
+        Adding &lt;code&gt;async&lt;/code&gt; and &lt;code&gt;await&lt;/code&gt; keywords to a language is comparable to the C++ approach. Instead of solving a general problem, it only solves a particular problem, albeit a large one.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;02131ee61f7c487aa2097490b109b8cc&quot;&gt;
+        Computation expressions &lt;a href=&quot;#02131ee61f7c487aa2097490b109b8cc&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        What makes this so regrettable is that a general language-design solution already existed. As witnessed by language version history, &lt;a href=&quot;https://en.wikipedia.org/wiki/Async/await&quot;&gt;F# already had asynchronous workflows with syntactic sugar in 2007&lt;/a&gt;. This language feature still exists today:
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;&lt;span style=&quot;color:blue;&quot;&gt;member&lt;/span&gt;&amp;nbsp;_.&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;GetRecommendationsAsync&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;userName&lt;/span&gt;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;task&lt;/span&gt;&amp;nbsp;{&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;//&amp;nbsp;&amp;lt;-&amp;nbsp;async&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;//&amp;nbsp;v&amp;nbsp;await&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;let!&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;scrobbles&lt;/span&gt;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;songService&lt;/span&gt;.&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;GetTopScrobblesAsync&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;userName&lt;/span&gt;
+
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;//&amp;nbsp;The&amp;nbsp;rest&amp;nbsp;of&amp;nbsp;the&amp;nbsp;code&amp;nbsp;block&amp;nbsp;follows...&lt;/span&gt;&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        This example is from &lt;a href=&quot;/2025/04/14/porting-song-recommendations-to-f&quot;&gt;Porting song recommendations to F#&lt;/a&gt;, although I&apos;ve clipped the code and changed the comments for didactic reasons.
+    &lt;/p&gt;
+    &lt;p&gt;
+        The language feature is called &lt;a href=&quot;https://learn.microsoft.com/dotnet/fsharp/language-reference/computation-expressions&quot;&gt;computation expressions&lt;/a&gt;, and while the base library comes with a few built-in computation expressions, it&apos;s a completely user-definable feature. My article &lt;a href=&quot;/2025/08/25/song-recommendations-with-f-free-monads&quot;&gt;Song recommendations with F# free monads&lt;/a&gt; has a comprehensive example, but usually, &lt;a href=&quot;/2016/04/11/async-as-surrogate-io&quot;&gt;a few lines of code are enough&lt;/a&gt;.
+    &lt;/p&gt;
+    &lt;p&gt;
+        The original 2007 computation expression was called &lt;a href=&quot;https://learn.microsoft.com/dotnet/fsharp/language-reference/async-expressions&quot;&gt;async&lt;/a&gt;, and it&apos;s still around. Since it predated the .NET Task Parallel Library, it was based on its own implementation of &lt;a href=&quot;https://fsharp.github.io/fsharp-core-docs/reference/fsharp-control-fsharpasync-1.html&quot;&gt;Async&amp;lt;&apos;T&amp;gt;&lt;/a&gt;.
+    &lt;/p&gt;
+    &lt;p&gt;
+        Later, the F# core library also got &lt;a href=&quot;https://learn.microsoft.com/dotnet/fsharp/language-reference/task-expressions&quot;&gt;task expressions&lt;/a&gt; to support the de-facto standard of using &lt;a href=&quot;https://learn.microsoft.com/dotnet/api/system.threading.tasks.task-1&quot;&gt;Task&amp;lt;T&amp;gt;&lt;/a&gt; for asynchronous processing. No new language feature was required.
+    &lt;/p&gt;
+    &lt;p&gt;
+        In the above code example, &lt;code&gt;task&lt;/code&gt; introduces the computation expression, roughly corresponding to the C# &lt;code&gt;async&lt;/code&gt; keyword. Likewise, the exclamation point &lt;code&gt;!&lt;/code&gt; in &lt;code&gt;let!&lt;/code&gt; corresponds to &lt;code&gt;await&lt;/code&gt;. The beauty of the F# language design is that while it perfectly supports asynchronous programming, it&apos;s by no means specialized to that task.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;a14b288542d94119a1264bc25e1eeef2&quot;&gt;
+        Short-circuiting workflows &lt;a href=&quot;#a14b288542d94119a1264bc25e1eeef2&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        Computation expressions can add syntactic sugar for any &lt;a href=&quot;/2018/03/22/functors&quot;&gt;functor&lt;/a&gt;, &lt;a href=&quot;/2018/10/01/applicative-functors&quot;&gt;applicative functor&lt;/a&gt;, or &lt;a href=&quot;/2022/03/28/monads&quot;&gt;monad&lt;/a&gt;, although you get the most bang for your buck with the latter.
+    &lt;/p&gt;
+    &lt;p&gt;
+        For example, you can write short-circuiting workflows if you add a little computation expression builder for the &lt;a href=&quot;https://learn.microsoft.com/dotnet/fsharp/language-reference/options&quot;&gt;option&lt;/a&gt; type. For instance, you could rewrite &lt;code&gt;Cpr.tryParse&lt;/code&gt; from the article &lt;a href=&quot;/2018/12/10/danish-cpr-numbers-in-f&quot;&gt;Danish CPR numbers in F#&lt;/a&gt; to something like this:
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;&lt;span style=&quot;color:green;&quot;&gt;//&amp;nbsp;string&amp;nbsp;-&amp;gt;&amp;nbsp;CprNumber&amp;nbsp;option&lt;/span&gt;
+&lt;span style=&quot;color:blue;&quot;&gt;let&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#74531f;&quot;&gt;tryParse&lt;/span&gt;&amp;nbsp;(&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;candidate&lt;/span&gt;&amp;nbsp;:&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;string&lt;/span&gt;&amp;nbsp;)&amp;nbsp;=
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;let&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;canonicalized&lt;/span&gt;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;candidate&lt;/span&gt;.&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;Trim&lt;/span&gt;().&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;Replace&lt;/span&gt;(&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;-&amp;quot;&lt;/span&gt;,&amp;nbsp;&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;&amp;quot;&lt;/span&gt;)
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;option&lt;/span&gt;&amp;nbsp;{
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;let!&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;dayString&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;canonicalized&lt;/span&gt;&amp;nbsp;|&amp;gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;String&lt;/span&gt;.&lt;span style=&quot;color:#74531f;&quot;&gt;trySubstring&lt;/span&gt;&amp;nbsp;0&amp;nbsp;2
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;let!&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;dayCandidate&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;dayString&lt;/span&gt;&amp;nbsp;|&amp;gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Int&lt;/span&gt;.&lt;span style=&quot;color:#74531f;&quot;&gt;tryParse&lt;/span&gt;
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;let!&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;monthString&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;canonicalized&lt;/span&gt;&amp;nbsp;|&amp;gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;String&lt;/span&gt;.&lt;span style=&quot;color:#74531f;&quot;&gt;trySubstring&lt;/span&gt;&amp;nbsp;2&amp;nbsp;2
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;let!&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;monthCandidate&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;monthString&lt;/span&gt;&amp;nbsp;|&amp;gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Int&lt;/span&gt;.&lt;span style=&quot;color:#74531f;&quot;&gt;tryParse&lt;/span&gt;
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;let!&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;yearString&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;canonicalized&lt;/span&gt;&amp;nbsp;|&amp;gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;String&lt;/span&gt;.&lt;span style=&quot;color:#74531f;&quot;&gt;trySubstring&lt;/span&gt;&amp;nbsp;4&amp;nbsp;2
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;let!&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;yearCandidate&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;yearString&lt;/span&gt;&amp;nbsp;|&amp;gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Int&lt;/span&gt;.&lt;span style=&quot;color:#74531f;&quot;&gt;tryParse&lt;/span&gt;
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;let!&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;sequenceNumberString&lt;/span&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;canonicalized&lt;/span&gt;&amp;nbsp;|&amp;gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;String&lt;/span&gt;.&lt;span style=&quot;color:#74531f;&quot;&gt;trySubstring&lt;/span&gt;&amp;nbsp;6&amp;nbsp;4
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;let!&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;sequenceNumberCandidate&lt;/span&gt;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;sequenceNumberString&lt;/span&gt;&amp;nbsp;|&amp;gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Int&lt;/span&gt;.&lt;span style=&quot;color:#74531f;&quot;&gt;tryParse&lt;/span&gt;
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;return!&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#74531f;&quot;&gt;tryCreate&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;dayCandidate&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;monthCandidate&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;yearCandidate&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;sequenceNumberCandidate&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;}&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        This workflow may fail at every step marked by an exclamation point. If it does, it stops processing the rest and simply returns &lt;code&gt;None&lt;/code&gt;.
+    &lt;/p&gt;
+    &lt;p&gt;
+        This behaviour didn&apos;t require a new keyword, or any new language feature, but instead relies on the general-purpose computation-expression language feature and, in this case, a little user-defined expression builder:
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;&lt;span style=&quot;color:blue;&quot;&gt;type&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;OptionBuilder&lt;/span&gt;&amp;nbsp;()&amp;nbsp;=
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;member&lt;/span&gt;&amp;nbsp;_.&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;Bind&lt;/span&gt;&amp;nbsp;(&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;x&lt;/span&gt;,&amp;nbsp;&lt;span style=&quot;color:#74531f;&quot;&gt;f&lt;/span&gt;)&amp;nbsp;=
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;match&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;x&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;with&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;|&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Some&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;v&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;-&amp;gt;&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#74531f;&quot;&gt;f&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;v&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;|&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;None&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;-&amp;gt;&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;None&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;member&lt;/span&gt;&amp;nbsp;_.&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;Return&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;x&lt;/span&gt;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Some&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;x&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;member&lt;/span&gt;&amp;nbsp;_.&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;ReturnFrom&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;x&lt;/span&gt;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;x&lt;/span&gt;
+ 
+[&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;AutoOpen&lt;/span&gt;&amp;gt;]
+&lt;span style=&quot;color:blue;&quot;&gt;module&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;OptionBuilder&lt;/span&gt;&amp;nbsp;=
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;let&lt;/span&gt;&amp;nbsp;option&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;OptionBuilder&lt;/span&gt;&amp;nbsp;()&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        While this is already quite elegant, it still requires a bit of (reusable) boilerplate for every functor you wish to support, such as option, &lt;a href=&quot;https://learn.microsoft.com/dotnet/fsharp/language-reference/results&quot;&gt;result&lt;/a&gt;, task, etc.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;09a4d817d9f549a3a27884a5699286c3&quot;&gt;
+        Programmable semicolons &lt;a href=&quot;#09a4d817d9f549a3a27884a5699286c3&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        Haskell, with its more powerful type system, fully automates this process. Every &lt;code&gt;Monad&lt;/code&gt; (or &lt;code&gt;Applicative&lt;/code&gt; with the &lt;a href=&quot;https://ghc.gitlab.haskell.org/ghc/doc/users_guide/exts/applicative_do.html&quot;&gt;ApplicativeDo&lt;/a&gt; extension) instance enables you to drop into &lt;code&gt;do&lt;/code&gt; notation, which gives you nice syntactic sugar for the monad in question.
+    &lt;/p&gt;
+    &lt;p&gt;
+        Since &lt;code&gt;Maybe&lt;/code&gt; is a &lt;code&gt;Monad&lt;/code&gt; instance, you don&apos;t have to write any user-code equivalent to the above &lt;code&gt;OptionBuilder&lt;/code&gt;. Just drop into &lt;code&gt;do&lt;/code&gt; notation, and the compiler automatically handles the workflow for you. As an example, you could port the above &lt;code&gt;tryParse&lt;/code&gt; function to Haskell like this:
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;pre&gt;&lt;span style=&quot;color:#2b91af;&quot;&gt;tryParse&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;::&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;String&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;-&amp;gt;&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Maybe&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;CPRNumber&lt;/span&gt;
+tryParse&amp;nbsp;candidate&amp;nbsp;=
+&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;let&lt;/span&gt;&amp;nbsp;canonicalized&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;filter&lt;/span&gt;&amp;nbsp;(/=&amp;nbsp;&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;#39;-&amp;#39;&lt;/span&gt;)&amp;nbsp;$&amp;nbsp;trim&amp;nbsp;candidate
+&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;in&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;do&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;let&lt;/span&gt;&amp;nbsp;(dayStr,&amp;nbsp;rest1)&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;splitAt&lt;/span&gt;&amp;nbsp;2&amp;nbsp;canonicalized
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;let&lt;/span&gt;&amp;nbsp;(monthStr,&amp;nbsp;rest2)&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;splitAt&lt;/span&gt;&amp;nbsp;2&amp;nbsp;rest1
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;let&lt;/span&gt;&amp;nbsp;(yearStr,&amp;nbsp;rest3)&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;splitAt&lt;/span&gt;&amp;nbsp;2&amp;nbsp;rest2
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;let&lt;/span&gt;&amp;nbsp;sequenceNumberStr&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;take&lt;/span&gt;&amp;nbsp;4&amp;nbsp;rest3
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;day&amp;nbsp;&amp;lt;-&amp;nbsp;readMaybe&amp;nbsp;dayStr
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;month&amp;nbsp;&amp;lt;-&amp;nbsp;readMaybe&amp;nbsp;monthStr
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;year&amp;nbsp;&amp;lt;-&amp;nbsp;readMaybe&amp;nbsp;yearStr
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;sequenceNumber&amp;nbsp;&amp;lt;-&amp;nbsp;readMaybe&amp;nbsp;sequenceNumberStr
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;tryCPRNumber&amp;nbsp;day&amp;nbsp;month&amp;nbsp;year&amp;nbsp;sequenceNumber&lt;/pre&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        All the variables bound by &lt;code&gt;&amp;lt;-&lt;/code&gt; arrows may cause the computation to short-circuit. This syntax is equivalent to F# &lt;code&gt;let!&lt;/code&gt; bindings. Returning a short-circuiting value is also possible in both cases, but while F# requires the &lt;code&gt;return!&lt;/code&gt; keyword, in Haskell this is done by omitting &lt;code&gt;return&lt;/code&gt;.
+    &lt;/p&gt;
+    &lt;p&gt;
+        This Haskell language features is so powerful that &lt;a href=&quot;/ref/real-world-haskell&quot;&gt;Real World Haskell&lt;/a&gt; (among other sources) calls it &apos;programmable semicolon&apos;. You could use the same phrase for F# computation expressions.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;2847e17397a54c2e98c0a8b8e25e1ba0&quot;&gt;
+        Where C# falls short &lt;a href=&quot;#2847e17397a54c2e98c0a8b8e25e1ba0&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        The &lt;code&gt;async&lt;/code&gt;/&lt;code&gt;await&lt;/code&gt; feature of C# provides syntactic sugar similar to F# computation expressions and Haskell &lt;code&gt;do&lt;/code&gt; notation, but unfortunately, &lt;em&gt;only&lt;/em&gt; for asynchronous workflows. As long as your &apos;outer&apos; monad is &lt;code&gt;Task&amp;lt;T&amp;gt;&lt;/code&gt; it works decently, but it doesn&apos;t address other cases, like the above examples of short-circuiting computation.
+    &lt;/p&gt;
+    &lt;p&gt;
+        Ironically, C# has another language feature that enables syntactic sugar for monadic workflows: &lt;a href=&quot;https://learn.microsoft.com/en-us/dotnet/csharp/linq/&quot;&gt;Query syntax&lt;/a&gt; (AKA LINQ). You can see a small example in the &lt;a href=&quot;/2022/04/25/the-maybe-monad&quot;&gt;Maybe monad&lt;/a&gt; article, as well as plenty of other articles on this site. You could port the above CPR example to C# and achieve short-circuiting behaviour using query syntax.
+    &lt;/p&gt;
+    &lt;p&gt;
+        Is it possible to use query syntax with asynchronous workflows too? Yes, indeed, since &lt;a href=&quot;/2022/06/06/asynchronous-monads&quot;&gt;asynchronous computations are also monadic&lt;/a&gt;. Is the &lt;code&gt;async&lt;/code&gt;/&lt;code&gt;await&lt;/code&gt; language feature redundant, then?
+    &lt;/p&gt;
+    &lt;p&gt;
+        No, because query syntax has other limitations.
+    &lt;/p&gt;
+    &lt;p&gt;
+        &lt;img src=&quot;/content/binary/compexp-linq-async-sets.png&quot; alt=&quot;Venn diagram of computation expressions showing overlap between LINQ and async/await. Both support sequential composition; LINQ uniquely emphasizes extensibility, while async/await uniquely includes branching and commands. Parallel composition is shown as part of computation expressions in general, but is not a member of neither LINQ nor async/await.&quot; width=&quot;400&quot;&gt;
+    &lt;/p&gt;
+    &lt;p&gt;
+        As this diagram attempts to capture, while LINQ works for any monad (any &lt;a href=&quot;/2018/03/22/functors&quot;&gt;functor&lt;/a&gt;, in fact), it supports neither branching nor &lt;a href=&quot;https://en.wikipedia.org/wiki/Command%E2%80%93query_separation&quot;&gt;Commands&lt;/a&gt;. That is, you can&apos;t use &lt;code&gt;if&lt;/code&gt; or &lt;code&gt;switch&lt;/code&gt; inside of a LINQ query, and you can&apos;t call &lt;code&gt;void&lt;/code&gt; methods. You can see an example of the kind of trouble the latter issue causes in my &lt;a href=&quot;https://cleancoders.com/episode/humane-code-real-episode-5&quot;&gt;Preserved in translation&lt;/a&gt; video. Another example of the awkwardness of LINQ can be seen in the article &lt;a href=&quot;/2018/07/30/flattening-arrow-code-using-a-stack-of-monads&quot;&gt;Flattening arrow code using a stack of monads&lt;/a&gt;.
+    &lt;/p&gt;
+    &lt;p&gt;
+        On the other hand, as already covered, &lt;code&gt;async&lt;/code&gt;/&lt;code&gt;await&lt;/code&gt; does support branching and Commands, but is not user-definable; it only works for asynchronous workflows.
+    &lt;/p&gt;
+    &lt;p&gt;
+        Finally, while both support sequential composition (&lt;a href=&quot;/2022/03/28/monads&quot;&gt;monadic bind&lt;/a&gt;), none of them support &apos;parallel&apos; composition, which is what you can get by ignoring monads and instead emphasising &lt;a href=&quot;/2018/10/01/applicative-functors&quot;&gt;applicative functors&lt;/a&gt;. By &apos;parallel&apos; I mean that you can compose independent computations in a way where what happens to one computation does &lt;em&gt;not&lt;/em&gt; short-circuit the rest of the composition. This is particularly useful for validation, as shown in &lt;a href=&quot;/2020/12/28/an-f-demo-of-validation-with-partial-data-round-trip&quot;&gt;An F# demo of validation with partial data round trip&lt;/a&gt;. More specifically, it can be used to implement true parallelism, as demonstrated by the Haskell &lt;a href=&quot;https://hackage-content.haskell.org/package/async/docs/Control-Concurrent-Async.html&quot;&gt;async&lt;/a&gt; package.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;f72f5e0fc79b49fb96f02416d2620f38&quot;&gt;
+        Language design versus implementation &lt;a href=&quot;#f72f5e0fc79b49fb96f02416d2620f38&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        To be clear, my gripe about &lt;code&gt;async&lt;/code&gt;/&lt;code&gt;await&lt;/code&gt; is about programming-language design. Given the language design choice, the C# (or rather: .NET) implementation of &lt;code&gt;async&lt;/code&gt;/&lt;code&gt;await&lt;/code&gt; is impressive. Clearly, a lot of work has gone into making it work efficiently.
+    &lt;/p&gt;
+    &lt;p&gt;
+        People who know how &lt;code&gt;async&lt;/code&gt;/&lt;code&gt;await&lt;/code&gt; and the Task Parallel Library works may consider the &lt;a href=&quot;https://hackage-content.haskell.org/package/async/docs/Control-Concurrent-Async.html&quot;&gt;async&lt;/a&gt; package primitive at best, and possibly cheating. As far as I can tell, the Haskell async package creates a new thread every time you enter an &lt;code&gt;Async&lt;/code&gt; computation. This can be expensive, and may not be necessary.
+    &lt;/p&gt;
+    &lt;p&gt;
+        A C# &lt;code&gt;Task&lt;/code&gt;, on the other hand, may or may not run on a separate thread. Often they utilize thread pools and relinquish threads back to a pool while waiting for external I/O events. A lot of thought has gone into the implementation, and my experience is that it works well. The Haskell async package does none of that, as far as I can tell.
+    &lt;/p&gt;
+    &lt;p&gt;
+        The F# &lt;code&gt;task&lt;/code&gt; computation expression, however, is simply syntactic sugar over the .NET implementation, thereby demonstrating that you can get the best of both worlds. A sophisticated, efficient implementation controlled by elegant and extensible language design.
+    &lt;/p&gt;
+    &lt;h3 id=&quot;44727cda9816457a9c73f145d66bc962&quot;&gt;
+        Conclusion &lt;a href=&quot;#44727cda9816457a9c73f145d66bc962&quot;&gt;#&lt;/a&gt;
+    &lt;/h3&gt;
+    &lt;p&gt;
+        C#&apos;s &lt;code&gt;async&lt;/code&gt;/&lt;code&gt;await&lt;/code&gt; language feature is so celebrated that other languages have adopted it. Even languages with little or no connection to Microsoft, such as Python and JavaScript, have a similar feature, sometimes even using the same keywords. Surely, this is a sign of success?
+    &lt;/p&gt;
+    &lt;p&gt;
+        The &lt;code&gt;async&lt;/code&gt;/&lt;code&gt;await&lt;/code&gt; language feature is, in my eyes, a perfect example of Gabriel&apos;s maxim that &lt;a href=&quot;https://en.wikipedia.org/wiki/Worse_is_better&quot;&gt;worse is better&lt;/a&gt;. It&apos;s an essentially ad-hoc addition by way of adding more keywords to an already-complicated programming language.
+    &lt;/p&gt;
+    &lt;p&gt;
+        What makes this disappointing is that a more elegant language design was already known at the time. C# could have got its own version of F# computation expressions, which would have enabled both language designers and &apos;normal&apos; programmers to solve many more problems using the same, universal tool.
+    &lt;/p&gt;
+    &lt;p&gt;
+        Of course, since C# already has two competing, partially overlapping kinds of syntactic sugar, I can&apos;t rule out that one day, it&apos;ll get a third, proper language feature that solves this once and for all. But I don&apos;t really believe that. That ship has sailed.
+    &lt;/p&gt;
+    &lt;p&gt;
+        Which only underscores the message from the &lt;a href=&quot;/2026/09/08/worse-is-better-c-versus-f&quot;&gt;previous article&lt;/a&gt;: F# is a better programming language than C#.
+    &lt;/p&gt;
+&lt;/div&gt;
+
+&lt;div id=&quot;comments&quot;&gt;
+    &lt;hr&gt;
+    &lt;h2 id=&quot;comments-header&quot;&gt;
+        Comments
+    &lt;/h2&gt;
+    &lt;div class=&quot;comment&quot; id=&quot;bf6b8055b6d047c9beb46182db48a840&quot;&gt;
+        &lt;div class=&quot;comment-author&quot;&gt;Johannes Egger &lt;a href=&quot;#bf6b8055b6d047c9beb46182db48a840&quot;&gt;#&lt;/a&gt;&lt;/div&gt;
+        &lt;div class=&quot;comment-content&quot;&gt;
+            &lt;p&gt;
+                I&apos;m sure you know that since C# 7, it&apos;s actually possible to use types other than &lt;code&gt;Task&lt;/code&gt; as return types for &lt;code&gt;async&lt;/code&gt; methods (see &lt;a href=&quot;https://learn.microsoft.com/en-us/dotnet/csharp/asynchronous-programming/async-return-types#generalized-async-return-types-and-valuetasktresult&quot; target=&quot;_blank&quot;&gt;https://learn.microsoft.com/en-us/dotnet/csharp/asynchronous-programming/async-return-types#generalized-async-return-types-and-valuetasktresult&lt;/a&gt;):
+            &lt;/p&gt;
+            &lt;pre&gt;&lt;span style=&quot;color:#2b91af;&quot;&gt;Console&lt;/span&gt;.&lt;span style=&quot;color:#74531f;&quot;&gt;WriteLine&lt;/span&gt;(&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;Run&lt;/span&gt;(&lt;span style=&quot;color:#2b91af;&quot;&gt;Option&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:blue;&quot;&gt;int&lt;/span&gt;&amp;gt;.None));&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;//&amp;nbsp;&amp;quot;None&amp;quot;&lt;/span&gt;
+&lt;span style=&quot;color:#2b91af;&quot;&gt;Console&lt;/span&gt;.&lt;span style=&quot;color:#74531f;&quot;&gt;WriteLine&lt;/span&gt;(&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;Run&lt;/span&gt;(&lt;span style=&quot;color:#2b91af;&quot;&gt;Option&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:blue;&quot;&gt;int&lt;/span&gt;&amp;gt;.&lt;span style=&quot;color:#74531f;&quot;&gt;Some&lt;/span&gt;(3)));&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;//&amp;nbsp;&amp;quot;Some(5)&amp;quot;&lt;/span&gt;
+ 
+&lt;span style=&quot;color:blue;&quot;&gt;static&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;async&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Option&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:blue;&quot;&gt;int&lt;/span&gt;&amp;gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;Run&lt;/span&gt;(&lt;span style=&quot;color:#2b91af;&quot;&gt;Option&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:blue;&quot;&gt;int&lt;/span&gt;&amp;gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;b&lt;/span&gt;)
+{
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#8f08c4;&quot;&gt;return&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#8f08c4;&quot;&gt;await&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Option&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:blue;&quot;&gt;int&lt;/span&gt;&amp;gt;.&lt;span style=&quot;color:#74531f;&quot;&gt;Some&lt;/span&gt;(2)&amp;nbsp;+&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#8f08c4;&quot;&gt;await&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;b&lt;/span&gt;;
+}&lt;/pre&gt;
+
+            &lt;p&gt;
+                But the majority of libraries out there don&apos;t seem to implement their monadic types like this. Maybe you know why? Is there something fundamentally wrong with this approach?
+            &lt;/p&gt;
+
+            &lt;details&gt;
+                &lt;summary style=&quot;cursor: pointer&quot;&gt;As a reference, click here to unhide the (AI-written) implementation of &lt;code&gt;Option&amp;lt;T&amp;gt;&lt;/code&gt;.&lt;/summary&gt;
+                &lt;pre&gt;&lt;span style=&quot;color:blue;&quot;&gt;using&lt;/span&gt;&amp;nbsp;System.Runtime.CompilerServices;
+&lt;span style=&quot;color:blue;&quot;&gt;using&lt;/span&gt;&amp;nbsp;System.Runtime.ExceptionServices;
+ 
+[&lt;span style=&quot;color:#2b91af;&quot;&gt;AsyncMethodBuilder&lt;/span&gt;(&lt;span style=&quot;color:blue;&quot;&gt;typeof&lt;/span&gt;(&lt;span style=&quot;color:#2b91af;&quot;&gt;OptionMethodBuilder&lt;/span&gt;&amp;lt;&amp;gt;))]
+&lt;span style=&quot;color:blue;&quot;&gt;public&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;readonly&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;struct&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Option&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;T&lt;/span&gt;&amp;gt;
+{
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;private&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;readonly&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;T&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#1f377f;&quot;&gt;_value&lt;/span&gt;;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;public&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;bool&lt;/span&gt;&amp;nbsp;HasValue&amp;nbsp;{&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;get&lt;/span&gt;;&amp;nbsp;}
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;private&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Option&lt;/span&gt;(&lt;span style=&quot;color:#2b91af;&quot;&gt;T&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;value&lt;/span&gt;)&amp;nbsp;{&amp;nbsp;&lt;span style=&quot;color:#1f377f;&quot;&gt;_value&lt;/span&gt;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;value&lt;/span&gt;;&amp;nbsp;HasValue&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;true&lt;/span&gt;;&amp;nbsp;}
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;public&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;static&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Option&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;T&lt;/span&gt;&amp;gt;&amp;nbsp;&lt;span style=&quot;color:#74531f;&quot;&gt;Some&lt;/span&gt;(&lt;span style=&quot;color:#2b91af;&quot;&gt;T&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;value&lt;/span&gt;)&amp;nbsp;=&amp;gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;new&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Option&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;T&lt;/span&gt;&amp;gt;(&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;value&lt;/span&gt;);
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;public&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;static&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Option&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;T&lt;/span&gt;&amp;gt;&amp;nbsp;None&amp;nbsp;=&amp;gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;default&lt;/span&gt;;
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;public&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;T&lt;/span&gt;&amp;nbsp;Value&amp;nbsp;=&amp;gt;&amp;nbsp;HasValue&amp;nbsp;?&amp;nbsp;&lt;span style=&quot;color:#1f377f;&quot;&gt;_value&lt;/span&gt;&amp;nbsp;:&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#8f08c4;&quot;&gt;throw&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;new&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;InvalidOperationException&lt;/span&gt;(&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;Option&amp;nbsp;is&amp;nbsp;None&amp;quot;&lt;/span&gt;);
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;//&amp;nbsp;Makes&amp;nbsp;Option&amp;lt;T&amp;gt;&amp;nbsp;awaitable&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;public&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;OptionAwaiter&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;T&lt;/span&gt;&amp;gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;GetAwaiter&lt;/span&gt;()&amp;nbsp;=&amp;gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;new&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;OptionAwaiter&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;T&lt;/span&gt;&amp;gt;(&lt;span style=&quot;color:blue;&quot;&gt;this&lt;/span&gt;);
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;public&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;override&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;string&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;ToString&lt;/span&gt;()&amp;nbsp;=&amp;gt;&amp;nbsp;HasValue&amp;nbsp;?&amp;nbsp;&lt;span style=&quot;color:#a31515;&quot;&gt;$&amp;quot;Some(&lt;/span&gt;{&lt;span style=&quot;color:#1f377f;&quot;&gt;_value&lt;/span&gt;}&lt;span style=&quot;color:#a31515;&quot;&gt;)&amp;quot;&lt;/span&gt;&amp;nbsp;:&amp;nbsp;&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;None&amp;quot;&lt;/span&gt;;
+}
+ 
+&lt;span style=&quot;color:blue;&quot;&gt;internal&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;interface&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;INoneAwaiter&lt;/span&gt;&amp;nbsp;{&amp;nbsp;}
+ 
+&lt;span style=&quot;color:blue;&quot;&gt;public&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;readonly&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;struct&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;OptionAwaiter&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;T&lt;/span&gt;&amp;gt;&amp;nbsp;:&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;ICriticalNotifyCompletion&lt;/span&gt;,&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;INoneAwaiter&lt;/span&gt;
+{
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;private&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;readonly&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Option&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;T&lt;/span&gt;&amp;gt;&amp;nbsp;&lt;span style=&quot;color:#1f377f;&quot;&gt;_option&lt;/span&gt;;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;public&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;OptionAwaiter&lt;/span&gt;(&lt;span style=&quot;color:#2b91af;&quot;&gt;Option&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;T&lt;/span&gt;&amp;gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;option&lt;/span&gt;)&amp;nbsp;=&amp;gt;&amp;nbsp;&lt;span style=&quot;color:#1f377f;&quot;&gt;_option&lt;/span&gt;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;option&lt;/span&gt;;
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;//&amp;nbsp;Some&amp;nbsp;-&amp;gt;&amp;nbsp;completes&amp;nbsp;synchronously;&amp;nbsp;None&amp;nbsp;-&amp;gt;&amp;nbsp;compiler&amp;nbsp;asks&amp;nbsp;the&amp;nbsp;builder&amp;nbsp;to&amp;nbsp;&amp;quot;suspend&amp;quot;&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;public&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;bool&lt;/span&gt;&amp;nbsp;IsCompleted&amp;nbsp;=&amp;gt;&amp;nbsp;&lt;span style=&quot;color:#1f377f;&quot;&gt;_option&lt;/span&gt;.HasValue;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;public&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;T&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;GetResult&lt;/span&gt;()&amp;nbsp;=&amp;gt;&amp;nbsp;&lt;span style=&quot;color:#1f377f;&quot;&gt;_option&lt;/span&gt;.Value;
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;//&amp;nbsp;Never&amp;nbsp;actually&amp;nbsp;called:&amp;nbsp;the&amp;nbsp;builder&amp;nbsp;intercepts&amp;nbsp;None&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;public&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;void&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;OnCompleted&lt;/span&gt;(&lt;span style=&quot;color:#2b91af;&quot;&gt;Action&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;continuation&lt;/span&gt;)&amp;nbsp;=&amp;gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#8f08c4;&quot;&gt;throw&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;new&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;NotSupportedException&lt;/span&gt;();
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;public&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;void&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;UnsafeOnCompleted&lt;/span&gt;(&lt;span style=&quot;color:#2b91af;&quot;&gt;Action&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;continuation&lt;/span&gt;)&amp;nbsp;=&amp;gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#8f08c4;&quot;&gt;throw&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;new&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;NotSupportedException&lt;/span&gt;();
+}
+ 
+&lt;span style=&quot;color:blue;&quot;&gt;public&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;sealed&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;class&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;OptionMethodBuilder&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;T&lt;/span&gt;&amp;gt;
+{
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;private&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Option&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;T&lt;/span&gt;&amp;gt;&amp;nbsp;&lt;span style=&quot;color:#1f377f;&quot;&gt;_result&lt;/span&gt;;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;private&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;ExceptionDispatchInfo&lt;/span&gt;?&amp;nbsp;&lt;span style=&quot;color:#1f377f;&quot;&gt;_error&lt;/span&gt;;
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;public&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;static&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;OptionMethodBuilder&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;T&lt;/span&gt;&amp;gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;Create&lt;/span&gt;()&amp;nbsp;=&amp;gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;new&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;OptionMethodBuilder&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;T&lt;/span&gt;&amp;gt;();
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;public&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;void&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;Start&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;TStateMachine&lt;/span&gt;&amp;gt;(&lt;span style=&quot;color:blue;&quot;&gt;ref&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;TStateMachine&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;stateMachine&lt;/span&gt;)
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;where&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;TStateMachine&lt;/span&gt;&amp;nbsp;:&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;IAsyncStateMachine&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;=&amp;gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;stateMachine&lt;/span&gt;.&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;MoveNext&lt;/span&gt;();
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;public&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;void&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;SetStateMachine&lt;/span&gt;(&lt;span style=&quot;color:#2b91af;&quot;&gt;IAsyncStateMachine&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;stateMachine&lt;/span&gt;)&amp;nbsp;{&amp;nbsp;}
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;public&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;void&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;SetResult&lt;/span&gt;(&lt;span style=&quot;color:#2b91af;&quot;&gt;T&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;result&lt;/span&gt;)&amp;nbsp;=&amp;gt;&amp;nbsp;&lt;span style=&quot;color:#1f377f;&quot;&gt;_result&lt;/span&gt;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Option&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;T&lt;/span&gt;&amp;gt;.&lt;span style=&quot;color:#74531f;&quot;&gt;Some&lt;/span&gt;(&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;result&lt;/span&gt;);
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;public&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;void&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;SetException&lt;/span&gt;(&lt;span style=&quot;color:#2b91af;&quot;&gt;Exception&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;exception&lt;/span&gt;)&amp;nbsp;=&amp;gt;&amp;nbsp;&lt;span style=&quot;color:#1f377f;&quot;&gt;_error&lt;/span&gt;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;ExceptionDispatchInfo&lt;/span&gt;.&lt;span style=&quot;color:#74531f;&quot;&gt;Capture&lt;/span&gt;(&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;exception&lt;/span&gt;);
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;public&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Option&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;T&lt;/span&gt;&amp;gt;&amp;nbsp;Task
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;{
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;get&lt;/span&gt;&amp;nbsp;{&amp;nbsp;&lt;span style=&quot;color:#1f377f;&quot;&gt;_error&lt;/span&gt;?.&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;Throw&lt;/span&gt;();&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#8f08c4;&quot;&gt;return&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#1f377f;&quot;&gt;_result&lt;/span&gt;;&amp;nbsp;}
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;}
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;public&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;void&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;AwaitOnCompleted&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;TAwaiter&lt;/span&gt;,&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;TStateMachine&lt;/span&gt;&amp;gt;(&lt;span style=&quot;color:blue;&quot;&gt;ref&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;TAwaiter&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;awaiter&lt;/span&gt;,&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;ref&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;TStateMachine&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;stateMachine&lt;/span&gt;)
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;where&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;TAwaiter&lt;/span&gt;&amp;nbsp;:&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;INotifyCompletion&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;where&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;TStateMachine&lt;/span&gt;&amp;nbsp;:&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;IAsyncStateMachine&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;{
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#8f08c4;&quot;&gt;if&lt;/span&gt;&amp;nbsp;(&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;awaiter&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;is&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;INoneAwaiter&lt;/span&gt;)
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:#1f377f;&quot;&gt;_result&lt;/span&gt;&amp;nbsp;=&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;Option&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;T&lt;/span&gt;&amp;gt;.None;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:green;&quot;&gt;//&amp;nbsp;short-circuit:&amp;nbsp;never&amp;nbsp;resume&amp;nbsp;the&amp;nbsp;state&amp;nbsp;machine&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#8f08c4;&quot;&gt;else&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#8f08c4;&quot;&gt;throw&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;new&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;NotSupportedException&lt;/span&gt;(&lt;span style=&quot;color:#a31515;&quot;&gt;&amp;quot;Only&amp;nbsp;Option&amp;lt;T&amp;gt;&amp;nbsp;can&amp;nbsp;be&amp;nbsp;awaited&amp;nbsp;inside&amp;nbsp;an&amp;nbsp;async&amp;nbsp;Option&amp;lt;T&amp;gt;&amp;nbsp;method.&amp;quot;&lt;/span&gt;);
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;}
+ 
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;public&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;void&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;AwaitUnsafeOnCompleted&lt;/span&gt;&amp;lt;&lt;span style=&quot;color:#2b91af;&quot;&gt;TAwaiter&lt;/span&gt;,&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;TStateMachine&lt;/span&gt;&amp;gt;(&lt;span style=&quot;color:blue;&quot;&gt;ref&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;TAwaiter&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;awaiter&lt;/span&gt;,&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;ref&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;TStateMachine&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;stateMachine&lt;/span&gt;)
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;where&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;TAwaiter&lt;/span&gt;&amp;nbsp;:&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;ICriticalNotifyCompletion&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;where&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;TStateMachine&lt;/span&gt;&amp;nbsp;:&amp;nbsp;&lt;span style=&quot;color:#2b91af;&quot;&gt;IAsyncStateMachine&lt;/span&gt;
+&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;&amp;nbsp;=&amp;gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#74531f;&quot;&gt;AwaitOnCompleted&lt;/span&gt;(&lt;span style=&quot;color:blue;&quot;&gt;ref&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;awaiter&lt;/span&gt;,&amp;nbsp;&lt;span style=&quot;color:blue;&quot;&gt;ref&lt;/span&gt;&amp;nbsp;&lt;span style=&quot;font-weight:bold;color:#1f377f;&quot;&gt;stateMachine&lt;/span&gt;);
+}&lt;/pre&gt;
+            &lt;/details&gt;
+        &lt;/div&gt;
+        &lt;div class=&quot;comment-date&quot;&gt;2026-11-23 16:20 UTC&lt;/div&gt;
+    &lt;/div&gt;
+
+    &lt;div class=&quot;comment&quot; id=&quot;6e5f2c575ab54026b80326ab7235daef&quot;&gt;
+        &lt;div class=&quot;comment-author&quot;&gt;&lt;a href=&quot;/&quot;&gt;Mark Seemann&lt;/a&gt; &lt;a href=&quot;#6e5f2c575ab54026b80326ab7235daef&quot;&gt;#&lt;/a&gt;&lt;/div&gt;
+        &lt;div class=&quot;comment-content&quot;&gt;
+            &lt;p&gt;
+                Thank you for writing. I was, indeed, aware of that option(!), but chose not to discuss it because I was concerned that it would make the article less readable. In any case, I don&apos;t think it changes the conclusion.
+            &lt;/p&gt;
+            &lt;p&gt;
+                The point of the article is that F# is a better programming language than C#. Even if something is &lt;em&gt;possible&lt;/em&gt; in both languages, but one language makes it much harder than the other, then that only demonstrates that one is better than the other.
+            &lt;/p&gt;
+            &lt;p&gt;
+                Whether there is something &lt;em&gt;fundamentally&lt;/em&gt; wrong with using awaitable types as monads, as you (and others) propose, is another question, and to be honest, I don&apos;t (yet) know. One way to attempt to answer that question is to examine whether or not the &lt;a href=&quot;/2022/04/11/monad-laws&quot;&gt;monad laws&lt;/a&gt; hold for such an implementation. Given that the implementation is riddled with exception branches and mutable state, that&apos;s not an easy undertaking.
+            &lt;/p&gt;
+            &lt;p&gt;
+                This also hints at a more practical reason why you don&apos;t see this much in the wild. It&apos;s complicated.
+            &lt;/p&gt;
+            &lt;p&gt;
+                Still, you could argue that most monadic types (like your proposed &lt;code&gt;Option&lt;/code&gt;) are reusable, so even if the implementation is tricky, once implemented and well tested, it could provide benefits to &apos;normal&apos; users. So why don&apos;t we see this more?
+            &lt;/p&gt;
+            &lt;p&gt;
+                A more practical explanation, I&apos;m guessing, is that it&apos;s just a hard sell. It&apos;s not natural to &lt;em&gt;await&lt;/em&gt; an option. What&apos;s asynchronous about it? The same question could be asked of many other monadic types, like &lt;a href=&quot;/2022/05/09/an-either-monad&quot;&gt;Either&lt;/a&gt;, &lt;a href=&quot;/2022/06/20/the-state-monad&quot;&gt;State&lt;/a&gt;, or &lt;a href=&quot;/2022/11/14/the-reader-monad&quot;&gt;Reader&lt;/a&gt;. What&apos;s asynchronous about &lt;em&gt;state&lt;/em&gt;? Why would you await it?
+            &lt;/p&gt;
+            &lt;p&gt;
+                Another question that comes to mind that I honestly don&apos;t know the answer to is this: Theoretically, and in Haskell, a monad is always an &lt;a href=&quot;/2018/10/01/applicative-functors&quot;&gt;applicative functor&lt;/a&gt;, and an applicative functor is always a &lt;a href=&quot;/2018/03/22/functors&quot;&gt;functor&lt;/a&gt;. Thus, we would like our language feature to extend to, and be consistent with, such data structures. Is it possible to make a type awaitable if it&apos;s &lt;em&gt;only&lt;/em&gt; a functor?
+            &lt;/p&gt;
+        &lt;/div&gt;
+        &lt;div class=&quot;comment-date&quot;&gt;2026-12-03 07:20 UTC&lt;/div&gt;
+    &lt;/div&gt;
+&lt;/div&gt;
+&lt;hr&gt;
+   		This blog is totally free, but if you like it, please consider &lt;a href="https://blog.ploeh.dk/support"&gt;supporting it&lt;/a&gt;.</content>
+ </entry>
+ 
+ 
+</feed>

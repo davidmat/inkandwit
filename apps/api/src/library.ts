@@ -2,7 +2,7 @@
  * Data access for one user's library. Every query filters on the user, so a caller holding one
  * user's Library cannot reach another user's rows (docs/data-model.md, "Scoping").
  */
-import { contentText } from "@library/reader/text";
+import { anchor, contentText, describe } from "@library/reader/text";
 import {
   type Block,
   type EnrichmentStatus,
@@ -21,11 +21,12 @@ import {
   type ShelfCounts,
   type ShelfMover,
 } from "@library/schema";
+import { keepTranscripts, mediaOf, withTranscript } from "./body-media";
 import { changeRow } from "./changes";
 import { pendingStatements, sourcePageInsert } from "./encyclopedia/pending";
 import { DayFull, saveBooking, withinDailySaves } from "./fair-use";
 import { Highlights } from "./highlights";
-import { indexStatements } from "./search";
+import { appendToItemIndex, indexStatements } from "./search";
 import { touchStatements } from "./touch";
 import { newId, now } from "./util";
 
@@ -60,7 +61,11 @@ export interface ItemRow {
   updated_at: number;
 }
 
-/** Pipeline stages with a job row (docs/architecture.md, "Capture and ingestion flow"). */
+/**
+ * Pipeline stages with a job row (docs/architecture.md, "Capture and ingestion flow"). The stage
+ * `media` has none of its own: its job is a `transcribe` job whose target is the address of the
+ * video or recording in the body (decision 1053).
+ */
 export type Stage = "snapshot" | "extract" | "transcribe" | "enrich" | "connect" | "visual";
 
 /** A running stage older than this is presumed dead (Queue consumers stop after 15 minutes). */
@@ -122,6 +127,24 @@ export interface SnapshotRecord {
   contentHash: string;
   contentType: string;
   size: number;
+}
+
+/** What an item's content row holds, and the moment it was written: the mark of its version. */
+interface StoredContent {
+  blocks: Block[];
+  extractor: ExtractorInfo;
+  quality: number;
+  trace: string | null;
+  updatedAt: number;
+}
+
+/** Writes of an item's content that found it changed since they read it, before one gives up. */
+const CONTENT_TRIES = 5;
+
+/** Where a reading position is once the text around it changed; as it was when that is gone. */
+function movedOffset(before: string, after: string, offset: number): number {
+  const passage = { start: offset, end: Math.min(before.length, offset + 80) };
+  return anchor(after, describe(before, passage))?.start ?? offset;
 }
 
 export class Library {
@@ -545,7 +568,174 @@ export class Library {
     ]);
   }
 
-  /** Stores the canonical content (replacing any earlier extraction) and marks the item ready. */
+  /** The content row as it is stored, of an item in Deleted too. */
+  private async storedContent(itemId: string): Promise<StoredContent | null> {
+    const row = await this.db
+      .prepare(
+        "SELECT blocks, extractor_name, extractor_version, quality, trace, updated_at FROM contents WHERE user_id = ? AND item_id = ?",
+      )
+      .bind(this.userId, itemId)
+      .first<{
+        blocks: string;
+        extractor_name: string;
+        extractor_version: string;
+        quality: number;
+        trace: string | null;
+        updated_at: number;
+      }>();
+    return (
+      row && {
+        blocks: JSON.parse(row.blocks) as Block[],
+        extractor: { name: row.extractor_name, version: row.extractor_version },
+        quality: row.quality,
+        trace: row.trace,
+        updatedAt: row.updated_at,
+      }
+    );
+  }
+
+  /**
+   * Writes content that was made from the content there was. Transcripts of one body are made side
+   * by side, and beside a new extraction, so a batch that finds the row changed since it was read
+   * fails whole (`contentUnchanged`), and is made again from what is there now.
+   */
+  private async fromStored<T>(
+    itemId: string,
+    write: (stored: StoredContent | null) => Promise<T>,
+  ): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await write(await this.storedContent(itemId));
+      } catch (error) {
+        const changed = /NOT NULL constraint failed: contents\.blocks/.test(String(error));
+        if (!changed || attempt >= CONTENT_TRIES) throw error;
+      }
+    }
+  }
+
+  /** The first statement of such a batch: it breaks the batch when the row is another by now. */
+  private contentUnchanged(itemId: string, stored: StoredContent | null): D1PreparedStatement {
+    return this.db
+      .prepare(
+        "UPDATE contents SET blocks = NULL WHERE user_id = ? AND item_id = ? AND updated_at IS NOT ?",
+      )
+      .bind(this.userId, itemId, stored?.updatedAt ?? null);
+  }
+
+  /**
+   * Puts the transcript of the videos and recordings at `src` in the item's content, ends its job
+   * in the same batch, and has the item enriched (again), so its summary knows what is said. The
+   * item's status is left alone: its page may be on its way through the pipeline once more.
+   */
+  async recordTranscript(itemId: string, src: string, transcript: Block[]): Promise<void> {
+    await this.fromStored(itemId, async (stored) => {
+      const at = Math.max(now(), (stored?.updatedAt ?? 0) + 1);
+      const item = await this.db
+        .prepare(
+          "SELECT enrichment, do_not_process, reading_offset FROM items WHERE user_id = ? AND id = ? AND deleted_at IS NULL",
+        )
+        .bind(this.userId, itemId)
+        .first<{
+          enrichment: EnrichmentStatus;
+          do_not_process: number;
+          reading_offset: number | null;
+        }>();
+      // The item, or the block, went while the transcript was made.
+      if (!item || !stored || !mediaOf(stored.blocks).some((block) => block.src === src)) {
+        await this.jobDone(itemId, "transcribe", at, src).run();
+        return;
+      }
+      const blocks = withTranscript(stored.blocks, src, transcript);
+      const text = contentText(blocks);
+      const enrich = item.do_not_process !== 1 && item.enrichment !== "skipped";
+      const place = item.reading_offset
+        ? movedOffset(contentText(stored.blocks), text, item.reading_offset)
+        : item.reading_offset;
+      const fields = {
+        ...(enrich ? { enrichment: "pending" as const } : {}),
+        ...(place !== item.reading_offset ? { readingOffset: place } : {}),
+      };
+      await this.db.batch([
+        this.contentUnchanged(itemId, stored),
+        // Added to what is indexed, which holds the item's summary and tags too.
+        appendToItemIndex(this.db, this.userId, itemId, contentText(transcript)),
+        ...(enrich ? [this.jobRow(itemId, "enrich", "queued", at)] : []),
+        ...this.contentWrite(itemId, { ...stored, blocks }, at),
+        ...(Object.keys(fields).length ? this.itemUpdate(itemId, fields, at) : []),
+        this.jobDone(itemId, "transcribe", at, src),
+        ...(await new Highlights(this.db, this.userId).reanchorStatements(
+          itemId,
+          text,
+          at,
+          blocks,
+        )),
+      ]);
+    });
+  }
+
+  /** Whether a transcript of the item, or of something in its body, waits or is being made. */
+  async transcriptUnderWay(itemId: string): Promise<boolean> {
+    const row = await this.db
+      .prepare(
+        "SELECT 1 FROM jobs WHERE user_id = ? AND item_id = ? AND stage = 'transcribe' AND status IN ('queued', 'running') LIMIT 1",
+      )
+      .bind(this.userId, itemId)
+      .first();
+    return row !== null;
+  }
+
+  /** Takes a claimed stage's job away, as if it had never been queued. */
+  async forgetJob(itemId: string, stage: Stage, target: string): Promise<void> {
+    await this.db
+      .prepare("DELETE FROM jobs WHERE user_id = ? AND item_id = ? AND stage = ? AND target_id = ?")
+      .bind(this.userId, itemId, stage, target)
+      .run();
+  }
+
+  /** Statements that store content, with its change row. */
+  private contentWrite(
+    itemId: string,
+    content: Omit<StoredContent, "updatedAt">,
+    at: number,
+  ): D1PreparedStatement[] {
+    return [
+      this.db
+        .prepare(
+          `INSERT INTO contents (id, user_id, item_id, blocks, extractor_name, extractor_version, quality, trace, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (item_id) DO UPDATE SET blocks = excluded.blocks, extractor_name = excluded.extractor_name,
+             extractor_version = excluded.extractor_version, quality = excluded.quality, trace = excluded.trace,
+             updated_at = excluded.updated_at, deleted_at = NULL`,
+        )
+        .bind(
+          // One content row per item, so the content's identifier is the item's: concurrent
+          // writers can never log an identifier other than the stored one.
+          itemId,
+          this.userId,
+          itemId,
+          JSON.stringify(content.blocks),
+          content.extractor.name,
+          content.extractor.version,
+          content.quality,
+          content.trace,
+          at,
+          at,
+        ),
+      // Bodies download on demand (docs/architecture.md, "Sync"), so the change carries metadata only.
+      changeRow(this.db, this.userId, "content", itemId, {
+        itemId,
+        extractor: content.extractor,
+        quality: content.quality,
+        updatedAt: at,
+      }),
+    ];
+  }
+
+  /**
+   * Stores the canonical content (replacing any earlier extraction) and marks the item ready. A
+   * video or a recording in it keeps the transcript it had (decision 1049): this is the one place
+   * where that is seen to, whoever writes the content.
+   */
   async recordContent(
     itemId: string,
     content: {
@@ -564,7 +754,21 @@ export class Library {
       layout?: PdfLayout | null;
     },
   ): Promise<{ enrich: boolean }> {
-    const at = now();
+    return this.fromStored(itemId, (stored) =>
+      this.replaceContent(
+        itemId,
+        { ...content, blocks: keepTranscripts(content.blocks, stored?.blocks ?? []) },
+        stored,
+      ),
+    );
+  }
+
+  private async replaceContent(
+    itemId: string,
+    content: Parameters<Library["recordContent"]>[1],
+    stored: StoredContent | null,
+  ): Promise<{ enrich: boolean }> {
+    const at = Math.max(now(), (stored?.updatedAt ?? 0) + 1);
     const state = await this.db
       .prepare(
         "SELECT shelf, shelf_changed_by, do_not_process, enrichment FROM items WHERE user_id = ? AND id = ?",
@@ -591,9 +795,6 @@ export class Library {
             .bind(this.userId, itemId),
         ]
       : [];
-    // One content row per item, so the content's identifier is the item's: concurrent writers can
-    // never log an identifier other than the stored one.
-    const id = itemId;
     // Highlights made on earlier content move to the same passage in the new content.
     const reanchored = await new Highlights(this.db, this.userId).reanchorStatements(
       itemId,
@@ -603,36 +804,11 @@ export class Library {
       content.layout ?? null,
     );
     await this.db.batch([
+      this.contentUnchanged(itemId, stored),
       ...settled,
       ...indexStatements(this.db, this.userId, "item", itemId, itemId, content.title ?? "", text),
       ...(enrichment === "pending" ? [this.jobRow(itemId, "enrich", "queued", at)] : []),
-      this.db
-        .prepare(
-          `INSERT INTO contents (id, user_id, item_id, blocks, extractor_name, extractor_version, quality, trace, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT (item_id) DO UPDATE SET blocks = excluded.blocks, extractor_name = excluded.extractor_name,
-             extractor_version = excluded.extractor_version, quality = excluded.quality, trace = excluded.trace,
-             updated_at = excluded.updated_at, deleted_at = NULL`,
-        )
-        .bind(
-          id,
-          this.userId,
-          itemId,
-          JSON.stringify(content.blocks),
-          content.extractor.name,
-          content.extractor.version,
-          content.quality,
-          JSON.stringify(content.trace),
-          at,
-          at,
-        ),
-      // Bodies download on demand (docs/architecture.md, "Sync"), so the change carries metadata only.
-      changeRow(this.db, this.userId, "content", id, {
-        itemId,
-        extractor: content.extractor,
-        quality: content.quality,
-        updatedAt: at,
-      }),
+      ...this.contentWrite(itemId, { ...content, trace: JSON.stringify(content.trace) }, at),
       ...this.itemUpdate(
         itemId,
         {

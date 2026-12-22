@@ -30,6 +30,7 @@ const sections = [
     text: "Feature specs",
     items: [
       { text: "Periodicals as a feed reader", link: "/periodicals-reader" },
+      { text: "Generated feeds", link: "/generated-feeds" },
       { text: "Modern web standards", link: "/web-standards" },
       { text: "Mixed media in one item", link: "/mixed-media" },
     ],

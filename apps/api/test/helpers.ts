@@ -32,6 +32,9 @@ export const testEnv: Env = {
     async sendBatch(messages: Iterable<{ body: PipelineMessage }>) {
       for (const message of messages) queued.push(message.body);
     },
+    async metrics() {
+      return { backlogCount: queued.length, backlogBytes: 0 };
+    },
   } as unknown as Queue,
 };
 
@@ -115,6 +118,9 @@ export async function passkeyChecked(userId: string, at = Date.now()) {
 export const noFetch: StageDeps = {
   fetchPage: async (url) => {
     throw new Error(`unexpected server fetch of ${url}`);
+  },
+  fetchFile: async (url) => {
+    throw new Error(`unexpected fetch of a file at ${url}`);
   },
   runner: () => (model, body, workload) => gateway.runner(model, body, workload),
 };
