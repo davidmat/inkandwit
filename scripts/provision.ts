@@ -14,7 +14,7 @@ import { applyEdits, modify, parse } from "jsonc-parser";
 import { newVapidKey } from "../apps/api/src/web-push.ts";
 import {
   copyDatabase,
-  LOCATIONS,
+  LOCATION,
   MOVE_CHECK,
   MOVES,
   type MoveCheck,
@@ -147,13 +147,8 @@ async function findOrCreateDatabase(api: Api, name: string, log: Log): Promise<s
     log(`D1 ${name}: exists`);
     return existing;
   }
-  const location = LOCATIONS[name];
-  const created = (
-    await api("POST", "/d1/database", {
-      name,
-      ...(location ? { primary_location_hint: location } : {}),
-    })
-  ).result as { uuid: string };
+  const created = (await api("POST", "/d1/database", { name, primary_location_hint: LOCATION }))
+    .result as { uuid: string };
   log(`D1 ${name}: created`);
   return created.uuid;
 }
@@ -271,7 +266,7 @@ export async function provision(
 
   for (const bucket of resources.r2) {
     if ((await api("GET", `/r2/buckets/${bucket}`)).status === 404) {
-      await api("POST", "/r2/buckets", { name: bucket });
+      await api("POST", "/r2/buckets", { name: bucket, locationHint: LOCATION });
       log(`R2 ${bucket}: created`);
     } else {
       log(`R2 ${bucket}: exists`);

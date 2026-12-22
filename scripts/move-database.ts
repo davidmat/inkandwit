@@ -24,11 +24,11 @@ export type Moves = Record<string, { from: string; location: string }>;
  */
 export const MOVES: Moves = {};
 
-/** Where a database is made when it is not there: near its owner (decision 410). */
-export const LOCATIONS: Record<string, string> = {
-  "library-staging-weur": "weur",
-  "library-production-weur": "weur",
-};
+/**
+ * Where every database and bucket is made (decision 410): near its owner, and where the privacy
+ * policy says that members' data is.
+ */
+export const LOCATION = "weur";
 
 export type SchemaRow = { type: string; name: string; tbl_name: string; sql: string };
 

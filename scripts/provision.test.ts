@@ -155,7 +155,7 @@ describe("provision", () => {
     });
     expect(calls.filter((c) => c.startsWith("POST"))).toEqual([
       'POST /d1/database {"name":"library-staging-weur","primary_location_hint":"weur"}',
-      'POST /r2/buckets {"name":"library-staging-snapshots"}',
+      'POST /r2/buckets {"name":"library-staging-snapshots","locationHint":"weur"}',
       'POST /queues {"queue_name":"library-staging-ingest"}',
       'POST /vectorize/v2/indexes {"name":"library-staging-items","config":{"dimensions":1024,"metric":"cosine"}}',
       'POST /storage/kv/namespaces {"title":"library-staging-oauth-kv"}',
@@ -434,6 +434,13 @@ describe("the keeper's resources (docs/backups.md)", () => {
       expect.objectContaining({ name: "library-staging-weur" }),
     );
     expect(writes.some((w) => w.call.startsWith("DELETE"))).toBe(false);
+    // Each of them holds members' data for a while: in Western Europe, as the privacy policy says.
+    const made = writes.filter((w) => w.call.startsWith("POST"));
+    expect(made).toHaveLength(4);
+    for (const { call, body } of made)
+      expect(body, call).toMatchObject(
+        call.includes("/d1/") ? { primary_location_hint: "weur" } : { locationHint: "weur" },
+      );
     const text = withMoreIds(
       withDatabaseId(keeperConfig, "staging", ids.databaseId as string),
       "staging",
