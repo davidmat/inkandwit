@@ -5,7 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { FeedsService } from "../src";
 import { useWeb } from "../src/page";
 import { runDue } from "../src/run";
-import { feedById, MAX_INTERVAL_MS, REST_AFTER_MS, UNREAD_LIFETIME_MS } from "../src/store";
+import {
+  feedById,
+  MAX_FEEDS,
+  MAX_INTERVAL_MS,
+  MAX_PREVIEWS,
+  REST_AFTER_MS,
+  UNREAD_LIFETIME_MS,
+} from "../src/store";
 
 const T0 = Date.UTC(2026, 11, 22, 12);
 const HOUR = 3600_000;
@@ -70,6 +77,41 @@ beforeEach(async () => {
 afterEach(() => {
   useWeb(null);
   vi.useRealTimers();
+});
+
+describe("how many feeds there may be", () => {
+  /** Feeds made one after another, read or not. */
+  const fill = (n: number, readAt: number | null) =>
+    env.DB.prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
+       INSERT INTO feeds (id, page_url, title, recipe, created_at, changed_at, interval_ms, next_run_at, last_read_at)
+       SELECT 'f' || i, 'https://many.example/' || i, 'Many', '{}', ?2 + i, ?2, 1, ?2, ?3 FROM n`,
+    )
+      .bind(n, T0 - HOUR, readAt)
+      .run();
+  const count = () => env.DB.prepare("SELECT COUNT(*) AS n FROM feeds").first("n");
+
+  it("lets the oldest preview go for a new one, so previews never use the feeds up", async () => {
+    await fill(MAX_FEEDS, null);
+    const made = await make("https://a.example/news", [entry("https://a.example/1", "One", T0)]);
+    expect(made.latest).toHaveLength(1);
+    expect(await count()).toBe(MAX_PREVIEWS);
+    expect(await feedById(env.DB, "f1")).toBeNull();
+    expect(await feedById(env.DB, `f${MAX_FEEDS}`)).not.toBeNull();
+  });
+
+  it("makes no more once there are as many read ones as there may be, and drops none", async () => {
+    await fill(MAX_FEEDS, T0);
+    expect(
+      await service().make({
+        pageUrl: "https://a.example/news",
+        title: "News",
+        recipe: RECIPE,
+        entries: [],
+      }),
+    ).toEqual({ problem: "full" });
+    expect(await count()).toBe(MAX_FEEDS);
+  });
 });
 
 describe("opening a page", () => {

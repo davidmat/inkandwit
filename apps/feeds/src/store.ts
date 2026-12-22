@@ -19,8 +19,13 @@ export const FIRST_INTERVAL_MS = 3 * HOUR;
 export const REST_AFTER_MS = 30 * DAY;
 /** A feed that was made and never read was only a preview, and goes. */
 export const UNREAD_LIFETIME_MS = 2 * DAY;
-/** Feeds there may be, so what this Worker asks of the web in a day has an end. */
+/** Feeds that are read there may be, so what this Worker asks of the web in a day has an end. */
 export const MAX_FEEDS = 1_000;
+/**
+ * Previews kept: feeds made and not read yet. They are counted apart, and the oldest makes way, so
+ * nobody who only looks can use up the feeds everyone shares.
+ */
+export const MAX_PREVIEWS = 200;
 /** Entries kept of one feed, the newest ones. */
 export const KEEP_ENTRIES = 100;
 /** Entries a feed serves. */
@@ -83,24 +88,29 @@ export async function insertFeed(
   at: number,
 ): Promise<FeedRow | null> {
   const id = crypto.randomUUID().replace(/-/g, "");
-  await db
-    .prepare(
-      `INSERT INTO feeds (id, page_url, title, recipe, created_at, changed_at, interval_ms, next_run_at)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM feeds) < ?
+  const crowded =
+    "SELECT id FROM feeds WHERE last_read_at IS NULL ORDER BY created_at DESC, id LIMIT -1 OFFSET ?";
+  await db.batch([
+    db.prepare(`DELETE FROM entries WHERE feed_id IN (${crowded})`).bind(MAX_PREVIEWS - 1),
+    db.prepare(`DELETE FROM feeds WHERE id IN (${crowded})`).bind(MAX_PREVIEWS - 1),
+    db
+      .prepare(
+        `INSERT INTO feeds (id, page_url, title, recipe, created_at, changed_at, interval_ms, next_run_at)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM feeds WHERE last_read_at IS NOT NULL) < ?
        ON CONFLICT(page_url) DO NOTHING`,
-    )
-    .bind(
-      id,
-      input.pageUrl,
-      input.title,
-      JSON.stringify(input.recipe),
-      at,
-      at,
-      FIRST_INTERVAL_MS,
-      at + FIRST_INTERVAL_MS,
-      MAX_FEEDS,
-    )
-    .run();
+      )
+      .bind(
+        id,
+        input.pageUrl,
+        input.title,
+        JSON.stringify(input.recipe),
+        at,
+        at,
+        FIRST_INTERVAL_MS,
+        at + FIRST_INTERVAL_MS,
+        MAX_FEEDS,
+      ),
+  ]);
   return feedOfPage(db, input.pageUrl);
 }
 
