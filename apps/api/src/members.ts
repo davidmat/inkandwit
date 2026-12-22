@@ -141,7 +141,13 @@ export async function changeMember(
       `member.${change}`,
       id,
       {
-        before: { state: stateOf(before) },
+        // The state as the record is written: an account can be paused between the read above
+        // and its removal.
+        beforeSql: {
+          sql: `(SELECT json_object('state', CASE WHEN removal_at IS NOT NULL THEN 'leaving'
+                   WHEN paused_at IS NOT NULL THEN 'paused' ELSE 'open' END) FROM users WHERE id = ?)`,
+          binds: [id],
+        },
         after: { state: after, ...(removalAt ? { removalAt } : {}) },
       },
       at,

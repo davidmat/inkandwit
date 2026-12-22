@@ -1,0 +1,236 @@
+/**
+ * What the audit log says was there before a change (#434, decision 1030). The record reads it
+ * itself, in the batch of the change, so of two changes made at the same moment the second names
+ * what the first one set. Each change here is overtaken by another one of the same setting just
+ * ahead of its batch, the moment a value read by a statement of its own would already be old.
+ */
+import { env } from "cloudflare:test";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import * as changes from "../src/admin";
+import { type Actor, actorOf } from "../src/admin-audit";
+import { forgetSettings, workloadConfig } from "../src/ai";
+import { fairUse, setAllowance, setFairUse } from "../src/fair-use";
+import { GOOGLE_SETTING } from "../src/google";
+import { setIntegration } from "../src/integrations";
+import { switchKey } from "../src/integrations/gateway";
+import { setRequestsOpen } from "../src/invite-requests";
+import { setInvitesLeft } from "../src/invites";
+import { memberLimits, setMemberLimits } from "../src/limits";
+import { changeMember } from "../src/members";
+import { createUser, testEnv } from "./helpers";
+
+/** The database, running `first` once just ahead of the first batch. */
+function overtakenBy(first: () => Promise<unknown>): D1Database {
+  let ran = false;
+  return new Proxy(env.DB, {
+    get(target, key) {
+      if (key === "batch")
+        return async (statements: D1PreparedStatement[]) => {
+          if (!ran) {
+            ran = true;
+            await first();
+          }
+          return target.batch(statements);
+        };
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
+/** The settings are everyone's and the test files share one database: each is put back. */
+type Stored = { key: string; value: string; updated_at: number };
+let stored: Stored[] = [];
+beforeAll(async () => {
+  stored = (
+    await env.DB.prepare("SELECT key, value, updated_at FROM portal_settings").all<Stored>()
+  ).results;
+});
+afterAll(async () => {
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM portal_settings"),
+    ...stored.map((row) =>
+      env.DB.prepare("INSERT INTO portal_settings (key, value, updated_at) VALUES (?, ?, ?)").bind(
+        row.key,
+        row.value,
+        row.updated_at,
+      ),
+    ),
+    env.DB.prepare("DELETE FROM ai_settings"),
+    env.DB.prepare("DELETE FROM reembeds"),
+  ]);
+  forgetSettings();
+});
+
+let actor: Actor;
+beforeAll(async () => {
+  actor = await actorOf(env.DB, (await createUser("Admin of the log")).id, "portal");
+});
+
+const records = async (action: string) =>
+  (
+    await env.DB.prepare(
+      "SELECT before, after FROM admin_audit WHERE admin_id = ? AND action = ? ORDER BY seq",
+    )
+      .bind(actor.id, action)
+      .all<{ before: string; after: string }>()
+  ).results.map((row) => ({ before: JSON.parse(row.before), after: JSON.parse(row.after) }));
+
+/** Makes both changes, the second overtaken by the first, and gives what the log says of them. */
+async function both(
+  action: string,
+  first: (db: D1Database) => Promise<unknown>,
+  second: (db: D1Database) => Promise<unknown>,
+) {
+  await second(overtakenBy(() => first(env.DB)));
+  const log = await records(action);
+  expect(log).toHaveLength(2);
+  expect(log[1]?.before).toEqual(log[0]?.after);
+  return log;
+}
+
+describe("the value before a change, in the audit log", () => {
+  it("is what a change made at the same moment set: a service's switch", async () => {
+    await env.DB.prepare("DELETE FROM portal_settings WHERE key = ?")
+      .bind(switchKey("websearch"))
+      .run();
+    const turn = (on: boolean) => (db: D1Database) =>
+      setIntegration({ ...testEnv, DB: db }, actor, "websearch", on);
+    const log = await both("integration.set", turn(false), turn(false));
+    expect(log).toEqual([
+      { before: { on: true }, after: { on: false } },
+      { before: { on: false }, after: { on: false } },
+    ]);
+  });
+
+  it("holds for two changes sent at once", async () => {
+    const start = (await records("integration.set")).length;
+    await Promise.all([
+      setIntegration(testEnv, actor, "rendering", false),
+      setIntegration(testEnv, actor, "rendering", true),
+    ]);
+    const log = (await records("integration.set")).slice(start);
+    expect(log).toHaveLength(2);
+    expect(log[1]?.before).toEqual(log[0]?.after);
+  });
+
+  it("holds for the request form", async () => {
+    await env.DB.prepare("DELETE FROM portal_settings WHERE key = 'requests_open'").run();
+    const open = (to: boolean) => (db: D1Database) => setRequestsOpen(db, actor, to);
+    const log = await both("requests.set", open(false), open(true));
+    expect(log[0]?.before).toEqual({ open: true });
+  });
+
+  it("holds for signing in with Google", async () => {
+    await env.DB.prepare("DELETE FROM portal_settings WHERE key = ?").bind(GOOGLE_SETTING).run();
+    const turn = (on: boolean) => (db: D1Database) =>
+      changes.setGoogle(
+        { ...testEnv, GOOGLE_CLIENT_ID: "id", GOOGLE_CLIENT_SECRET: "secret", DB: db },
+        actor,
+        on,
+      );
+    const log = await both("ways.google", turn(true), turn(false));
+    expect(log[0]?.before).toEqual({ on: false });
+  });
+
+  it("holds for the limits on members and for fair use, with every figure", async () => {
+    const limits = await memberLimits(env.DB);
+    const limit = (memberCeiling: number) => (db: D1Database) =>
+      setMemberLimits(db, actor, { ...limits, memberCeiling });
+    const members = await both("limits.set", limit(9_001), limit(9_002));
+    expect(members[0]?.before).toEqual(limits);
+
+    // One figure not stored and one that is no number: both are what the app takes them for.
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM portal_settings WHERE key = 'daily_saves'"),
+      env.DB.prepare(
+        `INSERT INTO portal_settings (key, value, updated_at) VALUES ('storage_gb', 'much', 0)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+      ),
+    ]);
+    const settings = await fairUse(env.DB);
+    const fair = (newMemberAllowanceEur: number) => (db: D1Database) =>
+      setFairUse(db, actor, { ...settings, newMemberAllowanceEur });
+    const log = await both("fair-use.set", fair(2.5), fair(12.75));
+    expect(log[0]?.before).toEqual(settings);
+  });
+
+  it("holds for a member's allowance and invitations, and leaves no record of nobody's", async () => {
+    const member = await createUser("Member of the log");
+    const allow = (eur: number) => (db: D1Database) => setAllowance(db, actor, member.id, eur);
+    await both("member.allowance", allow(12.34), allow(20));
+    const left = (n: number) => (db: D1Database) => setInvitesLeft(db, actor, member.id, n);
+    await both("member.invites", left(4), left(2));
+
+    // The account is on its way out by the time the change is made: no change, no record.
+    const leaving = () => changeMember(env.DB, actor, "remove", member.id);
+    expect(await setAllowance(overtakenBy(leaving), actor, member.id, 30)).toEqual({
+      error: "no such member",
+    });
+    expect(await setInvitesLeft(env.DB, actor, member.id, 9)).toEqual({ error: "no such member" });
+    expect(await records("member.allowance")).toHaveLength(2);
+    expect(await records("member.invites")).toHaveLength(2);
+  });
+
+  it("holds for an account paused just before it is removed", async () => {
+    const member = await createUser("Paused then removed");
+    const pause = () => changeMember(env.DB, actor, "pause", member.id);
+    await changeMember(overtakenBy(pause), actor, "remove", member.id);
+    expect((await records("member.remove")).at(-1)).toMatchObject({
+      before: { state: "paused" },
+      after: { state: "leaving" },
+    });
+  });
+
+  it("holds for a model, in the list of its changes too, and re-embeds from what was in use", async () => {
+    await env.DB.prepare("DELETE FROM ai_settings").run();
+    await env.DB.prepare("DELETE FROM ai_settings_changes WHERE changed_by = ?")
+      .bind(actor.id)
+      .run();
+    const chat = (model: string) => (db: D1Database) =>
+      changes.saveSetting(
+        { ...testEnv, DB: db },
+        actor,
+        "summarise",
+        { kind: "chat", model, price: { input: 1, output: 5 } },
+        { via: "admin" },
+      );
+    const log = await both("model.set", chat("a/first"), chat("a/second"));
+    expect(log[0]?.before).toMatchObject({ kind: "chat" });
+    const { results } = await env.DB.prepare(
+      "SELECT before, after FROM ai_settings_changes WHERE changed_by = ? ORDER BY rowid",
+    )
+      .bind(actor.id)
+      .all<{ before: string; after: string }>();
+    expect(results).toHaveLength(2);
+    expect(JSON.parse(results[1]?.before ?? "")).toEqual(JSON.parse(results[0]?.after ?? ""));
+
+    // Another admin chose a new embedding model a moment before this one goes back to the
+    // default. What was in use is the new one, so every library is embedded again.
+    const { embed } = workloadConfig(testEnv);
+    const other = () =>
+      env.DB.prepare(
+        "INSERT INTO ai_settings (workload, setting, updated_by, updated_at) VALUES ('embed', ?, ?, 0)",
+      )
+        .bind(
+          JSON.stringify({
+            kind: "embedding",
+            ...embed,
+            model: "a/new-embedder",
+            price: { input: 1, output: 0 },
+          }),
+          actor.id,
+        )
+        .run();
+    await env.DB.prepare("DELETE FROM reembeds").run();
+    await changes.saveSetting({ ...testEnv, DB: overtakenBy(other) }, actor, "embed", null, {
+      via: "admin",
+    });
+    const again = await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM reembeds WHERE user_id = ? AND model = ?",
+    )
+      .bind(actor.id, embed.model)
+      .first<{ n: number }>();
+    expect(again?.n).toBe(1);
+  });
+});

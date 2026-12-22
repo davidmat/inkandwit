@@ -320,30 +320,31 @@ export async function setInvitesLeft(
   if (typeof id !== "string" || !Number.isInteger(left) || left < 0 || left > INVITES_LEFT_MAX)
     return { error: `A member can have from 0 to ${INVITES_LEFT_MAX} invitations left.` };
   const at = now();
-  const before = await db
-    .prepare(
-      `SELECT u.invites_granted - (SELECT COUNT(*) FROM invites WHERE ${HELD}) AS left
-       FROM users u WHERE u.id = ? AND u.removal_at IS NULL`,
-    )
-    .bind(id, at, id)
-    .first<{ left: number }>();
-  if (!before) return { error: "no such member" };
-  await db.batch([
+  const [, changed] = await db.batch([
+    auditRecord(
+      db,
+      actor,
+      "member.invites",
+      id,
+      {
+        beforeSql: {
+          sql: `(SELECT json_object('left', MAX(0, u.invites_granted
+                   - (SELECT COUNT(*) FROM invites WHERE ${HELD}))) FROM users u WHERE u.id = ?)`,
+          binds: [id, at, id],
+        },
+        after: { left },
+      },
+      at,
+      { sql: "EXISTS (SELECT 1 FROM users WHERE id = ? AND removal_at IS NULL)", binds: [id] },
+    ),
     db
       .prepare(
         `UPDATE users SET invites_granted = (SELECT COUNT(*) FROM invites WHERE ${HELD}) + ?, updated_at = ?
          WHERE id = ? AND removal_at IS NULL`,
       )
       .bind(id, at, left, at, id),
-    auditRecord(
-      db,
-      actor,
-      "member.invites",
-      id,
-      { before: { left: Math.max(0, before.left) }, after: { left } },
-      at,
-    ),
   ]);
+  if (changed?.meta.changes !== 1) return { error: "no such member" };
   return { left };
 }
 
