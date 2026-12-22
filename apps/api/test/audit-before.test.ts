@@ -233,4 +233,19 @@ describe("the value before a change, in the audit log", () => {
       .first<{ n: number }>();
     expect(again?.n).toBe(1);
   });
+
+  it("embeds nothing again when the row it replaces could not be read, so the default was in use", async () => {
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM ai_settings"),
+      env.DB.prepare("DELETE FROM reembeds"),
+      env.DB.prepare(
+        "INSERT INTO ai_settings (workload, setting, updated_by, updated_at) VALUES ('embed', ?, ?, 0)",
+      ).bind('{"kind":"embedding"}', actor.id),
+    ]);
+    await changes.saveSetting(testEnv, actor, "embed", null, { via: "admin" });
+    const started = await env.DB.prepare("SELECT COUNT(*) AS n FROM reembeds").first<{
+      n: number;
+    }>();
+    expect(started?.n).toBe(0);
+  });
 });

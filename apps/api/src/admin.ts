@@ -246,7 +246,9 @@ export async function saveSetting(
     write,
   ]);
   forgetSettings();
-  const before = JSON.parse(recorded?.results[0]?.before ?? "null") as WorkloadSetting;
+  // A stored row the app could not read was not in use: the default was (`storedSettings`).
+  const read = WorkloadSetting.safeParse(JSON.parse(recorded?.results[0]?.before ?? "null"));
+  const before = read.success ? read.data : settingOf(workloadConfig(env), workload);
   const after = settingOf(await effectiveConfig(env, { fresh: true }), workload);
   if (embeddingChanged(before, after)) await startReembed(env, after.model);
 }
