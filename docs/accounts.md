@@ -246,6 +246,8 @@ A member adds a passkey under [Ways to sign in](#ways-to-sign-in), and one who l
 
 Delete the old passkey in Passwords (macOS) or your password manager afterwards, so it is not offered again.
 
+The same workflow has a third purpose, **member**, for staging only: an invite for a new ordinary member, which is how the staging test account is made without anyone's passkey ([Testing on staging](staging-testing.md), decision 940).
+
 ## Pause or remove a member
 
 In the [admin portal](admin-portal.md), under Members, every account that is not an admin's has two actions.

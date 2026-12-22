@@ -71,7 +71,7 @@ export function hostFeeds(url: URL): HostFeeds {
   }
   if (host.endsWith(".substack.com")) return { feeds: [`${url.origin}/feed`], known: true };
 
-  // Mastodon has no host of its own: a profile is `/@name`, or `/@name@its.server` when it is
+  // The fediverse has no host of its own: a profile on one of its servers is `/@name`, or `/@name@its.server` when it is
   // seen from another server.
   const profile = /^@(\w[\w.-]*)(?:@([\w-]+(?:\.[\w-]+)+))?$/.exec(first);
   if (profile) {
