@@ -3,38 +3,28 @@
  * keeps the feed's ETag and Last-Modified for the next request and a hash of the last body, so a
  * feed that ignores validators but has not changed is still recognised as unchanged.
  */
-import { FetchError, publicFetch, readCapped } from "@library/schema/fetch";
-import type { Checked, Connector, EntryDraft, SourceIo } from "../connector";
+import type { Checked, Connector, EntryDraft } from "../connector";
 import { SourceError } from "../connector";
 import { hashText, truncate } from "../text";
+import { discoverFeeds } from "./discover";
 import { readOpml, writeOpml } from "./opml";
 import { type FeedItem, parseFeed } from "./parse";
+import { type FeedCursor, readFeedAddress as read } from "./read";
 
-export interface FeedCursor {
-  etag?: string;
-  lastModified?: string;
-  /** Hash of the last body read. */
-  hash?: string;
-}
+export { decodeFeed, type FeedCursor, MAX_FEED_BYTES } from "./read";
 
-/** Feeds larger than this are refused: no real feed comes close. */
-export const MAX_FEED_BYTES = 5 * 1024 * 1024;
 const SUMMARY_CHARS = 400;
 const CONTENT_CHARS = 100_000;
 /** An entry's HTML is cut at a block's end past this; the API turns it into blocks. */
 export const HTML_CHARS = 1_000_000;
-const TIMEOUT_MS = 30_000;
 /** No real entry attaches more files than this. */
 const MAX_ENCLOSURES = 20;
-
-const ACCEPT =
-  "application/feed+json, application/atom+xml, application/rss+xml, application/rdf+xml;q=0.9, application/xml;q=0.9, text/xml;q=0.9, application/json;q=0.8, text/html;q=0.5, */*;q=0.1";
 
 export const feedConnector: Connector<FeedItem, FeedCursor> = {
   kind: "feed",
   label: "Feed",
   description:
-    "An RSS, Atom or JSON Feed subscription. A site's address works too when it names its feed.",
+    "An RSS, Atom or JSON Feed subscription. A site's address works too: a home page, an article, a YouTube channel, a GitHub repository.",
   fields: [
     {
       name: "address",
@@ -67,6 +57,12 @@ export const feedConnector: Connector<FeedItem, FeedCursor> = {
     } catch {
       return null;
     }
+  },
+
+  finds: "feeds",
+
+  discover(settings, io) {
+    return discoverFeeds(settings.address ?? "", io);
   },
 
   async check(source, io) {
@@ -167,74 +163,6 @@ function favicon(site: string | null): string | null {
     return site ? new URL("/favicon.ico", site).href : null;
   } catch {
     return null;
-  }
-}
-
-/** Fetches a feed conditionally, from public hosts only and up to its size limit (decision 709). */
-async function read(
-  address: string,
-  cursor: FeedCursor | null,
-  io: SourceIo,
-): Promise<"unchanged" | { body: string; response: Response; url: string }> {
-  const headers: Record<string, string> = {
-    Accept: ACCEPT,
-    "User-Agent": "Mozilla/5.0 (compatible; LibraryBot/1.0; feed reader)",
-  };
-  if (cursor?.etag) headers["If-None-Match"] = cursor.etag;
-  if (cursor?.lastModified) headers["If-Modified-Since"] = cursor.lastModified;
-  let response: Response;
-  let url: URL;
-  try {
-    ({ response, url } = await publicFetch(address, {
-      headers,
-      timeoutMs: TIMEOUT_MS,
-      fetch: io.fetch as typeof fetch,
-    }));
-  } catch (error) {
-    if (error instanceof FetchError && (error.failure === "host" || error.failure === "address"))
-      throw new SourceError(`the feed is not on a public host (${error.message})`, false);
-    const detail = error instanceof FetchError ? (error.detail ?? error.message) : String(error);
-    throw new SourceError(`the feed could not be reached (${detail})`);
-  }
-  const drop = () => response.body?.cancel().catch(() => {});
-  if (response.status === 304) {
-    await drop();
-    return "unchanged";
-  }
-  if (response.status === 404 || response.status === 410) {
-    await drop();
-    throw new SourceError(`the feed is gone (${response.status})`, response.status === 404);
-  }
-  if (!response.ok) {
-    await drop();
-    throw new SourceError(`the feed answered ${response.status}`);
-  }
-  let bytes: Uint8Array;
-  try {
-    bytes = await readCapped(response, MAX_FEED_BYTES);
-  } catch (error) {
-    if (error instanceof FetchError && error.failure === "size")
-      throw new SourceError("the feed is too large", false);
-    throw new SourceError(`the feed could not be read (${(error as Error).message})`);
-  }
-  return {
-    body: decodeFeed(bytes.buffer as ArrayBuffer, response.headers.get("Content-Type")),
-    response,
-    url: url.href,
-  };
-}
-
-/** Text in the charset the server or the XML declaration names; UTF-8 otherwise. */
-export function decodeFeed(bytes: ArrayBuffer, contentType: string | null): string {
-  const head = new TextDecoder("latin1").decode(bytes.slice(0, 200));
-  const charset =
-    /charset=["']?([\w-]+)/i.exec(contentType ?? "")?.[1] ??
-    /<\?xml[^>]*encoding=["']([\w-]+)["']/i.exec(head)?.[1] ??
-    "utf-8";
-  try {
-    return new TextDecoder(charset).decode(bytes);
-  } catch {
-    return new TextDecoder("utf-8").decode(bytes);
   }
 }
 

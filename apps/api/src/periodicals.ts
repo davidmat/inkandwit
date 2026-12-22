@@ -20,6 +20,7 @@ import type {
   MarkAllRead,
   Source,
   SourceContent,
+  SourceDiscovery,
   SourceStatus,
   SourceUpdate,
 } from "@library/schema";
@@ -35,6 +36,7 @@ import {
   type SourceIo,
 } from "@library/sources";
 import { changeRow } from "./changes";
+import { discoverSources } from "./link-check";
 import { accountOpenSql } from "./members";
 import { connectorAccount } from "./membership";
 import { newId, now } from "./util";
@@ -390,6 +392,38 @@ export class Periodicals {
       })),
       now(),
     );
+  }
+
+  /**
+   * The sources a form's values lead to (decision 1010), with the subscription of each one already
+   * followed. Reads the web and changes nothing.
+   */
+  async discover(
+    kind: string,
+    values: Record<string, string>,
+  ): Promise<SourceDiscovery | { error: string }> {
+    const connector = connectorFor(kind);
+    if (!connector?.discover) return { error: "this kind of source has nothing to look for" };
+    const fields = readFields(connector, values);
+    if (typeof fields === "string") return { error: fields };
+    const { found, problem } = await discoverSources(connector, fields);
+    const { results: known } = await this.db
+      .prepare(
+        "SELECT id, address FROM sources WHERE user_id = ? AND kind = ? AND deleted_at IS NULL",
+      )
+      .bind(this.userId, kind)
+      .all<{ id: string; address: string }>();
+    const followed = new Map(known.map((row) => [row.address, row.id]));
+    return {
+      sources: found.map((source) => {
+        const prepared = prepareSubscription(connector, source.settings);
+        return {
+          ...source,
+          sourceId: "error" in prepared ? null : (followed.get(prepared.address) ?? null),
+        };
+      }),
+      problem,
+    };
   }
 
   /**

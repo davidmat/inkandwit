@@ -484,6 +484,17 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    name: "periodicals-found",
+    path: "/periodicals",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Subscribe…" }).click();
+      await page.getByLabel("Feed or site address").fill("fieldnotes.example.org");
+      await page.getByRole("button", { name: "Find feeds" }).click();
+      await page.getByRole("group", { name: /^Found at/ }).waitFor();
+    },
+  },
+  {
     name: "periodicals-import",
     path: "/periodicals",
     states: ["ready"],
