@@ -159,13 +159,11 @@ describe("files fetched by the server (#248)", () => {
       delete: async () => {},
     };
     await expect(
-      transcribeStored(
-        bucket as never,
-        { transcribeChunkBytes: 100, transcribe } as never,
-        "user",
-        "item",
-        "media/key",
-      ),
+      transcribeStored(bucket as never, { transcribeChunkBytes: 100, transcribe } as never, {
+        key: "media/key",
+        partial: "partial",
+        priority: "essential",
+      }),
     ).rejects.toThrow(/ended before its size/);
     expect(transcribe).not.toHaveBeenCalled();
   });

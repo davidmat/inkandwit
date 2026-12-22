@@ -23,6 +23,7 @@ import { X_USD_A_POST, xReader } from "../src/integrations/x-booking";
 import { REMOVED_BLOCKS, removedIds, runXCompliance } from "../src/integrations/x-compliance";
 import { itemsOfPosts, refreshOldXArticles } from "../src/integrations/x-refresh";
 import { Ledger } from "../src/ledger";
+import { Library } from "../src/library";
 import { X_POST_UNAVAILABLE } from "../src/pipeline";
 import {
   call,
@@ -956,6 +957,27 @@ describe("saving a link to an X post", () => {
         start_offset: contentText(after).indexOf(quote),
       })),
     );
+
+    // Its transcript stays when the Article is read again once more (step 2, criterion 7).
+    const library = new Library(env.DB, ada.id);
+    await library.recordTranscript(saved.id, "https://video.twimg.com/film.mp4", [
+      { type: "paragraph", content: [{ text: "Said in the film." }], time: { start: 0, end: 4 } },
+    ]);
+    await env.DB.prepare(
+      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":3', ',\"layout\":2') WHERE post_id = ?",
+    )
+      .bind(id)
+      .run();
+    queued.length = 0;
+    expect((await refreshOldXArticles(testEnv, x.api)).refreshed).toBeGreaterThanOrEqual(1);
+    expect((await library.getItem(saved.id))?.status).toBe("queued");
+    await drainQueue(deps);
+    expect((await library.getItem(saved.id))?.status).toBe("ready");
+    const again = JSON.parse(await blocksOf(saved.id)) as Block[];
+    expect(again.find((b) => b.type === "video")).toMatchObject({
+      src: "https://video.twimg.com/film.mp4",
+      transcript: [{ time: { start: 0, end: 4 } }],
+    });
   });
 
   it("reads an Article kept in an older layout again into the item that holds it (#346)", async () => {
