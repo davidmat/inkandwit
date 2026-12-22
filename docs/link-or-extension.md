@@ -19,13 +19,13 @@ A guide to the two ways a page gets into the library, and which one to use for w
 | Podcasts and audio files | Whole, with a transcript | Not needed |
 | GitHub repositories | Whole | Whole |
 | An X post | Whole, through the X API | Whole |
-| An X thread | Whole thread by the author, with quoted posts and pictures | Whole thread, as you see it |
-| An X Article (X's long-form posts) | Title, cover, text and pictures. X's API gives the text without its layout, so headings are guessed and lists, quotes and embedded posts stay plain paragraphs (decision 672). When X gives only the title, the reader says so and links to the Article (decision 670) | Whole Article, with its headings and the pictures inside it |
+| An X thread | Whole thread by the author, with quoted posts, pictures and videos that play | Whole thread, as you see it; a video is its poster |
+| An X Article (X's long-form posts) | Title, cover, text, pictures and videos that play. X's API gives the text without its layout, so headings are guessed and lists, quotes and embedded posts stay plain paragraphs (decision 672). When X gives only the title, the reader says so and links to the Article (decision 670) | Whole Article, with its headings and the pictures inside it; a video is its poster |
 | **Paywalled pages** you subscribe to (news, Substack, Medium) | The teaser, or nothing | **Whole**, as you can read it |
 | **Pages behind a sign-in** (your accounts, intranets, LinkedIn) | The sign-in page, or nothing | **Whole** |
 | **Sites that check for bots** (Cloudflare, DataDome) | Refused, with a note saying so | **Whole**, once you have passed the check yourself |
 
-The rows in bold are where the extension matters. In short: use the extension for anything you pay for and anything you have to sign in to see. On X, a link is enough; the extension still keeps an Article's exact layout (lists, quotes, embedded posts), which X's API does not give. For everything else, a link is as good.
+The rows in bold are where the extension matters. In short: use the extension for anything you pay for and anything you have to sign in to see. On X, a link is enough; the extension still keeps an Article's exact layout (lists, quotes, embedded posts), which X's API does not give, but a video plays only in a thread or an Article saved from a link: x.com does not tell the page where its video files are. For everything else, a link is as good.
 
 ## What the extension adds
 
@@ -43,11 +43,11 @@ The page is still kept as a permanent snapshot either way (decision 12), so you 
 
 **An X thread, from the extension:** one item titled with the author's name and the start of the first post. The reader shows every post of the thread in order, each with its own pictures and video posters, a quoted post set apart under the post that quotes it, and the articles it links to listed as "links to".
 
-**The same thread, from a link:** the same item, read through X's API: every post by the author in order, with pictures, video posters and quoted posts. If X is rate limiting or down when you save, the save is tried again a few times over the next minutes. Only when X refuses the read (the post is gone, or the key is rejected) does the server fall back to the page X shows signed-out visitors, which is usually only the first post.
+**The same thread, from a link:** the same item, read through X's API: every post by the author in order, with pictures, videos and quoted posts. A video plays in the text, and a GIF repeats silently (decision 1044). If X is rate limiting or down when you save, the save is tried again a few times over the next minutes. Only when X refuses the read (the post is gone, or the key is rejected) does the server fall back to the page X shows signed-out visitors, which is usually only the first post.
 
 **An X Article, from the extension:** one item under the Article's own title, with the post's words once, then the cover, the text with its headings and quotes, and its pictures and video posters.
 
-**The same Article, from a link:** one item under the Article's title, with its cover, its whole text and links one paragraph to a line, short title-like lines as headings, and its pictures in the gaps X leaves in the text, in X's order (decision 672). X's API gives an Article as plain text, so lists, quotes and embedded posts stay plain paragraphs, and a picture is in the right place only when X's gaps and its list of pictures match.
+**The same Article, from a link:** one item under the Article's title, with its cover, its whole text and links one paragraph to a line, short title-like lines as headings, and its pictures and videos in the gaps X leaves in the text, in X's order (decision 672). X's API gives an Article as plain text, so lists, quotes and embedded posts stay plain paragraphs, and a picture is in the right place only when X's gaps and its list of pictures match.
 
 **A paywalled page, from a link:** the teaser paragraph and the subscribe box, or, when the site answered with a bot check, an item that says which site blocked the server and asks you to save it with the extension.
 

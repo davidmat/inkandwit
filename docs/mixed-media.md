@@ -19,7 +19,7 @@ The body gains three blocks (decision 1041):
 
 | Block | Fields | What it is |
 |---|---|---|
-| `video` | `src`, `poster`, `caption`, `duration` (seconds), `loop` | A video in the body. `src` is a file a browser can play, or the page of a video on YouTube or Vimeo, in its canonical form (`https://www.youtube.com/watch?v=<id>`, `https://vimeo.com/<id>`). `loop` marks a silent, repeating clip (what X calls a GIF). |
+| `video` | `src`, `poster`, `caption`, `duration` (seconds), `loop` | A video in the body. `src` is a file a browser can play, or the page of a video on YouTube or Vimeo, in its canonical form (`https://www.youtube.com/watch?v=<id>`, `https://vimeo.com/<id>`; an unlisted Vimeo video keeps its key, `https://vimeo.com/<id>/<key>`, decision 1047). `loop` marks a silent, repeating clip (what X calls a GIF). |
 | `audio` | `src`, `title`, `caption`, `duration` | A recording in the body: a file a browser can play. |
 | `embed` | `url`, `title` | Something a page embedded that the app cannot show itself (a Spotify player, a CodePen, a SoundCloud track). It keeps its place and its name, and links to where it lives. |
 
@@ -29,24 +29,24 @@ Diagrams need no new block in this model: a diagram is a picture (an `image` blo
 
 ## Where the blocks come from
 
-- **A page's own files.** A `<video>` or an `<audio>` with an address a browser can open becomes a block, with its poster, its `<track>`-less caption from the `<figcaption>` around it, and the title its element carries. A video whose address is a `blob:` (a player that feeds itself from script) cannot be played elsewhere: it stays a picture of its poster, as before.
+- **A page's own files.** A `<video>` or an `<audio>` with an address a browser can open becomes a block, with its poster, its caption from the `<figcaption>` around it, and the title its element carries. A video whose address is a `blob:` (a player that feeds itself from script) cannot be played elsewhere: it stays a picture of its poster, as before.
 - **Players of the video platforms.** An `<iframe>` of YouTube (also `youtube-nocookie.com` and the `lite-youtube` element many blogs use) or Vimeo becomes a `video` block that names the video's page.
 - **Other embeds, from a short list.** An `<iframe>` of Spotify, SoundCloud, Apple Podcasts, Bandcamp or CodePen becomes an `embed` block. Every other `<iframe>` is still dropped: most are adverts, comment boxes and trackers. The list is `EMBED_HOSTS` in the extractor, and it grows from pages in the corpus.
 - **A video's or an episode's own page.** The page's main player is the item's player, so it is not repeated in the body (the existing rule in `ownMedia`).
-- **X.** The X API names the files of a post's video (`variants`). A video in a post or in an Article becomes a `video` block that plays the best MP4 under 2.5 Mbit/s, and a GIF becomes a looping one (decision 1044). An item kept from X before this is read again by the `x-compliance` step into the same item, as the Article layout of 19/12/2026 was (decision 672), so nobody saves anything again. A post saved with the extension from x.com keeps posters: there the page plays from a `blob:`.
+- **X.** The X API names the files of a post's video (`variants`). A video in a post or in an Article becomes a `video` block that plays the best MP4 under 2.5 Mbit/s, and a GIF becomes a looping one (decision 1044). An item kept from X before this is read again by the `x-compliance` step into the same item, as the Article layout of 19/12/2026 was (decision 672), so nobody saves anything again. That step knows Articles by their layout and has no mark for other posts: a post with a video but no Article that was kept before this keeps its poster, also for a member who saves it now. A post saved with the extension from x.com keeps posters: there the page plays from a `blob:`.
 
 Periodicals reads entries into the same blocks with the same code, so an entry's embedded video plays there too.
 
 ## Playing
 
 - **Nothing is copied** (decision 1042). A video or a recording in a body plays from the address its author published it at, as a picture in a body is shown from its address. The app keeps the address, the poster's address and the caption. If the file does not play (it was removed, or its host refuses other sites), the reader shows the poster with a link to the source, in the app's own words.
-- **Nothing loads until it is pressed** (decision 1043). A file is drawn with its poster and `preload="none"`. A YouTube or Vimeo video is drawn as its poster with a play button; pressing it puts the platform's player there (YouTube's without cookies until it plays). No script of a third party runs in the reader, and a page that is only read tells no platform about it.
+- **Nothing loads until it is pressed** (decision 1043). A file is drawn with its poster and `preload="none"`. A YouTube or Vimeo video is drawn as its poster with a play button; pressing it puts the platform's player there (YouTube's without cookies until it plays). No script of a third party runs in the reader, and a page that is only read tells no platform about it beyond asking for a poster, as for any picture: YouTube's comes from `i.ytimg.com`.
 - **One thing plays at a time.** Starting a video or a recording pauses whatever else plays on the page, the item's own player included.
 - **Controls** are the browser's own in step 1. A long recording in a body gets the app's moves (back 15, on 30, speed) with step 3, when its place is kept.
 
 ## The test corpus
 
-The owner asked for the corpus to grow with mixed pages (22/12/2026): an interview with its recording and its transcript, a podcast with long show notes, a recipe, an article with code and a video. What it held before: two articles with a YouTube player in them, one page with a `<video>`, and one transcript of an interview.
+The owner asked for the corpus to grow with mixed pages (22/12/2026): an interview with its recording and its transcript, a podcast with long show notes, a recipe, an article with code and a video. What it held before: two articles with a YouTube player in them, one page with an `<audio>` (a word spoken aloud), and one transcript of an interview.
 
 Added with step 1 (`corpus/capture.txt`, category `mixed-media`):
 

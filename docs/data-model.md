@@ -11,12 +11,28 @@ This describes entities and relationships, not final column lists. Milestones de
 | User | An account | identity, invite used, admin; its e-mail address, lower-cased, and when that address was confirmed: a confirmed address is unique, an unconfirmed one reserves nothing (decision 807); how many invitations it was given (decision 808); when it was paused and by whom (the admin or its member), and the day it is deleted when it is being removed (decision 801) |
 | Item | Anything saved | type, URL, title, author, the day it says it was published (decision 327), source site, language, shelf (reading, reference, done, stacks) with when and by whom it was moved, progress (unread, in progress or finished, with the share read and the text offset, PDF page or playback position; never changes the shelf), last touched, resurfaced (a Stacks item brought back to Up next), triage score, "not for publication" flag, "do not process" flag (no content sent to model providers) |
 | Snapshot | Original content at save time | belongs to Item; pointer to R2 object; capture method (client or server); content hash |
-| Content | Canonical extracted form | belongs to Item; structured blocks; extractor name and version; quality score |
+| Content | Canonical extracted form | belongs to Item; structured blocks, of any kind in any item ([Content blocks](#content-blocks)); extractor name and version; quality score |
 | Rendition | A derived form of an item | belongs to Item; kind (summary, key points, why-it-matters, transcript, later audio and others); generator and version; status; pointer to data |
 | Highlight | A marked passage or a capture | belongs to Item; kind (text, image, PDF region, video moment); quoted text; prefix and suffix context; position in Content; timestamp range or page coordinates where relevant; for a capture, the media in R2 and its generated description |
 | Note | Owner's writing | attaches to a Highlight, an Item or a Page |
 
 Renditions are the extension point for future forms. Adding a kind requires no schema change.
+
+## Content blocks
+
+An item's content and an entry's are a list of blocks (`Block` in `packages/schema/src/content.ts`). An item's type says what it mainly is, not what its body may hold (decision 1040), so any block may stand in any item.
+
+| Block | Fields | Text in the text model |
+|---|---|---|
+| `paragraph`, `heading` | `content`; a heading's `level`; a transcript passage's `time` | The words |
+| `code`, `math` | `text` and `language`; `latex` | The code, the LaTeX |
+| `list`, `quote`, `table` | `items`, `ordered`, `start`; `blocks`; `rows` | What they hold |
+| `image` | `src`, `alt`, `caption` | The caption |
+| `video` | `src` (a file, or the canonical page of a YouTube or Vimeo video), `poster`, `caption`, `duration` in seconds, `loop` for a silent repeating clip | The caption |
+| `audio` | `src`, `title`, `caption`, `duration` | The caption |
+| `embed` | `url`, `title` | None |
+
+Of the last three only `src` and `url` are always there (decision 1041). No file of theirs is kept: they play from where their author published them (decision 1042). A block of a kind a reader does not know draws nothing and adds no text.
 
 ## Organisation
 
