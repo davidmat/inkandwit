@@ -75,13 +75,17 @@ describe("workload aliases", () => {
         .filter(([file, text]) => !file.endsWith(".d.ts") && pattern.test(text))
         .map(([file]) => file.replace(/^(\.\.\/)+/, ""))
         .sort();
-    // Every place that names the gateway for a call. A new one is listed here once it sends the
-    // header too.
-    const naming = files(/\bgateway: \{/);
-    expect(naming).toEqual(["bench/src/runner.ts", "src/ai.ts"]);
+    // Every place that calls through the gateway: a model by naming it, a web search with the
+    // binding's own method (#418). A new one is listed here once it sends the header too.
+    const naming = /\bgateway: \{|\.websearch\(/;
+    expect(files(naming)).toEqual([
+      "bench/src/runner.ts",
+      "src/ai.ts",
+      "src/integrations/models.ts",
+    ]);
     for (const [file, text] of Object.entries(sources))
-      if (/\bgateway: \{/.test(text) && !file.endsWith(".d.ts")) {
-        const calls = text.split(/\bgateway: \{/).length - 1;
+      if (naming.test(text) && !file.endsWith(".d.ts")) {
+        const calls = text.split(naming).length - 1;
         const headers = text.split("...NO_TEXT_KEPT").length - 1;
         expect(headers, file).toBe(calls);
       }

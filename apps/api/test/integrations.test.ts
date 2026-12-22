@@ -8,7 +8,7 @@
  * through `withPortalSetting`, and reads figures as what a call added, never as a total.
  */
 import { env } from "cloudflare:test";
-import { BudgetRefused } from "@library/ai";
+import { BudgetRefused, NO_TEXT_KEPT } from "@library/ai";
 import {
   INTEGRATIONS,
   type Integration,
@@ -800,6 +800,8 @@ describe("web search behind the gateway", () => {
     const search = async () => (await modelsFor(testEnv, id)).webSearch("queues", "standard");
     expect(await added("websearch", search)).toEqual({ calls: 1, failed: 0 });
     expect(gateway.callsFor("websearch")).toHaveLength(1);
+    // Its query is about what a member reads: the AI Gateway's log is told to keep no text of it.
+    expect(gateway.webSearchHeaders).toEqual(NO_TEXT_KEPT);
     await off("websearch", async () => {
       const during = await added("websearch", async () => {
         // What asked waits as it does when fair use holds a call (the Librarian says so).
