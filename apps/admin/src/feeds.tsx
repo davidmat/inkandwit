@@ -18,6 +18,7 @@ const PROBLEMS: Record<FeedProblem, string> = {
   address: "the address is not on the public web",
   robots: "the site's robots.txt asks for the page not to be read",
   unreachable: "the site did not answer",
+  failed: "the app itself failed; the log of the feeds Worker names the error",
   refused: "the site refused to show the page",
   gone: "the page is gone",
   "no-page": "the address holds no web page",

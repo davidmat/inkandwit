@@ -36,7 +36,10 @@ export function cook(html: string, url: string, recipe: Recipe): PageEntry[] {
   return found;
 }
 
-/** Reads one feed's page now and keeps what came of it. Never throws for the page's sake. */
+/**
+ * Reads one feed's page now and keeps what came of it. Every failure is kept with the feed, one
+ * of the app's own too: a feed that fails without a trace would be read again at every lease's end.
+ */
 export async function runFeed(db: D1Database, row: FeedRow, at: number, fresh = false) {
   let problem: FeedProblem | null = null;
   try {
@@ -54,8 +57,9 @@ export async function runFeed(db: D1Database, row: FeedRow, at: number, fresh = 
       ownFeed: pageFeeds(page.html, page.url)[0] ?? null,
     });
   } catch (error) {
-    if (!(error instanceof PageError)) throw error;
-    problem = error.problem;
+    problem = error instanceof PageError ? error.problem : "failed";
+    // The feed's id and never its page's address: logs name no page a member asked for.
+    if (problem === "failed") console.error("feed run failed", row.id, (error as Error).name);
   }
   // Twice as long after each failure, up to a day.
   const wait = Math.min(MAX_INTERVAL_MS, row.interval_ms * 2 ** Math.min(row.failures, 5));
@@ -138,8 +142,8 @@ export async function runDue(
     Array.from({ length: AT_ONCE }, async () => {
       for (let row = waiting.shift(); row; row = waiting.shift())
         await runFeed(db, row, at).catch((error) =>
-          // The feed's id and never its page's address: logs name no page a member asked for.
-          console.error("feed run failed", row?.id, (error as Error).name),
+          // Not even the failure could be kept: the next run after the lease tries again.
+          console.error("feed run not kept", row?.id, (error as Error).name),
         );
     }),
   );

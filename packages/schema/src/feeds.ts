@@ -31,7 +31,7 @@ export interface FeedPageEntry {
 /**
  * Why a page could not be read, or gave nothing, as a kind: `robots` is the site's own wish,
  * `unreachable`, `refused` and `gone` are its answer, `no-page` is something other than a web
- * page, `empty` a recipe that finds nothing on it.
+ * page, `empty` a recipe that finds nothing on it, and `failed` a fault of the app's own.
  */
 export const FEED_PROBLEMS = [
   "address",
@@ -44,6 +44,7 @@ export const FEED_PROBLEMS = [
   "empty",
   "recipe",
   "full",
+  "failed",
 ] as const;
 export type FeedProblem = (typeof FEED_PROBLEMS)[number];
 

@@ -51,6 +51,7 @@ const PROBLEMS: Record<FeedProblem, string> = {
   recipe:
     "No list of articles was found on this page. Try the page where the site lists its articles.",
   full: "No more feeds can be made now.",
+  failed: "The feed could not be made just now. Try again later.",
 };
 const MADE_ENOUGH = "You have made as many feeds as one day allows. Make this one tomorrow.";
 /**
@@ -58,7 +59,6 @@ const MADE_ENOUGH = "You have made as many feeds as one day allows. Make this on
  * everybody and is never told who asked, so what keeps one member from using it up is here.
  */
 export const DAY_RECIPES = 20;
-const NO_ANSWER = "The feed could not be made just now. Try again later.";
 
 /**
  * Whether the member may have one more recipe written, from the calls the ledger booked. Asked
@@ -153,7 +153,7 @@ export async function makeSource(
     if (error instanceof BudgetRefused) return { error: restingNow(), status: 429 };
     // The kind of error only: its words can hold the page's address.
     console.warn("making a feed failed", { error: (error as Error).name });
-    return none(NO_ANSWER);
+    return none(PROBLEMS.failed);
   }
   const found: Discovered = {
     settings: connector.makes.settings(made.address),

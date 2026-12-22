@@ -324,6 +324,22 @@ describe("the scheduled run", () => {
     });
   });
 
+  it("backs off for a fault of its own too, and logs no address", async () => {
+    const id = await start();
+    site[page] = () => html([["/1", "One"]]);
+    await env.DB.prepare("UPDATE feeds SET recipe = 'no recipe' WHERE id = ?").bind(id).run();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await runDue(env.DB, T0 + 3 * HOUR);
+      expect(logged.mock.calls).toEqual([["feed run failed", id, "SyntaxError"]]);
+    } finally {
+      logged.mockRestore();
+    }
+    const row = await feedById(env.DB, id);
+    expect(row).toMatchObject({ problem: "failed", failures: 1, failing_since: T0 + 3 * HOUR });
+    expect(row?.next_run_at).toBe(T0 + 6 * HOUR);
+  });
+
   it("leaves paused and resting feeds alone, and drops previews nobody took", async () => {
     const id = await start();
     const { id: unread } = await make("https://a.example/other", [
