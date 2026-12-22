@@ -203,6 +203,32 @@ describe("finding a site's sources before subscribing (decision 1010)", () => {
     expect(unknown.status).toBe(422);
   });
 
+  it("says that a look was cut short when it had found nothing by then", async () => {
+    let waiting = () => {};
+    const slow = new Promise<void>((resolve) => {
+      waiting = resolve;
+    });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      useLinkWeb((input, init) => {
+        if (input === SITE) return Promise.resolve(new Response(WEB[SITE] ?? ""));
+        waiting();
+        const signal = init?.signal as AbortSignal;
+        return new Promise((_, reject) => {
+          if (signal.aborted) reject(signal.reason);
+          signal.addEventListener("abort", () => reject(signal.reason));
+        });
+      });
+      const { cookie } = await createUser();
+      const answer = discover(cookie, SITE);
+      await slow;
+      vi.advanceTimersByTime(DISCOVER_MS);
+      expect(await answer).toEqual({ sources: [], problem: "The site took too long to answer." });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("answers with what it found when its time is up, and leaves no fetch open", async () => {
     const signals: AbortSignal[] = [];
     let waiting = () => {};

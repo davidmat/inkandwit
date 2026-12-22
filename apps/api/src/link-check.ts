@@ -73,7 +73,13 @@ export async function discoverSources(
       }),
   };
   try {
-    return (await connector.discover?.(settings, io)) ?? { found: [], problem: null };
+    const { found, problem } = (await connector.discover?.(settings, io)) ?? {
+      found: [],
+      problem: null,
+    };
+    // Cut short with nothing to show is not "there is no feed": the site may only be slow today.
+    const cut = stop.signal.aborted && found.length === 0;
+    return { found, problem: problem ?? (cut ? "The site took too long to answer." : null) };
   } finally {
     clearTimeout(timer);
     stop.abort();
