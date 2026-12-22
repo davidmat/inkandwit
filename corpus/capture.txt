@@ -122,3 +122,6 @@ wikipedia-de-rest non-english https://de.wikipedia.org/wiki/Representational_Sta
 wikipedia-es-aprendizaje-automatico non-english https://es.wikipedia.org/wiki/Aprendizaje_autom%C3%A1tico
 wikipedia-ja-sqlite non-english https://ja.wikipedia.org/wiki/SQLite
 wikipedia-it-algoritmo non-english https://it.wikipedia.org/wiki/Algoritmo
+# podcast apps' episode pages: the audio is found as on an episode's own page (#451, decision 852)
+overcast-episode podcast https://overcast.fm/+ABGreAgKK6A
+pocketcasts-episode podcast https://pca.st/episode/1d094dbe-1230-476c-b33c-f0d4f548af11
