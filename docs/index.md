@@ -69,6 +69,7 @@ The analysis and specification of an epic, written before it was built, with an 
 |---|---|
 | [Deploys and workflows](operations.md) | The environments, how a merge reaches production, rolling back, every workflow, and where configuration and secrets live |
 | [What is kept, and for how long](retention.md) | The period of every kind of data, how a deleted thing goes for good, and the copies outside the database |
+| [Privacy records](privacy-records.md) | What the law asks the owner to have on paper: what is done with personal data and on what ground, the companies that handle it, cookies, the rule for reading stored data, the assessment of the AI, and what to do when data leaks |
 | [Claude Code cloud setup](cloud-setup.md) | The cloud environment that builds the app, and the prompts that start a session |
 | [Chrome Web Store](chrome-web-store.md) | The extension's store listing, why it asks for each permission, and how it is published |
 

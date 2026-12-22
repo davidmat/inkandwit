@@ -4,7 +4,13 @@
  * attempt the item is marked failed and keeps whatever earlier stages produced.
  */
 
-import { BudgetRefused, type Models, REPAIR_PROMPT, type Runner } from "@library/ai";
+import {
+  BudgetRefused,
+  type Models,
+  REPAIR_MAX_TOKENS,
+  REPAIR_PROMPT,
+  type Runner,
+} from "@library/ai";
 import { findMedia } from "@library/extractor/documents";
 import { botWall, extract, type Repair } from "@library/extractor/server";
 import { itemTypeForUrl, MAX_UPLOAD_BYTES, youtubeVideoId } from "@library/schema";
@@ -803,6 +809,7 @@ export function meteredRepair(models: Models): Repair {
           { role: "user", content: `URL: ${url}\n\n${html}` },
         ],
         "essential",
+        { maxTokens: REPAIR_MAX_TOKENS },
       ),
     );
 }

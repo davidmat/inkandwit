@@ -32,6 +32,8 @@ describe("Register", () => {
     fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: " David " } });
     // The terms are named before the account is made, with the privacy policy beside them.
     expect(screen.getByRole("link", { name: "terms of use" }).getAttribute("href")).toBe(TERMS);
+    // And the age an account asks for (decision 968).
+    expect(screen.getByText(/You must be 18 or older/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "privacy policy" }).getAttribute("href")).toBe(PRIVACY);
     await press("Create passkey");
     window.removeEventListener("library:signed-in", signedIn);

@@ -26,7 +26,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | Posts read from X | Kept once for every member. Once a post was kept for 30 days, the job looks every seven days whether a library, Deleted included, still holds it, and deletes it when none does |
 | The database's history | Cloudflare keeps 30 days of it, to undo a mistake. It cannot be edited, and is read only if the whole database is put back to an earlier moment. After that, run **Account removals** and **Retention** at once: they delete again what they had deleted. An item its member deleted permanently in between is back in Deleted, so tell the members |
 | Logs | They hold numbers and no words of a library, but for an error's own text; they are gone after 7 days |
-| Model providers, the web search provider, X | What they received to answer a call is under their own terms ([Privacy policy](https://inkandwit.app/privacy)) |
+| Model providers, the web search provider, X | What they received to answer a call is under their own terms, which [Privacy records](privacy-records.md#who-else-handles-the-data) names |
 
 ## The lists
 
