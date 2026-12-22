@@ -40,6 +40,7 @@ import { ThisDeviceSection } from "./ThisDevice";
 import { usePageTitle } from "./title";
 import { NO_HOVER, useMedia } from "./use-media";
 import { isoDay, Time } from "./when";
+import { DownloadSection } from "./YourData";
 
 const lines = (text: string) =>
   text
@@ -704,6 +705,11 @@ export const PARTS = [
     about: "Save from Chrome, and let an assistant use your library.",
   },
   {
+    id: "data",
+    label: "Your data",
+    about: "Download everything your library keeps.",
+  },
+  {
     id: "account",
     label: "Account",
     about: "Your e-mail address, your ways to sign in, and deleting your account.",
@@ -1134,6 +1140,7 @@ export function MembershipPage({
       </>
     ),
     connections: <ConnectionsSection api={api} />,
+    data: <DownloadSection api={api} />,
     device: (
       <>
         <ThisDeviceSection api={api} pushOn={push} />

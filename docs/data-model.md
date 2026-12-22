@@ -8,15 +8,31 @@ This describes entities and relationships, not final column lists. Milestones de
 
 | Entity | Purpose | Key fields and relations |
 |---|---|---|
-| User | An account | identity, invite used, admin; its e-mail address, lower-cased, and when that address was confirmed: a confirmed address is unique, an unconfirmed one reserves nothing (decision 807); how many invitations it was given (decision 808); when it was paused and by whom (the admin or its member), and the day it is deleted when it is being removed (decision 801) |
+| User | An account | identity, invite used, admin; its e-mail address, lower-cased, and when that address was confirmed: a confirmed address is unique, an unconfirmed one reserves nothing (decision 807); how many invitations it was given (decision 808); when it was paused and by whom (the admin or its member), and the day it is deleted when it is being removed (decision 801); when its member was last seen, to the hour, which the Librarian's scheduled runs ask (decision 990) |
 | Item | Anything saved | type, URL, title, author, the day it says it was published (decision 327), source site, language, shelf (reading, reference, done, stacks) with when and by whom it was moved, progress (unread, in progress or finished, with the share read and the text offset, PDF page or playback position; never changes the shelf), last touched, resurfaced (a Stacks item brought back to Up next), triage score, "not for publication" flag, "do not process" flag (no content sent to model providers) |
 | Snapshot | Original content at save time | belongs to Item; pointer to R2 object; capture method (client or server); content hash |
-| Content | Canonical extracted form | belongs to Item; structured blocks; extractor name and version; quality score |
+| Content | Canonical extracted form | belongs to Item; structured blocks, of any kind in any item ([Content blocks](#content-blocks)); extractor name and version; quality score |
 | Rendition | A derived form of an item | belongs to Item; kind (summary, key points, why-it-matters, transcript, later audio and others); generator and version; status; pointer to data |
 | Highlight | A marked passage or a capture | belongs to Item; kind (text, image, PDF region, video moment); quoted text; prefix and suffix context; position in Content; timestamp range or page coordinates where relevant; for a capture, the media in R2 and its generated description |
 | Note | Owner's writing | attaches to a Highlight, an Item or a Page |
 
 Renditions are the extension point for future forms. Adding a kind requires no schema change.
+
+## Content blocks
+
+An item's content and an entry's are a list of blocks (`Block` in `packages/schema/src/content.ts`). An item's type says what it mainly is, not what its body may hold (decision 1040), so any block may stand in any item.
+
+| Block | Fields | Text in the text model |
+|---|---|---|
+| `paragraph`, `heading` | `content`; a heading's `level`; a transcript passage's `time` | The words |
+| `code`, `math` | `text` and `language`; `latex` | The code, the LaTeX |
+| `list`, `quote`, `table` | `items`, `ordered`, `start`; `blocks`; `rows` | What they hold |
+| `image` | `src`, `alt`, `caption` | The caption |
+| `video` | `src` (a file, or the canonical page of a YouTube or Vimeo video), `poster`, `caption`, `duration` in seconds, `loop` for a silent repeating clip | The caption |
+| `audio` | `src`, `title`, `caption`, `duration` | The caption |
+| `embed` | `url`, `title` | None |
+
+Of the last three only `src` and `url` are always there (decision 1041). No file of theirs is kept: they play from where their author published them (decision 1042). A block of a kind a reader does not know draws nothing and adds no text.
 
 ## Organisation
 
@@ -97,7 +113,7 @@ As built in milestone 13 (migration 0017, decisions 268 to 278): cards are the t
 | Idempotency key | A change sent with an `Idempotency-Key` by the web app's outbox, and its answer, kept seven days so a repeat is not applied twice (decision 485) | user, key, method, path, body hash, state (running, done), kept status, content type and body, time |
 | Push device | A browser that receives the Bulletin's push notifications (decision 528) | user, push endpoint and its keys, time zone, name, created, last pushed |
 | Push send | When a user was last sent a push, and the newest card it told of, so at most one goes out a day (decision 528) | user, last push time, last card time |
-| X capture | An X post's thread as the X API gave it, kept once for every member by post id, so a post is read from X once (decision 667) | first post id, thread (posts as the extension sends them), the thread's post ids (each also a row in a lookup by post id), all ids with quoted posts, fetched, last compliance check, removed (thread emptied). A short-lived claim row per post being read makes a second save close behind wait for the first one's capture instead of reading X again |
+| X capture | An X post's thread as the X API gave it, kept once for every member by post id, so a post is read from X once (decision 667) | first post id, thread (posts as the extension sends them), the thread's post ids (each also a row in a lookup by post id), all ids with quoted posts, fetched, last compliance check, removed (thread emptied), when it was last looked at for a library that holds it: after its first 30 days, one that no library holds is deleted within about a week (decision 964). A short-lived claim row per post being read makes a second save close behind wait for the first one's capture instead of reading X again |
 | X compliance job | One batch compliance job at X, started every six hours (decision 668) | X's job id, status (uploaded, done, failed), download address, post count, captures removed, created, finished |
 | X edit | A kept post that X's compliance check reported as edited, so that the captures holding it are read again once (decision 845). One report a post id: the same report in a later check changes nothing. Like the captures, it belongs to no member | post id, reported, reads X answered without a whole thread (given up at two), done with (read again or given up; empty while it waits) |
 | Integration state | How an outside service of the integrations gateway last answered (decision 844): one row a service, named from the app's own list (X, web search, page rendering, transcripts, podcast directory), written after every call. It holds nothing of a library | service, last success, last failure and its kind (limited, refused, down, unreachable, other; never the error's words), failing since (the first failure after the last success; empty when the latest call succeeded) |
@@ -116,6 +132,7 @@ The model test bench keeps its runs in its own D1 database (runs, results, reser
 - **Events:** record them from the first milestone that produces them. Resurfacing, triage and the interest profile depend on this history.
 - **Shelves:** only the owner moves an item to Done, to Reference or back to Reading, and only the owner archives. On its own the Librarian's one move is aging a Reading item the owner has not touched for 30 days into the Stacks, logged with undo; it makes the other moves only on the owner's instruction (decision 227).
 - **Pages:** only the Librarian writes a page's body, and it never reads or writes the owner's Notes on it. A Collection changes only by the owner's action or instruction.
-- **Deletion:** soft by default. Permanent deletion is an explicit owner action and removes the R2 objects too.
+- **Deletion:** soft first. An item waits in Deleted until its owner deletes it permanently, which removes its files and vectors too. Anything else that was deleted goes for good after 30 days, by the `retention` step (`apps/api/src/retention.ts`, decision 962), and leaves one row in the change log, which says that it is gone. History (activity, answered cards) ages out after a year and leaves none (decision 963): the web app keeps no copy of them past the next reading, and a client that keeps a synced copy (the Apple apps, planned) has to drop them by the same age.
+- **Periods:** every table has a line in `KEPT` in `apps/api/src/retention.ts` with how long its rows stay, and a test fails when one is missing ([What is kept](retention.md), decision 961).
 - **Highlights survive re-extraction:** when Content is regenerated, re-anchor each Highlight by its quoted text and context.
 - **Copies on the web app's device:** the web app's service worker keeps the API's answers, PDF and EPUB files and reader pictures in Cache Storage under the signed-in user's id, as read-only copies for offline reading (decision 525). They are never a source of truth, are never served to another user, and are removed at sign-out or when another user signs in. Changes made offline wait in the web app's outbox (IndexedDB, `library-outbox`) under the user's id until they are sent (decision 526).

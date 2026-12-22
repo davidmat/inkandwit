@@ -116,12 +116,14 @@ describe("change log", () => {
         ) ?? [];
       if (writes.length === 0) continue;
       expect(file).toMatch(
-        /(library|highlights|collections|enrichment|connect|knowledge|media|documents|librarian|activity|bulletin|cards|membership|deletion|captures|touch|memories|x-compliance|encyclopedia\/\w+)\.ts$/,
+        /(library|highlights|collections|enrichment|connect|knowledge|media|documents|librarian|activity|bulletin|cards|membership|deletion|retention|captures|touch|memories|x-compliance|encyclopedia\/\w+)\.ts$/,
       );
-      // `changeRowRead` records a row that was changed in SQL, read in the same batch.
-      expect(text.match(/changeRow(Read)?\(/g)?.length ?? 0, file).toBeGreaterThanOrEqual(
-        writes.length - serverOnly.length,
-      );
+      // `changeRowRead` records a row that was changed in SQL, read in the same batch, and a
+      // sweep over many rows writes their change rows in SQL too.
+      expect(
+        text.match(/changeRow(Read)?\(|INSERT INTO changes/g)?.length ?? 0,
+        file,
+      ).toBeGreaterThanOrEqual(writes.length - serverOnly.length);
     }
   });
 });

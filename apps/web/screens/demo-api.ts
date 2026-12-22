@@ -206,7 +206,7 @@ export const demoApi: Api = {
   getContent: (id) =>
     ok({
       itemId: id,
-      blocks: id === "v1" ? F.VIDEO : F.ARTICLE,
+      blocks: id === "v1" ? F.VIDEO : id === "mm1" ? F.MIXED : F.ARTICLE,
       extractor: { name: "defuddle", version: "1" },
       quality: 0.9,
     }),
@@ -237,6 +237,8 @@ export const demoApi: Api = {
       note: null,
     }),
   createCapture: () => fail(),
+  exportPlan: () => ok(F.EXPORT_PLAN),
+  exportUrl: (part) => `/screens-media/${part}.zip`,
   captureMediaUrl: (id) => `/screens-media/${id}.png`,
   deleteHighlight: () => ok(undefined),
   addNote: () => fail(),

@@ -83,7 +83,7 @@ You have a few invitations to give. Under **Invitations** in Membership, type a 
 
 ## Leaving
 
-You can delete your account yourself, at the end of Membership. It closes at once, and everything in it is deleted 30 days later; signing in within those days offers to keep it. [Accounts, invites and passkeys](accounts.md) says what is deleted.
+You can download everything your library keeps, under **Your data** in Membership. You can delete your account yourself, at the end of Membership. It closes at once, and everything in it is deleted 30 days later; signing in within those days offers to keep it. [Accounts, invites and passkeys](accounts.md) says what is deleted.
 
 ## The terms
 

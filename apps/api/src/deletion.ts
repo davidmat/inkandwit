@@ -6,6 +6,7 @@
  */
 import type { Item, SyncedEntity } from "@library/schema";
 import { changeRow } from "./changes";
+import { wordsAbout } from "./forget";
 import { ITEM_COLUMNS, type ItemRow, toItem } from "./library";
 import { addStored } from "./storage";
 import { newId, now } from "./util";
@@ -234,6 +235,11 @@ export class Deletion {
         )
         .bind(u, itemId, at, stamp);
     const statements: D1PreparedStatement[] = [
+      // What the activity log and the cards say about it, its highlights and its notes: each
+      // quotes a title or a passage (milestone 20, criterion 3).
+      ...wordsAbout(`SELECT ?2 UNION ${highlights} UNION ${notesOf}`, "?3").map((sql) =>
+        this.db.prepare(`${sql} AND ${stillDeleted}`).bind(u, itemId, at, stamp),
+      ),
       scrub("item", "SELECT ?2"),
       scrub("highlight", highlights),
       scrub("note", notesOf),

@@ -88,7 +88,7 @@ export const MEMBER_TABLES = [
   "items",
   "topics",
 ] as const;
-type MemberTable = (typeof MEMBER_TABLES)[number];
+export type MemberTable = (typeof MEMBER_TABLES)[number];
 
 /**
  * The tables whose rows have a vector, named `<kind>:<row id>` (`vectors.ts`). A page's vector
