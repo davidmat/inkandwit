@@ -60,7 +60,8 @@ export async function troubles(env: Env, now: number): Promise<Trouble[]> {
     )
   )
     found.push({ what: "restore-test" });
-  const errors = await env.KEEPER.prepare("SELECT SUM(count) AS n FROM faults WHERE last_at > ?")
+  // By the moment a row begins, so that none counts errors of more than an hour ago.
+  const errors = await env.KEEPER.prepare("SELECT SUM(count) AS n FROM faults WHERE slot > ?")
     .bind(now - HOUR_MS)
     .first<{ n: number | null }>();
   if ((errors?.n ?? 0) >= KEEPER_LATE.errors) found.push({ what: "errors" });
@@ -72,8 +73,8 @@ export async function health(env: Env, now: number): Promise<KeeperHealth> {
   const [faults, backups, restores] = (await env.KEEPER.batch([
     env.KEEPER.prepare(
       `SELECT worker, place, kind, frame, SUM(count) AS count, MIN(first_at) AS firstAt,
-         MAX(last_at) AS lastAt, SUM(CASE WHEN hour > ?2 THEN count ELSE 0 END) AS today
-       FROM faults WHERE hour > ?1 GROUP BY worker, place, kind, frame
+         MAX(last_at) AS lastAt, SUM(CASE WHEN slot > ?2 THEN count ELSE 0 END) AS today
+       FROM faults WHERE slot > ?1 GROUP BY worker, place, kind, frame
        ORDER BY lastAt DESC LIMIT 100`,
     ).bind(now - 7 * 24 * HOUR_MS, now - 24 * HOUR_MS),
     env.KEEPER.prepare(

@@ -88,7 +88,12 @@ describe("counting errors", () => {
     expect(routeOf("no address")).toBe("/:value");
   });
 
-  it("adds to the hour, and forgets after a month", async () => {
+  it("keeps no word of an address that is not a route's", () => {
+    expect(routeOf("https://a.test/items/my-private-diary")).toBe("/items/:value");
+    expect(routeOf("https://a.test/shared/my-private-diary?q=ann")).toBe("/:value/:value");
+  });
+
+  it("adds to the ten minutes, and forgets after a month", async () => {
     const fault = {
       worker: "mcp",
       place: "queue",
@@ -160,6 +165,21 @@ describe("whether all is well", () => {
       { what: "restore-test" },
       { what: "errors" },
     ]);
+  });
+
+  it("counts the errors of the last hour, not those before it", async () => {
+    await backup(HOUR);
+    await tested(HOUR);
+    const at = Date.UTC(2026, 11, 22, 11, 30);
+    const fault = { worker: "api", place: "queue", kind: "Error", frame: "", release: "a" };
+    const early = Array.from({ length: 24 }, () => ({ ...fault, at: at - 1.4 * HOUR }));
+    await countFaults(env.KEEPER, [...early, { ...fault, at: at - HOUR / 2 }]);
+    expect(await troubles(env, at)).not.toContainEqual({ what: "errors" });
+    await countFaults(
+      env.KEEPER,
+      early.map(() => ({ ...fault, at: at - HOUR / 3 })),
+    );
+    expect(await troubles(env, at)).toContainEqual({ what: "errors" });
   });
 
   it("notices when no backup was ever made", async () => {

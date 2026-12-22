@@ -5,7 +5,11 @@
  * from the program's own names and from nothing else, and everything that does not look like one
  * is left out.
  */
-const HOUR_MS = 3600_000;
+import { ROUTE_WORDS } from "./routes";
+
+/** Errors that are alike are one row for every ten minutes. */
+export const SLOT_MS = 600_000;
+const DAY_MS = 24 * 3600_000;
 /** Days a count is kept. */
 export const FAULT_DAYS = 30;
 
@@ -45,23 +49,25 @@ export function frameOf(message: string, stack: string | undefined): string {
 }
 
 /**
- * A path as its route. Ids have digits or capitals in them and no route of the app carries a
- * library's words (decision 849), so what is no plain lowercase word is a value.
+ * A path as its route: the words the program's routes are made of, and everything else a value.
+ * The shape of a word tells nothing, since a name or a title can be in the address someone tries.
  */
 export function routeOf(url: string): string {
   try {
     const parts = new URL(url).pathname.split("/").filter(Boolean).slice(0, 6);
-    return `/${parts.map((part) => (/^[a-z][a-z-]{1,23}$/.test(part) ? part : ":value")).join("/")}`;
+    return `/${parts.map((part) => (ROUTE_WORDS.has(part) ? part : ":value")).join("/")}`;
   } catch {
     return "/:value";
   }
 }
 
+const METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
+
 function placeOf(event: TraceItem["event"]): string {
   if (!event) return "start";
   if ("request" in event) {
     const { method, url } = event.request;
-    return `${/^[A-Z]{3,7}$/.test(method) ? method : "?"} ${routeOf(url)}`;
+    return `${METHODS.has(method) ? method : "?"} ${routeOf(url)}`;
   }
   if ("rpcMethod" in event)
     return `rpc ${/^[A-Za-z_]\w{0,40}$/.test(event.rpcMethod) ? event.rpcMethod : ":value"}`;
@@ -115,8 +121,8 @@ export async function countFaults(db: D1Database, faults: Fault[]): Promise<void
   if (!faults.length) return;
   const same = new Map<string, Fault & { count: number; first: number }>();
   for (const fault of faults) {
-    const hour = Math.floor(fault.at / HOUR_MS);
-    const key = JSON.stringify([fault.worker, fault.place, fault.kind, fault.frame, hour]);
+    const slot = Math.floor(fault.at / SLOT_MS);
+    const key = JSON.stringify([fault.worker, fault.place, fault.kind, fault.frame, slot]);
     const known = same.get(key);
     if (!known) same.set(key, { ...fault, count: 1, first: fault.at });
     else {
@@ -129,7 +135,7 @@ export async function countFaults(db: D1Database, faults: Fault[]): Promise<void
     [...same.values()].map((f) =>
       db
         .prepare(
-          `INSERT INTO faults (worker, place, kind, frame, hour, count, first_at, last_at, release)
+          `INSERT INTO faults (worker, place, kind, frame, slot, count, first_at, last_at, release)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT DO UPDATE SET count = count + excluded.count,
              first_at = MIN(first_at, excluded.first_at),
@@ -141,7 +147,7 @@ export async function countFaults(db: D1Database, faults: Fault[]): Promise<void
           f.place,
           f.kind,
           f.frame,
-          Math.floor(f.at / HOUR_MS) * HOUR_MS,
+          Math.floor(f.at / SLOT_MS) * SLOT_MS,
           f.count,
           f.first,
           f.at,
@@ -153,7 +159,7 @@ export async function countFaults(db: D1Database, faults: Fault[]): Promise<void
 
 export async function forgetFaults(db: D1Database, now: number): Promise<void> {
   await db
-    .prepare("DELETE FROM faults WHERE hour < ?")
-    .bind(now - FAULT_DAYS * 24 * HOUR_MS)
+    .prepare("DELETE FROM faults WHERE slot < ?")
+    .bind(now - FAULT_DAYS * DAY_MS)
     .run();
 }
