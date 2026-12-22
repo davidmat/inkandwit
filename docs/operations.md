@@ -52,16 +52,16 @@ Two deploys never run at once, and a deploy in progress always finishes.
 | Roll back | By hand | One environment back one version (above) |
 | Docs | Merges that touch `docs/` or `skills/`, by hand from `main` | Builds and publishes this site, with the Agent Skill as `library-skill.zip` |
 | Back up or restore | By hand, from `main` | Starts a backup, the restore test or a restore, and waits for it ([Backups and restores](backups.md)) |
-| Watch | Every hour, by hand | Asks whether the app answers and is well, and keeps an issue open for each thing that is wrong ([Alerts](#alerts)) |
+| Watch | Every hour, by hand | Asks whether the app answers and is well, and keeps one issue open while something is wrong ([Alerts](#alerts)) |
 | Create first invite | By hand | The first account of an environment, a passkey for an existing account ([Accounts](accounts.md)), or the staging test account ([Testing on staging](staging-testing.md)) |
 | Chrome Web Store | After production in Deploy, daily, by hand | Builds the extension for the store and uploads and submits it when it changed ([Chrome Web Store](chrome-web-store.md)) |
 | Bench run | By hand, from `main` | Starts a run on the model test bench and reports its comparison ([Model test bench](test-bench.md)) |
 
 ## Alerts
 
-When something is wrong there is an open issue with the label [`alert`](https://github.com/davidmat/inkandwit/issues?q=label%3Aalert). The workflow **Watch** looks every hour, at staging and at production, opens one issue for each thing that is wrong and closes it once it is well again (decision 1080). Nothing is sent by e-mail by the app. To hear of an alert at once, watch the repository's issues in the GitHub app.
+While something is wrong, [the issue with the label `alert`](https://github.com/davidmat/inkandwit/issues?q=label%3Aalert) is open and says what, and since when. The workflow **Watch** looks every hour, at staging and at production, and writes it. It is always the same issue: it is edited while things change, and closed after a day in which all was well (decision 1080). The portal's **Health** page says the same, but for what stops the portal or the keeper itself.
 
-| It opens for | What it means | Where to look |
+| What it names | What it means | Where to look |
 |---|---|---|
 | An address that does not answer | Three tries in a row failed at the API, the web app, the MCP Worker, the portal, the bench, the feeds Worker, the keeper or the landing page | The last deploy; Cloudflare's status page; the Worker's log in the Cloudflare dashboard |
 | The library's database | The keeper could not read it | [Backups and restores](backups.md#which-way-back) |
@@ -72,9 +72,15 @@ When something is wrong there is an open issue with the label [`alert`](https://
 | Many errors | 25 or more within an hour that nobody caught | **Health** in the portal, which says where |
 | The deploy | The last deploy that ended did not go through | [When a deploy goes wrong](#when-a-deploy-goes-wrong) |
 
-All but the first and the last come from the keeper, which says at `/status` what is wrong, in fixed words that anybody may read. The repository is public too, so an issue is made of fixed words only. When the keeper does not answer, its issues stay as they are.
+All but the first and the last come from the keeper, which says at `/status` what is wrong, in fixed words that anybody may read. The repository is public too, so the issue is made of fixed words only: no error's text, no address of a page, nothing of a member. When the keeper does not answer, what it said last stays in the issue.
 
-An issue somebody closes by hand is opened again an hour later while the thing is still wrong. GitHub stops the hourly runs of a public repository in which nothing happened for 60 days; it says so by e-mail, and the workflow is turned on again in the Actions tab.
+An issue somebody closes by hand is opened again within the hour while the thing is still wrong. GitHub stops the hourly runs of a public repository in which nothing happened for 60 days; the workflow is turned on again in the Actions tab.
+
+**No e-mail.** The app sends none. GitHub does by itself, to whoever watches the repository, when an issue is opened or closed and not when it is edited; that is why there is one issue and why it waits a day before it closes, so a fault that comes and goes makes no stream of mail. To have none at all:
+
+- For everything you watch: in GitHub, **Settings**, **Notifications**, under **Watching**, deselect **Email**. What is new still shows in GitHub's own inbox.
+- For this repository alone: on its page, **Watch**, **Custom**, and leave **Issues** out.
+- For runs of workflows that failed: the same **Notifications** page, under **System**, **Actions**.
 
 ## Configuration and secrets
 

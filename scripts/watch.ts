@@ -1,8 +1,10 @@
 /**
  * The watch (docs/operations.md, "Alerts"; decision 1080): asks every hour whether each part of
  * the app answers, whether the keeper finds something wrong, and whether the last deploy went
- * through. Each thing that is wrong has one open issue with the label `alert`, which this closes
- * once the thing is well again.
+ * through. What is wrong stands in one issue with the label `alert`, always the same one: it is
+ * opened when something goes wrong, edited while that changes, and closed after a day of being well.
+ * GitHub sends e-mail for an issue that is opened or closed and none for an edit, and the owner
+ * wants no e-mail alerts: a fault that comes and goes must not send one each time.
  *
  * The repository is public, so an issue is made of the fixed words below and of nothing an answer
  * says: a word it does not know is left out.
@@ -65,7 +67,7 @@ const TROUBLE_WORDS: Record<Trouble["what"], { title: string; body: string }> = 
 };
 
 export interface Alert {
-  /** The same thing gone wrong has the same key; an issue carries it in a comment. */
+  /** The same thing gone wrong has the same key; the issue carries it in a comment. */
   key: string;
   title: string;
   body: string;
@@ -151,40 +153,70 @@ export async function deploys(github: GitHub): Promise<Alert[]> {
 }
 
 const LABEL = "alert";
-const FOOTER = "\n\n---\n_Written by the Watch workflow, which closes this once it is well again._";
-const mark = (key: string) => `<!-- alert: ${key} -->`;
+/** The issue closes once all has been well for this long. */
+export const WELL_FOR_MS = 24 * 60 * 60 * 1000;
+const TITLE = "Alerts: what is wrong now";
+const MARK = "<!-- the watch's issue -->";
+const FOOTER =
+  "---\n_Written by the Watch workflow, which edits this every hour and closes it after a day of being well._";
 
-/** Opens an issue for what is newly wrong and closes those of what is well. */
+/** One thing that is wrong, as it stands in the issue: its key and since when, then its words. */
+const entry = ({ key, title, body }: Alert, since: string) =>
+  `<!-- alert: ${key} since ${since} -->\n### ${title}\n\nSince ${since.slice(0, 16).replace("T", " ")} UTC. ${body}\n<!-- end -->`;
+const ENTRY = /<!-- alert: (\S+) since (\S+) -->\n[\s\S]*?\n<!-- end -->/g;
+const WELL = /<!-- well since (\S+) -->/;
+
+/** Writes what is wrong into the one issue, and opens or closes it when that is due. */
 export async function settle(
   github: GitHub,
   alerts: Alert[],
   unknown: string[],
   log: (line: string) => void,
+  at = new Date(),
 ): Promise<void> {
+  const now = at.toISOString();
   // The label is one only the repository's own people and workflows can give.
-  const open = (await github("GET", `/issues?state=open&labels=${LABEL}&per_page=100`)) as {
-    number: number;
-    body: string | null;
-  }[];
-  const keyOf = (body: string | null) => body?.match(/^<!-- alert: (\S+) -->/)?.[1];
-  const there = new Set(open.map((issue) => keyOf(issue.body)));
-  for (const { key, title, body } of alerts) {
-    log(`${title}${there.has(key) ? " (has an issue)" : ""}`);
-    if (there.has(key)) continue;
-    await github("POST", "/issues", {
-      title,
-      body: `${mark(key)}\n${body}${FOOTER}`,
-      labels: [LABEL],
-    });
+  const labelled = (await github(
+    "GET",
+    `/issues?state=all&labels=${LABEL}&sort=created&direction=asc&per_page=100`,
+  )) as { number: number; state: string; body: string | null }[];
+  // One somebody wrote by hand is theirs.
+  const issue = labelled.find(({ body }) => body?.startsWith(MARK));
+  const open = issue?.state === "open";
+  // What a closed issue says is over.
+  const before = open ? (issue?.body ?? "") : "";
+  const old = new Map(
+    [...before.matchAll(ENTRY)].map(([text, key, since]) => [key, { text, since }]),
+  );
+  const entries: string[] = [];
+  for (const alert of alerts) {
+    log(alert.title);
+    entries.push(entry(alert, old.get(alert.key)?.since ?? now));
   }
+  // What nothing could be found out about stays as it was.
   const wrong = new Set(alerts.map((alert) => alert.key));
-  for (const { number, body } of open) {
-    const key = keyOf(body);
-    // One somebody wrote by hand is theirs to close.
-    if (!key || wrong.has(key) || unknown.some((start) => key.startsWith(start))) continue;
-    await github("POST", `/issues/${number}/comments`, { body: "This is well again." });
-    await github("PATCH", `/issues/${number}`, { state: "closed", state_reason: "completed" });
-    log(`#${number} is well again (${key})`);
+  for (const [key, { text }] of old)
+    if (key && !wrong.has(key) && unknown.some((start) => key.startsWith(start)))
+      entries.push(text);
+
+  if (entries.length) {
+    const body = [MARK, ...entries, FOOTER].join("\n\n");
+    if (!issue) await github("POST", "/issues", { title: TITLE, body, labels: [LABEL] });
+    else if (!open) await github("PATCH", `/issues/${issue.number}`, { body, state: "open" });
+    else if (body !== before) await github("PATCH", `/issues/${issue.number}`, { body });
+    return;
+  }
+  if (!issue || !open) return;
+  const since = before.match(WELL)?.[1];
+  if (since && at.getTime() - Date.parse(since) >= WELL_FOR_MS) {
+    await github("PATCH", `/issues/${issue.number}`, {
+      state: "closed",
+      state_reason: "completed",
+    });
+    log("Well for a day: the issue is closed");
+  } else if (!since) {
+    const body = [MARK, `<!-- well since ${now} -->`, "All is well again.", FOOTER].join("\n\n");
+    await github("PATCH", `/issues/${issue.number}`, { body });
   }
 }
 

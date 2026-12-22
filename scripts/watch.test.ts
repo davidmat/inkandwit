@@ -11,24 +11,26 @@ const web = (troubles: unknown, away: string[] = []) =>
     return url.endsWith("/status") ? Response.json({ troubles }) : new Response("ok");
   }) as typeof fetch;
 
-/** GitHub's issues, in memory. */
+/** GitHub's issues, in memory, and what was written to them. */
 function issues(...bodies: string[]) {
   const all = bodies.map((body, i) => ({ number: i + 1, body, title: "", state: "open" }));
-  const calls: string[] = [];
+  const writes: { method: string; body: Record<string, unknown> }[] = [];
   const github: GitHub = async (method, path, body) => {
-    calls.push(`${method} ${path}`);
-    if (method === "GET") return all.filter((issue) => issue.state === "open");
+    if (method === "GET") return structuredClone(all);
+    writes.push({ method, body: body as Record<string, unknown> });
     if (path === "/issues") {
       const issue = body as { title: string; body: string; labels: string[] };
       expect(issue.labels).toEqual(["alert"]);
       all.push({ ...issue, number: all.length + 1, state: "open" });
       return {};
     }
-    const issue = all[Number(path.split("/")[2]) - 1];
-    if (method === "PATCH" && issue) issue.state = (body as { state: string }).state;
+    const found = all[Number(path.split("/")[2]) - 1];
+    if (found) Object.assign(found, body);
     return {};
   };
-  return { all, calls, github };
+  /** The writes GitHub sends e-mail for: an issue that is made, opened or closed, or a comment. */
+  const loud = () => writes.filter(({ method, body }) => method === "POST" || "state" in body);
+  return { all, writes, loud, github };
 }
 
 describe("looking at an environment", () => {
@@ -98,32 +100,51 @@ describe("the last deploy", () => {
   });
 });
 
-describe("the issues", () => {
+describe("the issue", () => {
   const alert = (key: string): Alert => ({ key, title: key, body: "It is wrong." });
   const quiet = () => {};
+  const hour = (n: number) => new Date(Date.UTC(2026, 11, 22) + n * 3_600_000);
 
-  it("are opened once, stay while it is wrong, and close when it is well", async () => {
-    const { all, github } = issues();
-    await settle(github, [alert("production/away/api"), alert("deploy")], [], quiet);
-    await settle(github, [alert("production/away/api"), alert("deploy")], [], quiet);
-    expect(all.map((i) => [i.title, i.state])).toEqual([
-      ["production/away/api", "open"],
-      ["deploy", "open"],
-    ]);
-    await settle(github, [alert("deploy")], [], quiet);
-    expect(all.map((i) => i.state)).toEqual(["closed", "open"]);
-    // The next time is another issue.
-    await settle(github, [alert("production/away/api"), alert("deploy")], [], quiet);
-    expect(all.map((i) => i.state)).toEqual(["closed", "open", "open"]);
+  it("is one for everything that is wrong, edited as that changes", async () => {
+    const { all, writes, loud, github } = issues();
+    await settle(github, [alert("production/away/api"), alert("deploy")], [], quiet, hour(0));
+    await settle(github, [alert("production/away/api"), alert("deploy")], [], quiet, hour(1));
+    // Nothing changed, so nothing was written.
+    expect(writes).toHaveLength(1);
+    await settle(github, [alert("deploy"), alert("staging/away/api")], [], quiet, hour(2));
+    expect(all).toHaveLength(1);
+    expect(all[0]?.body).not.toContain("production/away/api");
+    expect(all[0]?.body).toContain("alert: deploy since 2026-12-22T00:00");
+    expect(all[0]?.body).toContain("alert: staging/away/api since 2026-12-22T02:00");
+    expect(loud()).toHaveLength(1);
   });
 
-  it("stay as they are when nothing could be found out, or when somebody wrote them", async () => {
-    const { all, github } = issues(
-      "<!-- alert: production/trouble/backup -->\nIt is wrong.",
-      "<!-- alert: staging/trouble/backup -->\nIt is wrong.",
-      "Please look at this",
-    );
-    await settle(github, [], ["production/trouble/"], quiet);
-    expect(all.map((i) => i.state)).toEqual(["open", "closed", "open"]);
+  it("makes no noise for a fault that comes and goes, and closes after a day of being well", async () => {
+    const { all, loud, github } = issues();
+    for (let n = 0; n < 48; n++)
+      await settle(github, n % 2 ? [] : [alert("production/away/api")], [], quiet, hour(n));
+    expect(all).toHaveLength(1);
+    expect(loud()).toHaveLength(1);
+    // The last hour of those was well, and so are the next.
+    for (let n = 48; n < 71; n++) await settle(github, [], [], quiet, hour(n));
+    expect(all[0]?.state).toBe("open");
+    await settle(github, [], [], quiet, hour(71));
+    expect(all[0]?.state).toBe("closed");
+    await settle(github, [], [], quiet, hour(72));
+    expect(loud()).toHaveLength(2);
+    // The next time it is the same issue, and the time starts again.
+    await settle(github, [alert("production/away/api")], [], quiet, hour(100));
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ state: "open", body: expect.stringContaining("2026-12-26T04") });
+  });
+
+  it("keeps what nothing could be found out about, and leaves what somebody wrote", async () => {
+    const { all, github } = issues("Please look at this");
+    const both = [alert("production/trouble/backup"), alert("staging/trouble/backup")];
+    await settle(github, both, [], quiet, hour(0));
+    await settle(github, [], ["production/trouble/"], quiet, hour(1));
+    expect(all[1]?.body).toContain("production/trouble/backup");
+    expect(all[1]?.body).not.toContain("staging/trouble/backup");
+    expect(all[0]).toMatchObject({ body: "Please look at this", state: "open" });
   });
 });

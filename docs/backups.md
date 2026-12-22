@@ -98,7 +98,7 @@ Its own list of backups and restores is in a small database (`library-keeper-<en
 
 ## Whether it works
 
-The portal's **Health** page shows the last seven backups and restores with their outcome ([Admin portal](admin-portal.md#health)). When no good backup was made for 36 hours, or no restore test passed for nine days, an issue is opened ([Alerts](operations.md#alerts)).
+The portal's **Health** page shows the last seven backups and restores with their outcome ([Admin portal](admin-portal.md#health)). When no good backup was made for 36 hours, or no restore test passed for nine days, it is named in the alert issue ([Alerts](operations.md#alerts)).
 
 ## What a deletion means here
 
