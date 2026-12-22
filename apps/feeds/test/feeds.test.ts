@@ -191,12 +191,17 @@ describe("opening a page", () => {
     expect(await service().open("https://b.example/news")).toEqual({ problem: "unreachable" });
   });
 
-  it("asks the robots.txt of the site a page moved to", async () => {
+  it("asks the robots.txt of the site a page moved to, before the page itself", async () => {
     site["https://a.example/news"] = () => Response.redirect("https://c.example/closed", 301);
     site["https://c.example/closed"] = () => html([["/1", "One"]]);
     site["https://c.example/robots.txt"] = () =>
       new Response("User-agent: LibraryBot\nDisallow: /");
     expect(await service().open("https://a.example/news")).toEqual({ problem: "robots" });
+    expect(asked.map((a) => a.url)).toEqual([
+      "https://a.example/robots.txt",
+      "https://a.example/news",
+      "https://c.example/robots.txt",
+    ]);
   });
 });
 

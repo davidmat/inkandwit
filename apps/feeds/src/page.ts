@@ -52,18 +52,16 @@ export async function readPage(
   since: { etag: string | null; lastModified: string | null } | null,
   at: number,
 ): Promise<ReadPage | "unchanged"> {
-  await checkRobots(db, address, at);
   const headers: Record<string, string> = {
     Accept: "text/html,*/*;q=0.1",
     "User-Agent": USER_AGENT,
   };
   if (since?.etag) headers["If-None-Match"] = since.etag;
   if (since?.lastModified) headers["If-Modified-Since"] = since.lastModified;
-  const { response, url } = await get(address, headers);
+  const { response, url } = await get(address, headers, (hop) => checkRobots(db, hop.href, at));
   const drop = () => response.body?.cancel().catch(() => {});
   url.hash = "";
   try {
-    if (url.href !== address) await checkRobots(db, url.href, at);
     if (response.status === 304) return "unchanged";
     if (response.status === 404 || response.status === 410) throw new PageError("gone");
     if ([401, 402, 403, 429, 451].includes(response.status)) throw new PageError("refused");
@@ -82,14 +80,21 @@ export async function readPage(
   };
 }
 
-async function get(address: string, headers: Record<string, string>) {
+/** `before` is asked about the address and each one it redirects to, ahead of its request. */
+async function get(
+  address: string,
+  headers: Record<string, string>,
+  before?: (url: URL) => Promise<void>,
+) {
   try {
     return await publicFetch(address, {
       headers,
       timeoutMs: TIMEOUT_MS,
+      ...(before ? { before } : {}),
       fetch: web as typeof fetch,
     });
   } catch (error) {
+    if (error instanceof PageError) throw error;
     const host = error instanceof FetchError && ["host", "address"].includes(error.failure);
     throw new PageError(host ? "address" : "unreachable");
   }
