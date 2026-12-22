@@ -205,6 +205,19 @@ describe("Periodicals as a feed reader", () => {
     );
   });
 
+  it("says that a new subscription is being read, not that everything was", async () => {
+    render(
+      <Periodicals
+        api={api({
+          sources: async () => ({ sources: [source({ status: "pending", unreadCount: 0 })] }),
+          entries: async () => ({ entries: [], next: null }),
+        })}
+      />,
+    );
+    expect(await screen.findByText(/A new subscription is being read/)).toBeTruthy();
+    expect(screen.queryByText(/You have read everything/)).toBeNull();
+  });
+
   it("opens an entry in the reader, marks it read and keeps the row in the Unread list", async () => {
     const markEntryRead = vi.fn(async (id: string, read: boolean) =>
       entry({ id, readAt: read ? 99 : null }),

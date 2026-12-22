@@ -709,7 +709,9 @@ export function PeriodicalsPage({
   );
 
   const emptyList =
-    list.view === "unread" ? (
+    checking && list.view !== "saved" ? (
+      <Empty>A new subscription is being read. Its entries appear here in a moment.</Empty>
+    ) : list.view === "unread" ? (
       <Empty>
         You have read everything.{" "}
         <a href={placeHref({ ...list, view: "all", entry: null })}>Show all entries</a>. Entries
