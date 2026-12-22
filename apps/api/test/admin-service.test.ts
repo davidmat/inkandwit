@@ -19,7 +19,7 @@ import {
   type PortalReport,
   type PortalStatistics,
 } from "@library/schema";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished } from "vitest";
 import * as changes from "../src/admin";
 import { runJobNow, withoutLibraryWords } from "../src/admin-jobs";
 import {
@@ -42,11 +42,13 @@ import {
 } from "../src/invite-requests";
 import { setInvitesLeft } from "../src/invites";
 import { memberLimits, setMemberLimits } from "../src/limits";
+import { useFeeds } from "../src/made-feeds";
 import { changeMember } from "../src/members";
 import { readReport, readReportCopy } from "../src/reports";
 import { rollUp } from "../src/statistics";
 import { newId, sha256Hex } from "../src/util";
 import { SoftwareAuthenticator } from "./authenticator";
+import { StandInFeeds } from "./feeds";
 import {
   ARTICLE,
   call,
@@ -448,6 +450,15 @@ const CALLS: Record<
   integrations: (api, token) => api.integrations(token),
   // On, as every service is until it is turned off: the test files share one database.
   setIntegration: (api, token) => api.setIntegration(token, "websearch", true),
+  feeds: (api, token) => api.feeds(token),
+  feed: (api, token) => api.feed(token, "no-such-feed"),
+  previewFeed: (api, token) => api.previewFeed(token, "no-such-feed", { entry: "li" }),
+  changeFeed: (api, token) =>
+    api.changeFeed(token, "no-such-feed", { title: "", recipe: { entry: "li" } }),
+  repairFeed: (api, token) => api.repairFeed(token, "no-such-feed"),
+  setFeedPaused: (api, token) => api.setFeedPaused(token, "no-such-feed", true),
+  runFeed: (api, token) => api.runFeed(token, "no-such-feed"),
+  removeFeed: (api, token) => api.removeFeed(token, "no-such-feed"),
   models: (api, token) => api.models(token),
   setModel: (api, token) =>
     api.setModel(token, "summarise", {
@@ -478,6 +489,9 @@ const CALLS: Record<
   audit: (api, token) => api.audit(token),
   recordOutsideRead: (api, token) => api.recordOutsideRead(token, "security", "database"),
 };
+
+const FEED_PAGE = "https://listed.example.com/";
+const FEED_RECIPE = { entry: "li", link: "a", title: null, date: null, summary: null };
 
 describe("a portal session", () => {
   it("names every method of the service in the contract's list and in CALLS", () => {
@@ -668,6 +682,9 @@ describe("the audit log", () => {
       "fairUse",
       "statistics",
       "integrations",
+      "feeds",
+      "feed",
+      "previewFeed",
       "models",
       "invites",
       "requests",
@@ -686,6 +703,16 @@ describe("the audit log", () => {
     const made = await service().createInvite(token, { note: "to withdraw", days: 7 });
     if (isRefused(made) || "error" in made) throw new Error("no invite");
     const member = await createUser("Member");
+    const feeds = new StandInFeeds();
+    feeds.pages[FEED_PAGE] = "<html><body><p>Nothing listed</p></body></html>";
+    useFeeds(feeds);
+    onTestFinished(() => useFeeds(new StandInFeeds()));
+    const feed = await feeds.make({
+      pageUrl: FEED_PAGE,
+      title: "Listed",
+      recipe: FEED_RECIPE,
+      entries: [],
+    });
     const calls: typeof CALLS = {
       ...CALLS,
       revokeInvite: (api, session) => api.revokeInvite(session, made.invite.id),
@@ -698,6 +725,12 @@ describe("the audit log", () => {
         api.declineRequest(session, await requestFrom("decline")),
       answerDataRequest: async (api, session) =>
         api.answerDataRequest(session, await askedBy(member.id), "It is done."),
+      changeFeed: (api, session) =>
+        api.changeFeed(session, feed.id, { title: "", recipe: FEED_RECIPE }),
+      repairFeed: (api, session) => api.repairFeed(session, feed.id),
+      setFeedPaused: (api, session) => api.setFeedPaused(session, feed.id, true),
+      runFeed: (api, session) => api.runFeed(session, feed.id),
+      removeFeed: (api, session) => api.removeFeed(session, feed.id),
       report: (api, session) => api.report(session, page.share),
       reportCopy: (api, session) => api.reportCopy(session, page.share),
     };
@@ -1196,6 +1229,7 @@ describe("what the portal can see", () => {
       statistics: await api.statistics(token, 90),
       integrations: await api.integrations(token),
       setIntegration: await api.setIntegration(token, "rendering", true),
+      feeds: await api.feeds(token),
       models: await api.models(token),
       invites: await api.invites(token),
       jobs: await api.jobs(token),

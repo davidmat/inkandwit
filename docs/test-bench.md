@@ -69,6 +69,7 @@ The build reads only the repository, so it runs offline and spends nothing. Mate
 | `transcribe` | 20 corpus paragraphs read aloud, and the 2 public-domain recordings of the old set | Paragraphs of `expected.md`, read by the `BENCH` voices the first time a run needs them and kept in `MEDIA`, paid from that run's budget (the hold includes it); the recordings have no reference text and are scored on phrases they say, like `watch` |
 | `describe` | 20 figures with captions from corpus pages | The image's address in the page, its caption and alt text; the image is fetched by the bench Worker the first time a run needs it (with a User-Agent of its own, which Wikimedia requires) and kept in `MEDIA` |
 | `websearch` | 20 questions a corpus page answers | The page's title and subject; the page's address is the expected result |
+| `recipe` | 38 listing pages of sites that also have a feed | `listing-corpus/<site>/`: the page's outline as the app sends it, the page to run the recipe on, and the feed's entries that the page links to ([Generated feeds](generated-feeds.md#the-listing-corpus)) |
 | `agent` | 20 questions over a shelf of 12 short items | Hand-written questions with the items to cite and phrases the answer needs (`apps/bench/data/agent.json`) |
 
 The old sets of `packages/ai/eval/` that the bench still draws on are in `apps/bench/data/sets/`.
@@ -88,6 +89,7 @@ Every case scores from 0 to 1. Where the answer can be checked, it is checked; w
 | `websearch` | 1 when the expected page is among the results, 0.5 when a page of its site is, else 0 |
 | `summarise` | Half checks (valid reply, the item's language recorded, written in English, 3 to 5 key points, within the word limits, addressed to the owner), half judge (faithful, covers the main points, says why it matters, concise; decision 554) |
 | `describe` | Half the caption's key words found, half judge (accurate, specific, nothing invented) |
+| `recipe` | The feed's entries the recipe finds on the page (0.5), their titles right (0.3), nothing else found among them (0.2). Whether dates are right is reported and not scored |
 | `agent` | Citations right (0.4), required phrases (0.3), judge (0.3: answers the question, only from the shelf) |
 
 The judge is one model, pinned in the `BENCH` variable with its price, and its prompt is fixed in code with the rubric for each workload: it answers in JSON, a mark from 0 to 4 per criterion and one sentence of reason. Scores from different judges are not comparable, so for the judged workloads the dataset version is a hash of the cases, the rubric and the judge's version in code, and a run also records the judge's model; history and "make default" compare a judged workload only within the same dataset version and judge model. Judge calls are part of the run's cost but not of the model's.

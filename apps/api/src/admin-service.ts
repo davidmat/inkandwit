@@ -21,11 +21,15 @@ import type {
   CreatedInvite,
   Failed,
   FairUse,
+  FeedPreview,
+  FeedRecipe,
   Invite,
   InviteList,
   InviteRequests,
   JobRun,
   JobState,
+  ManagedFeed,
+  ManagedFeedDetail,
   MemberChange,
   MemberLimits,
   OutsideReason,
@@ -62,6 +66,15 @@ import {
   tryWebSearch,
 } from "./admin";
 import { type Actor, auditPage, auditRecord, recordOutsideRead } from "./admin-audit";
+import {
+  changeFeed,
+  NO_FEED,
+  previewFeed,
+  removeFeed,
+  repairFeed,
+  runFeed,
+  setFeedPaused,
+} from "./admin-feeds";
 import { portalJobs, runJobNow } from "./admin-jobs";
 import { type AppEnv, forgetSessions, SESSION_COOKIE } from "./auth";
 import { answerDataRequest, listDataRequests, waitingDataRequests } from "./data-requests";
@@ -76,6 +89,7 @@ import {
 } from "./invite-requests";
 import { setInvitesLeft } from "./invites";
 import { memberLimits, OPEN_INVITE, setMemberLimits } from "./limits";
+import { feedsApi } from "./made-feeds";
 import { changeMember, type MemberChanged, stateOf, tellClosed } from "./members";
 import { reembedProgress } from "./reembed";
 import { listReports, openReports, readReport, readReportCopy } from "./reports";
@@ -386,6 +400,66 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     if (!actor) return REFUSED;
     const set = await setIntegration(this.env, actor, String(id), on === true);
     return isProblem(set) ? failed(set) : set;
+  }
+
+  async feeds(token: string): Promise<Answer<ManagedFeed[]>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return feedsApi(this.env).list();
+  }
+
+  async feed(token: string, id: string): Promise<Answer<ManagedFeedDetail | Failed>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return (await feedsApi(this.env).feed(String(id))) ?? NO_FEED;
+  }
+
+  async previewFeed(
+    token: string,
+    id: string,
+    recipe: unknown,
+  ): Promise<Answer<FeedPreview | Failed>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return previewFeed(this.env, String(id), recipe);
+  }
+
+  async changeFeed(
+    token: string,
+    id: string,
+    input: unknown,
+  ): Promise<Answer<ManagedFeedDetail | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return changeFeed(this.env, actor, String(id), input);
+  }
+
+  async repairFeed(
+    token: string,
+    id: string,
+  ): Promise<Answer<{ recipe: FeedRecipe; preview: FeedPreview } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return repairFeed(this.env, actor, String(id));
+  }
+
+  async setFeedPaused(
+    token: string,
+    id: string,
+    paused: boolean,
+  ): Promise<Answer<ManagedFeed | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return setFeedPaused(this.env, actor, String(id), paused === true);
+  }
+
+  async runFeed(token: string, id: string): Promise<Answer<ManagedFeed | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return runFeed(this.env, actor, String(id));
+  }
+
+  async removeFeed(token: string, id: string): Promise<Answer<{ ok: true } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return removeFeed(this.env, actor, String(id));
   }
 
   async models(token: string): Promise<Answer<AiSettings>> {

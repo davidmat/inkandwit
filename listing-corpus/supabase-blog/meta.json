@@ -1,0 +1,6 @@
+{
+  "page": "https://supabase.com/blog",
+  "feed": "https://supabase.com/rss.xml",
+  "capturedAt": "2026-12-22T16:52:08Z",
+  "capturedWith": "fetch (Node, GitHub Actions) as \"Mozilla/5.0 (compatible; LibraryBot/1.0; feed reader)\""
+}

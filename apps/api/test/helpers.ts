@@ -32,6 +32,9 @@ export const testEnv: Env = {
     async sendBatch(messages: Iterable<{ body: PipelineMessage }>) {
       for (const message of messages) queued.push(message.body);
     },
+    async metrics() {
+      return { backlogCount: queued.length, backlogBytes: 0 };
+    },
   } as unknown as Queue,
 };
 

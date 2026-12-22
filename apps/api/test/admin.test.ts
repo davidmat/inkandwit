@@ -88,6 +88,7 @@ describe("admin page for AI settings", () => {
         "decide",
         "describe",
         "embed",
+        "recipe",
         "relate",
         "repair",
         "summarise",

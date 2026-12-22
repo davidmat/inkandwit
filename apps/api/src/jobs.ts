@@ -11,6 +11,7 @@ import { runRemovals } from "./account-removal";
 import type { Condition } from "./admin-audit";
 import { encyclopediaSchedule, librarianSchedule, publicistSchedule } from "./agent/schedule";
 import { modelsFor } from "./ai";
+import { measureCapacity } from "./capacity";
 import { fadeCards, reportChanges, usersWithUnreported } from "./cards";
 import { pruneChat } from "./chat";
 import { rewriteOldSummaries } from "./enrichment";
@@ -109,7 +110,8 @@ export async function runJob(env: Env, job: JobName, force: boolean): Promise<Co
       return measureStorage(env, at, force);
     case "statistics":
       // Counts the day so far and closes the days that are over (criterion 18, decision 843).
-      return rollUp(env.DB, at, force);
+      // Then measures how far the app is from its platform's limits (decision 991).
+      return { ...(await rollUp(env.DB, at, force)), ...(await measureCapacity(env, at, force)) };
     case "retention":
       // Deletes what is past its period (milestone 20, docs/retention.md). "Run now" deletes
       // nothing sooner: the time is each row's own.

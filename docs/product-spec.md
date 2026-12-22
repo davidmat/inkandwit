@@ -217,7 +217,7 @@ An always-on agent role, one per user.
 - Feedbin's keys work in Periodicals and are listed in Membership: `j` and `k` or the arrows, `m`, `s`, `v`, `c`, `Shift+A`, `r` and `Escape`.
 - Entries cannot be highlighted. Selecting text offers "Save to highlight", which saves the entry and opens the item.
 - Subscribe takes any address on a site and finds its feeds (decision 1010): it lists each with its format and newest entries, and the owner ticks the ones to follow. A feed's own address is subscribed to at once.
-- Later, from the backlog: a service that makes feeds for sites without one ([#154](https://github.com/davidmat/inkandwit/issues/154)).
+- When a site has no feed, Subscribe offers to make one from the page: a model works out once how the page lists its articles, and from then on what is new there arrives like from any feed ([Generated feeds](generated-feeds.md), decision 1012).
 
 ## The Publicist
 

@@ -9,6 +9,7 @@ on:
       mcp-url: { type: string, required: true }
       bench-url: { type: string, required: true }
       admin-url: { type: string, required: true }
+      feeds-url: { type: string, required: true }
       site-url: { type: string, required: true }
 
 # The job token reads the repository and nothing else (#253).
@@ -50,6 +51,7 @@ jobs:
           node scripts/provision.ts ${{ inputs.environment }} apps/api/wrangler.jsonc
           node scripts/provision.ts ${{ inputs.environment }} apps/mcp/wrangler.jsonc
           node scripts/provision.ts ${{ inputs.environment }} apps/bench/wrangler.jsonc
+          node scripts/provision.ts ${{ inputs.environment }} apps/feeds/wrangler.jsonc
 
       - name: Apply D1 migrations
         working-directory: apps/api
@@ -60,9 +62,20 @@ jobs:
         working-directory: apps/bench
         run: pnpm exec wrangler d1 migrations apply DB --env ${{ inputs.environment }} --remote
 
+      # So has the Worker that makes feeds (decision 1012).
+      - name: Apply the feeds Worker's D1 migrations
+        working-directory: apps/feeds
+        run: pnpm exec wrangler d1 migrations apply DB --env ${{ inputs.environment }} --remote
+
       # Deploys go through scripts/retry.ts, which runs a call again only when Cloudflare's
       # API failed with a transient error (code 10013, 5xx, network); any other failure stops here.
       # Migrations are not retried: a failed migration needs a person.
+      # Before the API, whose binding calls its FeedsService entrypoint: a binding to a Worker that
+      # does not exist yet refuses the deploy (decision 1012).
+      - name: Deploy the feeds Worker
+        working-directory: apps/feeds
+        run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --var COMMIT:${COMMIT}
+
       # Production's configuration names the Chrome Web Store item (decisions 509 and 848). The
       # repository variable CHROME_WEB_STORE_ITEM_ID replaces it only when it is set (decision
       # 501): an empty --var would blank the configured ID, and with it the store link a new
@@ -135,8 +148,8 @@ jobs:
       - name: Install Chromium for the browser check
         run: pnpm --filter @library/scripts exec playwright install --with-deps chromium
 
-      - name: Check the API, the MCP Worker, the bench, the admin portal, the landing page and the web app in a browser report this commit
-        run: node scripts/check-deploy.ts "${{ inputs.api-url }}" "${{ inputs.web-url }}" "${COMMIT}" "${{ inputs.mcp-url }}" "${{ inputs.bench-url }}" "${{ inputs.site-url }}" "${{ inputs.admin-url }}"
+      - name: Check the API, the MCP Worker, the bench, the admin portal, the feeds Worker, the landing page and the web app in a browser report this commit
+        run: node scripts/check-deploy.ts "${{ inputs.api-url }}" "${{ inputs.web-url }}" "${COMMIT}" "${{ inputs.mcp-url }}" "${{ inputs.bench-url }}" "${{ inputs.site-url }}" "${{ inputs.admin-url }}" "${{ inputs.feeds-url }}"
 
       # Each deploy attaches a build for this environment to the run, to load unpacked in Chrome
       # (decision 123). Production's also goes to the Chrome Web Store, from chrome-web-store.yml

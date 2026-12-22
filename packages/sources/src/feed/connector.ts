@@ -61,6 +61,12 @@ export const feedConnector: Connector<FeedItem, FeedCursor> = {
 
   finds: "feeds",
 
+  makes: {
+    what: "feed",
+    page: (settings) => settings.address ?? "",
+    settings: (address) => ({ address }),
+  },
+
   discover(settings, io) {
     return discoverFeeds(settings.address ?? "", io);
   },

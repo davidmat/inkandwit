@@ -882,6 +882,14 @@ export const CONTRACT: Operation[] = [
     response: SourceDiscovery,
   }),
   op({
+    id: "makeSource",
+    method: "post",
+    path: "/sources/make",
+    summary: "Makes a source of a page that leads to none, to look at before subscribing",
+    body: Subscribe,
+    response: SourceDiscovery,
+  }),
+  op({
     id: "importSources",
     method: "post",
     path: "/sources/import",

@@ -344,7 +344,10 @@ export const demoApi: Api = {
   sources: () => data({ sources: F.SOURCES }, { sources: [] }),
   subscribe: () => fail(),
   // A site with a feed of posts, one of links that is followed already, and one of comments.
-  discoverSources: () => ok(F.DISCOVERY),
+  discoverSources: (_kind, settings) =>
+    ok(settings.url?.includes("no-feed") ? { problem: null, sources: [] } : F.DISCOVERY),
+  // A site with no feed, and the one made of its page.
+  makeSource: () => ok(F.MADE),
   // A feed's own address, and a site's front page that names one (decision 851).
   checkLinks: (urls) =>
     ok({

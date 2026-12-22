@@ -28,6 +28,7 @@ import {
   type Checked,
   type Connector,
   connectorFor,
+  type Discovered,
   type EntryDraft,
   hashText,
   type ListFile,
@@ -292,7 +293,7 @@ export class Periodicals {
       .prepare(
         "SELECT id, address FROM sources WHERE user_id = ? AND kind = ? AND deleted_at IS NULL",
       )
-      .bind(this.userId, kind)
+      .bind(this.userId, connector.kind)
       .all<{ id: string; address: string }>();
     const existing = new Map(known.map((row) => [row.address, row.id]));
     const report: ImportedSource[] = [];
@@ -407,23 +408,28 @@ export class Periodicals {
     const fields = readFields(connector, values);
     if (typeof fields === "string") return { error: fields };
     const { found, problem } = await discoverSources(connector, fields);
+    return { sources: await this.withSubscriptions(connector, found), problem };
+  }
+
+  /** Found sources, each with the member's own subscription to it when there is one. */
+  async withSubscriptions(
+    connector: Connector,
+    found: Discovered[],
+  ): Promise<SourceDiscovery["sources"]> {
     const { results: known } = await this.db
       .prepare(
         "SELECT id, address FROM sources WHERE user_id = ? AND kind = ? AND deleted_at IS NULL",
       )
-      .bind(this.userId, kind)
+      .bind(this.userId, connector.kind)
       .all<{ id: string; address: string }>();
     const followed = new Map(known.map((row) => [row.address, row.id]));
-    return {
-      sources: found.map((source) => {
-        const prepared = prepareSubscription(connector, source.settings);
-        return {
-          ...source,
-          sourceId: "error" in prepared ? null : (followed.get(prepared.address) ?? null),
-        };
-      }),
-      problem,
-    };
+    return found.map((source) => {
+      const prepared = prepareSubscription(connector, source.settings);
+      return {
+        ...source,
+        sourceId: "error" in prepared ? null : (followed.get(prepared.address) ?? null),
+      };
+    });
   }
 
   /**

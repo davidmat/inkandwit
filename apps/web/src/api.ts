@@ -284,6 +284,8 @@ export interface Api {
   checkLinks(urls: string[]): Promise<LinkChecks>;
   /** The sources an address leads to, to choose from before subscribing (decision 1010). */
   discoverSources(kind: string, settings: Record<string, string>): Promise<SourceDiscovery>;
+  /** Makes a source of a page that leads to none, to look at before subscribing (decision 1012). */
+  makeSource(kind: string, settings: Record<string, string>): Promise<SourceDiscovery>;
   unsubscribe(id: string): Promise<void>;
   checkSource(id: string): Promise<void>;
   entries(query?: Partial<EntryQuery>): Promise<EntryList>;
@@ -817,6 +819,11 @@ export function createApi(
     async discoverSources(kind, settings) {
       return SourceDiscovery.parse(
         await unwrap(client.POST("/sources/discover", { body: { kind, settings } })),
+      );
+    },
+    async makeSource(kind, settings) {
+      return SourceDiscovery.parse(
+        await unwrap(client.POST("/sources/make", { body: { kind, settings } })),
       );
     },
     async unsubscribe(sourceId) {

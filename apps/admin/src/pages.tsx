@@ -51,6 +51,7 @@ export type Section =
   | "fair-use"
   | "statistics"
   | "integrations"
+  | "feeds"
   | "models"
   | "jobs"
   | "audit";
@@ -114,6 +115,7 @@ export const Layout: FC<{ title: string; chrome: Chrome; refresh?: number; child
             {nav("/statistics", "Statistics", "statistics")}
             {nav("/models", "Models", "models")}
             {nav("/integrations", "Integrations", "integrations")}
+            {nav("/feeds", "Feeds", "feeds")}
             {nav("/jobs", "Background jobs", "jobs")}
             {nav("/audit", "Audit log", "audit")}
             <div class="who">
@@ -175,6 +177,11 @@ const ACTIONS: Record<string, string> = {
   "fair-use.set": "Changed the fair-use settings",
   "integration.set": "Turned an outside service on or off",
   "data.answer": "Answered what a member asked about their data",
+  "feed.change": "Changed a feed made from a page",
+  "feed.repair": "Had a model write a feed's recipe again",
+  "feed.pause": "Paused or resumed a feed made from a page",
+  "feed.run": "Read the page of a feed",
+  "feed.remove": "Deleted a feed made from a page",
   "report.read": "Opened a page a member shared",
   "report.copy": "Downloaded the saved copy of a shared page",
   "outside.read": "Read a library's data outside the portal",

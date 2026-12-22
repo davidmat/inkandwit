@@ -10,9 +10,12 @@ import type {
   Answer,
   AuditEntry,
   FairUseLevel,
+  FeedPreview,
+  FeedRecipe,
   Invite,
   InviteRequest,
   JobState,
+  ManagedFeedDetail,
   MemberChange,
   MemberLimits,
   MemberState,
@@ -32,6 +35,7 @@ import { FairUse, OUTSIDE_REASONS, OUTSIDE_STORES, REMOVAL_GRACE_DAYS } from "@l
 import { demoStatistics } from "./statistics-demo";
 
 const REFUSED = { refused: true } as const;
+const NO_FEED = { error: "There is no such feed, or no longer." };
 export const T0 = Date.UTC(2026, 11, 19, 9, 30);
 
 const chat = (model: string, input: number, output: number): AiSetting => ({
@@ -367,6 +371,71 @@ export class Library implements AdminApi {
       active: null,
     },
   ];
+  /**
+   * Feeds made from pages. One works; one fails, its page names a feed of its own now, and its
+   * name and entries try the portal's escaping.
+   */
+  feedList: ManagedFeedDetail[] = [
+    {
+      id: "feed-1",
+      address: "https://feeds.example/0a1b.atom",
+      title: "Engineering notes",
+      pageUrl: "https://notes.example/blog",
+      state: "active",
+      createdAt: T0,
+      lastRunAt: T0 + 3600_000,
+      nextRunAt: T0 + 4 * 3600_000,
+      lastFound: 12,
+      failingSince: null,
+      problem: null,
+      ownFeed: null,
+      lastReadAt: T0 + 2 * 3600_000,
+      recipe: { entry: "article.post", link: "h2 a", title: null, date: "time", summary: null },
+      entries: [
+        {
+          url: "https://notes.example/blog/queues",
+          title: "How we moved a queue",
+          published: T0 - 86_400_000,
+          summary: "In four steps.",
+        },
+      ],
+    },
+    {
+      id: "feed-2",
+      address: "https://feeds.example/2c3d.atom",
+      title: '<script>alert("feed")</script>',
+      pageUrl: "https://moved.example/news?tag=<b>",
+      state: "active",
+      createdAt: T0,
+      lastRunAt: T0 + 3600_000,
+      nextRunAt: T0 + 7 * 3600_000,
+      lastFound: 0,
+      failingSince: T0,
+      problem: "empty",
+      ownFeed: "https://moved.example/feed.xml",
+      lastReadAt: null,
+      recipe: { entry: 'li[class="a"]', link: null, title: "h3", date: null, summary: "p" },
+      entries: [
+        {
+          url: "https://moved.example/1",
+          title: "<img src=x>",
+          published: T0,
+          summary: null,
+        },
+      ],
+    },
+  ];
+  /** What a recipe finds, as the service answers it. */
+  preview: FeedPreview = {
+    entries: [
+      {
+        url: "https://notes.example/blog/found",
+        title: "Found <b>now</b>",
+        published: null,
+        summary: null,
+      },
+    ],
+  };
   log: AuditEntry[] = [
     {
       id: "a1",
@@ -603,7 +672,13 @@ export class Library implements AdminApi {
       "statistics",
       [days],
       (): PortalStatistics =>
-        this.figures?.(days) ?? { days: [], closed: [], rolledAt: null, figures: {} },
+        this.figures?.(days) ?? {
+          days: [],
+          closed: [],
+          rolledAt: null,
+          figures: {},
+          month: { spentMicroEur: 0, ceilingMicroEur: 0 },
+        },
     );
   }
   async integrations(token: string) {
@@ -616,6 +691,53 @@ export class Library implements AdminApi {
       if (!service) return { error: "no such service" };
       service.on = on;
       return this.services;
+    });
+  }
+  async feeds(token: string) {
+    return this.#call(token, "feeds", [], () => this.feedList);
+  }
+  #feed(id: string) {
+    return this.feedList.find((feed) => feed.id === id);
+  }
+  async feed(token: string, id: string) {
+    return this.#call(token, "feed", [id], () => this.#feed(id) ?? NO_FEED);
+  }
+  async previewFeed(token: string, id: string, recipe: unknown) {
+    return this.#call(token, "previewFeed", [id, recipe], () => {
+      if (!this.#feed(id)) return NO_FEED;
+      return (recipe as FeedRecipe).entry ? this.preview : { error: "A recipe needs an entry." };
+    });
+  }
+  async changeFeed(token: string, id: string, input: { title: string; recipe: unknown }) {
+    return this.#call(token, "changeFeed", [id, input], () => {
+      const feed = this.#feed(id);
+      if (!feed) return NO_FEED;
+      const recipe = input.recipe as FeedRecipe;
+      if (!recipe.entry) return { error: "A recipe needs an entry." };
+      return Object.assign(feed, { title: input.title, recipe });
+    });
+  }
+  async repairFeed(token: string, id: string) {
+    return this.#call(token, "repairFeed", [id], () => {
+      const feed = this.#feed(id);
+      if (!feed) return NO_FEED;
+      return { recipe: { ...feed.recipe, entry: "div.repaired" }, preview: this.preview };
+    });
+  }
+  async setFeedPaused(token: string, id: string, paused: boolean) {
+    return this.#call(token, "setFeedPaused", [id, paused], () => {
+      const feed = this.#feed(id);
+      return feed ? Object.assign(feed, { state: paused ? "paused" : "active" }) : NO_FEED;
+    });
+  }
+  async runFeed(token: string, id: string) {
+    return this.#call(token, "runFeed", [id], () => this.#feed(id) ?? NO_FEED);
+  }
+  async removeFeed(token: string, id: string) {
+    return this.#call(token, "removeFeed", [id], () => {
+      if (!this.#feed(id)) return NO_FEED;
+      this.feedList = this.feedList.filter((feed) => feed.id !== id);
+      return { ok: true } as const;
     });
   }
   async models(token: string) {

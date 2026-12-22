@@ -1,0 +1,196 @@
+<!doctype html><html><head><meta charset=utf-8><meta http-equiv=x-ua-compatible content="IE=edge"><title>Blogs</title><meta name=viewport content="width=device-width,initial-scale=1"><link rel=stylesheet type=text/css media=screen href=https://without.boats/css/main.css><link rel=stylesheet type=text/css media=screen href=https://without.boats/css/syntax.css><link rel=alternate type=application/rss+xml title="RSS Feed" href=/index.xml></head><body><div class=content><header><div class=main><a href=https://without.boats/>Without boats, dreams dry up</a></div><nav><a href=/blog>Posts</a>
+<a href=/tags>Tags</a>
+<a class="theme-btn light">Light Mode</a>
+<a class="theme-btn dark">Dark Mode</a></nav></header><section class=list-item><h1 class=title><a href=/blog/generators-with-unpin-cell/>Generators with UnpinCell</a></h1><time>October 25, 2024</time><br><div class=description><p>In July, I described a way to make pinning <a href=/blog/pinned-places>more ergonomic</a> by integrating it more
+fully into the language. Last week, I develoepd that idea <a href=/blog/unpin-cell>further</a> with the notion of
+<code>UnpinCell</code>: a wrapper type that lets a user take an <code>&amp;pin mut UnpinCell&lt;T></code> and produce an <code>&amp;mut T</code>, similar to how other cells let a user take a shared reference to the cell and produce a mutable
+reference to its contents. I believe that this notion can also solve the biggest outstanding issues
+facing <a href=/blog/generators>generators</a>: the fact that the <code>Iterator</code> interface does not permit
+self-referential values.</p><p>As I wrote in my <a href=/blog/pin>explanation</a> of Pin&rsquo;s design, the biggest advantage that Pin had over other
+design ideas was that it was a trivially backward compatible way of introducing a contract that an
+object will never be moved. But this meant that a trait could only opt into that contract using the
+new interface; traits that existed before Pin and don&rsquo;t opt into that contract cannot be implemented
+by types that have self-referential values. The most problematic trait here is <code>Iterator</code>, because
+generators (functions that evaluate to iterators in the same way async functions evaluate to
+futures) would ideally support self-referential values just like async functions do. So long as the
+interface for <code>Iterator</code> takes a mutable reference and not a pinned mutable reference, implementers
+must assume the iterator can be moved around and therefore can&rsquo;t be self-referential.</p>&mldr;</div><div class=readmore><a href=/blog/generators-with-unpin-cell/>Read more ⟶</a></div></section><section class=list-item><h1 class=title><a href=/blog/unpin-cell/>UnpinCell</a></h1><time>October 16, 2024</time><br><div class=description><p>A variation on my previous design for <a href=/blog/pinned-places>pinned places</a> has occurred to me that would
+be more consistent with Rust&rsquo;s existing feature set.</p><p>The most outlandish aspect of the previous design was the notion of &ldquo;pinned fields,&rdquo; which support
+pinned projection. This is quite different from how field projection normally works in Rust: if you
+have a mutable reference to a struct, you can get a mutable reference to its field, period. (I know
+Niko Matsakis has recently explored ideas that would change this; this post won&rsquo;t go into any deep
+consideration of that proposal.) I&rsquo;ve come up with a design which would have similar properties,
+instead of introducing a kind of field marker.</p>&mldr;</div><div class=readmore><a href=/blog/unpin-cell/>Read more ⟶</a></div></section><section class=list-item><h1 class=title><a href=/blog/pinned-places/>Pinned places</a></h1><time>July 23, 2024</time><br><div class=description><p>In the previous <a href=/blog/pin>post</a>, I described the goal of Rust&rsquo;s <code>Pin</code> type and the history of how it
+came to exist. When we were initially developing this API in 2018, one of our explicit goals was the
+limit the number of changes we would make to Rust, because we wanted to ship a &ldquo;minimum viable
+product&rdquo; of async/await syntax as soon as possible. This meant that <code>Pin</code> is a type defined in the
+standard library, without any syntactic or language support except for the ability to use it as a
+method receiver. As I wrote in my previous post, in my opinion this is the source of a &ldquo;complexity
+cliff&rdquo; when users have to interact with <code>Pin</code>.</p><p>We knew when we made this choice that pinned references would be harder to use and more confusing
+than ordinary references, though I think we did underestimate just how much more challenging they
+would be for most users. Our initial hope was that with async/await, pinning would disappear into
+the background, because the <code>await</code> operator and the runtime&rsquo;s <code>spawn</code> function would pin your
+futures for you and you wouldn&rsquo;t have to encounter it directly. As things played out, there are
+still some cases where users must interact with pinned references, even when using async/await. And
+sometimes users do need to &ldquo;drop down&rdquo; into a lower-level <a href=/blog/the-registers-of-rust>register</a> to implement
+<code>Future</code> themselves; this is when they truly encounter a huge complexity cliff: both the essential
+complexity of implementing a state machine &ldquo;by hand&rdquo; and the additional complexity of understanding
+the APIs to do with <code>Pin</code>.</p><p>My contention in my previous post was that the difficulties involved in this have very little to do
+with the complexity inherent in the pinned typestate as a concept, or in pinned references as a way
+of representing it, but instead arises from the fact that <code>Pin</code> is a pure library type without
+support from the language. Users who deal with <code>Pin</code> are almost always doing something that is
+totally memory safe, the problem is just that the idioms to do so with <code>Pin</code> are different from and
+less clear than the idioms for doing so with ordinary references.</p><p>In this post, I want to propose a set of language changes - completely backward compatible with the
+language as it exists and the async ecosystem built on <code>Pin</code> - which will make interacting with
+pinned references much more similar to interacting with ordinary references.</p>&mldr;</div><div class=readmore><a href=/blog/pinned-places/>Read more ⟶</a></div></section><section class=list-item><h1 class=title><a href=/blog/pin/>Pin</a></h1><time>July 19, 2024</time><br><div class=description><p>The <code>Pin</code> type (and the concept of <em>pinning</em> in general) is a foundational building block on which
+the rest of the the Rust async ecosystem stands. Unfortunately, it has also been one of the least
+accessible and most misunderstood elements of async Rust. This post is meant to explain what <code>Pin</code>
+achieves, how it came to be, and what the current problem with <code>Pin</code> is.</p><p>There was an interesting <a href=https://www.modular.com/blog/mojo-vs-rust-is-mojo-faster-than-rust>post</a> a few months ago on the blog of the company Modular, which is
+developing a new language called Mojo. In a brief section discussing <code>Pin</code> in Rust, I found that it
+very succinctly captured the zeitgeist of the public discussion of the subject:</p><blockquote><p>In Rust, there is no concept of value identity. For a self-referential struct pointing to its own
+member, that data can become invalid if the object moves, as it&rsquo;ll be pointing to the old location
+in memory. This creates a complexity spike, particularly in parts of async Rust where futures need
+to be self-referential and store state, so you must wrap Self with Pin to guarantee it&rsquo;s not going
+to move. In Mojo, objects have an identity so referring to self.foo will always return the correct
+location in memory, without any additional complexity required for the programmer.</p></blockquote><p>Some aspects of these remarks confuse me. The term &ldquo;value identity&rdquo; is not defined anywhere in this
+post, nor can I find it elsewhere in Mojo&rsquo;s documentation, so I&rsquo;m not clear on how Modular claims
+that Mojo solves the problem that <code>Pin</code> is meant to solve. Despite this, I do think the criticism of
+<code>Pin</code>&rsquo;s usability is well stated: there is indeed a &ldquo;complexity spike&rdquo; when a user is forced to
+interact with it. The phrase I would use is actually a &ldquo;complexity cliff,&rdquo; as in the user suddenly
+finds themself thrown off a cliff into a sea of complex, unidiomatic APIs they don&rsquo;t understand.
+This is a problem and it would be very valuable to Rust users if the problem were solved.</p><p>As it happens, this little corner of Rust is my mess; adding <code>Pin</code> to Rust to support
+self-referential types was my idea. I have ideas of how this complexity spike could be resolved,
+which I will elaborate in a subsequent post. Before I can get there though I need to first try to
+explain, as efficiently as I know how, what <code>Pin</code> accomplishes, how it came to exist, and why it is
+currently difficult to use.</p>&mldr;</div><div class=readmore><a href=/blog/pin/>Read more ⟶</a></div></section><section class=list-item><h1 class=title><a href=/blog/ownership/>Ownership</a></h1><time>June 22, 2024</time><br><div class=description><p>This post is meant as an explainer about how substructural type theory can be applied in programming
+language design. Terms like &ldquo;substructural type theory&rdquo; tend to scare and confuse programmers who
+don&rsquo;t write Haskell on the weekends, so one thing programming language designers should do when
+thinking about how they will present their language is invent metaphors, even slightly misleading
+ones, to help more ordinary programmers understand how their language works. One such term is
+&ldquo;ownership.&rdquo;</p><p>Not infrequently, objects in a program come to represent something outside of themselves; they are
+not &ldquo;pure data&rdquo; but some kind of resource with identity. A classic example of this might be a
+sort of handle granting exclusive access to a resource. For this to really work well you want to
+know that to get that object you had to execute certain code (a &ldquo;constructor&rdquo;), that when the object
+is no longer used some other code will be executed (a &ldquo;destructor&rdquo;), and that while the object is in
+scope, no concurrently executing code also has an object representing the same exclusive resource
+(that it is not &ldquo;aliased&rdquo;). This is what ownership (as presented in Rust, at least) is all about.</p><p>I want to demystify ownership and substructural types in the hopes that this will become more common
+knowledge. Nothing in this post is really groundbreaking - if you&rsquo;re already &ldquo;in the know,&rdquo; it will
+contain no new information - but it does contain some notes on aspects of Rust&rsquo;s implementation that
+I think are incorrect (one of which would even be easy to change).</p>&mldr;</div><div class=readmore><a href=/blog/ownership/>Read more ⟶</a></div></section><section class=list-item><h1 class=title><a href=/blog/references-are-like-jumps/>References are like jumps</a></h1><time>May 13, 2024</time><br><div class=description><blockquote><p>In a high-level language, the programmer is deprived of the dangerous power to update his own
+program while it is running. Even more valuable, he has the power to split his machine into a
+number of separate variables, arrays, files, etc.; when he wishes to update any of these he must
+quote its name explicitly on the left of the assignment, so that the identity of the part of the
+machine subject to change is immediately apparent; and, finally, a high-level language can
+guarantee that all variables are disjoint, and that updating any one of them cannot possibly have
+any effect on any other.</p><p>Unfortunately, many of these advantages are not maintained in the design of procedures and
+parameters in ALGOL 60 and other languages. But instead of mending these minor faults, many
+language designers have preferred to extend them throughout the whole language by introducing the
+concept of reference, pointer, or indirect address into the language as an assignable item of
+data. This immediately gives rise in a high-level language to one of the most notorious confusions
+of machine code, namely that between an address and its contents. Some languages attempt to solve
+this by even more confusing automatic coercion rules. Worst still, an indirect assignment through
+a pointer, just as in machine code, can update any store location whatsoever, and the damage is no
+longer confined to the variable explicitly named as the target of assignment&mldr;</p><p>Unlike all other values (integers, strings, arrays, files, etc.) references have no meaning
+independent of a particular run of a program. They cannot be input as data, and they cannot be
+output as results. If either data or references to data have to be stored on files or backing
+stores, the problems are immense. And on many machines they have a surprising overhead on
+performance, for example they will clog up instruction pipelines, data lookahead, slave stores,
+and even paging systems. <strong>References are like jumps, leading wildly from one part of a data
+structure to another. Their introduction into high-level languages has been a step backward from
+which we may never recover.</strong></p></blockquote><p>— C.A.R. Hoare, <em>Hints on programming-language design</em> 1974</p><p>How embarrassing it is for the practice of software development that, when it comes to the subject
+of references, we have spent half a century creating an enormous object proof that Sir Tony was
+correct. Null pointers may have been his <a href=https://www.infoq.com/presentations/Null-References-The-Billion-Dollar-Mistake-Tony-Hoare/>billion dollar mistake</a>, but the decision to
+ignore his remarks about the problem of pointers in general was a trillion dollar mistake that
+everyone else made.</p><p>What Tony Hoare was writing about when he said that references are like jumps was the problem of
+<em>mutable, aliased state.</em> If you have in a language the ability to alias two variables so that they
+refer to the same location in memory, and also the ability to assign values to variables as
+execution progresses, your ability to locally reason about the behavior of a component of your
+system becomes badly inhibited. Depriving the user of the ability to mutate aliased state
+by accident is critical to enabling the user to easily create correctly functioning systems.</p>&mldr;</div><div class=readmore><a href=/blog/references-are-like-jumps/>Read more ⟶</a></div></section><section class=list-item><h1 class=title><a href=/blog/coroutines-and-effects/>Coroutines and effects</a></h1><time>April 20, 2024</time><br><div class=description><p>For the past few months I&rsquo;ve been mulling over some things that Russell Johnston made me realize
+about the relationship between effect systems and coroutines. You can read more of his thoughts on
+this subject <a href=https://www.abubalay.com/blog/2024/01/14/rust-effect-lowering>here</a>, but he made me realize that effect systems (like that found in Koka)
+and coroutines (like Rust&rsquo;s async functions or generators) are in some ways isomorphic to one
+another. I&rsquo;ve been pondering the differences between them, trying to figuring out the advantages and
+disadvantages of each.</p><p>A few weeks ago, Will Crichton posted something on <a href=https://twitter.com/tonofcrates/status/1770560175835058573>Twitter</a> that helped bring the
+contrast into sharper focus for me:</p><blockquote><p>The entire field of PL right now: what if it was dynamically scoped&mldr;. but statically
+typed&mldr;&mldr;&mldr;&mldr;..? (effects, capabilities, contexts, metavariables&mldr;)</p></blockquote><p>I&rsquo;m just a humble language designer (and not a theorist of anything, especially not PL), so my
+focus is the difference in user experience and affordance. But this seems like a cutting insight and
+this property of effect handlers - static typing but dynamic scoping - seems to me to be a good
+jumping off point for understanding the difference between effect handlers and coroutines from a
+user perspective.</p>&mldr;</div><div class=readmore><a href=/blog/coroutines-and-effects/>Read more ⟶</a></div></section><section class=list-item><h1 class=title><a href=/blog/iterators-and-traversables/>Iterators and traversables</a></h1><time>March 13, 2024</time><br><div class=description><p>This is a brief note about the definition of <em>iterator</em>.</p>&mldr;</div><div class=readmore><a href=/blog/iterators-and-traversables/>Read more ⟶</a></div></section><section class=list-item><h1 class=title><a href=/blog/asynchronous-clean-up/>Asynchronous clean-up</a></h1><time>February 24, 2024</time><br><div class=description><p>One problem with the design of async Rust is what do about async clean-up code. Consider that you
+have a type representing some object or operation (like an async IO handle) and it runs clean up
+code when you are done using it, but that clean up code itself is also non-blocking and could yield
+control. Async Rust has no good way to handle this pattern today.</p><p>The nicest solution seems to be to just use the mechanism that already exists: destructors. If only
+you could <code>await</code> inside a destructor, everything would seem to be solved. Alas, this would present
+several problems, and I personally do not believe it is realistic to imagine Rust gaining this
+feature in the same way that destructors work.</p><p>The first problem is this: what happens if you drop the the value in a non-async scope? It&rsquo;s not
+possible to <code>await</code> there! There are two options: either the async destructor doesn&rsquo;t run
+(considered too easy a mistake to make), or there is a type-checking rule that prevents users from
+dropping values with async destructors in non-async scopes. The second solution reduces to
+undroppable types, which I will discuss later in this post: this rule is just undroppable types with
+an exception to allow them to be dropped in an async scope. What I can say with certainty is that
+undroppable types, even with an exception, would be very difficult to add to Rust.</p><p>The second problem is the way that the state of the async destructor would impact the state of any
+future any containing it. This is actually a re-emergence of the problems with async methods, but
+now applied to any generic type (because you don&rsquo;t know of a generic type <code>T</code> has an async
+destructor). The first problem is that you have any trait object, when it drops, what happens if it
+has an async destructor? This introduces the same object safety issues as async methods: you have
+nowhere to store the future returned by the async destructor of a trait object. The second problem
+is that you want to send a value to a different thread, that state of its async destructor also
+needs to be <code>Send</code>. This is the same problem that motivated RTN, except that now its a problem for
+<em>every</em> generic type being moved to another thread, not only types on which you explicitly call an
+async method. I wrote about this problem years and years ago, but it seems to have been
+misunderstood and ignored since then.</p><p>The third problem is that users are concerned about having implicit await points added to their
+future without them realizing it. Therefore there would need to be some restriction that not only
+doesn&rsquo;t allow these types to be dropped in a non-async scope, but also makes it so that they are
+destructed at an already explicit <code>await</code> point. This would make the rules around when their async
+destructors run very different from other destructors, if its even possible to make them coherent.</p><p>The fourth problem, I believe maybe never raised before, is that it is not the ideal code generation
+to run async destructors sequentially no matter what. For example, if I have two values that I am
+asynchronously dropping, possibly I want to <code>join</code> the destructors so they run concurrently. But
+doing this implicitly would be very risky, because maybe I actually carefully expect one to run
+before the other.</p><p>All of these problems hint at a different way to frame the problem of asynchronous clean-up: the
+problem is not that there is no async drop, but that destructors really only work when you can write
+a destructor function that returns <code>()</code>. Async clean-up is just a special case of clean-up which
+does not return <code>()</code>. In this case it returns a future, but there are also scenarios in which the
+issue is a lack of destructors that can return <code>Result</code>, for example.</p><p>I want to explore the design space for asynchronous clean up and clean up code that returns values
+in general, without a focus on destructors specifically. The proposal I&rsquo;ve fleshed out here, based
+heavily on the work of others (especially Eric Holk and Tyler Mandry), combines two distinct
+features - async future cancellation and a <code>do</code> &mldr; <code>final</code> construct - to enable users to write
+asynchronous clean up code that is consistently called. I will also show how these constructs are
+required for any sort of &ldquo;linear type&rdquo; mechanism in Rust, so rather than seeing them as alternative
+to type-based async clean up code, they should be seen as prerequisites that can be implemented in
+the nearer term.</p>&mldr;</div><div class=readmore><a href=/blog/asynchronous-clean-up/>Read more ⟶</a></div></section><section class=list-item><h1 class=title><a href=/blog/futures-unordered/>FuturesUnordered and the order of futures</a></h1><time>February 18, 2024</time><br><div class=description><p>In my <a href=/blog/let-futures-be-futures>previous post</a>, I wrote about the distinction between &ldquo;multi-task&rdquo;
+and &ldquo;intra-task&rdquo; concurrency in async Rust. I want to open this post by considering a common pattern
+that users encounter, and how they might implement a solution using each technique.</p><p>Let&rsquo;s call this &ldquo;sub-tasking.&rdquo; You have a unit of work that you need to perform, and you want to
+divide that unit into many smaller units of work, each of which can be run concurrently. This is
+intentionally extremely abstract: basically every program of any significance contains an instance
+of this pattern at least once (often many times), and the best solution will depend on the kind of
+work being done, how much work there is, the arity of concurrency, and so on.</p><ul><li><p>Using <strong>multi-task concurrency</strong>, each smaller of work would be its own task. The user would spawn
+each of these tasks onto an executor. The results of the task would be collected with a
+synchronization primitive like a <a href=https://tokio.rs/tokio/tutorial/channels>channel</a>, or the tasks would be awaited together with
+a <a href=https://docs.rs/tokio/latest/tokio/task/struct.JoinSet.html>JoinSet</a>.</p></li><li><p>Using <strong>intra-task concurrency</strong>, each smaller unit will be a future run concurrently within the
+same task. The user would construct all of the futures and then use a concurrency primitive like
+<a href=https://docs.rs/tokio/latest/tokio/macro.join.html>join!</a> or <a href=https://docs.rs/tokio/latest/tokio/macro.select.html>select!</a> to combine them into a single future, depending on the exact
+access pattern.</p></li></ul><p>Each of these approaches has its advantages and disadvantages. Spawning multiple tasks requires that
+each task be <code>'static</code>, which means they cannot borrow data from their parent task. This is
+often a very annoying limitation, not only because it might be costly to use shared ownership
+(meaning <code>Arc</code> and possibly <code>Mutex</code>), but also because even if it isn&rsquo;t going to be problematic
+in this context to use shared ownership, <span class=sidenote><label class=sidenote-label for=1>the design of Rust will make it much more annoying to manage than borrowing.</label>
+<input class=sidenote-checkbox type=checkbox id=1></input>
+<span class=sidenote-content>(I&rsquo;d love to see this change! Cheap shared ownership constructs like <code>Arc</code> and <code>Rc</code> should have
+non-affine semantics so you don&rsquo;t have to call clone on them.)</span></span></p><p>When you join multiple futures, they <em>can</em> borrow from state outside of them within the same task,
+but as I wrote in the previous post, you can only join a static number of futures. Users that don&rsquo;t
+want to deal with shared ownership but have a dynamic number of sub-tasks they need to execute are
+left searching for another solution. Enter <a href=https://docs.rs/futures/latest/futures/stream/struct.FuturesUnordered.html>FuturesUnordered</a>.</p><p><code>FuturesUnordered</code> is an odd duck of an abstraction from the futures library, which represents a
+collection of futures as a <code>Stream</code> (in std parlance, an <code>AsyncIterator</code>). This makes it a lot like
+tokio&rsquo;s <code>JoinSet</code> in surface appearance, but unlike <code>JoinSet</code> the futures you push into it are not
+spawned separately onto the executor, but are polled as the <code>FuturesUnordered</code> is polled. Much like
+spawning a task, every future pushed into <code>FuturesUnordered</code> is separately allocated, so
+representationally its very similar to multi-task concurrency. But because the <code>FuturesUnordered</code> is
+what polls each of these futures, they don&rsquo;t execute independently and they don&rsquo;t need to be
+<code>'static</code>. They can borrow surrounding state as long as the <code>FuturesUnordered</code> doesn&rsquo;t outlive that
+state.</p><p>In a sense, <code>FuturesUnordered</code> is a sort of hybrid between intra-task concurrency and multi-task
+concurrency: you can borrow state from the same task like intra-task, but you can execute
+arbitrarily many concurrent futures like multi-task. So it seems like a natural fit for the use case
+I was just describing when the user wants that exact combination of features. But <code>FuturesUnordered</code>
+has also been a culprit in some of the more frustrating bugs that users encounter when writing async
+Rust. In the rest of this post, I want to investigate the reasons why that is.</p>&mldr;</div><div class=readmore><a href=/blog/futures-unordered/>Read more ⟶</a></div></section><ul class=pagination><span class="page-item page-prev"></span><span class="page-item page-next"><a href=/blog/page/2/ class=page-link aria-label=Next><span aria-hidden=true>Next →</span></a></span></ul><footer><hr><a href=https://bsky.app/profile/without.boats>without.boats</a> on Bluesky | <a href=mailto:address@example.com>address@example.com</a> | <a href=/index.xml>RSS</a></footer></div></body></html>
