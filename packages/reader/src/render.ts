@@ -99,7 +99,8 @@ class Renderer {
         const img = this.el("img");
         const src = safeImageSrc(block.src);
         if (src) img.src = src;
-        img.alt = block.alt;
+        // A picture its page says nothing about is heard by its description (decision 1065).
+        img.alt = block.alt.trim() ? block.alt : (block.description ?? "");
         img.loading = "lazy";
         figure.appendChild(img);
         this.caption(block.caption, figure);

@@ -152,6 +152,19 @@ export async function fetchImage(
     await response.body?.cancel().catch(() => {});
     throw new CaptureError("the image could not be fetched", 422);
   }
+  try {
+    return await imageIn(response);
+  } catch (error) {
+    if (error instanceof CaptureError) throw error;
+    throw new CaptureError("the image could not be fetched", 422);
+  }
+}
+
+/**
+ * The image an answer holds, read only up to the capture limit. Throws `CaptureError` for what is
+ * no image or is too large, and the failure as it is when the body breaks off.
+ */
+export async function imageIn(response: Response): Promise<StoredImage> {
   const mediaType = imageType(response.headers.get("content-type"));
   if (!mediaType) {
     await response.body?.cancel().catch(() => {});
@@ -163,7 +176,7 @@ export async function fetchImage(
   } catch (error) {
     if (error instanceof FetchError && error.failure === "size")
       throw new CaptureError("the image is too large", 413);
-    throw new CaptureError("the image could not be fetched", 422);
+    throw error;
   }
   if (!looksLike(bytes, mediaType)) throw new CaptureError("the address is not an image", 422);
   return { bytes, mediaType };
@@ -334,8 +347,15 @@ const WATCH_PROMPT =
   "Describe in two to four plain English sentences what is on screen in this part of the video: the scene, any slide, code, diagram or text and what it says. Do not describe the speech.";
 
 /** The image types vision models take as images. */
-const VISION_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
+const VISION_TYPES: readonly string[] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 const SVG_MARKUP_CHARS = 12_000;
+
+/** Whether vision models take an image of this type as an image. */
+export const isVisionType = (mediaType: string) => VISION_TYPES.includes(mediaType);
+
+/** What the `describe` workload is told of a drawing, which goes to it as markup. */
+export const drawingContext = (markup: string) =>
+  `The image is an SVG drawing. Its markup:\n${markup.slice(0, SVG_MARKUP_CHARS)}`;
 
 /**
  * The connect stage's first step for a capture: its description. A YouTube moment has no picture,
@@ -369,15 +389,14 @@ export async function describeCapture(
   // Vision models read only raster PNG, JPEG, GIF and WebP. An SVG is described from its markup,
   // and any other image (AVIF) from the text that goes with it.
   let markup: string | null = null;
-  if (image && !(VISION_TYPES as readonly string[]).includes(image.mediaType)) {
-    if (image.mediaType === "image/svg+xml")
-      markup = new TextDecoder().decode(image.bytes).slice(0, SVG_MARKUP_CHARS);
+  if (image && !isVisionType(image.mediaType)) {
+    if (image.mediaType === "image/svg+xml") markup = new TextDecoder().decode(image.bytes);
     image = null;
   }
 
   const context = [
     `Captured from: ${item.title ?? item.url}`,
-    markup ? `The image is an SVG drawing. Its markup:\n${markup}` : null,
+    markup ? drawingContext(markup) : null,
     highlight.kind === "pdf_region" && highlight.rects?.[0]
       ? `A region of page ${highlight.rects[0].page + 1} of the PDF.`
       : null,

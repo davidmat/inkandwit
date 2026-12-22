@@ -286,6 +286,9 @@ function pauseOthers(started: Element): void {
       });
 }
 
+/** The players that are still being asked, each with what ends the asking. */
+const hearing = new Map<HTMLIFrameElement, () => void>();
+
 const HEAR_MS = 250;
 /** For ten seconds: a player that never answers is not called for ever. */
 const HEAR_TRIES = 40;
@@ -294,11 +297,12 @@ const HEAR_TRIES = 40;
  * Asks a platform's player to say when it plays, until it answers: it takes a moment to start.
  * `onePlaysAtATime` hears what it says.
  */
-export function hearPlayer(frame: HTMLIFrameElement): void {
+export function hearPlayer(frame: HTMLIFrameElement): () => void {
   const view = frame.ownerDocument.defaultView;
-  if (!view) return;
+  if (!view) return () => {};
   let tries = 0;
   const stop = () => {
+    hearing.delete(frame);
     view.clearInterval(asking);
     view.removeEventListener("message", onMessage);
   };
@@ -314,6 +318,16 @@ export function hearPlayer(frame: HTMLIFrameElement): void {
     listen(frame);
   }, HEAR_MS);
   view.addEventListener("message", onMessage);
+  hearing.set(frame, stop);
+  return stop;
+}
+
+/**
+ * Stops asking the players inside `root`, which is about to be emptied. Without it the asking
+ * goes on for a moment after its page is gone, and its window may be gone by then too.
+ */
+export function stopHearing(root: Element): void {
+  for (const [frame, stop] of Array.from(hearing)) if (root.contains(frame)) stop();
 }
 
 /** Asks a platform's player to say that it plays, stops and moves, and where it is. */

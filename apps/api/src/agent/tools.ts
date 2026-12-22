@@ -7,7 +7,7 @@
 import type { ToolRegistration } from "@earendil-works/pi-durable";
 import { arr, int, num, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 import { BudgetRefused, type WebResult } from "@library/ai";
-import { contentText } from "@library/reader/text";
+import { describedText } from "@library/reader/text";
 import type { AcquisitionOrigin, Boldness } from "@library/schema";
 import { modelsFor } from "../ai";
 import { itemEnrichment } from "../enrichment";
@@ -153,7 +153,7 @@ export function librarianTools(host: ToolHost): ToolRegistration[] {
         keyPoints: enrichment.keyPoints,
         tags: enrichment.tags.map((t) => t.name),
         topics: enrichment.topics.map((t) => ({ id: t.id, name: t.name })),
-        text: content ? contentText(content.blocks).slice(0, 4000) : null,
+        text: content ? describedText(content.blocks).slice(0, 4000) : null,
         highlights: highlights.map((h) => ({
           id: h.id,
           quote: h.quote,

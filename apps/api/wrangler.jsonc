@@ -72,7 +72,8 @@
         "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
       },
       "agent": { "model": "anthropic/claude-sonnet-5.5" },
-      // Describes captured images, PDF regions and video frames (decision 280): reads images.
+      // Describes captured images, PDF regions and video frames (decision 280), and figures in a
+      // body (decision 1064): reads images.
       "describe": { "model": "anthropic/claude-haiku-5.5" },
       // Writes the recipe of a feed made from a page that has none (decision 1013).
       "recipe": {
@@ -190,7 +191,8 @@
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
           "agent": { "model": "anthropic/claude-sonnet-5.5" },
-          // Describes captured images, PDF regions and video frames (decision 280): reads images.
+          // Describes captured images, PDF regions and video frames (decision 280), and figures in a
+          // body (decision 1064): reads images.
           "describe": { "model": "anthropic/claude-haiku-5.5" },
           // Writes the recipe of a feed made from a page that has none (decision 1013).
           "recipe": {
@@ -315,7 +317,8 @@
             "fallback": "@cf/mistralai/mistral-small-3.1-24b-instruct"
           },
           "agent": { "model": "anthropic/claude-sonnet-5.5" },
-          // Describes captured images, PDF regions and video frames (decision 280): reads images.
+          // Describes captured images, PDF regions and video frames (decision 280), and figures in a
+          // body (decision 1064): reads images.
           "describe": { "model": "anthropic/claude-haiku-5.5" },
           // Writes the recipe of a feed made from a page that has none (decision 1013).
           "recipe": {

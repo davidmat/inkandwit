@@ -7,7 +7,7 @@
  */
 import type { Models } from "@library/ai";
 import { itemEmbeddingText } from "@library/ai";
-import { contentText } from "@library/reader/text";
+import { describedText } from "@library/reader/text";
 import type { ReembedProgress } from "@library/schema";
 import { effectiveConfig } from "./ai";
 import { Library } from "./library";
@@ -144,7 +144,7 @@ async function batchOf(
       out.push({
         id: row.id,
         text: itemEmbeddingText(
-          { title: row.title, text: content ? contentText(content.blocks) : "" },
+          { title: row.title, text: content ? describedText(content.blocks) : "" },
           typeof summary === "string" ? summary : null,
         ),
         metadata: { type: row.type },

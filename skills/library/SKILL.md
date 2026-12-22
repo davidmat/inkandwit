@@ -25,7 +25,7 @@ An item the user marked "do not process" is never found by `search`, and `read_i
 ## Adding to the library
 
 - **Save** a link with `save` when the user asks (web addresses only: http or https), or when they share one and want to keep it. Do not save what they only asked you to read or summarise.
-- **Highlight** with `highlight`: quote the passage exactly as `read_item` shows it, with a little text before or after it (`prefix`, `suffix`) when it occurs more than once. Add the user's thought as the highlight's note, in their words.
+- **Highlight** with `highlight`: quote the passage exactly as `read_item` shows it, with a little text before or after it (`prefix`, `suffix`) when it occurs more than once. A line `[Picture: …]` says what a picture shows in a model's words, not the author's: do not quote it, and quote no passage across it. Add the user's thought as the highlight's note, in their words.
 - **Notes** go on an item or a highlight with `annotate`; a highlight holds one note.
 - **Tags and Collections**: `tag` with names the user already uses where they fit (`read_item` shows an item's tags), and `add_to_collection` by the Collection's name from `list_collections`. A new name creates a new one, so check the list first.
 - **Suggestions**: `list_acquisitions` shows what the Librarian suggests and why; `accept_acquisition` only when the user says yes.

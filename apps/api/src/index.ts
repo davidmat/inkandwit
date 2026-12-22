@@ -107,11 +107,7 @@ import {
 } from "./auth";
 import { benchSignIn } from "./bench-service";
 import { canHaveTranscript, mediaOf } from "./body-media";
-import {
-  blockTranscripts,
-  queueAutomaticTranscripts,
-  queueBlockTranscript,
-} from "./body-transcripts";
+import { blockTranscripts, queueBlockTranscript } from "./body-transcripts";
 import { Acquisitions } from "./bulletin";
 import { Cards } from "./cards";
 import { changesSince } from "./changes";
@@ -165,6 +161,7 @@ import {
   handleBatch,
   incomingKey,
   type PipelineMessage,
+  queueBodyWork,
   queueVisualPass,
   sendTranscribe,
 } from "./pipeline";
@@ -509,11 +506,12 @@ api.put("/items/:id/shelf", async (c) => {
   // A video put on Reading gets its visual pass, as videos saved to Reading do (decision 16).
   if (item.shelf === "reading" && visualPassAutomatic(item) && item.enrichment === "done")
     await queueVisualPass(c.env, library, item.id, false).catch(() => {});
-  // What plays in its body gets its transcripts too, once extraction is past.
+  // What plays in its body gets its transcripts too, and its figures their descriptions, once
+  // extraction is past.
   if (item.shelf === "reading" && before.shelf !== "reading" && item.status === "ready")
     c.executionCtx.waitUntil(
-      queueAutomaticTranscripts(c.env, library, item.id).catch((error) =>
-        console.error("transcripts of a body could not be queued", error),
+      queueBodyWork(c.env, library, item.id).catch((error) =>
+        console.error("the work on a body could not be queued", error),
       ),
     );
   return c.json(item);

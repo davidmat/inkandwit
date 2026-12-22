@@ -972,6 +972,9 @@
                 "items": {
                   "$ref": "#/components/schemas/Inline"
                 }
+              },
+              "description": {
+                "type": "string"
               }
             },
             "required": [

@@ -34,12 +34,25 @@ export type Block =
   | { type: "code"; language: string | null; text: string }
   | { type: "list"; ordered: boolean; start?: number; items: Block[][] }
   | { type: "quote"; blocks: Block[] }
-  | { type: "image"; src: string; alt: string; caption?: Inline[] }
+  | ImageBlock
   | { type: "table"; rows: TableRow[] }
   | { type: "math"; latex: string }
   | VideoBlock
   | AudioBlock
   | EmbedBlock;
+
+/** A picture in the body, or a drawing kept from the page (`data:image/svg+xml`, decision 1059). */
+export interface ImageBlock {
+  type: "image";
+  src: string;
+  alt: string;
+  caption?: Inline[];
+  /**
+   * What the picture shows, in a model's words (decision 1065). Not part of the text model: search,
+   * the summary and the Librarian read it, and a screen reader hears it where `alt` is empty.
+   */
+  description?: string;
+}
 
 /**
  * A video in the body (decision 1041). `src` is a file a browser can play, or the page of a video
@@ -148,6 +161,7 @@ export const Block: z.ZodType<Block> = z.lazy(() =>
       src: z.string(),
       alt: z.string(),
       caption: z.array(Inline).optional(),
+      description: z.string().optional(),
     }),
     z.object({ type: z.literal("table"), rows: z.array(TableRowSchema) }),
     z.object({ type: z.literal("math"), latex: z.string() }),

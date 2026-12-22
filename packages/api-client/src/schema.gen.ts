@@ -2599,6 +2599,7 @@ export interface components {
             src: string;
             alt: string;
             caption?: components["schemas"]["Inline"][];
+            description?: string;
         } | {
             /** @constant */
             type: "table";

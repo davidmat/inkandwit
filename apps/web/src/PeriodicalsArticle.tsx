@@ -577,7 +577,7 @@ function VideoFrame({ videoId }: { videoId: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
   // Its player says when it plays, so what plays in the text is paused.
   useEffect(() => {
-    if (frame.current) hearPlayer(frame.current);
+    if (frame.current) return hearPlayer(frame.current);
   }, []);
   return <YouTubePlayer videoId={videoId} frameRef={frame} startAt={null} />;
 }
