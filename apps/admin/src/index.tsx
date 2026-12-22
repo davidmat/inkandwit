@@ -148,15 +148,16 @@ app.get("/", async (c) => {
   return page(c, "Overview", "overview", <OverviewPage overview={overview} />);
 });
 
-/** The members page with what it needs, and whatever the last form answered. */
+/** The members page from the account at `from` on, and whatever the last form answered. */
 async function membersPage(
   c: Context<PortalEnv>,
+  from: number,
   /** What a form was refused with, and the status for it: 404 when it named no member. */
   refused?: { error: string; member?: string; status: 400 | 409 },
 ) {
-  const members = need(await library(c.env).members(c.var.token));
+  const members = need(await library(c.env).members(c.var.token, from));
   const ways = need(await library(c.env).ways(c.var.token));
-  const known = !refused?.member || members.some((m) => m.id === refused.member);
+  const known = !refused?.member || members.members.some((m) => m.id === refused.member);
   return page(
     c,
     "Members",
@@ -171,7 +172,7 @@ async function membersPage(
   );
 }
 
-app.get("/members", (c) => membersPage(c));
+app.get("/members", (c) => membersPage(c, start(c.req.query("from"))));
 
 // How members sign in beside a passkey (decision 818).
 app.post("/ways/google", async (c) => {
@@ -180,37 +181,46 @@ app.post("/ways/google", async (c) => {
   if (form.on !== "1" && form.on !== "0") return c.redirect("/members#ways", 303);
   const set = need(await library(c.env).setGoogle(c.var.token, form.on === "1"));
   if (!isFailed(set)) return c.redirect("/members#ways", 303);
-  return membersPage(c, { error: set.error, status: 409 });
+  return membersPage(c, 0, { error: set.error, status: 409 });
 });
 
 // The step before a removal: a page of its own, since the portal runs no script to ask with.
+// The link says which page of accounts it was on, where the account is looked for.
 app.get("/members/:id/remove", async (c) => {
-  const members = need(await library(c.env).members(c.var.token));
-  const member = members.find((m) => m.id === c.req.param("id"));
+  const from = start(c.req.query("from"));
+  const members = need(await library(c.env).members(c.var.token, from));
+  const member = members.members.find((m) => m.id === c.req.param("id"));
   if (!member || member.admin || member.state === "leaving") return c.notFound();
   return page(
     c,
     `Remove ${member.name}?`,
     "members",
-    <RemoveMemberPage member={member} removalAt={Date.now() + REMOVAL_GRACE_DAYS * 86_400_000} />,
+    <RemoveMemberPage
+      member={member}
+      from={from}
+      removalAt={Date.now() + REMOVAL_GRACE_DAYS * 86_400_000}
+    />,
   );
 });
 
+// Each form says which page of accounts it was on, so the answer comes back to that page.
 app.post("/members/:id/invites", async (c) => {
   const form = await c.req.parseBody();
+  const from = start(form.from);
   const set = need(
     await library(c.env).setInvites(c.var.token, c.req.param("id"), Number(form.left)),
   );
-  if (!isFailed(set)) return c.redirect("/members", 303);
-  return membersPage(c, { error: set.error, member: c.req.param("id"), status: 400 });
+  if (!isFailed(set)) return c.redirect(membersAt(from), 303);
+  return membersPage(c, from, { error: set.error, member: c.req.param("id"), status: 400 });
 });
 
 app.post("/members/:id/:change", async (c) => {
   const change = c.req.param("change") as MemberChange;
   if (!MEMBER_CHANGES.includes(change)) return c.notFound();
+  const from = start((await c.req.parseBody()).from);
   const done = need(await library(c.env).changeMember(c.var.token, change, c.req.param("id")));
-  if (!isFailed(done)) return c.redirect("/members", 303);
-  return membersPage(c, { error: done.error, member: c.req.param("id"), status: 409 });
+  if (!isFailed(done)) return c.redirect(membersAt(from), 303);
+  return membersPage(c, from, { error: done.error, member: c.req.param("id"), status: 409 });
 });
 
 /** A number box's value. An empty box is no number: `Number("")` would read it as zero. */
@@ -223,6 +233,7 @@ const start = (value: unknown): number => {
   return Number.isSafeInteger(from) ? from : 0;
 };
 const fairUseAt = (from: number) => (from ? `/fair-use?from=${from}` : "/fair-use");
+const membersAt = (from: number) => (from ? `/members?from=${from}` : "/members");
 
 /** The fair-use page from the account at `from` on, and whatever the last form answered. */
 async function fairUsePage(
