@@ -337,6 +337,14 @@ describe("deleted means deleted", () => {
     ]);
     expect(done).toMatchObject({ summary: "Tidied up" });
     expect(await count("topics WHERE id = ? AND deleted_at IS NULL", topic)).toBe(1);
+    // All it could bring back is gone, and it changed something else too: that is undone.
+    expect(
+      await undo([
+        { op: "restore", table: "topics", id: lost },
+        { op: "set", table: "topics", id: topic, values: { name: "As it was called" } },
+      ]),
+    ).toMatchObject({ summary: "Tidied up" });
+    expect(await count("topics WHERE id = ? AND name = 'As it was called'", topic)).toBe(1);
     // A highlight is never moved to an item that is no more.
     expect(
       await undo([

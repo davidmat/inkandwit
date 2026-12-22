@@ -293,7 +293,6 @@ export class Activities {
     // What was deleted for good since (`retention.ts`, an item deleted from Deleted) cannot come
     // back. The rest of what the action did still can, unless it hung on what is gone.
     const gone = new Set<string>();
-    let brings = 0;
     for (const step of all) {
       if (step.op !== "restore" && step.op !== "restore_item") continue;
       if (!(step.table in UNDO_TABLES)) throw new Error(`cannot undo writes to ${step.table}`);
@@ -301,7 +300,6 @@ export class Activities {
         .prepare(`SELECT 1 FROM ${step.table} WHERE user_id = ? AND id = ?`)
         .bind(this.userId, step.id)
         .first();
-      brings++;
       if (!there) gone.add(step.id);
     }
     const steps = all.filter(
@@ -310,7 +308,7 @@ export class Activities {
     const points = steps.some(
       (step) => step.op === "set" && Object.values(step.values).some((v) => gone.has(String(v))),
     );
-    if (gone.size && (points || steps.length === all.length - brings)) return "gone";
+    if (gone.size && (points || steps.length === 0)) return "gone";
     const restoreItems = steps.filter((s) => s.op === "restore_item").map((s) => s.id);
     // An item an agent added is moved to Deleted the way the owner deletes one (#261): with its
     // highlights and notes, and out of the Encyclopedia. It writes its own change rows.
