@@ -26,6 +26,8 @@ export const MAX_FEEDS = 1_000;
  * nobody who only looks can use up the feeds everyone shares.
  */
 export const MAX_PREVIEWS = 200;
+/** A preview this new never makes way: the member it was made for may still be looking at it. */
+export const PREVIEW_HOLD_MS = HOUR / 2;
 /** Entries kept of one feed, the newest ones. */
 export const KEEP_ENTRIES = 100;
 /** Entries a feed serves. */
@@ -100,7 +102,7 @@ export async function insertFeed(
 ): Promise<FeedRow | null> {
   const id = crypto.randomUUID().replace(/-/g, "");
   const crowded = `SELECT id FROM feeds WHERE last_read_at IS NULL AND id <> ?1
-    AND EXISTS (SELECT 1 FROM feeds WHERE id = ?1) ORDER BY created_at DESC, id LIMIT -1 OFFSET ?2`;
+    AND created_at <= ?3 AND EXISTS (SELECT 1 FROM feeds WHERE id = ?1) ORDER BY created_at DESC, id LIMIT -1 OFFSET ?2`;
   await db.batch([
     db
       .prepare(
@@ -119,8 +121,12 @@ export async function insertFeed(
         at + FIRST_INTERVAL_MS,
         MAX_FEEDS,
       ),
-    db.prepare(`DELETE FROM entries WHERE feed_id IN (${crowded})`).bind(id, MAX_PREVIEWS - 1),
-    db.prepare(`DELETE FROM feeds WHERE id IN (${crowded})`).bind(id, MAX_PREVIEWS - 1),
+    db
+      .prepare(`DELETE FROM entries WHERE feed_id IN (${crowded})`)
+      .bind(id, MAX_PREVIEWS - 1, at - PREVIEW_HOLD_MS),
+    db
+      .prepare(`DELETE FROM feeds WHERE id IN (${crowded})`)
+      .bind(id, MAX_PREVIEWS - 1, at - PREVIEW_HOLD_MS),
   ]);
   return feedOfPage(db, input.pageUrl);
 }

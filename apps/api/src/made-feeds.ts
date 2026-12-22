@@ -23,8 +23,9 @@ import type {
 import { connectorFor, type Discovered, readFields } from "@library/sources";
 import { MIN_PAGE_ENTRIES, pageOutline, readRecipe, runRecipe } from "@library/sources/recipe";
 import { modelsFor } from "./ai";
-import { restingNow } from "./fair-use";
+import { dayStart, restingNow } from "./fair-use";
 import { Periodicals } from "./periodicals";
+import { now } from "./util";
 
 let stand: FeedsApi | null = null;
 /** Tests answer for the feeds Worker. */
@@ -51,7 +52,27 @@ const PROBLEMS: Record<FeedProblem, string> = {
     "No list of articles was found on this page. Try the page where the site lists its articles.",
   full: "No more feeds can be made now.",
 };
+const MADE_ENOUGH = "You have made as many feeds as one day allows. Make this one tomorrow.";
+/**
+ * Recipes written for one member in a day. The feeds Worker keeps a number of feeds for
+ * everybody and is never told who asked, so what keeps one member from using it up is here.
+ */
+export const DAY_RECIPES = 20;
 const NO_ANSWER = "The feed could not be made just now. Try again later.";
+
+/**
+ * Whether the member may have one more recipe written, from the calls the ledger booked. Asked
+ * before the call, so the few a minute allows (`MAKING_CHECKS`) can pass together at most.
+ */
+async function withinDailyRecipes(db: D1Database, userId: string): Promise<boolean> {
+  const count = await db
+    .prepare(
+      "SELECT COUNT(*) AS n FROM usage WHERE user_id = ? AND workload = 'recipe' AND created_at >= ?",
+    )
+    .bind(userId, dayStart(now()))
+    .first<number>("n");
+  return (count ?? 0) < DAY_RECIPES;
+}
 
 export interface Written {
   recipe: FeedRecipe;
@@ -117,6 +138,7 @@ export async function makeSource(
     if ("problem" in opened) return none(PROBLEMS[opened.problem]);
     if ("feed" in opened) made = opened.feed;
     else {
+      if (!(await withinDailyRecipes(env.DB, userId))) return none(MADE_ENOUGH);
       const written = await writeRecipe(await modelsFor(env, userId), opened.page);
       if (!written) return none(PROBLEMS.empty);
       const answer = await feeds.make({

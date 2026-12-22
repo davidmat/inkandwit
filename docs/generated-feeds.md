@@ -47,7 +47,7 @@ A Cron Trigger every 15 minutes reads the feeds that are due, sixty a run at mos
 | The last read failed | After twice the time for each failure, a day at most |
 | Nobody has read the feed for 30 days | Not at all, until somebody reads it: it rests |
 
-A feed that nobody ever read, because the member closed the dialog, is deleted after two days. At most 200 such previews are kept, the newest ones, and there can be at most 1,000 feeds that somebody reads. Once there are, a new page is refused before a model is asked for its recipe.
+A feed that nobody ever read, because the member closed the dialog, is deleted after two days. About 200 such previews are kept, the newest ones (one less than half an hour old always stays, because somebody may be looking at it), and there can be at most 1,000 feeds that somebody reads. Once there are, a new page is refused before a model is asked for its recipe. So that one member cannot use them up, at most 20 recipes are written for a member in a day; a feed that was already made can always be had.
 
 ### Politeness
 

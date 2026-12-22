@@ -10,6 +10,7 @@ import {
   MAX_FEEDS,
   MAX_INTERVAL_MS,
   MAX_PREVIEWS,
+  PREVIEW_HOLD_MS,
   REST_AFTER_MS,
   UNREAD_LIFETIME_MS,
 } from "../src/store";
@@ -116,6 +117,15 @@ describe("how many feeds there may be", () => {
       }),
     ).toEqual({ problem: "full" });
     expect(await count()).toBe(MAX_FEEDS);
+  });
+
+  it("keeps a preview somebody may still be looking at, however many there are", async () => {
+    await fill(MAX_PREVIEWS + 5, null);
+    await env.DB.prepare("UPDATE feeds SET created_at = ?")
+      .bind(T0 - PREVIEW_HOLD_MS + 1)
+      .run();
+    await make("https://a.example/news", []);
+    expect(await count()).toBe(MAX_PREVIEWS + 6);
   });
 
   it("drops no preview for a feed that was refused or is already there", async () => {

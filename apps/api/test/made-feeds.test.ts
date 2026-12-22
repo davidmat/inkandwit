@@ -14,7 +14,7 @@ import {
   runFeed,
   setFeedPaused,
 } from "../src/admin-feeds";
-import { useFeeds } from "../src/made-feeds";
+import { DAY_RECIPES, useFeeds } from "../src/made-feeds";
 import { StandInFeeds } from "./feeds";
 import { call, createUser, resetModels, testEnv } from "./helpers";
 import type { FakeGateway } from "./models";
@@ -157,6 +157,33 @@ describe("making a feed of a page", () => {
     } finally {
       warned.mockRestore();
     }
+  });
+
+  it("writes so many recipes a day for one member, who still gets the feeds there are", async () => {
+    replies(RECIPE);
+    const { id, cookie } = await createUser();
+    const booked = (at: number) =>
+      env.DB.batch(
+        Array.from({ length: DAY_RECIPES }, () =>
+          env.DB.prepare(
+            "INSERT INTO usage (id, user_id, workload, priority, input_units, output_units, cost_micro_eur, created_at) VALUES (?, ?, 'recipe', 'standard', 1, 1, 1, ?)",
+          ).bind(crypto.randomUUID(), id, at),
+        ),
+      );
+    await booked(Date.now() - 25 * 3600_000);
+    expect((await make(cookie)).sources).toHaveLength(1);
+    await booked(Date.now());
+    gateway.calls = [];
+    const other = "https://other.example.com/writing";
+    feeds.pages[other] = HTML;
+    expect(await make(cookie, other)).toEqual({
+      sources: [],
+      problem: "You have made as many feeds as one day allows. Make this one tomorrow.",
+    });
+    expect(gateway.callsFor("recipe")).toEqual([]);
+    expect((await make(cookie)).sources).toHaveLength(1);
+    // Another member's day is their own.
+    expect((await make((await createUser()).cookie, other)).sources).toHaveLength(1);
   });
 
   it("waits for next month once the member's allowance is used", async () => {
