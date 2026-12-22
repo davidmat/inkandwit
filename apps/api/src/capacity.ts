@@ -94,6 +94,21 @@ export async function measureCapacity(
   at = now(),
   force = false,
 ): Promise<{ measured: number }> {
+  // The step has counted the day before this is called, so a database that refuses here (the
+  // read of what was weighed, or the writes) must not make that counting a failed run.
+  try {
+    return await measure(env, at, force);
+  } catch (error) {
+    console.error("Capacity: nothing was measured", error);
+    return { measured: 0 };
+  }
+}
+
+async function measure(
+  env: Pick<Env, "DB" | "VECTORS" | "INGEST">,
+  at: number,
+  force: boolean,
+): Promise<{ measured: number }> {
   const day = dayStart(at);
   const db = env.DB;
   const [weighed, vectors, backlog] = await Promise.all([

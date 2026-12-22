@@ -149,6 +149,22 @@ describe("capacity", () => {
     expect(weighings).toHaveLength(CAPACITY_TABLES.length);
   });
 
+  it("never fails the step, even when the database refuses its writes", async () => {
+    const at = Date.UTC(2071, 2, 11, 10);
+    const refusing = new Proxy(env.DB, {
+      get(db, key) {
+        if (key === "batch")
+          return async () => {
+            throw new Error("the database is away");
+          };
+        return Reflect.get(db, key).bind?.(db) ?? Reflect.get(db, key);
+      },
+    });
+    const withDb = { ...testEnv, DB: refusing } as unknown as Env;
+    await expect(measureCapacity(withDb, at)).resolves.toEqual({ measured: 0 });
+    expect((await figuresOn(at))[STAT_CAPACITY.vectors]).toBeUndefined();
+  });
+
   it("is kept when the day is counted again, and when it is closed", async () => {
     const at = Date.UTC(2071, 2, 9, 10);
     await measureCapacity(testEnv, at);
