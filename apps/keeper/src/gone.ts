@@ -17,6 +17,12 @@ const KEEP_THEMSELVES: Record<string, string[]> = {
 
 const ROWS = 2000;
 
+/**
+ * The fields of a `delete` line a restore writes for what it takes away to put another day in its
+ * place. Its member deleted none of that, and it can be put back from what was set aside.
+ */
+export const REPLACED = '{"replaced":true}';
+
 const add = (keeper: D1Database, restore: string, ids: string[]) =>
   keeper
     .prepare("INSERT OR IGNORE INTO gone (restore_id, id) SELECT ?, value FROM json_each(?)")
@@ -28,14 +34,14 @@ const remove = (keeper: D1Database, restore: string, ids: string[]) =>
     .bind(restore, JSON.stringify(ids))
     .run();
 
-/** Forgets the ids of a restore that is over, and of any that never ended. */
+/** Where the ids of what a restore brings back are kept, beside those of what is gone. */
+const back = (restore: string) => `${restore}:back`;
+
+/** Forgets the ids of a restore that is over. */
 export async function forgetGone(keeper: D1Database, restore: string): Promise<void> {
   await keeper
-    .prepare(
-      `DELETE FROM gone WHERE restore_id = ? OR restore_id IN
-         (SELECT id FROM restores WHERE finished_at IS NOT NULL)`,
-    )
-    .bind(restore)
+    .prepare("DELETE FROM gone WHERE restore_id IN (?, ?)")
+    .bind(restore, back(restore))
     .run();
 }
 
@@ -51,28 +57,73 @@ export async function goneFromLibrary(
     // With MAX, SQLite takes the other columns from the row that has it: the last change.
     const { results } = await db
       .prepare(
-        `SELECT entity_id AS id, op, MAX(cursor) FROM changes WHERE user_id = ? AND entity_id > ?
+        `SELECT entity_id AS id, op, fields, MAX(cursor) FROM changes WHERE user_id = ? AND entity_id > ?
          GROUP BY entity_id ORDER BY entity_id LIMIT ${ROWS}`,
       )
       .bind(member, after)
-      .all<{ id: string; op: string }>();
+      .all<{ id: string; op: string; fields: string }>();
     if (!results.length) return;
-    let ids = results.filter((r) => r.op === "delete").map((r) => r.id);
-    for (const table of tables) {
-      if (!ids.length) break;
-      if (!hasId(table)) continue;
-      const there = await db
-        .prepare(
-          `SELECT id FROM ${quoted(table.name)} WHERE id IN (SELECT value FROM json_each(?))`,
-        )
-        .bind(JSON.stringify(ids))
-        .all<{ id: string }>();
-      const found = new Set(there.results.map((r) => r.id));
-      ids = ids.filter((id) => !found.has(id));
-    }
+    const deleted = results
+      .filter((r) => r.op === "delete" && r.fields !== REPLACED)
+      .map((r) => r.id);
+    const ids = await notThere(db, tables, deleted);
     if (ids.length) await add(keeper, restore, ids);
     after = results.at(-1)?.id ?? "";
   }
+}
+
+/** Which of these ids no table has a row for. */
+async function notThere(db: D1Database, tables: Table[], ids: string[]): Promise<string[]> {
+  let left = ids;
+  for (const table of tables) {
+    if (!left.length) break;
+    if (!hasId(table)) continue;
+    const there = await db
+      .prepare(`SELECT id FROM ${quoted(table.name)} WHERE id IN (SELECT value FROM json_each(?))`)
+      .bind(JSON.stringify(left))
+      .all<{ id: string }>();
+    const found = new Set(there.results.map((r) => r.id));
+    left = left.filter((id) => !found.has(id));
+  }
+  return left;
+}
+
+/**
+ * Keeps which things of a backup's change log the library has no row for just before the restore:
+ * those are the ones devices have to hear of again. A device that follows the log is past the
+ * lines that once told it of them.
+ */
+export async function noteWhatComesBack(
+  keeper: D1Database,
+  db: D1Database,
+  tables: Table[],
+  restore: string,
+  changes: Table,
+  lines: string[],
+): Promise<void> {
+  const entity = at(changes, "entity_id");
+  const ids = [...new Set(lines.map((line) => (JSON.parse(line) as string[])[entity] as string))];
+  for (const part of inParts(ids, ROWS)) {
+    const missing = await notThere(db, tables, part);
+    if (missing.length) await add(keeper, back(restore), missing);
+  }
+}
+
+/** The lines of a backup's change log about what came back. */
+export async function aboutWhatCameBack(
+  keeper: D1Database,
+  restore: string,
+  changes: Table,
+  lines: string[],
+): Promise<string[]> {
+  const { results } = await keeper
+    .prepare("SELECT id FROM gone WHERE restore_id = ?")
+    .bind(back(restore))
+    .all<{ id: string }>();
+  const ids = new Set(results.map((r) => r.id));
+  return lines.filter((line) =>
+    ids.has((JSON.parse(line) as string[])[at(changes, "entity_id")] as string),
+  );
 }
 
 const hasId = (table: Table) => table.columns.some((c) => c.name === "id");
@@ -92,7 +143,10 @@ export async function goneFromChanges(
   const last = new Map<string, boolean>();
   for (const line of lines) {
     const row = JSON.parse(line) as string[];
-    last.set(row[at(table, "entity_id")] as string, row[at(table, "op")] === "delete");
+    last.set(
+      row[at(table, "entity_id")] as string,
+      row[at(table, "op")] === "delete" && row[at(table, "fields")] !== REPLACED,
+    );
   }
   const ids = [...last];
   for (const part of inParts(ids, ROWS)) {

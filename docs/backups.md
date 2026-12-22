@@ -58,7 +58,7 @@ The restores run from GitHub: **Actions**, **Back up or restore**, **Run workflo
    - Leave **replace** off to put back only what is missing. What is there now stays as it is.
    - Turn **replace** on when what is there is wrong: the library becomes what it was that day. What was there is set aside first, as a backup named `<run>-before`, so this can be taken back by running it again with that name. The run's id is in its first line. The ledger, the change log and data requests are never replaced.
    - Leave **deleted** off, unless the member asks for what they deleted for good, or that deletion was the damage. A deleted account comes back only with it on.
-4. The account is **paused**, and a removal that was under way is off. Look at it in the portal, then press **Resume**. The member is signed out; their passkeys work.
+4. The account is **paused**, and a removal that was under way is off. Look at it in the portal, then press **Resume**. Their sign-ins stay as they were; somebody whose account was gone signs in again with their passkey. Devices hear of what came back, because the restore writes it into the change log once more.
 5. Search by meaning comes back by itself: within half an hour the job **Stalled saves** starts to make the vectors again. **Run now** on it does it sooner.
 
 No other member's rows are touched. When somebody else has the account's e-mail address by now, the account cannot be put back, and the run says so.

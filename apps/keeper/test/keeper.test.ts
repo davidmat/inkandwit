@@ -190,6 +190,21 @@ async function refused(request: RestoreRequest): Promise<string> {
   return (await outcome(instance))?.error ?? "";
 }
 
+/** What a device knows that follows the change log from `cursor` on, starting from `known`. */
+async function follow(member: string, cursor = 0, known: Record<string, object> = {}) {
+  const { results } = await db
+    .prepare("SELECT * FROM changes WHERE user_id = ? AND cursor > ? ORDER BY cursor")
+    .bind(member, cursor)
+    .all<{ cursor: number; entity: string; entity_id: string; op: string; fields: string }>();
+  const things = structuredClone(known);
+  for (const change of results) {
+    const key = `${change.entity} ${change.entity_id}`;
+    if (change.op === "delete") delete things[key];
+    else things[key] = { ...things[key], ...JSON.parse(change.fields) };
+  }
+  return { things, cursor: results.at(-1)?.cursor ?? cursor };
+}
+
 /** Puts something else where a chunk was: the bucket's lock would refuse it, a fault would not. */
 const spoil = (key: string, lines: string[]) =>
   pack(lines).then((packed) => env.BACKUPS.put(key, packed));
@@ -427,9 +442,26 @@ describe("one member", () => {
       cost_micro_eur: 9,
       created_at: 1,
     });
+    const later = id();
+    await insert("items", {
+      id: later,
+      user_id: ann.id,
+      url: "https://example.test/later",
+      status: "ready",
+      created_at: 1,
+      updated_at: 1,
+    });
+    await insert("changes", {
+      user_id: ann.id,
+      entity: "item",
+      entity_id: later,
+      op: "upsert",
+      fields: "{}",
+      created_at: 1,
+    });
     const done = await put({ kind: "member", member: ann.id, backup: manifest.id, replace: true });
-    const { usage, ...now } = await everythingOf(ann.id);
-    const { usage: usageBefore, ...rest } = before;
+    const { usage, changes: _, ...now } = await everythingOf(ann.id);
+    const { usage: usageBefore, changes: __, ...rest } = before;
     expect(now).toEqual(rest);
     // What was spent stays spent.
     expect(usage).toHaveLength((usageBefore?.length ?? 0) + 1);
@@ -441,7 +473,9 @@ describe("one member", () => {
       backup: `${done?.id}-before`,
       replace: true,
     });
-    expect((await everythingOf(ann.id)).items?.[0]).toContain("Damaged");
+    const again = JSON.stringify((await everythingOf(ann.id)).items);
+    expect(again).toContain("Damaged");
+    expect(again).toContain(later);
   });
 
   it("is refused when nobody by that id was there, and what was set aside is never the newest", async () => {
@@ -471,6 +505,59 @@ const backupsNewest = async (n: number) =>
       .bind(n)
       .all<{ id: string }>()
   ).results[n - 1] as { id: string };
+
+describe("devices that follow the change log", () => {
+  const log = (member: string, entityId: string, op: string, fields: object) =>
+    insert("changes", {
+      user_id: member,
+      entity: "item",
+      entity_id: entityId,
+      op,
+      fields: JSON.stringify(fields),
+      created_at: 1,
+    });
+
+  it("hear of what came back, and keep what is newer", async () => {
+    const ann = await aMember("Ann");
+    const lost = id();
+    const at = { user_id: ann.id, status: "ready", created_at: 1, updated_at: 1 };
+    await insert("items", { ...at, id: lost, url: "https://example.test/lost", title: "Lost" });
+    await log(ann.id, lost, "upsert", { title: "Lost" });
+    await log(ann.id, ann.item, "upsert", { title: "Older" });
+    const manifest = await backup();
+    // Lost with a line in the log, so that a device dropped it too.
+    await db.prepare("DELETE FROM items WHERE id = ?").bind(lost).run();
+    await log(ann.id, lost, "delete", {});
+    await log(ann.id, ann.item, "upsert", { title: "Newer" });
+    const device = await follow(ann.id);
+    expect(device.things).not.toHaveProperty([`item ${lost}`]);
+
+    await put({ kind: "member", member: ann.id, backup: manifest.id, deleted: true });
+    const { things } = await follow(ann.id, device.cursor, device.things);
+    expect(things[`item ${lost}`]).toEqual({ title: "Lost" });
+    expect(things[`item ${ann.item}`]).toEqual({ title: "Newer" });
+    expect((await follow(ann.id)).things).toEqual(things);
+  });
+
+  it("end with that day's library when it was replaced", async () => {
+    const ann = await aMember("Ann");
+    await log(ann.id, ann.item, "upsert", { title: "That day" });
+    const manifest = await backup();
+    const that = await follow(ann.id);
+    const later = id();
+    const at = { user_id: ann.id, status: "ready", created_at: 1, updated_at: 1 };
+    await insert("items", { ...at, id: later, url: "https://example.test/later", title: "Later" });
+    await log(ann.id, later, "upsert", { title: "Later" });
+    await log(ann.id, ann.item, "upsert", { title: "Damaged", page: 3 });
+    const device = await follow(ann.id);
+
+    await put({ kind: "member", member: ann.id, backup: manifest.id, replace: true });
+    const after = await follow(ann.id, device.cursor, device.things);
+    expect(after.things).toEqual(that.things);
+    // And so does a new device, which reads the log from its start.
+    expect((await follow(ann.id)).things).toEqual(that.things);
+  });
+});
 
 describe("what was deleted for good since", () => {
   /** Another item, with a highlight. */

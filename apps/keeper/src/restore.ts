@@ -19,10 +19,13 @@ import {
   manifestKey,
 } from "./backup";
 import {
+  aboutWhatCameBack,
   accountsGone,
   forgetGone,
   goneFromChanges,
   goneFromLibrary,
+  noteWhatComesBack,
+  REPLACED,
   stillThere,
   withoutGone,
 } from "./gone";
@@ -446,21 +449,19 @@ async function member(
     });
 
   const wasThere = await steps.do("look for the member", async () => {
+    const here = Boolean(await db.prepare("SELECT 1 FROM users WHERE id = ?").bind(id).first());
     const users = schema.tables.find((t) => t.name === "users") as Table;
     const invite = users.columns.findIndex((c) => c.name === "invite_id") + 1;
     for (const chunk of manifest.chunks.users ?? [])
       for (const line of rowsOf("id", id)(await chunkLines(env, chunk), users))
-        return { invite: (JSON.parse(line) as string[])[invite] as string };
+        return { here, invite: (JSON.parse(line) as string[])[invite] as string };
     // What a restore was about to replace has no account in it: that row was never replaced.
-    if (manifest.member === id) return { invite: null };
+    if (manifest.member === id) return { here, invite: null };
     throw new Refused("this member is not in that backup");
   });
 
-  if (!request.deleted)
-    await steps.do("look whether the account was deleted", async () => {
-      if (!(await db.prepare("SELECT 1 FROM users WHERE id = ?").bind(id).first()))
-        throw new Refused("this account was deleted: it comes back only when its member asks");
-    });
+  if (!request.deleted && !wasThere.here)
+    throw new Refused("this account was deleted: it comes back only when its member asks");
 
   // Closed first, so that nobody and nothing writes to the library meanwhile. It stays paused, and
   // a removal that was asked for is off: the admin resumes the account once they have looked.
@@ -485,6 +486,19 @@ async function member(
     );
   if (request.replace) {
     await backUpRows(env, steps, { id: `${instance}${BEFORE}`, at: Date.now() }, id);
+    // Devices hear that everything they have is gone, and further on what there is instead.
+    await steps.do("log what goes", async () => {
+      await db
+        .prepare(
+          `INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at)
+             SELECT ?1, entity, entity_id, 'delete', '${REPLACED}', ?2 FROM
+               (SELECT entity, entity_id, op, MAX(cursor) FROM changes WHERE user_id = ?1
+                GROUP BY entity, entity_id)
+             WHERE op = 'upsert'`,
+        )
+        .bind(id, Date.now())
+        .run();
+    });
     for (const table of [...tables].reverse()) {
       if (NEVER_REPLACED.has(table.name)) continue;
       await steps.do(`clear ${table.name}`, async () => {
@@ -498,6 +512,27 @@ async function member(
       });
     }
   }
+
+  // A device that is past the backup's lines of the change log would never hear of what comes back,
+  // so those lines are written once more at its end. An account that was gone has no such device.
+  const log = tableOf("changes");
+  const oldLog = schema.tables.find((t) => t.name === "changes") as Table;
+  const devices = wasThere.here ? (manifest.chunks.changes ?? []) : [];
+  const logOf = async (chunk: Chunk) => {
+    const own = rowsOf("user_id", id)(await chunkLines(env, chunk), oldLog);
+    return request.deleted ? own : withoutGone(env.KEEPER, instance, oldLog, own);
+  };
+  for (const [n, chunk] of devices.entries())
+    await steps.do(`what comes back ${n + 1}`, async () => {
+      const lines = await logOf(chunk);
+      // The account's settings go by its own id, which no table has as a row's: they are news to
+      // a device only when they were replaced.
+      const index = oldLog.columns.findIndex((c) => c.name === "entity_id") + 1;
+      const others = request.replace
+        ? lines
+        : lines.filter((line) => (JSON.parse(line) as unknown[])[index] !== id);
+      await noteWhatComesBack(env.KEEPER, db, target.tables, instance, oldLog, others);
+    });
 
   const total = { rows: 0, skipped: 0, files: 0 };
   const add = (done: { written: number; skipped: number }) => {
@@ -544,6 +579,16 @@ async function member(
         return table.name === "search_index" ? notIndexed(db, id, from, own) : own;
       }),
     );
+  for (const [n, chunk] of devices.entries())
+    await steps.do(`tell devices ${n + 1}`, async () => {
+      const lines = await aboutWhatCameBack(env.KEEPER, instance, oldLog, await logOf(chunk));
+      await writeRows(db, oldLog, log, lines, {
+        existing: "keep",
+        numbered: false,
+        without: ["cursor"],
+        set: { created_at: Date.now() },
+      });
+    });
   await steps.do("ask for the vectors", () => askForVectors(db, id));
   return { ...total, files: await files(env, steps, id, true) };
 }
