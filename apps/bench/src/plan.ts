@@ -94,9 +94,13 @@ export function parseTyped(text: string | undefined): {
   return { models, errors };
 }
 
-/** A setting as text with its keys sorted, so the same setting built in another order matches. */
-function sameness(value: unknown): string {
-  return JSON.stringify(value, (_key, v: unknown) =>
+/**
+ * A setting as text with its keys sorted, so the same setting built in another order matches. Its
+ * fallback is left out: a candidate is tried without one, so the model in use would run twice.
+ */
+function sameness(setting: WorkloadSetting): string {
+  const alone = { ...setting, fallback: undefined };
+  return JSON.stringify(alone, (_key, v: unknown) =>
     v && typeof v === "object" && !Array.isArray(v)
       ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)))
       : v,
