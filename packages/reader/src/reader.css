@@ -400,6 +400,37 @@
   width: 3rem;
 }
 
+/* What is said in a video or a recording in the text, folded under its player (decision 1049),
+   and how it stands while there is none. The times of its passages stay inside it. */
+.reader .reader-transcript,
+.reader .reader-transcript-state {
+  margin: 0.5rem 0 0;
+}
+
+.reader .reader-transcript summary,
+.reader .reader-transcript-state {
+  color: var(--reader-muted);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  user-select: none;
+}
+
+.reader .reader-transcript summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.reader .reader-transcript > div {
+  border-left: 2px solid var(--reader-rule);
+  margin-top: 0.5rem;
+  padding-left: 4.25rem;
+}
+
+.reader .reader-transcript > div > :last-child {
+  margin-bottom: 0;
+}
+
 /* PDF pages: the rendered page, an invisible text layer to select, and highlight boxes. */
 .pdf-page {
   margin: 0 auto 1rem;

@@ -566,6 +566,7 @@ export class Mapper {
           src,
           alt: item.alt_text ?? "",
           ...videoFile(item),
+          ...(item.type === "photo" ? {} : { asked: 1 as const }),
         });
     }
     const link = (entities?.urls ?? []).find((u) => {
@@ -992,7 +993,16 @@ async function keptThread(db: D1Database, postId: string): Promise<XPostData[] |
   // older layout, is read again, not reused.
   if (thread.some((post) => post.article && !post.article.html)) return null;
   if (thread.some((post) => post.article && post.article.layout !== ARTICLE_LAYOUT)) return null;
+  // So is one whose video was kept before X was asked for its file (decision 1058).
+  if (videoNotAsked(thread)) return null;
   return thread;
+}
+
+/** Whether a kept thread holds a video, its own or a quoted post's, read before files were asked for. */
+function videoNotAsked(thread: XPostData[]): boolean {
+  const unasked = (post: { media: XPostData["media"] }) =>
+    post.media.some((media) => media.kind === "video" && !media.asked);
+  return thread.some((post) => unasked(post) || (post.quoted ? unasked(post.quoted) : false));
 }
 
 /**
@@ -1013,9 +1023,13 @@ export async function xArticleLacksText(db: D1Database, url: string): Promise<bo
     .bind(target.id)
     .first<CaptureRow>();
   if (!row) return false;
-  // An Article kept in an older layout (`ARTICLE_LAYOUT`) counts too.
-  return (JSON.parse(row.thread) as XPostData[]).some(
-    (post) => post.article && (!post.article.html || post.article.layout !== ARTICLE_LAYOUT),
+  // An Article kept in an older layout (`ARTICLE_LAYOUT`) counts too, and so does a video kept
+  // before its file was asked for (decision 1058): a read brings what the kept copy lacks.
+  const thread = JSON.parse(row.thread) as XPostData[];
+  return (
+    thread.some(
+      (post) => post.article && (!post.article.html || post.article.layout !== ARTICLE_LAYOUT),
+    ) || videoNotAsked(thread)
   );
 }
 

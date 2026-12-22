@@ -54,6 +54,8 @@ export interface VideoBlock {
   duration?: number;
   /** A silent clip that repeats (what X calls a GIF). */
   loop?: boolean;
+  captions?: Captions[];
+  transcript?: Block[];
 }
 
 /** A recording in the body: a file a browser can play. */
@@ -64,6 +66,19 @@ export interface AudioBlock {
   caption?: Inline[];
   /** Seconds. */
   duration?: number;
+  captions?: Captions[];
+  /**
+   * What is said in it: timed paragraphs, as a video item's transcript is (decision 1049). Part
+   * of the text model, after the caption.
+   */
+  transcript?: Block[];
+}
+
+/** A captions or subtitles file the page gives with a player (`<track>`, WebVTT). */
+export interface Captions {
+  src: string;
+  /** The language the page says it is in (`srclang`). */
+  language?: string;
 }
 
 /** Something a page embedded that the app cannot show itself: its place, its name and its link. */
@@ -98,6 +113,8 @@ const TimeRangeSchema = z.object({
 const TableRowSchema = z.object({
   cells: z.array(z.object({ header: z.boolean(), content: z.array(Inline) })),
 });
+
+const CaptionsSchema = z.object({ src: z.string(), language: z.string().optional() });
 
 export const Block: z.ZodType<Block> = z.lazy(() =>
   z.discriminatedUnion("type", [
@@ -141,6 +158,8 @@ export const Block: z.ZodType<Block> = z.lazy(() =>
       caption: z.array(Inline).optional(),
       duration: z.number().nonnegative().optional(),
       loop: z.boolean().optional(),
+      captions: z.array(CaptionsSchema).optional(),
+      transcript: z.array(Block).optional(),
     }),
     z.object({
       type: z.literal("audio"),
@@ -148,6 +167,8 @@ export const Block: z.ZodType<Block> = z.lazy(() =>
       title: z.string().optional(),
       caption: z.array(Inline).optional(),
       duration: z.number().nonnegative().optional(),
+      captions: z.array(CaptionsSchema).optional(),
+      transcript: z.array(Block).optional(),
     }),
     z.object({ type: z.literal("embed"), url: z.string(), title: z.string().optional() }),
   ]),

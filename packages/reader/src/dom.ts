@@ -287,12 +287,24 @@ export function leafAt(root: HTMLElement, offset: number): HTMLElement | null {
   return found;
 }
 
+/** Whether an element is in a transcript that is folded away. */
+function folded(element: HTMLElement): boolean {
+  return element.closest("details:not([open])") !== null;
+}
+
+/** Opens the transcript an element is folded away in, if it is. */
+export function unfold(element: HTMLElement): void {
+  const details = element.closest<HTMLDetailsElement>("details:not([open])");
+  if (details) details.open = true;
+}
+
 /** Text-model offset of the first content visible below `top` pixels of the viewport. */
 export function offsetAtTop(root: HTMLElement, top = 0): number {
   const all = leaves(root);
   for (const leaf of all) {
     const rect = leaf.getBoundingClientRect();
-    if (rect.bottom <= top) continue;
+    // A browser may give what is folded away a place all the same.
+    if (rect.bottom <= top || folded(leaf)) continue;
     // A tall leaf (a long code block) that starts above the line: estimate how far into it the
     // line falls, so the position is not set back to the leaf's start.
     if (rect.top < top && rect.height > 0) {
@@ -306,10 +318,14 @@ export function offsetAtTop(root: HTMLElement, top = 0): number {
   return last ? leafStart(last) + leafLength(last) : 0;
 }
 
-/** Scrolls so the content at a text-model offset is at the top. False if there is none. */
+/**
+ * Scrolls so the content at a text-model offset is at the top, out of the transcript it may be
+ * folded away in. False if there is none.
+ */
 export function scrollToOffset(root: HTMLElement, offset: number): boolean {
   const leaf = leafAt(root, offset);
   if (!leaf) return false;
+  unfold(leaf);
   leaf.scrollIntoView({ block: "start" });
   return true;
 }
