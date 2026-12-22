@@ -841,7 +841,7 @@ export class Library {
     const at = now();
     const claimed = await this.db
       .prepare(
-        `UPDATE jobs SET status = 'running', attempts = attempts + 1, updated_at = ?
+        `UPDATE jobs SET status = 'running', attempts = attempts + 1, unrendered_at = NULL, updated_at = ?
          WHERE user_id = ? AND item_id = ? AND stage = ? AND target_id = ?
            AND (status = 'queued' OR (status = 'running' AND updated_at < ?)) RETURNING id`,
       )
@@ -850,6 +850,27 @@ export class Library {
     if (claimed) return "claimed";
     const job = await this.jobStatus(itemId, stage, target);
     return job === "done" || job === "failed" || job === null ? "done" : "busy";
+  }
+
+  /** Marks a capture that needed a browser while page rendering was off (`unrendered.ts`). */
+  async markUnrendered(itemId: string, at: number): Promise<void> {
+    await this.db
+      .prepare(
+        "UPDATE jobs SET unrendered_at = ? WHERE user_id = ? AND item_id = ? AND stage = 'snapshot'",
+      )
+      .bind(at, this.userId, itemId)
+      .run();
+  }
+
+  /** Takes the mark off, for the one run that tries the item again. False when it was gone. */
+  async takeUnrendered(itemId: string, markedAt: number): Promise<boolean> {
+    const taken = await this.db
+      .prepare(
+        "UPDATE jobs SET unrendered_at = NULL WHERE user_id = ? AND item_id = ? AND stage = 'snapshot' AND unrendered_at = ?",
+      )
+      .bind(this.userId, itemId, markedAt)
+      .run();
+    return taken.meta.changes === 1;
   }
 
   async jobStatus(itemId: string, stage: Stage, target = ""): Promise<string | null> {
