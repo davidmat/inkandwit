@@ -130,8 +130,8 @@ const OPEN_STATES = "('unread', 'read')";
 const VISIBLE = `(e.state IN ${OPEN_STATES} OR (e.state != 'expired' AND e.expires_at > ?))`;
 
 /** A source's unread entries still in Periodicals (in a query on `sources`, at `?`). */
-const UNREAD_COUNT = `(SELECT COUNT(*) FROM entries e WHERE e.source_id = sources.id
-  AND e.deleted_at IS NULL AND e.read_at IS NULL AND ${VISIBLE})`;
+const UNREAD_COUNT = `(SELECT COUNT(*) FROM entries e WHERE e.user_id = sources.user_id
+  AND e.source_id = sources.id AND e.deleted_at IS NULL AND e.read_at IS NULL AND ${VISIBLE})`;
 
 function toSource(row: SourceRow): Source {
   return {

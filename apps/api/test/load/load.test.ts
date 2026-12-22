@@ -10,7 +10,7 @@
  * members with that many items each and prints what every read and every step of the schedule
  * costs, for the report in docs/scaling.md. That run takes minutes and is no part of CI.
  */
-import { env } from "cloudflare:test";
+import { applyD1Migrations, env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { createUser } from "../helpers";
 import { seed } from "../isolation-seed";
@@ -18,7 +18,7 @@ import { fill } from "./fill";
 import { type Cost, measureReads, measureSteps, NO_FILE, report } from "./measure";
 
 /** `LOAD=<members>x<items>`, from the vitest config; empty in CI. */
-const LOAD = /^(\d+)x(\d+)$/.exec(String((env as unknown as { LOAD?: string }).LOAD ?? ""));
+const LOAD = /^(\d+)x(\d+)$/.exec(env.LOAD ?? "");
 
 /**
  * Reads whose rows grow with other members' libraries, each with the issue that will fix it. A
@@ -81,6 +81,125 @@ describe.skipIf(LOAD)("a member's reads", () => {
     ).toEqual([]);
     expect(settled).toEqual([]);
   }, 120_000);
+});
+
+/**
+ * Reads that cost more as the member's own library grows, each with why. A read that is not here
+ * must cost the same in a library four times the size (issue #505).
+ */
+const OWN_GROWS: Record<string, string> = {
+  "GET /shelves": "a count: one row of an index for each item, which the test holds it to",
+  "GET /up-next": "it chooses from the whole Reading shelf (#505)",
+  "GET /encyclopedia": "it counts every topic's items and a month of revisions (#505)",
+  "GET /search": "one index holds everyone's text (#447), and it sums the month's ledger (#505)",
+  "GET /sources": "a count: the unread entries of each source",
+  "GET /sources/export": "a count: the unread entries of each source",
+  "GET /membership": "it sums the month's ledger rows (#505)",
+  "GET /membership/export": "it lists every item, to cut the archive into parts",
+  "GET /membership/card": "it counts the items, highlights and pages (#505)",
+};
+
+/**
+ * Steps that read more as the libraries grow, each with its issue. A step that is not here must
+ * read the same with ten times the items (issues #504 and #506).
+ */
+const STEP_GROWS: Record<string, string> = {
+  // It reads every source to find the ones that are due, and the rig's libraries grow in sources too.
+  "step periodicals": "https://github.com/davidmat/inkandwit/issues/442",
+  // A backfill that looks through every item for one without a mark.
+  "step encyclopedia": "https://github.com/davidmat/inkandwit/issues/531",
+};
+/**
+ * Not compared: what the statistics step reads depends on the clock (a day is counted once an
+ * hour, the tables are weighed once a day), so two runs a moment apart say nothing. Its cost is
+ * issue #503's.
+ */
+const BY_THE_CLOCK = new Set(["step statistics"]);
+
+/** The lines for what grew and for what is listed as growing and did not. */
+function compare(before: Cost[], after: Cost[], listed: Record<string, string>) {
+  const was = new Map(before.map((cost) => [cost.name, cost.rowsRead]));
+  const grew: string[] = [];
+  const settled: string[] = [];
+  for (const cost of after) {
+    if (BY_THE_CLOCK.has(cost.name)) continue;
+    const rows = was.get(cost.name) as number;
+    // A handful of rows is noise; a library's worth is not.
+    const grows = cost.rowsRead > rows + 20;
+    if (grows && !listed[cost.name]) grew.push(`${cost.name}: ${rows} rows, then ${cost.rowsRead}`);
+    if (!grows && listed[cost.name]) settled.push(`${cost.name}: take it off the list`);
+  }
+  return { grew, settled };
+}
+
+describe.skipIf(LOAD)("growth with the library", () => {
+  it("a read costs the same however large the member's own library is", async () => {
+    // Large enough to begin with that every list has a full page to show.
+    const SMALL = 400;
+    const MORE = 1200;
+    const { user, library } = await measured(SMALL);
+    await measureReads(user, library);
+    const small = await measureReads(user, library);
+    await fill(env.DB, user.id, `n${user.id.slice(0, 8)}`, MORE);
+    const large = await measureReads(user, library);
+
+    const { grew, settled } = compare(small, large, OWN_GROWS);
+    expect(
+      grew,
+      "these reads read the member's whole library: fix them, or list them with the reason",
+    ).toEqual([]);
+    expect(settled).toEqual([]);
+    // The counts are an index scan and no more: a row for each item, not two.
+    const shelves = large.find((cost) => cost.name === "GET /shelves") as Cost;
+    expect(shelves.rowsRead).toBeLessThan(SMALL + MORE + 50);
+    // One thing is a handful of rows (the two the issue names first).
+    for (const name of ["GET /items/{id}/enrichment", "GET /pages/{id}"])
+      expect((large.find((cost) => cost.name === name) as Cost).rowsRead, name).toBeLessThan(60);
+  }, 240_000);
+
+  it("a step of the schedule with nothing due reads the same however large the libraries are", async () => {
+    // A database of the rig's own: the steps work on every account there is, and the test
+    // files share theirs.
+    const db = env.LOAD_DB;
+    await applyD1Migrations(db, env.TEST_MIGRATIONS);
+    const at = Date.now();
+    const members = ["load-a", "load-b", "load-c"];
+    for (const id of members) {
+      await db.batch([
+        db
+          .prepare(
+            "INSERT INTO invites (id, token_hash, created_at, expires_at, used_at, used_by) VALUES (?, ?, ?, ?, ?, ?)",
+          )
+          .bind(`invite-${id}`, `hash-${id}`, at, at + 1, at, id),
+        // Looked after a moment ago, and away for a month: nothing is due for anyone.
+        db
+          .prepare(
+            `INSERT INTO users (id, name, invite_id, created_at, updated_at, seen_at,
+               librarian_review_at, publicist_pitch_at, encyclopedia_upkeep_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .bind(id, id, `invite-${id}`, at, at, at - 30 * 86_400_000, at, at, at),
+      ]);
+      await fill(db, id, `s${id}`, 100);
+    }
+    // Twice: the first tick does what waited (it counts a month of days).
+    await measureSteps(db);
+    const small = await measureSteps(db);
+    for (const id of members) await fill(db, id, `t${id}`, 900);
+    const large = await measureSteps(db);
+
+    expect(large.filter((cost) => cost.status !== "ok").map((cost) => cost.name)).toEqual([]);
+    const { grew, settled } = compare(small, large, STEP_GROWS);
+    expect(
+      grew,
+      "these steps read the libraries to find nothing to do: fix them, or list them with an issue",
+    ).toEqual([]);
+    expect(settled).toEqual([]);
+    // The step that read every pipeline job (#504), and the two that read every entry and every
+    // line of the activity log (#506).
+    for (const name of ["step stalled", "step librarian", "step bulletin"])
+      expect((large.find((cost) => cost.name === name) as Cost).rowsRead, name).toBeLessThan(100);
+  }, 240_000);
 });
 
 describe.skipIf(!LOAD)("the load report", () => {
