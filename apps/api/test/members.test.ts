@@ -539,6 +539,10 @@ async function everyTable(userId: string, library: { page: string; highlight: st
       { id: newId(), challenge: "challenge", purpose: "sign-in", expires_at: at },
     ],
     [
+      "dead_letters",
+      { id: newId(), kind: "enrich", message: '{"stage":"enrich"}', created_at: at },
+    ],
+    [
       "bench_sign_ins",
       { ticket_hash: newId(), state_hash: "hash", expires_at: at, created_at: at },
     ],

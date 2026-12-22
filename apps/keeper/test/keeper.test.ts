@@ -302,7 +302,8 @@ describe("the weekly test", () => {
     await aMember("Ann");
     await aMember("Ben");
     const manifest = await backup();
-    const done = await put({ kind: "test" });
+    // By its id: one made in the same second by the test before could be the newer.
+    const done = await put({ kind: "test", backup: manifest.id });
     expect(done).toMatchObject({ error: null, skipped: 0 });
     const rows = Object.values(manifest.chunks)
       .flat()

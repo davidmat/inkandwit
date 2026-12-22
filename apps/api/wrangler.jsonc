@@ -131,7 +131,16 @@
   ],
   "queues": {
     "producers": [{ "binding": "INGEST", "queue": "library-local-ingest" }],
-    "consumers": [{ "queue": "library-local-ingest", "max_retries": 5 }]
+    "consumers": [
+      {
+        "queue": "library-local-ingest",
+        "max_retries": 5,
+        "dead_letter_queue": "library-local-dead"
+      },
+      // What the queue gave up on, to be kept (decision 1082). Asked again every 15 minutes
+      // for a day while the database is away.
+      { "queue": "library-local-dead", "max_retries": 100 }
+    ]
   },
   "vectorize": [{ "binding": "VECTORS", "index_name": "library-local-items" }],
   "env": {
@@ -252,7 +261,16 @@
       ],
       "queues": {
         "producers": [{ "binding": "INGEST", "queue": "library-staging-ingest" }],
-        "consumers": [{ "queue": "library-staging-ingest", "max_retries": 5 }]
+        "consumers": [
+          {
+            "queue": "library-staging-ingest",
+            "max_retries": 5,
+            "dead_letter_queue": "library-staging-dead"
+          },
+          // What the queue gave up on, to be kept (decision 1082). Asked again every 15 minutes
+          // for a day while the database is away.
+          { "queue": "library-staging-dead", "max_retries": 100 }
+        ]
       },
       "vectorize": [{ "binding": "VECTORS", "index_name": "library-staging-items" }]
     },
@@ -377,7 +395,16 @@
       ],
       "queues": {
         "producers": [{ "binding": "INGEST", "queue": "library-production-ingest" }],
-        "consumers": [{ "queue": "library-production-ingest", "max_retries": 5 }]
+        "consumers": [
+          {
+            "queue": "library-production-ingest",
+            "max_retries": 5,
+            "dead_letter_queue": "library-production-dead"
+          },
+          // What the queue gave up on, to be kept (decision 1082). Asked again every 15 minutes
+          // for a day while the database is away.
+          { "queue": "library-production-dead", "max_retries": 100 }
+        ]
       },
       "vectorize": [{ "binding": "VECTORS", "index_name": "library-production-items" }]
     }

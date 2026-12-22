@@ -1,0 +1,185 @@
+/**
+ * Trying again what failed because something was away (milestone 21, decisions 1081 and 1082). The
+ * queue's own tries are over within minutes; an outage lasts hours. So what they could not do is
+ * tried again one, six and twenty-four hours after it failed:
+ *
+ * - a stage of an item that failed for a passing reason has the time on its job (`jobs.again_at`);
+ * - a message without a job, or one the consumer could not even record the failure of, because the
+ *   database was away, comes back from the queue's dead-letter queue and is kept in `dead_letters`.
+ *
+ * What still fails after that stays: an item says so to its member, who can press Retry, and a
+ * message waits for the admin, who sends it again or deletes it on the portal's Health page.
+ */
+import type { DeadLetters } from "@library/schema";
+import { type Actor, auditRecord } from "./admin-audit";
+import type { JobMessage } from "./jobs";
+import { Library, nextTry, type Stage } from "./library";
+import { accountOpenSql } from "./members";
+import { messageOf, type PipelineMessage } from "./pipeline";
+import { newId, now } from "./util";
+
+/** Most stages, and most messages, sent again in one run of the step. */
+const LIMIT = 50;
+
+type Kept = PipelineMessage | JobMessage;
+
+/** Keeps what arrives in the dead-letter queue. A failure here leaves it there for the next try. */
+export async function keepDeadLetters(
+  db: D1Database,
+  messages: readonly Message<Kept>[],
+): Promise<void> {
+  for (const message of messages) {
+    const { body } = message;
+    const at = now();
+    try {
+      await db
+        .prepare(
+          // By the message's own id: one delivered twice is kept once.
+          // One of an account that is gone is not kept: nothing would delete it with the account.
+          `INSERT OR IGNORE INTO dead_letters (id, user_id, kind, message, again_at, created_at)
+           SELECT ?1, ?2, ?3, ?4, ?5, ?6
+           WHERE ?2 IS NULL OR EXISTS (SELECT 1 FROM users WHERE id = ?2)`,
+        )
+        .bind(
+          message.id || newId(),
+          "userId" in body ? body.userId : null,
+          body.stage,
+          JSON.stringify(body),
+          // An admin's "Run now" is theirs to press again.
+          body.stage === "job" ? null : nextTry(body.again ?? 0, at),
+          at,
+        )
+        .run();
+      message.ack();
+    } catch (error) {
+      console.error("could not keep a dead letter", body.stage, (error as Error).message);
+      message.retry({ delaySeconds: 15 * 60 });
+    }
+  }
+}
+
+interface LetterRow {
+  id: string;
+  message: string;
+}
+
+/** Sends kept messages, each first and then forgotten: one sent twice does no harm. */
+async function send(
+  env: Pick<Env, "DB" | "INGEST">,
+  rows: LetterRow[],
+  mark: (message: Kept) => Kept,
+): Promise<number> {
+  let sent = 0;
+  for (const row of rows) {
+    try {
+      await env.INGEST.send(mark(JSON.parse(row.message) as Kept));
+      await env.DB.prepare("DELETE FROM dead_letters WHERE id = ?").bind(row.id).run();
+      sent++;
+    } catch (error) {
+      console.error("could not send a dead letter", row.id, (error as Error).message);
+    }
+  }
+  return sent;
+}
+
+/** The step's part: the stages and the messages whose time has come. Safe to run twice. */
+export async function tryAgain(
+  env: Pick<Env, "DB" | "INGEST">,
+  at = now(),
+): Promise<{ again: number }> {
+  let again = 0;
+  const { results: jobs } = await env.DB.prepare(
+    // A page that waits for the switch of page rendering has a way of its own (`unrendered.ts`).
+    `SELECT j.user_id, j.item_id, j.stage, j.target_id, j.again FROM jobs j
+     JOIN items i ON i.id = j.item_id AND i.user_id = j.user_id AND i.deleted_at IS NULL
+     WHERE j.again_at IS NOT NULL AND j.again_at <= ? AND j.status = 'failed'
+       AND j.unrendered_at IS NULL AND ${accountOpenSql("j.user_id")}
+     ORDER BY j.again_at LIMIT ${LIMIT}`,
+  )
+    .bind(at)
+    .all<{ user_id: string; item_id: string; stage: Stage; target_id: string; again: number }>();
+  for (const job of jobs) {
+    try {
+      const library = new Library(env.DB, job.user_id);
+      if (!(await library.reopenFailed(job.item_id, job.stage, job.target_id, at))) continue;
+      // Should this not be sent, the job is queued and stalled, and the sweep finds it.
+      await env.INGEST.send({
+        ...messageOf(job.user_id, job.item_id, job.stage, job.target_id),
+        again: job.again,
+      });
+      again++;
+    } catch (error) {
+      console.error("could not try a stage again", job.stage, (error as Error).message);
+    }
+  }
+  const { results: letters } = await env.DB.prepare(
+    `SELECT id, message FROM dead_letters d WHERE again_at IS NOT NULL AND again_at <= ?
+       AND ${accountOpenSql("d.user_id")} ORDER BY again_at LIMIT ${LIMIT}`,
+  )
+    .bind(at)
+    .all<LetterRow>();
+  again += await send(env, letters, (message) =>
+    message.stage === "job" ? message : { ...message, again: (message.again ?? 0) + 1 },
+  );
+  return { again };
+}
+
+/** For the portal: how many messages are kept, by kind. What is in them is a member's. */
+export async function deadLetters(db: D1Database): Promise<DeadLetters[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT kind, COUNT(*) AS count, SUM(again_at IS NULL) AS stuck, MIN(created_at) AS oldest,
+         MAX(created_at) AS newest FROM dead_letters GROUP BY kind ORDER BY kind`,
+    )
+    .all<DeadLetters>();
+  return results;
+}
+
+const NONE_LEFT = { error: "There are no messages of that kind any more.", status: 404 as const };
+const COUNT_OF_KIND = "(SELECT COUNT(*) FROM dead_letters WHERE kind = ?)";
+
+/** The record of an admin's answer to the messages of a kind; only while there are any. */
+const answered = (db: D1Database, actor: Actor, action: string, kind: string) =>
+  auditRecord(
+    db,
+    actor,
+    action,
+    kind,
+    { beforeSql: { sql: `json_object('kept', ${COUNT_OF_KIND})`, binds: [kind] } },
+    now(),
+    { sql: `${COUNT_OF_KIND} > 0`, binds: [kind] },
+  );
+
+/** Sends the kept messages of a kind again, as if for the first time, up to a hundred. */
+export async function resendDeadLetters(
+  env: Pick<Env, "DB" | "INGEST">,
+  actor: Actor,
+  kind: string,
+): Promise<{ count: number } | typeof NONE_LEFT> {
+  const asked = await answered(env.DB, actor, "letters.resend", kind).run();
+  if (!asked.meta.changes) return NONE_LEFT;
+  const { results } = await env.DB.prepare(
+    "SELECT id, message FROM dead_letters WHERE kind = ? ORDER BY created_at LIMIT 100",
+  )
+    .bind(kind)
+    .all<LetterRow>();
+  const count = await send(env, results, (message) => {
+    if (message.stage === "job") return message;
+    const { again: _, ...first } = message;
+    return first as PipelineMessage;
+  });
+  return { count };
+}
+
+/** Deletes the kept messages of a kind. */
+export async function dropDeadLetters(
+  db: D1Database,
+  actor: Actor,
+  kind: string,
+): Promise<{ count: number } | typeof NONE_LEFT> {
+  const [, gone] = await db.batch([
+    answered(db, actor, "letters.drop", kind),
+    db.prepare("DELETE FROM dead_letters WHERE kind = ?").bind(kind),
+  ]);
+  return gone?.meta.changes ? { count: gone.meta.changes } : NONE_LEFT;
+}

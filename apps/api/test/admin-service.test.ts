@@ -431,6 +431,15 @@ describe("the portal's sign-in hand-off", () => {
 /** Fair use as the test database has it (`apply-migrations.ts`): the defaults under a far ceiling. */
 const TEST_FAIR_USE = { ...FAIR_USE_DEFAULTS, ceilingEur: 100_000 };
 
+/** A message the queue gave up on, kept as the API keeps it (`src/again.ts`). */
+async function letter(kind: string, body: { userId?: string } & Record<string, unknown> = {}) {
+  await env.DB.prepare(
+    "INSERT INTO dead_letters (id, user_id, kind, message, created_at) VALUES (?, ?, ?, ?, ?)",
+  )
+    .bind(newId(), body.userId ?? null, kind, JSON.stringify({ stage: kind, ...body }), Date.now())
+    .run();
+}
+
 /** One call of every method that needs a session, with arguments that would work. */
 const CALLS: Record<
   Exclude<(typeof ADMIN_API_METHODS)[number], "signIn" | "session" | "signOut">,
@@ -452,6 +461,15 @@ const CALLS: Record<
   // On, as every service is until it is turned off: the test files share one database.
   setIntegration: (api, token) => api.setIntegration(token, "websearch", true),
   health: (api, token) => api.health(token),
+  letters: (api, token) => api.letters(token),
+  resendLetters: async (api, token) => {
+    await letter("index");
+    return api.resendLetters(token, "index");
+  },
+  dropLetters: async (api, token) => {
+    await letter("index");
+    return api.dropLetters(token, "index");
+  },
   feeds: (api, token) => api.feeds(token),
   feed: (api, token) => api.feed(token, "no-such-feed"),
   previewFeed: (api, token) => api.previewFeed(token, "no-such-feed", { entry: "li" }),
@@ -684,6 +702,7 @@ describe("the audit log", () => {
       "fairUse",
       "statistics",
       "health",
+      "letters",
       "integrations",
       "feeds",
       "feed",
@@ -1232,6 +1251,8 @@ describe("what the portal can see", () => {
         Date.now(),
       )
       .run();
+    // Work on her pages that the queue gave up on: its message names the page.
+    await letter("media", { userId: alice.id, itemId: library.item, src: `https://${CANARY}/a` });
     // A call to an outside service that failed on one of her pages: its error names the page.
     await expect(
       through(env.DB, "rendering", async () => {
@@ -1260,6 +1281,7 @@ describe("what the portal can see", () => {
       limits: await api.limits(token),
       fairUse: await api.fairUse(token),
       statistics: await api.statistics(token, 90),
+      letters: await api.letters(token),
       integrations: await api.integrations(token),
       setIntegration: await api.setIntegration(token, "rendering", true),
       feeds: await api.feeds(token),

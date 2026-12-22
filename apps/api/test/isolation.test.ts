@@ -141,6 +141,7 @@ const NO_TEXT = [
   "collection_items",
   "concept_page_highlights",
   "credentials",
+  "dead_letters",
   "email_confirmations",
   "extension_sign_ins",
   "idempotency_keys",

@@ -60,6 +60,10 @@ const TROUBLE_WORDS: Record<Trouble["what"], { title: string; body: string }> = 
     title: "The restore test did not pass",
     body: `No restore test has passed for ${KEEPER_LATE.restoreTest / 24} days. Until one does, the backups may be of no use. The portal's Health page has the reason; the workflow "Back up or restore" runs one now.`,
   },
+  letters: {
+    title: "Work was given up on",
+    body: "Messages failed for a whole day and are no longer tried again. The portal's Health page counts them by kind, and sends them again once what was wrong is over.",
+  },
   errors: {
     title: "Many errors at once",
     body: `Nobody caught ${KEEPER_LATE.errors} errors or more within an hour. The portal's Health page says where they come from.`,

@@ -79,6 +79,8 @@ What the keeper knows ([Backups and restores](backups.md), decision 1079). It sa
 
 An error a step of the schedule or of a save had is not in this list: **Background jobs** and the item itself have it.
 
+**Work that failed** counts, by kind, the messages the queue gave up on (decision 1082). Each is sent again by itself one, six and twenty-four hours after it failed; one that failed every time waits here, and an [alert](operations.md#alerts) opens. **Send again** sends those of a kind again, at most a hundred at once, with a day of tries before them; do that once what was wrong is over. **Delete** drops them, and their work is not done. Both are in the audit log. All are deleted after 30 days. The page says neither whose they are nor what they are about.
+
 ## Integrations
 
 The Integrations page is where an admin sees whether the outside services answer, and stops one without a deploy (decision 844). There are five: **X** (a saved link to a post, a thread or an Article, read through the X API), **Web search** (the Librarian's search of the web), **Page rendering** (a saved page opened in a browser when a plain fetch got little of it), **Transcripts** (a model that listens to a recording or watches a video) and **Podcast directory** (Apple's public directory, where an episode linked from Apple Podcasts is looked up for its audio file, title, show and notes).

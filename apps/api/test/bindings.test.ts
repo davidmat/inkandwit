@@ -61,6 +61,7 @@ describe("bindings", () => {
       "0062_media_places.sql",
       "0063_indexes_for_size.sql",
       "0064_statistics_by_day.sql",
+      "0065_again.sql",
     ]);
   });
 

@@ -34,6 +34,7 @@ beforeEach(async () => {
   await env.KEEPER.batch(
     ["faults", "backups", "restores"].map((t) => env.KEEPER.prepare(`DELETE FROM ${t}`)),
   );
+  await env.LIBRARY_DB.prepare("DELETE FROM dead_letters").run();
   await env.LIBRARY_DB.prepare("DELETE FROM job_runs").run();
 });
 
@@ -147,6 +148,13 @@ describe("whether all is well", () => {
     await backup(40 * HOUR);
     await backup(HOUR, "it failed");
     await tested(10 * 24 * HOUR);
+    // One message is tried again by itself, one waits for the admin.
+    const letter = env.LIBRARY_DB.prepare(
+      "INSERT INTO dead_letters (id, kind, message, again_at, created_at) VALUES (?, 'index', '{}', ?, ?)",
+    );
+    await letter.bind("later", now + HOUR, now).run();
+    expect((await troubles(env, now)).map((t) => t.what)).not.toContain("letters");
+    await letter.bind("waits", null, now).run();
     await countFaults(
       env.KEEPER,
       Array.from({ length: 25 }, () => ({
@@ -161,6 +169,7 @@ describe("whether all is well", () => {
     expect(await troubles(env, now)).toEqual([
       { what: "schedule" },
       { what: "step", step: "retention" },
+      { what: "letters" },
       { what: "backup" },
       { what: "restore-test" },
       { what: "errors" },

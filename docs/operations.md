@@ -69,6 +69,7 @@ While something is wrong, [the issue with the label `alert`](https://github.com/
 | A scheduled step | Its last three runs failed | **Background jobs** in the portal |
 | The backup | No good one for 36 hours | **Health** in the portal, then **Back up or restore** with `backup` |
 | The restore test | None passed for nine days | **Health** in the portal, then **Back up or restore** with `test` |
+| Work that was given up on | Messages failed for a whole day and are no longer tried again | **Health** in the portal, under **Work that failed**: send them again once what was wrong is over |
 | Many errors | 25 or more within an hour that nobody caught | **Health** in the portal, which says where |
 | The deploy | The last deploy that ended did not go through | [When a deploy goes wrong](#when-a-deploy-goes-wrong) |
 

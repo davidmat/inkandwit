@@ -19,6 +19,7 @@ import type {
   Answer,
   AuditPage,
   CreatedInvite,
+  DeadLetters,
   Failed,
   FairUse,
   FeedPreview,
@@ -77,6 +78,7 @@ import {
   setFeedPaused,
 } from "./admin-feeds";
 import { portalJobs, runJobNow } from "./admin-jobs";
+import { deadLetters, dropDeadLetters, resendDeadLetters } from "./again";
 import { type AppEnv, forgetSessions, SESSION_COOKIE } from "./auth";
 import { answerDataRequest, listDataRequests, waitingDataRequests } from "./data-requests";
 import { fairUseFigures, setAllowance, setFairUse } from "./fair-use";
@@ -407,6 +409,25 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
   async health(token: string): Promise<Answer<KeeperHealth | Failed>> {
     if (!(await this.#actor(token))) return REFUSED;
     return keeperHealth(this.env);
+  }
+
+  async letters(token: string): Promise<Answer<DeadLetters[]>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return deadLetters(this.env.DB);
+  }
+
+  async resendLetters(token: string, kind: string): Promise<Answer<{ count: number } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const sent = await resendDeadLetters(this.env, actor, String(kind));
+    return "error" in sent ? failed(sent) : sent;
+  }
+
+  async dropLetters(token: string, kind: string): Promise<Answer<{ count: number } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const gone = await dropDeadLetters(this.env.DB, actor, String(kind));
+    return "error" in gone ? failed(gone) : gone;
   }
 
   async feeds(token: string): Promise<Answer<ManagedFeed[]>> {

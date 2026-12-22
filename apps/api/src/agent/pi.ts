@@ -297,6 +297,8 @@ export class Librarian extends DurableObject<Env> {
       migrateRuns(ctx.storage.sql);
       migrateRunNotes(ctx.storage.sql);
     });
+    // After the constructor, when the harness can be asked.
+    ctx.waitUntil(Promise.resolve().then(() => this.watchUnfinished()));
   }
 
   /** The bindings to use: the object's own, or a test's replacements. */
@@ -744,6 +746,32 @@ export class Librarian extends DurableObject<Env> {
       }
     }
     return scored;
+  }
+
+  /**
+   * Waits again for the runs whose wait was lost when this object was evicted. Pi goes on with
+   * such a run by itself; without this nobody would see it end until the member's next run starts,
+   * and a compile run that failed would keep its material, or a Chat answer stay unwritten, until
+   * then (decision 1083).
+   */
+  private async watchUnfinished(): Promise<void> {
+    const rows = this.ctx.storage.sql
+      .exec<{ id: string; session: string; operation_id: string }>(
+        "SELECT id, session, operation_id FROM librarian_runs WHERE scored_at IS NULL AND created_at < ? ORDER BY created_at DESC LIMIT 20",
+        this.wokeAt,
+      )
+      .toArray();
+    await Promise.all(
+      rows.map(async (row) => {
+        try {
+          const end = await this.harness.session(row.session).wait(row.operation_id);
+          await this.finishRun(row.id, end.status, end.reason, end.text);
+        } catch (error) {
+          // Left for `scoreFinished`, which also gives up on a run that cannot be read.
+          console.warn("could not see a run end", row.id, error);
+        }
+      }),
+    );
   }
 
   private async scoreRun(runId: string, status: string, reason?: string): Promise<void> {

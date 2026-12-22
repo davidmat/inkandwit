@@ -9,6 +9,7 @@
 import { JOB_NAMES, type JobName, type JobRun, type JobState } from "@library/schema";
 import { runRemovals } from "./account-removal";
 import type { Condition } from "./admin-audit";
+import { tryAgain } from "./again";
 import { encyclopediaSchedule, librarianSchedule, publicistSchedule } from "./agent/schedule";
 import { modelsFor } from "./ai";
 import { measureCapacity } from "./capacity";
@@ -55,7 +56,14 @@ export async function runJob(env: Env, job: JobName, force: boolean): Promise<Co
       } catch (error) {
         console.error("Trying again what was captured without a browser failed", error);
       }
-      return { ...counts, ...unrendered };
+      // And, likewise, what failed while a service was away (decision 1081).
+      let again: Counts = {};
+      try {
+        again = await tryAgain(env, at);
+      } catch (error) {
+        console.error("Trying again what failed for a passing reason failed", error);
+      }
+      return { ...counts, ...unrendered, ...again };
     }
     case "periodicals":
       return runSchedule(env, at, { force });

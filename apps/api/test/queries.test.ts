@@ -239,12 +239,26 @@ const REASONS = {
   sender:
     "an invitation is its sender's: `invites.user_id` names the account a passkey link is for, so a member's invitations are found by `created_by`",
   ceiling: "a count over every account and open invitation, for the ceiling on members",
+  letters:
+    "messages the queue gave up on (decision 1082), kept and sent again whoever's they are: an admin is told their number by kind, and each goes to the queue as it was, for its own person",
   over: "the schedule's sweep of what is over by its own dates, whoever's it was: it reads nothing and hands nothing out",
   asked: "what a member asked of the admin, read through the admin's own door",
   held: "whether any library still holds a kept X post: it answers about posts, and names no member",
 } as const;
 
 const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
+  "again.ts: DELETE FROM dead_letters WHERE id = ? #24f56d00": "letters",
+  "again.ts: SELECT id, message FROM dead_letters d WHERE again_at IS NOT NULL AND again_at <= ? AND ${ #7a870d5c":
+    "letters",
+  "again.ts: SELECT kind, COUNT(*) AS count, SUM(again_at IS NULL) AS stuck, MIN(created_at) AS oldest, #2b68820d":
+    "letters",
+  "again.ts: (SELECT COUNT(*) FROM dead_letters WHERE kind = ?) #bec7d465": "letters",
+  "again.ts: json_object('kept', (SELECT COUNT(*) FROM dead_letters WHERE kind = ?)) #ac026bae":
+    "letters",
+  "again.ts: (SELECT COUNT(*) FROM dead_letters WHERE kind = ?) > 0 #91dc13db": "letters",
+  "again.ts: SELECT id, message FROM dead_letters WHERE kind = ? ORDER BY created_at LIMIT 100 #94270d15":
+    "letters",
+  "again.ts: DELETE FROM dead_letters WHERE kind = ? #009c0aeb": "letters",
   // Accounts whose vectors a restore asks to be made again: each is then counted by its own id.
   "reembed.ts: SELECT user_id FROM reembeds WHERE model = '' AND finished_at IS NULL LIMIT 100 #6ac3af16":
     "everyone",
