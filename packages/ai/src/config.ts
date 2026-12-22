@@ -206,7 +206,8 @@ export const NO_TEXT_KEPT = { "cf-aig-collect-log-payload": "false" } as const;
 /**
  * The binding's web search with the headers it takes beside the request (#418, decision 1032).
  * The Workers runtime has the second argument (`AiWebSearchParams` in workerd); the published
- * types do not name it yet.
+ * types do not name it yet. The gateway did not follow the header for a search when its log was
+ * read on 22/12/2026 (decision 1033): send it, and count a search's text as kept.
  */
 export interface WebSearchWithHeaders {
   websearch(
