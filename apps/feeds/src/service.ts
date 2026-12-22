@@ -24,6 +24,7 @@ import {
   feedById,
   feedOfPage,
   insertFeed,
+  isFull,
   keepEntries,
   made,
   managed,
@@ -43,6 +44,8 @@ export class FeedsService extends WorkerEntrypoint<Env> implements FeedsApi {
     if ("problem" in page) return page;
     const moved = page.url === asked ? null : await feedOfPage(this.env.DB, page.url);
     if (moved) return { feed: await made(this.env.DB, moved, this.env.FEEDS_ORIGIN) };
+    // Said here, before the API pays a model for a recipe that could not be kept.
+    if (await isFull(this.env.DB)) return { problem: "full" };
     return { page };
   }
 

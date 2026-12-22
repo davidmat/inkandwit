@@ -2,7 +2,7 @@
  * The admin's side of the feeds made from pages (issue #154, decision 1012). The feeds are the
  * feeds Worker's, so a change and its audit record cannot be one batch: the record is written
  * first, as asked for, so nothing changes without one. A record names the feed by its id, and
- * holds its recipe and switch, never its page's address or name.
+ * holds its recipe and switch, never its page's address or name: a new name is told as `renamed`.
  */
 import { BudgetRefused } from "@library/ai";
 import type {
@@ -38,7 +38,8 @@ export async function changeFeed(
   id: string,
   input: unknown,
 ): Promise<ManagedFeedDetail | Failed> {
-  const { title, recipe: given } = (input ?? {}) as { title?: unknown; recipe?: unknown };
+  const { title: typed, recipe: given } = (input ?? {}) as { title?: unknown; recipe?: unknown };
+  const title = String(typed ?? "").trim();
   const recipe = readRecipe(given);
   if (!recipe) return NO_RECIPE;
   const feeds = feedsApi(env);
@@ -46,9 +47,10 @@ export async function changeFeed(
   if (!feed) return NO_FEED;
   await auditRecord(env.DB, actor, "feed.change", id, {
     before: { recipe: feed.recipe },
-    after: { recipe },
+    // An empty name leaves the one it has.
+    after: { recipe, ...(title && title !== feed.title ? { renamed: true } : {}) },
   }).run();
-  return (await feeds.change(id, { title: String(title ?? ""), recipe })) ?? NO_FEED;
+  return (await feeds.change(id, { title, recipe })) ?? NO_FEED;
 }
 
 /** A model's new recipe for a page that changed, and what it finds. The admin saves it or not. */

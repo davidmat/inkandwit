@@ -81,18 +81,27 @@ export async function entriesOf(db: D1Database, id: string, limit: number): Prom
   return results;
 }
 
-/** Makes a feed. The page may have got one a moment ago: that one is the page's feed then. */
+/** Whether there are as many feeds that somebody reads as there may be. */
+export async function isFull(db: D1Database): Promise<boolean> {
+  const read = await db
+    .prepare("SELECT COUNT(*) AS n FROM feeds WHERE last_read_at IS NOT NULL")
+    .first<number>("n");
+  return (read ?? 0) >= MAX_FEEDS;
+}
+
+/**
+ * Makes a feed. The page may have got one a moment ago: that one is the page's feed then. Older
+ * previews make way only for a feed that was made, not for one refused or already there.
+ */
 export async function insertFeed(
   db: D1Database,
   input: { pageUrl: string; title: string; recipe: FeedRecipe },
   at: number,
 ): Promise<FeedRow | null> {
   const id = crypto.randomUUID().replace(/-/g, "");
-  const crowded =
-    "SELECT id FROM feeds WHERE last_read_at IS NULL ORDER BY created_at DESC, id LIMIT -1 OFFSET ?";
+  const crowded = `SELECT id FROM feeds WHERE last_read_at IS NULL AND id <> ?1
+    AND EXISTS (SELECT 1 FROM feeds WHERE id = ?1) ORDER BY created_at DESC, id LIMIT -1 OFFSET ?2`;
   await db.batch([
-    db.prepare(`DELETE FROM entries WHERE feed_id IN (${crowded})`).bind(MAX_PREVIEWS - 1),
-    db.prepare(`DELETE FROM feeds WHERE id IN (${crowded})`).bind(MAX_PREVIEWS - 1),
     db
       .prepare(
         `INSERT INTO feeds (id, page_url, title, recipe, created_at, changed_at, interval_ms, next_run_at)
@@ -110,6 +119,8 @@ export async function insertFeed(
         at + FIRST_INTERVAL_MS,
         MAX_FEEDS,
       ),
+    db.prepare(`DELETE FROM entries WHERE feed_id IN (${crowded})`).bind(id, MAX_PREVIEWS - 1),
+    db.prepare(`DELETE FROM feeds WHERE id IN (${crowded})`).bind(id, MAX_PREVIEWS - 1),
   ]);
   return feedOfPage(db, input.pageUrl);
 }

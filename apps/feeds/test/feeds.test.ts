@@ -102,6 +102,11 @@ describe("how many feeds there may be", () => {
 
   it("makes no more once there are as many read ones as there may be, and drops none", async () => {
     await fill(MAX_FEEDS, T0);
+    site["https://a.example/news"] = () => html([["/1", "One"]]);
+    // Said when the page is opened, before anybody pays for its recipe.
+    expect(await service().open("https://a.example/news")).toEqual({ problem: "full" });
+    // A feed there is can still be had.
+    expect(await service().open("https://many.example/1")).toHaveProperty("feed");
     expect(
       await service().make({
         pageUrl: "https://a.example/news",
@@ -111,6 +116,21 @@ describe("how many feeds there may be", () => {
       }),
     ).toEqual({ problem: "full" });
     expect(await count()).toBe(MAX_FEEDS);
+  });
+
+  it("drops no preview for a feed that was refused or is already there", async () => {
+    await fill(MAX_PREVIEWS + 5, null);
+    await make("https://many.example/1", []);
+    expect(await count()).toBe(MAX_PREVIEWS + 5);
+    await env.DB.prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1)
+       INSERT INTO feeds (id, page_url, title, recipe, created_at, changed_at, interval_ms, next_run_at, last_read_at)
+       SELECT 'r' || i, 'https://read.example/' || i, 'Read', '{}', ?2, ?2, 1, ?2, ?2 FROM n`,
+    )
+      .bind(MAX_FEEDS, T0)
+      .run();
+    await expect(make("https://a.example/news", [])).rejects.toThrow("full");
+    expect(await count()).toBe(MAX_FEEDS + MAX_PREVIEWS + 5);
   });
 });
 

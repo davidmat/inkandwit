@@ -204,12 +204,22 @@ describe("the admin's side of the feeds", () => {
     expect(feeds.calls.map((c) => c[0])).toEqual(["change", "setPaused", "run", "remove"]);
     const records = await log();
     expect(records).toEqual([
-      ["feed.change", id, { recipe: RECIPE }, { recipe: next }],
+      ["feed.change", id, { recipe: RECIPE }, { recipe: next, renamed: true }],
       ["feed.pause", id, { paused: false }, { paused: true }],
       ["feed.run", id, null, null],
       ["feed.remove", id, { recipe: next }, null],
     ]);
     expect(JSON.stringify(records)).not.toMatch(/quiet\.example|Essays|Writing/);
+  });
+
+  it("records that a feed got another name, and only then", async () => {
+    for (const title of ["Essays", " Essays ", ""])
+      await changeFeed(testEnv, actor, id, { title, recipe: RECIPE });
+    expect((await log()).map(([, , before, after]) => [before, after])).toEqual([
+      [{ recipe: RECIPE }, { recipe: RECIPE, renamed: true }],
+      [{ recipe: RECIPE }, { recipe: RECIPE }],
+      [{ recipe: RECIPE }, { recipe: RECIPE }],
+    ]);
   });
 
   it("changes and records nothing for a feed that is gone or a recipe that is none", async () => {

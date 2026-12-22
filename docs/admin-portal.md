@@ -153,7 +153,7 @@ Every change an admin makes is written to `admin_audit`, whichever door it came 
 | `member.allowance` | A member's monthly allowance is set, with the amount before and after |
 | `fair-use.set` | The allowance of a new member, the ceiling for everyone or a day's limits are changed, with all four before and after |
 | `integration.set` | An outside service is turned off or on, with the service's name and the switch before and after |
-| `feed.change`, `feed.repair`, `feed.pause`, `feed.run`, `feed.remove` | A generated feed's recipe is changed, written again by a model, or its feed paused or resumed, read now or deleted. The record holds the feed's id, its recipe and its switch, never its page's address or name |
+| `feed.change`, `feed.repair`, `feed.pause`, `feed.run`, `feed.remove` | A generated feed's recipe is changed, written again by a model, or its feed paused or resumed, read now or deleted. The record holds the feed's id, its recipe, its switch and whether it was renamed, never its page's address or name |
 | `member.pause`, `member.resume` | A member's account is paused or opened again |
 | `member.remove`, `member.restore` | A member's account is closed with its day of deletion, or that is taken back |
 | `job.run` | A background job is started with Run now |
