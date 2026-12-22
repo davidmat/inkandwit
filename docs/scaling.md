@@ -63,6 +63,19 @@ The allowance of 10 euros (decision 840) holds this, in steps and not as one cap
 | 100,000 | 1,000,000 | 10,000 |
 | 1,000,000 | 10,000,000 | 100,000 |
 
+### What an idle day costs now
+
+Since decision 990 (22/12/2026, [#437](https://github.com/davidmat/inkandwit/issues/437)) a scheduled run starts only when it has something to do. The sums below are from the average cost of each kind of run above, not from a month of measurement, and leave out what a save itself costs (about 2 cents) and compiles, which only follow saves.
+
+| Member | Before, a day | After, a day |
+|---|---|---|
+| Away for more than three days, with pages and feeds that bring entries six hours a day | upkeep 0.48, insights 0.13, six readings 0.30, a seventh of discovery 0.03: 0.94 euros | nothing |
+| Here twice a week, adding something each time | the same without the readings on other days: about 0.70 | upkeep and insights on the two days after something new, readings and discovery while seen: about 0.25 |
+| Here every day, adding something every day | 0.94 | 0.94: everything has something to do |
+| Here every day, reading and adding nothing for a week | 0.94 | readings 0.30, a seventh of discovery and of the weekly upkeep: about 0.40 |
+
+So an account nobody opens went from 19 to 28 euros a month to nothing, and the allowance of a member who comes by now and then lasts the month.
+
 So each stage is also a question of what a member's month may cost and who pays it. The levers, in the order they pay back: run nothing when nothing changed ([#437](https://github.com/davidmat/inkandwit/issues/437)); cheaper models, prompt caching and batch calls for runs nobody waits for ([#445](https://github.com/davidmat/inkandwit/issues/445)); doing the same work once for a page many members saved (stage 1,000); and from there a price for membership, which is the owner's decision and not this document's. A target worth holding from stage 100: under 3 euros a month for a daily member.
 
 ## Stage 10: friends
@@ -70,7 +83,7 @@ So each stage is also a question of what a member's month may cost and who pays 
 **The architecture stays exactly as it is.** Milestone 19 is this stage. Ten typical members are 1.5 GB of database and 100 euros a month. What can go wrong is one full library (a seventh of the database by itself) and not seeing a limit coming.
 
 - See the limits: bytes per item by table, and the database, vectors, queue and spend against their limits in the portal ([#436](https://github.com/davidmat/inkandwit/issues/436)).
-- Stop paying for idle accounts ([#437](https://github.com/davidmat/inkandwit/issues/437)).
+- Stop paying for idle accounts ([#437](https://github.com/davidmat/inkandwit/issues/437)). Built on 22/12/2026 (decision 990): see [What an idle day costs now](#what-an-idle-day-costs-now).
 - A load rig with synthetic members, because the largest library that exists holds 48 items ([#438](https://github.com/davidmat/inkandwit/issues/438)).
 - Built: the limit on what a member stores (decision 870, [Accounts](accounts.md#room-for-files)).
 - Already filed and needed here: backups with a tested restore ([#65](https://github.com/davidmat/inkandwit/issues/65)), alerts ([#63](https://github.com/davidmat/inkandwit/issues/63)).

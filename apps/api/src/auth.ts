@@ -27,6 +27,7 @@ import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { confirmEmail } from "./account-email";
+import { noteSeen } from "./agent/idle";
 import { NEW_MEMBER_ALLOWANCE_SQL } from "./fair-use";
 import { finishGoogle, signInOffer, startGoogle } from "./google-sign-in";
 import { CONFIRMED, memberLimits } from "./limits";
@@ -558,13 +559,16 @@ export async function sessionUser(
   knownSessions.delete(key);
   const row = await db
     .prepare(
-      `SELECT u.id, u.name, s.expires_at FROM sessions s
+      `SELECT u.id, u.name, u.seen_at, s.expires_at FROM sessions s
        JOIN users u ON u.id = s.user_id AND u.paused_at IS NULL
        WHERE s.token_hash = ? AND s.client = ? AND s.expires_at > ?`,
     )
     .bind(hash, client, at)
-    .first<{ id: string; name: string; expires_at: number }>();
+    .first<{ id: string; name: string; seen_at: number | null; expires_at: number }>();
   if (!row) return null;
+  // The Librarian's own runs wait while a member stays away (decision 990). A note that cannot
+  // be written never refuses a session.
+  await noteSeen(db, row.id, row.seen_at, at).catch(() => {});
   const user = { id: row.id, name: row.name };
   if (knownSessions.size >= SESSION_CHECKS_KEPT) knownSessions.clear();
   knownSessions.set(key, { user, until: Math.min(at + SESSION_CHECK_MS, row.expires_at) });
