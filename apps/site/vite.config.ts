@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
+import { controllerPlugin } from "./controller";
 
 // The deploy pipeline sets VITE_COMMIT to the Git SHA; every page carries it in a meta tag, which
 // the post-deploy check reads (scripts/check-deploy.ts).
@@ -14,6 +15,7 @@ const page = (name: string) => fileURLToPath(new URL(name, import.meta.url));
 // A plain multi-page build: no framework and no JavaScript on the pages, only HTML and CSS. The
 // one form posts to the API as a browser posts any form.
 export default defineConfig({
+  plugins: [controllerPlugin()],
   build: {
     // Nothing is inlined as a data: URL, which the content security policy in public/_headers
     // would block.
