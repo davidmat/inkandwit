@@ -128,6 +128,16 @@ function clean(blocks: Block[], image: (src: string) => string | null): Block[] 
           ? [{ type: "paragraph", content: inlines(block.caption) }]
           : [];
       }
+      // A book's own video and sound files are not kept, so only one on the web can play; the
+      // caption of one that cannot stays, as a picture's does.
+      case "video":
+      case "audio": {
+        const { caption, ...media } = block;
+        if (block.src.startsWith(BOOK))
+          return caption?.length ? [{ type: "paragraph", content: inlines(caption) }] : [];
+        if (media.type === "video" && media.poster?.startsWith(BOOK)) delete media.poster;
+        return [{ ...media, ...(caption ? { caption: inlines(caption) } : {}) }];
+      }
       case "paragraph":
       case "heading":
         return [{ ...block, content: inlines(block.content) }];

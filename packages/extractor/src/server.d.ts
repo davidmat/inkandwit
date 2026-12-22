@@ -17,6 +17,8 @@ export declare const DEFUDDLE_VERSION: string;
 export declare const READABILITY_VERSION: string;
 /** An entry's feed HTML as canonical blocks (Periodicals, decision 431). */
 export declare function feedBlocks(html: string, baseUrl: string): Block[];
+/** Sites whose frames in a page are kept as a card with a name and a link (decision 1043). */
+export declare const EMBED_HOSTS: readonly string[];
 /** Words in a list of blocks. */
 export declare function blockWords(blocks: Block[]): number;
 export declare const EXTRACTOR_VERSION: string;
@@ -28,15 +30,20 @@ export interface XRun {
 }
 export interface XMedia {
   kind: "image" | "video";
+  /** The image, or the video's poster frame. */
   src: string;
   alt: string;
+  /** The video's file, its length in seconds, and whether it is a silent repeating clip. */
+  file?: string;
+  duration?: number;
+  loop?: boolean;
 }
 /** An X Article: title, cover and body as cleaned HTML. */
 export interface XArticle {
   title: string | null;
   cover: string | null;
   html: string;
-  /** How the X API reader laid the Article out; 2 since its pictures and headings (#346). */
+  /** How the X API reader laid the Article out; 3 since its videos play (decision 1044). */
   layout?: number;
 }
 /** One X post as the extension reads it and the X API reader makes it (decision 666). */
@@ -54,3 +61,10 @@ export interface XPostData {
 }
 /** The capture document for an X thread: readable HTML with the posts as JSON. */
 export declare function renderXCapture(thread: XPostData[], url: string): string;
+/** A video's file as the element the extractor turns into a `video` block. */
+export declare function xVideoHtml(video: {
+  file: string;
+  src: string;
+  duration?: number;
+  loop?: boolean;
+}): string;
