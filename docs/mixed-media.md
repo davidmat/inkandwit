@@ -29,7 +29,7 @@ Diagrams need no new block in this model: a diagram is a picture (an `image` blo
 
 ## Where the blocks come from
 
-- **A page's own files.** A `<video>` or an `<audio>` with an address a browser can open becomes a block, with its poster, its caption from the `<figcaption>` around it, and the title its element carries. A video whose address is a `blob:` (a player that feeds itself from script) cannot be played elsewhere: it stays a picture of its poster, as before.
+- **A page's own files.** A `<video>` or an `<audio>` with an address a browser can open becomes a block, with its poster, its caption from the `<figcaption>` around it, and the title its element carries. A video whose address is a `blob:` (a player that feeds itself from script) cannot be played elsewhere: it stays a picture of its poster, as before. MediaWiki's player removes its files' addresses once it runs, so on a page saved from a browser the block takes the wiki's `Special:FilePath` address, which leads to the file.
 - **Players of the video platforms.** An `<iframe>` of YouTube (also `youtube-nocookie.com` and the `lite-youtube` element many blogs use) or Vimeo becomes a `video` block that names the video's page.
 - **Other embeds, from a short list.** An `<iframe>` of Spotify, SoundCloud, Apple Podcasts, Bandcamp or CodePen becomes an `embed` block. Every other `<iframe>` is still dropped: most are adverts, comment boxes and trackers. The list is `EMBED_HOSTS` in the extractor, and it grows from pages in the corpus.
 - **A video's or an episode's own page.** The page's main player is the item's player, so it is not repeated in the body (the existing rule in `ownMedia`).
@@ -54,12 +54,12 @@ Added with step 1 (`corpus/capture.txt`, category `mixed-media`):
 |---|---|
 | `dwarkesh-karpathy-interview` | An interview: a video player, then its whole transcript with time marks |
 | `acquired-nvidia-part-1` | An episode: an audio player, show notes with links, and its transcript |
-| `changelog-interviews-584` | An episode: an audio player, notes, chapters and a transcript |
-| `atp-600` | An episode with very long show notes |
+| `changelog-interviews-584` | An episode: notes, a table of chapters and a transcript, with a player that only the site's script feeds |
+| `atp-600` | An episode: an audio player and show notes that are one nested list of links |
 | `kingarthur-no-knead-bread` | A recipe: ingredients, steps, pictures, tips |
 | `simonw-weird-world-of-llms` | A talk written up: a video, a slide for every passage, code |
-| `joshwcomeau-flexbox` | A tutorial with code, short videos and live demos |
-| `wikipedia-doppler-effect` | An encyclopedia article with formulas, sound files and animations |
+| `joshwcomeau-flexbox` | A tutorial with code, code playgrounds, live demos and one video |
+| `wikipedia-doppler-effect` | An encyclopedia article with formulas, a sound, a video and animated pictures |
 | `mermaid-flowchart` | Documentation where every example is source and the diagram drawn from it |
 | `redblobgames-hexagons` | An article whose diagrams are drawn in the page, beside code |
 

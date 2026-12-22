@@ -19,7 +19,7 @@ What already exists and is reused:
 
 - **The canonical content format and the reading view.** Items are stored as blocks (paragraph, heading, code, list, quote, image, table, math) and drawn by `ReaderView` (`packages/reader`), with the reading typography, the code theme and KaTeX.
 - **HTML to blocks.** `htmlToBlocks` in `packages/extractor/src/blocks.ts` converts an HTML tree to blocks, resolves relative links and reads code languages and math. It is what turns a feed's HTML into something the reader draws.
-- **Page extraction.** `extract` (`@library/extractor/server`) takes a page's HTML and returns blocks with a quality score: site extractors, then Defuddle, then Readability. 153 of 153 corpus pages pass.
+- **Page extraction.** `extract` (`@library/extractor/server`) takes a page's HTML and returns blocks with a quality score: site extractors, then Defuddle, then Readability. 163 of 163 corpus pages pass.
 - **Saving.** `saveEntry` (`apps/api/src/acquire.ts`) makes an item from an entry through the normal pipeline.
 
 ## What Feedbin does, and what the Library takes over
