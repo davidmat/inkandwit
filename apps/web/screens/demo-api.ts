@@ -136,6 +136,7 @@ export const demoApi: Api = {
             { start: 20, end: 60, text: "Slide: a diagram of an agent, its log and its tools" },
             { start: 60, end: 80, text: "Code on screen: a tool call wrapped in a step" },
           ],
+          partial: false,
           error: null,
         },
         body: bodyTranscripts(id),
@@ -144,7 +145,7 @@ export const demoApi: Api = {
         itemId: id,
         player: null,
         transcript: { status: "pending", source: null, partial: false, error: null },
-        visual: { status: "none", scenes: [], error: null },
+        visual: { status: "none", scenes: [], partial: false, error: null },
         body: [],
       },
     ),
@@ -252,6 +253,8 @@ export const demoApi: Api = {
       note: null,
     }),
   createCapture: () => fail(),
+  dataRequests: () => ok({ requests: state === "empty" ? [] : F.DATA_REQUESTS }),
+  askDataRequest: () => ok(F.DATA_REQUESTS[0] as (typeof F.DATA_REQUESTS)[number]),
   exportPlan: () => ok(F.EXPORT_PLAN),
   exportUrl: (part) => `/screens-media/${part}.zip`,
   captureMediaUrl: (id) => `/screens-media/${id}.png`,
@@ -343,7 +346,10 @@ export const demoApi: Api = {
   sources: () => data({ sources: F.SOURCES }, { sources: [] }),
   subscribe: () => fail(),
   // A site with a feed of posts, one of links that is followed already, and one of comments.
-  discoverSources: () => ok(F.DISCOVERY),
+  discoverSources: (_kind, settings) =>
+    ok(settings.url?.includes("no-feed") ? { problem: null, sources: [] } : F.DISCOVERY),
+  // A site with no feed, and the one made of its page.
+  makeSource: () => ok(F.MADE),
   // A feed's own address, and a site's front page that names one (decision 851).
   checkLinks: (urls) =>
     ok({

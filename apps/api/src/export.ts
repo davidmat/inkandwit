@@ -58,6 +58,7 @@ export const EXPORT: Record<MemberTable, Rule> = {
   concept_pages: DATA,
   contents: WITH_ITEM,
   credentials: { in: "data", without: ["public_key"] },
+  data_requests: DATA,
   drafts: DATA,
   email_confirmations: { in: "data", without: ["token_hash"] },
   encyclopedia_pending: DATA,
@@ -501,8 +502,9 @@ function itemMarkdown(
   const onHighlights = new Set(with_.highlights.map((highlight) => highlight.id));
   const own = with_.notes.filter((note) => !onHighlights.has(note.target_id));
   if (own.length) parts.push("## Notes", ...own.map((note) => String(note.body)));
-  if (with_.content)
-    parts.push("## Text", blocksToMarkdown(shown(with_.content).blocks as Block[]).trim());
+  const blocks = with_.content ? shown(with_.content).blocks : null;
+  // A text that cannot be read is in the item's JSON as it is, and holds up no other item.
+  if (Array.isArray(blocks)) parts.push("## Text", blocksToMarkdown(blocks as Block[]).trim());
 
   return `${frontMatter({
     title: item.title,

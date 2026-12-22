@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+ <channel>
+  <atom:link href="https://huggingface.co/blog/feed.xml" rel="self" type="application/rss+xml"/>
+  <atom:link href="https://huggingface.co/blog/feed.xml" rel="first" type="application/rss+xml"/>
+  <atom:link href="https://huggingface.co/blog/feed.xml?p=1" rel="next" type="application/rss+xml"/>
+  <title>Hugging Face - Blog</title>
+  <link>https://huggingface.co/blog</link>
+  <description>The Hugging Face blog</description>
+  <language>en-US</language>
+  <item>
+   <title>Up to 4.5x faster LFM3 on laptops and phones with DFlash2 drafters</title>
+   <pubDate>Mon, 21 Dec 2026 18:12:39 GMT</pubDate>
+   <link>https://huggingface.co/blog/LiquidAI/lfm3-dflash2</link>
+   <guid isPermaLink="false">https://huggingface.co/blog/LiquidAI/lfm3-dflash2</guid>
+  </item>
+  <item>
+   <title>From Prompt to Action: Agentic Control of Microduck in Isaac Sim and Jetson Orin Nano</title>
+   <pubDate>Mon, 21 Dec 2026 17:08:49 GMT</pubDate>
+   <link>https://huggingface.co/blog/nvidia/from-prompt-to-action-agentic-control-of-microduck</link>
+   <guid isPermaLink="false">https://huggingface.co/blog/nvidia/from-prompt-to-action-agentic-control-of-microduck</guid>
+  </item>
+  <item>
+   <title>The finest Qwen4 harness adapters: a single LoRA adapter for efficient agentic coding at every reasoning level</title>
+   <pubDate>Fri, 18 Dec 2026 00:00:00 GMT</pubDate>
+   <link>https://huggingface.co/blog/qwen4-harness-adapters</link>
+   <guid isPermaLink="true">https://huggingface.co/blog/qwen4-harness-adapters</guid>
+  </item>
+  <item>
+   <title>Adding segmentation and text-free pointing to vLLM for Molmo 3</title>
+   <pubDate>Thu, 17 Dec 2026 19:24:18 GMT</pubDate>
+   <link>https://huggingface.co/blog/allenai/molmo3-vllm</link>
+   <guid isPermaLink="false">https://huggingface.co/blog/allenai/molmo3-vllm</guid>
+  </item>
+  <item>
+   <title>Granite Switch 4.1.2: Augmenting Frontier Models with Granite Switch</title>
+   <pubDate>Thu, 17 Dec 2026 17:52:43 GMT</pubDate>
+   <link>https://huggingface.co/blog/ibm-granite/granite-switch-4-1-2</link>
+   <guid isPermaLink="false">https://huggingface.co/blog/ibm-granite/granite-switch-4-1-2</guid>
+  </item>
+  <item>
+   <title>Mapping the AI Evaluation Ecosystem: Expertise, Access and Openness</title>
+   <pubDate>Thu, 17 Dec 2026 00:00:00 GMT</pubDate>
+   <link>https://huggingface.co/blog/mapping-evaluation-ecosystem</link>
+   <guid isPermaLink="true">https://huggingface.co/blog/mapping-evaluation-ecosystem</guid>
+  </item>
+  <item>
+   <title>SmolSwarm: learning to collaborate through self-distillation</title>
+   <pubDate>Thu, 17 Dec 2026 00:00:00 GMT</pubDate>
+   <link>https://huggingface.co/blog/smolswarm</link>
+   <guid isPermaLink="true">https://huggingface.co/blog/smolswarm</guid>
+  </item>
+  <item>
+   <title>Hugging Face Memo Series</title>
+   <pubDate>Wed, 16 Dec 2026 12:20:44 GMT</pubDate>
+   <link>https://huggingface.co/blog/huggingface/hugging-face-memo-series-security</link>
+   <guid isPermaLink="false">https://huggingface.co/blog/huggingface/hugging-face-memo-series-security</guid>
+  </item>
+  <item>
+   <title>tokenizers v1.0.0: Faster. Correct. Everywhere.</title>
+   <pubDate>Wed, 16 Dec 2026 00:00:00 GMT</pubDate>
+   <link>https://huggingface.co/blog/tokenizers-v1-release</link>
+   <guid isPermaLink="true">https://huggingface.co/blog/tokenizers-v1-release</guid>
+  </item>
+  <item>
+   <title>Ash drives a real robot arm from an 8 GB Jetson, with skills learned in simulation</title>
+   <pubDate>Tue, 15 Dec 2026 15:47:52 GMT</pubDate>
+   <link>https://huggingface.co/blog/MultiverseComputingCAI/ash-on-a-real-robot-arm</link>
+   <guid isPermaLink="false">https://huggingface.co/blog/MultiverseComputingCAI/ash-on-a-real-robot-arm</guid>
+  </item>
+  <item>
+   <title>Building Robust and Domain-Adapted Tabular Foundation Models</title>
+   <pubDate>Tue, 15 Dec 2026 15:13:08 GMT</pubDate>
+   <link>https://huggingface.co/blog/ibm-research/rad-tfm</link>
+   <guid isPermaLink="false">https://huggingface.co/blog/ibm-research/rad-tfm</guid>
+  </item>
+  <item>
+   <title>Introducing Diffusers.js: local image, video and music generation in your browser</title>
+   <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+   <link>https://huggingface.co/blog/diffusersjs</link>
+   <guid isPermaLink="true">https://huggingface.co/blog/diffusersjs</guid>
+  </item>
+  <item>
+   <title>Phonon gets smaller: open-sourcing three Text-to-Speech models from 12 MB to 22 MB</title>
+   <pubDate>Tue, 15 Dec 2026 00:00:00 GMT</pubDate>
+   <link>https://huggingface.co/blog/phonon-small</link>
+   <guid isPermaLink="true">https://huggingface.co/blog/phonon-small</guid>
+  </item>
+  <item>
+   <title>Swarms, Solos, Messageboards, and Artifactory: When does it help to let a swarm talk?</title>
+   <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
+   <link>https://huggingface.co/blog/training-swarms-part-2</link>
+   <guid isPermaLink="true">https://huggingface.co/blog/training-swarms-part-2</guid>
+  </item>
+  <item>
+   <title>Petabyte-scale streaming copy from Amazon S3 to Hugging Face Buckets</title>
+   <pubDate>Fri, 11 Dec 2026 00:00:00 GMT</pubDate>
+   <link>https://huggingface.co/blog/hf-s3ream</link>
+   <guid isPermaLink="true">https://huggingface.co/blog/hf-s3ream</guid>
+  </item>
+  <item>
+   <title>QVAC TranscribePsy2: More Accurate Multilingual Speech Recognition, from Phone to GPU</title>
+   <pubDate>Thu, 10 Dec 2026 09:18:08 GMT</pubDate>
+   <link>https://huggingface.co/blog/qvac/transcribepsy2</link>
+   <guid isPermaLink="false">https://huggingface.co/blog/qvac/transcribepsy2</guid>
+  </item>
+  <item>
+   <title>Phonon TTS now speaks 15 languages</title>
+   <pubDate>Thu, 10 Dec 2026 00:00:00 GMT</pubDate>
+   <link>https://huggingface.co/blog/phonon-15-languages</link>
+   <guid isPermaLink="true">https://huggingface.co/blog/phonon-15-languages</guid>
+  </item>
+  <item>
+   <title>Accelerating Color’s beta development with open models</title>
+   <pubDate>Thu, 10 Dec 2026 00:00:00 GMT</pubDate>
+   <link>https://huggingface.co/blog/color-speech</link>
+   <guid isPermaLink="true">https://huggingface.co/blog/color-speech</guid>
+  </item>
+  <item>
+   <title>Open, Standardized Reporting for the EU AI Office’s Harmful Manipulation Evaluations</title>
+   <pubDate>Thu, 10 Dec 2026 00:00:00 GMT</pubDate>
+   <link>https://huggingface.co/blog/evaleval-eu-ai-office</link>
+   <guid isPermaLink="true">https://huggingface.co/blog/evaleval-eu-ai-office</guid>
+  </item>
+  <item>
+   <title>What You Can Build in 24 Hours with Small Language Models on a Lenovo ThinkStation PGX (NVIDIA GB10)</title>
+   <pubDate>Wed, 09 Dec 2026 19:14:53 GMT</pubDate>
+   <link>https://huggingface.co/blog/Dharma-AI/lenovo-nvidia-hackathon-thinkstation-pgx</link>
+   <guid isPermaLink="false">https://huggingface.co/blog/Dharma-AI/lenovo-nvidia-hackathon-thinkstation-pgx</guid>
+  </item>
+  <item>
+   <title>Can Your Agent&apos;s Memory Find the Answer? Introducing recall-eval</title>
+   <pubDate>Wed, 09 Dec 2026 00:00:00 GMT</pubDate>
+   <link>https://huggingface.co/blog/recall-eval</link>
+   <guid isPermaLink="true">https://huggingface.co/blog/recall-eval</guid>
+  </item>
+  <item>
+   <title>Post-quantum SSH on the Hub</title>
+   <pubDate>Tue, 08 Dec 2026 00:00:00 GMT</pubDate>
+   <link>https://huggingface.co/blog/ssh-post-quantum</link>
+   <guid isPermaLink="true">https://huggingface.co/blog/ssh-post-quantum</guid>
+  </item>
+  <item>
+   <title>Harness Adapters for All, Now!</title>
+   <pubDate>Mon, 07 Dec 2026 00:00:00 GMT</pubDate>
+   <link>https://huggingface.co/blog/harness-adapters-for-all</link>
+   <guid isPermaLink="true">https://huggingface.co/blog/harness-adapters-for-all</guid>
+  </item>
+  <item>
+   <title>Welcome Qwen 4: Cutting-edge intelligence on-device</title>
+   <pubDate>Fri, 04 Dec 2026 00:00:00 GMT</pubDate>
+   <link>https://huggingface.co/blog/qwen4</link>
+   <guid isPermaLink="true">https://huggingface.co/blog/qwen4</guid>
+  </item>
+  <item>
+   <title>EVA-Bench Goes Multilingual: What English Scores Don&apos;t Tell You</title>
+   <pubDate>Wed, 02 Dec 2026 15:06:47 GMT</pubDate>
+   <link>https://huggingface.co/blog/ServiceNow-AI/eva-bench-goes-multilingual</link>
+   <guid isPermaLink="false">https://huggingface.co/blog/ServiceNow-AI/eva-bench-goes-multilingual</guid>
+  </item>
+  <item>
+   <title>Voice Code Bench joins the Open ASR Leaderboard</title>
+   <pubDate>Wed, 02 Dec 2026 00:00:00 GMT</pubDate>
+   <link>https://huggingface.co/blog/voice-code-bench</link>
+   <guid isPermaLink="true">https://huggingface.co/blog/voice-code-bench</guid>
+  </item>
+  <item>
+   <title>State of Open Source on Hugging Face: Fall 2026</title>
+   <pubDate>Mon, 30 Nov 2026 22:15:02 GMT</pubDate>
+   <link>https://huggingface.co/blog/huggingface/state-of-os-hf-fall-2026</link>
+   <guid isPermaLink="false">https://huggingface.co/blog/huggingface/state-of-os-hf-fall-2026</guid>
+  </item>
+  <item>
+   <title>Granite Docling V2: Compact Vision-Language Models for End-to-End Document Conversion</title>
+   <pubDate>Mon, 30 Nov 2026 15:10:01 GMT</pubDate>
+   <link>https://huggingface.co/blog/ibm-granite/granite-docling-v2-compact-vision-language-models</link>
+   <guid isPermaLink="false">https://huggingface.co/blog/ibm-granite/granite-docling-v2-compact-vision-language-models</guid>
+  </item>
+  <item>
+   <title>Edge AI in wonderland</title>
+   <pubDate>Mon, 30 Nov 2026 11:16:32 GMT</pubDate>
+   <link>https://huggingface.co/blog/Arm/edge-ai-in-wonderland</link>
+   <guid isPermaLink="false">https://huggingface.co/blog/Arm/edge-ai-in-wonderland</guid>
+  </item>
+  <item>
+   <title>Evaluating agents entirely on the Hub</title>
+   <pubDate>Sat, 28 Nov 2026 00:00:00 GMT</pubDate>
+   <link>https://huggingface.co/blog/agent-evals-on-the-hub</link>
+   <guid isPermaLink="true">https://huggingface.co/blog/agent-evals-on-the-hub</guid>
+  </item>
+ </channel>
+</rss>

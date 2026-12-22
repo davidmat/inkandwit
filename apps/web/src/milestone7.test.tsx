@@ -333,11 +333,20 @@ describe("Periodicals", () => {
       sourceId: null,
       ...over,
     });
-    async function look(over: Partial<Api>, address = "site.example") {
+    async function look(
+      over: Partial<Api>,
+      address = "site.example",
+      connector: Partial<ConnectorInfo> = {},
+    ) {
       const subscribe = vi.fn(async () => source({}));
       const used = { subscribe, ...over };
       render(
-        <Periodicals api={api({ connectors: async () => ({ connectors: [FINDER] }), ...used })} />,
+        <Periodicals
+          api={api({
+            connectors: async () => ({ connectors: [{ ...FINDER, ...connector }] }),
+            ...used,
+          })}
+        />,
       );
       const form = await openSubscribe();
       fireEvent.change(within(form).getByLabelText("Feed or site address"), {
@@ -403,6 +412,52 @@ describe("Periodicals", () => {
       await waitFor(() =>
         expect(subscribe).toHaveBeenCalledWith("feed", { address: "site.example" }),
       );
+    });
+
+    it("makes a feed of a page that has none, and shows it before it is subscribed to", async () => {
+      const makeSource = vi.fn(async () => ({
+        problem: null,
+        sources: [found("https://feeds.example/x.atom", { detail: "Made from site.example" })],
+      }));
+      const { form, subscribe } = await look(
+        { discoverSources: async () => ({ problem: null, sources: [] }), makeSource },
+        "site.example",
+        { makes: "feed" },
+      );
+      fireEvent.click(
+        await within(form).findByRole("button", { name: "Make a feed from this page" }),
+      );
+      const group = await within(form).findByRole("group", { name: "Made from site.example" });
+      expect(makeSource).toHaveBeenCalledWith("feed", { address: "site.example" });
+      expect(subscribe).not.toHaveBeenCalled();
+      expect(group.textContent).toContain("Newest of https://feeds.example/x.atom");
+      expect(within(form).queryByRole("button", { name: /^Make a feed/ })).toBeNull();
+      fireEvent.click(within(form).getByRole("button", { name: "Subscribe" }));
+      await waitFor(() =>
+        expect(subscribe).toHaveBeenCalledWith("feed", {
+          address: "https://feeds.example/x.atom",
+        }),
+      );
+    });
+
+    it("says why no feed could be made, and offers nothing that cannot work", async () => {
+      const problem = "No list of articles was found on this page.";
+      const { form } = await look(
+        {
+          discoverSources: async () => ({ problem: null, sources: [] }),
+          makeSource: async () => ({ problem, sources: [] }),
+        },
+        "site.example",
+        { makes: "feed" },
+      );
+      fireEvent.click(
+        await within(form).findByRole("button", { name: "Make a feed from this page" }),
+      );
+      const status = within(form).getByRole("status");
+      await waitFor(() => expect(status.textContent).toBe(problem));
+      expect(within(form).queryByRole("button", { name: "Subscribe anyway" })).toBeNull();
+      expect(within(form).queryByRole("button", { name: /^Make a feed/ })).toBeNull();
+      expect(within(form).getByRole("button", { name: "Find feeds" })).toBeTruthy();
     });
 
     it("forgets what was found when the address changes", async () => {

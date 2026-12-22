@@ -526,6 +526,31 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    // A site with no feed: the offer to make one of the page.
+    name: "periodicals-no-feed",
+    path: "/periodicals",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Subscribe…" }).click();
+      await page.getByLabel("Feed or site address").fill("no-feed.example.org/notes");
+      await page.getByRole("button", { name: "Find feeds" }).click();
+      await page.getByRole("button", { name: "Make a feed from this page" }).waitFor();
+    },
+  },
+  {
+    // The feed that was made, with its entries, before it is subscribed to.
+    name: "periodicals-made",
+    path: "/periodicals",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Subscribe…" }).click();
+      await page.getByLabel("Feed or site address").fill("no-feed.example.org/notes");
+      await page.getByRole("button", { name: "Find feeds" }).click();
+      await page.getByRole("button", { name: "Make a feed from this page" }).click();
+      await page.getByRole("group", { name: /^Made from/ }).waitFor();
+    },
+  },
+  {
     name: "periodicals-import",
     path: "/periodicals",
     states: ["ready"],

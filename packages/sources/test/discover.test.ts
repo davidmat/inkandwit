@@ -129,6 +129,14 @@ describe("discovery", () => {
     expect(addresses((await discover(SITE)).found)).toEqual([`${SITE}full.xml`]);
   });
 
+  it("says so when a known site shows its page and not its feed", async () => {
+    const { discover } = web({ "https://www.reddit.com/r/programming/": page("A wall") });
+    expect(await discover("https://www.reddit.com/r/programming/")).toEqual({
+      found: [],
+      problem: "This site has a feed for this address, but does not let it be read.",
+    });
+  });
+
   it("finds a feed only linked in the page's text, and no other site's", async () => {
     const { asked, discover } = web({
       [SITE]: page(

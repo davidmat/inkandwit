@@ -22,6 +22,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { WORKLOADS } from "@library/ai";
 import { repairInput } from "@library/extractor/server";
+import { parseFeed } from "@library/sources";
+import { pageOutline } from "@library/sources/recipe";
 import type {
   AgentCase,
   BenchWorkload,
@@ -29,6 +31,7 @@ import type {
   DecideCase,
   DescribeCase,
   EmbedCase,
+  RecipeCase,
   RelateCase,
   RepairCase,
   SummariseCase,
@@ -37,6 +40,7 @@ import type {
   WebSearchCase,
 } from "../src/cases";
 import { JUDGE_VERSION, type JudgedWorkload, RUBRICS } from "../src/judge";
+import { comparableUrl } from "../src/scoring";
 
 type Built = { [W in BenchWorkload]: Dataset<W> };
 
@@ -44,6 +48,8 @@ const readJson = <T>(path: string): T => JSON.parse(readFileSync(path, "utf8")) 
 
 export interface Paths {
   corpus: string;
+  /** Listing pages with their sites' feeds. */
+  listings: string;
   /** The evaluation sets the bench took over (`apps/bench/data/sets`). */
   sets: string;
   /** The bench's own hand-made data (`apps/bench/data`). */
@@ -55,6 +61,7 @@ export function repositoryPaths(): Paths {
   const root = join(here, "..", "..", "..");
   return {
     corpus: join(root, "corpus"),
+    listings: join(root, "listing-corpus"),
     sets: join(root, "apps", "bench", "data", "sets"),
     data: join(root, "apps", "bench", "data"),
   };
@@ -405,6 +412,49 @@ function websearch(paths: Paths): Dataset<"websearch"> {
 }
 
 // ---------------------------------------------------------------------------------------------
+// recipe: listing pages of sites that have a feed, so the right entries are known
+
+/** A page that shows fewer of its feed's entries than this says too little about a recipe. */
+const MIN_KNOWN = 3;
+
+export function recipeCase(listings: string, slug: string): RecipeCase | null {
+  const dir = join(listings, slug);
+  const meta = readJson<{ page: string; feed: string }>(join(dir, "meta.json"));
+  const html = readFileSync(join(dir, "page.html"), "utf8");
+  const file = existsSync(join(dir, "feed.json")) ? "feed.json" : "feed.xml";
+  const feed = parseFeed(readFileSync(join(dir, file), "utf8"), meta.feed);
+  if (feed.format === "html") throw new Error(`${slug}: the feed is a web page`);
+  const linked = new Set(
+    [...html.matchAll(/\shref=(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)].flatMap((m) => {
+      try {
+        const href = (m[1] ?? m[2] ?? m[3] ?? "").replace(/&amp;/g, "&");
+        return [comparableUrl(new URL(href, meta.page).href)];
+      } catch {
+        return [];
+      }
+    }),
+  );
+  const known = feed.items.flatMap(({ url, title, published }) =>
+    url && title && linked.has(comparableUrl(url)) ? [{ url, title, published }] : [],
+  );
+  if (known.length < MIN_KNOWN) return null;
+  return { id: slug, url: meta.page, html, outline: pageOutline(html), known };
+}
+
+function recipe(paths: Paths): Dataset<"recipe"> {
+  const slugs = readdirSync(paths.listings, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && existsSync(join(paths.listings, e.name, "page.html")))
+    .map((e) => e.name)
+    .sort();
+  return dataset(
+    "recipe",
+    "Pages that list articles, of sites that also have a feed. The model writes the page's recipe from its outline, the recipe is run on the page, and what it finds is scored against the feed's entries.",
+    null,
+    slugs.flatMap((slug) => recipeCase(paths.listings, slug) ?? []),
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
 // The old sets and the bench's own data
 
 function decide(paths: Paths): Dataset<"decide"> {
@@ -494,6 +544,7 @@ export function buildDatasets(paths: Paths = repositoryPaths()): Built {
     agent: agent(paths),
     websearch: websearch(paths),
     describe: describe(paths, slugs),
+    recipe: recipe(paths),
   };
 }
 

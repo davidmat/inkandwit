@@ -6,5 +6,6 @@ export * from "./enrich.ts";
 export * from "./links.ts";
 export * from "./media.ts";
 export * from "./models.ts";
+export * from "./recipe.ts";
 export * from "./repair.ts";
 export * from "./workloads.ts";

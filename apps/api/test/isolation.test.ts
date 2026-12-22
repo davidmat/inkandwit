@@ -73,11 +73,16 @@ type Outcome =
 const BODIES: Record<string, (a: Library) => { body: unknown; outcome?: Outcome; query?: string }> =
   {
     save: () => ({ body: { url: "https://example.com/bobs-own" } }),
+    askDataRequest: () => ({ body: { kind: "access", words: "" } }),
     // Reads the links and keeps nothing: there is nothing of Alice's to point at.
     checkLinks: () => ({ body: { urls: ["https://example.com/bobs-own"] } }),
     // Reads a site and keeps nothing: there is nothing of Alice's to point at. That a feed she
     // follows is not called followed to Bob is in link-check.test.ts.
     discoverSources: () => ({
+      body: { kind: "feed", settings: { address: "https://example.com/bobs-own" } },
+    }),
+    // Makes a feed of a public page, by a Worker that is never told who asked.
+    makeSource: () => ({
       body: { kind: "feed", settings: { address: "https://example.com/bobs-own" } },
     }),
     upload: () => ({ body: null }),
@@ -347,6 +352,7 @@ describe("every library stays private", () => {
     "sendInvite",
     "exportPlan",
     "exportArchive",
+    "askDataRequest",
     "extensionConnections",
     "disconnectExtension",
   ];

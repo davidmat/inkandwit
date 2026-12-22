@@ -19,7 +19,11 @@ export type Request =
   /** Opens the extension's connect page (decision 507). */
   | { type: "connect" }
   /** From the connect page: the hand-off's one-time code, to exchange for the session. */
-  | { type: "redeem"; code: string };
+  | { type: "redeem"; code: string }
+  /** From the connect page: whether the extension holds a session (#240). */
+  | { type: "connected" }
+  /** From the connect page: ends the extension's session, here and on the API (#240). */
+  | { type: "disconnect" };
 
 /** Service worker to content script. */
 export type Command =

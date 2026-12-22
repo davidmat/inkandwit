@@ -1,8 +1,8 @@
 name: Capture corpus pages
 
-# Captures the pages listed in corpus/capture.txt and the feeds listed in feed-corpus/capture.txt
-# that are not in their corpus yet and commits them to the pull request's branch. Add the `capture`
-# label to a pull request to run it.
+# Captures the pages listed in corpus/capture.txt, the feeds listed in feed-corpus/capture.txt and
+# the listing pages in listing-corpus/capture.txt that are not in their corpus yet and commits them
+# to the pull request's branch. Add the `capture` label to a pull request to run it.
 on:
   pull_request:
     types: [labeled]
@@ -32,11 +32,12 @@ jobs:
       - run: pnpm --filter @library/scripts exec playwright install --with-deps chromium
       - run: node scripts/capture-corpus.ts
       - run: node scripts/capture-feeds.ts
+      - run: node scripts/capture-listings.ts
       - name: Commit the captured pages
         env:
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
-          git add corpus feed-corpus
+          git add corpus feed-corpus listing-corpus
           if git diff --cached --quiet; then exit 0; fi
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -m "Capture corpus pages and feeds"

@@ -6,15 +6,22 @@
  */
 import {
   AI_WORKLOADS,
+  CAPACITY_DECIDE,
+  CAPACITY_LIMITS,
+  CAPACITY_NEAR,
+  CAPACITY_TABLES,
+  type CapacityTable,
   FAILURE_KINDS,
   INTEGRATIONS,
   type Integration,
   integrationFigures,
   JOB_NAMES,
   type PortalStatistics,
+  STAT_CAPACITY,
   STAT_PERIODS,
   STAT_STAGES,
   STAT_UPKEEP,
+  tableFigures,
 } from "@library/schema";
 import type { Child, FC } from "hono/jsx";
 import { size } from "./format";
@@ -171,6 +178,82 @@ const Figures: FC<{
   </section>
 );
 
+/** What each weighed table holds, as the page says it. */
+const TABLES: Record<CapacityTable, string> = {
+  contents: "The text of saved items",
+  search: "The search index",
+  changes: "The record of changes, for the apps to follow",
+  pages: "Encyclopedia pages",
+  page_revisions: "Earlier revisions of pages",
+  entries: "Entries of Periodicals",
+  entry_contents: "The full text of entries",
+  activities: "The activity logs",
+  chat_messages: "Chat",
+  events: "What members did, for the Librarian to learn from",
+  usage: "The ledger of calls",
+  job_runs: "The record of the schedule's runs",
+};
+
+const PERCENT = new Intl.NumberFormat("en-IE", { style: "percent", maximumFractionDigits: 1 });
+const share = (used: number, limit: number) =>
+  limit > 0
+    ? used > 0 && used / limit < 0.001
+      ? "under 0.1%"
+      : PERCENT.format(used / limit)
+    : "–";
+
+/** One thing the platform or the admin limits: what is used of it now, and what it may be. */
+interface Limit {
+  name: string;
+  used: number;
+  limit: number;
+  say: (value: number) => string;
+  /** What to do about it, for the line that says it is near. */
+  near: string;
+  /** The share from which the line is shown, where it is not `CAPACITY_NEAR`. */
+  from?: number;
+}
+
+/**
+ * The limits (docs/scaling.md, decision 991). The first three are the platform's and no setting
+ * moves them; the last is the admin's own, on the Fair use page.
+ */
+export function limitsOf(stats: Stats): Limit[] {
+  return [
+    {
+      name: "The database",
+      used: latest(stats, STAT_CAPACITY.database),
+      limit: CAPACITY_LIMITS.databaseBytes,
+      say: size,
+      near: "A database cannot be made larger, so where a library lives has to be decided by now, and built before this is at 70%: long text moves out of it, or libraries into databases of their own.",
+      from: CAPACITY_DECIDE,
+    },
+    {
+      name: "Vectors in the search index",
+      used: latest(stats, STAT_CAPACITY.vectors),
+      limit: CAPACITY_LIMITS.vectors,
+      say: count,
+      near: "One index holds no more: libraries have to be spread over several.",
+    },
+    {
+      name: "Members, each a namespace of the index",
+      used: latest(stats, "members"),
+      limit: CAPACITY_LIMITS.members,
+      say: count,
+      near: "One index holds no more namespaces: libraries have to be spread over several.",
+    },
+    {
+      name: "Spent this month, of the ceiling",
+      used: stats.month.spentMicroEur,
+      limit: stats.month.ceilingMicroEur,
+      say: euros,
+      near: "At the ceiling the Librarian rests for everyone until the month ends.",
+    },
+  ];
+}
+const near = (limit: Limit) =>
+  limit.limit > 0 && limit.used / limit.limit >= (limit.from ?? CAPACITY_NEAR);
+
 export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
   statistics: stats,
   days,
@@ -209,6 +292,24 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
   // A member's use of a day cannot be added over days: the same member is in each.
   const active = of(stats, "members.active").filter((_, day) => day < last && counted(stats, day));
   const failures = FAILURE_KINDS.filter((kind) => total(stats, `failures.${kind}`) > 0);
+  const limits = limitsOf(stats);
+  const items = latest(stats, "items");
+  const each = (bytes: number) => (items > 0 && bytes > 0 ? size(bytes / items) : "–");
+  // Each table's weight is read from the last day it was weighed on, which its own figure says
+  // (`weighed`): its rows cannot, since a table that was emptied has none, and must then show
+  // that, not the weight it last had. A table not weighed today (its statement failed, or the
+  // day's weighing is still to come) keeps the day before's, and one never weighed shows none.
+  const weighed = CAPACITY_TABLES.map((table) => {
+    const names = tableFigures(table);
+    const on = of(stats, names.weighed).findLastIndex((done) => done > 0);
+    return {
+      table,
+      on,
+      rows: of(stats, names.rows)[on] ?? 0,
+      bytes: of(stats, names.bytes)[on] ?? 0,
+    };
+  }).sort((a, b) => Number(b.on >= 0) - Number(a.on >= 0) || b.bytes - a.bytes);
+  const database = latest(stats, STAT_CAPACITY.database);
 
   return (
     <>
@@ -245,6 +346,12 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
             they stay as they were when an account is deleted later. Each line below is one value a
             day from {DAY.format(stats.days[0] ?? 0)} to today, and its dot is today so far.
           </p>
+          {limits.filter(near).map((limit) => (
+            <p class="notice" role="status">
+              <b>{limit.name}</b>: {limit.say(limit.used)} of {limit.say(limit.limit)},{" "}
+              {share(limit.used, limit.limit)}. {limit.near} <a href="#capacity">Capacity</a>
+            </p>
+          ))}
           <div class="grid tiles">
             <Tile value={count(latest(stats, "members"))}>
               {plural(latest(stats, "members"), "member", "members")} now,{" "}
@@ -541,6 +648,91 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
             <p>
               <a href="/jobs">Each job's last run</a>
             </p>
+          </section>
+
+          <section aria-labelledby="capacity">
+            <h2 id="capacity">Capacity</h2>
+            <p class="muted">
+              How far the app is from what it runs on, measured by the app at every count. The first
+              three limits are the platform's and no setting moves them; the ceiling is yours, under{" "}
+              <a href="/fair-use">Fair use</a>. A line at the top of this page says so once one of
+              them is past {PERCENT.format(CAPACITY_NEAR)}, and for the database from{" "}
+              {PERCENT.format(CAPACITY_DECIDE)}, since what replaces it takes that long to build.
+            </p>
+            <section class="table-wrap" aria-label="Limits and what is used of them" tabindex={0}>
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Limit</th>
+                    <th scope="col" class="num">
+                      Now
+                    </th>
+                    <th scope="col" class="num">
+                      At most
+                    </th>
+                    <th scope="col" class="num">
+                      Used
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {limits.map((limit) => (
+                    <tr>
+                      <th scope="row">{limit.name}</th>
+                      <td class="num">{limit.say(limit.used)}</td>
+                      <td class="num">{limit.say(limit.limit)}</td>
+                      <td class="num">{share(limit.used, limit.limit)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+            <Figures
+              label="The queue of the pipeline"
+              what="Messages that wait in the queue"
+              head="Messages"
+              rows={[
+                ["Now", count(of(stats, STAT_CAPACITY.backlog)[last] ?? 0)],
+                [
+                  `The most a count found, ${period.toLowerCase()}`,
+                  count(Math.max(0, ...of(stats, STAT_CAPACITY.backlogPeak))),
+                ],
+              ]}
+            />
+            <p class="muted">
+              What the database holds, by the tables that grow, weighed once a day. A table's bytes
+              are what its rows hold: its indexes and the room the file keeps around rows are only
+              in the file's size, {size(database)} now, which is {each(database)} for each item
+              kept.
+            </p>
+            <section class="table-wrap" aria-label="What the tables weigh" tabindex={0}>
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Table</th>
+                    <th scope="col" class="num">
+                      Rows
+                    </th>
+                    <th scope="col" class="num">
+                      Holds
+                    </th>
+                    <th scope="col" class="num">
+                      For each item kept
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {weighed.map(({ table, on, rows, bytes }) => (
+                    <tr>
+                      <th scope="row">{TABLES[table]}</th>
+                      <td class="num">{on < 0 ? "–" : count(rows)}</td>
+                      <td class="num">{on < 0 ? "–" : size(bytes)}</td>
+                      <td class="num">{each(bytes)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
           </section>
 
           <section aria-labelledby="days">

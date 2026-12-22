@@ -88,6 +88,8 @@ export function emptyApi(): Api {
     listHighlights: vi.fn(async () => ({ highlights: [], notes: [] })),
     createHighlight: fail("createHighlight"),
     createCapture: fail("createCapture"),
+    dataRequests: vi.fn(async () => ({ requests: [] })),
+    askDataRequest: vi.fn(async () => Promise.reject(new Error("not asked"))),
     exportPlan: vi.fn(async () => ({ parts: [] })),
     exportUrl: (part: string) => `https://api.test/export/${part}`,
     captureMediaUrl: (id: string) => `https://api.test/highlights/${id}/media`,
@@ -147,6 +149,7 @@ export function emptyApi(): Api {
     sources: vi.fn(async () => ({ sources: [] })),
     subscribe: fail("subscribe"),
     discoverSources: fail("discoverSources"),
+    makeSource: fail("makeSource"),
     checkLinks: vi.fn(async (urls: string[]) => ({
       links: urls.map((url) => ({ url, source: null })),
     })),

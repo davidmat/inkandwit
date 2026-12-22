@@ -4,11 +4,14 @@
  * and whatever period is asked for.
  */
 import {
+  CAPACITY_TABLES,
   type Integration,
   integrationFigures,
   JOB_NAMES,
   type PortalStatistics,
+  STAT_CAPACITY,
   STAT_DAYS_MAX,
+  tableFigures,
 } from "@library/schema";
 
 const DAY_MS = 86_400_000;
@@ -58,6 +61,18 @@ export function demoStatistics(days: number, at: number): PortalStatistics {
     set("members.active", day, Math.max(1, Math.round(active * (part < 1 ? 0.7 : 1))));
     if (day === 61) set("members.removed", day, 1);
     set("items", day, items);
+    // Measured, not counted: the database grows with the items, and so do the vectors.
+    set(STAT_CAPACITY.database, day, items * 212_000);
+    set(STAT_CAPACITY.vectors, day, items * 2 + pages);
+    set(STAT_CAPACITY.backlog, day, day % 9 === 0 ? 3 : 0);
+    // No draw from `random()` here: the figures after this line keep the numbers they had.
+    set(STAT_CAPACITY.backlogPeak, day, 4 + ((day * 7) % 31));
+    CAPACITY_TABLES.forEach((table, index) => {
+      const names = tableFigures(table);
+      set(names.rows, day, Math.round((items * (index === 2 ? 68 : 3)) / (index + 1)));
+      set(names.bytes, day, Math.round((items * 150_000) / (index + 1) ** 2));
+      set(names.weighed, day, 1);
+    });
     set("items.saved", day, saved);
     set("highlights.made", day, highlights);
     set("notes.written", day, 3 * random() * part);
@@ -181,5 +196,6 @@ export function demoStatistics(days: number, at: number): PortalStatistics {
     closed: Array.from({ length: span }, (_, i) => i < span - 1),
     rolledAt: at - 12 * 60_000,
     figures,
+    month: { spentMicroEur: 41_300_000, ceilingMicroEur: 150_000_000 },
   };
 }

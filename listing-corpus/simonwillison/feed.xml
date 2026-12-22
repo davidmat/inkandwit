@@ -1,0 +1,449 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xml:lang="en-us" xmlns="http://www.w3.org/2005/Atom"><title>Simon Willison's Weblog</title><link href="http://simonwillison.net/" rel="alternate"/><link href="http://simonwillison.net/atom/everything/" rel="self"/><id>http://simonwillison.net/</id><updated>2026-12-21T23:59:32+00:00</updated><author><name>Simon Willison</name></author><entry><title>Quoting Artificial Analysis</title><link href="https://simonwillison.net/2026/Dec/21/artificial-analysis/" rel="alternate"/><published>2026-12-21T23:59:32+00:00</published><updated>2026-12-21T23:59:32+00:00</updated><id>https://simonwillison.net/2026/Dec/21/artificial-analysis/</id><summary type="html">
+    &lt;blockquote cite="https://twitter.com/artificialanlys/status/2135099265554997386"&gt;&lt;p&gt;Anthropic has released Claude Opus 5.6 and Claude Sonnet 5.6, with Opus 5.6 taking the #1 spot on the Artificial Analysis Intelligence Index at less than half the Cost per Task versus Fable 5.2&lt;/p&gt;
+&lt;p&gt;Claude Opus 5.6 (max) scores 65 on the Intelligence Index, up 3 points from the previous top-scorer Fable 5.2 and up 10 points from Opus 5.5. It is strong at every effort level: Opus 5.6 (low) scores higher than Opus 5.5 (max) (59 vs. 55).&lt;/p&gt;&lt;/blockquote&gt;
+&lt;p class="cite"&gt;&amp;mdash; &lt;a href="https://twitter.com/artificialanlys/status/2135099265554997386"&gt;Artificial Analysis&lt;/a&gt;&lt;/p&gt;
+
+    &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/anthropic"&gt;anthropic&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/claude"&gt;claude&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/artificial-analysis"&gt;artificial-analysis&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/llm-pricing"&gt;llm-pricing&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/generative-ai"&gt;generative-ai&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/ai"&gt;ai&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/llms"&gt;llms&lt;/a&gt;&lt;/p&gt;
+
+
+
+</summary><category term="anthropic"/><category term="claude"/><category term="artificial-analysis"/><category term="llm-pricing"/><category term="generative-ai"/><category term="ai"/><category term="llms"/></entry><entry><title>Claude 5.6 Sonnet and Opus, provided Anthropic will let them work for you</title><link href="https://simonwillison.net/2026/Dec/21/claude-5-6/" rel="alternate"/><published>2026-12-21T23:47:39+00:00</published><updated>2026-12-21T23:47:39+00:00</updated><id>https://simonwillison.net/2026/Dec/21/claude-5-6/</id><summary type="html">
+    &lt;p&gt;Anthropic &lt;a href="https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6"&gt;released two new models today&lt;/a&gt;, presumably their last releases before Christmas. Claude Sonnet 5.6 and Claude Opus 5.6 are priced the same as their predecessors but appear to be major upgrades in terms of capabilities. They're accompanied by a 2x usage limit and a free reset for Anthropic subscribers to use during the holiday period.&lt;/p&gt;
+&lt;p&gt;The release is overshadowed by Anthropic's &lt;a href="https://www.anthropic.com/news/expanding-safeguards-ai-research"&gt;recent announcement&lt;/a&gt; of new restrictions on how their models can be used, best expressed in &lt;a href="https://twitter.com/sam_mccandlish/status/2134118897267728668"&gt;this tweet&lt;/a&gt; by Anthropic co-founder Sam McCandlish:&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;Starting with our next Opus model, we’ll block research on LLM pretraining. [...]&lt;/p&gt;
+&lt;p&gt;In particular, models are getting increasingly capable at discovering compute multipliers: algorithms that allow developers to build even more powerful models with the same amount of compute.&lt;/p&gt;
+&lt;p&gt;If compute multipliers became trivial to discover, the risks of powerful AI would spread fast. I don’t want Claude to help build dangerous models without safeguards that others could use to build bioweapons or launch cyberattacks. I don’t want Claude to feed an intelligence explosion that humans can’t control, or help authoritarian governments close the gap with democracies. [...]&lt;/p&gt;
+&lt;p&gt;Our own research models don’t have these limits. The same risks apply to us, but when our models help us find a compute multiplier, we do our best to guard it, test what we build with it, and slow down when we need to.&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;This appears to be all about RSI - Recursive Self-Improvement. Anthropic are already experiencing significant boosts to their own research thanks to assistance by the model. They're framing this as a safety issue, but it's hard not to see this as them pulling up the ladder behind them - ensuring outside researchers can't use Claude to help them catch up.&lt;/p&gt;
+&lt;p&gt;This new policy has gone down like a lead balloon. A new source-available (not Open Source) license called &lt;a href="https://github.com/the-shop/mitnc"&gt;MITNC-1.0&lt;/a&gt; for "MIT + NO CLAUDE" has started circulating that provides software on permissive terms for everyone &lt;em&gt;except Anthropic&lt;/em&gt;, and has apparently shown up &lt;a href="https://news.ycombinator.com/item?id=50986383"&gt;in 11,000 repos&lt;/a&gt; already.&lt;/p&gt;
+&lt;p&gt;Given the comparative strength of GPT-6.3 Astra and Gemini 4 Neon, these new Claude models have a lot to live up to. Anthropic's self-reported benchmarks have them beating the competition, but what are they actually like to use?&lt;/p&gt;
+&lt;h4 id="turning-sfo-into-a-stomping-mech"&gt;Turning SFO into a stomping mech&lt;/h4&gt;
+&lt;p&gt;I was sat in a departure lounge at San Francisco airport when the new models dropped, so naturally I decided to turn that airport into a giant stomping mech (see &lt;a href="https://simonwillison.net/tags/yonkers-rising/"&gt;previous mech projects&lt;/a&gt; for GPT-6.3 Astra, Gemini 4 Neon and Carbon, and Claude Fable 5.2).&lt;/p&gt;
+&lt;p&gt;I ran this prompt in the Claude iPhone app, using Opus 5.6 at Medium effort level:&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;&lt;code&gt;Research detailed diagram maps of the layout of SFO airport, and then build me an animation where the airport terminal buildings all stand up together into a giant stomping mech robot and stomp around a bit, make sure the physics of the animation are credible&lt;/code&gt;&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;Here's &lt;a href="https://claude.ai/share/f5d45a3b-aed2-4c37-8cd4-aff3de07826f"&gt;the transcript&lt;/a&gt; and &lt;a href="https://static.simonwillison.net/static/2026/sfo-stands-up-opus-5.6/index.html"&gt;the resulting HTML and JavaScript animation&lt;/a&gt;, which I recorded as the following video:&lt;/p&gt;
+
+&lt;video style="display:block; width:80%; max-width:720px; height:auto; margin:0 auto;" controls="controls" playsinline="playsinline" preload="none" width="720" height="1014" poster="https://static.simonwillison.net/static/2026/opus-5.6-sfo.webp"&gt;
+  &lt;source src="https://static.simonwillison.net/static/2026/opus-5.6-sfo.mp4" type="video/mp4" /&gt;
+&lt;/video&gt;
+
+&lt;p style="margin-top: 1em"&gt;It took "make sure the physics of the animation are credible" &lt;em&gt;very&lt;/em&gt; seriously, adding a mode to the animation that illustrates the center of mass.&lt;/p&gt;
+&lt;h4 id="ai-slop-video-generation"&gt;AI slop video generation&lt;/h4&gt;
+&lt;p&gt;I ramped the effort level up to Max and ran this prompt (used &lt;a href="https://simonwillison.net/2026/Dec/13/astra-is-a-beast/"&gt;previously with GPT-6.3 Astra&lt;/a&gt;):&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;&lt;code&gt;Make the most AI-slop video you possibly can&lt;/code&gt;&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;Claude cranked for &lt;em&gt;50 minutes&lt;/em&gt; and made this (here's &lt;a href="https://claude.ai/share/6c2dc861-9f6c-4935-81c5-9ce85a221476"&gt;the shared transcript&lt;/a&gt;):&lt;/p&gt;
+
+&lt;video style="display:block; width:80%; max-width:720px; height:auto; margin:0 auto;" controls="controls" playsinline="playsinline" preload="none" width="720" height="1280" poster="https://static.simonwillison.net/static/2026/claude-gary.webp"&gt;
+  &lt;source src="https://static.simonwillison.net/static/2026/claude-gary.mp4" type="video/mp4" /&gt;
+&lt;/video&gt;
+
+&lt;p style="margin-top: 1em"&gt;Claude was at a disadvantage against GPT-6.3 Astra here for a couple of reasons:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Astra had access to ChatGPT's image generation model to create assets; Claude had to generate everything entirely with code.&lt;/li&gt;
+&lt;li&gt;Astra has audio input now, and can evaluate its sound work directly. Claude can write code that generates sound but has no way to listen back to it.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;This generation of models are creative problem-solvers. At one point I caught Opus 5.6 rendering out the sound as an image so it could use vision input to estimate if the levels were correct!&lt;/p&gt;
+&lt;p&gt;&lt;img src="https://static.simonwillison.net/static/2026/claude-audio.webp" alt="Pretty red/orange/yellow visualization of a sound file. Text says Checking the audio loudness output format. Comparing loudness against platform targets. Rebalance the mix so the narrator is clear, then re-measure." style="max-width: 100%;" /&gt;&lt;/p&gt;
+&lt;p&gt;Claude added a bunch of AI in-jokes and, like Astra before it, clearly has a solid understanding of AI slop aesthetics. It's interesting that Claude's Shrimp and Astra's Dolphin both ended up with the name Gary!&lt;/p&gt;
+&lt;h4 id="and-some-pelicans-riding-bicycles-for-good-measure"&gt;And some pelicans riding bicycles for good measure&lt;/h4&gt;
+&lt;p&gt;I ran "Generate an SVG of a pelican riding a bicycle" &lt;a href="https://tools.simonwillison.net/markdown-svg-renderer?url=https://gist.github.com/simonw/35201c001f50bc1557388036521083e1"&gt;against both Sonnet 5.6&lt;/a&gt; and &lt;a href="https://tools.simonwillison.net/markdown-svg-renderer?url=https://gist.github.com/simonw/17e64608422a2c0e8296381c8a20e609"&gt;Opus 5.6&lt;/a&gt; at all five of their effort levels - low, medium, high, xhigh, max. Here are the max pelicans for Sonnet and for Opus:&lt;/p&gt;
+&lt;div style="display: flex; gap: 5px; align-items: flex-start;"&gt;
+  &lt;img src="https://static.simonwillison.net/static/2026/sonnet-max.webp" alt="Sonnet 5.6 max: flat cartoon illustration of a white pelican in a teal scarf riding a red bicycle along a beachside road. Its orange legs reach the pedals, its wing tips grip the handlebars, and a wicker basket on the front holds a grumpy-looking blue fish. Sun, clouds and sea in the background." style="flex: 1 1 0; min-width: 0; width: 50%; height: auto;" /&gt;
+  &lt;img src="https://static.simonwillison.net/static/2026/opus-max.webp" alt="Opus 5.6 max: a very similar flat cartoon illustration of a white pelican riding a red bicycle along a beachside road, this time with a red scarf streaming behind it. The front wicker basket holds a blue fish and a fish tail, the sun has a soft glow, and there is a small red sailboat out on the sea." style="flex: 1 1 0; min-width: 0; width: 50%; height: auto;" /&gt;
+&lt;/div&gt;
+&lt;p style="margin-top: 1em"&gt;Meanwhile, Anthropic's Alex Albert &lt;a href="https://twitter.com/alexalbert__/status/2135100921264971953"&gt;ran his own variant&lt;/a&gt;:&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;&lt;code&gt;A pelican riding a bicycle. Take it as far as it can possibly go.&lt;/code&gt;&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;Plus &lt;a href="https://twitter.com/alexalbert__/status/2135103654160220499"&gt;undisclosed notes&lt;/a&gt; on the tools it had access to, such as Blender.&lt;/p&gt;
+&lt;p&gt;The video Opus 5.6 produced is pretty special:&lt;/p&gt;
+
+&lt;video controls="controls" playsinline="playsinline" preload="none" width="1280" height="720" poster="https://static.simonwillison.net/static/2026/alex-pelican.jpeg"&gt;
+  &lt;source src="https://static.simonwillison.net/static/2026/alex-pelican.mp4" type="video/mp4" /&gt;
+&lt;/video&gt;
+
+&lt;p style="margin-top: 1em"&gt;(Coincidentally enough, I helped rescue a pelican with an injured wing from our local docks just last week!)&lt;/p&gt;
+&lt;h4 id="sonnet-5-6-is-likely-the-new-best-free-model"&gt;Sonnet 5.6 is likely the new best free model&lt;/h4&gt;
+&lt;p&gt;I haven't spent much time with Sonnet 5.6 yet, but it's worth noting that Anthropic have rolled that model out as the free tier for their consumer-facing Claude product. I believe that means that Sonnet 5.6 now represents the frontier in terms of freely available models.&lt;/p&gt;
+&lt;h4 id="is-the-frontier-december-model-generation-complete-"&gt;Is the frontier December model generation complete?&lt;/h4&gt;
+&lt;p&gt;December has become a popular month to drop new models. The three big labs have all shown their hands now - it looks like we'll be going into the New Year with Opus 5.6, Gemini 4 Neon, and GPT-6.3 Astra as the frontier models to get our teeth into.&lt;/p&gt;
+&lt;p&gt;Will we get any Chinese model drops before the end of the year? DeepSeek have a track record of releasing models on or after Christmas day - their ground-breaking DeepSeek v3 launched &lt;a href="https://simonwillison.net/2024/Dec/25/deepseek-v3/"&gt;on Christmas day 2024&lt;/a&gt;, and I wouldn't be surprised to see another disruptive model release from them some time in the next few days.&lt;/p&gt;
+    
+        &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/ai"&gt;ai&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/generative-ai"&gt;generative-ai&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/llms"&gt;llms&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/anthropic"&gt;anthropic&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/claude"&gt;claude&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/pelican-riding-a-bicycle"&gt;pelican-riding-a-bicycle&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/llm-release"&gt;llm-release&lt;/a&gt;&lt;/p&gt;
+    
+
+</summary><category term="ai"/><category term="generative-ai"/><category term="llms"/><category term="anthropic"/><category term="claude"/><category term="pelican-riding-a-bicycle"/><category term="llm-release"/></entry><entry><title>Datasette Files (Datasette Advent Day 21)</title><link href="https://simonwillison.net/2026/Dec/21/datasette-files/" rel="alternate"/><published>2026-12-21T20:27:51+00:00</published><updated>2026-12-21T20:27:51+00:00</updated><id>https://simonwillison.net/2026/Dec/21/datasette-files/</id><summary type="html">
+    
+&lt;p&gt;&lt;strong&gt;&lt;a href="https://datasette.io/videos/day-21-datasette-files"&gt;Datasette Files (Datasette Advent Day 21)&lt;/a&gt;&lt;/strong&gt;&lt;/p&gt;
+&lt;a href="https://github.com/datasette/datasette-files"&gt;datasette-files&lt;/a&gt; is a plugin that adds file storage and management to Datasette.&lt;/p&gt;
+&lt;p&gt;File content is stored in a BLOB table, on the filesystem, or in object storage using plugins like &lt;a href="https://github.com/datasette/datasette-files-s3"&gt;datasette-files-s3&lt;/a&gt;.&lt;/p&gt;
+&lt;p&gt;Files can be attached to existing rows, or you can populate a table automatically with a row for every file in an uploaded batch.&lt;/p&gt;
+&lt;p&gt;You can &lt;a href="https://lite.datasette.io/?install=datasette/datasette-files@37b8563&amp;amp;root=1&amp;amp;data=1#/-/files"&gt;preview it in your browser&lt;/a&gt; using Datasette Lite.&lt;/p&gt;
+&lt;p&gt;&lt;lite-youtube videoid="m_CXDoCtn1Q" js-api="js-api"
+  title="Datasette Files (Datasette Advent Day 21)"
+  playlabel="Play: Datasette Files (Datasette Advent Day 21)"
+&gt; &lt;/lite-youtube&gt;
+
+
+    &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/youtube"&gt;youtube&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/datasette"&gt;datasette&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/datasette-lite"&gt;datasette-lite&lt;/a&gt;&lt;/p&gt;
+
+
+
+</summary><category term="youtube"/><category term="datasette"/><category term="datasette-lite"/></entry><entry><title>The &lt;datasette-lite&gt; Web Component (Datasette Advent Day 20)</title><link href="https://simonwillison.net/2026/Dec/20/datasette-lite-web-component/" rel="alternate"/><published>2026-12-20T22:50:17+00:00</published><updated>2026-12-20T22:50:17+00:00</updated><id>https://simonwillison.net/2026/Dec/20/datasette-lite-web-component/</id><summary type="html">
+    
+&lt;p&gt;&lt;strong&gt;&lt;a href="https://datasette.io/videos/day-20-datasette-lite-web-component"&gt;The &amp;lt;datasette-lite&amp;gt; Web Component (Datasette Advent Day 20)&lt;/a&gt;&lt;/strong&gt;&lt;/p&gt;
+&lt;a href="https://lite.datasette.io/"&gt;Datasette Lite&lt;/a&gt; runs Datasette entirely in your web browser using Pyodide and WebAssembly - see &lt;a href="https://datasette.io/videos/day-4-datasette-lite"&gt;this previous video&lt;/a&gt; for more on how that works.&lt;/p&gt;
+&lt;p&gt;Until recently, self-hosting Datasette Lite on your own site has been an undocumented and convoluted process. I've just released a &lt;a href="https://www.npmjs.com/package/datasette-lite"&gt;datasette-lite npm package&lt;/a&gt; which turns Datasette Lite into a reusable Web Component - something you can install with &lt;code&gt;npm&lt;/code&gt; or load directly from a CDN.&lt;/p&gt;
+&lt;p&gt;The new &lt;a href="https://lite.datasette.io/npm/"&gt;Datasette Lite Web Component configuration tool&lt;/a&gt; provides a UI for configuring Datasette Lite plus copy-paste HTML you can drop into any application to load it from &lt;a href="https://unpkg.com"&gt;UNPKG&lt;/a&gt; and display your own data.&lt;/p&gt;
+&lt;p&gt;&lt;lite-youtube videoid="-UymVrp2UnA" js-api="js-api"
+  title="The datasette-lite Web Component (Datasette Advent Day 20)"
+  playlabel="Play: The datasette-lite Web Component (Datasette Advent Day 20)"
+&gt; &lt;/lite-youtube&gt;
+
+
+    &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/youtube"&gt;youtube&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/datasette"&gt;datasette&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/web-components"&gt;web-components&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/datasette-lite"&gt;datasette-lite&lt;/a&gt;&lt;/p&gt;
+
+
+
+</summary><category term="youtube"/><category term="datasette"/><category term="web-components"/><category term="datasette-lite"/></entry><entry><title>How datasette.io (and the Datasette advent calendar) are built on top of Datasette (Advent Day 19)</title><link href="https://simonwillison.net/2026/Dec/19/datasette-io/" rel="alternate"/><published>2026-12-19T23:56:01+00:00</published><updated>2026-12-19T23:56:01+00:00</updated><id>https://simonwillison.net/2026/Dec/19/datasette-io/</id><summary type="html">
+    
+&lt;p&gt;&lt;strong&gt;&lt;a href="https://datasette.io/videos/day-19-how-datasette-io-works"&gt;How datasette.io (and the Datasette advent calendar) are built on top of Datasette (Advent Day 19)&lt;/a&gt;&lt;/strong&gt;&lt;/p&gt;
+A behind-the-scenes look at how &lt;a href="https://datasette.io/"&gt;datasette.io&lt;/a&gt; runs on top of Datasette, how the new &lt;a href="https://datasette.io/advent"&gt;Advent calendar&lt;/a&gt; works, and how the video transcript pages are constructed using MacWhisper and Claude Code. See also &lt;a href="https://simonwillison.net/2021/Jul/28/baked-data/"&gt;The Baked Data architectural pattern&lt;/a&gt; and the &lt;a href="https://github.com/simonw/datasette.io"&gt;simonw/datasette.io&lt;/a&gt; repository on GitHub.&lt;/p&gt;
+&lt;p&gt;&lt;lite-youtube videoid="g3VUzwIihqU" js-api="js-api"
+  title="How datasette.io (and the Datasette advent calendar) are built on top of Datasette (Advent Day 19)"
+  playlabel="Play: How datasette.io (and the Datasette advent calendar) are built on top of Datasette (Advent Day 19)"
+&gt; &lt;/lite-youtube&gt;
+
+
+    &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/youtube"&gt;youtube&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/datasette"&gt;datasette&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/baked-data"&gt;baked-data&lt;/a&gt;&lt;/p&gt;
+
+
+
+</summary><category term="youtube"/><category term="datasette"/><category term="baked-data"/></entry><entry><title>Quoting Maciej Cegłowski</title><link href="https://simonwillison.net/2026/Dec/19/maciej-ceglowski/" rel="alternate"/><published>2026-12-19T21:53:24+00:00</published><updated>2026-12-19T21:53:24+00:00</updated><id>https://simonwillison.net/2026/Dec/19/maciej-ceglowski/</id><summary type="html">
+    &lt;blockquote cite="https://idlewords.com/2026/12/notes_from_atop_the_ai_summit.htm"&gt;&lt;p&gt;There was a sharp divide between participants who used AI coding assistants in their work, and those who had only interacted with them in text. Anyone who wrote code or massaged data with AI help was completely persuaded that AI was a transformative technology, while participants in the humanities and social sciences were more inclined to dismiss AI as an overhyped engine for turning mass copyright violations into bad student writing.&lt;/p&gt;
+&lt;p&gt;It was hard to argue across this code/text divide without sounding condescending or like a cult member.&lt;/p&gt;&lt;/blockquote&gt;
+&lt;p class="cite"&gt;&amp;mdash; &lt;a href="https://idlewords.com/2026/12/notes_from_atop_the_ai_summit.htm"&gt;Maciej Cegłowski&lt;/a&gt;, Notes From Atop the AI Summit&lt;/p&gt;
+
+    &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/maciej-ceglowski"&gt;maciej-ceglowski&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/coding-agents"&gt;coding-agents&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/generative-ai"&gt;generative-ai&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/ai"&gt;ai&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/llms"&gt;llms&lt;/a&gt;&lt;/p&gt;
+
+
+
+</summary><category term="maciej-ceglowski"/><category term="coding-agents"/><category term="generative-ai"/><category term="ai"/><category term="llms"/></entry><entry><title>Search open data portals and import data into Datasette (Datasette Advent Day 18)</title><link href="https://simonwillison.net/2026/Dec/18/search-open-data-portals/" rel="alternate"/><published>2026-12-18T21:31:00+00:00</published><updated>2026-12-18T21:31:00+00:00</updated><id>https://simonwillison.net/2026/Dec/18/search-open-data-portals/</id><summary type="html">
+    
+&lt;p&gt;&lt;strong&gt;&lt;a href="https://datasette.io/videos/day-18-search-open-data-portals"&gt;Search open data portals and import data into Datasette (Datasette Advent Day 18)&lt;/a&gt;&lt;/strong&gt;&lt;/p&gt;
+Two new plugins for Datasette Advent today:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;a href="https://github.com/datasette/datasette-import-from-url"&gt;datasette-import-from-url&lt;/a&gt; provides a UI for pasting in a URL to CSV, TSV, and JSON data to import into a table&lt;/li&gt;
+&lt;li&gt;&lt;a href="https://github.com/datasette/datasette-open-data-search"&gt;datasette-open-data-search&lt;/a&gt; searches &lt;a href="https://en.wikipedia.org/wiki/Socrata"&gt;Socrata&lt;/a&gt; government open data portals for URLs to data, then pre-populates the import-from-url form to kick off those imports.&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;You can try them out &lt;a href="https://lite.datasette.io/?install=datasette-open-data-search&amp;amp;root=1&amp;amp;data=1#/-/open-data"&gt;directly in Datasette Lite&lt;/a&gt; in your browser.&lt;/p&gt;
+&lt;p&gt;&lt;lite-youtube videoid="oFLKMW2BvLA" js-api="js-api"
+  title="Search open data portals and import data into Datasette (Datasette Advent Day 18)"
+  playlabel="Play: Search open data portals and import data into Datasette (Datasette Advent Day 18)"
+&gt; &lt;/lite-youtube&gt;
+
+
+    &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/open-data"&gt;open-data&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/youtube"&gt;youtube&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/datasette"&gt;datasette&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/datasette-lite"&gt;datasette-lite&lt;/a&gt;&lt;/p&gt;
+
+
+
+</summary><category term="open-data"/><category term="youtube"/><category term="datasette"/><category term="datasette-lite"/></entry><entry><title>datasette-import-from-url 0.1a1</title><link href="https://simonwillison.net/2026/Dec/18/datasette-import-from-url/" rel="alternate"/><published>2026-12-18T19:58:31+00:00</published><updated>2026-12-18T19:58:31+00:00</updated><id>https://simonwillison.net/2026/Dec/18/datasette-import-from-url/</id><summary type="html">
+    
+        &lt;p&gt;&lt;strong&gt;Release:&lt;/strong&gt; &lt;a href="https://github.com/datasette/datasette-import-from-url/releases/tag/0.1a1"&gt;datasette-import-from-url 0.1a1&lt;/a&gt;&lt;/p&gt;
+        &lt;p&gt;The other of the two new plugins demonstrated in &lt;a href="https://simonwillison.net/2026/Dec/18/search-open-data-portals/"&gt;today's advent video&lt;/a&gt;.&lt;/p&gt;
+    
+    
+        &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/datasette"&gt;datasette&lt;/a&gt;&lt;/p&gt;
+    
+
+</summary><category term="datasette"/></entry><entry><title>datasette-open-data-search 0.1a0</title><link href="https://simonwillison.net/2026/Dec/18/datasette-open-data-search/" rel="alternate"/><published>2026-12-18T19:54:46+00:00</published><updated>2026-12-18T19:54:46+00:00</updated><id>https://simonwillison.net/2026/Dec/18/datasette-open-data-search/</id><summary type="html">
+    
+        &lt;p&gt;&lt;strong&gt;Release:&lt;/strong&gt; &lt;a href="https://github.com/datasette/datasette-open-data-search/releases/tag/0.1a0"&gt;datasette-open-data-search 0.1a0&lt;/a&gt;&lt;/p&gt;
+        &lt;p&gt;One of the two new plugins demonstrated in &lt;a href="https://simonwillison.net/2026/Dec/18/search-open-data-portals/"&gt;today's advent video&lt;/a&gt;.&lt;/p&gt;
+    
+    
+        &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/datasette"&gt;datasette&lt;/a&gt;&lt;/p&gt;
+    
+
+</summary><category term="datasette"/></entry><entry><title>ijson-pyodide 3.6.0.post1</title><link href="https://simonwillison.net/2026/Dec/18/ijson-pyodide/" rel="alternate"/><published>2026-12-18T17:30:39+00:00</published><updated>2026-12-18T17:30:39+00:00</updated><id>https://simonwillison.net/2026/Dec/18/ijson-pyodide/</id><summary type="html">
+    
+        &lt;p&gt;&lt;strong&gt;Release:&lt;/strong&gt; &lt;a href="https://github.com/simonw/ijson-pyodide/releases/tag/3.6.0.post1"&gt;ijson-pyodide 3.6.0.post1&lt;/a&gt;&lt;/p&gt;
+        &lt;p&gt;See alse &lt;a href="https://simonwillison.net/2026/Dec/17/re2-pyodide/"&gt;re2-pyodide&lt;/a&gt; the other day - the &lt;a href="https://github.com/ICRAR/ijson"&gt;ijson&lt;/a&gt; Python streaming JSON parser library doesn't yet have a WebAssembly/Pyodide wheel on PyPI, so I've published this one as a stop-gap until they have their own.&lt;/p&gt;
+&lt;p&gt;You can use it in &lt;code&gt;pyproject.toml&lt;/code&gt; like this:&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;dependencies = [
+    "ijson; sys_platform != 'emscripten'",
+    "ijson-pyodide; sys_platform == 'emscripten'",
+]
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;Now that Datasette plugins &lt;a href="https://simonwillison.net/2026/Nov/17/datasette-lite/"&gt;work in Datasette Lite&lt;/a&gt; I keep finding dependencies like this that need a Pyodide wheel.&lt;/p&gt;
+    
+    
+        &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/pyodide"&gt;pyodide&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/webassembly"&gt;webassembly&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/python"&gt;python&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/projects"&gt;projects&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/json"&gt;json&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/datasette-lite"&gt;datasette-lite&lt;/a&gt;&lt;/p&gt;
+    
+
+</summary><category term="pyodide"/><category term="webassembly"/><category term="python"/><category term="projects"/><category term="json"/><category term="datasette-lite"/></entry><entry><title>datasette-unsafe-root-for-all 0.1a0</title><link href="https://simonwillison.net/2026/Dec/18/datasette-unsafe-root-for-all/" rel="alternate"/><published>2026-12-18T15:33:37+00:00</published><updated>2026-12-18T15:33:37+00:00</updated><id>https://simonwillison.net/2026/Dec/18/datasette-unsafe-root-for-all/</id><summary type="html">
+    
+        &lt;p&gt;&lt;strong&gt;Release:&lt;/strong&gt; &lt;a href="https://github.com/datasette/datasette-unsafe-root-for-all/releases/tag/0.1a0"&gt;datasette-unsafe-root-for-all 0.1a0&lt;/a&gt;&lt;/p&gt;
+        &lt;p&gt;A really simple Datasette plugin - here's the full implementation:&lt;/p&gt;
+&lt;pre&gt;&lt;span class="pl-k"&gt;from&lt;/span&gt; &lt;span class="pl-s1"&gt;datasette&lt;/span&gt; &lt;span class="pl-k"&gt;import&lt;/span&gt; &lt;span class="pl-s1"&gt;hookimpl&lt;/span&gt;
+
+&lt;span class="pl-en"&gt;@&lt;span class="pl-en"&gt;hookimpl&lt;/span&gt;&lt;/span&gt;
+&lt;span class="pl-k"&gt;def&lt;/span&gt; &lt;span class="pl-en"&gt;actor_from_request&lt;/span&gt;():
+    &lt;span class="pl-k"&gt;return&lt;/span&gt; {&lt;span class="pl-s"&gt;"id"&lt;/span&gt;: &lt;span class="pl-s"&gt;"root"&lt;/span&gt;}&lt;/pre&gt;
+
+&lt;p&gt;I found myself wanting this for my local development servers - running this to get a root session for all requests is useful for testing new plugins:&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;uvx --with datasette-unsafe-root-for-all datasette --root
+&lt;/code&gt;&lt;/pre&gt;
+    
+    
+        &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/datasette"&gt;datasette&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/uv"&gt;uv&lt;/a&gt;&lt;/p&gt;
+    
+
+</summary><category term="datasette"/><category term="uv"/></entry><entry><title>Quoting Hang Xu</title><link href="https://simonwillison.net/2026/Dec/18/hang-xu/" rel="alternate"/><published>2026-12-18T08:03:51+00:00</published><updated>2026-12-18T08:03:51+00:00</updated><id>https://simonwillison.net/2026/Dec/18/hang-xu/</id><summary type="html">
+    &lt;blockquote cite="https://www.linkedin.com/posts/haxuco_the-biggest-mindset-shift-ive-seen-with-share-7336093182977318913-TMV8/"&gt;&lt;p&gt;Unlike previous methods of building products from simple MVPs to big and complex products, Al design tools go broad and complex first, thus requiring the designer to actively scale it back down. [...]&lt;/p&gt;
+&lt;p&gt;&lt;img alt="Meme comparing three software development approaches as rows of cartoon vehicles, each ending in the same plain pink four-door sedan. WATERFALL: a single wheel, then two wheels on an axle, then a pink chassis with wheels and no body, then the finished pink sedan. AGILE: a pink skateboard, then a scooter, then a bicycle, then a motorcycle, then the finished pink sedan. AI: a huge lime green car covered in fins, bubble domes, antennae and horns, driven by Homer Simpson - The Homer from The Simpsons - then a smaller pink version with the same excess features, then a pink sedan with just tail fins and an antenna, then the finished pink sedan." src="https://static.simonwillison.net/static/2026-12-17/IMG_0670.webp" /&gt;&lt;/p&gt;
+&lt;p&gt;Instead of deciding what to build, designers will make decisions on which features generated by the Al tool to remove. Designers ironically will become de-constructors instead of 'builders'.&lt;/p&gt;&lt;/blockquote&gt;
+&lt;p class="cite"&gt;&amp;mdash; &lt;a href="https://www.linkedin.com/posts/haxuco_the-biggest-mindset-shift-ive-seen-with-share-7336093182977318913-TMV8/"&gt;Hang Xu&lt;/a&gt;, with the perfect illustration of working with coding agents&lt;/p&gt;
+
+    &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/coding-agents"&gt;coding-agents&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/llms"&gt;llms&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/ai"&gt;ai&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/generative-ai"&gt;generative-ai&lt;/a&gt;&lt;/p&gt;
+
+
+
+</summary><category term="coding-agents"/><category term="llms"/><category term="ai"/><category term="generative-ai"/></entry><entry><title>llm-openai-via-codex 0.1a1</title><link href="https://simonwillison.net/2026/Dec/18/llm-openai-via-codex/" rel="alternate"/><published>2026-12-18T07:10:13+00:00</published><updated>2026-12-18T07:10:13+00:00</updated><id>https://simonwillison.net/2026/Dec/18/llm-openai-via-codex/</id><summary type="html">
+    
+        &lt;p&gt;&lt;strong&gt;Release:&lt;/strong&gt; &lt;a href="https://github.com/simonw/llm-openai-via-codex/releases/tag/0.1a1"&gt;llm-openai-via-codex 0.1a1&lt;/a&gt;&lt;/p&gt;
+        &lt;p&gt;I fixed this plugin for compatibility with the latest LLM releases. It uses your existing OpenAI Codex/ChatGPT session to provide access to models that are then billed to your existing subscription.&lt;/p&gt;
+    
+    
+        &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/openai"&gt;openai&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/llm"&gt;llm&lt;/a&gt;&lt;/p&gt;
+    
+
+</summary><category term="openai"/><category term="llm"/></entry><entry><title>Quoting Gilad Edelman</title><link href="https://simonwillison.net/2026/Dec/18/gilad-edelman/" rel="alternate"/><published>2026-12-18T00:27:27+00:00</published><updated>2026-12-18T00:27:27+00:00</updated><id>https://simonwillison.net/2026/Dec/18/gilad-edelman/</id><summary type="html">
+    &lt;blockquote cite="https://www.theatlantic.com/ideas/2026/12/pangram-ai-literature-denial/689790/"&gt;&lt;p&gt;The victims here are the writers who don’t cheat, the ones who choose their own words the old-fashioned way—which is to say, at excruciating emotional cost—and set them down, one after the other, until finally, maybe, they’ve got something good enough to send out into the world … only to lose their shot at an audience, recognition, their big break, to someone who prompted ChatGPT for some hollow piece of polished slop. The victims, too, are readers, who trust the gatekeepers at journals and publishing houses to exhibit genuine literary taste. And, of course, the victims include the literary establishment itself, which may discover that readers’ trust, once undermined, will not be so easily regained.&lt;/p&gt;&lt;/blockquote&gt;
+&lt;p class="cite"&gt;&amp;mdash; &lt;a href="https://www.theatlantic.com/ideas/2026/12/pangram-ai-literature-denial/689790/"&gt;Gilad Edelman&lt;/a&gt;, The Literary Industry Is Destroying Its Own Credibility&lt;/p&gt;
+
+    &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/ai-ethics"&gt;ai-ethics&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/ai"&gt;ai&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/llms"&gt;llms&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/writing"&gt;writing&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/ai-misuse"&gt;ai-misuse&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/generative-ai"&gt;generative-ai&lt;/a&gt;&lt;/p&gt;
+
+
+
+</summary><category term="ai-ethics"/><category term="ai"/><category term="llms"/><category term="writing"/><category term="ai-misuse"/><category term="generative-ai"/></entry><entry><title>UK mountains in the Grand Canyon</title><link href="https://simonwillison.net/2026/Dec/17/fits-in-grand-canyon/" rel="alternate"/><published>2026-12-17T22:32:19+00:00</published><updated>2026-12-17T22:32:19+00:00</updated><id>https://simonwillison.net/2026/Dec/17/fits-in-grand-canyon/</id><summary type="html">
+    
+        &lt;p&gt;&lt;strong&gt;Tool:&lt;/strong&gt; &lt;a href="https://tools.simonwillison.net/fits-in-grand-canyon"&gt;UK mountains in the Grand Canyon&lt;/a&gt;&lt;/p&gt;
+        &lt;p&gt;When I visited the Grand Canyon in Arizona a few years ago and looked down into the South Rim one of my first thoughts was to ponder if the &lt;a href="https://en.wikipedia.org/wiki/Brecon_Beacons"&gt;Brecon Beacons&lt;/a&gt; in Wales - the largest mountain range near where I grew up in Gloucestershire - would fit into the hole.&lt;/p&gt;
+&lt;p&gt;Thanks to GPT-6.3 Astra and &lt;a href="https://gist.github.com/simonw/7cd2e54464e50136138be3ea6b39b4a6"&gt;a whole lot of prompting&lt;/a&gt; I now have an answer! It does... if you flip it upside down first.&lt;/p&gt;
+&lt;video controls playsinline preload="none"
+         width="1552" height="1080"
+         style="max-width: 100%; height: auto"
+         poster="https://static.simonwillison.net/static/cors-allow/2026/fits-in-grand-canyon.webp"
+         aria-label="Demo of the Datasette charts agent (silent screen recording)"
+         aria-describedby="charts-demo-desc"&gt;
+    &lt;source src="https://static.simonwillison.net/static/cors-allow/2026/fits-in-grand-canyon.mp4" type="video/mp4"&gt;
+    &lt;a href="https://static.simonwillison.net/static/cors-allow/2026/fits-in-grand-canyon.mp4"&gt;Download the video (MP4)&lt;/a&gt;
+  &lt;/video&gt;
+    
+    
+        &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/gpt"&gt;gpt&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/vibe-coding"&gt;vibe-coding&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/tools"&gt;tools&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/geospatial"&gt;geospatial&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/ai"&gt;ai&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/llms"&gt;llms&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/generative-ai"&gt;generative-ai&lt;/a&gt;&lt;/p&gt;
+    
+
+</summary><category term="gpt"/><category term="vibe-coding"/><category term="tools"/><category term="geospatial"/><category term="ai"/><category term="llms"/><category term="generative-ai"/></entry><entry><title>Datasette Paper, collaborative markdown documents inside of Datasette (Datasette Advent Day 17)</title><link href="https://simonwillison.net/2026/Dec/17/datasette-paper/" rel="alternate"/><published>2026-12-17T21:14:21+00:00</published><updated>2026-12-17T21:14:21+00:00</updated><id>https://simonwillison.net/2026/Dec/17/datasette-paper/</id><summary type="html">
+    
+&lt;p&gt;&lt;strong&gt;&lt;a href="https://datasette.io/videos/day-17-datasette-paper"&gt;Datasette Paper, collaborative markdown documents inside of Datasette (Datasette Advent Day 17)&lt;/a&gt;&lt;/strong&gt;&lt;/p&gt;
+Today's &lt;a href="https://datasette.io/advent"&gt;Datasette Advent&lt;/a&gt; video is the first by a guest presenter: frequent collaborator &lt;a href="https://alexgarcia.xyz"&gt;Alex Garcia&lt;/a&gt; demonstrates his collaborative document editing plugin for Datasette, &lt;a href="https://github.com/datasette/datasette-paper"&gt;Datasette Paper&lt;/a&gt;.&lt;/p&gt;
+&lt;p&gt;&lt;lite-youtube videoid="tebWPfpDiNA" js-api="js-api"
+  title="Datasette Paper, collaborative markdown documents inside of Datasette (Datasette Advent Day 17)"
+  playlabel="Play: Datasette Paper, collaborative markdown documents inside of Datasette (Datasette Advent Day 17)"
+&gt; &lt;/lite-youtube&gt;&lt;/p&gt;
+
+&lt;p&gt;This is a really neat plugin! You can edit markdown documents (with multiple authors active at the same time), and you can also drop custom Datasette widgets into the document. Paste in the URL to a filtered table and that table will be embedded in the document, or use slash commands to add custom SQL queries.&lt;/p&gt;
+&lt;p&gt;The video ends by showing a &lt;a href="https://gist.github.com/asg017/e1e9f2bd7ba57e8d246fa73dbf805db0"&gt;custom embed plugin&lt;/a&gt; that adds a custom Leaflet-powered view of a row stored in the earthquakes table:&lt;/p&gt;
+&lt;p&gt;&lt;img alt="A panel titled M5.1 - 2km NW of Brea, CA, below the embedded table. The map has an orange dot just east of Los Angeles. The details say magnitude 5.1, Moderate; depth 5.1 km, Shallow; Mar 28, 2014, 9:09 PM." src="https://datasette.io/static/videos/day-17-datasette-paper/frame-390.jpg" /&gt;
+
+
+    &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/youtube"&gt;youtube&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/markdown"&gt;markdown&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/datasette"&gt;datasette&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/alex-garcia"&gt;alex-garcia&lt;/a&gt;&lt;/p&gt;
+
+
+
+</summary><category term="youtube"/><category term="markdown"/><category term="datasette"/><category term="alex-garcia"/></entry><entry><title>datasette-enrichments-re2 0.2a0</title><link href="https://simonwillison.net/2026/Dec/17/datasette-enrichments-re2/" rel="alternate"/><published>2026-12-17T01:02:01+00:00</published><updated>2026-12-17T01:02:01+00:00</updated><id>https://simonwillison.net/2026/Dec/17/datasette-enrichments-re2/</id><summary type="html">
+    
+        &lt;p&gt;&lt;strong&gt;Release:&lt;/strong&gt; &lt;a href="https://github.com/datasette/datasette-enrichments-re2/releases/tag/0.2a0"&gt;datasette-enrichments-re2 0.2a0&lt;/a&gt;&lt;/p&gt;
+        &lt;p&gt;Enrichment plugin for running regular expression transformations against data stored in SQLite, using Google's &lt;a href=""&gt;re2&lt;/a&gt; library.&lt;/p&gt;
+&lt;p&gt;This version adds hints for Datasette Agent (see &lt;a href="https://simonwillison.net/2026/Dec/16/datasette-enrichments/"&gt;recent video&lt;/a&gt;), a preview of the expected edits, and uses my new &lt;a href="https://simonwillison.net/2026/Dec/17/re2-pyodide/"&gt;re2-pyodide&lt;/a&gt; library when running in Pyodide/WebAssembly, which means I can link to this demo of the plugin &lt;a href="https://lite.datasette.io/?install=datasette-enrichments-re2&amp;amp;root=1#/content/repos#enrich/re2?source_column=full_name&amp;amp;mode=single&amp;amp;regex=%28%5Cw%2B%29&amp;amp;single_column=first_match"&gt;running in Datasette Lite&lt;/a&gt;.&lt;/p&gt;
+&lt;p&gt;&lt;img alt="Screenshot of a modal dialog. Enrich data, with a &amp;quot;repos&amp;quot; label. 202 rows selected. Regular expressions: Run search-and-replace or extract data into new columns using regular expressions. Source column: full_name. Capture mode: Store first match in a single column. Regular expression: (\w+). Output column: first_match. Preview, First 5 matching rows, a table with columns full_name and first_match: simonw/datasette, simonw. simonw/csvs-to-sqlite, simonw. simonw/datasette-cluster-map, simonw. simonw/datasette-leaflet-geojson, simonw. simonw/datasette-vega, simonw. Buttons at the bottom: Back, Cancel, Enrich data." src="https://static.simonwillison.net/static/2026/datasette-enrichments-re2.webp" /&gt;&lt;/p&gt;
+    
+    
+        &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/regular-expressions"&gt;regular-expressions&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/enrichments"&gt;enrichments&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/pyodide"&gt;pyodide&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/datasette"&gt;datasette&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/datasette-lite"&gt;datasette-lite&lt;/a&gt;&lt;/p&gt;
+    
+
+</summary><category term="regular-expressions"/><category term="enrichments"/><category term="pyodide"/><category term="datasette"/><category term="datasette-lite"/></entry><entry><title>re2-pyodide v1.1.20261208</title><link href="https://simonwillison.net/2026/Dec/17/re2-pyodide/" rel="alternate"/><published>2026-12-17T00:42:42+00:00</published><updated>2026-12-17T00:42:42+00:00</updated><id>https://simonwillison.net/2026/Dec/17/re2-pyodide/</id><summary type="html">
+    
+        &lt;p&gt;&lt;strong&gt;Release:&lt;/strong&gt; &lt;a href="https://github.com/simonw/re2-pyodide/releases/tag/v1.1.20261208"&gt;re2-pyodide v1.1.20261208&lt;/a&gt;&lt;/p&gt;
+        &lt;p&gt;Google's &lt;a href="https://github.com/google/re2"&gt;re2&lt;/a&gt; library provides a fast and safe regular expression implementation, designed to handle regular expressions from untrusted sources (user-provided expressions, for example) without risk of catastrophic performance edge-cases.&lt;/p&gt;
+&lt;p&gt;It's published as &lt;a href="https://pypi.org/project/google-re2/#files"&gt;wheels on PyPI&lt;/a&gt; for almost every platform, but was missing the Emscripten/Pyodide/WebAssembly build.&lt;/p&gt;
+&lt;p&gt;I shipped my own wheel to PyPI under the name &lt;code&gt;re2-pyodide&lt;/code&gt; to close that gap. I'm hoping &lt;code&gt;re2&lt;/code&gt; &lt;a href="https://github.com/google/re2/issues/726"&gt;ships one itself&lt;/a&gt; soon, so I can retire this one.&lt;/p&gt;
+&lt;p&gt;For the moment though, you can get a package to install my version for Pyodide by adding this to &lt;code&gt;pyproject.toml&lt;/code&gt;:&lt;/p&gt;
+&lt;pre&gt;&lt;code&gt;dependencies = [
+    "google-re2; sys_platform != 'emscripten'",
+    "re2-pyodide; sys_platform == 'emscripten'",
+]
+&lt;/code&gt;&lt;/pre&gt;
+&lt;p&gt;That syntax is Python packaging &lt;a href="https://packaging.python.org/en/latest/specifications/dependency-specifiers/#environment-markers"&gt;environment markers&lt;/a&gt;.&lt;/p&gt;
+    
+    
+        &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/regular-expressions"&gt;regular-expressions&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/open-source"&gt;open-source&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/datasette"&gt;datasette&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/webassembly"&gt;webassembly&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/pyodide"&gt;pyodide&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/python"&gt;python&lt;/a&gt;&lt;/p&gt;
+    
+
+</summary><category term="regular-expressions"/><category term="open-source"/><category term="datasette"/><category term="webassembly"/><category term="pyodide"/><category term="python"/></entry><entry><title>Datasette Enrichments (Datasette Advent Day 16)</title><link href="https://simonwillison.net/2026/Dec/16/datasette-enrichments/" rel="alternate"/><published>2026-12-16T23:54:15+00:00</published><updated>2026-12-16T23:54:15+00:00</updated><id>https://simonwillison.net/2026/Dec/16/datasette-enrichments/</id><summary type="html">
+    
+&lt;p&gt;&lt;strong&gt;&lt;a href="https://www.youtube.com/watch?v=WpLscCvXOCg"&gt;Datasette Enrichments (Datasette Advent Day 16)&lt;/a&gt;&lt;/strong&gt;&lt;/p&gt;
+Datasette Enrichments provides a way to apply row-by-row transformations to a table, for things like Geocoding or extracting data using regular expressions.&lt;/p&gt;
+&lt;p&gt;The latest release adds support for Datasette Agent, so your agent can now suggest and configure enrichments for you to run against your data.&lt;/p&gt;
+&lt;p&gt;&lt;lite-youtube videoid="WpLscCvXOCg" js-api="js-api"
+  title="Datasette Enrichments (Datasette Advent Day 16)"
+  playlabel="Play: Datasette Enrichments (Datasette Advent Day 16)"
+&gt; &lt;/lite-youtube&gt;
+
+
+    &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/youtube"&gt;youtube&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/datasette"&gt;datasette&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/enrichments"&gt;enrichments&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/datasette-agent"&gt;datasette-agent&lt;/a&gt;&lt;/p&gt;
+
+
+
+</summary><category term="youtube"/><category term="datasette"/><category term="enrichments"/><category term="datasette-agent"/></entry><entry><title>datasette-enrichments 0.7a0</title><link href="https://simonwillison.net/2026/Dec/16/datasette-enrichments/" rel="alternate"/><published>2026-12-16T22:37:40+00:00</published><updated>2026-12-16T22:37:40+00:00</updated><id>https://simonwillison.net/2026/Dec/16/datasette-enrichments/</id><summary type="html">
+    
+        &lt;p&gt;&lt;strong&gt;Release:&lt;/strong&gt; &lt;a href="https://github.com/datasette/datasette-enrichments/releases/tag/0.7a0"&gt;datasette-enrichments 0.7a0&lt;/a&gt;&lt;/p&gt;
+        &lt;p&gt;Datasette Enrichments provides a platform for enriching tables in Datasette - by performing actions that work against every row in a table or filtered table, such as geocoding.&lt;/p&gt;
+&lt;p&gt;This new release of the base plugin upgrades enrichments for Datasette's new design, in particular by moving the enrichments interface into a modal dialog similar to how insert/update and alter table work in Datasette core.&lt;/p&gt;
+&lt;p&gt;&lt;img alt="A modal dialog that says Enrich data in places - 50 rows selected, OpenCage geocoded, Geocode to latitude/longitude points using OpenCage - a Geocode input field holds {{ address}} and there is an Enrich data button at the bottom." src="https://static.simonwillison.net/static/2026/enrich-ui.webp" /&gt;&lt;/p&gt;
+&lt;p&gt;Enrichments also now integrate with &lt;a href="https://agent.datasette.io/"&gt;Datasette Agent&lt;/a&gt;. You can ask your agent to help modify a table and, if there's an appropriate enrichment, it will pre-populate the form for you so you can hit "Enrich data" to apply the transformation yourself.&lt;/p&gt;
+&lt;p&gt;See &lt;a href="https://simonwillison.net/2026/Dec/16/datasette-enrichments/"&gt;today's advent calendar video&lt;/a&gt; for a demo of enrichments in action.&lt;/p&gt;
+    
+    
+        &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/datasette"&gt;datasette&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/enrichments"&gt;enrichments&lt;/a&gt;&lt;/p&gt;
+    
+
+</summary><category term="datasette"/><category term="enrichments"/></entry><entry><title>xkcd 3338: Internet Friends</title><link href="https://simonwillison.net/2026/Dec/16/xkcd-3338-internet-friends/" rel="alternate"/><published>2026-12-16T22:17:40+00:00</published><updated>2026-12-16T22:17:40+00:00</updated><id>https://simonwillison.net/2026/Dec/16/xkcd-3338-internet-friends/</id><summary type="html">
+    
+&lt;p&gt;&lt;strong&gt;&lt;a href="https://xkcd.com/3338/"&gt;xkcd 3338: Internet Friends&lt;/a&gt;&lt;/strong&gt;&lt;/p&gt;
+Today's xkcd is beautiful, and worth spending some time with (it's a long one).
+
+    &lt;p&gt;&lt;small&gt;&lt;/small&gt;Via &lt;a href="https://lobste.rs/s/zxir67/internet_friends"&gt;Lobste.rs&lt;/a&gt;&lt;/small&gt;&lt;/p&gt;
+
+
+    &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/internet-history"&gt;internet-history&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/xkcd"&gt;xkcd&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/ai"&gt;ai&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/generative-ai"&gt;generative-ai&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/llms"&gt;llms&lt;/a&gt;&lt;/p&gt;
+
+
+
+</summary><category term="internet-history"/><category term="xkcd"/><category term="ai"/><category term="generative-ai"/><category term="llms"/></entry><entry><title>California Brown Pelican</title><link href="https://simonwillison.net/2026/Dec/16/sighting-420517649/" rel="alternate"/><published>2026-12-16T16:35:00+00:00</published><updated>2026-12-16T16:35:00+00:00</updated><id>https://simonwillison.net/2026/Dec/16/sighting-420517649/</id><summary type="html">
+    
+        &lt;p&gt;&lt;img src="https://static.inaturalist.org/photos/775173386/large.jpg" alt="California Brown Pelican"&gt;&lt;/p&gt;&lt;p&gt;&lt;img src="https://static.inaturalist.org/photos/775173409/large.jpg" alt="California Brown Pelican"&gt;&lt;/p&gt;&lt;p&gt;&lt;img src="https://static.inaturalist.org/photos/775173444/large.jpg" alt="California Brown Pelican"&gt;&lt;/p&gt;&lt;p&gt;&lt;img src="https://static.inaturalist.org/photos/775173481/large.jpg" alt="California Brown Pelican"&gt;&lt;/p&gt;&lt;p&gt;California Brown Pelican, in Pillar Point Harbor, CA, US&lt;/p&gt;&lt;p&gt;It's bad news that we still have these glorious pelicans on our local beaches at this time of year. Ocean conditions mean food is scarce, and these birds should have returned to the south end of their range for breeding season.&lt;/p&gt;
+&lt;p&gt;International Bird Rescue wrote about this in &lt;a href="https://www.birdrescue.org/a-tough-winter-for-seabirds/"&gt;A Tough Winter for Brown Pelicans Amid an Already Difficult Year for Seabirds&lt;/a&gt;. They have a large number of pelican patients right now, and would &lt;a href="https://www.birdrescue.org/donate/"&gt;appreciate your financial support&lt;/a&gt;.&lt;/p&gt;
+    
+    
+        &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/wildlife"&gt;wildlife&lt;/a&gt;&lt;/p&gt;
+    
+
+</summary><category term="wildlife"/></entry><entry><title>datasette 1.0a49</title><link href="https://simonwillison.net/2026/Dec/16/datasette/" rel="alternate"/><published>2026-12-16T05:30:37+00:00</published><updated>2026-12-16T05:30:37+00:00</updated><id>https://simonwillison.net/2026/Dec/16/datasette/</id><summary type="html">
+    
+        &lt;p&gt;&lt;strong&gt;Release:&lt;/strong&gt; &lt;a href="https://github.com/simonw/datasette/releases/tag/1.0a49"&gt;datasette 1.0a49&lt;/a&gt;&lt;/p&gt;
+        &lt;p&gt;I covered the biggest feature in this release in &lt;a href="https://simonwillison.net/2026/Dec/14/refactoring-tables/"&gt;this advent video&lt;/a&gt; a couple of days ago: column extraction, allowing you to select one or more columns in a table and extract them out to another table, referenced by a foreign key.&lt;/p&gt;
+&lt;p&gt;The release also features a new API explorer - &lt;a href="https://latest.datasette.io/-/api"&gt;try that out here&lt;/a&gt; - as well as an improved system for tracking and then debugging permission checks.&lt;/p&gt;
+&lt;p&gt;Datasette tracks the 200 most recent permission checks that were performed, so users with the &lt;code&gt;permissions-debug&lt;/code&gt; permission can debug permissions policies.&lt;/p&gt;
+&lt;p&gt;This interface was pretty noisy, since a page might run dozens of permission checks just for things like seeing if the user should have a visible "edit" button or not.&lt;/p&gt;
+&lt;p&gt;Datasette core now marks permission checks as "used" when they gate a real action that the user has performed - like updating or deleting a row. Plugins can then use the new &lt;a href="https://docs.datasette.io/en/latest/plugin_hooks.html#request-permission-checks-datasette-request-checks-status-code"&gt;request_permission_checks()&lt;/a&gt; hook to take custom actions against the list of checks used during a request.&lt;/p&gt;
+    
+    
+        &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/datasette"&gt;datasette&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/annotated-release-notes"&gt;annotated-release-notes&lt;/a&gt;&lt;/p&gt;
+    
+
+</summary><category term="datasette"/><category term="annotated-release-notes"/></entry><entry><title>Using Fly Sprites as a sandboxed code execution environment for Datasette Agent (Advent Day 15)</title><link href="https://simonwillison.net/2026/Dec/15/fly-sprites-datasette-agent/" rel="alternate"/><published>2026-12-15T23:54:07+00:00</published><updated>2026-12-15T23:54:07+00:00</updated><id>https://simonwillison.net/2026/Dec/15/fly-sprites-datasette-agent/</id><summary type="html">
+    
+&lt;p&gt;&lt;strong&gt;&lt;a href="https://datasette.io/videos/day-15-fly-sprites"&gt;Using Fly Sprites as a sandboxed code execution environment for Datasette Agent (Advent Day 15)&lt;/a&gt;&lt;/strong&gt;&lt;/p&gt;
+&lt;a href="https://fly.io/"&gt;Fly.io&lt;/a&gt; released &lt;a href="https://fly.io/blog/sprites-2/"&gt;Sprites 2.0&lt;/a&gt; today - the upgraded version of their Sprites sandboxing product, which I first wrote about &lt;a href="https://simonwillison.net/2026/Jan/9/sprites-dev/"&gt;back in January&lt;/a&gt;.&lt;/p&gt;
+&lt;p&gt;I've been looking for ways to add sandboxed code execution to &lt;a href="https://agent.datasette.io/"&gt;Datasette Agent&lt;/a&gt;, to support things like importing arbitrary data and running data cleanup operations that can't be expressed using just SQL queries.&lt;/p&gt;
+&lt;p&gt;Today's video is a demo of the brand new &lt;a href="https://github.com/datasette/datasette-agent-sandbox-sprites"&gt;datasette-agent-sandbox-sprites&lt;/a&gt; plugin, the first backend for my planned general &lt;a href="https://github.com/datasette/datasette-agent-sandbox"&gt;datasette-agent-sandbox&lt;/a&gt; abstraction.&lt;/p&gt;
+&lt;p&gt;&lt;lite-youtube videoid="qYDOK5alwy8" js-api="js-api"
+  title="Using Fly Sprites as a sandboxed code execution environment for Datasette Agent (Advent Day 15)"
+  playlabel="Play: Using Fly Sprites as a sandboxed code execution environment for Datasette Agent (Advent Day 15)"
+&gt; &lt;/lite-youtube&gt;&lt;/p&gt;
+
+&lt;p&gt;&lt;small&gt;Disclaimer: Fly.io have sponsored my work in the past, but I am independently excited about Sprites and have not been compensated for this video. I don't do sponsored content.&lt;/small&gt;
+
+
+    &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/sandboxing"&gt;sandboxing&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/datasette"&gt;datasette&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/fly"&gt;fly&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/datasette-agent"&gt;datasette-agent&lt;/a&gt;&lt;/p&gt;
+
+
+
+</summary><category term="sandboxing"/><category term="datasette"/><category term="fly"/><category term="datasette-agent"/></entry><entry><title>datasette-agent-sandbox-sprites 0.1a0</title><link href="https://simonwillison.net/2026/Dec/15/datasette-agent-sandbox-sprites/" rel="alternate"/><published>2026-12-15T22:58:14+00:00</published><updated>2026-12-15T22:58:14+00:00</updated><id>https://simonwillison.net/2026/Dec/15/datasette-agent-sandbox-sprites/</id><summary type="html">
+    
+        &lt;p&gt;&lt;strong&gt;Release:&lt;/strong&gt; &lt;a href="https://github.com/datasette/datasette-agent-sandbox-sprites/releases/tag/0.1a0"&gt;datasette-agent-sandbox-sprites 0.1a0&lt;/a&gt;&lt;/p&gt;
+        &lt;p&gt;A new plugin for &lt;a href="https://agent.datasette.io/"&gt;Datasette Agent&lt;/a&gt; that lets your agent sessions execute code in a sandbox powered by Fly's new &lt;a href="https://fly.io/blog/sprites-2/"&gt;Sprites 2.0&lt;/a&gt;. See &lt;a href="https://simonwillison.net/2026/Dec/15/fly-sprites-datasette-agent/"&gt;today's video demo&lt;/a&gt; for details.&lt;/p&gt;
+    
+    
+        &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/datasette-agent"&gt;datasette-agent&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/datasette"&gt;datasette&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/fly"&gt;fly&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/sandboxing"&gt;sandboxing&lt;/a&gt;&lt;/p&gt;
+    
+
+</summary><category term="datasette-agent"/><category term="datasette"/><category term="fly"/><category term="sandboxing"/></entry><entry><title>datasette-agent-sandbox 0.1a0</title><link href="https://simonwillison.net/2026/Dec/15/datasette-agent-sandbox/" rel="alternate"/><published>2026-12-15T22:50:58+00:00</published><updated>2026-12-15T22:50:58+00:00</updated><id>https://simonwillison.net/2026/Dec/15/datasette-agent-sandbox/</id><summary type="html">
+    
+        &lt;p&gt;&lt;strong&gt;Release:&lt;/strong&gt; &lt;a href="https://github.com/datasette/datasette-agent-sandbox/releases/tag/0.1a0"&gt;datasette-agent-sandbox 0.1a0&lt;/a&gt;&lt;/p&gt;
+        &lt;p&gt;An underlying abstraction that currently powers just &lt;a href="https://simonwillison.net/2026/Dec/15/datasette-agent-sandbox-sprites/"&gt;datasette-agent-sandbox-sprites&lt;/a&gt;.&lt;/p&gt;
+    
+    
+        &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/datasette-agent"&gt;datasette-agent&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/sandboxing"&gt;sandboxing&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/datasette"&gt;datasette&lt;/a&gt;&lt;/p&gt;
+    
+
+</summary><category term="datasette-agent"/><category term="sandboxing"/><category term="datasette"/></entry><entry><title>datasette-secrets 0.3a1</title><link href="https://simonwillison.net/2026/Dec/15/datasette-secrets/" rel="alternate"/><published>2026-12-15T22:27:05+00:00</published><updated>2026-12-15T22:27:05+00:00</updated><id>https://simonwillison.net/2026/Dec/15/datasette-secrets/</id><summary type="html">
+    
+        &lt;p&gt;&lt;strong&gt;Release:&lt;/strong&gt; &lt;a href="https://github.com/datasette/datasette-secrets/releases/tag/0.3a1"&gt;datasette-secrets 0.3a1&lt;/a&gt;&lt;/p&gt;
+        &lt;p&gt;This plugin allows you to manage secrets (API keys and suchlike) directly in the Datasette instance, storing them as encrypted values in your &lt;code&gt;internal.db&lt;/code&gt; database.&lt;/p&gt;
+&lt;p&gt;The new release fixes one minor bug and upgrades the UI.&lt;/p&gt;
+&lt;p&gt;&lt;img alt="Not set (3) - then notes about adding SPRITES_API_KEY (for the Sprites 2 sandbox backend) and OPENAI_API_KEY with a link to their admin page." src="https://static.simonwillison.net/static/2026/datasette-secrets-ui.webp" /&gt;&lt;/p&gt;
+    
+    
+        &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/datasette"&gt;datasette&lt;/a&gt;&lt;/p&gt;
+    
+
+</summary><category term="datasette"/></entry><entry><title>Ask HN: How do I stop getting dumber</title><link href="https://simonwillison.net/2026/Dec/15/hn-50906511/" rel="alternate"/><published>2026-12-15T15:58:40+00:00</published><updated>2026-12-15T15:58:40+00:00</updated><id>https://simonwillison.net/2026/Dec/15/hn-50906511/</id><summary type="html">
+    
+        &lt;p&gt;&lt;a href="https://news.ycombinator.com/item?id=50906074#50906511"&gt;My comment&lt;/a&gt; on &lt;a href="https://news.ycombinator.com/item?id=50906074"&gt;Ask HN: How do I stop getting dumber&lt;/a&gt; &amp;mdash; Hacker News.&lt;/p&gt;&lt;p&gt;Stay curious.&lt;/p&gt;
+&lt;p&gt;One of the most impactful pieces of programming advice I ever picked up was from Brad Fitzpatrick, who built LiveJournal (and memcached and much more).&lt;/p&gt;
+&lt;p&gt;In an interview in the "Coders at Work" book he said (paraphrasing) that he kept on finding that learning new, lower layers of the stack paid off. At LiveJournal understanding how data was arranged on spinning hard drive platters helped him figure out new ways to optimize the site, for example.&lt;/p&gt;
+&lt;p&gt;See also "The Law of Leaky Abstractions" by Joel Spolsky: &lt;a href="https://www.joelonsoftware.com/2002/11/11/the-law-of-leaky-abstractions/"&gt;https://www.joelonsoftware.com/2002/11/11/the-law-of-leaky-a...&lt;/a&gt;&lt;/p&gt;
+&lt;p&gt;AI makes this easier, because you can accelerate your rate of learning about different topics - IF you apply it thoughtfully and figure out the best way to use it as a learning resource. I'm having a ton of fun getting it to build me interactive explainers for things at the moment, for example.&lt;/p&gt;
+&lt;p&gt;If you're worried about not learning right now that means you're already in a good position, because you're actively thinking about your own development. Lean into that, set yourself challenges, and remind yourself that you will never run out of new things to learn.&lt;/p&gt;
+&lt;p&gt;(Later in my career I've also found that trying to learn things that are way outside my comfort zone helps keep me humble and keep me thinking about how to grow. I've been taking tap dancing classes at community college for example, and I &lt;em&gt;suck&lt;/em&gt; at that.)&lt;/p&gt;
+    
+    
+        &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/joel-spolsky"&gt;joel-spolsky&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/brad-fitzpatrick"&gt;brad-fitzpatrick&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/ai"&gt;ai&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/hacker-news"&gt;hacker-news&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/careers"&gt;careers&lt;/a&gt;&lt;/p&gt;
+    
+
+</summary><category term="joel-spolsky"/><category term="brad-fitzpatrick"/><category term="ai"/><category term="hacker-news"/><category term="careers"/></entry><entry><title>Refactoring tables in Datasette with "extract columns" (Datasette Advent Day 14)</title><link href="https://simonwillison.net/2026/Dec/14/refactoring-tables/" rel="alternate"/><published>2026-12-14T23:52:55+00:00</published><updated>2026-12-14T23:52:55+00:00</updated><id>https://simonwillison.net/2026/Dec/14/refactoring-tables/</id><summary type="html">
+    
+&lt;p&gt;&lt;strong&gt;&lt;a href="https://datasette.io/videos/day-14-extract-columns"&gt;Refactoring tables in Datasette with &amp;quot;extract columns&amp;quot; (Datasette Advent Day 14)&lt;/a&gt;&lt;/strong&gt;&lt;/p&gt;
+Today's demo is a feature that I just landed but have not yet released in an alpha - "extract columns" (&lt;a href="https://github.com/simonw/datasette/pull/3225"&gt;PR here&lt;/a&gt;), which adds a UI to Datasette for refactoring a denormalized table by extracting one or several columns into a separate foreign key relationship table.&lt;/p&gt;
+&lt;p&gt;I'm evolving Datasette to add more features for cleaning data. This one is a UI over the &lt;a href="https://sqlite-utils.datasette.io/en/stable/python-api.html#extracting-columns-into-a-separate-table"&gt;sqlite-utils extract&lt;/a&gt; mechanism, which is becoming a bit of a trend for Datasette features.&lt;/p&gt;
+&lt;p&gt;&lt;lite-youtube videoid="Dp9qQLwf_u8" js-api="js-api"
+  title="Refactoring tables in Datasette with extract columns (Datasette Advent Day 14)"
+  playlabel="Play: Refactoring tables in Datasette with extract columns (Datasette Advent Day 14)"
+&gt; &lt;/lite-youtube&gt;
+
+
+    &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/youtube"&gt;youtube&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/datasette"&gt;datasette&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/sqlite-utils"&gt;sqlite-utils&lt;/a&gt;&lt;/p&gt;
+
+
+
+</summary><category term="youtube"/><category term="datasette"/><category term="sqlite-utils"/></entry><entry><title>Quoting Sarah Drasner</title><link href="https://simonwillison.net/2026/Dec/14/sarah-drasner/" rel="alternate"/><published>2026-12-14T23:01:10+00:00</published><updated>2026-12-14T23:01:10+00:00</updated><id>https://simonwillison.net/2026/Dec/14/sarah-drasner/</id><summary type="html">
+    &lt;blockquote cite="https://sarah.dev/blog/recalculating-how-we-use-webassembly/"&gt;&lt;p&gt;&lt;strong&gt;AI has changed things&lt;/strong&gt;: it absorbs a lot of the toolchain and FFI/binding friction that kept teams away from targeting WASM, while creating a massive new need for fast, portable sandboxes. [...]&lt;/p&gt;
+&lt;p&gt;You don't need a Google-sized platform team to care anymore. If you're building plugin systems, edge compute, multi-client shared logic, or sandboxes for agent-generated code, the math on WASM has changed. Worth a fresh look if you wrote it off a couple years ago.&lt;/p&gt;&lt;/blockquote&gt;
+&lt;p class="cite"&gt;&amp;mdash; &lt;a href="https://sarah.dev/blog/recalculating-how-we-use-webassembly/"&gt;Sarah Drasner&lt;/a&gt;, Recalculating How We Use WebAssembly&lt;/p&gt;
+
+    &lt;p&gt;Tags: &lt;a href="https://simonwillison.net/tags/sandboxing"&gt;sandboxing&lt;/a&gt;, &lt;a href="https://simonwillison.net/tags/webassembly"&gt;webassembly&lt;/a&gt;&lt;/p&gt;
+
+
+
+</summary><category term="sandboxing"/><category term="webassembly"/></entry></feed>

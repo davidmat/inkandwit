@@ -377,7 +377,8 @@
                 "transcribe",
                 "watch",
                 "websearch",
-                "describe"
+                "describe",
+                "recipe"
               ]
             },
             "additionalProperties": {
@@ -709,7 +710,8 @@
               "transcribe",
               "watch",
               "websearch",
-              "describe"
+              "describe",
+              "recipe"
             ]
           },
           "kind": {
@@ -767,6 +769,24 @@
         },
         "required": [
           "error"
+        ],
+        "additionalProperties": false
+      },
+      "AskDataRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/DataRequestKind"
+          },
+          "words": {
+            "default": "",
+            "type": "string",
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "kind",
+          "words"
         ],
         "additionalProperties": false
       },
@@ -2224,6 +2244,9 @@
           },
           "finds": {
             "type": "string"
+          },
+          "makes": {
+            "type": "string"
           }
         },
         "required": [
@@ -2542,6 +2565,83 @@
           "targetType",
           "targetId",
           "body"
+        ],
+        "additionalProperties": false
+      },
+      "DataRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DataRequestKind"
+          },
+          "words": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "dueAt": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "answer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "answeredAt": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "words",
+          "createdAt",
+          "dueAt",
+          "answer",
+          "answeredAt"
+        ],
+        "additionalProperties": false
+      },
+      "DataRequestKind": {
+        "type": "string",
+        "enum": [
+          "access",
+          "correction",
+          "erasure",
+          "restriction",
+          "objection"
+        ]
+      },
+      "DataRequestList": {
+        "type": "object",
+        "properties": {
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataRequest"
+            }
+          }
+        },
+        "required": [
+          "requests"
         ],
         "additionalProperties": false
       },
@@ -4308,6 +4408,9 @@
                   "$ref": "#/components/schemas/VisualScene"
                 }
               },
+              "partial": {
+                "type": "boolean"
+              },
               "error": {
                 "type": [
                   "string",
@@ -4318,6 +4421,7 @@
             "required": [
               "status",
               "scenes",
+              "partial",
               "error"
             ],
             "additionalProperties": false
@@ -12537,6 +12641,71 @@
         }
       }
     },
+    "/sources/make": {
+      "post": {
+        "operationId": "makeSource",
+        "summary": "Makes a source of a page that leads to none, to look at before subscribing",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "settings": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 2000
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "settings"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDiscovery"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/sources/import": {
       "post": {
         "operationId": "importSources",
@@ -14708,6 +14877,100 @@
                 "schema": {
                   "type": "string",
                   "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/data-requests": {
+      "get": {
+        "operationId": "dataRequests",
+        "summary": "What you asked about the data kept about you, newest first, with the answers",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataRequestList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "askDataRequest",
+        "summary": "Asks the admin something about the data kept about you; answered within a month",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "access",
+                      "correction",
+                      "erasure",
+                      "restriction",
+                      "objection"
+                    ]
+                  },
+                  "words": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 4000
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataRequest"
                 }
               }
             }

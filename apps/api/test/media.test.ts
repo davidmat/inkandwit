@@ -554,6 +554,7 @@ describe("the visual pass", () => {
       scenes: [
         { start: 30, end: 75, text: "A slide titled Backpressure lists three queue metrics." },
       ],
+      partial: false,
       error: null,
     });
     // Automatic visual passes are optional work (they stop at 80% of the budget).
@@ -606,6 +607,47 @@ describe("the visual pass", () => {
       body: JSON.stringify({ shelf: "reading" }),
     });
     expect(queued.map((m) => m.stage)).toEqual(["visual"]);
+  });
+
+  it("says a pass whose answer broke is partial, and runs it again on request (#519)", async () => {
+    const { cookie } = await createUser();
+    gateway.visualBreaks = true;
+    const id = await save(cookie, YOUTUBE, YOUTUBE_PAGE);
+    await drainQueue();
+    let media = await json(`/items/${id}/media`, cookie, ItemMedia);
+    expect(media.visual).toMatchObject({ status: "done", partial: true, error: null });
+    expect(media.visual.scenes).toHaveLength(1);
+
+    // A run again that failed keeps what was seen and says why beside it.
+    await env.DB.prepare(
+      "UPDATE jobs SET status = 'failed', error = 'The video could not be read.' WHERE item_id = ? AND stage = 'visual'",
+    )
+      .bind(id)
+      .run();
+    media = await json(`/items/${id}/media`, cookie, ItemMedia);
+    expect(media.visual).toMatchObject({
+      status: "done",
+      partial: true,
+      error: "The video could not be read.",
+    });
+    expect(media.visual.scenes).toHaveLength(1);
+
+    gateway.visualBreaks = false;
+    const again = await call(`/items/${id}/visual-pass`, { method: "POST", cookie });
+    expect(again.status).toBe(202);
+    media = await json(`/items/${id}/media`, cookie, ItemMedia);
+    expect(media.visual).toMatchObject({ status: "pending", partial: true });
+    await drainQueue();
+    media = await json(`/items/${id}/media`, cookie, ItemMedia);
+    expect(media.visual).toMatchObject({ status: "done", partial: false, error: null });
+
+    // A pass kept before the flag existed reads as whole.
+    await env.DB.prepare(
+      "UPDATE renditions SET data = json_remove(data, '$.partial') WHERE item_id = ? AND kind = 'visual'",
+    )
+      .bind(id)
+      .run();
+    expect((await json(`/items/${id}/media`, cookie, ItemMedia)).visual.partial).toBe(false);
   });
 
   it("is refused for a video that is not on YouTube", async () => {

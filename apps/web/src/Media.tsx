@@ -545,26 +545,38 @@ export const MediaPanel = forwardRef<
         {player?.kind === "youtube" && visual && (
           <div>
             <h2>What the video shows</h2>
-            {visual.status === "done" ? (
-              visual.scenes.length ? (
-                <ol aria-label="Visual notes" className="visual-notes">
-                  {visual.scenes.map((scene) => (
-                    <li key={`${scene.start}-${scene.text.slice(0, 20)}`}>
-                      <button
-                        type="button"
-                        aria-label={`Play from ${formatTime(scene.start)}`}
-                        onClick={() => seek(scene.start)}
-                      >
-                        {formatTime(scene.start)}
-                      </button>
-                      <span>{scene.text}</span>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <p>The visual pass found nothing beyond what is said.</p>
-              )
-            ) : visual.status === "pending" ? (
+            {/* Scenes kept while a partial pass runs again stay in view (#519). */}
+            {visual.scenes.length > 0 &&
+            (visual.status === "done" || visual.status === "pending") ? (
+              <ol aria-label="Visual notes" className="visual-notes">
+                {visual.scenes.map((scene) => (
+                  <li key={`${scene.start}-${scene.text.slice(0, 20)}`}>
+                    <button
+                      type="button"
+                      aria-label={`Play from ${formatTime(scene.start)}`}
+                      onClick={() => seek(scene.start)}
+                    >
+                      {formatTime(scene.start)}
+                    </button>
+                    <span>{scene.text}</span>
+                  </li>
+                ))}
+              </ol>
+            ) : visual.status === "done" ? (
+              <p>The visual pass found nothing beyond what is said.</p>
+            ) : null}
+            {visual.status === "done" && visual.partial && (
+              <p data-testid="visual-partial">
+                {`Part of what the video shows could not be read: the model's answer broke off, and scenes may be missing.${visual.error ? ` Running it again failed: ${visual.error.replace(/\.$/, "")}.` : ""}`}{" "}
+                <button
+                  type="button"
+                  onClick={() => void ask(() => api.requestVisualPass(item.id))}
+                >
+                  Run it again
+                </button>
+              </p>
+            )}
+            {visual.status === "done" ? null : visual.status === "pending" ? (
               <p>Watching the video…</p>
             ) : (
               <p>

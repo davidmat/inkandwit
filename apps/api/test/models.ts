@@ -195,6 +195,8 @@ export class FakeGateway {
   transcriptBreaks = false;
   /** What the visual pass says a video shows. */
   scenes = [{ start: 30, end: 75, text: "A slide titled Backpressure lists three queue metrics." }];
+  /** Whether the visual pass's JSON breaks after its first scene (#519). */
+  visualBreaks = false;
 
   private watch(body: Record<string, unknown>) {
     const prompt = JSON.stringify(body.contents);
@@ -207,6 +209,10 @@ export class FakeGateway {
       ? { language: "en", segments: this.spoken }
       : { scenes: this.scenes };
     let text = JSON.stringify(reply);
+    if (this.visualBreaks && "scenes" in reply) {
+      const whole = JSON.stringify(reply.scenes.slice(0, 1));
+      text = `{"scenes":${whole.slice(0, -1)},{"start":90,"end"`;
+    }
     if (this.transcriptBreaks && "segments" in reply) {
       const whole = JSON.stringify(reply.segments.slice(0, 2));
       text = `{"language":"en","segments":${whole.slice(0, -1)},{"start":16,"end"`;
@@ -253,6 +259,10 @@ export class FakeVectors {
   ) {
     for (const v of vectors) this.vectors.set(`${v.namespace ?? ""}|${v.id}`, v);
     return { mutationId: "fake" };
+  }
+
+  async describe() {
+    return { vectorCount: this.vectors.size, dimensions: 0 };
   }
 
   async deleteByIds(ids: string[]) {

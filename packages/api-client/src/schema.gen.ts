@@ -1223,6 +1223,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sources/make": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Makes a source of a page that leads to none, to look at before subscribing */
+        post: operations["makeSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sources/import": {
         parameters: {
             query?: never;
@@ -1875,6 +1892,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/membership/data-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What you asked about the data kept about you, newest first, with the answers */
+        get: operations["dataRequests"];
+        put?: never;
+        /** Asks the admin something about the data kept about you; answered within a month */
+        post: operations["askDataRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/membership/card": {
         parameters: {
             query?: never;
@@ -2512,7 +2547,7 @@ export interface components {
         };
         AiWorkloadState: {
             /** @enum {string} */
-            workload: "summarise" | "decide" | "relate" | "embed" | "agent" | "repair" | "transcribe" | "watch" | "websearch" | "describe";
+            workload: "summarise" | "decide" | "relate" | "embed" | "agent" | "repair" | "transcribe" | "watch" | "websearch" | "describe" | "recipe";
             kind: components["schemas"]["AiModelKind"];
             current: components["schemas"]["AiSetting"];
             default: components["schemas"]["AiSetting"];
@@ -2524,6 +2559,11 @@ export interface components {
         ApiError: {
             error: string;
             issues?: unknown[];
+        };
+        AskDataRequest: {
+            kind: components["schemas"]["DataRequestKind"];
+            /** @default  */
+            words: string;
         };
         AskLibrarian: {
             question: string;
@@ -2827,6 +2867,7 @@ export interface components {
                 accept: string;
             };
             finds?: string;
+            makes?: string;
         };
         ConnectorList: {
             connectors: components["schemas"]["ConnectorInfo"][];
@@ -2902,6 +2943,20 @@ export interface components {
             targetType: components["schemas"]["NoteTarget"];
             targetId: string;
             body: string;
+        };
+        DataRequest: {
+            id: string;
+            kind: components["schemas"]["DataRequestKind"];
+            words: string;
+            createdAt: number;
+            dueAt: number;
+            answer: string | null;
+            answeredAt: number | null;
+        };
+        /** @enum {string} */
+        DataRequestKind: "access" | "correction" | "erasure" | "restriction" | "objection";
+        DataRequestList: {
+            requests: components["schemas"]["DataRequest"][];
         };
         DeleteItemQuery: {
             /** @enum {string} */
@@ -3255,6 +3310,7 @@ export interface components {
             visual: {
                 status: components["schemas"]["MediaStageStatus"];
                 scenes: components["schemas"]["VisualScene"][];
+                partial: boolean;
                 error: string | null;
             };
             body: components["schemas"]["BlockTranscript"][];
@@ -6927,6 +6983,44 @@ export interface operations {
             };
         };
     };
+    makeSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    kind: string;
+                    settings: {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceDiscovery"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     importSources: {
         parameters: {
             query: {
@@ -8350,6 +8444,73 @@ export interface operations {
                 };
                 content: {
                     "application/octet-stream": string;
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    dataRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataRequestList"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    askDataRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    kind: "access" | "correction" | "erasure" | "restriction" | "objection";
+                    /** @default  */
+                    words?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataRequest"];
                 };
             };
             /** @description The request failed; `error` says why. */

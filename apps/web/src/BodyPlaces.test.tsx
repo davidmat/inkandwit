@@ -143,7 +143,7 @@ describe("a moment of a video in the text", () => {
               partial: false,
               error: null,
             },
-            visual: { status: "none" as const, scenes: [], error: null },
+            visual: { status: "none" as const, scenes: [], partial: false, error: null },
             body: [],
           })),
         },

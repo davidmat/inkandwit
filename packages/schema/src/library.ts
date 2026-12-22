@@ -199,6 +199,8 @@ export const ItemMedia = z.object({
   visual: z.object({
     status: MediaStageStatus,
     scenes: z.array(VisualScene),
+    /** Scenes may be missing: the model's answer broke part way (decision 611, #519). */
+    partial: z.boolean(),
     error: z.string().nullable(),
   }),
   /**
@@ -688,6 +690,45 @@ export type ExportQuery = z.infer<typeof ExportQuery>;
 /** Why an archive was not downloaded, as the address says it that the browser is sent back to. */
 export const DOWNLOAD_REFUSALS = ["busy", "gone"] as const;
 export type DownloadRefusal = (typeof DOWNLOAD_REFUSALS)[number];
+
+/**
+ * What a member may ask about the data kept about them (decision 966), for what the app does not
+ * let them do by themselves.
+ */
+export const DATA_REQUEST_KINDS = [
+  "access",
+  "correction",
+  "erasure",
+  "restriction",
+  "objection",
+] as const;
+export const DataRequestKind = z.enum(DATA_REQUEST_KINDS);
+export type DataRequestKind = z.infer<typeof DataRequestKind>;
+/** Requests of one member that may wait at once. */
+export const DATA_REQUESTS_OPEN_MAX = 5;
+export const DATA_WORDS_MAX = 4000;
+
+export const AskDataRequest = z.object({
+  kind: DataRequestKind,
+  /** What it is about; may be empty only when asking what is kept. */
+  words: z.string().trim().max(DATA_WORDS_MAX).default(""),
+});
+export type AskDataRequest = z.infer<typeof AskDataRequest>;
+
+export const DataRequest = z.object({
+  id: z.string(),
+  kind: DataRequestKind,
+  words: z.string(),
+  createdAt: z.number().int(),
+  /** The day it is answered by at the latest: a month after it was asked. */
+  dueAt: z.number().int(),
+  /** The admin's words; null while it waits. */
+  answer: z.string().nullable(),
+  answeredAt: z.number().int().nullable(),
+});
+export type DataRequest = z.infer<typeof DataRequest>;
+export const DataRequestList = z.object({ requests: z.array(DataRequest) });
+export type DataRequestList = z.infer<typeof DataRequestList>;
 
 /** The one-time code the extension's sign-in hand-off gave it (decision 507). */
 export const ExtensionSignInCode = z.object({ code: z.string().min(20).max(200) });
