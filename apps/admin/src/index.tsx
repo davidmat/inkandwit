@@ -177,11 +177,13 @@ app.get("/members", (c) => membersPage(c, start(c.req.query("from"))));
 // How members sign in beside a passkey (decision 818).
 app.post("/ways/google", async (c) => {
   const form = await c.req.parseBody();
+  const from = start(form.from);
+  const back = `${membersAt(from)}#ways`;
   // Only the form's own two values change anything.
-  if (form.on !== "1" && form.on !== "0") return c.redirect("/members#ways", 303);
+  if (form.on !== "1" && form.on !== "0") return c.redirect(back, 303);
   const set = need(await library(c.env).setGoogle(c.var.token, form.on === "1"));
-  if (!isFailed(set)) return c.redirect("/members#ways", 303);
-  return membersPage(c, 0, { error: set.error, status: 409 });
+  if (!isFailed(set)) return c.redirect(back, 303);
+  return membersPage(c, from, { error: set.error, status: 409 });
 });
 
 // The step before a removal: a page of its own, since the portal runs no script to ask with.

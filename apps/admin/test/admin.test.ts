@@ -556,6 +556,12 @@ describe("the pages", () => {
     expect(await again.text()).toContain("Accounts 2 to 2 of 2");
     const invites = await post("/members/m2/invites", cookie, { left: "2", from: "1" });
     expect(invites.headers.get("Location")).toBe("/members?from=1");
+    // Ways to sign in sit on every page, and come back to the one they were set on.
+    expect(second).toMatch(
+      /action="\/ways\/google" id="ways">\s*<input type="hidden" name="from" value="1"/,
+    );
+    const google = await post("/ways/google", cookie, { on: "1", from: "1" });
+    expect(google.headers.get("Location")).toBe("/members?from=1#ways");
     // The removal's own page finds the account on the page it was linked from.
     const remove = await (await get("/members/m2/remove?from=1", cookie)).text();
     expect(remove).toContain("Remove ");

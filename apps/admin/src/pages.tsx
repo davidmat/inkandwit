@@ -487,6 +487,7 @@ export const MembersPage: FC<{
       </p>
     ) : null}
     <form method="post" action="/ways/google" id="ways">
+      <FromField from={members.from} />
       <fieldset>
         <legend>Ways to sign in</legend>
         <p>
