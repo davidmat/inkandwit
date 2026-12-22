@@ -9,6 +9,7 @@
     "typegen": "wrangler types",
     "typecheck": "tsc -p .",
     "test": "vitest run",
+    "load": "vitest run test/load/load.test.ts --disable-console-intercept",
     "db:migrate:local": "wrangler d1 migrations apply DB --local"
   },
   "dependencies": {
