@@ -553,8 +553,22 @@ async function erase(
   if (!results.length) return false;
   const byMember = new Map<string, typeof results>();
   for (const row of results) byMember.set(row.user_id, [...(byMember.get(row.user_id) ?? []), row]);
-  for (const [userId, rows] of byMember) {
-    // What is outside the database goes first: a row is never gone while its copy stays.
+  for (const [userId, found] of byMember) {
+    // Asked again by each statement below, and here, just before anything outside the database is
+    // touched: a thing brought back since it was found is left alone, with its file and vector.
+    const due = `SELECT t.id FROM ${table} t WHERE t.user_id = ?1
+      AND t.id IN (SELECT value FROM json_each(?2)) AND ${kind.due.replaceAll("?1", "?3")}`;
+    let rows = found;
+    if (kind.vectors || kind.file) {
+      const still = await env.DB.prepare(due)
+        .bind(userId, JSON.stringify(found.map((row) => row.id)), before)
+        .all<{ id: string }>();
+      const ids = new Set(still.results.map((row) => row.id));
+      rows = found.filter((row) => ids.has(row.id));
+      if (!rows.length) continue;
+    }
+    // What is outside the database goes first: a row is never gone while its copy stays, because
+    // nothing would find that copy again.
     if (kind.vectors) {
       const name = kind.vectors;
       await deleteVectors(
@@ -572,9 +586,6 @@ async function erase(
       counts.files++;
     }
     const ids = JSON.stringify(rows.map((row) => row.id));
-    // Asked again by each statement: a thing brought back since it was found is left alone.
-    const due = `SELECT t.id FROM ${table} t WHERE t.user_id = ?1
-      AND t.id IN (SELECT value FROM json_each(?2)) AND ${kind.due.replaceAll("?1", "?3")}`;
     const run = (sql: string) => {
       const statement = env.DB.prepare(sql.replaceAll("DUE", due));
       // SQLite counts the values a statement names, up to the highest.

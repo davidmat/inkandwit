@@ -102,6 +102,55 @@ describe("a period for every kind of data", () => {
 });
 
 describe("deleted means deleted", () => {
+  it("leaves a thing brought back while the step runs its file and its vector", async () => {
+    const alice = await member();
+    const { highlight, item } = alice.library;
+    const media = `captures/${alice.id}/${item}/${highlight}.png`;
+    await env.SNAPSHOTS.put(media, new Uint8Array(10));
+    await env.DB.prepare("UPDATE highlights SET media_key = ? WHERE id = ?")
+      .bind(media, highlight)
+      .run();
+    vectors.vectors.set(`${alice.id}|highlight:${highlight}`, {
+      id: `highlight:${highlight}`,
+      values: [1],
+      namespace: alice.id,
+    });
+    await new Highlights(env.DB, alice.id).remove(highlight);
+    await deletedLongAgo(alice.id);
+    // Undo lands just after the step found what is due.
+    let undone = false;
+    const db = new Proxy(env.DB, {
+      get(target, key) {
+        if (key !== "prepare") {
+          const value = Reflect.get(target, key);
+          return typeof value === "function" ? value.bind(target) : value;
+        }
+        return (sql: string) => {
+          const statement = target.prepare(sql);
+          if (!sql.includes("t.media_key AS file")) return statement;
+          return {
+            bind: (...values: unknown[]) => ({
+              all: async () => {
+                const found = await statement.bind(...values).all();
+                await target
+                  .prepare("UPDATE highlights SET deleted_at = NULL WHERE id = ?")
+                  .bind(highlight)
+                  .run();
+                undone = true;
+                return found;
+              },
+            }),
+          };
+        };
+      },
+    });
+    await runRetention({ ...testEnv, DB: db });
+    expect(undone).toBe(true);
+    expect(await count("highlights WHERE id = ?", highlight)).toBe(1);
+    expect(await env.SNAPSHOTS.head(media)).not.toBeNull();
+    expect(vectors.vectors.has(`${alice.id}|highlight:${highlight}`)).toBe(true);
+  });
+
   it("erases a highlight and its note with every copy of their words", async () => {
     const alice = await member();
     const bob = await member("Bob");
