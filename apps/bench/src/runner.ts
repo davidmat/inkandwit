@@ -3,7 +3,7 @@
  * named in the gateway's log metadata so bench calls can be told from the app's. As there, no
  * call leaves its text in the gateway's log.
  */
-import { NO_TEXT_KEPT, type Runner } from "@library/ai";
+import { NO_TEXT_KEPT, type Runner, type WebSearchWithHeaders } from "@library/ai";
 
 export function benchRunner(
   env: Pick<Env, "AI" | "AI_GATEWAY_ID">,
@@ -13,12 +13,10 @@ export function benchRunner(
   return async (model, body, workload, route) => {
     if (workload === "websearch") {
       const { query, limit } = body as { query: string; limit?: number };
-      const response = await env.AI.websearch({
-        gatewayId: env.AI_GATEWAY_ID,
-        provider: model,
-        query,
-        ...(limit ? { limit } : {}),
-      } as never);
+      const response = await (env.AI as WebSearchWithHeaders).websearch(
+        { gatewayId: env.AI_GATEWAY_ID, provider: model, query, ...(limit ? { limit } : {}) },
+        { extraHeaders: { ...NO_TEXT_KEPT } },
+      );
       if (!response.ok)
         throw new Error(
           `web search failed (${response.status}): ${(await response.text()).slice(0, 300)}`,

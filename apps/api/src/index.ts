@@ -63,6 +63,7 @@ import {
   SearchQuery,
   type ShelfCounts,
   ShelfMove,
+  type SourceDiscovery,
   type SourceImport,
   type SourceList,
   SourceListQuery,
@@ -1088,6 +1089,28 @@ api.post("/sources", async (c) => {
   if ("error" in result) return c.json({ error: result.error }, 422);
   if (result.created) await queueCheck(c.env, c.var.userId, result.source.id);
   return c.json(result.source, result.created ? 201 : 200);
+});
+
+/**
+ * How many of the minute's link checks one look for a site's sources counts as. A look reads 24
+ * addresses at most (`MAX_READS` in the feed connector) and most read under ten.
+ */
+const DISCOVERY_CHECKS = 12;
+
+/**
+ * The sources an address leads to (decision 1010), for the owner to choose from before
+ * subscribing. Reads public pages and keeps nothing.
+ */
+api.post("/sources/discover", async (c) => {
+  const body = Subscribe.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  if (!(await checksWithin(c.env, c.var.userId, DISCOVERY_CHECKS))) return tooMany(c);
+  const result = await new Periodicals(c.env.DB, c.var.userId).discover(
+    body.data.kind,
+    body.data.settings,
+  );
+  if ("error" in result) return c.json({ error: result.error }, 422);
+  return c.json(result satisfies SourceDiscovery);
 });
 
 /** At most this much of a list file is read. */

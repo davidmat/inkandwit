@@ -68,6 +68,27 @@ export interface Recognised {
   self: boolean;
 }
 
+/** A source found from an address, read once, with what it holds now (decision 1010). */
+export interface Discovered {
+  /** The subscription form's values that subscribe to it. */
+  settings: Record<string, string>;
+  /** The source's own title. */
+  title: string | null;
+  /** What sort of source it is, in a word or two (a feed's format). */
+  detail: string | null;
+  /** Its newest entries, newest first. */
+  latest: { title: string; publishedAt: number | null }[];
+  /** True when the address given is the source itself. */
+  self: boolean;
+}
+
+/** What a look for sources found, best first. */
+export interface Discovery {
+  found: Discovered[];
+  /** Why the address itself could not be read, in a sentence for the owner; null when it could. */
+  problem: string | null;
+}
+
 /** One incoming piece in the common entry format (docs/data-model.md, "Entry"). */
 export interface EntryDraft {
   /** Stable identity within the source: the same piece always maps to the same key. */
@@ -154,6 +175,15 @@ export interface Connector<Raw = unknown, Cursor = unknown> {
    * a page that names one, or neither (null). Never throws: an address it cannot read is null.
    */
   recognise?(address: string, io: SourceIo): Promise<Recognised | null>;
+  /**
+   * The sources an address leads to (decision 1010), each one read, for the owner to choose from
+   * before subscribing. Takes the form's values, already checked against `fields`. Never throws:
+   * what cannot be read is left out. It ends soon after `io.fetch` starts to fail, so a caller
+   * sets its deadline there and still gets what was found. Optional, with `finds`.
+   */
+  discover?(settings: Readonly<Record<string, string>>, io: SourceIo): Promise<Discovery>;
+  /** What `discover` looks for, in the plural, for the form's button ("Find feeds"). */
+  finds?: string;
   /**
    * Reads a list of subscriptions in this kind's own format (OPML for feeds). Throws a
    * `SourceError` when the file is not one. Optional.
