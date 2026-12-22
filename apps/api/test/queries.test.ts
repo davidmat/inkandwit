@@ -240,6 +240,7 @@ const REASONS = {
     "an invitation is its sender's: `invites.user_id` names the account a passkey link is for, so a member's invitations are found by `created_by`",
   ceiling: "a count over every account and open invitation, for the ceiling on members",
   over: "the schedule's sweep of what is over by its own dates, whoever's it was: it reads nothing and hands nothing out",
+  held: "whether any library still holds a kept X post: it answers about posts, and names no member",
 } as const;
 
 const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
@@ -303,8 +304,6 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "admin",
   "admin.ts: UPDATE invites SET revoked_at = ? WHERE id = ? AND recovery = 0 AND used_at IS NULL AND re #76338d80":
     "admin",
-  "agent/schedule.ts: SELECT DISTINCT user_id AS id FROM entries WHERE state = 'unread' AND deleted_at IS NULL A #a1c7f1f6":
-    "everyone",
   "assistant-service.ts: DELETE FROM assistant_sign_ins WHERE expires_at < ? #081fdcbf": "secret",
   "assistant-service.ts: UPDATE assistant_sign_ins SET used_at = ? WHERE ticket_hash = ? AND used_at IS NULL #a7f3e499":
     "secret",
@@ -398,6 +397,11 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "everyone",
   "reembed.ts: SELECT user_id, model, updated_at FROM reembeds WHERE finished_at IS NULL AND COALESCE(upd #93addfdd":
     "everyone",
+  // When an entry is due, asked of a row the statement around it reads for its member.
+  'retention.ts: ${without("acquisitions", "entry_id")} AND EXISTS (SELECT 1 FROM sources s WHERE s.id = t. #e569c8a2':
+    "part",
+  // Which posts some library holds, whoever's: the kept copies are everyone's.
+  "retention.ts: SELECT DISTINCT url FROM items WHERE url LIKE '%/status/%' #176226c5": "held",
   'search.ts: SELECT i.title, i.url FROM items i WHERE ${conditions.join(" AND ")} #cd348152':
     "built",
 };

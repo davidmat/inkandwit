@@ -76,6 +76,8 @@ export const NOT_KEPT = [
   "/membership/email",
   "/membership/ways",
   "/membership/extensions",
+  "/membership/export",
+  "/membership/export/archive",
   "/invites",
   "/interests",
   "/memories",

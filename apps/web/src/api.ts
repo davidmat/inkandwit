@@ -42,6 +42,7 @@ import {
   EntryList,
   type EntryQuery,
   EntrySaved,
+  ExportPlan,
   ExtensionConnections,
   type GoogleStart,
   GoogleStarted,
@@ -109,6 +110,7 @@ import {
   SignInOffer,
   SignInWays,
   Source,
+  SourceDiscovery,
   SourceImport,
   SourceList,
   type SourceUpdate,
@@ -212,6 +214,10 @@ export interface Api {
     itemId: string,
     capture: CreateCapture,
   ): Promise<{ highlight: Highlight; note: Note | null }>;
+  /** The archives that hold everything the library keeps (decision 965). */
+  exportPlan(): Promise<ExportPlan>;
+  /** Where one of them is downloaded from, for a link. */
+  exportUrl(part: string): string;
   /** Where a capture's stored image is served, for an `<img>`. */
   captureMediaUrl(highlightId: string): string;
   deleteHighlight(id: string): Promise<void>;
@@ -268,6 +274,8 @@ export interface Api {
   subscribe(kind: string, settings: Record<string, string>): Promise<Source>;
   /** What each pasted link is, before Add saves it (decision 851). */
   checkLinks(urls: string[]): Promise<LinkChecks>;
+  /** The sources an address leads to, to choose from before subscribing (decision 1010). */
+  discoverSources(kind: string, settings: Record<string, string>): Promise<SourceDiscovery>;
   unsubscribe(id: string): Promise<void>;
   checkSource(id: string): Promise<void>;
   entries(query?: Partial<EntryQuery>): Promise<EntryList>;
@@ -568,6 +576,12 @@ export function createApi(
         await unwrap(client.POST("/items/{id}/captures", { ...id(itemId), body: json(capture) })),
       );
     },
+    async exportPlan() {
+      return ExportPlan.parse(await unwrap(client.GET("/membership/export")));
+    },
+    exportUrl(part) {
+      return `${baseUrl.replace(/\/$/, "")}/membership/export/archive?part=${encodeURIComponent(part)}`;
+    },
     captureMediaUrl(highlightId) {
       return `${baseUrl.replace(/\/$/, "")}/highlights/${encodeURIComponent(highlightId)}/media`;
     },
@@ -780,6 +794,11 @@ export function createApi(
     },
     async checkLinks(urls) {
       return LinkChecks.parse(await unwrap(client.POST("/links/check", { body: { urls } })));
+    },
+    async discoverSources(kind, settings) {
+      return SourceDiscovery.parse(
+        await unwrap(client.POST("/sources/discover", { body: { kind, settings } })),
+      );
     },
     async unsubscribe(sourceId) {
       await unwrap(client.DELETE("/sources/{id}", id(sourceId)));

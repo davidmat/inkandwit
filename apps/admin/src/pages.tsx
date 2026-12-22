@@ -22,6 +22,7 @@ import type {
   PortalAdmin,
   PortalFairUse,
   PortalMember,
+  PortalMembers,
   PortalOverview,
   PortalWays,
   WebSearchTrial,
@@ -311,13 +312,19 @@ function memberState(member: PortalMember): Child {
   );
 }
 
+/** The page of accounts a form was on, sent back with it so the answer returns there. */
+const FromField: FC<{ from: number }> = ({ from }) =>
+  from ? <input type="hidden" name="from" value={from} /> : null;
+
 const MemberAction: FC<{
   member: PortalMember;
   change: string;
   label: string;
   danger?: boolean;
-}> = ({ member, change, label, danger }) => (
+  from: number;
+}> = ({ member, change, label, danger, from }) => (
   <form method="post" action={`/members/${encodeURIComponent(member.id)}/${change}`}>
+    <FromField from={from} />
     <button
       type="submit"
       {...(danger ? { class: "danger" } : {})}
@@ -341,24 +348,24 @@ function memberEmail(member: PortalMember): Child {
 }
 
 /** What the admin can do to this account now. An admin's account is neither paused nor removed. */
-function memberActions(member: PortalMember, at: number): Child {
+function memberActions(member: PortalMember, at: number, from: number): Child {
   if (member.admin) return <span class="muted">An admin's account stays open</span>;
   if (member.state === "leaving")
     return (member.removalAt ?? 0) > at ? (
-      <MemberAction member={member} change="restore" label="Reopen the account" />
+      <MemberAction member={member} change="restore" label="Reopen the account" from={from} />
     ) : (
       <span class="muted">Being deleted</span>
     );
   return (
     <div class="actions">
       {member.state === "paused" ? (
-        <MemberAction member={member} change="resume" label="Resume" />
+        <MemberAction member={member} change="resume" label="Resume" from={from} />
       ) : (
-        <MemberAction member={member} change="pause" label="Pause" />
+        <MemberAction member={member} change="pause" label="Pause" from={from} />
       )}
       <a
         class="button danger"
-        href={`/members/${encodeURIComponent(member.id)}/remove`}
+        href={`/members/${encodeURIComponent(member.id)}/remove${from ? `?from=${from}` : ""}`}
         aria-label={`Remove: ${member.name}`}
       >
         Remove…
@@ -368,7 +375,7 @@ function memberActions(member: PortalMember, at: number): Child {
 }
 
 export const MembersPage: FC<{
-  members: PortalMember[];
+  members: PortalMembers;
   ways: PortalWays;
   at: number;
   error?: string;
@@ -417,7 +424,7 @@ export const MembersPage: FC<{
           </tr>
         </thead>
         <tbody>
-          {members.map((member) => (
+          {members.members.map((member) => (
             <tr>
               <td>{member.name}</td>
               <td>{memberEmail(member)}</td>
@@ -444,6 +451,7 @@ export const MembersPage: FC<{
                     method="post"
                     action={`/members/${encodeURIComponent(member.id)}/invites`}
                   >
+                    <FromField from={members.from} />
                     <input
                       type="number"
                       name="left"
@@ -459,13 +467,27 @@ export const MembersPage: FC<{
                   </form>
                 )}
               </td>
-              <td>{memberActions(member, at)}</td>
+              <td>{memberActions(member, at, members.from)}</td>
             </tr>
           ))}
         </tbody>
       </table>
     </section>
+    {members.total > members.members.length ? (
+      <p class="pager row">
+        <span class="muted">
+          {members.members.length
+            ? `Accounts ${members.from + 1} to ${members.from + members.members.length} of ${members.total}, oldest first.`
+            : `No account from here on: there are ${members.total}.`}
+        </span>
+        {members.from ? <a href="/members">The first accounts</a> : null}
+        {members.from + members.members.length < members.total ? (
+          <a href={`/members?from=${members.from + members.members.length}`}>The next accounts</a>
+        ) : null}
+      </p>
+    ) : null}
     <form method="post" action="/ways/google" id="ways">
+      <FromField from={members.from} />
       <fieldset>
         <legend>Ways to sign in</legend>
         <p>
@@ -733,8 +755,9 @@ export const FairUsePage: FC<{
 );
 
 /** The step before a removal: what it does, and the button that does it. */
-export const RemoveMemberPage: FC<{ member: PortalMember; removalAt: number }> = ({
+export const RemoveMemberPage: FC<{ member: PortalMember; from: number; removalAt: number }> = ({
   member,
+  from,
   removalAt,
 }) => (
   <>
@@ -757,11 +780,12 @@ export const RemoveMemberPage: FC<{ member: PortalMember; removalAt: number }> =
         <li>Until that day you can reopen the account from the members page, with all of it.</li>
       </ul>
       <form method="post" action={`/members/${encodeURIComponent(member.id)}/remove`}>
+        <FromField from={from} />
         <div class="actions">
           <button type="submit" class="danger">
             Remove {member.name}
           </button>
-          <a class="button" href="/members">
+          <a class="button" href={from ? `/members?from=${from}` : "/members"}>
             Keep the account
           </a>
         </div>

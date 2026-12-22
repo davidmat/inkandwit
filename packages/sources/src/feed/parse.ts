@@ -17,7 +17,7 @@ import { classify } from "./kind";
  * The parts of linkedom's DOM read here. Declared locally because the API Worker compiles
  * without the DOM library.
  */
-interface XmlElement {
+export interface XmlElement {
   tagName: string;
   textContent: string | null;
   innerHTML: string;
@@ -26,7 +26,7 @@ interface XmlElement {
   querySelectorAll(selector: string): Iterable<XmlElement>;
 }
 
-interface XmlDocument {
+export interface XmlDocument {
   getElementsByTagName(tag: string): ArrayLike<XmlElement>;
   querySelectorAll(selector: string): Iterable<XmlElement>;
 }
@@ -109,10 +109,14 @@ function readFeed(body: string, address: string): Feed | FeedPage {
   const start = text.indexOf("<");
   if (start < 0) throw new SourceError("the address did not return a feed");
   const markup = text.slice(start);
-  const head = markup.slice(0, 2000).toLowerCase();
-  if (/<!doctype html|<html[\s>]/.test(head) && !/<(rss|feed|rdf:rdf)[\s>]/.test(head))
-    return { format: "html", feeds: feedLinks(markup, address) };
+  if (isWebPage(markup)) return { format: "html", feeds: feedLinks(markup, address) };
   return parseXmlFeed(markup, address);
+}
+
+/** Whether a body is a web page rather than a feed. */
+export function isWebPage(body: string): boolean {
+  const head = body.trimStart().slice(0, 2000).toLowerCase();
+  return /<!doctype html|<html[\s>]/.test(head) && !/<(rss|feed|rdf:rdf)[\s>]/.test(head);
 }
 
 function parseXmlFeed(markup: string, address: string): Feed {
@@ -519,7 +523,16 @@ function jsonAuthor(value: { author?: { name?: unknown }; authors?: { name?: unk
 
 /** The feeds a web page names in `<link rel="alternate">`, most specific type first. */
 function feedLinks(markup: string, address: string): string[] {
-  const { document } = parseHTML(markup) as unknown as { document: XmlDocument };
+  return namedFeeds(pageDocument(markup), address);
+}
+
+/** A web page's document. */
+export function pageDocument(markup: string): XmlDocument {
+  return (parseHTML(markup) as unknown as { document: XmlDocument }).document;
+}
+
+/** The feeds a page's document names. */
+export function namedFeeds(document: XmlDocument, address: string): string[] {
   const found: string[] = [];
   for (const link of document.querySelectorAll("link[rel][href]")) {
     const rel = (link.getAttribute("rel") ?? "").toLowerCase().split(/\s+/);

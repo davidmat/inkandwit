@@ -64,11 +64,13 @@ export const JOBS: Record<
 > = {
   stalled: {
     name: "Stalled saves",
-    does: "Queues again the steps of a save (snapshot, transcript, summary…) that have stopped moving for 20 minutes, gives up on one that has failed six times, and starts again a re-embedding of the library that has stopped moving. A summary or a transcript that waits because its account is past twice its allowance is left waiting, and queued once it may be made.",
+    does: "Queues again the steps of a save (snapshot, transcript, summary…) that have stopped moving for 20 minutes, gives up on one that has failed six times, and starts again a re-embedding of the library that has stopped moving. A summary or a transcript that waits because its account is past twice its allowance is left waiting, and queued once it may be made. Once page rendering is on again, tries the pages saved while it was off, a few a run.",
     counts: {
       requeued: ["step queued again", "steps queued again"],
       failed: ["step given up", "steps given up"],
       reembeds: ["re-embedding started again", "re-embeddings started again"],
+      retried: ["failed page tried again", "failed pages tried again"],
+      reread: ["page read again in a browser", "pages read again in a browser"],
     },
   },
   periodicals: {
@@ -155,6 +157,20 @@ export const JOBS: Record<
     counts: {
       days: ["day counted", "days counted"],
       closed: ["day closed", "days closed"],
+    },
+  },
+  retention: {
+    name: "Retention",
+    does: "Deletes what is past the time it is kept: what a member deleted 30 days ago, with its words in every log, its file and its vector; expired sessions and sign-ins; behaviour events after 180 days; activity, closed cards and earlier versions of a page after a year; the ledger after 400 days; and X posts no library holds any more. A lot to delete takes more than one run. Run now deletes nothing sooner.",
+    counts: {
+      leftovers: [
+        "leftover of signing in or syncing deleted",
+        "leftovers of signing in or syncing deleted",
+      ],
+      history: ["old record deleted", "old records deleted"],
+      erased: ["deleted thing erased", "deleted things erased"],
+      files: ["file deleted", "files deleted"],
+      posts: ["kept X post deleted", "kept X posts deleted"],
     },
   },
   removals: {

@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
 import { monthStart } from "@library/ai";
-import { SaveResponse } from "@library/schema";
+import { contentText, describe as describeSpan } from "@library/reader/text";
+import { type Block, SaveResponse } from "@library/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectiveConfig } from "../src/ai";
 import { holdXPosts } from "../src/fair-use";
@@ -11,6 +12,7 @@ import {
   textRuns,
   threadOf,
   transientXError,
+  videoFile,
   XApi,
   XApiError,
   XReadInProgress,
@@ -21,6 +23,7 @@ import { X_USD_A_POST, xReader } from "../src/integrations/x-booking";
 import { REMOVED_BLOCKS, removedIds, runXCompliance } from "../src/integrations/x-compliance";
 import { itemsOfPosts, refreshOldXArticles } from "../src/integrations/x-refresh";
 import { Ledger } from "../src/ledger";
+import { X_POST_UNAVAILABLE } from "../src/pipeline";
 import {
   call,
   createUser,
@@ -766,6 +769,195 @@ describe("saving a link to an X post", () => {
     expect(await blocksOf(saved.id)).toContain("The whole text.");
   });
 
+  it("chooses the best MP4 up to 2.5 Mbit/s, the lowest when all are above, and none without one", () => {
+    const mp4 = (rate: number) => ({
+      bit_rate: rate,
+      content_type: "video/mp4",
+      url: `https://video.twimg.com/v/${rate}.mp4`,
+    });
+    const hls = { content_type: "application/x-mpegURL", url: "https://video.twimg.com/v/pl.m3u8" };
+    const video = { media_key: "7_1", type: "video" as const, duration_ms: 61_500 };
+    expect(
+      videoFile({ ...video, variants: [hls, mp4(10_368_000), mp4(256_000), mp4(2_176_000)] }),
+    ).toEqual({ file: "https://video.twimg.com/v/2176000.mp4", duration: 61.5 });
+    expect(videoFile({ ...video, variants: [mp4(10_368_000), mp4(5_000_000)] }).file).toBe(
+      "https://video.twimg.com/v/5000000.mp4",
+    );
+    expect(videoFile({ ...video, variants: [hls] })).toEqual({});
+    expect(videoFile(video)).toEqual({});
+    expect(videoFile({ media_key: "16_1", type: "animated_gif", variants: [mp4(0)] })).toEqual({
+      file: "https://video.twimg.com/v/0.mp4",
+      loop: true,
+    });
+  });
+
+  it("plays a post's own video and GIF, and a quoted post's (decision 1044)", async () => {
+    const id = newPostId();
+    const quotedId = newPostId();
+    const file = (name: string) => ({
+      preview_image_url: `https://pbs.twimg.com/${name}.jpg`,
+      variants: [
+        {
+          bit_rate: 832_000,
+          content_type: "video/mp4",
+          url: `https://video.twimg.com/${name}.mp4`,
+        },
+      ],
+    });
+    const post = apiPost(id, "Watch this.", {
+      attachments: { media_keys: ["7_1", "16_2", "7_3"] },
+      referenced_tweets: [{ type: "quoted", id: quotedId }],
+    });
+    const x = fakeX((url) => {
+      if (url.pathname === "/2/tweets")
+        expect(url.searchParams.get("media.fields")).toBe(
+          "url,preview_image_url,alt_text,type,variants,duration_ms",
+        );
+      return {
+        data: [post],
+        includes: {
+          users: [ADA],
+          tweets: [apiPost(quotedId, "The film.", { attachments: { media_keys: ["7_4"] } })],
+          media: [
+            { media_key: "7_1", type: "video", duration_ms: 12_000, ...file("talk") },
+            { media_key: "16_2", type: "animated_gif", ...file("gif") },
+            {
+              media_key: "7_3",
+              type: "video",
+              preview_image_url: "https://pbs.twimg.com/live.jpg",
+            },
+            { media_key: "7_4", type: "video", ...file("quoted") },
+          ],
+        },
+      };
+    });
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue({ ...noFetch, xApi: x.api });
+    const blocks = JSON.parse(await blocksOf(saved.id)) as Block[];
+    expect(blocks.filter((b) => b.type === "video" || b.type === "image")).toEqual([
+      {
+        type: "video",
+        src: "https://video.twimg.com/talk.mp4",
+        poster: "https://pbs.twimg.com/talk.jpg",
+        duration: 12,
+      },
+      {
+        type: "video",
+        src: "https://video.twimg.com/gif.mp4",
+        poster: "https://pbs.twimg.com/gif.jpg",
+        loop: true,
+      },
+      // X named no file for this one: its poster, as before.
+      {
+        type: "image",
+        src: "https://pbs.twimg.com/live.jpg",
+        alt: "",
+        caption: [{ text: "Video", href: `https://x.com/adalovelace/status/${id}` }],
+      },
+    ]);
+    expect(blocks.find((b) => b.type === "quote")).toMatchObject({
+      blocks: [
+        { type: "paragraph" },
+        { type: "paragraph" },
+        { type: "video", src: "https://video.twimg.com/quoted.mp4" },
+      ],
+    });
+  });
+
+  it("gives an Article kept with a poster its video, in the same item, with its highlights in place", async () => {
+    const id = newPostId();
+    const post = apiPost(id, "https://t.co/art", {
+      entities: { urls: [{ start: 0, end: 16, expanded_url: `https://x.com/i/article/${id}` }] },
+    });
+    // As X answered before its files were asked for, and as it answers now.
+    let variants: { bit_rate: number; content_type: string; url: string }[] | undefined;
+    const x = fakeX((url) => {
+      if (url.pathname === `/2/tweets/${id}`)
+        return {
+          data: {
+            id,
+            text: post.text,
+            article: {
+              title: "Musings",
+              plain_text: "Before the film.\n \nThe words after it.\nThe end.",
+              media_entities: ["7_1"],
+            },
+          },
+          includes: {
+            media: [
+              {
+                media_key: "7_1",
+                type: "video",
+                preview_image_url: "https://pbs.twimg.com/film.jpg",
+                duration_ms: 90_000,
+                ...(variants ? { variants } : {}),
+              },
+            ],
+          },
+        };
+      return { data: [post], includes: { users: [ADA] } };
+    });
+    const deps = { ...noFetch, xApi: x.api };
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    const before = JSON.parse(await blocksOf(saved.id)) as Block[];
+    expect(before).toContainEqual({
+      type: "image",
+      src: "https://pbs.twimg.com/film.jpg",
+      alt: "Video",
+      caption: [{ text: "Video" }],
+    });
+    const quoted = (blocks: Block[], quote: string) => {
+      const text = contentText(blocks);
+      const start = text.indexOf(quote);
+      return describeSpan(text, { start, end: start + quote.length });
+    };
+    for (const quote of ["Before the film", "The words after it"]) {
+      const made = await call(`/items/${saved.id}/highlights`, {
+        method: "POST",
+        cookie: ada.cookie,
+        body: JSON.stringify(quoted(before, quote)),
+      });
+      expect(made.status).toBe(201);
+    }
+    await env.DB.prepare(
+      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":3', ',\"layout\":2') WHERE post_id = ?",
+    )
+      .bind(id)
+      .run();
+    variants = [
+      { bit_rate: 832_000, content_type: "video/mp4", url: "https://video.twimg.com/film.mp4" },
+    ];
+    expect((await refreshOldXArticles(testEnv, x.api)).refreshed).toBeGreaterThanOrEqual(1);
+    await drainQueue(deps);
+    const after = JSON.parse(await blocksOf(saved.id)) as Block[];
+    expect(after.map((b) => b.type)).toEqual(
+      before.map((b) => (b.type === "image" ? "video" : b.type)),
+    );
+    expect(after).toContainEqual({
+      type: "video",
+      src: "https://video.twimg.com/film.mp4",
+      poster: "https://pbs.twimg.com/film.jpg",
+      duration: 90,
+    });
+    expect(await itemsOf(ada.id)).toEqual([saved.id]);
+    // Both highlights stand on the words they were made on, the second five characters earlier:
+    // the word "Video" under the poster is gone.
+    const { results } = await env.DB.prepare(
+      "SELECT quote, start_offset FROM highlights WHERE item_id = ? AND deleted_at IS NULL ORDER BY start_offset",
+    )
+      .bind(saved.id)
+      .all<{ quote: string; start_offset: number }>();
+    expect(results).toEqual(
+      ["Before the film", "The words after it"].map((quote) => ({
+        quote,
+        start_offset: contentText(after).indexOf(quote),
+      })),
+    );
+  });
+
   it("reads an Article kept in an older layout again into the item that holds it (#346)", async () => {
     const id = newPostId();
     const post = apiPost(id, "https://t.co/art", {
@@ -783,7 +975,7 @@ describe("saving a link to an X post", () => {
     await drainQueue(deps);
     // As a capture kept before the layout was marked.
     await env.DB.prepare(
-      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":2', '') WHERE post_id = ?",
+      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":3', '') WHERE post_id = ?",
     )
       .bind(id)
       .run();
@@ -808,7 +1000,7 @@ describe("saving a link to an X post", () => {
     const row = await env.DB.prepare("SELECT thread FROM x_captures WHERE post_id = ?")
       .bind(id)
       .first<{ thread: string }>();
-    expect(row?.thread).toContain('"layout":2');
+    expect(row?.thread).toContain('"layout":3');
   });
 
   it("brings an old Article up to date for every member who holds it, whatever any of them has left", async () => {
@@ -842,7 +1034,7 @@ describe("saving a link to an X post", () => {
         .bind(crypto.randomUUID(), member.id, allowance * 2, Date.now())
         .run();
     await env.DB.prepare(
-      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":2', '') WHERE post_id = ?",
+      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":3', '') WHERE post_id = ?",
     )
       .bind(id)
       .run();
@@ -880,7 +1072,7 @@ describe("saving a link to an X post", () => {
     const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
     await drainQueue(deps);
     await env.DB.prepare(
-      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":2', '') WHERE post_id = ?",
+      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":3', '') WHERE post_id = ?",
     )
       .bind(id)
       .run();
@@ -922,7 +1114,7 @@ describe("saving a link to an X post", () => {
     // One as kept before the layout was marked, its item as if saved from the browser.
     await env.DB.batch([
       env.DB.prepare(
-        "UPDATE x_captures SET thread = replace(thread, ',\"layout\":2', '') WHERE post_id = ?",
+        "UPDATE x_captures SET thread = replace(thread, ',\"layout\":3', '') WHERE post_id = ?",
       ).bind(fromBrowser),
       env.DB.prepare("UPDATE snapshots SET capture_method = 'client' WHERE item_id = ?").bind(
         saved.id,
@@ -966,7 +1158,7 @@ describe("saving a link to an X post", () => {
     expect(await itemsOfPosts(env.DB, [])).toEqual([]);
 
     await env.DB.prepare(
-      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":2', '') WHERE post_id IN (?, ?)",
+      "UPDATE x_captures SET thread = replace(thread, ',\"layout\":3', '') WHERE post_id IN (?, ?)",
     )
       .bind(first, second)
       .run();
@@ -1280,6 +1472,75 @@ describe("saving a link to an X post", () => {
       .bind(id)
       .first<{ n: number }>();
     expect(kept?.n).toBe(0);
+  });
+
+  it("fails the save of a post X does not show, without reading its page or keeping it (#278)", async () => {
+    const id = newPostId();
+    // X answers a deleted or protected post with an error and no post.
+    const x = fakeX(() => ({
+      errors: [
+        {
+          title: "Not Found Error",
+          type: "https://api.twitter.com/2/problems/resource-not-found",
+          detail: `Could not find tweet with id: [${id}].`,
+          resource_id: id,
+        },
+      ],
+    }));
+    const fetched: string[] = [];
+    const deps = {
+      ...noFetch,
+      xApi: x.api,
+      fetchPage: async (url: string) => {
+        fetched.push(url);
+        return "<html><body><h1>HTTP ERROR 403</h1></body></html>";
+      },
+    };
+    const ada = await createUser();
+    const saved = await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    expect(fetched).toEqual([]);
+    const snapshot = await env.DB.prepare(
+      "SELECT status, error FROM jobs WHERE item_id = ? AND stage = 'snapshot'",
+    )
+      .bind(saved.id)
+      .first<{ status: string; error: string | null }>();
+    expect(snapshot).toEqual({ status: "failed", error: X_POST_UNAVAILABLE });
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) AS n FROM contents WHERE item_id = ?")
+        .bind(saved.id)
+        .first<{ n: number }>(),
+    ).toEqual({ n: 0 });
+    const kept = await env.DB.prepare("SELECT COUNT(*) AS n FROM x_captures WHERE post_id = ?")
+      .bind(id)
+      .first<{ n: number }>();
+    expect(kept?.n).toBe(0);
+  });
+
+  it("reads the page when X answers without the post for any other reason (#278)", async () => {
+    const id = newPostId();
+    const x = fakeX(() => ({
+      errors: [
+        {
+          title: "Client Forbidden",
+          type: "https://api.twitter.com/2/problems/client-forbidden",
+          resource_id: id,
+        },
+      ],
+    }));
+    const fetched: string[] = [];
+    const deps = {
+      ...noFetch,
+      xApi: x.api,
+      fetchPage: async (url: string) => {
+        fetched.push(url);
+        return "<html><body><p>Signed-out shell</p></body></html>";
+      },
+    };
+    const ada = await createUser();
+    await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue(deps);
+    expect(fetched).toEqual([`https://x.com/adalovelace/status/${id}`]);
   });
 
   it("keeps the post it already read when the thread search fails", async () => {

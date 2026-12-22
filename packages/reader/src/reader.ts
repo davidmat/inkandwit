@@ -7,6 +7,7 @@ import {
   scrollToOffset,
   unpaint,
 } from "./dom";
+import { onePlaysAtATime } from "./players";
 import { type RenderOptions, renderBlocks } from "./render";
 import { contentText, describe, type Position, type Selector } from "./text";
 
@@ -32,6 +33,7 @@ export class ReaderView {
   /** The text model of the content (text.ts). */
   readonly text: string;
   private readonly shown = new Map<string, ShownHighlight>();
+  private readonly stopWatching: () => void;
   private readonly onClick = (event: Event) => {
     const mark = (event.target as Element | null)?.closest?.<HTMLElement>(
       `mark.${HIGHLIGHT_CLASS}`,
@@ -63,6 +65,7 @@ export class ReaderView {
     root.classList.add("reader");
     root.replaceChildren(renderBlocks(root.ownerDocument, blocks, options).fragment);
     root.addEventListener("click", this.onClick);
+    this.stopWatching = onePlaysAtATime(root.ownerDocument);
   }
 
   /** The selector for a DOM range in the content, or null if it covers no content text. */
@@ -119,6 +122,7 @@ export class ReaderView {
 
   destroy(): void {
     this.root.removeEventListener("click", this.onClick);
+    this.stopWatching();
     this.root.replaceChildren();
     this.shown.clear();
   }

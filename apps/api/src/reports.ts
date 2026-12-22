@@ -164,7 +164,7 @@ export async function endItemReport(
   if (!row) return "none";
   const undone = await new Activities(db, userId).undo(row.activity_id);
   // A line already undone left its share open only if something went wrong: stop it anyway.
-  if (undone === "missing" || undone === "already")
+  if (undone === "missing" || undone === "already" || undone === "gone")
     await db
       .prepare(
         "UPDATE reports SET ended_at = ?, note = '', updated_at = ? WHERE user_id = ? AND id = ? AND ended_at IS NULL",

@@ -85,7 +85,11 @@ export class FakeGateway {
       options?: { gateway?: { metadata?: { workload?: string } } },
     ) => this.runner(model, body, (options?.gateway?.metadata?.workload ?? "summarise") as never),
     /** AI Gateway's Web Search API: the provider in place of a model, a `Response` back. */
-    websearch: async (request: { query: string; provider?: string; limit?: number }) => {
+    websearch: async (
+      request: { query: string; provider?: string; limit?: number },
+      params?: { extraHeaders?: Record<string, string> },
+    ) => {
+      this.webSearchHeaders = params?.extraHeaders;
       const { query, limit } = request;
       const reply = await this.runner(request.provider ?? "ceramic", { query, limit }, "websearch");
       if (this.webSearchStatus !== 200)
@@ -102,6 +106,8 @@ export class FakeGateway {
    */
   webResults: unknown = websearchReply;
   webSearchStatus = 200;
+  /** The headers the last web search was made with. */
+  webSearchHeaders: Record<string, string> | undefined;
 
   callsFor(workload: string): Call[] {
     return this.calls.filter((c) => c.workload === workload);
@@ -185,6 +191,8 @@ export class FakeGateway {
     { start: 6, end: 14, text: "Saving should never wait for extraction to finish." },
     { start: 16, end: 25, text: "Each stage can be retried without losing earlier work." },
   ];
+  /** Whether the transcript's JSON breaks after its first two segments, as a model's may (#215). */
+  transcriptBreaks = false;
   /** What the visual pass says a video shows. */
   scenes = [{ start: 30, end: 75, text: "A slide titled Backpressure lists three queue metrics." }];
 
@@ -198,8 +206,13 @@ export class FakeGateway {
     const reply = prompt.includes("Transcribe everything")
       ? { language: "en", segments: this.spoken }
       : { scenes: this.scenes };
+    let text = JSON.stringify(reply);
+    if (this.transcriptBreaks && "segments" in reply) {
+      const whole = JSON.stringify(reply.segments.slice(0, 2));
+      text = `{"language":"en","segments":${whole.slice(0, -1)},{"start":16,"end"`;
+    }
     return {
-      candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] } }],
+      candidates: [{ content: { parts: [{ text }] } }],
       usageMetadata: { promptTokenCount: 20_000, candidatesTokenCount: 800 },
     };
   }

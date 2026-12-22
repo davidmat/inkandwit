@@ -47,6 +47,8 @@ function walkBlocks(blocks: Block[], start: number, walk: Walk): number {
         inlineLinks(block.content, offset, walk);
         break;
       case "image":
+      case "video":
+      case "audio":
         if (block.caption) inlineLinks(block.caption, offset, walk);
         break;
       case "list": {
