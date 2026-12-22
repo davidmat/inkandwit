@@ -584,7 +584,7 @@ const STALLED_LIMIT = 50;
  * trigger; a second message for a stage that is in fact running finds it busy and waits.
  */
 export async function recoverStalledJobs(
-  env: Pick<Env, "DB" | "INGEST" | "SNAPSHOTS">,
+  env: Pick<Env, "DB" | "INGEST" | "SNAPSHOTS" | "WORKLOADS">,
   at = Date.now(),
 ): Promise<{ requeued: number; failed: number; reembeds: number }> {
   // A video's or an episode's enrichment waits for its transcript, however long that takes: it is

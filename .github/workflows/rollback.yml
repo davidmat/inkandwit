@@ -75,6 +75,12 @@ jobs:
         run: |
           node scripts/retry.ts pnpm --dir apps/api exec wrangler rollback \
             --name "library-feeds-$ENVIRONMENT" --cwd "$RUNNER_TEMP" --yes --message "$REASON"
+      # The keeper stands apart from the others (decision 1071).
+      - name: Roll back the keeper
+        continue-on-error: true
+        run: |
+          node scripts/retry.ts pnpm --dir apps/api exec wrangler rollback \
+            --name "library-keeper-$ENVIRONMENT" --cwd "$RUNNER_TEMP" --yes --message "$REASON"
       # The landing page depends on nothing, so it goes last and on its own: until its second
       # deploy it has no earlier version, and that refusal must not turn the run red. Any failure
       # still shows as a failed step, and the next step prints the commit the page serves.

@@ -1,5 +1,5 @@
 import type { Block } from "@library/schema";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { contentText } from "../src/index";
 import { leafModelText, leaves, mount as mountView } from "./helpers";
 
@@ -43,6 +43,9 @@ afterEach(() => {
   for (const view of views.splice(0)) view.destroy();
   vi.restoreAllMocks();
 });
+// A player is asked every quarter of a second whether it plays, until its frame is gone: the last
+// asking must see that before the test's page goes, or it fails outside every test.
+afterAll(() => new Promise((resolve) => setTimeout(resolve, 600)));
 
 function start(media: HTMLMediaElement) {
   paused.set(media, false);
