@@ -148,7 +148,7 @@ Run `ed58e8d9` (agent, repair and describe, 196 cases, €2.78 of €8), for the
 
 `describe` measured nothing: 16 of its 20 figures could not be fetched by the bench Worker and count as unavailable, and both Claude models scored 0.25 on the other four. A first attempt at this run never started, because its request left out `typed`; the plan step now takes a request without it.
 
-Run `61e407a3` (recipe, 152 cases, €0.62 of €3, not judged), the first of `recipe`, with replies limited to 500 tokens. Every failure of the two Claude models is a reply that ended at that limit, so the run measured the limit more than the models, and it is 4,000 since (decision 1017):
+Run `61e407a3` (recipe, 152 cases, €0.62 of €3, not judged), the first of `recipe`, with replies limited to 500 tokens. Every failure of the two Claude models is a reply that ended at that limit, so the run measured the limit more than the models, and since then a model has 4,000 tokens to think in on top of a reply (decisions 1017 and 1018):
 
 | Workload | Model | Score | Failed | Cost a case | Time a case |
 | --- | --- | --- | --- | --- | --- |

@@ -116,10 +116,10 @@ describe("fair use", () => {
 
     const models = await modelsFor(env, id, gateway.runner);
     await expect(
-      models.chat("relate", [{ role: "user", content: "hi" }], "optional"),
+      models.chat("relate", [{ role: "user", content: "hi" }], "optional", { maxTokens: 100 }),
     ).rejects.toThrow(BudgetRefused);
     await expect(
-      models.chat("summarise", [{ role: "user", content: "hi" }], "standard"),
+      models.chat("summarise", [{ role: "user", content: "hi" }], "standard", { maxTokens: 100 }),
     ).resolves.toBeTypeOf("string");
 
     const before = gateway.calls.length;
@@ -256,7 +256,9 @@ describe("fair use", () => {
         expect((await membership(cookie)).rest).toEqual({ until: nextMonthStart(Date.now()) });
         const models = await modelsFor(env, id, gateway.runner);
         await expect(
-          models.chat("summarise", [{ role: "user", content: "hi" }], "standard"),
+          models.chat("summarise", [{ role: "user", content: "hi" }], "standard", {
+            maxTokens: 100,
+          }),
         ).rejects.toThrow(BudgetRefused);
         const item = await saveAndProcess(cookie, "https://example.com/ceiling", PAGE_A);
         expect((await enrichmentOf(cookie, item)).summary).not.toBeNull();

@@ -23,6 +23,7 @@ import {
   type Questions,
   RECIPE_MAX_TOKENS,
   RENDITION_LISTS,
+  REPAIR_MAX_TOKENS,
   REPAIR_PROMPT,
   Renditions,
   recipeMessages,
@@ -295,6 +296,7 @@ async function summarise(c: SummariseCase, ctx: ScoreContext<"summarise">): Prom
   try {
     text = await ctx.models.chat("summarise", summariseMessages(input, c.owner), "standard", {
       maxTokens: 1200,
+      whole: true,
     });
     parsed = Renditions.parse(parseJsonReply(text, { lists: RENDITION_LISTS }));
   } catch (error) {
@@ -409,6 +411,7 @@ async function relate(c: RelateCase, ctx: ScoreContext<"relate">): Promise<Outco
   try {
     text = await ctx.models.chat("relate", escalationMessages(state, questions), "standard", {
       maxTokens: 300,
+      whole: true,
     });
     reply = parseJsonReply(text) as Record<string, { answer: unknown }>;
   } catch (error) {
@@ -481,7 +484,7 @@ async function repair(c: RepairCase, ctx: ScoreContext<"repair">): Promise<Outco
         { role: "user", content: `URL: ${c.url}\n\n${c.html}` },
       ],
       "standard",
-      { maxTokens: 4000 },
+      { maxTokens: REPAIR_MAX_TOKENS },
     );
   } catch (error) {
     return failed(error);
@@ -719,6 +722,7 @@ async function recipe(c: RecipeCase, ctx: ScoreContext<"recipe">): Promise<Outco
   try {
     text = await ctx.models.chat("recipe", recipeMessages(c.url, c.outline), "standard", {
       maxTokens: RECIPE_MAX_TOKENS,
+      whole: true,
     });
     const written = readRecipe(parseJsonReply(text));
     if (!written) throw new Error("the reply is no recipe");
