@@ -113,6 +113,9 @@ describe("search", () => {
     expect(pageSnippet("Run `make` with *two* or 2 * 3 jobs in snake__case.", "jobs")).toBe(
       "Run make with two or 2 * 3 jobs in snake__case.",
     );
+    expect(pageSnippet("Keep snake__case and __init__ files, and __this__.", "files")).toBe(
+      "Keep snake__case and init files, and this.",
+    );
     // A word found only in a heading still shows, around that heading.
     expect(pageSnippet(body, "stencils")).toContain("History of stencils");
     for (const excerpt of [prose, pageSnippet(body, "stencils"), pageSnippet(body, "nothing")]) {

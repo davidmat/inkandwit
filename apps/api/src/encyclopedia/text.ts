@@ -419,7 +419,8 @@ export function plainWords(body: string, headings = true): string {
       .replace(CITATION, "")
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
       // Only paired marks: a lone `*` or `__` (2 * 3, snake__case) is a word's own.
-      .replace(/(\*\*|__)(?=\S)([^\n]*?\S)\1/g, "$2")
+      .replace(/(?<![\w*])\*\*(?=\S)([^\n]*?\S)\*\*(?![\w*])/g, "$1")
+      .replace(/(?<![\w_])__(?=\S)([^\n]*?\S)__(?![\w_])/g, "$1")
       .replace(/(?<![\w*])\*(?=\S)([^*\n]*?\S)\*(?![\w*])/g, "$1")
       .replace(/`([^`\n]+)`/g, "$1")
       .replace(/[ \t]+([.,;:!?])/g, "$1")
