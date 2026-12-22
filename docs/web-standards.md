@@ -130,7 +130,7 @@ Cost: none on Cloudflare beyond the reads the app makes ahead (at most 300 small
 
 Decision 13 has said since the start that saves made offline queue and sync. The web app does not do that today.
 
-- These changes are queued when the network is away: saving a link, creating, changing and deleting a highlight or a note, reading progress, and moving an item between shelves (Done included). Everything else fails as it does today, and says the app is offline.
+- These changes are queued when the network is away: saving a link, creating, changing and deleting a highlight or a note, reading progress, the place in a long recording or video of the text, and moving an item between shelves (Done included). Everything else fails as it does today, and says the app is offline.
 - A queued change shows at once in the app, marked as waiting. A change to something still in the queue changes the queued entry.
 - The queue (the outbox) is in IndexedDB. It is sent in order when the app starts, when the network returns and when the app comes back to the front. One sender at a time, held by a Web Lock. A change is queued at once, without waiting for the lock, so a hanging send never holds it up. The older change it replaces is dropped only when no sender holds the lock, so nothing halfway out is dropped; while a sender is at work, both are sent in order instead. A change already tried is never dropped (decision 721).
 - A change made while the browser reports no network is not tried at once, so a highlight or note made and removed offline is dropped without being sent. Online, the call that queued a change gets the API's answer (the new id, or the refusal) even when another sender in the page or the service worker sent it first (decision 721).

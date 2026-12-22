@@ -148,6 +148,14 @@ Run `ed58e8d9` (agent, repair and describe, 196 cases, €2.78 of €8), for the
 
 `describe` measured nothing: 16 of its 20 figures could not be fetched by the bench Worker and count as unavailable, and both Claude models scored 0.25 on the other four. A first attempt at this run never started, because its request left out `typed`; the plan step now takes a request without it.
 
+Run `61e407a3` (recipe, 152 cases, €0.62 of €3, not judged), the first of `recipe`, with replies limited to 500 tokens. Every failure of the two Claude models is a reply that ended at that limit, so the run measured the limit more than the models, and it is 4,000 since (decision 1017):
+
+| Workload | Model | Score | Failed | Cost a case | Time a case |
+| --- | --- | --- | --- | --- | --- |
+| recipe | anthropic/claude-sonnet-5.5 | 0.915 | 1 of 38 | €0.0133 | 1.6 s |
+| recipe | @cf/mistralai/mistral-small-3.1-24b-instruct | 0.749 | 2 of 38 | €0.0015 | 1.8 s |
+| recipe | anthropic/claude-haiku-5.5 (in use) | 0.697 | 11 of 38 | €0.0007 | 2.5 s |
+
 What they showed:
 
 - The judge varies a little between runs: Sonnet 5.5 scored 0.953 and 0.967 in the first run (a bug ran it twice there, fixed since) and 0.963 in the second, and Mistral 0.887 and 0.858. Read differences under about 0.03 as noise.

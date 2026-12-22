@@ -136,6 +136,7 @@ export const demoApi: Api = {
             { start: 20, end: 60, text: "Slide: a diagram of an agent, its log and its tools" },
             { start: 60, end: 80, text: "Code on screen: a tool call wrapped in a step" },
           ],
+          partial: false,
           error: null,
         },
         body: bodyTranscripts(id),
@@ -144,7 +145,7 @@ export const demoApi: Api = {
         itemId: id,
         player: null,
         transcript: { status: "pending", source: null, partial: false, error: null },
-        visual: { status: "none", scenes: [], error: null },
+        visual: { status: "none", scenes: [], partial: false, error: null },
         body: [],
       },
     ),
@@ -225,6 +226,7 @@ export const demoApi: Api = {
       quality: 0.9,
     }),
   saveProgress: async (id) => found(id),
+  savePlace: () => ok(undefined),
   opened: async (id) => found(id),
   listHighlights: (id) =>
     ok(

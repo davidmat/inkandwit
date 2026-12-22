@@ -4,8 +4,11 @@
  */
 import type { ChatMessage } from "./models.ts";
 
-/** Tokens a recipe's reply may take: five selectors and nothing else. */
-export const RECIPE_MAX_TOKENS = 500;
+/**
+ * Tokens a recipe's reply may take. The recipe itself is under a hundred; the rest is room for a
+ * model that thinks first, whose thinking counts too (decision 1017).
+ */
+export const RECIPE_MAX_TOKENS = 4_000;
 
 const RECIPE_PROMPT = [
   "You write a recipe that reads the list of articles on a web page, as CSS selectors.",

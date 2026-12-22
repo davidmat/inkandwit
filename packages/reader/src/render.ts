@@ -105,7 +105,7 @@ class Renderer {
       }
       case "video": {
         const figure = this.el("figure", "reader-video");
-        this.names(figure, block.src);
+        this.names(figure, block);
         const name = inlinesText(block.caption ?? []).trim();
         figure.append(videoPlayer(this.doc, block, safeImageSrc(block.poster), name));
         this.caption(block.caption, figure);
@@ -114,7 +114,7 @@ class Renderer {
       }
       case "audio": {
         const figure = this.el("figure", "reader-audio");
-        this.names(figure, block.src);
+        this.names(figure, block);
         const name = inlinesText(block.caption ?? []).trim();
         figure.append(...audioPlayer(this.doc, block, name));
         this.caption(block.caption, figure);
@@ -175,9 +175,10 @@ class Renderer {
   }
 
   /** Names a figure's media, so its state and its transcript's passages find the player. */
-  names(figure: HTMLElement, address: string): void {
-    const src = safeMediaSrc(address);
+  names(figure: HTMLElement, block: VideoBlock | AudioBlock): void {
+    const src = safeMediaSrc(block.src);
     if (src) figure.dataset.media = src;
+    if (block.duration) figure.dataset.duration = String(block.duration);
   }
 
   /**
