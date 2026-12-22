@@ -218,7 +218,7 @@ A member who has no passkey left gets back in through the account's confirmed e-
 2. The message that arrives has a link that works once, for an hour. Open it on the device you want to use.
 3. The page names the account and asks for nothing else: choose **Create passkey**. You are signed in, with the library as it was.
 
-The link adds a passkey and removes none. It signs out every other device and browser, the lost one too. For seven days the new passkey cannot remove another way to sign in or change the account's address (decision 1084); after that, remove the lost passkey under [Ways to sign in](#ways-to-sign-in). A link adds a passkey to an account that already holds 20, up to 25; past that it is refused and stays good, and a passkey has to be removed first.
+The link adds a passkey and removes none. It signs out every other device and browser, the lost one too. For seven days the new passkey cannot remove another way to sign in, add a Google account or change the account's address (decision 1084); after that, remove the lost passkey under [Ways to sign in](#ways-to-sign-in). A link adds a passkey to an account that already holds 20, up to 25; past that it is refused and stays good, and a passkey has to be removed first.
 
 What to know:
 
@@ -229,7 +229,7 @@ What to know:
 - A link goes to the address the account has confirmed, and stops working the moment the account confirms another: a mailbox the member moved away from opens nothing. The new address can ask for a link at once.
 - An account without a confirmed address cannot be reached this way. Membership says so under Ways to sign in, so confirm an address while you can sign in. Otherwise the admin can make a link by hand (below).
 - The admin's account is never sent a link: it opens the admin portal, and a mailbox alone must not. The admin keeps a second passkey, and falls back on the workflow below.
-- Whoever reads the mailbox of a member's confirmed address can get into that account this way, as with any service that sends a link by e-mail. They cannot take it over at once: for seven days the passkey they made, and any they add with it, removes no other and leaves the address as it is, while a passkey the member still has can remove theirs. A notice goes to the address each time a passkey is added, and the admin can pause an account at once.
+- Whoever reads the mailbox of a member's confirmed address can get into that account this way, as with any service that sends a link by e-mail. They cannot take it over at once: for seven days the passkey they made, and any they add with it, removes no other, adds no Google account and leaves the address as it is, while a passkey the member still has can remove theirs. A notice goes to the address each time a passkey is added, and the admin can pause an account at once.
 
 ## The first account of an environment
 
