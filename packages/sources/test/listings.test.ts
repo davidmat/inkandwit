@@ -69,12 +69,13 @@ describe("the saved listing pages", () => {
     }
   });
 
-  it("gives every page an outline that holds something of its list", () => {
-    for (const slug of readdirSync(CORPUS)) {
-      if (!existsSync(`${CORPUS}${slug}/page.html`)) continue;
+  // A test for each page: read in one test, they take longer than its limit on a busy machine.
+  it.each(readdirSync(CORPUS).filter((slug) => existsSync(`${CORPUS}${slug}/page.html`)))(
+    "gives %s an outline that holds something of its list",
+    (slug) => {
       const outline = pageOutline(read(slug).html);
-      expect(outline.length, slug).toBeLessThanOrEqual(40_000);
-      expect(outline.match(/href="/g)?.length ?? 0, slug).toBeGreaterThanOrEqual(5);
-    }
-  });
+      expect(outline.length).toBeLessThanOrEqual(40_000);
+      expect(outline.match(/href="/g)?.length ?? 0).toBeGreaterThanOrEqual(5);
+    },
+  );
 });
