@@ -201,15 +201,16 @@ export class Library {
   /**
    * How many items each Library view holds, and how many wait in Deleted. Those are in no view,
    * but a library whose items are all there is not one that holds nothing (decision 848). One
-   * statement, over the rows the count of the shelves read already.
+   * statement, answered from the index `items_shelf_counts` in its own order: grouped by anything
+   * the index does not sort by, every row is read a second time to be sorted (issue #505).
    */
   async shelfCounts(): Promise<ShelfCounts> {
     const { results } = await this.db
       .prepare(
-        "SELECT shelf, deleted_at IS NOT NULL AS gone, COUNT(*) AS n FROM items WHERE user_id = ? GROUP BY shelf, gone",
+        "SELECT shelf, COUNT(*) AS n, COUNT(deleted_at) AS gone FROM items WHERE user_id = ? GROUP BY shelf",
       )
       .bind(this.userId)
-      .all<{ shelf: Shelf; gone: number; n: number }>();
+      .all<{ shelf: Shelf; n: number; gone: number }>();
     const counts: ShelfCounts = {
       reading: 0,
       reference: 0,
@@ -219,12 +220,9 @@ export class Library {
       deleted: 0,
     };
     for (const row of results) {
-      if (row.gone) {
-        counts.deleted += row.n;
-      } else {
-        counts[row.shelf] = row.n;
-        counts.all += row.n;
-      }
+      counts.deleted += row.gone;
+      counts[row.shelf] = row.n - row.gone;
+      counts.all += row.n - row.gone;
     }
     return counts;
   }

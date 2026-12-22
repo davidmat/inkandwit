@@ -105,6 +105,20 @@ What this says:
 
 At D1's price of a dollar for a billion rows read these are cents a day at 100 members. They are in the order of work because they grow with every item, and the first two steps are paid by an empty tick.
 
+What was fixed since, and measured again the same day at 10 members of 10,000 items (migration 0063, decision 993):
+
+| Read or step | Rows read before | After | How |
+|---|---|---|---|
+| `stalled` step | 400,005 | 4 | An index of the jobs still queued or running ([#504](https://github.com/davidmat/inkandwit/issues/504)) |
+| `bulletin` step | 101,022 | 35 | An index of the housekeeping no card has reported ([#506](https://github.com/davidmat/inkandwit/issues/506)) |
+| `librarian` step | 83,373 | 40 | It asks the accounts who is here, then one look for an unread entry each ([#506](https://github.com/davidmat/inkandwit/issues/506)) |
+| `GET /items/{id}/enrichment` | 20,023 | 23 | An index of an item's tags |
+| `GET /pages/{id}` | 10,015 | 13 | An index of what the Librarian did for a comment |
+| `GET /shelves` | 20,003 | 10,002 | Counted from an index in its own order: one row an item, not two |
+| `GET /search` | 160,043 | 140,100 | The items it withholds are looked up by id; the rest is [#447](https://github.com/davidmat/inkandwit/issues/447) |
+
+The load rig's test now holds these: it runs every read at two sizes of the member's own library and every step at two sizes of everyone's, and fails on one that grows without being listed with its reason. Still reading with the size of a library, and still open in [#505](https://github.com/davidmat/inkandwit/issues/505): `GET /membership` and every search sum the month's ledger rows (20,009), the membership card counts (15,021), Up next chooses from the whole Reading shelf (10,007), the Encyclopedia's front page (9,183) and the sources' unread counts (5,065). The export's first page lists every item to cut the archive into parts (60,030, a read added since the first run). Two steps still read everything: the statistics ([#503](https://github.com/davidmat/inkandwit/issues/503)) and a backfill in the Encyclopedia step that finished long ago and looks through every item at every tick (10,829, [#531](https://github.com/davidmat/inkandwit/issues/531)).
+
 ## The limits that matter
 
 | Resource | Limit | Reached at |
@@ -158,7 +172,7 @@ So each stage is also a question of what a member's month may cost and who pays 
 
 - See the limits: bytes per item by table, and the database, vectors, queue and spend against their limits in the portal ([#436](https://github.com/davidmat/inkandwit/issues/436)). Built on 22/12/2026 (decision 991): see [What the tables weigh](#what-the-tables-weigh).
 - Stop paying for idle accounts ([#437](https://github.com/davidmat/inkandwit/issues/437)). Built on 22/12/2026 (decision 990): see [What an idle day costs now](#what-an-idle-day-costs-now).
-- A load rig with synthetic members, because the largest library that exists holds 48 items ([#438](https://github.com/davidmat/inkandwit/issues/438)). Built on 22/12/2026 (decision 992): see [What the load rig measured](#what-the-load-rig-measured). What it found that belongs to this stage: the stalled-stages step ([#504](https://github.com/davidmat/inkandwit/issues/504)).
+- A load rig with synthetic members, because the largest library that exists holds 48 items ([#438](https://github.com/davidmat/inkandwit/issues/438)). Built on 22/12/2026 (decision 992): see [What the load rig measured](#what-the-load-rig-measured). What it found that belongs to this stage, the stalled-stages step ([#504](https://github.com/davidmat/inkandwit/issues/504)), was fixed the same day.
 - Built: the limit on what a member stores (decision 870, [Accounts](accounts.md#room-for-files)).
 - Already filed and needed here: backups with a tested restore ([#65](https://github.com/davidmat/inkandwit/issues/65)), alerts ([#63](https://github.com/davidmat/inkandwit/issues/63)).
 - The owner's: raise the ceiling on spend with the number of members, or everyone's Librarian rests when fifteen have used their allowance.

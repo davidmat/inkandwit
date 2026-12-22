@@ -52,8 +52,13 @@ export interface Cost extends Tally {
 }
 
 /** Every `GET` of the contract a member can call, as the member. */
-export async function measureReads(member: { cookie: string }, library: Library): Promise<Cost[]> {
-  const counted = counting(testEnv.DB);
+export async function measureReads(
+  member: { cookie: string },
+  library: Library,
+  each?: (read: string, sql: string, rowsRead: number) => void,
+): Promise<Cost[]> {
+  let read = "";
+  const counted = counting(testEnv.DB, each && ((sql, rowsRead) => each(read, sql, rowsRead)));
   const environment = { ...testEnv, DB: counted.db };
   const costs: Cost[] = [];
   for (const o of CONTRACT) {
@@ -61,6 +66,7 @@ export async function measureReads(member: { cookie: string }, library: Library)
     const path = pathFor(o, library);
     if (!path) throw new Error(`${o.path}: no line in OWNED`);
     counted.take();
+    read = `GET ${o.path}`;
     const from = performance.now();
     const response = await call(
       `${path}${QUERIES[o.path] ?? ""}`,
@@ -75,13 +81,21 @@ export async function measureReads(member: { cookie: string }, library: Library)
   return costs;
 }
 
-/** Every step of the schedule, as a tick runs it: with whatever is due, which the rig keeps at nothing. */
-export async function measureSteps(): Promise<Cost[]> {
-  const counted = counting(testEnv.DB);
+/**
+ * Every step of the schedule, as a tick runs it: with whatever is due, which the rig keeps at
+ * nothing. `db` is the database the steps run on, and `each` hears every statement.
+ */
+export async function measureSteps(
+  db: D1Database = testEnv.DB,
+  each?: (step: string, sql: string, rowsRead: number) => void,
+): Promise<Cost[]> {
+  let step = "";
+  const counted = counting(db, each && ((sql, rowsRead) => each(step, sql, rowsRead)));
   const environment = { ...testEnv, DB: counted.db };
   const costs: Cost[] = [];
   for (const job of JOB_NAMES) {
     counted.take();
+    step = `step ${job}`;
     const from = performance.now();
     let status: string = "ok";
     try {
