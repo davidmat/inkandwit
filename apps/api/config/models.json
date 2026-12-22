@@ -7,8 +7,14 @@
       "provider": "Anthropic",
       "kind": "chat",
       "price": { "input": 2, "output": 10 },
-      "scores": { "summarise": 0.96, "relate": 0.985, "agent": 0.945, "repair": 0.981 },
-      "note": "Best measured on summaries, repair, the Librarian's questions (bench, 09/12) and relations (evaluation, 08/12). About €0.013 a summary, €0.07 a repaired page"
+      "scores": {
+        "summarise": 0.96,
+        "relate": 0.985,
+        "agent": 0.945,
+        "repair": 0.987,
+        "recipe": 0.933
+      },
+      "note": "Best measured on summaries, the Librarian's questions (bench, 09/12) and relations (evaluation, 08/12). About €0.013 a summary, €0.07 a repaired page"
     },
     {
       "model": "anthropic/claude-haiku-5.5",
@@ -16,8 +22,14 @@
       "provider": "Anthropic",
       "kind": "chat",
       "price": { "input": 0.1, "output": 0.5 },
-      "scores": { "summarise": 0.89, "relate": 0.949, "agent": 0.944, "repair": 0.954 },
-      "note": "A twentieth of Sonnet's price. About €0.0006 a summary, €0.004 a repaired page"
+      "scores": {
+        "summarise": 0.89,
+        "relate": 0.949,
+        "agent": 0.944,
+        "repair": 0.998,
+        "recipe": 0.919
+      },
+      "note": "A twentieth of Sonnet's price, and best measured on repair (bench, 22/12). About €0.0006 a summary, €0.004 a repaired page"
     },
     {
       "model": "@cf/mistralai/mistral-small-3.1-24b-instruct",
@@ -25,7 +37,13 @@
       "provider": "Workers AI",
       "kind": "chat",
       "price": { "input": 0.351, "output": 0.555 },
-      "scores": { "summarise": 0.87, "relate": 0.908, "agent": 0.863, "repair": 0.931 },
+      "scores": {
+        "summarise": 0.87,
+        "relate": 0.908,
+        "agent": 0.863,
+        "repair": 0.931,
+        "recipe": 0.789
+      },
       "note": "Runs on Cloudflare, so it is the fallback when Anthropic is down"
     },
     {
