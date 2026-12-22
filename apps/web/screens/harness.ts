@@ -293,6 +293,8 @@ export const SCREENS: Screen[] = [
     },
   },
   { name: "reader-video", path: "/items/v1", states: ["ready"] },
+  // An article that holds a video file, a YouTube video, a silent clip, a recording and an embed.
+  { name: "reader-mixed", path: "/items/mm1", states: ["ready"] },
   { name: "reader-failed", path: "/items/f1", states: ["ready"] },
   {
     // Report a problem (decision 847): what is shared is said before anything is.

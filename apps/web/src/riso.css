@@ -1224,6 +1224,57 @@ html:active-view-transition-type(screen) .content {
   padding: 0 12px;
 }
 
+/* Videos, recordings and embeds in the text (decision 1041): the app's own line around each, and
+   a button of its own over a platform's poster. */
+.content .reader :is(.reader-video video, .reader-platform, .reader-not-played > *, .reader-embed) {
+  border: 2px solid var(--ink-line);
+  border-radius: 12px;
+}
+
+.content .reader .reader-media-title,
+.content .reader .reader-not-played p,
+.content .reader .reader-embed {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--text-label);
+}
+
+.content .reader .reader-not-played img + p {
+  margin-top: 8px;
+}
+
+.content .reader .reader-embed {
+  background: var(--paper-raised);
+}
+
+.content .reader .reader-embed a {
+  font-weight: 700;
+}
+
+.content .reader .reader-play,
+.content .reader .reader-play:hover {
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  box-shadow: none;
+  transform: none;
+}
+
+.content .reader .reader-play:focus-visible {
+  outline-offset: -5px;
+}
+
+.content .reader .reader-play span {
+  background: var(--action);
+  border: 2px solid var(--paper-raised);
+  color: var(--on-action);
+  font: 700 var(--text-label) / 1 var(--font-display);
+}
+
+.content .reader .reader-play:hover span {
+  background: var(--action-hover);
+}
+
 /* Floating panels: the selection toolbar and the highlight sheet. */
 
 .floating {
@@ -6375,6 +6426,18 @@ kbd {
   .cite a {
     margin: -8px;
     padding: 8px;
+  }
+
+  /* An embed's link answers over all of its card. */
+  .content .reader .reader-embed {
+    min-height: 44px;
+    position: relative;
+  }
+
+  .content .reader .reader-embed a::after {
+    content: "";
+    inset: 0;
+    position: absolute;
   }
 
   /* The player's moves (decision 852): a finger's height each. */
