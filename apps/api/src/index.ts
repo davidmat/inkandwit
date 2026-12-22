@@ -1091,8 +1091,11 @@ api.post("/sources", async (c) => {
   return c.json(result.source, result.created ? 201 : 200);
 });
 
-/** How many of the minute's link checks one look for a site's sources counts as: it reads several pages. */
-const DISCOVERY_CHECKS = 6;
+/**
+ * How many of the minute's link checks one look for a site's sources counts as. A look reads 24
+ * addresses at most (`MAX_READS` in the feed connector) and most read under ten.
+ */
+const DISCOVERY_CHECKS = 12;
 
 /**
  * The sources an address leads to (decision 1010), for the owner to choose from before

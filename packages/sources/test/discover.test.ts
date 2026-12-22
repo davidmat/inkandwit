@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { SourceIo } from "../src";
 import { feedConnector } from "../src/feed/connector";
-import { MAX_FOUND } from "../src/feed/discover";
+import { MAX_FOUND, MAX_READS } from "../src/feed/discover";
 import { hostFeeds, youTubePageFeed } from "../src/feed/hosts";
 import { fixture } from "./fixtures";
 
@@ -201,6 +201,14 @@ describe("discovery", () => {
     });
     expect((await discover(SITE)).found).toHaveLength(MAX_FOUND);
     expect(asked.length).toBeLessThan(20);
+  });
+
+  it("reads no more than its budget on a site where every address leads to nothing", async () => {
+    const links = (from: string) =>
+      page("", Array.from({ length: 40 }, (_, i) => named(`/${from}${i}.xml`)).join(""));
+    const { asked, discover } = web({ [`${SITE}blog/post`]: links("a"), [SITE]: links("b") });
+    expect((await discover(`${SITE}blog/post`)).found).toEqual([]);
+    expect(asked).toHaveLength(MAX_READS);
   });
 
   it("keeps what was found when the time is up", async () => {

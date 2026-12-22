@@ -23,7 +23,9 @@ const READ_MS = 8_000;
 /** Addresses read at the same time. */
 const AT_ONCE = 4;
 /** Addresses tried from one page: a page can link to hundreds of feeds. */
-const MAX_TRIED = 16;
+const MAX_TRIED = 12;
+/** Addresses one look reads in all, the one it was given included; what a look counts as rests on it. */
+export const MAX_READS = 24;
 /** Links in a page's text taken as feeds. */
 const MAX_LINKED = 8;
 /** Feeds offered. */
@@ -94,8 +96,9 @@ export async function discoverFeeds(address: string, io: SourceIo): Promise<Disc
   if (found.length || known) return { found: choose(found), problem };
 
   // Nothing yet: the site's front page, then the usual addresses, the nearest section first.
-  if (at.pathname !== "/" || at.search) {
+  if ((at.pathname !== "/" || at.search) && tried.size < MAX_READS) {
     const front = new URL("/", at);
+    tried.add(front.href);
     const read = await readFeedAddress(front.href, null, io, READ_MS).catch(() => null);
     if (read && read !== "unchanged" && isWebPage(read.body)) {
       const named = await readAll(pageFeeds(read.body, new URL(read.url)), tried, io);
@@ -139,7 +142,9 @@ function asFeed(body: string, url: string): Feed | null {
  * order given.
  */
 async function readAll(addresses: string[], tried: Set<string>, io: SourceIo): Promise<Read[]> {
-  const next = [...new Set(addresses)].filter((a) => !tried.has(a)).slice(0, MAX_TRIED);
+  const next = [...new Set(addresses)]
+    .filter((a) => !tried.has(a))
+    .slice(0, Math.max(0, Math.min(MAX_TRIED, MAX_READS - tried.size)));
   for (const address of next) tried.add(address);
   const reads: (Read | null)[] = next.map(() => null);
   let at = 0;
