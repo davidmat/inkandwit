@@ -755,6 +755,8 @@ describe("Periodicals as a feed reader", () => {
         />,
       );
       await waitFor(() => expect(document.querySelectorAll("audio")).toHaveLength(2));
+      // The players are drawn a moment before they listen for `play`.
+      await waitFor(() => expect(handlers.get("seekforward")).toBeTruthy());
       const [first, second] = [...document.querySelectorAll("audio")] as HTMLAudioElement[];
       for (const audio of [first, second]) {
         Object.defineProperty(audio, "duration", { configurable: true, value: 600 });
