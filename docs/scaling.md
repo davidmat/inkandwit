@@ -64,7 +64,7 @@ What this says:
 
 ### What the load rig measured
 
-The largest library that exists holds 48 items, so nothing had been timed at size. The load rig (`apps/api/test/load`, decision 992) fills libraries in bulk with no model call, calls every read of the API contract as one member and every step of the schedule through a database that counts, and reports what D1 itself says each one read. `LOAD=10x10000 pnpm --filter @library/api load` prints the full report for ten members of 10,000 items; it runs on a laptop in under a minute.
+The largest library that exists holds 48 items, so nothing had been timed at size. The load rig (`apps/api/test/load`, decision 992) fills libraries in bulk with no model call, calls every read of the API contract as one member and every step of the schedule through a database that counts, and reports what D1 itself says each one read. `LOAD=10x10000 pnpm --filter @library/api load` prints the full report for ten members of 10,000 items; it fills a database of more than a gigabyte, so it takes minutes on a laptop.
 
 Run on 22/12/2026 in the local Workers runtime, at 100,000 items both ways. The synthetic items are short (2 KB of text, a tenth of a real one; the database was 1.6 GB), so the row counts are the finding and the milliseconds are a local machine's, not D1's.
 
@@ -82,7 +82,7 @@ Reads, as one member. The other 46 reads the rig calls read 501 rows or fewer at
 | `GET /up-next` | 10,007 | 1,007 | 12 and 1 |
 | `GET /sources` | 5,065 | 565 | 2 and 1 |
 
-Steps of the schedule, on a tick with nothing due for anyone.
+Steps of the schedule, on the first tick over a full database with nothing due for anyone. On that tick the statistics step counts 31 days at once; every later tick counts one day or none.
 
 | Step | Rows read, 10 of 10,000 | Rows read, 100 of 1,000 | In the database, ms |
 |---|---|---|---|
@@ -98,7 +98,7 @@ What this says:
 
 - **One read crosses libraries: keyword search.** It reads every member's matches in the one index and then keeps the asker's ([#447](https://github.com/davidmat/inkandwit/issues/447)). Every other read costs the same however many members there are, and a test now keeps it so: it measures each read alone and among five members and fails when one grows (`apps/api/test/load/load.test.ts`).
 - **Eight reads scan the member's own library to answer something small**: one item's enrichment reads 20,000 rows in a library of 10,000 items. No wall, but D1 bills rows read and these are the pages opened most ([#505](https://github.com/davidmat/inkandwit/issues/505)).
-- **The statistics step is the heaviest thing the app does**: about 1.3 million rows for each day it counts at this size, so 30 million rows a day in steady state, and ten times that at a million items ([#503](https://github.com/davidmat/inkandwit/issues/503)).
+- **The statistics step is the heaviest thing the app does**: the 39 million rows are 31 days counted at once, about 1.3 million rows for each count of one day at this size. After that it counts the open day again once an hour, so 24 counts and about 30 million rows a day in steady state, and ten times that at a million items ([#503](https://github.com/davidmat/inkandwit/issues/503)).
 - **The stalled-stages step reads every pipeline job every 15 minutes**, 38 million rows a day at this size to find nothing ([#504](https://github.com/davidmat/inkandwit/issues/504)). A partial index ends it, and it is the cheapest fix on this list.
 - **The Bulletin and Librarian steps read with the size of the libraries, not the number of members** ([#506](https://github.com/davidmat/inkandwit/issues/506)). On the tick where a daily review was due, the Librarian's step took 18 seconds for 100 idle members, one Durable Object after another inside one invocation, which is the measurement behind [#441](https://github.com/davidmat/inkandwit/issues/441).
 - **Not measured**: account removal, the pipeline under a burst of saves, and anything with a model in it. The rig fills D1 only; R2, Vectorize and the Durable Objects' own storage hold nothing for the synthetic members.
