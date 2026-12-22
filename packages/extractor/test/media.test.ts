@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { findMedia } from "../src/media";
 
@@ -18,6 +19,28 @@ describe("media in saved pages", () => {
           format: "vtt",
         },
       ],
+    });
+  });
+
+  it("finds an episode on a podcast app's page from its player card (#451)", () => {
+    const html = readFileSync(
+      new URL("../../../corpus/overcast-episode/source.html", import.meta.url),
+      "utf8",
+    );
+    const found = findMedia(html, "https://overcast.fm/+ABGreAgKK6A");
+    expect(found.kind).toBe("audio");
+    expect(found.audio).toBe(
+      "https://sphinx.acast.com/p/open/s/65bac3af03341c00164bf93b/e/68a52f41352b565deb713d4a/media.mp3#t=0",
+    );
+  });
+
+  it("takes a player card for audio only when its stream is audio", () => {
+    const card = (type: string) =>
+      `<html><head><meta name="twitter:player:stream" content="https://cdn.example/a"><meta name="twitter:player:stream:content_type" content="${type}"></head><body><p>Text</p></body></html>`;
+    expect(findMedia(card("audio/mpeg"), "https://app.example/ep").kind).toBe("audio");
+    expect(findMedia(card("video/mp4"), "https://app.example/ep")).toMatchObject({
+      kind: null,
+      audio: null,
     });
   });
 
