@@ -70,11 +70,11 @@ Since decision 990 (22/12/2026, [#437](https://github.com/davidmat/inkandwit/iss
 | Member | Before, a day | After, a day |
 |---|---|---|
 | Away for more than three days, with pages and feeds that bring entries six hours a day | upkeep 0.48, insights 0.13, six readings 0.30, a seventh of discovery 0.03: 0.94 euros | nothing |
-| Here twice a week, adding something each time | the same without the readings on other days: about 0.70 | upkeep and insights on the two days after something new, readings and discovery while seen: about 0.25 |
+| Here twice a week, adding something each time | 0.94: every run started every day, whoever came | seen on six days of seven, so readings and discovery on those (0.26 and 0.03), upkeep and insights on the two days after something new (0.61 × 2/7 = 0.17): about 0.46 |
 | Here every day, adding something every day | 0.94 | 0.94: everything has something to do |
 | Here every day, reading and adding nothing for a week | 0.94 | readings 0.30, a seventh of discovery and of the weekly upkeep: about 0.40 |
 
-So an account nobody opens went from 19 to 28 euros a month to nothing, and the allowance of a member who comes by now and then lasts the month.
+So an account nobody opens went from 19 to 28 euros a month to nothing. A member who comes by twice a week costs about half of what they did, some 14 euros a month instead of 28, and more than half of that is the reading of new Periodicals entries on the days they count as here: that is still above a new member's allowance of 10 euros, and the next lever for it is [#445](https://github.com/davidmat/inkandwit/issues/445). The last row leaves out a recall question, which starts insights for a member who is here on a day a highlight is due.
 
 So each stage is also a question of what a member's month may cost and who pays it. The levers, in the order they pay back: run nothing when nothing changed ([#437](https://github.com/davidmat/inkandwit/issues/437)); cheaper models, prompt caching and batch calls for runs nobody waits for ([#445](https://github.com/davidmat/inkandwit/issues/445)); doing the same work once for a page many members saved (stage 1,000); and from there a price for membership, which is the owner's decision and not this document's. A target worth holding from stage 100: under 3 euros a month for a daily member.
 
