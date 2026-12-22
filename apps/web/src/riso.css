@@ -5417,6 +5417,10 @@ button.small {
   min-width: 0;
 }
 
+.invitation-rows + p {
+  margin-top: 12px;
+}
+
 /* What the Librarian knows about you, and the Librarian's runs (decision 510): a label column, the
    text with its details under it, and the row's quiet actions or figure on the right. */
 .memory-rows,

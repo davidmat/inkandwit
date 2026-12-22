@@ -237,6 +237,8 @@ export const demoApi: Api = {
       note: null,
     }),
   createCapture: () => fail(),
+  exportPlan: () => ok(F.EXPORT_PLAN),
+  exportUrl: (part) => `/screens-media/${part}.zip`,
   captureMediaUrl: (id) => `/screens-media/${id}.png`,
   deleteHighlight: () => ok(undefined),
   addNote: () => fail(),

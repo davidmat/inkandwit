@@ -546,6 +546,16 @@ export const SCREENS: Screen[] = [
     states: ["ready"],
   },
   {
+    // The archives of a library, shown once they are asked for.
+    name: "membership-data",
+    path: "/membership?section=data",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Show my archives" }).click();
+      await page.getByRole("list", { name: "Your archives" }).waitFor();
+    },
+  },
+  {
     // A confirmed address (`ready`), one waiting for its link (`member`), none yet (`empty`).
     name: "membership-email",
     path: "/membership?section=account",

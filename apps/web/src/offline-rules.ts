@@ -75,6 +75,8 @@ export const NOT_KEPT = [
   // The account's address, invitations and passkeys: read fresh, never from a kept copy.
   "/membership/email",
   "/membership/ways",
+  "/membership/export",
+  "/membership/export/archive",
   "/invites",
   "/interests",
   "/memories",

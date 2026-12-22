@@ -16,6 +16,7 @@ import type {
   EncyclopediaIndex,
   Entry,
   EntryContent,
+  ExportPlan,
   Highlight,
   Interest,
   Invite,
@@ -224,6 +225,17 @@ export const ITEMS: Item[] = [
 
 /** A page its member shared with the admin two days ago (Report a problem), opened since. */
 export const SHARED_ITEM = "a2";
+/** A library that comes in several archives (decision 965). */
+export const EXPORT_PLAN: ExportPlan = {
+  parts: [
+    { id: "data", kind: "data", count: 0, bytes: null },
+    { id: "items-1", kind: "items", count: 500, bytes: null },
+    { id: "items-2", kind: "items", count: 318, bytes: null },
+    { id: "files-1", kind: "files", count: 412, bytes: 498_000_000 },
+    { id: "files-2", kind: "files", count: 77, bytes: 143_000_000 },
+  ],
+};
+
 /** Where the extension and the connector are found, as production answers (decision 848). */
 export const SETUP: Setup = {
   extensionStore: "https://chromewebstore.google.com/detail/abcdefghijklmnopabcdefghijklmnop",

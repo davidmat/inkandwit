@@ -24,12 +24,14 @@ import {
   CreateDraft,
   CreateHighlight,
   CreateNote,
+  type DownloadRefusal,
   type DraftList,
   DraftUpdate,
   type EncyclopediaIndex,
   EntryContentQuery,
   EntryQuery,
   type EntrySaved,
+  ExportQuery,
   type Health,
   type HighlightCreated,
   InterestCorrection,
@@ -122,6 +124,7 @@ import { withdrawMark } from "./encyclopedia/lifecycle";
 import { Encyclopedia } from "./encyclopedia/pages";
 import { itemEnrichment } from "./enrichment";
 import { entryContent } from "./entry-content";
+import { exportPart, exportPlan } from "./export";
 import { endExtensionSession, extensionSession, extensionSignIn } from "./extension-sign-in";
 import { DayFull, restingNow } from "./fair-use";
 import { Highlights } from "./highlights";
@@ -150,7 +153,14 @@ import {
 import { WritingDesk } from "./publicist";
 import { push } from "./push";
 import { type R2Part, servedRange } from "./ranges";
-import { checksWithin, dayFull, refuseSave, savingRefused, tooMany } from "./rate-limits";
+import {
+  checksWithin,
+  dayFull,
+  refuseSave,
+  savingRefused,
+  tooMany,
+  withinLimit,
+} from "./rate-limits";
 import { endItemReport, itemReport, reportItem } from "./reports";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
@@ -1271,6 +1281,8 @@ api.post("/activity/:id/undo", async (c) => {
   if (result === "already") return c.json({ error: "already undone" }, 409);
   if (result === "restore")
     return c.json({ error: "restore the deleted item from Deleted to put these pages back" }, 409);
+  if (result === "gone")
+    return c.json({ error: "What this would bring back was deleted for good." }, 409);
   return c.json(result);
 });
 
@@ -1537,6 +1549,33 @@ api.post("/membership/leave", async (c) => {
   deleteCookie(c, SESSION_COOKIE, { path: "/", secure: true });
   return c.json(left);
 });
+
+// Everything a member keeps here, to take away (milestone 20, decision 965). Only in the web app:
+// the extension's token reads no whole library. An archive is a plain link's download, so a
+// refusal sends the browser back to the page with the link, which says why.
+api.get("/membership/export", async (c) => {
+  if (!webSession(c)) return c.json({ error: EXPORT_IN_APP }, 403);
+  if (!(await withinLimit(c.env, "EXPORT_LIMIT", c.var.userId))) return tooMany(c);
+  return c.json(await exportPlan(c.env, c.var.userId));
+});
+
+api.get("/membership/export/archive", async (c) => {
+  if (!webSession(c)) return c.json({ error: EXPORT_IN_APP }, 403);
+  const refuse = (why: DownloadRefusal) =>
+    c.redirect(new URL(`/membership?section=data&download=${why}`, c.env.WEB_ORIGIN).href, 303);
+  if (!(await withinLimit(c.env, "EXPORT_LIMIT", c.var.userId))) return refuse("busy");
+  const query = ExportQuery.safeParse(c.req.query());
+  const archive = query.success ? exportPart(c.env, c.var.userId, query.data.part) : null;
+  if (!archive) return refuse("gone");
+  return c.body(archive.body, 200, {
+    "Content-Type": "application/zip",
+    "Content-Disposition": `attachment; filename="${archive.filename}"`,
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+  });
+});
+
+const EXPORT_IN_APP = "Download your library in the web app, under Membership.";
 
 /** The web app's own session token: the cookie, and never the extension's bearer token. */
 const webSession = (c: Context<AppEnv>) =>

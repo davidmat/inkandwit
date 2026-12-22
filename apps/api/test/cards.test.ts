@@ -621,6 +621,26 @@ describe("the changes card", () => {
     expect((await json(`/items/${first}`, cookie, Item)).shelf).toBe("stacks");
     expect((await act(cookie, card.id, "keep")).card.state).toBe("acted");
   });
+
+  it("offers no undo for a line whose action is older than the history that is kept", async () => {
+    const { id: userId, cookie } = await createUser();
+    await addItem(userId, "Kept in the log", "reading", 40);
+    await addItem(userId, "Gone from the log", "reading", 40);
+    await dailyReview(env.DB, userId, { at: Date.now() });
+    const find = async () => (await board(cookie)).find((c) => c.kind === "changes");
+    const lines = (await find())?.lines ?? [];
+    const idOf = (title: string) => lines.find((l) => l.summary.includes(title))?.activityId;
+    // What the retention step does a year on, to a card nobody answered.
+    await env.DB.prepare("DELETE FROM activities WHERE user_id = ? AND id = ?")
+      .bind(userId, idOf("Gone from the log"))
+      .run();
+    const card = await find();
+    expect(card?.lines).toHaveLength(2);
+    expect(card?.actions.map((action) => action.key)).toEqual([
+      `undo:${idOf("Kept in the log")}`,
+      "keep",
+    ]);
+  });
 });
 
 describe("the assistant's view of the Bulletin", () => {

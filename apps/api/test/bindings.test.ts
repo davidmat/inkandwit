@@ -56,6 +56,7 @@ describe("bindings", () => {
       "0056_storage.sql",
       "0057_seen.sql",
       "0059_unrendered_captures.sql",
+      "0060_retention.sql",
     ]);
   });
 
