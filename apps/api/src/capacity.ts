@@ -51,12 +51,14 @@ const tableSql = (table: Exclude<CapacityTable, "search">) =>
    FROM ${NOBODYS.includes(table) ? `${table} x` : `users u JOIN ${table} x ON x.user_id = u.id`}`;
 
 /**
- * The search index is three tables of SQLite's own: the text it keeps a copy of, and the index
- * over it. They have no account column, and nothing but two sums is read from them.
+ * The search index is three tables of SQLite's own: the copy it keeps of every column it was
+ * given (the two it indexes, title and body, and the four it only stores: the account, the kind
+ * and two ids, which a row of nothing but a short note is mostly made of), and the index over
+ * the first two. Nothing but two sums is read from them.
  */
 const SEARCH_SQL = `SELECT
   (SELECT COUNT(*) FROM search_index_content) AS n,
-  (SELECT COALESCE(SUM(${bytesOf("c", ["c0", "c1"])}), 0) FROM search_index_content c)
+  (SELECT COALESCE(SUM(${bytesOf("c", ["c0", "c1", "c2", "c3", "c4", "c5"])}), 0) FROM search_index_content c)
     + (SELECT COALESCE(SUM(LENGTH(d.block)), 0) FROM search_index_data d) AS bytes`;
 
 const SET_SQL = `INSERT INTO stat_days (day, metric, value) VALUES (?, ?, ?)

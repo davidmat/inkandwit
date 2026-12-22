@@ -56,7 +56,30 @@ describe("capacity", () => {
       expect(first[names.bytes] ?? 0, table).toBeGreaterThanOrEqual(0);
       if (first[names.rows]) expect(first[names.bytes], table).toBeGreaterThan(0);
     }
-    expect(first[tableFigures("contents").rows]).toBeGreaterThan(0);
+    expect(first[tableFigures("contents").rows], "rows of contents").toBeGreaterThan(0);
+
+    // The search index is weighed whole: a row is its text and the four columns kept beside
+    // it, so a row of no text still weighs what its ids do.
+    const search = tableFigures("search");
+    const id = "s".repeat(200);
+    await env.DB.prepare(
+      "INSERT INTO search_index (title, body, user_id, kind, target_id, item_id) VALUES ('', '', ?, 'note', ?, ?)",
+    )
+      .bind(user.id, id, id)
+      .run();
+    await measureCapacity(testEnv, at, true);
+    const withRow = await figuresOn(at);
+    expect(
+      (withRow[search.rows] ?? 0) - (first[search.rows] ?? 0),
+      "rows of the search index",
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      (withRow[search.bytes] ?? 0) - (first[search.bytes] ?? 0),
+      "bytes of the search index",
+    ).toBeGreaterThanOrEqual(400);
+    await env.DB.prepare("DELETE FROM search_index WHERE target_id = ? AND user_id = ?")
+      .bind(id, user.id)
+      .run();
 
     // The tables are weighed once a day; "Run now" weighs them again.
     await contentOf(user.id, "é".repeat(5000));
