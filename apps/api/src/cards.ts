@@ -153,8 +153,11 @@ const LABELS: Record<CardRef["type"], string> = {
   collection: "SELECT name AS label FROM collections WHERE user_id = ? AND id = ?",
 };
 
-/** The buttons of a card on the board, besides Discuss and Dismiss. */
-function actionsOf(kind: CardKind, lines: CardLine[]): CardAction[] {
+/**
+ * The buttons of a card on the board, besides Discuss and Dismiss. A card can wait longer than the
+ * history of a library is kept (`retention.ts`), so a line has its Undo while its action is there.
+ */
+function actionsOf(kind: CardKind, lines: CardLine[], there: ReadonlySet<string>): CardAction[] {
   switch (kind) {
     case "acquisition":
       return [
@@ -170,7 +173,7 @@ function actionsOf(kind: CardKind, lines: CardLine[]): CardAction[] {
     case "changes":
       return [
         ...lines
-          .filter((l) => !l.undone)
+          .filter((l) => !l.undone && there.has(l.activityId))
           .map((l) => ({ key: `undo:${l.activityId}`, label: "Undo" })),
         { key: "keep", label: "Keep all" },
       ];
@@ -342,6 +345,7 @@ export class Cards {
     const refs = JSON.parse(row.refs) as CardRef[];
     const data = JSON.parse(row.data) as CardData;
     let lines: CardLine[] = [];
+    let there: ReadonlySet<string> = new Set();
     if (row.kind === "changes" && data.lines?.length) {
       const { results } = await this.db
         .prepare(
@@ -350,6 +354,7 @@ export class Cards {
         .bind(this.userId, JSON.stringify(data.lines.map((l) => l.activityId)))
         .all<{ id: string; undone_at: number | null }>();
       const undone = new Map(results.map((r) => [r.id, r.undone_at !== null]));
+      there = new Set(undone.keys());
       lines = data.lines.map((l) => ({ ...l, undone: undone.get(l.activityId) ?? false }));
     }
     let acquisition: Acquisition | null = null;
@@ -374,7 +379,7 @@ export class Cards {
       state: row.state,
       body: row.body,
       refs: await Promise.all(refs.map(async (ref) => ({ ...ref, label: await this.label(ref) }))),
-      actions: ON_BOARD.includes(row.state) ? actionsOf(row.kind, lines) : [],
+      actions: ON_BOARD.includes(row.state) ? actionsOf(row.kind, lines, there) : [],
       lines,
       acquisition,
       answer,
