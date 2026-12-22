@@ -230,8 +230,21 @@ export const CAPACITY_TABLES = [
   "job_runs",
 ] as const;
 export type CapacityTable = (typeof CAPACITY_TABLES)[number];
-export function tableFigures(table: CapacityTable): { rows: string; bytes: string } {
-  return { rows: `capacity.table.${table}.rows`, bytes: `capacity.table.${table}.bytes` };
+/**
+ * A table's figures. `weighed` is 1 on a day the table was weighed and is what tells that day
+ * apart: a table that was emptied has rows and bytes of 0, and so does a day nothing was
+ * written for, since an answer carries a number for every day.
+ */
+export function tableFigures(table: CapacityTable): {
+  rows: string;
+  bytes: string;
+  weighed: string;
+} {
+  return {
+    rows: `capacity.table.${table}.rows`,
+    bytes: `capacity.table.${table}.bytes`,
+    weighed: `capacity.table.${table}.weighed`,
+  };
 }
 
 /**

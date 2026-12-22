@@ -117,7 +117,9 @@ async function measure(
     // Which tables have their weight for today: each is asked for by itself, so a table that
     // could not be weighed is tried again at the next run, alone, and the others are not.
     db
-      .prepare("SELECT metric FROM stat_days WHERE day = ? AND metric LIKE 'capacity.table.%.rows'")
+      .prepare(
+        "SELECT metric FROM stat_days WHERE day = ? AND metric LIKE 'capacity.table.%.weighed'",
+      )
       .bind(day)
       .all<{ metric: string }>()
       .then(({ results }) => new Set(results.map((row) => row.metric))),
@@ -137,7 +139,7 @@ async function measure(
   // one statement may read) is tried in the first run of each hour, not at every run.
   const mayWeigh = force || at % HOUR < RUN_EVERY;
   for (const table of CAPACITY_TABLES) {
-    if (!mayWeigh || (!force && weighed.has(tableFigures(table).rows))) continue;
+    if (!mayWeigh || (!force && weighed.has(tableFigures(table).weighed))) continue;
     const sql = table === "search" ? SEARCH_SQL : tableSql(table);
     let row: { n: number; bytes: number } | null = null;
     try {
@@ -149,6 +151,8 @@ async function measure(
     const names = tableFigures(table);
     set(names.rows, Number(row.n) || 0);
     set(names.bytes, Number(row.bytes) || 0);
+    // Says the table was weighed this day, which its rows cannot: an emptied table has none.
+    set(names.weighed, 1);
   }
 
   if (writes.length) await db.batch(writes);

@@ -71,6 +71,7 @@ export function demoStatistics(days: number, at: number): PortalStatistics {
       const names = tableFigures(table);
       set(names.rows, day, Math.round((items * (index === 2 ? 68 : 3)) / (index + 1)));
       set(names.bytes, day, Math.round((items * 150_000) / (index + 1) ** 2));
+      set(names.weighed, day, 1);
     });
     set("items.saved", day, saved);
     set("highlights.made", day, highlights);

@@ -1344,11 +1344,19 @@ describe("the pages", () => {
         "capacity.queue.peak": [0, 0, 3, 41, 0, 9, 2],
         "capacity.table.contents.rows": last(100),
         "capacity.table.contents.bytes": last(2_000_000),
+        "capacity.table.contents.weighed": last(1),
         "capacity.table.changes.rows": last(6_800),
         "capacity.table.changes.bytes": last(9_000_000),
+        "capacity.table.changes.weighed": last(1),
         // Emptied since: today's weighing found nothing, and that is what the page says.
         "capacity.table.usage.rows": [0, 0, 0, 0, 0, 5_000, 0],
         "capacity.table.usage.bytes": [0, 0, 0, 0, 0, 400_000, 0],
+        "capacity.table.usage.weighed": [0, 0, 0, 0, 0, 1, 1],
+        // Not weighed today (its statement failed, or is still to come): yesterday's stands.
+        "capacity.table.pages.rows": [0, 0, 0, 0, 0, 1_200, 0],
+        "capacity.table.pages.bytes": [0, 0, 0, 0, 0, 3_000_000, 0],
+        "capacity.table.pages.weighed": [0, 0, 0, 0, 0, 1, 0],
+        // And `events` was never weighed in these days.
       },
       7,
       { spentMicroEur: 12_500_000, ceilingMicroEur: 150_000_000 },
@@ -1373,6 +1381,13 @@ describe("the pages", () => {
       html.indexOf("The text of saved items"),
     );
     expect(html).not.toContain("5,000");
+    expect(html).toContain(row("The ledger of calls", "0", "0 bytes", "–"));
+    expect(html).toContain(row("Encyclopedia pages", "1,200", "3.0 MB", "30.0 kB"));
+    expect(html).toContain(row("What members did, for the Librarian to learn from", "–", "–", "–"));
+    // A table with no weight comes after those that have one, an emptied one included.
+    expect(html.indexOf("The ledger of calls")).toBeLessThan(
+      html.indexOf("What members did, for the Librarian to learn from"),
+    );
     expect(html).toContain("2.5 GB now, which is 24.5 MB for each item");
     // Nothing is near its limit, so no line says so.
     expect(html).not.toContain('role="status"');
@@ -1399,6 +1414,7 @@ describe("the pages", () => {
         "capacity.database.bytes": [0, 0, 0, 0, 0, 2_000_000, 2_450_000_000],
         "capacity.table.changes.rows": [0, 0, 0, 0, 0, 6_800, 0],
         "capacity.table.changes.bytes": [0, 0, 0, 0, 0, 9_000_000, 0],
+        "capacity.table.changes.weighed": [0, 0, 0, 0, 0, 1, 0],
       },
       7,
       { spentMicroEur: 0, ceilingMicroEur: 150_000_000 },

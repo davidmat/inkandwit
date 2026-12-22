@@ -148,7 +148,9 @@ describe("capacity", () => {
     expect(weighings).toHaveLength(CAPACITY_TABLES.length);
     let figures = await figuresOn(at);
     expect(figures[tableFigures("pages").rows]).toBeUndefined();
+    expect(figures[tableFigures("pages").weighed]).toBeUndefined();
     expect(figures[tableFigures("contents").rows]).toBeGreaterThanOrEqual(0);
+    expect(figures[tableFigures("contents").weighed]).toBe(1);
 
     // Not at every run: a weighing reads the whole table, so it waits for the next hour.
     weighings.length = 0;
@@ -163,6 +165,7 @@ describe("capacity", () => {
     expect(weighings[0]).toContain("JOIN pages x");
     figures = await figuresOn(at);
     expect(figures[tableFigures("pages").rows]).toBeGreaterThanOrEqual(0);
+    expect(figures[tableFigures("pages").weighed]).toBe(1);
 
     // And once every table has its weight, a run weighs none, unless it is "Run now".
     weighings.length = 0;
@@ -170,6 +173,27 @@ describe("capacity", () => {
     expect(weighings).toHaveLength(0);
     await measureCapacity(withDb, at + 45 * 60_000, true);
     expect(weighings).toHaveLength(CAPACITY_TABLES.length);
+  });
+
+  it("says a table was weighed when nothing is in it", async () => {
+    const at = Date.UTC(2071, 2, 13, 10);
+    // The test files share one database, so no table can be emptied for this: the statement
+    // that weighs one table is answered as an empty table answers it.
+    const emptied = new Proxy(env.DB, {
+      get(db, key) {
+        if (key !== "prepare") return Reflect.get(db, key).bind?.(db) ?? Reflect.get(db, key);
+        return (sql: string) =>
+          sql.includes("JOIN events x") ? db.prepare("SELECT 0 AS n, 0 AS bytes") : db.prepare(sql);
+      },
+    });
+    await measureCapacity({ ...testEnv, DB: emptied } as unknown as Env, at);
+    const figures = await figuresOn(at);
+    const names = tableFigures("events");
+    // Nothing in it is written as nothing, and the day is marked: an answer has a number for
+    // every day, so without the mark this day would read like one that was never weighed.
+    expect(figures[names.rows]).toBe(0);
+    expect(figures[names.bytes]).toBe(0);
+    expect(figures[names.weighed]).toBe(1);
   });
 
   it("never fails the step, even when the database refuses its writes", async () => {
