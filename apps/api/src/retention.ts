@@ -619,24 +619,34 @@ async function erase(
   return results.length === THINGS;
 }
 
-/** Kept posts looked at in one run, which is once a day. */
-const POSTS_A_RUN = 2000;
+/** Kept posts looked at together, and how many times that in a run, which is once a day. */
+const POSTS = 2000;
+const POST_PAGES = 10;
 
 /**
  * Deletes the kept X posts that no library holds: none of the thread's posts is the address of
  * an item, one in Deleted included. A post is looked at once it was kept thirty days, and again
  * every seven days. The members' own copies are their items' and go with those.
  */
-export async function forgetXPosts(db: D1Database, at = now()): Promise<number> {
-  const { results } = await db
-    .prepare(
-      `SELECT post_id, post_ids FROM x_captures
-       WHERE fetched_at <= ?1 AND (looked_at IS NULL OR looked_at <= ?2)
-       ORDER BY looked_at, fetched_at LIMIT ${POSTS_A_RUN}`,
-    )
-    .bind(at - X_UNHELD_DAYS * DAY_MS, at - X_LOOK_DAYS * DAY_MS)
-    .all<{ post_id: string; post_ids: string }>();
-  if (!results.length) return 0;
+export async function forgetXPosts(
+  db: D1Database,
+  at = now(),
+  page = POSTS,
+  pages = POST_PAGES,
+): Promise<number> {
+  const due = async () =>
+    (
+      await db
+        .prepare(
+          `SELECT post_id, post_ids FROM x_captures
+           WHERE fetched_at <= ?1 AND (looked_at IS NULL OR looked_at <= ?2)
+           ORDER BY looked_at, fetched_at LIMIT ?3`,
+        )
+        .bind(at - X_UNHELD_DAYS * DAY_MS, at - X_LOOK_DAYS * DAY_MS, page)
+        .all<{ post_id: string; post_ids: string }>()
+    ).results;
+  let found = await due();
+  if (!found.length) return 0;
   // Every post that is some item's address, in one reading of the items.
   const { results: items } = await db
     .prepare("SELECT DISTINCT url FROM items WHERE url LIKE '%/status/%'")
@@ -650,21 +660,29 @@ export async function forgetXPosts(db: D1Database, at = now()): Promise<number> 
       // Not an address: not a post's item.
     }
   }
-  const gone = results.filter(
-    (row) => ![row.post_id, ...(JSON.parse(row.post_ids) as string[])].some((id) => held.has(id)),
-  );
-  const all = JSON.stringify(results.map((row) => row.post_id));
-  const ids = JSON.stringify(gone.map((row) => row.post_id));
   const chosen = "(SELECT value FROM json_each(?))";
-  await db.batch([
-    db.prepare(`DELETE FROM x_capture_posts WHERE capture_id IN ${chosen}`).bind(ids),
-    db.prepare(`DELETE FROM x_captures WHERE post_id IN ${chosen}`).bind(ids),
-    db.prepare(`UPDATE x_captures SET looked_at = ? WHERE post_id IN ${chosen}`).bind(at, all),
-    // A report of an edit is kept for as long as a kept post holds what it is about.
-    db.prepare(
+  let forgotten = 0;
+  for (let read = 1; found.length; read++) {
+    const gone = found.filter(
+      (row) => ![row.post_id, ...(JSON.parse(row.post_ids) as string[])].some((id) => held.has(id)),
+    );
+    const all = JSON.stringify(found.map((row) => row.post_id));
+    const ids = JSON.stringify(gone.map((row) => row.post_id));
+    await db.batch([
+      db.prepare(`DELETE FROM x_capture_posts WHERE capture_id IN ${chosen}`).bind(ids),
+      db.prepare(`DELETE FROM x_captures WHERE post_id IN ${chosen}`).bind(ids),
+      db.prepare(`UPDATE x_captures SET looked_at = ? WHERE post_id IN ${chosen}`).bind(at, all),
+    ]);
+    forgotten += gone.length;
+    if (found.length < page || read === pages) break;
+    found = await due();
+  }
+  // A report of an edit is kept for as long as a kept post holds what it is about.
+  await db
+    .prepare(
       `DELETE FROM x_edits WHERE read_at IS NOT NULL AND NOT EXISTS (
          SELECT 1 FROM x_captures c WHERE c.all_ids LIKE '%"' || x_edits.post_id || '"%')`,
-    ),
-  ]);
-  return gone.length;
+    )
+    .run();
+  return forgotten;
 }

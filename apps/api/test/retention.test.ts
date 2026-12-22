@@ -634,4 +634,17 @@ describe("the shared X cache", () => {
     await due(2);
     expect((await runRetention(testEnv)).posts).toBe(1);
   });
+
+  it("gets through every post that is due in one run, a page at a time", async () => {
+    const base = 7_800_000_000_000_000_000n + BigInt(Date.now());
+    const ids = [0n, 1n, 2n, 3n, 4n].map((n) => String(base + n));
+    for (const id of ids) await keep(id, X_UNHELD_DAYS + 1);
+    const left = () =>
+      count("x_captures WHERE post_id IN (SELECT value FROM json_each(?))", JSON.stringify(ids));
+    // Never more than its pages, so a run has an end; the next one goes on.
+    expect(await forgetXPosts(env.DB, Date.now(), 2, 1)).toBe(2);
+    expect(await left()).toBe(3);
+    expect(await forgetXPosts(env.DB, Date.now(), 2)).toBe(3);
+    expect(await left()).toBe(0);
+  });
 });
