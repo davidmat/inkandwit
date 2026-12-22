@@ -275,7 +275,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "sender",
   "invites.ts: SELECT used_at FROM invites WHERE id = ? AND created_by = ? AND from_supply = 1 #8a888b10":
     "sender",
-  "invites.ts: SELECT u.invites_granted - (SELECT COUNT(*) FROM invites WHERE created_by = ? AND from_sup #0153c882":
+  "invites.ts: (SELECT json_object('left', MAX(0, u.invites_granted - (SELECT COUNT(*) FROM invites WHERE #00f177b6":
     "admin",
   "invites.ts: UPDATE users SET invites_granted = (SELECT COUNT(*) FROM invites WHERE created_by = ? AND  #31c0479f":
     "admin",

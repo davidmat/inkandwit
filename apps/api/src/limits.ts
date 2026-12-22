@@ -5,7 +5,7 @@
  * only when an invitation or an account is made.
  */
 import { MEMBER_LIMIT_DEFAULTS, MemberLimits } from "@library/schema";
-import { type Actor, auditRecord, type Condition } from "./admin-audit";
+import { type Actor, auditRecord, type Condition, settingsBefore } from "./admin-audit";
 import { now } from "./util";
 
 const KEYS = { memberCeiling: "member_ceiling", newMemberInvites: "new_member_invites" } as const;
@@ -36,7 +36,6 @@ export async function setMemberLimits(
         "The ceiling is a whole number from 1 to 10,000, and a new member starts with 0 to 100 invitations.",
       status: 400,
     };
-  const before = await memberLimits(db);
   const at = now();
   const set = (key: string, value: number) =>
     db
@@ -46,9 +45,25 @@ export async function setMemberLimits(
       )
       .bind(key, String(value), at);
   await db.batch([
+    auditRecord(
+      db,
+      actor,
+      "limits.set",
+      null,
+      {
+        beforeSql: settingsBefore({
+          memberCeiling: { key: KEYS.memberCeiling, unset: MEMBER_LIMIT_DEFAULTS.memberCeiling },
+          newMemberInvites: {
+            key: KEYS.newMemberInvites,
+            unset: MEMBER_LIMIT_DEFAULTS.newMemberInvites,
+          },
+        }),
+        after: limits.data,
+      },
+      at,
+    ),
     set(KEYS.memberCeiling, limits.data.memberCeiling),
     set(KEYS.newMemberInvites, limits.data.newMemberInvites),
-    auditRecord(db, actor, "limits.set", null, { before, after: limits.data }, at),
   ]);
   return limits.data;
 }

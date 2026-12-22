@@ -22,10 +22,10 @@ import {
   type PortalIntegration,
 } from "@library/schema";
 import type { Problem } from "../admin";
-import { type Actor, auditRecord } from "../admin-audit";
+import { type Actor, auditRecord, settingsBefore } from "../admin-audit";
 import { dayStart } from "../fair-use";
 import { now } from "../util";
-import { integrationOn, switchKey } from "./gateway";
+import { switchKey } from "./gateway";
 import { xDailyPostLimit, xPostsToday } from "./x-api";
 
 const DAY_MS = 86_400_000;
@@ -104,21 +104,23 @@ export async function setIntegration(
   if (!(INTEGRATIONS as readonly string[]).includes(id))
     return { error: "no such service", status: 404 };
   const service = id as Integration;
-  const before = await integrationOn(env.DB, service);
   const at = now();
   await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO portal_settings (key, value, updated_at) VALUES (?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-    ).bind(switchKey(service), on ? "1" : "0", at),
     auditRecord(
       env.DB,
       actor,
       "integration.set",
       service,
-      { before: { on: before }, after: { on } },
+      {
+        beforeSql: settingsBefore({ on: { key: switchKey(service), unset: true } }),
+        after: { on },
+      },
       at,
     ),
+    env.DB.prepare(
+      `INSERT INTO portal_settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    ).bind(switchKey(service), on ? "1" : "0", at),
   ]);
   return portalIntegrations(env, at);
 }

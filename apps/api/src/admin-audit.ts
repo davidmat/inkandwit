@@ -7,6 +7,9 @@
  * `auditRecord` returns the statement for the caller's batch. Where the change is made only when
  * a condition holds (an invite not yet used, no run under way), the record is written `when` the
  * same condition holds, and goes first in the batch, before the change makes the condition false.
+ * The value a change replaces is read by the record's own statement (`beforeSql`), ahead of the
+ * change in the same batch, never by a statement of its own before it: of two changes made at
+ * once, the second then names what the first one set (decision 1030).
  * What is not one write to this database (a paid search, re-embedding every library) is recorded
  * first, as asked for, so it never happens without a record.
  */
@@ -38,7 +41,7 @@ export async function actorOf(db: D1Database, adminId: string, via: AuditVia): P
 const json = (value: unknown) =>
   value === null || value === undefined ? null : JSON.stringify(value);
 
-/** A condition in SQL with its values, written with `?` for each. */
+/** A condition, or a value, in SQL with its values, written with `?` for each. */
 export interface Condition {
   sql: string;
   binds: (string | number | null)[];
@@ -46,21 +49,23 @@ export interface Condition {
 
 /**
  * The statement that writes one record. Put it in the batch that makes the change. With `when`,
- * the record is written only if the condition holds as the statement runs.
+ * the record is written only if the condition holds as the statement runs. `beforeSql` reads the
+ * value before the change, as JSON: the record then goes ahead of the change in the batch.
  */
 export function auditRecord(
   db: D1Database,
   actor: Actor,
   action: string,
   subject: string | null,
-  change: { before?: unknown; after?: unknown } = {},
+  change: { before?: unknown; beforeSql?: Condition; after?: unknown } = {},
   at = now(),
   when?: Condition,
 ): D1PreparedStatement {
+  const before = change.beforeSql ?? { sql: "?", binds: [json(change.before)] };
   return db
     .prepare(
       `INSERT INTO admin_audit (id, admin_id, admin_name, via, action, subject, before, after, created_at)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?${when ? ` WHERE ${when.sql}` : ""}`,
+       SELECT ?, ?, ?, ?, ?, ?, ${before.sql}, ?, ?${when ? ` WHERE ${when.sql}` : ""}`,
     )
     .bind(
       newId(),
@@ -69,11 +74,41 @@ export function auditRecord(
       actor.via,
       action,
       subject,
-      json(change.before),
+      ...before.binds,
       json(change.after),
       at,
       ...(when?.binds ?? []),
     );
+}
+
+/**
+ * What `portal_settings` holds for a record's `before`, as one JSON object: for each name the row
+ * it is stored under and what counts while there is none. A switch is stored as "1" or "0", a
+ * number as its digits; what is no number from zero up counts as not stored, as it does for the
+ * code that uses it.
+ */
+export function settingsBefore(
+  fields: Record<string, { key: string; unset: boolean | number }>,
+): Condition {
+  const parts: string[] = [];
+  const binds: Condition["binds"] = [];
+  for (const [name, { key, unset }] of Object.entries(fields)) {
+    if (typeof unset === "boolean") {
+      // A switch is what it is while unset, unless its row says the other.
+      parts.push(
+        "?, json(CASE (SELECT value FROM portal_settings WHERE key = ?) WHEN ? THEN ? ELSE ? END)",
+      );
+      binds.push(name, key, unset ? "0" : "1", String(!unset), String(unset));
+    } else {
+      parts.push(
+        `?, json(COALESCE((SELECT value FROM portal_settings WHERE key = ?
+          AND CASE WHEN json_valid(value) THEN json_type(value) IN ('integer', 'real')
+            AND CAST(value AS REAL) >= 0 END), ?))`,
+      );
+      binds.push(name, key, String(unset));
+    }
+  }
+  return { sql: `json_object(${parts.join(", ")})`, binds };
 }
 
 type Row = {
