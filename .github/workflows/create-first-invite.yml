@@ -2,7 +2,9 @@ name: Create first invite
 
 # The first invite of an environment that has no account yet (decision 241); every later invite is
 # made on the admin page. With the purpose `passkey`, it is instead a link that adds a passkey to an
-# existing account (decision 578): the admin's, or the one named in `account`. Run `node scripts/create-invite.ts token <environment>` on your own
+# existing account (decision 578): the admin's, or the one named in `account`. With the purpose
+# `member`, on staging only, it is an invite for a new ordinary member: the staging test account
+# (decision 940). Run `node scripts/create-invite.ts token <environment>` on your own
 # computer first: it prints the link to keep and the hash to paste here. Only the hash passes
 # through Actions, so nothing in this run's output can be used to register.
 on:
@@ -18,12 +20,12 @@ on:
         type: string
         required: true
       purpose:
-        description: A first account, or a passkey for an existing account
+        description: A first account, a passkey for an existing account, or (staging only) a new member such as the staging test account
         type: choice
-        options: [first, passkey]
+        options: [first, passkey, member]
         default: first
       account:
-        description: For a passkey, the account's name (empty for the admin's account)
+        description: For a passkey, the account's name (empty for the admin's account); for a member, the new account's name
         type: string
         required: false
 
@@ -37,7 +39,7 @@ concurrency:
 
 jobs:
   invite:
-    name: ${{ inputs.purpose == 'passkey' && 'Passkey link' || 'First invite' }} for ${{ inputs.environment }}
+    name: ${{ inputs.purpose == 'passkey' && 'Passkey link' || inputs.purpose == 'member' && 'Member invite' || 'First invite' }} for ${{ inputs.environment }}
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
