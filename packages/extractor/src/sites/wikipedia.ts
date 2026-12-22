@@ -17,7 +17,6 @@ const REMOVE = [
   "sup.reference",
   ".reference",
   ".mw-editsection",
-  ".gallery",
   ".hatnote",
   ".toc",
   "#toc",
@@ -111,6 +110,8 @@ export const wikipedia: SiteExtractor = {
   extract(document, url) {
     const root = document.querySelector("#mw-content-text .mw-parser-output");
     if (!root) return null;
+    keepRecordings(root, document);
+    keepGalleries(root, document);
     for (const selector of REMOVE)
       for (const el of Array.from(root.querySelectorAll(selector))) el.remove();
     // Definition boxes are one-cell tables holding paragraphs: keep the paragraphs.
@@ -142,6 +143,43 @@ export const wikipedia: SiteExtractor = {
       : { blocks };
   },
 };
+
+function figure(document: Document, media: Element, caption: Element | null | undefined): Element {
+  const el = document.createElement("figure");
+  el.append(media);
+  if (caption?.textContent?.trim()) {
+    const words = document.createElement("figcaption");
+    words.append(...Array.from(caption.childNodes));
+    el.append(words);
+  }
+  return el;
+}
+
+/**
+ * A "Listen" box holds a recording and its name. It goes with the other side boxes, so each
+ * recording becomes a figure of its own; a box set in a picture's caption is put after it.
+ */
+function keepRecordings(root: Element, document: Document): void {
+  for (const box of Array.from(root.querySelectorAll(".listen"))) {
+    const place = box.closest("figure") ?? box;
+    const figures = Array.from(box.querySelectorAll("audio")).map((audio) =>
+      figure(document, audio, audio.closest(".haudio")?.querySelector(".listen-file-header")),
+    );
+    place.after(...figures);
+    box.remove();
+  }
+}
+
+/** A gallery is a list of boxes, each a picture and its caption: a figure each. */
+function keepGalleries(root: Element, document: Document): void {
+  for (const gallery of Array.from(root.querySelectorAll("ul.gallery"))) {
+    const figures = Array.from(gallery.querySelectorAll(".gallerybox")).flatMap((box) => {
+      const media = box.querySelector("img, video, audio");
+      return media ? [figure(document, media, box.querySelector(".gallerytext"))] : [];
+    });
+    gallery.replaceWith(...figures);
+  }
+}
 
 /** A section left with nothing but its heading (its only content was a hatnote) is dropped. */
 function withoutEmptySections(blocks: Block[]): Block[] {

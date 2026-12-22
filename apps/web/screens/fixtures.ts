@@ -16,6 +16,8 @@ import type {
   EncyclopediaIndex,
   Entry,
   EntryContent,
+  ExportPlan,
+  ExtensionConnection,
   Highlight,
   Interest,
   Invite,
@@ -39,6 +41,7 @@ import type {
   Setup,
   SignInWays,
   Source,
+  SourceDiscovery,
 } from "@library/schema";
 import { WEBMCP_AGENT_NAME } from "@library/schema";
 
@@ -223,6 +226,17 @@ export const ITEMS: Item[] = [
 
 /** A page its member shared with the admin two days ago (Report a problem), opened since. */
 export const SHARED_ITEM = "a2";
+/** A library that comes in several archives (decision 965). */
+export const EXPORT_PLAN: ExportPlan = {
+  parts: [
+    { id: "data", kind: "data", count: 0, bytes: null },
+    { id: "items-1", kind: "items", count: 500, bytes: null },
+    { id: "items-2", kind: "items", count: 318, bytes: null },
+    { id: "files-1", kind: "files", count: 412, bytes: 498_000_000 },
+    { id: "files-2", kind: "files", count: 77, bytes: 143_000_000 },
+  ],
+};
+
 /** Where the extension and the connector are found, as production answers (decision 848). */
 export const SETUP: Setup = {
   extensionStore: "https://chromewebstore.google.com/detail/abcdefghijklmnopabcdefghijklmnop",
@@ -247,9 +261,62 @@ export const DELETED: Item[] = [
   }),
 ];
 
-export const itemById = (id: string) => [...ITEMS, ...DELETED].find((i) => i.id === id);
+/** An article with everything a body can play (docs/mixed-media.md); in no list, only by address. */
+const MIXED_ITEM = item({
+  id: "mm1",
+  title: "How a riso print is made",
+  author: "Ines Prado",
+  site: "print.example.org",
+  url: "https://print.example.org/riso",
+  createdAt: NOW - 3 * HOUR,
+});
+
+export const itemById = (id: string) => [...ITEMS, ...DELETED, MIXED_ITEM].find((i) => i.id === id);
 
 const p = (text: string): Block => ({ type: "paragraph", content: [{ text }] });
+
+/** A poster drawn here, so a test asks no site for a picture. */
+const poster = (words: string) =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="#2f5ae0"/><circle cx="930" cy="330" r="210" fill="#ff7fb6"/><text x="70" y="640" font-family="sans-serif" font-size="76" font-weight="800" fill="#fff">${words}</text></svg>`,
+  )}`;
+
+export const MIXED: Block[] = [
+  p(
+    "A riso press prints one colour at a time, through a stencil it cuts itself. Two passes that do not quite meet give the print its look, and no two sheets are the same.",
+  ),
+  {
+    type: "video",
+    src: "https://media.example.org/drum.mp4",
+    poster: poster("The drum"),
+    caption: [{ text: "The drum turns once for every sheet." }],
+    duration: 48,
+  },
+  { type: "heading", level: 2, content: [{ text: "Cutting the stencil" }] },
+  p("The talk below shows the whole process, from the scan to the first sheet."),
+  {
+    type: "video",
+    src: "https://www.youtube.com/watch?v=riso-print1",
+    poster: poster("The talk"),
+  },
+  p("Watch the second colour land beside the first:"),
+  {
+    type: "video",
+    src: "https://media.example.org/overprint.mp4",
+    poster: poster("Overprint"),
+    loop: true,
+  },
+  { type: "heading", level: 2, content: [{ text: "What it sounds like" }] },
+  {
+    type: "audio",
+    src: "https://media.example.org/press.mp3",
+    title: "The press at ninety sheets a minute",
+    caption: [{ text: "Recorded in the shop, with the lid open." }],
+  },
+  p("The playlist the printers work to:"),
+  { type: "embed", url: "https://open.spotify.com/embed/playlist/1", title: "Press day" },
+  p("Then the sheets dry overnight, because the ink never quite does."),
+];
 
 const said = (start: number, text: string): Block => ({
   type: "paragraph",
@@ -2168,7 +2235,8 @@ export const CONNECTORS: ConnectorInfo[] = [
   {
     kind: "feed",
     label: "Feed",
-    description: "An RSS, Atom or JSON Feed address, or a site that links to one.",
+    description:
+      "An RSS, Atom or JSON Feed subscription. A site's address works too: a home page, an article, a YouTube channel, a GitHub repository.",
     fields: [
       {
         name: "url",
@@ -2179,8 +2247,48 @@ export const CONNECTORS: ConnectorInfo[] = [
       },
     ],
     listFormat: { name: "OPML", accept: ".opml,.xml,text/x-opml" },
+    finds: "feeds",
   },
 ];
+
+/** What a look for feeds at a site found, in the Subscribe dialog (decision 1010). */
+export const DISCOVERY: SourceDiscovery = {
+  problem: null,
+  sources: [
+    {
+      settings: { url: "https://fieldnotes.example.org/feed/" },
+      title: "Field Notes on Software",
+      detail: "RSS",
+      latest: [
+        { title: "Why queues beat cron jobs", publishedAt: NOW - 2 * 3600_000 },
+        {
+          title:
+            "What a year of keeping every deploy log taught us about the deploys we never look at",
+          publishedAt: NOW - 3 * 86_400_000,
+        },
+        { title: "Small tools, sharp edges", publishedAt: NOW - 12 * 86_400_000 },
+      ],
+      self: false,
+      sourceId: null,
+    },
+    {
+      settings: { url: "https://fieldnotes.example.org/links/atom.xml" },
+      title: "Field Notes: links",
+      detail: "Atom",
+      latest: [{ title: "SQLite as a document format", publishedAt: NOW - 86_400_000 }],
+      self: false,
+      sourceId: "src1",
+    },
+    {
+      settings: { url: "https://fieldnotes.example.org/comments/feed/" },
+      title: "Comments for Field Notes on Software",
+      detail: "RSS",
+      latest: [],
+      self: false,
+      sourceId: null,
+    },
+  ],
+};
 
 /** The member's own address and invitations, in Membership. */
 export const ACCOUNT_EMAIL: AccountEmail = {
@@ -2201,6 +2309,11 @@ export const SIGN_IN_WAYS: SignInWays = {
   googleOffered: false,
   check: "passkey",
 };
+/** Two Chrome extensions connected to the account, the newest first (#240). */
+export const EXTENSION_CONNECTIONS: ExtensionConnection[] = [
+  { id: "a1b2c3d4e5f60718", connectedAt: NOW - 2 * DAY, expiresAt: NOW + 178 * DAY },
+  { id: "0f1e2d3c4b5a6978", connectedAt: NOW - 40 * DAY, expiresAt: NOW + 140 * DAY },
+];
 /** The Google account that signs in to a member's account, as Membership lists it. */
 export const GOOGLE_WAY: NonNullable<SignInWays["google"]> = {
   label: "david.reads@example.com",

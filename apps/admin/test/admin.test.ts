@@ -532,6 +532,45 @@ describe("the pages", () => {
     expect(called("members").length).toBe(1);
   });
 
+  it("pages through the members when one answer does not hold them all (#422)", async () => {
+    const cookie = await signIn();
+    const whole = await (await get("/members", cookie)).text();
+    expect(whole).not.toContain("The next accounts");
+    expect(whole).not.toContain('name="from"');
+    library.membersPage = 1;
+    const first = await (await get("/members", cookie)).text();
+    expect(first).toContain("Accounts 1 to 1 of 2, oldest first.");
+    expect(first).toContain('<a href="/members?from=1">The next accounts</a>');
+    expect(first).not.toContain('action="/members/m2/pause"');
+    const second = await (await get("/members?from=1", cookie)).text();
+    expect(second).toContain("Accounts 2 to 2 of 2, oldest first.");
+    expect(second).toContain('<a href="/members">The first accounts</a>');
+    expect(second).toContain('href="/members/m2/remove?from=1"');
+    // A change on a later page comes back to that page, taken or refused.
+    expect(second).toMatch(/action="\/members\/m2\/pause"[\s\S]*?name="from" value="1"/);
+    const paused = await post("/members/m2/pause", cookie, { from: "1" });
+    expect(paused.status).toBe(303);
+    expect(paused.headers.get("Location")).toBe("/members?from=1");
+    const again = await post("/members/m2/pause", cookie, { from: "1" });
+    expect(again.status).toBe(409);
+    expect(await again.text()).toContain("Accounts 2 to 2 of 2");
+    const invites = await post("/members/m2/invites", cookie, { left: "2", from: "1" });
+    expect(invites.headers.get("Location")).toBe("/members?from=1");
+    // Ways to sign in sit on every page, and come back to the one they were set on.
+    expect(second).toMatch(
+      /action="\/ways\/google" id="ways">\s*<input type="hidden" name="from" value="1"/,
+    );
+    const google = await post("/ways/google", cookie, { on: "1", from: "1" });
+    expect(google.headers.get("Location")).toBe("/members?from=1#ways");
+    // The removal's own page finds the account on the page it was linked from.
+    const remove = await (await get("/members/m2/remove?from=1", cookie)).text();
+    expect(remove).toContain("Remove ");
+    expect(remove).toContain('href="/members?from=1"');
+    expect(await (await get("/members?from=7", cookie)).text()).toContain(
+      "No account from here on: there are 2.",
+    );
+  });
+
   it("shows who signs in with Google, and turns it on and off where there is a client", async () => {
     const cookie = await signIn();
     // Whether a Google account opens an account, never which one: the stand-in's second member.

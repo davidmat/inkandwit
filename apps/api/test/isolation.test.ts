@@ -11,8 +11,9 @@
  */
 import { ExtensionSession, Me, SaveResponse } from "@library/schema";
 import { CONTRACT, type Operation } from "@library/schema/contract";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AssistantService } from "../src/assistant-service";
+import { useLinkWeb } from "../src/link-check";
 import type { PipelineMessage } from "../src/pipeline";
 import { newVapidKey } from "../src/web-push";
 import {
@@ -55,6 +56,7 @@ const OWNED: [prefix: string, params: Record<string, keyof Library | "literal">]
   ["/drafts/{id}", { id: "draft" }],
   ["/push/devices/{id}", { id: "device" }],
   ["/membership/passkeys/{id}", { id: "passkey" }],
+  ["/membership/extensions/{id}", { id: "extension" }],
 ];
 
 /** How Bob's call must end. */
@@ -73,6 +75,11 @@ const BODIES: Record<string, (a: Library) => { body: unknown; outcome?: Outcome;
     save: () => ({ body: { url: "https://example.com/bobs-own" } }),
     // Reads the links and keeps nothing: there is nothing of Alice's to point at.
     checkLinks: () => ({ body: { urls: ["https://example.com/bobs-own"] } }),
+    // Reads a site and keeps nothing: there is nothing of Alice's to point at. That a feed she
+    // follows is not called followed to Bob is in link-check.test.ts.
+    discoverSources: () => ({
+      body: { kind: "feed", settings: { address: "https://example.com/bobs-own" } },
+    }),
     upload: () => ({ body: null }),
     updateItem: () => ({ body: { doNotProcess: true } }),
     moveToShelf: () => ({ body: { shelf: "reference" } }),
@@ -217,7 +224,10 @@ describe("every library stays private", () => {
   let library: Library;
   const personal = CONTRACT.filter((o) => o.auth !== false && !o.admin);
 
+  // The two routes that read a member's links find nothing there, and no test asks the network.
+  afterAll(() => useLinkWeb(null));
   beforeAll(async () => {
+    useLinkWeb(async () => new Response("not found", { status: 404 }));
     alice = await createUser("Alice");
     bob = await createUser("Bob");
     // Bob's passkey checked who he is a moment ago, so that no route refuses him for that.
@@ -318,7 +328,8 @@ describe("every library stays private", () => {
 
   /**
    * What only the web app's own session may do (`webSession` in index.ts): change the account's
-   * address or its ways to sign in, close it, or send an invitation. The extension's session is
+   * address or its ways to sign in, close it, send an invitation, download the whole library, or
+   * see and end its extensions' sessions. The extension's session is
    * answered 403 there before anything is looked up, for its own account too, so that answer says
    * nothing about anyone's things.
    */
@@ -330,6 +341,10 @@ describe("every library stays private", () => {
     "removePasskey",
     "removeGoogle",
     "sendInvite",
+    "exportPlan",
+    "exportArchive",
+    "extensionConnections",
+    "disconnectExtension",
   ];
 
   // Criterion 20: a second member's extension reaches only their own library. The extension has

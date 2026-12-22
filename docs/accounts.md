@@ -91,7 +91,7 @@ The API refuses a caller who asks too often, with status 429 and `Retry-After: 6
 | The request slip on the landing page | 3 a minute | the caller's connection |
 | Asking for a link back into an account | 5 calls a minute | the caller's connection |
 | Saving: a link, a page from the extension, an upload, an entry, an accepted suggestion, by a member or by their connected assistant | 60 a minute | the member |
-| Links Add checks before saving (whether each is a feed) | 120 links a minute | the member |
+| Links Add checks before saving (whether each is a feed), and looks for a site's feeds in Subscribe, each of which counts as twelve (a look reads 24 addresses at most, most under ten) | 120 links a minute | the member |
 
 The sign-in card first asks whether Google is offered, which is one call. A sign-in is then two more, with a passkey or with Google (the way there and the way back). Making an account is three calls (the page first asks what its link is for); made with Google it is two of those and a sign-in. So the first two limits allow fewer attempts than calls. The web app keeps a save that was refused and sends it again by itself, as it does for a save made offline; the extension shows the message. The counts are Cloudflare's (the Workers Rate Limiting binding): they are kept for a minute at the place the call arrived, they are approximate, and the address they are counted by is not stored by the app. They stop a caller who hammers a door. How much a member may use over a day and a month is a separate matter: [Fair use](#fair-use).
 
@@ -266,6 +266,18 @@ A member deletes their own account in the web app, at the end of **Account** in 
 
 Within the 30 days, signing in with the passkey says on which day the account will be gone and offers **Keep my account**. The passkey is asked for once more, and the account is open again with everything in it. An account that the admin removed cannot be kept this way: its member is told to ask the admin.
 
+## Download everything
+
+**Your data** in Membership lists the archives your library makes, and each is downloaded with its own link (decision 965). They are ZIP files, and they open everywhere:
+
+- **Data**: a README that says what is where, your Encyclopedia pages and your drafts as Markdown, and every other thing that is kept about you as JSON, a file for each kind.
+- **Items**, 500 to an archive: each thing you saved as Markdown to read, with its summary, your highlights and notes, and its text; and as JSON with everything read from it.
+- **Files**, up to 500 files or 500 MB to an archive: the saved copies of pages, your uploads, recordings and captures.
+
+Nothing is prepared or kept for it: an archive is written while it is downloaded. Only the web app's own session can do it, not the extension or a connected assistant.
+
+The README names what is left out and why: secrets such as the keys of a session, copies of what is in the archives already, and what your use cost, which no member is shown (decision 840). For the admin and whoever changes the app: `EXPORT` in `apps/api/src/export.ts` has a rule for every table with a member's rows, and a test fails when one is missing.
+
 ## What deletion removes
 
 The background job **Account removals** (`removals`, every 15 minutes) first deletes the requests for an invitation that waited 90 days, the links back into an account that were made more than a day ago, the unused invites that closed 30 days ago, what was kept for a round trip to Google that did not come back in its 10 minutes, and what was kept of a page shared with Report a problem once its share was stopped or is 30 days old ([Admin portal](admin-portal.md#reports)). It then looks for accounts whose day has passed and deletes, in this order (decision 804):
@@ -285,6 +297,10 @@ What is left afterwards (decision 805):
 - A connected assistant's grant is kept by the connector's own Worker. It is revoked the next time the assistant uses it, and it expires by itself after 30 days without use. It opens nothing in the meantime, because every call checks the account.
 - Cloudflare keeps 30 days of history of the database so that a mistake can be undone (D1 Time Travel). Deleted rows are in that history until it ages out. Nothing reads them unless the whole database is restored to an earlier moment.
 
+What goes while an account is open, and after how long, is on a page of its own: [What is kept, and for how long](retention.md).
+
 ## Signing out
 
 Sessions are kept in the database and checked on every request (an API instance trusts a session for at most 30 seconds, decision 412), so signing out in the app ends that session at once. Signing out also removes the offline copies kept on that device.
+
+Each Chrome extension connected to the account is listed in Membership, under **Extension and assistants**, with the day it connected and the day its session ends (half a year later). **Disconnect** deletes that session, and the extension is refused within 30 seconds and asks to be connected again (decision 916). Only the web app's own session can see or end them.

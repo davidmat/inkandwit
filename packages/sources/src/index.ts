@@ -23,13 +23,24 @@ export function connectorFor(kind: string): Connector | undefined {
 /** Every connector, as clients see it: what it is and its subscription form. */
 export function connectorList(): ConnectorInfo[] {
   return [...connectors.values()].map(
-    ({ kind, label, description, fields, accountFields, importList, listFormat }) => ({
+    ({
+      kind,
+      label,
+      description,
+      fields,
+      accountFields,
+      importList,
+      listFormat,
+      discover,
+      finds,
+    }) => ({
       kind,
       label,
       description,
       fields,
       ...(accountFields?.length ? { accountFields } : {}),
       ...(importList && listFormat ? { listFormat } : {}),
+      ...(discover && finds ? { finds } : {}),
     }),
   );
 }

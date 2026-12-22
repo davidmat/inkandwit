@@ -1,4 +1,4 @@
-import type { ConnectorInfo, Entry, Source } from "@library/schema";
+import type { ConnectorInfo, DiscoveredSource, Entry, Source } from "@library/schema";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -320,6 +320,127 @@ describe("Periodicals", () => {
     expect(await screen.findByText(/^No subscriptions yet\./)).toBeTruthy();
     expect(screen.queryByRole("list", { name: "Subscriptions" })).toBeNull();
     expect(screen.getAllByRole("button", { name: "Subscribe…" })).toHaveLength(1);
+  });
+
+  describe("finding what an address leads to (decision 1010)", () => {
+    const FINDER: ConnectorInfo = { ...FEED_CONNECTOR, finds: "feeds" };
+    const found = (address: string, over: Partial<DiscoveredSource> = {}): DiscoveredSource => ({
+      settings: { address },
+      title: address.replace("https://site.example/", "Site: "),
+      detail: "RSS",
+      latest: [{ title: `Newest of ${address}`, publishedAt: Date.UTC(2026, 11, 4) }],
+      self: false,
+      sourceId: null,
+      ...over,
+    });
+    async function look(over: Partial<Api>, address = "site.example") {
+      const subscribe = vi.fn(async () => source({}));
+      const used = { subscribe, ...over };
+      render(
+        <Periodicals api={api({ connectors: async () => ({ connectors: [FINDER] }), ...used })} />,
+      );
+      const form = await openSubscribe();
+      fireEvent.change(within(form).getByLabelText("Feed or site address"), {
+        target: { value: address },
+      });
+      fireEvent.click(within(form).getByRole("button", { name: "Find feeds" }));
+      return { form, subscribe: used.subscribe };
+    }
+    const boxes = (form: HTMLElement) => within(form).getAllByRole<HTMLInputElement>("checkbox");
+
+    it("offers the feeds found, the first one not followed ticked, and subscribes to the ticked", async () => {
+      const discoverSources = vi.fn(async () => ({
+        problem: null,
+        sources: [
+          found("https://site.example/a", { sourceId: "s9" }),
+          found("https://site.example/b"),
+          found("https://site.example/c"),
+        ],
+      }));
+      const { form, subscribe } = await look({ discoverSources });
+      const group = await within(form).findByRole("group", { name: "Found at site.example" });
+      expect(discoverSources).toHaveBeenCalledWith("feed", { address: "site.example" });
+      expect(subscribe).not.toHaveBeenCalled();
+      expect(boxes(form).map((b) => [b.checked, b.disabled])).toEqual([
+        [false, true],
+        [true, false],
+        [false, false],
+      ]);
+      expect(group.textContent).toContain("Already subscribed · RSS · site.example/a");
+      expect(group.textContent).toContain("Newest of https://site.example/b");
+      fireEvent.click(within(form).getByRole("checkbox", { name: "Site: c" }));
+      fireEvent.click(within(form).getByRole("button", { name: "Subscribe to 2" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(vi.mocked(subscribe).mock.calls).toEqual([
+        ["feed", { address: "https://site.example/b" }],
+        ["feed", { address: "https://site.example/c" }],
+      ]);
+    });
+
+    it("subscribes at once to an address that is a feed itself", async () => {
+      const { subscribe } = await look({
+        discoverSources: async () => ({
+          problem: null,
+          sources: [found("https://site.example/feed", { self: true })],
+        }),
+      });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(subscribe).toHaveBeenCalledWith("feed", { address: "https://site.example/feed" });
+    });
+
+    it("says when nothing was found, and offers to subscribe anyway only when the site could not be read", async () => {
+      const discoverSources = vi
+        .fn()
+        .mockResolvedValueOnce({ problem: null, sources: [] })
+        .mockResolvedValueOnce({ problem: "The site did not answer.", sources: [] });
+      const { form, subscribe } = await look({ discoverSources });
+      const status = within(form).getByRole("status");
+      await waitFor(() => expect(status.textContent).toBe("No feeds found at site.example."));
+      expect(within(form).queryByRole("button", { name: "Subscribe anyway" })).toBeNull();
+      fireEvent.click(within(form).getByRole("button", { name: "Find feeds" }));
+      fireEvent.click(await within(form).findByRole("button", { name: "Subscribe anyway" }));
+      expect(status.textContent).toContain("The site did not answer.");
+      await waitFor(() =>
+        expect(subscribe).toHaveBeenCalledWith("feed", { address: "site.example" }),
+      );
+    });
+
+    it("forgets what was found when the address changes", async () => {
+      const { form } = await look({
+        discoverSources: async () => ({
+          problem: null,
+          sources: [found("https://site.example/a")],
+        }),
+      });
+      await within(form).findByRole("checkbox");
+      fireEvent.change(within(form).getByLabelText("Feed or site address"), {
+        target: { value: "other.example" },
+      });
+      expect(within(form).queryByRole("checkbox")).toBeNull();
+      expect(within(form).getByRole("button", { name: "Find feeds" })).toBeTruthy();
+    });
+
+    it("keeps what is left to do when one of several is refused", async () => {
+      const subscribe = vi
+        .fn()
+        .mockResolvedValueOnce(source({ id: "s2" }))
+        .mockRejectedValueOnce(new Error("Too many tries."));
+      const { form } = await look({
+        subscribe,
+        discoverSources: async () => ({
+          problem: null,
+          sources: [found("https://site.example/a"), found("https://site.example/b")],
+        }),
+      });
+      fireEvent.click(await within(form).findByRole("checkbox", { name: "Site: b" }));
+      fireEvent.click(within(form).getByRole("button", { name: "Subscribe to 2" }));
+      expect((await within(form).findByRole("alert")).textContent).toBe("Too many tries.");
+      expect(boxes(form).map((b) => [b.checked, b.disabled])).toEqual([
+        [false, true],
+        [true, false],
+      ]);
+      expect(within(form).getByRole("button", { name: "Subscribe" })).toBeTruthy();
+    });
   });
 
   it("says why an action failed", async () => {
