@@ -49,7 +49,9 @@ export async function seenLately(db: D1Database, userId: string, at = now()): Pr
 /**
  * Whether the member added anything to the library after `since`: an item, a highlight or
  * capture, or a note. What the Librarian writes (pages, cards, tags) is not material, so a run
- * never earns the next one by its own work. Each is asked by when it was made, never by when it
+ * never earns the next one by its own work: no tool of the Librarian's makes an item, since a pick
+ * of its own is a suggestion until the member takes it (`acquire.ts` is called by the member's
+ * routes, their cards and their own assistants only). Each is asked by when it was made, never by when it
  * last changed: the Librarian changes a member's rows too (merging two items moves their notes
  * and highlights), and a note has no column that says who changed it.
  */
