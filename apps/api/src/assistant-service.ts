@@ -12,6 +12,7 @@
  * Library session and issues a one-time ticket for one authorisation request, which the MCP Worker
  * redeems with `signIn`.
  */
+
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { contentText } from "@library/reader/text";
 import type {
@@ -38,6 +39,7 @@ import type {
 import { connectorList } from "@library/sources";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
+import { noteSeen } from "./agent/idle";
 import { AgentBudgetRefused, agentRuntime } from "./agent/runtime";
 import { modelsFor } from "./ai";
 import { AssistantActions } from "./assistant";
@@ -143,12 +145,18 @@ export class AssistantService extends WorkerEntrypoint<Env> implements Assistant
     return { userId: user.id, name: user.name };
   }
 
+  /**
+   * Whether the account is open, asked by the connector as it takes a member's token. A member
+   * who uses the library through an assistant alone is here too (decision 990), so the call
+   * notes them as seen, at most once an hour and never at the cost of the answer.
+   */
   async userActive(userId: string): Promise<boolean> {
     const user = await this.env.DB.prepare(
-      "SELECT id FROM users WHERE id = ? AND paused_at IS NULL",
+      "SELECT id, seen_at FROM users WHERE id = ? AND paused_at IS NULL",
     )
       .bind(userId)
-      .first();
+      .first<{ id: string; seen_at: number | null }>();
+    if (user) await noteSeen(this.env.DB, user.id, user.seen_at).catch(() => {});
     return user !== null;
   }
 
