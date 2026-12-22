@@ -30,7 +30,7 @@ import { runRetention } from "./retention";
 import { rollUp } from "./statistics";
 import { measureStorage } from "./storage";
 import { retryUnrendered } from "./unrendered";
-import { newId, now } from "./util";
+import { errorText, newId, now } from "./util";
 
 /** The queue message for an admin's run. */
 export type JobMessage = { stage: "job"; job: JobName; runId: string };
@@ -145,10 +145,6 @@ const live = (since: string) =>
   `((status = 'queued' AND queued_at > ${since}) OR (status = 'running' AND COALESCE(started_at, queued_at) > ${since}))`;
 /** Runs are kept this long. */
 const KEEP_RUNS_MS = 14 * 86_400_000;
-
-function errorText(error: unknown): string {
-  return (error instanceof Error ? error.message : String(error)).slice(0, 500);
-}
 
 async function finish(db: D1Database, id: string, result: Counts | null, error: string | null) {
   await db

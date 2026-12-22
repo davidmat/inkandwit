@@ -5,8 +5,9 @@
  * file that is compressed already (a PDF, a recording, a picture) goes in deflate's own
  * "stored" blocks: the format is the same, and no time is spent on compressing it again.
  *
- * No ZIP64: an archive holds under 4 GB and 65,535 entries, which `export.ts` stays well below
- * and `zip` checks.
+ * No ZIP64: an archive holds under 4 GB and 65,535 entries. `export.ts` stays well below: a part
+ * is 500 files or 500 MB, and the largest single file the app keeps is a recording of 240 MB
+ * (`MAX_AUDIO_BYTES` in `media.ts`). `zip` still checks.
  */
 import { crc32 } from "node:zlib";
 

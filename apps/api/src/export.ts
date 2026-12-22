@@ -141,13 +141,16 @@ const PartId = z.discriminatedUnion("k", [
     from: z.string(),
     to: z.string().nullable(),
   }),
-  // So many files, from one of a folder on and through the folders after it.
+  // The files after one of a folder up to another, that one included, which may be in a later
+  // folder. An end and not a number of files: one saved or deleted since the list was made then
+  // moves no other file from one archive to the next.
   z.object({
     k: z.literal("files"),
     n: z.number().int(),
     folder: z.number().int().min(0),
     after: z.string().nullable(),
-    count: z.number().int().min(1).max(FILES_A_PART),
+    toFolder: z.number().int().min(0),
+    to: z.string(),
   }),
 ]);
 type PartId = z.infer<typeof PartId>;
@@ -227,18 +230,18 @@ export async function exportPlan(
 
   let n = 0;
   let open: { folder: number; after: string | null; count: number; bytes: number } | null = null;
+  let last: { folder: number; rest: string } | null = null;
   const close = () => {
-    if (!open) return;
+    if (!open || !last) return;
     const { folder, after, count, bytes } = open;
     parts.push({
-      id: encode({ k: "files", n: ++n, folder, after, count }),
+      id: encode({ k: "files", n: ++n, folder, after, toFolder: last.folder, to: last.rest }),
       kind: "files",
       count,
       bytes,
     });
     open = null;
   };
-  let last: { folder: number; rest: string } | null = null;
   for await (const file of filesOf(env.SNAPSHOTS, userId)) {
     if (open && (open.count >= FILES_A_PART || open.bytes + file.size > BYTES_A_PART)) close();
     open ??= {
@@ -531,9 +534,9 @@ async function* fileEntries(
   userId: string,
   part: Extract<PartId, { k: "files" }>,
 ): AsyncGenerator<ZipEntry> {
-  let left = part.count;
   for await (const file of filesOf(bucket, userId, part.folder, part.after)) {
-    if (left-- <= 0) return;
+    if (file.folder > part.toFolder || (file.folder === part.toFolder && file.rest > part.to))
+      return;
     const object = await bucket.get(file.key);
     // Deleted since the list was made.
     if (!object) continue;
@@ -555,7 +558,7 @@ export function readme(at: number): string {
   const left = rules.filter(([, rule]) => "out" in rule) as [MemberTable, { out: string }][];
   return `# Your Ink & Wit library
 
-Everything Ink & Wit keeps about you and for you, as it was on ${day(at)}. A larger library comes in more than one archive; unpack them into the same folder.
+What Ink & Wit keeps for you and about you, as it was on ${day(at)}. What is left out is at the end, with the reason. A larger library comes in more than one archive; unpack them into the same folder.
 
 ## What is where
 

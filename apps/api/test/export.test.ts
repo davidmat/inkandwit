@@ -103,6 +103,26 @@ describe("a member's archives", () => {
     expect(readme(0)).not.toContain("undefined");
   });
 
+  it("hold each file once when files come and go between the list and the downloads", async () => {
+    const carol = await createUser("Carol");
+    const key = (name: string) => `captures/${carol.id}/item/${name}`;
+    const names = Array.from({ length: 502 }, (_, i) => String(i).padStart(4, "0"));
+    for (const name of names) await env.SNAPSHOTS.put(key(name), name);
+    const files = (await exportPlan(testEnv, carol.id)).parts.filter((p) => p.kind === "files");
+    expect(files.map((part) => part.count)).toEqual([500, 2]);
+    // One more in the first archive's range, one less, and the last of that archive itself.
+    await env.SNAPSHOTS.put(key("0001-new"), "new");
+    await env.SNAPSHOTS.delete([key("0007"), key("0008"), key("0499")]);
+    const got: string[] = [];
+    for (const part of files) {
+      const archive = exportPart(testEnv, carol.id, part.id);
+      const unpacked = await unzip(await new Response(archive?.body).arrayBuffer());
+      got.push(...[...unpacked.values()].map(text));
+    }
+    const left = names.filter((name) => !["0007", "0008", "0499"].includes(name));
+    expect(got.sort()).toEqual([...left, "new"].sort());
+  });
+
   it("hold nothing of another member, also when asked for with that member's parts", async () => {
     const hers = (await (
       await call("/membership/export", { cookie: alice.cookie })

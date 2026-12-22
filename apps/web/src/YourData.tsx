@@ -71,8 +71,9 @@ export function DownloadSection({ api }: { api: Api }) {
             })}
           </ul>
           <p className="muted">
-            Unpack them into the same folder. The first one has a README that says what is where. A
-            large archive takes a while, and what you save from now on is not in this list.
+            Unpack them into the same folder. The first one has a README that says what is where,
+            and what is left out and why. A large archive takes a while, and what you save from now
+            on is not in this list.
           </p>
         </>
       ) : (
