@@ -300,7 +300,6 @@ app.get("/statistics", async (c) => {
   );
 });
 
-// Integrations (decision 844): each outside service with its switch, state and figures.
 // What the keeper knows (decision 1079). `/health` is this Worker's own, for the deploy's check.
 app.get("/app-health", async (c) => {
   const health = need(await library(c.env).health(c.var.token));
@@ -320,6 +319,7 @@ app.get("/app-health", async (c) => {
     : page(c, "Health", "health", <HealthPage health={health} />);
 });
 
+// Integrations (decision 844): each outside service with its switch, state and figures.
 app.get("/integrations", async (c) => {
   const integrations = need(await library(c.env).integrations(c.var.token));
   return page(c, "Integrations", "integrations", <IntegrationsPage integrations={integrations} />);
