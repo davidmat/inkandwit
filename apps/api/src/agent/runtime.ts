@@ -9,7 +9,8 @@ import { accountOpen } from "../members";
 /** Work handed to a user's Librarian. Events and schedules start it (decision 36). */
 export type AgentTask =
   /** The daily queue review, then optional insights. */
-  | { kind: "review" }
+  /** `always`: an admin's "Run now", which does not ask whether there is anything to do. */
+  | { kind: "review"; always?: boolean }
   /** Read new Periodicals entries and promote picks to Acquisitions. */
   | { kind: "periodicals" }
   /** Search the web on the owner's Topics and suggest what is worth it (decision 186). */

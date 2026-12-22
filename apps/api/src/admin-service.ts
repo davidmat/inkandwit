@@ -37,7 +37,7 @@ import type {
   PortalAdmin,
   PortalFairUse,
   PortalIntegration,
-  PortalMember,
+  PortalMembers,
   PortalOverview,
   PortalReport,
   PortalReportDetail,
@@ -48,7 +48,7 @@ import type {
   ReportCopy,
   WebSearchTrial,
 } from "@library/schema";
-import { MEMBER_CHANGES } from "@library/schema";
+import { MEMBER_CHANGES, MEMBERS_PAGE } from "@library/schema";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import {
@@ -261,9 +261,13 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     };
   }
 
-  async members(token: string): Promise<Answer<PortalMember[]>> {
+  async members(token: string, from = 0): Promise<Answer<PortalMembers>> {
     if (!(await this.#actor(token))) return REFUSED;
     const at = now();
+    const skip = Number.isSafeInteger(Number(from)) && Number(from) > 0 ? Number(from) : 0;
+    const total = await this.env.DB.prepare("SELECT COUNT(*) AS n FROM users").first<{
+      n: number;
+    }>();
     // The account only: nothing here reads a library.
     const { results } = await this.env.DB.prepare(
       `SELECT u.id, u.name, u.admin, u.created_at, u.paused_at, u.paused_by, u.removal_at,
@@ -274,9 +278,9 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
          (SELECT COUNT(*) FROM credentials c WHERE c.user_id = u.id) AS passkeys,
          (SELECT COUNT(*) FROM identities g WHERE g.user_id = u.id AND g.provider = 'google') AS google,
          (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?1) AS last_sign_in
-       FROM users u ORDER BY u.created_at, u.id LIMIT 500`,
+       FROM users u ORDER BY u.created_at, u.id LIMIT ?2 OFFSET ?3`,
     )
-      .bind(at)
+      .bind(at, MEMBERS_PAGE, skip)
       .all<{
         id: string;
         name: string;
@@ -293,7 +297,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
         google: number;
         last_sign_in: number | null;
       }>();
-    return results.map((row) => ({
+    const members = results.map((row) => ({
       id: row.id,
       name: row.name,
       admin: row.admin === 1,
@@ -308,6 +312,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
       emailVerified: row.email_verified_at !== null,
       invitesLeft: Math.max(0, row.invites_granted - row.invites_held),
     }));
+    return { total: total?.n ?? 0, from: skip, members };
   }
 
   async changeMember(

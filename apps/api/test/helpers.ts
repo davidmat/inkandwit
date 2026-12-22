@@ -91,8 +91,10 @@ export async function createUser(name = "Test user"): Promise<{ id: string; cook
       "INSERT INTO invites (id, token_hash, created_at, expires_at, used_at, used_by) VALUES (?, ?, ?, ?, ?, ?)",
     ).bind(inviteId, await sha256Hex(randomToken()), at, at + 1, at, id),
     env.DB.prepare(
-      "INSERT INTO users (id, name, invite_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-    ).bind(id, name, inviteId, at, at),
+      // Seen now, as a member who has just signed in is: the Librarian's own runs wait for one who
+      // stays away (decision 990), and a test of that sets `seen_at` itself.
+      "INSERT INTO users (id, name, invite_id, created_at, updated_at, seen_at) VALUES (?, ?, ?, ?, ?, ?)",
+    ).bind(id, name, inviteId, at, at, at),
     env.DB.prepare(
       "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
     ).bind(await sha256Hex(token), id, at, at + 3600_000),

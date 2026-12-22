@@ -157,6 +157,11 @@ export const ItemMedia = z.object({
      * edited transcript published as the page's text, without timings; decision 470).
      */
     source: z.enum(["captions", "transcribe", "watch", "page"]).nullable(),
+    /**
+     * Lines may be missing: the video model's answer broke part way and what came before was kept
+     * (decision 611). The reader says so and offers to make it again (#215).
+     */
+    partial: z.boolean(),
     error: z.string().nullable(),
   }),
   visual: z.object({
@@ -610,6 +615,29 @@ export const Setup = z.object({
 });
 export type Setup = z.infer<typeof Setup>;
 
+/**
+ * One archive of a member's library to download (decision 965): everything kept about them, some
+ * of their items, or some of their files.
+ */
+export const ExportPart = z.object({
+  /** What to ask `GET /membership/export/archive` for. */
+  id: z.string(),
+  kind: z.enum(["data", "items", "files"]),
+  /** How many items or files are in it; 0 for `data`. */
+  count: z.number().int(),
+  /** The files' size together; null where it is not known before it is written. */
+  bytes: z.number().int().nullable(),
+});
+export type ExportPart = z.infer<typeof ExportPart>;
+export const ExportPlan = z.object({ parts: z.array(ExportPart) });
+export type ExportPlan = z.infer<typeof ExportPlan>;
+export const ExportQuery = z.object({ part: z.string().min(1).max(1000) });
+export type ExportQuery = z.infer<typeof ExportQuery>;
+
+/** Why an archive was not downloaded, as the address says it that the browser is sent back to. */
+export const DOWNLOAD_REFUSALS = ["busy", "gone"] as const;
+export type DownloadRefusal = (typeof DOWNLOAD_REFUSALS)[number];
+
 /** The one-time code the extension's sign-in hand-off gave it (decision 507). */
 export const ExtensionSignInCode = z.object({ code: z.string().min(20).max(200) });
 export type ExtensionSignInCode = z.infer<typeof ExtensionSignInCode>;
@@ -617,3 +645,17 @@ export type ExtensionSignInCode = z.infer<typeof ExtensionSignInCode>;
 /** The extension's own session: a bearer token, shown once (decision 507). */
 export const ExtensionSession = z.object({ token: z.string(), expiresAt: z.number().int() });
 export type ExtensionSession = z.infer<typeof ExtensionSession>;
+
+/** A Chrome extension connected to the account (#240): its own session, never its token. */
+export const ExtensionConnection = z.object({
+  /** Names the connection to disconnect it; it is not the session's token, nor enough to make one. */
+  id: z.string(),
+  connectedAt: z.number().int(),
+  /** When the extension's session ends by itself, and it asks to be connected again. */
+  expiresAt: z.number().int(),
+});
+export type ExtensionConnection = z.infer<typeof ExtensionConnection>;
+
+/** Body of `GET /membership/extensions`: the connected extensions, newest first. */
+export const ExtensionConnections = z.object({ connections: z.array(ExtensionConnection) });
+export type ExtensionConnections = z.infer<typeof ExtensionConnections>;

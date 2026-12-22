@@ -15,7 +15,8 @@ export type Limit =
   | "REQUEST_LIMIT"
   | "RECOVER_LIMIT"
   | "SAVE_LIMIT"
-  | "CHECK_LIMIT";
+  | "CHECK_LIMIT"
+  | "EXPORT_LIMIT";
 type Limits = Pick<Env, Limit>;
 
 /**

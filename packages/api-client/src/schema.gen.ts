@@ -1755,6 +1755,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/membership/extensions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Chrome extensions connected to the account, newest first */
+        get: operations["extensionConnections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/membership/extensions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Disconnects one of the account's Chrome extensions: its session ends */
+        delete: operations["disconnectExtension"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/invites": {
         parameters: {
             query?: never;
@@ -1785,6 +1819,40 @@ export interface paths {
         post?: never;
         /** Withdraws an invitation the member sent that has not been used */
         delete: operations["withdrawInvite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/membership/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The archives that hold everything this library keeps, to download one by one */
+        get: operations["exportPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/membership/export/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One of those archives, written as it is downloaded */
+        get: operations["exportArchive"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2487,9 +2555,29 @@ export interface components {
             /** @constant */
             type: "math";
             latex: string;
+        } | {
+            /** @constant */
+            type: "video";
+            src: string;
+            poster?: string;
+            caption?: components["schemas"]["Inline"][];
+            duration?: number;
+            loop?: boolean;
+        } | {
+            /** @constant */
+            type: "audio";
+            src: string;
+            title?: string;
+            caption?: components["schemas"]["Inline"][];
+            duration?: number;
+        } | {
+            /** @constant */
+            type: "embed";
+            url: string;
+            title?: string;
         };
         /** @enum {string} */
-        BlockType: "paragraph" | "heading" | "code" | "list" | "quote" | "image" | "table" | "math";
+        BlockType: "paragraph" | "heading" | "code" | "list" | "quote" | "image" | "table" | "math" | "video" | "audio" | "embed";
         /** @enum {string} */
         Boldness: "cautious" | "balanced" | "bold";
         Capture: {
@@ -2925,6 +3013,27 @@ export interface components {
         EntryState: "unread" | "read" | "promoted" | "saved" | "expired";
         /** @enum {string} */
         EntryView: "unread" | "all" | "saved";
+        ExportPart: {
+            id: string;
+            /** @enum {string} */
+            kind: "data" | "items" | "files";
+            count: number;
+            bytes: number | null;
+        };
+        ExportPlan: {
+            parts: components["schemas"]["ExportPart"][];
+        };
+        ExportQuery: {
+            part: string;
+        };
+        ExtensionConnection: {
+            id: string;
+            connectedAt: number;
+            expiresAt: number;
+        };
+        ExtensionConnections: {
+            connections: components["schemas"]["ExtensionConnection"][];
+        };
         ExtensionSession: {
             token: string;
             expiresAt: number;
@@ -3106,6 +3215,7 @@ export interface components {
             transcript: {
                 status: components["schemas"]["MediaStageStatus"];
                 source: ("captions" | "transcribe" | "watch" | "page") | null;
+                partial: boolean;
                 error: string | null;
             };
             visual: {
@@ -3149,7 +3259,7 @@ export interface components {
             jobs: components["schemas"]["JobState"][];
         };
         /** @enum {string} */
-        JobName: "stalled" | "periodicals" | "librarian" | "publicist" | "encyclopedia" | "bulletin" | "summaries" | "push" | "x-compliance" | "storage" | "statistics" | "removals";
+        JobName: "stalled" | "periodicals" | "librarian" | "publicist" | "encyclopedia" | "bulletin" | "summaries" | "push" | "x-compliance" | "storage" | "statistics" | "retention" | "removals";
         JobRun: {
             id: string;
             job: components["schemas"]["JobName"];
@@ -7954,6 +8064,66 @@ export interface operations {
             };
         };
     };
+    extensionConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtensionConnections"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    disconnectExtension: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExtensionConnections"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     myInvites: {
         parameters: {
             query?: never;
@@ -8036,6 +8206,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MyInvites"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportPlan"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportArchive: {
+        parameters: {
+            query: {
+                part: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
                 };
             };
             /** @description The request failed; `error` says why. */

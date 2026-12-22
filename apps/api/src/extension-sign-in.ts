@@ -11,7 +11,12 @@
  * 3. The extension exchanges the code at `POST /extension/sessions` for its session. The code
  *    works once, for two minutes, and only from the extension it was made for.
  */
-import { EXTENSION_SIGN_IN_MESSAGE, ExtensionSession, ExtensionSignInCode } from "@library/schema";
+import {
+  EXTENSION_SIGN_IN_MESSAGE,
+  type ExtensionConnections,
+  ExtensionSession,
+  ExtensionSignInCode,
+} from "@library/schema";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import {
@@ -152,4 +157,55 @@ export async function endExtensionSession(c: Context<AppEnv>): Promise<Response>
       .run();
   }
   return c.body(null, 204);
+}
+
+/**
+ * A connection's id: the start of its session's hash. It names the session to its owner and
+ * gives nothing toward its token (#240).
+ */
+const CONNECTION_ID_LENGTH = 16;
+
+/** The account's connected extensions, newest first (#240). */
+export async function extensionConnections(
+  db: D1Database,
+  userId: string,
+  at = now(),
+): Promise<ExtensionConnections> {
+  const { results } = await db
+    .prepare(
+      `SELECT substr(token_hash, 1, ${CONNECTION_ID_LENGTH}) AS id, created_at, expires_at
+       FROM sessions WHERE user_id = ? AND client = 'extension' AND expires_at > ?
+       ORDER BY created_at DESC`,
+    )
+    .bind(userId, at)
+    .all<{ id: string; created_at: number; expires_at: number }>();
+  return {
+    connections: results.map((row) => ({
+      id: row.id,
+      connectedAt: row.created_at,
+      expiresAt: row.expires_at,
+    })),
+  };
+}
+
+/**
+ * Disconnects one of the account's extensions: its session ends, and the extension asks to be
+ * connected again. False when the account has no such connection.
+ */
+export async function disconnectExtension(
+  db: D1Database,
+  userId: string,
+  id: string,
+): Promise<boolean> {
+  if (!/^[0-9a-f]+$/.test(id) || id.length !== CONNECTION_ID_LENGTH) return false;
+  const { results } = await db
+    .prepare(
+      `DELETE FROM sessions WHERE user_id = ? AND client = 'extension'
+         AND substr(token_hash, 1, ${CONNECTION_ID_LENGTH}) = ?
+       RETURNING token_hash`,
+    )
+    .bind(userId, id)
+    .all<{ token_hash: string }>();
+  for (const row of results) forgetSession(row.token_hash, "extension");
+  return results.length > 0;
 }

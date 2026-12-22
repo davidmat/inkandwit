@@ -113,6 +113,18 @@ export interface FairUseMember {
   full: boolean;
 }
 
+/** The most accounts one answer of the members page lists. The portal pages through the rest. */
+export const MEMBERS_PAGE = 500;
+
+/** A page of the accounts, oldest first (#422). */
+export interface PortalMembers {
+  /** How many accounts there are, on every page together. */
+  total: number;
+  /** How many accounts come before the first one listed here. */
+  from: number;
+  members: PortalMember[];
+}
+
 /** The most accounts one answer of fair use lists. The portal pages through the rest. */
 export const FAIR_USE_PAGE = 500;
 
@@ -431,7 +443,8 @@ export interface AdminApi {
   signOut(token: string): Promise<void>;
 
   overview(token: string): Promise<Answer<PortalOverview>>;
-  members(token: string): Promise<Answer<PortalMember[]>>;
+  /** The accounts from the one at `from` on, a page of them at a time, oldest first. */
+  members(token: string, from?: number): Promise<Answer<PortalMembers>>;
   /**
    * Pauses, resumes, removes or restores a member's account. Removing pauses it at once and
    * deletes it after 30 days, until which restoring undoes it. Never an admin's account.

@@ -10,6 +10,7 @@ import { siteExtractors } from "./sites";
 export { botWall } from "./blocked";
 export { codeLanguage, codeText, htmlToBlocks } from "./blocks";
 export { flattenShadowRoots, parseDocument, parseFragment } from "./dom";
+export { EMBED_HOSTS } from "./embedded";
 export { feedBlocks } from "./feed";
 export { blocksToMarkdown, markdownToBlocks } from "./markdown";
 export { assessQuality, blockWords } from "./quality";
@@ -21,6 +22,7 @@ export {
   type XMedia,
   type XPostData,
   type XRun,
+  xVideoHtml,
 } from "./sites/x";
 
 /** Installed versions, recorded with every extraction. A test keeps them in step with package.json. */
@@ -151,7 +153,7 @@ export async function extract(input: ExtractInput): Promise<Extraction> {
     const info = { name: "readability", version: READABILITY_VERSION };
     try {
       const page = parseDocument(input.html);
-      prepareForExtraction(page);
+      prepareForExtraction(page, input.url);
       const article = new Readability<Node>(page, {
         serializer: (node) => node,
       }).parse();
@@ -203,7 +205,7 @@ const RESTORED = new Set([
 
 function runDefuddle(html: string, url: string, contentPatterns: boolean) {
   const page = parseDocument(html);
-  prepareForExtraction(page);
+  prepareForExtraction(page, url);
   return new Defuddle(page, {
     url,
     useAsync: false,

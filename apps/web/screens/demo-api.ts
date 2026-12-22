@@ -120,7 +120,7 @@ export const demoApi: Api = {
       {
         itemId: id,
         player: { kind: "youtube", videoId: "durable-vid1" },
-        transcript: { status: "done", source: "captions", error: null },
+        transcript: { status: "done", source: "captions", partial: false, error: null },
         visual: {
           status: "done",
           scenes: [
@@ -134,7 +134,7 @@ export const demoApi: Api = {
       {
         itemId: id,
         player: null,
-        transcript: { status: "pending", source: null, error: null },
+        transcript: { status: "pending", source: null, partial: false, error: null },
         visual: { status: "none", scenes: [], error: null },
       },
     ),
@@ -206,7 +206,7 @@ export const demoApi: Api = {
   getContent: (id) =>
     ok({
       itemId: id,
-      blocks: id === "v1" ? F.VIDEO : F.ARTICLE,
+      blocks: id === "v1" ? F.VIDEO : id === "mm1" ? F.MIXED : F.ARTICLE,
       extractor: { name: "defuddle", version: "1" },
       quality: 0.9,
     }),
@@ -237,6 +237,8 @@ export const demoApi: Api = {
       note: null,
     }),
   createCapture: () => fail(),
+  exportPlan: () => ok(F.EXPORT_PLAN),
+  exportUrl: (part) => `/screens-media/${part}.zip`,
   captureMediaUrl: (id) => `/screens-media/${id}.png`,
   deleteHighlight: () => ok(undefined),
   addNote: () => fail(),
@@ -505,6 +507,9 @@ export const demoApi: Api = {
         )
       : fail(),
   removePasskey: () => fail(),
+  // Two extensions connected, the newest first; none for a new member.
+  extensionConnections: () => ok({ connections: state === "empty" ? [] : F.EXTENSION_CONNECTIONS }),
+  disconnectExtension: () => ok({ connections: F.EXTENSION_CONNECTIONS.slice(1) }),
   removeGoogle: () => fail(),
   myInvites: () => ok(state === "empty" ? { invites: [], left: 3 } : F.MY_INVITES),
   sendInvite: () => fail(),

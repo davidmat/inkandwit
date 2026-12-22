@@ -5,8 +5,8 @@
  * The text model is the content as one string. Positions in it are what highlights and reading
  * progress store. Rules (the renderer in render.ts produces exactly this text, in order):
  * - inline text as written, inline math as its LaTeX source;
- * - a code block's text exactly, a math block's LaTeX, an image's caption (an image without one
- *   adds nothing);
+ * - a code block's text exactly, a math block's LaTeX, the caption of an image, a video or a
+ *   recording (one without a caption adds nothing); an embed adds nothing;
  * - "\n" between blocks, between list items and between the blocks inside a list item or quote;
  * - "\t" between table cells and "\n" between table rows.
  */
@@ -28,6 +28,8 @@ export function blockText(block: Block): string {
     case "math":
       return block.latex;
     case "image":
+    case "video":
+    case "audio":
       return block.caption ? inlinesText(block.caption) : "";
     case "list":
       return block.items.map((item) => contentText(item)).join("\n");
@@ -37,6 +39,9 @@ export function blockText(block: Block): string {
       return block.rows
         .map((row) => row.cells.map((cell) => inlinesText(cell.content)).join("\t"))
         .join("\n");
+    default:
+      // An embed adds no text, nor does a kind of block this version does not know.
+      return "";
   }
 }
 

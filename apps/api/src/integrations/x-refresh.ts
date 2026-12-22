@@ -1,6 +1,6 @@
 /**
- * X Articles kept in an older layout are read again into the items that hold them (#346, decision
- * 672), so no one has to save the link again, on every run of the cron step `x-compliance`. X is
+ * X Articles kept in an older layout are read again into the items that hold them (#346, decisions
+ * 672 and 1044), so no one has to save the link again, on every run of the cron step `x-compliance`. X is
  * read first; only once the new capture holds the Article's text in the current layout are the
  * items captured again (from that capture, without another read), so an item never loses text it
  * has to a read that came back with less. Once read, a capture is not picked again.
@@ -14,8 +14,8 @@ import { ARTICLE_LAYOUT, type XApi, xArticleLacksText, xCapture } from "./x-api"
 import { xUpkeep } from "./x-booking";
 
 /**
- * Most captures looked at in one run. Only captures kept before the layout was marked match, a
- * set that stops growing with this change, so a capture no item can take (all deleted, or saved
+ * Most captures looked at in one run. Only captures kept in an older layout match, a set
+ * that stops growing once a new layout is deployed, so a capture no item can take (all deleted, or saved
  * from the browser) costs a look, never an X read. They are taken in no set order, so such
  * captures never keep the others out of the run.
  */

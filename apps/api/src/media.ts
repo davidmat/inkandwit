@@ -25,7 +25,7 @@ import type {
 } from "@library/schema";
 import { inlineText, youtubeVideoId } from "@library/schema";
 import { FetchError, readCapped, readTextCapped } from "@library/schema/fetch";
-import { changeRow } from "./changes";
+import { changeRow, changeRowRead } from "./changes";
 import { WorkloadOff } from "./integrations/models";
 import type { Library, SnapshotRecord } from "./library";
 import { appendToItemIndex } from "./search";
@@ -325,6 +325,9 @@ export function transcriptRendition(
     duration: result.cues.at(-1)?.end ?? 0,
     mediaKey: result.mediaKey,
     mediaUrl: result.mediaUrl,
+    // Lines may be missing: the reader says so and offers to make it again (#215). Always
+    // written, so a rendition without it is one made before, read again once (`partialOf`).
+    partial: result.partial === true,
   };
   const generator = `${result.source}@1`;
   return [
@@ -454,7 +457,7 @@ export async function transcribeItem(
       cues: result.cues,
       source: result.source,
       language: result.language,
-      // Stored so that #215 can show it and redo the stage (decision 611).
+      // The rendition carries it too, for the reader (#215).
       ...(result.partial ? { partial: true } : {}),
     }),
     { httpMetadata: { contentType: "application/json" } },
@@ -563,6 +566,43 @@ function stageStatus(job: { status: string } | null, ready: boolean): MediaStage
   return job.status === "failed" ? "failed" : job.status === "done" ? "done" : "pending";
 }
 
+/**
+ * Whether a transcript is partial. A rendition made before #215 has no flag, and a model's
+ * transcript of then kept it only in its file in R2 (decision 611): that file is read once, and
+ * the flag written onto the rendition, so it is never read again.
+ */
+async function partialOf(
+  db: D1Database,
+  userId: string,
+  itemId: string,
+  transcript: Record<string, unknown> | null,
+  bucket?: R2Bucket,
+): Promise<boolean> {
+  if (!transcript) return false;
+  if (typeof transcript.partial === "boolean") return transcript.partial;
+  if (transcript.source !== "watch" || !bucket) return false;
+  const file = await bucket.get(transcriptKey(userId, itemId));
+  if (!file) return false;
+  const partial = ((await file.json()) as { partial?: boolean }).partial === true;
+  const at = now();
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE renditions SET data = json_set(data, '$.partial', json(?)), updated_at = ?
+         WHERE user_id = ? AND item_id = ? AND kind = 'transcript' AND json_extract(data, '$.partial') IS NULL`,
+      )
+      .bind(partial ? "true" : "false", at, userId, itemId),
+    // Clients keep renditions too: the change row says what the row holds now.
+    changeRowRead(db, userId, "rendition", `${itemId}:transcript`, {
+      sql: `SELECT json_object('itemId', item_id, 'kind', kind, 'generator', generator, 'status', status,
+                'data', json(data), 'updatedAt', updated_at) AS fields
+              FROM renditions WHERE user_id = ? AND item_id = ? AND kind = 'transcript'`,
+      bind: [userId, itemId],
+    }),
+  ]);
+  return partial;
+}
+
 /** What the item page needs to play an item and show its transcript and visual pass. */
 export async function itemMedia(
   db: D1Database,
@@ -614,14 +654,24 @@ export async function itemMedia(
     if (src) player = { kind: found?.audio ? "audio" : kind, src };
   }
   const transcribeJob = job("transcribe");
+  const partial = await partialOf(db, library.userId, item.id, transcript, bucket);
   const visualJob = job("visual");
   return {
     itemId: item.id,
     player,
     transcript: {
-      status: stageStatus(transcribeJob, transcript !== null),
+      // A partial transcript being made again is pending, and one whose redo failed says why
+      // beside it (#215).
+      status:
+        partial && (transcribeJob?.status === "queued" || transcribeJob?.status === "running")
+          ? "pending"
+          : stageStatus(transcribeJob, transcript !== null),
       source: (transcript?.source as ItemMedia["transcript"]["source"]) ?? null,
-      error: transcript ? null : (transcribeJob?.error ?? null),
+      partial,
+      error:
+        !transcript || (partial && transcribeJob?.status === "failed")
+          ? (transcribeJob?.error ?? null)
+          : null,
     },
     visual: {
       status: stageStatus(visualJob, visual !== null),
