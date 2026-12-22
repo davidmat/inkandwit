@@ -7,12 +7,13 @@
  * production has the extension in the Chrome Web Store. Without that answer (offline, on a first
  * visit) the guides are offered instead, which say the same.
  */
-import type { Setup } from "@library/schema";
+import type { ExtensionConnection, Setup } from "@library/schema";
 import { useEffect, useState } from "react";
 import type { Api } from "./api";
 import { askToAdd } from "./events";
 import { notify } from "./notify";
 import { NO_HOVER, useMedia } from "./use-media";
+import { day } from "./when";
 
 /** The guides on the docs site, the same pages for every environment (decision 631). */
 export const EXTENSION_GUIDE =
@@ -198,6 +199,79 @@ export function Welcome({ api }: { api: Api }) {
   );
 }
 
+/**
+ * The Chrome extensions connected to the account, each with Disconnect (#240). A disconnected
+ * extension asks to be connected again, which is one click in it.
+ */
+function ConnectedExtensions({ api }: { api: Api }) {
+  const [connections, setConnections] = useState<ExtensionConnection[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let shown = true;
+    api
+      .extensionConnections()
+      .then((answer) => {
+        if (shown) setConnections(answer.connections);
+      })
+      .catch((e: Error) => {
+        if (shown) setError(e.message);
+      });
+    return () => {
+      shown = false;
+    };
+  }, [api]);
+  async function disconnect(id: string) {
+    setBusy(true);
+    setSaid(null);
+    setError(null);
+    try {
+      setConnections((await api.disconnectExtension(id)).connections);
+      setSaid("Disconnected. Within a minute that extension asks to be connected again.");
+    } catch (e) {
+      setError((e as Error).message);
+      // The session may have ended elsewhere (another tab, its end): show the list as it is now.
+      await api.extensionConnections().then(
+        (answer) => setConnections(answer.connections),
+        () => {},
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!connections) return error ? <p role="alert">{error}</p> : null;
+  return (
+    <>
+      {connections.length ? (
+        <ul className="invitation-rows" aria-label="Connected extensions">
+          {connections.map((connection) => (
+            <li key={connection.id} className="invitation-row">
+              <span className="grow passkey-name">
+                <strong>Connected on {day(connection.connectedAt)}</strong>
+                <span className="muted">Signed in until {day(connection.expiresAt)}</span>
+              </span>
+              <button
+                type="button"
+                className="quiet-action"
+                disabled={busy}
+                aria-label={`Disconnect the extension connected on ${day(connection.connectedAt)}`}
+                onClick={() => void disconnect(connection.id)}
+              >
+                Disconnect
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">No extension is connected to your account.</p>
+      )}
+      {said ? <p role="status">{said}</p> : null}
+      {error ? <p role="alert">{error}</p> : null}
+    </>
+  );
+}
+
 /** Membership's part for the same two ways, for a member whose library is no longer empty. */
 export function ConnectionsSection({ api }: { api: Api }) {
   const setup = useSetup(api);
@@ -207,6 +281,7 @@ export function ConnectionsSection({ api }: { api: Api }) {
       <section aria-labelledby="extension-way" className="settings-section own-heading">
         <h2 id="extension-way">The Chrome extension</h2>
         <ExtensionWay setup={setup} />
+        <ConnectedExtensions api={api} />
       </section>
       <section aria-labelledby="connector-way" className="settings-section">
         <h2 id="connector-way">Assistants</h2>

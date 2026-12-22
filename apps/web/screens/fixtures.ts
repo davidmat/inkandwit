@@ -18,6 +18,7 @@ import type {
   Entry,
   EntryContent,
   ExportPlan,
+  ExtensionConnection,
   Highlight,
   Interest,
   Invite,
@@ -2324,6 +2325,11 @@ export const SIGN_IN_WAYS: SignInWays = {
   googleOffered: false,
   check: "passkey",
 };
+/** Two Chrome extensions connected to the account, the newest first (#240). */
+export const EXTENSION_CONNECTIONS: ExtensionConnection[] = [
+  { id: "a1b2c3d4e5f60718", connectedAt: NOW - 2 * DAY, expiresAt: NOW + 178 * DAY },
+  { id: "0f1e2d3c4b5a6978", connectedAt: NOW - 40 * DAY, expiresAt: NOW + 140 * DAY },
+];
 /** The Google account that signs in to a member's account, as Membership lists it. */
 export const GOOGLE_WAY: NonNullable<SignInWays["google"]> = {
   label: "david.reads@example.com",
