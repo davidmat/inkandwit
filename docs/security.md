@@ -126,7 +126,7 @@ All of them send `nosniff`, may be framed by nobody, and ask the browser to use 
 
 ## Builds and deploys
 
-Merging to `main` is the one way to production, after the checks and staging. A pull request from a fork gets no secret, and GitHub looks for secrets in what is pushed. The repository is public, so its logs and issues hold fixed words and never a member's. Install scripts of packages do not run but for those named in `pnpm-workspace.yaml`.
+Merging to `main` is the one way to production, after the checks and staging. A pull request from a fork gets no secret, and GitHub looks for secrets in what is pushed. The repository is public, so its logs and issues hold fixed words and never a member's. Install scripts of packages do not run but for those named in `pnpm-workspace.yaml`. No package has a vulnerability known to `pnpm audit` (22/12/2026, decision 1088), and what is still young is pinned and listed under [Young dependencies](architecture.md#young-dependencies).
 
 ## What was found
 

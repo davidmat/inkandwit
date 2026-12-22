@@ -171,9 +171,38 @@ The defaults since 09/12/2026 (decisions 400 and 401): `summarise`, `relate` and
 
 **Runs in the Librarian's object (decision 712).** Requests into one Librarian interleave while one awaits D1, a model or a session, so the object runs the work for one operation id one call at a time, compiles one at a time, and drafts one pitch at a time; a second call gets the first one's run or draft. What a run's tools count (web searches, pages read, the open comments it was shown) is kept in the object's SQLite table `librarian_run_notes`, so an eviction does not reset a cap, and removed when the run is scored. Runs scored more than 90 days ago and daily review records older than 30 days are pruned whenever a run starts. Pi keeps each run's session, which it cannot remove yet: Pi Durable is adding a conversation delete ([earendil-works/pi#11026](https://github.com/earendil-works/pi/issues/11026)), and the prune will call it when a release has it (decision 735, [#305](https://github.com/davidmat/inkandwit/issues/305)).
 
+## Young dependencies
+
+What the app stands on that its makers call experimental or beta, or that still changes often (read on 22/12/2026, decision 1088). Each package here is asked for in one exact version, the same in every part of the repository, and `scripts/dependencies.test.ts` fails when one is not, or when a pre-release version is used that is not in this list. To raise one, read its changelog first, then run the tests of what uses it.
+
+| What | State | Why it is used | What could break | What would take its place |
+|---|---|---|---|---|
+| `@earendil-works/pi-durable`, `@earendil-works/pi-ai`, `@earendil-works/pi-schema`, `@earendil-works/chord` | Experimental: "the API changes without notice between releases" | Runs the Librarian and the Publicist so that a run survives an eviction (decision 37) | How a run is stored in a member's Durable Object: a new version has to read the runs of the old one, so a run under way could be lost. Results are in D1 and are not touched | Another harness of the Agents SDK behind `AgentRuntime` (`apps/api/src/agent/runtime.ts`), with the same tools. Old sessions would be dropped |
+| `agents` | `PiHarness` is in beta; the package is before 1.0 | Keeps Pi running inside a Durable Object, and serves MCP | The same as Pi, whose version it must fit: raise the two together. In `apps/mcp`, how a request reaches a tool | For the roles, Pi Durable on a Durable Object of our own. For MCP, the SDK below without it |
+| `@modelcontextprotocol/server`, `@modelcontextprotocol/client` | Stable, on a specification that still moves | The connector for assistants | What an assistant's app expects of the server. The conformance check in CI shows it | Nothing: the protocol is the feature |
+| `@cloudflare/workers-oauth-provider` | Stable since 1.0, young | Signs assistants in (decision 183) | Stored grants, so that every member would have to connect again | An OAuth server of our own, or an identity service |
+| `defuddle` | Before 1.0 | Reads the article out of a page | How well pages are read; the corpus shows each change | `@mozilla/readability`, which already stands behind it |
+
+Three services are in beta as well, and have no version to pin:
+
+| Service | What could break | What happens then |
+|---|---|---|
+| Cloudflare Email Service, sending | Invitations and links back into an account are not sent | The admin's invite is shown as a link to pass on. All mail goes through `sendMail` (`apps/api/src/mail.ts`), where another service would go |
+| AI Gateway's Web Search API | The Librarian finds nothing new on the web | Its switch in the portal turns it off, and runs go on without it. All searches go through `searchWeb` (`apps/api/src/integrations/models.ts`), where a provider's own API would go |
+| Decision models (`apps/api/config/models.json`) | A model is withdrawn or changes | The admin chooses another in the portal, after a run on the [test bench](test-bench.md) |
+
+## Changing the database
+
+Migrations run before the new code goes live, in staging and in production, so for some seconds the old code meets the new schema, and after a rollback it does for longer.
+
+- **Add first, take away in a later release.** A new column has a default or may be empty. Code stops using a column or a table in one release, and a migration removes it in a later one.
+- **A new name is a new column**, filled from the old one, which goes in a later release.
+- A migration with a `DROP` or a `RENAME` has a line `-- Allowed by decision <number>` naming the decision that says why no running code can miss what goes (decision 1089). `scripts/migrations.test.ts` refuses it otherwise.
+- A `CHECK` can only be changed by building the table again and giving it the old name. That is safe for the old code when the new table takes all the old one did, and still needs its decision.
+
 ## Agent roles
 
-- **Runtime:** Pi Durable hosted in a Durable Object through Cloudflare's PiHarness, one object per user. Both are pre-release; pin versions and read the current documentation at https://developers.cloudflare.com/agents/harnesses/pi/ before building.
+- **Runtime:** Pi Durable hosted in a Durable Object through Cloudflare's PiHarness, one object per user. Both are pre-release and pinned ([Young dependencies](#young-dependencies)); read the current documentation at https://developers.cloudflare.com/agents/harnesses/pi/ before building.
 - **Isolation:** the runtime sits behind an internal interface (`AgentRuntime`) so it can be replaced.
 - **Roles:** Librarian and Publicist are two sets of instructions and tools on the same runtime.
 - **Triggers:** events (item saved, item marked Done, highlight, note or capture added, comment on a page, Chat message) and schedules (aging into the Stacks, Encyclopedia upkeep in rotation, Periodicals reading, discovery, pitch generation). Up next is re-ranked after the Library changes. A scheduled run that nobody asked for starts only when it has something to do (decision 990, `apps/api/src/agent/idle.ts`): the insights run after the daily review needs something the member added since the last one (an item, a highlight or capture, a note), or a highlight due for a recall question while the member is here; upkeep is daily while new material arrives and otherwise looks at its rotating slice once a week; and discovery, the reading of new Periodicals entries and that weekly slice wait for a member who has not been seen for three days. "Seen" is `users.seen_at`, which the session check writes at most once an hour. The daily review itself, which asks no model, and everything a member asks for or a save sets off are not held. An admin's "Run now" asks none of this.
