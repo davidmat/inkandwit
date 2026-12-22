@@ -6067,7 +6067,7 @@ kbd {
    a hit area of 44 by 44 pixels or more, and no two areas overlap. A field is drawn that tall. A
    button, a chip or a link keeps the shape it is drawn with, and its hit area grows around it
    (`::after`) into room its own margin or its row's gap keeps free. A link in a sentence stays
-   text. `apps/web/test/touch.test.ts` presses every control on every screen of the harness. */
+   text. The walk in `apps/web/test/walk.ts` presses every control on every screen of the harness. */
 /* Back, on and the speed, under a recording's player (decision 852). */
 .player-controls {
   align-items: center;

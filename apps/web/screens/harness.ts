@@ -1,7 +1,7 @@
 /**
  * The screen harness (decision 293): every screen of the web app with its states, served on the
  * fixtures by Vite in the `screens` mode and opened in Playwright's Chromium. `shoot.ts` saves
- * pictures of them; `test/a11y.test.ts` checks them for contrast and keyboard use.
+ * pictures of them; `test/walk.ts` checks them for contrast, keyboard use, touch sizes and a way out.
  */
 
 import { join } from "node:path";

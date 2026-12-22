@@ -3274,6 +3274,313 @@ describe("the phone's tab bar says where something is new (#378)", () => {
   });
 });
 
+/** Every control on the page drawn with a dashed line, by its words or its tag (#371). */
+const dashedControls = (page: Page) =>
+  page.evaluate(() =>
+    [
+      ...document.querySelectorAll(
+        'button, a, input, select, textarea, summary, label, [role="button"], [role="tab"], [role="menuitem"]',
+      ),
+    ]
+      .filter((control) => {
+        const style = getComputedStyle(control);
+        const sides = ["Top", "Right", "Bottom", "Left"] as const;
+        return (
+          sides.some(
+            (side) =>
+              style[`border${side}Style`] === "dashed" &&
+              Number.parseFloat(style[`border${side}Width`]) > 0,
+          ) ||
+          (style.outlineStyle === "dashed" && Number.parseFloat(style.outlineWidth) > 0)
+        );
+      })
+      .map((control) => (control.textContent ?? "").trim().slice(0, 30) || control.tagName),
+  );
+
+/** Every control on the page that is filled with the pink ink, by its words or its class. */
+const pinkControls = (page: Page) =>
+  page.evaluate(() => {
+    const probe = document.createElement("i");
+    probe.style.color = "var(--pink)";
+    document.body.append(probe);
+    const pink = getComputedStyle(probe).color;
+    probe.remove();
+    return [...document.querySelectorAll('button, a.button, .chip, [role="button"]')]
+      .filter((control) => getComputedStyle(control).backgroundColor === pink)
+      .map((control) =>
+        control.classList.contains("save-button")
+          ? "Add"
+          : (control.textContent ?? "").trim().slice(0, 30) || control.className,
+      );
+  });
+
+/** Where the page and its title start, and which of the three layouts the page has. */
+const edge = (page: Page) =>
+  page.evaluate(() => {
+    const root = document.querySelector(".content > :not(.visually-hidden)");
+    const title = [
+      ...document.querySelectorAll(".content .page-header h1, .content textarea.title-input"),
+    ].find((h1) => h1.getBoundingClientRect().width > 1);
+    // A title edited in place is a field: its words start inside its border and padding.
+    const inset = (el: Element) => {
+      if (!el.matches("textarea")) return 0;
+      const field = getComputedStyle(el);
+      return Number.parseFloat(field.borderLeftWidth) + Number.parseFloat(field.paddingLeft);
+    };
+    const content = document.querySelector(".content") as Element;
+    const style = getComputedStyle(content);
+    const box = content.getBoundingClientRect();
+    const inner = {
+      left: box.left + Number.parseFloat(style.paddingLeft),
+      right: box.right - Number.parseFloat(style.paddingRight),
+    };
+    const at = root?.getBoundingClientRect();
+    return {
+      // Periodicals runs its panes from edge to edge; the reader centres its text while the
+      // details are closed. Every other page starts at the edge.
+      kind: root?.matches(".periodicals")
+        ? "panes"
+        : root?.matches('.reader-page[data-details="closed"]')
+          ? "text"
+          : "page",
+      left: at ? Math.round(at.left) : -1,
+      title: title ? Math.round(title.getBoundingClientRect().left + inset(title)) : null,
+      // How far the page sits from the middle of the room it has.
+      offCentre: at ? Math.round(at.left - inner.left - (inner.right - at.right)) : 0,
+    };
+  });
+
+interface Seen {
+  /** What carries an overprint and may not: too small, or not a page's title. */
+  overprint: string[];
+  /** A heading that is neither a section's, a thing's name nor a label. */
+  headings: string[];
+  /** Every way back the screen draws. */
+  backs: { name: string; text: string; round: boolean; first: boolean }[];
+  /** How tall the page is. */
+  tall: number;
+  /** Every moment the screen names: what it says, and what it holds for a pointer and a machine. */
+  times: { text: string; title: string | null; machine: string | null; lines: number }[];
+  /** An item's text for reading, where the screen is the reader (#385). */
+  reading: {
+    /** The text's size and its column's width, in pixels. */
+    size: number;
+    column: number;
+    /** Characters in each full line of its paragraphs. */
+    lines: number[];
+    /** Marks in code over a line break and indentation, and those of them that are painted. */
+    gaps: number;
+    painted: number;
+    /** The radius of the code block's Copy button, against its height. */
+    copy: { radius: number; height: number } | null;
+    /** The facts under the title: what is written between them, and where each row starts. */
+    meta: { written: string; rows: number; starts: number[]; title: number; cut: boolean };
+  } | null;
+}
+
+/** What one screen shows of the three things this group holds the stylesheet to. */
+const look = (page: Page, name: string): Promise<Seen> =>
+  page.evaluate(
+    ([screen]) => ({
+      overprint: [...document.querySelectorAll("body *")]
+        .filter((el) => {
+          const style = getComputedStyle(el);
+          const box = el.getBoundingClientRect();
+          return (
+            style.textShadow !== "none" &&
+            box.width > 1 &&
+            // Inherited by what is inside the title: count the one that sets it.
+            getComputedStyle(el.parentElement as Element).textShadow === "none" &&
+            // The membership card is a printed object with rules of its own (decision 390).
+            !el.closest(".mc-section")
+          );
+        })
+        .filter(
+          (el) =>
+            Number.parseFloat(getComputedStyle(el).fontSize) < 32 ||
+            !el.matches(".page-header h1, textarea.title-input"),
+        )
+        .map(
+          (el) =>
+            `${screen}: ${el.tagName.toLowerCase()}.${el.className} at ${getComputedStyle(el).fontSize}`,
+        ),
+      headings: [...document.querySelectorAll(".content h2")]
+        .filter((h2) => {
+          const box = h2.getBoundingClientRect();
+          return box.width > 1 && box.height > 1 && !h2.closest(".reader, .generated");
+        })
+        .map((h2) => {
+          const style = getComputedStyle(h2);
+          const size = Number.parseFloat(style.fontSize);
+          const capitals = style.textTransform === "uppercase";
+          // A section of a page (20), the name of a thing in a list or a card (16), or a
+          // label in small capitals (11).
+          const fits = capitals ? size === 11 : size === 20 || size === 16;
+          return fits
+            ? ""
+            : `${screen}: "${(h2.textContent ?? "").trim().slice(0, 30)}" at ${size}${capitals ? " in capitals" : ""}`;
+        })
+        .filter(Boolean),
+      backs: [...document.querySelectorAll(".content a")]
+        .filter((a) => a.getBoundingClientRect().width > 1)
+        .map((a) => ({
+          name: a.getAttribute("aria-label") ?? "",
+          text: (a.textContent ?? "").trim(),
+          round: a.matches(".icon-button"),
+          first: a.parentElement?.matches("nav.reader-bar") === true && !a.previousElementSibling,
+        }))
+        .filter((a) => a.name.startsWith("Back to") || /^[←‹<]/.test(a.text)),
+      tall: document.documentElement.scrollHeight,
+      times: [...document.querySelectorAll(".content time")]
+        .filter((time) => time.getBoundingClientRect().width > 1)
+        .map((time) => ({
+          text: (time.textContent ?? "").trim(),
+          title: time.getAttribute("title"),
+          machine: time.getAttribute("datetime"),
+          lines: time.getClientRects().length,
+        })),
+      reading: (() => {
+        const text = document.querySelector<HTMLElement>(".reader-main .reader");
+        const line = document.querySelector<HTMLElement>(".item-header .meta-line");
+        const first = text?.querySelector<HTMLElement>(":scope > p");
+        if (!text || !line || !first) return null;
+        // Characters in every line of a paragraph but its last, which is as short as it ends.
+        const lines: number[] = [];
+        const range = document.createRange();
+        for (const p of text.querySelectorAll(":scope > p")) {
+          const rows = new Map<number, number>();
+          const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const length = (node as Text).data.length;
+            for (let at = 0; at < length; at++) {
+              range.setStart(node, at);
+              range.setEnd(node, at + 1);
+              const box = range.getClientRects()[0];
+              if (box) rows.set(Math.round(box.top), (rows.get(Math.round(box.top)) ?? 0) + 1);
+            }
+          }
+          lines.push(
+            ...[...rows.entries()]
+              .sort(([a], [b]) => a - b)
+              .map(([, count]) => count)
+              .slice(0, -1),
+          );
+        }
+        const gaps = [...text.querySelectorAll("pre mark.reader-highlight-gap")];
+        const copy = text.querySelector<HTMLElement>(".reader-copy");
+        const pieces = [...line.children].map((piece) => piece.getBoundingClientRect());
+        const tops = [...new Set(pieces.map((box) => Math.round(box.top)))];
+        return {
+          size: Number.parseFloat(getComputedStyle(text).fontSize),
+          column: Math.round(first.getBoundingClientRect().width * 10) / 10,
+          lines,
+          gaps: gaps.length,
+          painted: gaps.filter((mark) => {
+            const style = getComputedStyle(mark);
+            return (
+              style.backgroundColor !== "rgba(0, 0, 0, 0)" ||
+              style.textDecorationLine !== "none" ||
+              style.outlineStyle !== "none"
+            );
+          }).length,
+          copy: copy
+            ? {
+                radius: Number.parseFloat(getComputedStyle(copy).borderTopLeftRadius),
+                height: copy.getBoundingClientRect().height,
+              }
+            : null,
+          meta: {
+            written: line.textContent ?? "",
+            rows: tops.length,
+            // Where each row's first piece starts, from the line's own left edge.
+            starts: tops.map(
+              (top) =>
+                Math.round(
+                  (Math.min(
+                    ...pieces.filter((box) => Math.round(box.top) === top).map((box) => box.left),
+                  ) -
+                    line.getBoundingClientRect().left) *
+                    10,
+                ) / 10,
+            ),
+            // Where the title starts, from where the first fact's words do.
+            title: Math.round(
+              (document.querySelector(".item-header h1")?.getBoundingClientRect().left ?? 0) -
+                (line.querySelector("a, span")?.getBoundingClientRect().left ?? 0) -
+                Number.parseFloat(getComputedStyle(line, null).getPropertyValue("--dot") || "0") *
+                  Number.parseFloat(getComputedStyle(line).fontSize),
+            ),
+            cut: getComputedStyle(line).clipPath.startsWith("inset("),
+          },
+        };
+      })(),
+    }),
+    [name],
+  );
+
+/** What the walk over every screen reads on one: the stylesheet's rules, then where it starts. */
+interface Drawn extends Seen {
+  dashed: string[];
+  pink: string[];
+  /** The app's shell is shown: the sidebar or the phone's bar. */
+  shell: boolean;
+  /** Where the page and its title start at three window widths, on a signed-in desktop. */
+  edges: { width: number; at: Awaited<ReturnType<typeof edge>> }[];
+}
+
+/**
+ * Every screen of the harness, light, in its ready state (or its first), on a desktop and on a
+ * phone, a few at a time. Each screen is drawn once at each size and every group below reads that
+ * drawing (#480): the reading is done first, and the window is resized for the edges last.
+ */
+async function everyScreen(size: "desktop" | "phone"): Promise<[name: string, seen: Drawn][]> {
+  const found: [string, Drawn][] = [];
+  const queue = [...SCREENS];
+  await Promise.all(
+    Array.from({ length: 4 }, async () => {
+      for (let screen = queue.shift(); screen; screen = queue.shift()) {
+        const state = screen.states.includes("ready") ? "ready" : screen.states[0];
+        if (!state) continue;
+        const page = await harness.open(screen, size, "light", state);
+        try {
+          const seen = await look(page, screen.name);
+          const dashed = size === "desktop" ? await dashedControls(page) : [];
+          const pink = await pinkControls(page);
+          const shell = (await page.locator(".sidebar, .topbar").count()) > 0;
+          const edges: Drawn["edges"] = [];
+          if (size === "desktop" && !hasSignedOutState(screen))
+            for (const width of [1280, 1440, 1920]) {
+              await page.setViewportSize({ width, height: 900 });
+              edges.push({ width, at: await edge(page) });
+            }
+          found.push([screen.name, { ...seen, dashed, pink, shell, edges }]);
+        } finally {
+          await page.close();
+        }
+      }
+    }),
+  );
+  return found.sort(([a], [b]) => a.localeCompare(b));
+}
+
+// One walk is read by several groups below: drawing each screen once for each of them kept the
+// runner busy enough to time out the walks beside it (#480).
+let walked:
+  | Promise<
+      Record<"desktop" | "phone", [string, Seen][]> & {
+        drawn: Record<"desktop" | "phone", [string, Drawn][]>;
+      }
+    >
+  | undefined;
+const walk = () => {
+  walked ??= (async () => {
+    const desktop = await everyScreen("desktop");
+    const phone = await everyScreen("phone");
+    return { desktop, phone, drawn: { desktop, phone } };
+  })();
+  return walked;
+};
+
 describe("a dashed line means something is not here (#371)", () => {
   /**
    * Every rule of the stylesheet that draws a dashed line, with what is not there (decision 793).
@@ -3302,44 +3609,9 @@ describe("a dashed line means something is not here (#371)", () => {
   });
 
   it("is never the outline of a control, on any screen", async () => {
-    const found: string[] = [];
-    const queue = [...SCREENS];
-    // A few pages at a time: each is one screen drawn once.
-    await Promise.all(
-      Array.from({ length: 4 }, async () => {
-        for (let screen = queue.shift(); screen; screen = queue.shift()) {
-          const state = screen.states.includes("ready") ? "ready" : screen.states[0];
-          if (!state) continue;
-          const page = await harness.open(screen, "desktop", "light", state);
-          try {
-            const dashed = await page.evaluate(() =>
-              [
-                ...document.querySelectorAll(
-                  'button, a, input, select, textarea, summary, label, [role="button"], [role="tab"], [role="menuitem"]',
-                ),
-              ]
-                .filter((control) => {
-                  const style = getComputedStyle(control);
-                  const sides = ["Top", "Right", "Bottom", "Left"] as const;
-                  return (
-                    sides.some(
-                      (side) =>
-                        style[`border${side}Style`] === "dashed" &&
-                        Number.parseFloat(style[`border${side}Width`]) > 0,
-                    ) ||
-                    (style.outlineStyle === "dashed" && Number.parseFloat(style.outlineWidth) > 0)
-                  );
-                })
-                .map(
-                  (control) => (control.textContent ?? "").trim().slice(0, 30) || control.tagName,
-                ),
-            );
-            for (const control of dashed) found.push(`${screen.name}: ${control}`);
-          } finally {
-            await page.close();
-          }
-        }
-      }),
+    const { drawn } = await walk();
+    const found = drawn.desktop.flatMap(([name, seen]) =>
+      seen.dashed.map((control) => `${name}: ${control}`),
     );
     expect(found).toEqual([]);
   });
@@ -3387,48 +3659,17 @@ describe("a dashed line means something is not here (#371)", () => {
 });
 
 describe("pink is Add and what is the member's own (#363)", () => {
-  /** Every control on the page that is filled with the pink ink, by its words or its class. */
-  const pinkControls = (page: Page) =>
-    page.evaluate(() => {
-      const probe = document.createElement("i");
-      probe.style.color = "var(--pink)";
-      document.body.append(probe);
-      const pink = getComputedStyle(probe).color;
-      probe.remove();
-      return [...document.querySelectorAll('button, a.button, .chip, [role="button"]')]
-        .filter((control) => getComputedStyle(control).backgroundColor === pink)
-        .map((control) =>
-          control.classList.contains("save-button")
-            ? "Add"
-            : (control.textContent ?? "").trim().slice(0, 30) || control.className,
-        );
-    });
-
   it("fills no button but Add inside the app, and one button on the card when signed out", async () => {
+    const { drawn } = await walk();
     const wrong: string[] = [];
-    const queue = SCREENS.flatMap((screen) =>
-      (["desktop", "phone"] as const).map((size) => ({ screen, size })),
-    );
-    // A few pages at a time: each is one screen drawn once.
-    await Promise.all(
-      Array.from({ length: 4 }, async () => {
-        for (let next = queue.shift(); next; next = queue.shift()) {
-          const { screen, size } = next;
-          const state = screen.states.includes("ready") ? "ready" : screen.states[0];
-          if (!state) continue;
-          const page = await harness.open(screen, size, "light", state);
-          try {
-            const pink = await pinkControls(page);
-            const shell = (await page.locator(".sidebar, .topbar").count()) > 0;
-            // Signed out there is no Add: the card's one button is the screen's pink.
-            const right = shell ? pink.every((name) => name === "Add") : pink.length <= 1;
-            if (!right) wrong.push(`${screen.name}, ${size}: ${pink.join(" | ")}`);
-          } finally {
-            await page.close();
-          }
-        }
-      }),
-    );
+    for (const size of ["desktop", "phone"] as const)
+      for (const [name, seen] of drawn[size]) {
+        // Signed out there is no Add: the card's one button is the screen's pink.
+        const right = seen.shell
+          ? seen.pink.every((pink) => pink === "Add")
+          : seen.pink.length <= 1;
+        if (!right) wrong.push(`${name}, ${size}: ${seen.pink.join(" | ")}`);
+      }
     expect(wrong).toEqual([]);
   });
 
@@ -3527,77 +3768,25 @@ describe("pink is Add and what is the member's own (#363)", () => {
 });
 
 describe("every page starts at one left edge (#362)", () => {
-  /** Where the page and its title start, and which of the three layouts the page has. */
-  const edge = (page: Page) =>
-    page.evaluate(() => {
-      const root = document.querySelector(".content > :not(.visually-hidden)");
-      const title = [
-        ...document.querySelectorAll(".content .page-header h1, .content textarea.title-input"),
-      ].find((h1) => h1.getBoundingClientRect().width > 1);
-      // A title edited in place is a field: its words start inside its border and padding.
-      const inset = (el: Element) => {
-        if (!el.matches("textarea")) return 0;
-        const field = getComputedStyle(el);
-        return Number.parseFloat(field.borderLeftWidth) + Number.parseFloat(field.paddingLeft);
-      };
-      const content = document.querySelector(".content") as Element;
-      const style = getComputedStyle(content);
-      const box = content.getBoundingClientRect();
-      const inner = {
-        left: box.left + Number.parseFloat(style.paddingLeft),
-        right: box.right - Number.parseFloat(style.paddingRight),
-      };
-      const at = root?.getBoundingClientRect();
-      return {
-        // Periodicals runs its panes from edge to edge; the reader centres its text while the
-        // details are closed. Every other page starts at the edge.
-        kind: root?.matches(".periodicals")
-          ? "panes"
-          : root?.matches('.reader-page[data-details="closed"]')
-            ? "text"
-            : "page",
-        left: at ? Math.round(at.left) : -1,
-        title: title ? Math.round(title.getBoundingClientRect().left + inset(title)) : null,
-        // How far the page sits from the middle of the room it has.
-        offCentre: at ? Math.round(at.left - inner.left - (inner.right - at.right)) : 0,
-      };
-    });
-
   it("starts every page and its title at the same place, at three window widths", async () => {
     const starts = new Map<number, Map<number, string[]>>();
     const wrong: string[] = [];
-    const queue = SCREENS.filter((screen) => !hasSignedOutState(screen));
-    // A few pages at a time: each is one screen drawn once and resized.
-    await Promise.all(
-      Array.from({ length: 4 }, async () => {
-        for (let screen = queue.shift(); screen; screen = queue.shift()) {
-          const state = screen.states.includes("ready") ? "ready" : screen.states[0];
-          if (!state) continue;
-          const page = await harness.open(screen, "desktop", "light", state);
-          try {
-            for (const width of [1280, 1440, 1920]) {
-              await page.setViewportSize({ width, height: 900 });
-              const at = await edge(page);
-              if (at.kind === "panes") continue;
-              if (at.kind === "text") {
-                if (Math.abs(at.offCentre) > 1)
-                  wrong.push(
-                    `${screen.name} at ${width}: the text is ${at.offCentre} px off centre`,
-                  );
-                continue;
-              }
-              const places = starts.get(width) ?? new Map<number, string[]>();
-              starts.set(width, places);
-              places.set(at.left, [...(places.get(at.left) ?? []), screen.name]);
-              if (at.title !== null && at.title !== at.left)
-                wrong.push(`${screen.name} at ${width}: the title starts at ${at.title}`);
-            }
-          } finally {
-            await page.close();
-          }
+    const { drawn } = await walk();
+    for (const [name, seen] of drawn.desktop) {
+      for (const { width, at } of seen.edges) {
+        if (at.kind === "panes") continue;
+        if (at.kind === "text") {
+          if (Math.abs(at.offCentre) > 1)
+            wrong.push(`${name} at ${width}: the text is ${at.offCentre} px off centre`);
+          continue;
         }
-      }),
-    );
+        const places = starts.get(width) ?? new Map<number, string[]>();
+        starts.set(width, places);
+        places.set(at.left, [...(places.get(at.left) ?? []), name]);
+        if (at.title !== null && at.title !== at.left)
+          wrong.push(`${name} at ${width}: the title starts at ${at.title}`);
+      }
+    }
     expect(wrong).toEqual([]);
     for (const [width, places] of starts) {
       const seen = [...places].map(([left, names]) => `${left}: ${names.length} screens`);
@@ -3850,206 +4039,6 @@ describe("the stylesheet keeps the design system's word (#383)", () => {
       });
     expect(soft).toEqual([]);
   });
-
-  interface Seen {
-    /** What carries an overprint and may not: too small, or not a page's title. */
-    overprint: string[];
-    /** A heading that is neither a section's, a thing's name nor a label. */
-    headings: string[];
-    /** Every way back the screen draws. */
-    backs: { name: string; text: string; round: boolean; first: boolean }[];
-    /** How tall the page is. */
-    tall: number;
-    /** Every moment the screen names: what it says, and what it holds for a pointer and a machine. */
-    times: { text: string; title: string | null; machine: string | null; lines: number }[];
-    /** An item's text for reading, where the screen is the reader (#385). */
-    reading: {
-      /** The text's size and its column's width, in pixels. */
-      size: number;
-      column: number;
-      /** Characters in each full line of its paragraphs. */
-      lines: number[];
-      /** Marks in code over a line break and indentation, and those of them that are painted. */
-      gaps: number;
-      painted: number;
-      /** The radius of the code block's Copy button, against its height. */
-      copy: { radius: number; height: number } | null;
-      /** The facts under the title: what is written between them, and where each row starts. */
-      meta: { written: string; rows: number; starts: number[]; title: number; cut: boolean };
-    } | null;
-  }
-
-  /** What one screen shows of the three things this group holds the stylesheet to. */
-  const look = (page: Page, name: string): Promise<Seen> =>
-    page.evaluate(
-      ([screen]) => ({
-        overprint: [...document.querySelectorAll("body *")]
-          .filter((el) => {
-            const style = getComputedStyle(el);
-            const box = el.getBoundingClientRect();
-            return (
-              style.textShadow !== "none" &&
-              box.width > 1 &&
-              // Inherited by what is inside the title: count the one that sets it.
-              getComputedStyle(el.parentElement as Element).textShadow === "none" &&
-              // The membership card is a printed object with rules of its own (decision 390).
-              !el.closest(".mc-section")
-            );
-          })
-          .filter(
-            (el) =>
-              Number.parseFloat(getComputedStyle(el).fontSize) < 32 ||
-              !el.matches(".page-header h1, textarea.title-input"),
-          )
-          .map(
-            (el) =>
-              `${screen}: ${el.tagName.toLowerCase()}.${el.className} at ${getComputedStyle(el).fontSize}`,
-          ),
-        headings: [...document.querySelectorAll(".content h2")]
-          .filter((h2) => {
-            const box = h2.getBoundingClientRect();
-            return box.width > 1 && box.height > 1 && !h2.closest(".reader, .generated");
-          })
-          .map((h2) => {
-            const style = getComputedStyle(h2);
-            const size = Number.parseFloat(style.fontSize);
-            const capitals = style.textTransform === "uppercase";
-            // A section of a page (20), the name of a thing in a list or a card (16), or a
-            // label in small capitals (11).
-            const fits = capitals ? size === 11 : size === 20 || size === 16;
-            return fits
-              ? ""
-              : `${screen}: "${(h2.textContent ?? "").trim().slice(0, 30)}" at ${size}${capitals ? " in capitals" : ""}`;
-          })
-          .filter(Boolean),
-        backs: [...document.querySelectorAll(".content a")]
-          .filter((a) => a.getBoundingClientRect().width > 1)
-          .map((a) => ({
-            name: a.getAttribute("aria-label") ?? "",
-            text: (a.textContent ?? "").trim(),
-            round: a.matches(".icon-button"),
-            first: a.parentElement?.matches("nav.reader-bar") === true && !a.previousElementSibling,
-          }))
-          .filter((a) => a.name.startsWith("Back to") || /^[←‹<]/.test(a.text)),
-        tall: document.documentElement.scrollHeight,
-        times: [...document.querySelectorAll(".content time")]
-          .filter((time) => time.getBoundingClientRect().width > 1)
-          .map((time) => ({
-            text: (time.textContent ?? "").trim(),
-            title: time.getAttribute("title"),
-            machine: time.getAttribute("datetime"),
-            lines: time.getClientRects().length,
-          })),
-        reading: (() => {
-          const text = document.querySelector<HTMLElement>(".reader-main .reader");
-          const line = document.querySelector<HTMLElement>(".item-header .meta-line");
-          const first = text?.querySelector<HTMLElement>(":scope > p");
-          if (!text || !line || !first) return null;
-          // Characters in every line of a paragraph but its last, which is as short as it ends.
-          const lines: number[] = [];
-          const range = document.createRange();
-          for (const p of text.querySelectorAll(":scope > p")) {
-            const rows = new Map<number, number>();
-            const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
-            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-              const length = (node as Text).data.length;
-              for (let at = 0; at < length; at++) {
-                range.setStart(node, at);
-                range.setEnd(node, at + 1);
-                const box = range.getClientRects()[0];
-                if (box) rows.set(Math.round(box.top), (rows.get(Math.round(box.top)) ?? 0) + 1);
-              }
-            }
-            lines.push(
-              ...[...rows.entries()]
-                .sort(([a], [b]) => a - b)
-                .map(([, count]) => count)
-                .slice(0, -1),
-            );
-          }
-          const gaps = [...text.querySelectorAll("pre mark.reader-highlight-gap")];
-          const copy = text.querySelector<HTMLElement>(".reader-copy");
-          const pieces = [...line.children].map((piece) => piece.getBoundingClientRect());
-          const tops = [...new Set(pieces.map((box) => Math.round(box.top)))];
-          return {
-            size: Number.parseFloat(getComputedStyle(text).fontSize),
-            column: Math.round(first.getBoundingClientRect().width * 10) / 10,
-            lines,
-            gaps: gaps.length,
-            painted: gaps.filter((mark) => {
-              const style = getComputedStyle(mark);
-              return (
-                style.backgroundColor !== "rgba(0, 0, 0, 0)" ||
-                style.textDecorationLine !== "none" ||
-                style.outlineStyle !== "none"
-              );
-            }).length,
-            copy: copy
-              ? {
-                  radius: Number.parseFloat(getComputedStyle(copy).borderTopLeftRadius),
-                  height: copy.getBoundingClientRect().height,
-                }
-              : null,
-            meta: {
-              written: line.textContent ?? "",
-              rows: tops.length,
-              // Where each row's first piece starts, from the line's own left edge.
-              starts: tops.map(
-                (top) =>
-                  Math.round(
-                    (Math.min(
-                      ...pieces.filter((box) => Math.round(box.top) === top).map((box) => box.left),
-                    ) -
-                      line.getBoundingClientRect().left) *
-                      10,
-                  ) / 10,
-              ),
-              // Where the title starts, from where the first fact's words do.
-              title: Math.round(
-                (document.querySelector(".item-header h1")?.getBoundingClientRect().left ?? 0) -
-                  (line.querySelector("a, span")?.getBoundingClientRect().left ?? 0) -
-                  Number.parseFloat(getComputedStyle(line, null).getPropertyValue("--dot") || "0") *
-                    Number.parseFloat(getComputedStyle(line).fontSize),
-              ),
-              cut: getComputedStyle(line).clipPath.startsWith("inset("),
-            },
-          };
-        })(),
-      }),
-      [name],
-    );
-
-  /** Every screen of the harness at one size, a few at a time, each looked at once. */
-  async function everyScreen(size: "desktop" | "phone"): Promise<[name: string, seen: Seen][]> {
-    const found: [string, Seen][] = [];
-    const queue = [...SCREENS];
-    await Promise.all(
-      Array.from({ length: 4 }, async () => {
-        for (let screen = queue.shift(); screen; screen = queue.shift()) {
-          const state = screen.states.includes("ready") ? "ready" : screen.states[0];
-          if (!state) continue;
-          const page = await harness.open(screen, size, "light", state);
-          try {
-            found.push([screen.name, await look(page, screen.name)]);
-          } finally {
-            await page.close();
-          }
-        }
-      }),
-    );
-    return found.sort(([a], [b]) => a.localeCompare(b));
-  }
-
-  // The three tests below read one walk over the screens: drawing each screen once for each of
-  // them kept the runner busy enough to time out the accessibility walk beside it.
-  let walked: Promise<Record<"desktop" | "phone", [string, Seen][]>> | undefined;
-  const walk = () => {
-    walked ??= (async () => ({
-      desktop: await everyScreen("desktop"),
-      phone: await everyScreen("phone"),
-    }))();
-    return walked;
-  };
 
   it("keeps the overprint for a page's title at display size, on every screen", async () => {
     const screens = await walk();
