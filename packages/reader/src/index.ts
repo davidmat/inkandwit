@@ -10,6 +10,7 @@ export {
   unpaint,
 } from "./dom";
 export { drawPageHighlights, PdfTextLayer, rectsFor } from "./pdf";
+export { hearPlayer } from "./players";
 export { type ReaderOptions, ReaderView, type ShownHighlight } from "./reader";
 export {
   formatTime,
