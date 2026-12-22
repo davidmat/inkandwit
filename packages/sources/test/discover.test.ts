@@ -95,6 +95,24 @@ describe("discovery", () => {
     expect(found.every((f) => !f.self)).toBe(true);
   });
 
+  it("keeps a feed of few entries apart from the site's, though they start alike", async () => {
+    // The tag's only post is the site's newest; the releases and tags of a young repository match.
+    const few = (title: string, n: number) => rss("Post", SITE, n).replace("Post", title);
+    const { discover } = web({
+      [SITE]: page("", named("/feed") + named("/tag/a/feed") + named("/releases") + named("/tags")),
+      [`${SITE}feed`]: few("Site", 6),
+      [`${SITE}tag/a/feed`]: few("Tag a", 1),
+      [`${SITE}releases`]: few("Releases", 2),
+      [`${SITE}tags`]: few("Tags", 2),
+    });
+    expect(addresses((await discover(SITE)).found)).toEqual([
+      `${SITE}feed`,
+      `${SITE}tag/a/feed`,
+      `${SITE}releases`,
+      `${SITE}tags`,
+    ]);
+  });
+
   it("offers one feed in two formats or at two addresses once, as the one with whole articles", async () => {
     const whole = Array.from({ length: 80 }, (_, i) => `word${i}`).join(" ");
     const { discover } = web({

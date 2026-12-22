@@ -241,10 +241,17 @@ function choose(reads: Read[]): Discovered[] {
 
 /** Entries compared to tell whether two feeds are one. */
 const COMPARED = 20;
+/** Entries in common that make two feeds one, whatever their names and lengths. */
+const ENOUGH = 5;
 
-/** How many entries both feeds start with, link for link; none when they differ. */
+/**
+ * How many entries two addresses of one feed start with, link for link; none when they are two
+ * feeds. A few entries in common say little: a tag's only post is often the site's newest too. So
+ * short lists are one feed only when they are equally long and carry the same name.
+ */
 function shared(a: Feed, b: Feed): number {
   const both = Math.min(a.items.length, b.items.length, COMPARED);
+  if (both < ENOUGH && (a.items.length !== b.items.length || a.title !== b.title)) return 0;
   for (let i = 0; i < both; i++) {
     const url = a.items[i]?.url;
     if (!url || url !== b.items[i]?.url) return 0;
