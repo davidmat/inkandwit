@@ -18,7 +18,7 @@ The record of processing (article 30). How long each kind is kept is on [What is
 
 | Purpose | Whose data | Which data | Ground (article 6) | Who receives it |
 |---|---|---|---|---|
-| Keeping a member's library | Members; people named in what they save | What they save, highlight and write, and what is made from it: text, summaries, links, tags, Encyclopedia pages, drafts, Chat | Agreement (b); for people named in it, legitimate interest (f): a private copy for reading | Cloudflare, Anthropic, Google, Exa; OpenAI, Linkup or Ceramic when chosen |
+| Keeping a member's library | Members; people named in what they save | What they save, highlight and write, where they stopped in it, and what is made from it: text, summaries, links, tags, Encyclopedia pages, drafts, Chat | Agreement (b); for people named in it, legitimate interest (f): a private copy for reading | Cloudflare, Anthropic, Google, Exa; OpenAI, Linkup or Ceramic when chosen |
 | The account and signing in | Members | Name, e-mail address, public half of passkeys, sessions, when the app was last used (to the hour), Google's id and address when used | Agreement (b) | Cloudflare; Google when signing in with it |
 | Suggestions that fit a member | Members | What they opened, saved, highlighted, accepted and turned down, and the interests learned from it | Agreement (b) | Cloudflare, Anthropic |
 | Feeds made from pages that have none | People named on a public page | The titles, links, dates and summaries a public page lists; never which member asked | Legitimate interest (f): following a public page | Cloudflare; Anthropic, an outline of the page; whoever has the feed's address, which is listed nowhere |
