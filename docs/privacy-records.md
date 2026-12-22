@@ -1,0 +1,151 @@
+# Privacy records
+
+What the law asks the person who runs Ink & Wit to have on paper (milestone 20, decisions 967 to 971): a record of what is done with personal data, who else handles it, an assessment of the AI in it, who may look at stored data, and what to do when data leaks. It is written for the owner, and it is public because the rest of the project is. Members read the short version in the [privacy policy](https://inkandwit.app/privacy). This page describes the app and the terms as they were read on 22/12/2026; it is not legal advice.
+
+Facts only the owner can give are not made up here. They are listed under [To be confirmed](#to-be-confirmed).
+
+## Who is responsible
+
+The controller is the person who runs Ink & Wit. Their name and contact address are not in this repository: the deploy writes them into the privacy policy and the terms from two repository variables, `CONTROLLER_NAME` and `CONTACT_EMAIL` (decision 967). Until both are set, the pages say that the owner of inkandwit.app is responsible and that there is no public address yet.
+
+To set them: in GitHub, open **Settings**, **Secrets and variables**, **Actions**, **Variables**, add both, and run the Deploy workflow. The address is shown to everybody, so use one made for it.
+
+There is no data protection officer. One is needed for a public body, for monitoring people on a large scale, or for sensitive data on a large scale, and a library for at most a few dozen invited people is none of these.
+
+## What is done with personal data
+
+The record of processing (article 30). How long each kind is kept is on [What is kept, and for how long](retention.md), table by table, and is not repeated here.
+
+| Purpose | Whose data | Which data | Ground (article 6) | Who receives it |
+|---|---|---|---|---|
+| Keeping a member's library | Members; people named in what they save | What they save, highlight and write, where they stopped in it, and what is made from it: text, summaries, links, tags, Encyclopedia pages, drafts, Chat | Agreement (b); for people named in it, legitimate interest (f): a private copy for reading | Cloudflare, Anthropic, Google, Exa; OpenAI, Linkup or Ceramic when chosen |
+| The account and signing in | Members | Name, e-mail address, public half of passkeys, sessions, when the app was last used (to the hour), Google's id and address when used | Agreement (b) | Cloudflare; Google when signing in with it |
+| Suggestions that fit a member | Members | What they opened, saved, highlighted, accepted and turned down, and the interests learned from it | Agreement (b) | Cloudflare, Anthropic |
+| Feeds made from pages that have none | People named on a public page | The titles, links, dates and summaries a public page lists; never which member asked | Legitimate interest (f): following a public page | Cloudflare; Anthropic, an outline of the page; whoever has the feed's address, which is listed nowhere |
+| Notifications | Members who turn them on | The device's push address, name and time zone | Agreement (b): asked for on each device | The browser maker's push service, which cannot read them |
+| Requests for an invitation | Visitors who ask | E-mail address, a line about themselves | Steps before an agreement, at their request (b) | Cloudflare |
+| Invitations | People a member or the admin invites | E-mail address, who invited them | Legitimate interest (f): asking a person one knows to join | Cloudflare |
+| Report a problem | Members who share a page | That page, and what they wrote about it | Agreement (b): their own act | The admin |
+| Data requests | Members who ask | What they ask, and the answer | Legal duty (c) | The admin |
+| Safety, faults, cost | Members and visitors | Request log with internet address, limits, figures of use, the admin's audit log | Legitimate interest (f): a service that works and is not misused | Cloudflare |
+
+How it is protected: every connection is encrypted, and Cloudflare encrypts what it stores. Signing in takes a passkey or a Google account, and there is no password to leak. Every statement on a member's table names the member, which tests hold ([Architecture](architecture.md)). The admin portal shows accounts and counts, never a library ([Admin portal](admin-portal.md#what-it-never-shows)). The Workers' logs hold no search words and no titles; the AI Gateway's log does hold the query and the results of the Librarian's web searches (decision 1033). The code is public, reviewed on every change, and scanned for secrets.
+
+## Who else handles the data
+
+**Processors** work for the owner and under the owner's instructions, so the law asks for an agreement with each (article 28). A test fails when a model provider or an outside service in the app's configuration has no line here (`scripts/privacy.test.ts`).
+
+| Company | In the app's configuration | What for | Which data | Where | Terms on data | State |
+|---|---|---|---|---|---|---|
+| Cloudflare, Inc. | Workers AI, Page rendering | Hosting, database, files, search index, queues, logs, mail, AI Gateway; models for embeddings, sorting, speech and as a fallback; opening pages in a browser | Everything | Databases in Western Europe; the network and the company worldwide, United States | [Data Processing Addendum](https://www.cloudflare.com/cloudflare-customer-dpa/) 6.4 (03/04/2026): standard contractual clauses and the EU-US Data Privacy Framework | To be confirmed: the addendum counts from the day it is agreed to |
+| Anthropic | Anthropic | Summaries, relations, the Librarian and the Publicist, describing captured pictures, the recipe of a feed made from a page | Text of what is saved, highlights, notes, captured pictures, Chat, interests and what the Librarian was told | United States | [Data Processing Addendum](https://privacy.claude.com/en/articles/7996862-i-am-a-commercial-customer-how-do-i-view-your-data-processing-addendum-dpa), part of the commercial terms: standard contractual clauses. Input and output [deleted within 30 days](https://privacy.claude.com/en/articles/7996866), with exceptions for misuse and the law | In force with the commercial terms; the owner checks that the key's account is under them |
+| Google | Google, Transcripts | Watching a YouTube video, saved or inside a saved page, for its transcript and what is on screen; sorting items when chosen | A video's address; an item's text when chosen for sorting | European Union and United States | [Gemini API terms](https://ai.google.dev/gemini-api/terms) (23/03/2026), with the [processor addendum](https://business.safety.google/processorterms/): an adequacy decision, the Data Privacy Framework or standard clauses. Paid use is not used to train; it is logged for a limited time that is not given | To be confirmed: the key's project has billing on, without which the terms do not allow use in the EEA |
+| OpenAI | OpenAI | Can be chosen for text and embeddings; not in use by default | The same as the model it replaces | European Union (OpenAI Ireland) and United States | [Data Processing Addendum](https://openai.com/policies/data-processing-addendum/) (01/01/2026): standard contractual clauses. API data is not used to train by default and is [kept up to 30 days](https://developers.openai.com/api/docs/guides/your-data) | To be confirmed before it is chosen |
+| Exa | Exa, Web search | The Librarian's web searches | The words of a search | United States | [Agreement in its trust center](https://exa.ai/docs/reference/security), on request. Its [public policy](https://exa.ai/privacy-policy) says queries are used to improve and train its products, and that a customer's agreement goes before the policy | To be confirmed: an agreement is needed, and with it whether queries are used to train |
+| Linkup | Linkup | Can be chosen for web search; not in use | The words of a search | Not checked | Not checked | To be confirmed before it is chosen |
+| Ceramic | Ceramic | Can be chosen for web search; not in use | The words of a search | Not checked | Not checked | To be confirmed before it is chosen |
+
+**On their own account.** These receive something small and decide for themselves what they do with it, so they are named in the privacy policy and need no processor's agreement.
+
+| Company | In the app's configuration | What it receives |
+|---|---|---|
+| X | X | The number of a post a member saved a link to. The API's terms ask the app to delete a post that X reports as deleted, which it does |
+| Apple | Podcast directory | The number of an episode or a show a member saved a link to |
+| Google, Vimeo | (players) | When a member presses play on a video inside a page, that platform's own player opens in their browser and sees their internet address. Before that only the still picture is loaded, for YouTube from Google |
+| Google | (signing in) | That a person signed in to Ink & Wit, and when, if they chose to |
+| Google, Apple, Mozilla, Microsoft | (notifications) | An encrypted message for a device |
+| Sites members save from and follow | (fetching) | A request from Cloudflare for a page or a feed; from the member's own browser for a video or picture shown from the site |
+
+GitHub holds the code and runs the deploys. No member's data is there.
+
+**A new company.** Before it is switched on: read its terms on data, add its line here with the date, name it in the privacy policy, and tell members when it receives something new about them.
+
+## Cookies
+
+Each is needed to sign in, so the law asks for no consent and there is no banner. No Worker may set another: a test reads every one that is set in the code (`scripts/privacy.test.ts`). The landing page sets none. On a developer's own machine the admin portal's and the test bench's go without the prefix `__Host-`.
+
+| Cookie | Set by | What for | How long |
+|---|---|---|---|
+| `__Host-session` | API | A member is signed in | 30 days |
+| `__Host-google` | API | Ties the way to Google to the way back | 10 minutes |
+| `__Host-admin_session` | Admin portal | An admin is signed in to the portal | 12 hours |
+| `__Host-admin_state` | Admin portal | Ties the portal's sign-in to the browser that began it | 10 minutes |
+| `__Host-bench_session` | Test bench | An admin is signed in to the bench | 12 hours |
+| `__Host-bench_state` | Test bench | Ties the bench's sign-in to the browser that began it | 5 minutes |
+
+What the web app keeps in a browser besides (offline copies, waiting changes, the look you chose) is there to do what you asked and is sent to nobody.
+
+## Reading stored data
+
+This is the one place for the rule; the portal and the privacy policy follow it.
+
+The admin portal cannot show a library. But whoever runs a service can open its database and its files with the host's own tools, and encrypting a library so that only its member could read it would leave the Librarian with nothing to read (decision 763). So there is a rule instead:
+
+1. Nobody reads a member's library outside the portal, except for one of two reasons: the law requires it (`legal`), or a security incident has to be dealt with (`security`).
+2. Curiosity, support and finding a fault are not reasons. For a fault, the member can share the one page with **Report a problem**.
+3. Read as little as answers the question, and keep no copy after it.
+4. Write it down the same day, in the portal under **Audit log**, **A reading outside the portal**: what was read, the database (`database`) or the files (`files`), and which of the two reasons. The log cannot be changed afterwards.
+5. Claude sessions that work on the code follow the same rule: they never open production's data ([Testing on staging](staging-testing.md)).
+
+## The AI in it
+
+Models read what a member saves and write summaries, links, Encyclopedia pages, answers and suggestions. Whether that needs an assessment of its effects (a DPIA, article 35) is decided with the [nine criteria of the European guidelines](https://datenschutz.hessen.de/sites/datenschutz.hessen.de/files/2022-11/wp_248rev_01.pdf) (WP 248):
+
+| Criterion | Here |
+|---|---|
+| Evaluation or scoring, profiling | Yes: interests are learned from what a member reads |
+| Automated decisions with legal or similar effect | No |
+| Systematic monitoring | No: only what is done inside the member's own library is counted |
+| Sensitive or highly personal data | Yes: what a person reads and notes is personal, and can touch on health, belief or politics |
+| Large scale | No: at most a few dozen members, a number the admin sets |
+| Combining datasets | No |
+| Vulnerable people | No: adults only, by invitation |
+| New technology | Yes: language models |
+| Keeps people from a right or a service | No |
+
+The guidelines say that two are in most cases enough. Three apply, so this is the assessment, and not a reason why none is needed.
+
+**What happens and why.** The text of an item goes through the AI Gateway to a model, and the answer is stored in the member's library. Without it there is no summary, no search by meaning and no Librarian, which is what a member comes for. Only what a task needs is sent: one item for a summary, passages for a relation, what the Librarian opens for an answer.
+
+| What could go wrong | What is done about it | What is left |
+|---|---|---|
+| A provider keeps or trains on what it receives | Paid API use only; the terms above; no text in the gateway's log of model calls | Copies for up to 30 days at a provider. The gateway's log does keep the query and results of a web search (decision 1033). Exa's terms are open |
+| A summary or page is wrong and is believed | Pages name the source of each sentence; the terms say to read the source; everything can be corrected and undone | Low: it is about a text, seldom about a person |
+| The library learns something a member would rather it did not | Each interest is shown in Membership and can be turned down; events go after 180 days | A subject can still be sensitive. The member sees it, nobody else does |
+| A saved page carries instructions for the model | Tools can only read and add, or change what can be undone; nothing is sent outside but a web search | Low: a search could carry words of a library to the search provider |
+| One member's text reaches another | Every tool is bound to one member; tests try each of them | Low |
+| The admin reads along | The portal shows no library; the rule above | Rests on the owner keeping the rule |
+
+**Outcome.** With these measures no high risk is left that would need the authority's advice before starting (article 36). Exa's terms have to be settled. Look at this again when a new kind of data is sent to a model, when a model may act outside the library, when the ceiling on members goes past a hundred, or in December 2027.
+
+## When data leaks
+
+A breach is more than a theft: it is also data lost, changed or shown to the wrong person. The clock starts when the owner knows of it with reasonable certainty, and there are **72 hours** to tell the authority (article 33).
+
+1. **Stop it.** Close what leaks: pause the account, turn the service off under **Integrations**, roll the deploy back ([Deploys and workflows](operations.md)), or replace the leaked secret where it was made and in GitHub.
+2. **Keep what shows what happened.** The Workers' logs last seven days, so save the lines that matter first. The audit log stays. The database can be read as it was in the last 30 days.
+3. **Write down** when it began, when you knew, what data, how many people, what may follow from it, and what was done. Reading a library to find out is a `security` reading: log it.
+4. **Judge the risk to people.** What somebody reads and notes is personal, so assume a risk unless there is a reason not to (what leaked cannot be read, or nobody can have seen it).
+5. **Tell the authority within 72 hours**, unless a risk is unlikely. Use the form of the authority of the country the owner lives in. Say what is known and send the rest later; after 72 hours, say why it is late.
+6. **Tell the members concerned without delay** when the risk to them is high (article 34): what happened in plain words, what may follow, what was done, what they can do, and where to ask. Their addresses are under **Members** in the portal.
+7. **Keep the record**, also of a breach that was not reported and why. It belongs in the owner's own private files, not here.
+
+A processor has to tell the owner of a breach on its side without undue delay, at the address of the owner's account there. Read that mailbox.
+
+## Requests from people
+
+A member asks in Membership and the admin answers in the portal within a month ([Admin portal](admin-portal.md#data-requests)). Somebody without an account writes to the contact address. Ask for no more proof than a reply from the address the data is about.
+
+## To be confirmed
+
+| What | By | State on 22/12/2026 |
+|---|---|---|
+| The controller's name and a contact address (`CONTROLLER_NAME`, `CONTACT_EMAIL`) | The owner | Open |
+| Cloudflare's addendum is agreed to for this account | The owner | Open |
+| Anthropic's key belongs to an account under the commercial terms | The owner | Open |
+| Google's key belongs to a project with billing on | The owner | Open |
+| An agreement with Exa, and whether it may train on queries; otherwise turn **Web search** off or choose another | The owner | Open |
+| The old AI Gateway log, from before texts were left out of it, is deleted | The owner | Open |
+| Whether the AI Gateway's log is turned off, so that it keeps no web search either (decision 1033) | The owner | Open; the privacy policy says that it keeps them |
+| The old databases, kept since the move of 09/12/2026 as a backup, are deleted | The owner | Open |
+| The owner has read the privacy policy, the terms and this page | The owner | Open |
