@@ -340,7 +340,16 @@ export const SCREENS: Screen[] = [
     path: "/items/mm2",
     states: ["ready"],
     act: async (page) => {
-      await page.getByRole("button", { name: "Source" }).click();
+      await page.locator(".reader-diagram img").waitFor();
+      // Brought to the middle of the screen before it is pressed, as a finger finds it. Under a
+      // phone's tab bar the press would scroll to it by itself, which reads as the reader
+      // scrolling down and puts the phone's bars away (decision 789).
+      const source = page.getByRole("button", { name: "Source" });
+      await source.evaluate((button) => button.scrollIntoView({ block: "center" }));
+      await page.evaluate(
+        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+      );
+      await source.click();
     },
   },
   { name: "reader-failed", path: "/items/f1", states: ["ready"] },
