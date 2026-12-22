@@ -148,13 +148,14 @@ describe("whether all is well", () => {
     await backup(40 * HOUR);
     await backup(HOUR, "it failed");
     await tested(10 * 24 * HOUR);
-    // One message is tried again by itself, one waits for the admin.
+    // One message is tried again by itself, one is a run the admin asked for, one waits.
     const letter = env.LIBRARY_DB.prepare(
-      "INSERT INTO dead_letters (id, kind, message, again_at, created_at) VALUES (?, 'index', '{}', ?, ?)",
+      "INSERT INTO dead_letters (id, kind, message, again_at, created_at) VALUES (?, ?, '{}', ?, ?)",
     );
-    await letter.bind("later", now + HOUR, now).run();
+    await letter.bind("later", "index", now + HOUR, now).run();
+    await letter.bind("pressed", "job", null, now).run();
     expect((await troubles(env, now)).map((t) => t.what)).not.toContain("letters");
-    await letter.bind("waits", null, now).run();
+    await letter.bind("waits", "index", null, now).run();
     await countFaults(
       env.KEEPER,
       Array.from({ length: 25 }, () => ({

@@ -37,9 +37,10 @@ export async function troubles(env: Env, now: number): Promise<Trouble[]> {
       .all<{ job: string }>();
     for (const { job } of results) found.push({ what: "step", step: job });
     // Kept messages that are no longer tried again wait for the admin (decision 1082).
+    // A run of a job is the admin's own press of a button, and was never tried for a day.
     // The keeper is deployed first: for a moment the library may not have the table yet.
     const stuck = await env.LIBRARY_DB.prepare(
-      "SELECT 1 AS there FROM dead_letters WHERE again_at IS NULL LIMIT 1",
+      "SELECT 1 AS there FROM dead_letters WHERE again_at IS NULL AND kind <> 'job' LIMIT 1",
     )
       .first()
       .catch((error: Error) => {
