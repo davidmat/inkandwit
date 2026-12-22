@@ -1773,6 +1773,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/membership/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The archives that hold everything this library keeps, to download one by one */
+        get: operations["exportPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/membership/export/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One of those archives, written as it is downloaded */
+        get: operations["exportArchive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/membership/card": {
         parameters: {
             query?: never;
@@ -2470,9 +2504,29 @@ export interface components {
             /** @constant */
             type: "math";
             latex: string;
+        } | {
+            /** @constant */
+            type: "video";
+            src: string;
+            poster?: string;
+            caption?: components["schemas"]["Inline"][];
+            duration?: number;
+            loop?: boolean;
+        } | {
+            /** @constant */
+            type: "audio";
+            src: string;
+            title?: string;
+            caption?: components["schemas"]["Inline"][];
+            duration?: number;
+        } | {
+            /** @constant */
+            type: "embed";
+            url: string;
+            title?: string;
         };
         /** @enum {string} */
-        BlockType: "paragraph" | "heading" | "code" | "list" | "quote" | "image" | "table" | "math";
+        BlockType: "paragraph" | "heading" | "code" | "list" | "quote" | "image" | "table" | "math" | "video" | "audio" | "embed";
         /** @enum {string} */
         Boldness: "cautious" | "balanced" | "bold";
         Capture: {
@@ -2907,6 +2961,19 @@ export interface components {
         EntryState: "unread" | "read" | "promoted" | "saved" | "expired";
         /** @enum {string} */
         EntryView: "unread" | "all" | "saved";
+        ExportPart: {
+            id: string;
+            /** @enum {string} */
+            kind: "data" | "items" | "files";
+            count: number;
+            bytes: number | null;
+        };
+        ExportPlan: {
+            parts: components["schemas"]["ExportPart"][];
+        };
+        ExportQuery: {
+            part: string;
+        };
         ExtensionSession: {
             token: string;
             expiresAt: number;
@@ -3132,7 +3199,7 @@ export interface components {
             jobs: components["schemas"]["JobState"][];
         };
         /** @enum {string} */
-        JobName: "stalled" | "periodicals" | "librarian" | "publicist" | "encyclopedia" | "bulletin" | "summaries" | "push" | "x-compliance" | "storage" | "statistics" | "removals";
+        JobName: "stalled" | "periodicals" | "librarian" | "publicist" | "encyclopedia" | "bulletin" | "summaries" | "push" | "x-compliance" | "storage" | "statistics" | "retention" | "removals";
         JobRun: {
             id: string;
             job: components["schemas"]["JobName"];
@@ -7981,6 +8048,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MyInvites"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportPlan"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportArchive: {
+        parameters: {
+            query: {
+                part: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
                 };
             };
             /** @description The request failed; `error` says why. */

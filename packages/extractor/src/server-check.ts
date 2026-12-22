@@ -8,9 +8,11 @@ export const STAGES: typeof Declared.STAGES = Implemented.STAGES;
 export const botWall: typeof Declared.botWall = Implemented.botWall;
 export const repairInput: typeof Declared.repairInput = Implemented.repairInput;
 export const feedBlocks: typeof Declared.feedBlocks = Implemented.feedBlocks;
+export const EMBED_HOSTS: typeof Declared.EMBED_HOSTS = Implemented.EMBED_HOSTS;
 export const blockWords: typeof Declared.blockWords = Implemented.blockWords;
 export const EXTRACTOR_VERSION: typeof Declared.EXTRACTOR_VERSION = Implemented.EXTRACTOR_VERSION;
 export const renderXCapture: typeof Declared.renderXCapture = Implemented.renderXCapture;
+export const xVideoHtml: typeof Declared.xVideoHtml = Implemented.xVideoHtml;
 export const xPostCheck: Declared.XPostData = {} as Implemented.XPostData;
 export const xPostBack: Implemented.XPostData = {} as Declared.XPostData;
 

@@ -69,6 +69,7 @@ describe("background jobs on the admin page", () => {
       "x-compliance",
       "storage",
       "statistics",
+      "retention",
       "removals",
     ]);
     expect(list.every((j) => j.last === null && j.active === null)).toBe(true);
@@ -221,7 +222,7 @@ describe("background jobs on the admin page", () => {
       if (job === "librarian") throw new Error("the Librarian is unreachable");
       return { done: 1 };
     });
-    expect(ran).toHaveLength(12);
+    expect(ran).toHaveLength(13);
     const list = await jobs(owner.cookie);
     expect(list.find((j) => j.job === "librarian")?.last).toMatchObject({
       trigger: "cron",

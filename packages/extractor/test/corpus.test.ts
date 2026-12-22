@@ -43,6 +43,14 @@ describe("extraction corpus", () => {
     expect(avg.structure).toBeGreaterThanOrEqual(TARGETS.structure);
   });
 
+  it("finds every page's videos, recordings and embeds, and no others", () => {
+    const pending = new Set(readPending());
+    const wrong = results
+      .filter((r) => !pending.has(r.slug) && !r.media.passed)
+      .map(({ slug, media }) => ({ slug, expected: media.expected, found: media.found }));
+    expect(wrong).toEqual([]);
+  });
+
   it("keeps every baseline page passing", () => {
     const baseline = readBaseline();
     expect(baseline.length).toBeGreaterThan(0);

@@ -585,6 +585,15 @@ describe("the activity log and undo", () => {
   });
 });
 
+/**
+ * Today's review is done for every other account. A tick takes a hundred accounts at most, and the
+ * members other test files left in the shared database would come first, and use up the recording.
+ */
+const onlyDue = (userId: string) =>
+  env.DB.prepare("UPDATE users SET librarian_review_at = ? WHERE id <> ?")
+    .bind(Date.now() + DAY, userId)
+    .run();
+
 describe("the daily review", () => {
   it("ages Reading items untouched for 30 days into the Stacks and reports it once", async () => {
     const { id: userId, cookie } = await createUser();
@@ -599,6 +608,7 @@ describe("the daily review", () => {
       .bind(Date.now() - 7 * DAY, old)
       .run();
 
+    await onlyDue(userId);
     // The cron trigger starts it; no model is needed, and the insights run after it is optional.
     await recorded([{ text: "Nothing to add." }]);
     const scheduled = await librarianSchedule(testEnv, runtime);
@@ -636,10 +646,8 @@ describe("Acquisitions", () => {
       { title: "Celebrity gossip roundup", url: "https://e.example/gossip" },
       { title: "Exactly-once is a lie", url: "https://e.example/once" },
     ]);
-    // Today's queue review is done, so the schedule starts only the Periodicals run.
-    await env.DB.prepare("UPDATE users SET librarian_review_at = ? WHERE id = ?")
-      .bind(Date.now() + DAY, userId)
-      .run();
+    // Today's review is done for this member too, so the schedule starts only the Periodicals run.
+    await onlyDue("");
     const requests = await recorded([
       {
         tools: [

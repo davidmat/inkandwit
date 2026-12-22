@@ -1,0 +1,7 @@
+{
+  "url": "https://atp.fm/600",
+  "capturedAt": "2026-12-22T16:07:34Z",
+  "captureMethod": "client",
+  "category": "mixed-media",
+  "capturedWith": "Chromium (Playwright, headless, GitHub Actions), rendered DOM serialised after load and a scroll to the end, open shadow roots as declarative templates"
+}

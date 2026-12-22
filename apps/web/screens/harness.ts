@@ -293,6 +293,8 @@ export const SCREENS: Screen[] = [
     },
   },
   { name: "reader-video", path: "/items/v1", states: ["ready"] },
+  // An article that holds a video file, a YouTube video, a silent clip, a recording and an embed.
+  { name: "reader-mixed", path: "/items/mm1", states: ["ready"] },
   { name: "reader-failed", path: "/items/f1", states: ["ready"] },
   {
     // Report a problem (decision 847): what is shared is said before anything is.
@@ -542,6 +544,16 @@ export const SCREENS: Screen[] = [
     name: "membership-connections",
     path: "/membership?section=connections",
     states: ["ready"],
+  },
+  {
+    // The archives of a library, shown once they are asked for.
+    name: "membership-data",
+    path: "/membership?section=data",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Show my archives" }).click();
+      await page.getByRole("list", { name: "Your archives" }).waitFor();
+    },
   },
   {
     // A confirmed address (`ready`), one waiting for its link (`member`), none yet (`empty`).

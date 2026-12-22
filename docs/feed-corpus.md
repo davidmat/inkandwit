@@ -91,7 +91,7 @@ The expected values were not made with this project's parser. For the XML feeds 
 
 `packages/sources/test/feed-corpus.test.ts` reads every feed with the feed connector's own decoding and parser and compares the format, title, site, number of entries, and for every entry its address, title, author, date, key and how its text starts. It then turns the entry's HTML into blocks, as the API does (`feedBlocks` from `@library/extractor/server`), and checks:
 
-- `words`: the words in the blocks, image captions included, within 5 words or 10% of the expected count. The reference parser splits words a little differently (alt text, punctuation between tags), so an exact match would test the reference, not the reader.
+- `words`: the words in the blocks, captions of images, videos and recordings included, within 5 words or 10% of the expected count. The reference parser splits words a little differently (alt text, punctuation between tags), so an exact match would test the reference, not the reader.
 - `blocks`: the kinds of block among code, heading, image, list, quote and table, exactly.
 - `enclosures`: the number of files, each address once, from RSS `enclosure`, Atom `link rel="enclosure"`, Media RSS `media:content` (also inside `media:group`) and JSON Feed `attachments`.
 - The `content` label against the full, excerpt or none rule ([specification](periodicals-reader.md)): at least 90% of the labelled entries must be classed like their label. The rule is in `packages/sources/src/feed/kind.ts`.

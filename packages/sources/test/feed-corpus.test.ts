@@ -71,12 +71,15 @@ function wordsAgree(got: number, want: number): boolean {
 const WORDS_SLACK = 5;
 const WORDS_SHARE = 0.1;
 
-/** Words in blocks, image captions included, as the reference parser counted them. */
+/** Words in blocks, captions included, as the reference parser counted them. */
 function words(blocks: Block[]): number {
   let captions = 0;
   const walk = (list: Block[]) => {
     for (const block of list) {
-      if (block.type === "image" && block.caption)
+      if (
+        (block.type === "image" || block.type === "video" || block.type === "audio") &&
+        block.caption
+      )
         captions += inlineText(block.caption).split(/\s+/).filter(Boolean).length;
       if (block.type === "quote") walk(block.blocks);
       if (block.type === "list") for (const item of block.items) walk(item);
