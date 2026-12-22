@@ -57,7 +57,7 @@ export const EXPORT: Record<MemberTable, Rule> = {
   concept_page_versions: DATA,
   concept_pages: DATA,
   contents: WITH_ITEM,
-  credentials: { in: "data", without: ["public_key", "counter"] },
+  credentials: { in: "data", without: ["public_key"] },
   drafts: DATA,
   email_confirmations: { in: "data", without: ["token_hash"] },
   encyclopedia_pending: DATA,
