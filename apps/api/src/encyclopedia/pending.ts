@@ -201,27 +201,44 @@ export const RESTYLED = "restyled";
 const BACKFILL_BATCH = 200;
 const BACKFILL_BATCHES = 10;
 const DAY_MS = 86_400_000;
+/** The name the day's look is kept under in `job_runs`: no step's, so no page lists it. */
+export const BACKFILL_LOOK = "encyclopedia.look";
 
 /**
- * The backfill below, once a day: in the day's first run of the schedule (`every` is how often it
- * runs), or when the admin's "Run now" asks. Its statement reads every item of every library to
- * find one without a mark, and it has found none since the items of before the Encyclopedia were
- * marked, so a look at every run was a library's worth of rows every 15 minutes for nothing
- * (issue #531). A day's look marks up to 2,000 items; what is left waits a day.
+ * The backfill below, once a day: in the first run of the schedule that finds no look of the day
+ * (in UTC) yet, or when the admin's "Run now" asks. Its statement reads every item of every
+ * library to find one without a mark, and it has found none since the items of before the
+ * Encyclopedia were marked, so a look at every run was a library's worth of rows every 15 minutes
+ * for nothing (issue #531). A day's look marks up to 2,000 items; what is left waits a day.
+ *
+ * That the day was looked at is a row of `job_runs`, written once the look is through, so a look
+ * that failed is made again at the next run and a run that starts late looks all the same (the
+ * hour says nothing: the steps before this one may take minutes). Two runs at once may both look,
+ * which marks nothing twice. The row has no end time, so the statistics count it as no run, and it
+ * goes with the runs of its day.
  */
-export async function backfillDaily(
-  db: D1Database,
-  at: number,
-  force = false,
-  every = 15 * 60_000,
-): Promise<number> {
-  if (!force && at % DAY_MS >= every) return 0;
+export async function backfillDaily(db: D1Database, at: number, force = false): Promise<number> {
+  const day = at - (at % DAY_MS);
+  if (!force) {
+    const looked = await db
+      .prepare("SELECT 1 FROM job_runs WHERE job = ? AND queued_at >= ? AND queued_at < ? LIMIT 1")
+      .bind(BACKFILL_LOOK, day, day + DAY_MS)
+      .first();
+    if (looked) return 0;
+  }
   let marked = 0;
   for (let batch = 0; batch < BACKFILL_BATCHES; batch++) {
     const found = await backfillPending(db, at);
     marked += found;
     if (found < BACKFILL_BATCH) break;
   }
+  await db
+    .prepare(
+      `INSERT INTO job_runs (id, job, trigger, status, result, queued_at, started_at)
+       VALUES (?, ?, 'cron', 'ok', ?, ?, ?)`,
+    )
+    .bind(newId(), BACKFILL_LOOK, JSON.stringify({ marked }), at, at)
+    .run();
   return marked;
 }
 
