@@ -2,7 +2,7 @@
 
 This is the analysis and specification for the epic "Mixed media in one item" ([#496](https://github.com/davidmat/inkandwit/issues/496)). The owner asked for it on 22/12/2026, after saving an X post that holds an Article with a video in it: "is there a way to extend the reading experience to proper native multimodal support - text, video, images, audio (podcasts...), code snippets, diagrams, etc etc and any combination of these in an item?"
 
-Step 1 below is **built**. Steps 2 to 4 are **planned**, and each says so. The decisions behind this page are numbers 1040 to 1046 in [decisions](decisions.md).
+Steps 1 and 2 below are **built**. Steps 3 and 4 are **planned**, and each says so. The decisions behind this page are numbers 1040 to 1052 in [decisions](decisions.md).
 
 ## What an item was before this epic
 
@@ -88,9 +88,28 @@ Acceptance:
 9. Every corpus page passes the Media measure, and no page that passed before fails.
 10. The players can be used with a keyboard and on a phone, and the walk over every screen passes with a screen that holds each block.
 
-### 2. The app understands what it plays (planned)
+### 2. The app understands what it plays (built)
 
-A video or a recording in a body is as closed to the summary, search and the Encyclopedia as a picture without a description. Each gets a transcript the way a video item does (the platform's captions first, then the `transcribe` workload), kept as a Rendition of the item that names its block. The reader shows it folded under the player, and a passage plays from its time. The summary, search, Topics and the Librarian read it with the text. The cost is a model call like any other and is booked and held by fair use. A picture in a body gets a description the same way captures do (`describe`), for search and for the Librarian.
+A video or a recording in a body was as closed to the summary, search and the Encyclopedia as a picture without a description. Now it can carry what is said in it (decisions 1049 to 1052).
+
+- **The transcript is part of the block.** A `video` or `audio` block gains `transcript`: timed paragraphs, as a video item's transcript is. It counts in the text model after the caption, so it is searched, summarised, cited by the Encyclopedia and highlighted like any other text, and a highlight in it plays from its time. Highlights after it are found again when it arrives, as after any change to an item's content.
+- **Where it comes from.** A file: its `<track>` captions when the page gave any (the block's `captions`), otherwise the `transcribe` workload over the file, which is fetched for that, held under a key of its own while it is read and deleted after (decision 1042 stands: nothing of it is kept). A YouTube video: the `watch` workload, as for a video item. Vimeo has neither, so a Vimeo video has no transcript.
+- **When.** By itself for the first three videos and recordings of an item on the Reading shelf, as optional work that waits from 80% of the allowance (decision 840), and never for an item marked "do not process". For any other, the reader offers "Get the transcript" under the player. It is the pipeline stage `media`, one job per block, named by the block's address.
+- **It stays.** When an item's content is written again (an X Article read again, a page saved again), a block with the same address keeps its transcript.
+- **In the reader** it is folded under the player ("Transcript", closed), opens when a highlight or a search hit inside it is opened, and a passage plays its player from that time. While it is made the player says so, and a transcript that failed says why in a sentence, with a way to try again.
+
+A description for every picture in a body is not part of this step: an article can hold dozens, each a model call, for text that mostly repeats the caption. It is its own issue.
+
+Acceptance:
+
+1. An article with an audio file in its body gets that recording's transcript, and its summary and search know words only the recording says.
+2. A YouTube video in a body gets a transcript from the `watch` workload; a Vimeo video gets none and offers none.
+3. Only the first three are made by themselves, only on the Reading shelf; the fourth offers the button, and pressing it makes it.
+4. Nothing is made for an item marked "do not process", and nothing by itself from 80% of the allowance.
+5. The file fetched for a transcript is gone from storage when the stage ends, whether it succeeded or not.
+6. A highlight made after a player is at the same words once the transcript has arrived; a highlight inside a transcript opens it and plays from its time.
+7. An X Article read again keeps the transcript of a video it still holds.
+8. Each transcript is a model call booked to its member, and another member cannot ask for or read it.
 
 ### 3. Captures and place (planned)
 
