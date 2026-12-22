@@ -122,3 +122,5 @@ wikipedia-de-rest non-english https://de.wikipedia.org/wiki/Representational_Sta
 wikipedia-es-aprendizaje-automatico non-english https://es.wikipedia.org/wiki/Aprendizaje_autom%C3%A1tico
 wikipedia-ja-sqlite non-english https://ja.wikipedia.org/wiki/SQLite
 wikipedia-it-algoritmo non-english https://it.wikipedia.org/wiki/Algoritmo
+# a podcast app's episode page: the audio is found from its player card (#451, decision 853). Pocket Casts answers the capture's runner with 403, so it is not here
+overcast-episode podcast https://overcast.fm/+ABGreAgKK6A

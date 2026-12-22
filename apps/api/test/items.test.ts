@@ -99,7 +99,10 @@ describe("saving", () => {
       await (await save(cookie, { url: "https://example.com/only-url" })).json(),
     );
     await drainQueue({ fetchPage });
-    expect(fetchPage).toHaveBeenCalledExactlyOnceWith("https://example.com/only-url");
+    expect(fetchPage).toHaveBeenCalledExactlyOnceWith(
+      "https://example.com/only-url",
+      expect.any(Function),
+    );
     const snapshot = await env.DB.prepare(
       "SELECT capture_method, r2_key FROM snapshots WHERE item_id = ?",
     )
