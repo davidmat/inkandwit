@@ -251,6 +251,8 @@ export const demoApi: Api = {
       note: null,
     }),
   createCapture: () => fail(),
+  dataRequests: () => ok({ requests: state === "empty" ? [] : F.DATA_REQUESTS }),
+  askDataRequest: () => ok(F.DATA_REQUESTS[0] as (typeof F.DATA_REQUESTS)[number]),
   exportPlan: () => ok(F.EXPORT_PLAN),
   exportUrl: (part) => `/screens-media/${part}.zip`,
   captureMediaUrl: (id) => `/screens-media/${id}.png`,

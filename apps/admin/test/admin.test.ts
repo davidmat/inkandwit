@@ -216,9 +216,11 @@ const pathOf = (pattern: string) =>
           ? "req-1"
           : pattern.startsWith("/reports/")
             ? "rep-2"
-            : pattern.startsWith("/feeds/")
-              ? "feed-1"
-              : "inv-open",
+            : pattern.startsWith("/data-requests/")
+              ? "data-1"
+              : pattern.startsWith("/feeds/")
+                ? "feed-1"
+                : "inv-open",
     );
 const OPEN = new Set(["/health", "/sign-in", "/auth", "/signed-out"]);
 const routes = () =>
@@ -478,6 +480,7 @@ describe("what every answer carries", () => {
       // A member's words, a page's address and its text, each with markup in it.
       "/reports/rep-1",
       "/reports/rep-2",
+      "/data-requests",
       "/jobs",
       "/audit",
       "/signed-out",
@@ -1504,6 +1507,32 @@ describe("the pages", () => {
     const used = await post("/invites/inv-used/revoke", cookie);
     expect(used.status).toBe(409);
     expect(await used.text()).toContain("already been used");
+  });
+
+  it("lists what members asked about their data, the overdue one marked, and answers one once", async () => {
+    const cookie = await signIn();
+    const overview = await (await get("/", cookie)).text();
+    expect(overview).toContain("<b>2</b>requests about personal data to answer");
+    expect(overview).toContain('<span class="chip failed">1 overdue</span>');
+    let html = await (await get("/data-requests", cookie)).text();
+    expect(html.match(/chip failed">Overdue/g)).toHaveLength(1);
+    expect(html).toContain("Please delete &lt;b&gt;what the logs hold&lt;/b&gt; about me.");
+    expect(html).toContain("It has one now.");
+    expect(html).not.toContain('action="/data-requests/data-3/answer"');
+
+    const sent = await post("/data-requests/data-1/answer", cookie, { answer: "They are gone." });
+    expect(sent.status).toBe(303);
+    expect(sent.headers.get("Location")).toBe("/data-requests");
+    expect(called("answerDataRequest")).toEqual([
+      ["answerDataRequest", "data-1", "They are gone."],
+    ]);
+    html = await (await get("/data-requests", cookie)).text();
+    expect(html).not.toContain("chip failed");
+    expect(html).toContain("They are gone.");
+    const again = await post("/data-requests/data-1/answer", cookie, { answer: "Again." });
+    expect(again.status).toBe(409);
+    expect(await again.text()).toContain("This request is gone or was answered already.");
+    expect((await post("/data-requests/data-2/answer", cookie)).status).toBe(409);
   });
 
   it("lists the requests for an invitation, oldest first, with what is known of each address", async () => {

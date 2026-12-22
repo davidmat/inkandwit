@@ -100,6 +100,7 @@ import {
 } from "./librarian";
 import {
   AddToCollection,
+  AskDataRequest,
   ChangePage,
   Collection,
   CollectionDetail,
@@ -109,6 +110,8 @@ import {
   CreateCollection,
   CreateHighlight,
   CreateNote,
+  DataRequest,
+  DataRequestList,
   ExportPlan,
   ExportQuery,
   ExtensionConnections,
@@ -1230,6 +1233,22 @@ export const CONTRACT: Operation[] = [
     summary: "One of those archives, written as it is downloaded",
     query: ExportQuery,
     response: "binary",
+  }),
+  op({
+    id: "dataRequests",
+    method: "get",
+    path: "/membership/data-requests",
+    summary: "What you asked about the data kept about you, newest first, with the answers",
+    response: DataRequestList,
+  }),
+  op({
+    id: "askDataRequest",
+    method: "post",
+    path: "/membership/data-requests",
+    summary: "Asks the admin something about the data kept about you; answered within a month",
+    body: AskDataRequest,
+    status: 201,
+    response: DataRequest,
   }),
   op({
     id: "membershipCard",
