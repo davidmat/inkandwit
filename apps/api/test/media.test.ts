@@ -203,6 +203,21 @@ describe("video and audio", () => {
       partial: true,
       error: null,
     });
+    // One made before the flag was on the rendition (it was only in R2) reads it from there once,
+    // and keeps it on the rendition from then on.
+    await env.DB.prepare(
+      "UPDATE renditions SET data = json_remove(data, '$.partial') WHERE item_id = ? AND kind = 'transcript'",
+    )
+      .bind(id)
+      .run();
+    media = await json(`/items/${id}/media`, cookie, ItemMedia);
+    expect(media.transcript.partial).toBe(true);
+    const healed = await env.DB.prepare(
+      "SELECT json_extract(data, '$.partial') AS partial FROM renditions WHERE item_id = ? AND kind = 'transcript'",
+    )
+      .bind(id)
+      .first<{ partial: number }>();
+    expect(healed?.partial).toBe(1);
     // What came before the break is kept.
     let content = await json(`/items/${id}/content`, cookie, ItemContent);
     expect(JSON.stringify(content.blocks)).toContain("Welcome to a talk about queues.");
