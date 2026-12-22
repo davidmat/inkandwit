@@ -42,7 +42,7 @@ Feedbin is three panes: sources, the list of entries, and the article. What make
 | Search and saved searches | No | Entries are not in the library's search until saved |
 | Actions (rules that star, mark read or notify) | No | The Librarian reads every entry and promotes its picks |
 | Newsletters by e-mail, Mastodon, sharing services, image proxy, themes and fonts | No | Out of scope; the reading settings are the item reader's |
-| Finding a site's feed with a choice of candidates | Later | [#153](https://github.com/davidmat/inkandwit/issues/153) |
+| Finding a site's feed with a choice of candidates | Yes, since 22/12/2026 | "Finding a site's feeds" below ([#153](https://github.com/davidmat/inkandwit/issues/153)) |
 
 What stays the Library's own and Feedbin does not have: entries are not items and leave after 30 days (decision 53), the Librarian reads them all and proposes Acquisitions, and Save moves an entry into the library with highlights, enrichment and the Encyclopedia.
 
@@ -201,8 +201,16 @@ Planned as four pull requests, each green on its own. It was built in three: PR 
 - **The web app.** One page serves every Periodicals address, and the child routes only name addresses (decision 453). A row read while the list is shown stays in the list, muted, until the list loads again. The arrows scroll the article when there is no entry to move to, and `Escape` goes back to the list only where the article is its own screen (decisions 455 and 786); with fewer than three panes it first closes the sources when they are open. While they are open the list's keys (`j`, `k`, the arrows, `Shift+A`, `r`) wait, because the entries are out of sight, and an entry that opens or a third pane closes them. The page measures itself (`panesFor` and `usePanes` in `apps/web/src/Periodicals.tsx`) and the stylesheet lays the panes out from its `data-panes`, not from the window's width. A source's name wraps to two lines and is never cut; a failing source shows its dot in the row and its reason in its More menu (decision 786). The page's title is set smaller than other pages' and the panes take the window's height (decision 787). Mark all as read sends the server's `asOf` from the list's first page as its cutoff (decision 452). An entry the API does not know says so, with a link back to the list.
 - **The boundary test** counts `"feed"` only where it is used as a connector's kind, because the word also names an entry's feed version (decision 450).
 
+## Finding a site's feeds
+
+Built after the epic ([#153](https://github.com/davidmat/inkandwit/issues/153), decisions 1010 and 1011). Subscribe takes any address on a site: its home page, an article, a YouTube channel, a GitHub repository, a Mastodon or Bluesky profile, a subreddit, a Substack.
+
+- **The dialog.** "Find feeds" looks, and lists what it found with the title, the format, the address and the three newest entries of each. The first feed not followed yet is ticked; "Subscribe" follows the ticked ones. A feed's own address is subscribed to at once. When nothing is found the dialog says so, with the reason when the address could not be read, and then offers "Subscribe anyway".
+- **The API.** `POST /sources/discover` takes the subscription form (`kind`, `settings`) and answers `sources` (each with the `settings` that subscribe to it, `title`, `detail`, `latest`, `self`, and `sourceId` when it is followed already) and `problem`. It keeps nothing.
+- **The connector.** `discover` and `finds` are optional parts of a connector. The feed connector's are in `packages/sources/src/feed/discover.ts` (the order it looks in, and what it offers) and `hosts.ts` (where known sites keep their feeds). A new known site is a rule in `hosts.ts` and a line in `packages/sources/test/discover.test.ts`.
+
 ## Not in this epic
 
 Search within entries; stars or tags on entries; rules; a diff of updated entries; newsletters by e-mail; a podcast section or playback positions; WebSub or any push from publishers; an image proxy; fetching pages ahead of reading; highlighting an entry without saving it; a new MCP tool; the Apple apps.
 
-Feed discovery ([#153](https://github.com/davidmat/inkandwit/issues/153)) and the feed generation service ([#154](https://github.com/davidmat/inkandwit/issues/154)) are in the backlog and come after this epic.
+The feed generation service ([#154](https://github.com/davidmat/inkandwit/issues/154)) is in the backlog and comes after feed discovery.

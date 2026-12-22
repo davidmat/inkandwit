@@ -26,7 +26,7 @@ import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { z } from "zod";
 import catalogueFile from "../config/models.json";
-import { type Actor, actorOf, auditRecord } from "./admin-audit";
+import { type Actor, actorOf, auditRecord, type Condition, settingsBefore } from "./admin-audit";
 import { ADDRESS, adminJobs } from "./admin-jobs";
 import { effectiveConfig, forgetSettings, modelsFor, storedSettings, workloadConfig } from "./ai";
 import type { AppEnv } from "./auth";
@@ -204,7 +204,18 @@ export async function saveSetting(
   setting: WorkloadSetting | null,
   source: SettingSource,
 ): Promise<void> {
-  const before = settingOf(await effectiveConfig(env, { fresh: true }), workload);
+  // What is stored now, or the default: read by the statements that record it, ahead of the change.
+  // A stored row of the right kind that the app cannot read is recorded as it stands, because it
+  // is what the change replaces.
+  const beforeSql: Condition = {
+    sql: `json(COALESCE((SELECT setting FROM ai_settings WHERE workload = ?
+      AND CASE WHEN json_valid(setting) THEN json_extract(setting, '$.kind') = ? END), ?))`,
+    binds: [
+      workload,
+      WORKLOAD_KIND[workload],
+      JSON.stringify(settingOf(workloadConfig(env), workload)),
+    ],
+  };
   const at = Date.now();
   const write = setting
     ? env.DB.prepare(
@@ -213,15 +224,14 @@ export async function saveSetting(
            updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
       ).bind(workload, JSON.stringify(setting), actor.id, at)
     : env.DB.prepare("DELETE FROM ai_settings WHERE workload = ?").bind(workload);
-  await env.DB.batch([
-    write,
+  const [recorded] = await env.DB.batch<{ before: string }>([
     env.DB.prepare(
       `INSERT INTO ai_settings_changes (id, workload, before, after, changed_by, source, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, ?, ${beforeSql.sql}, ?, ?, ?, ?) RETURNING before`,
     ).bind(
       newId(),
       workload,
-      JSON.stringify(before),
+      ...beforeSql.binds,
       setting ? JSON.stringify(setting) : null,
       actor.id,
       JSON.stringify(source),
@@ -232,11 +242,15 @@ export async function saveSetting(
       actor,
       setting ? "model.set" : "model.reset",
       workload,
-      { before, after: setting },
+      { beforeSql, after: setting },
       at,
     ),
+    write,
   ]);
   forgetSettings();
+  // A stored row the app could not read was not in use: the default was (`storedSettings`).
+  const read = WorkloadSetting.safeParse(JSON.parse(recorded?.results[0]?.before ?? "null"));
+  const before = read.success ? read.data : settingOf(workloadConfig(env), workload);
   const after = settingOf(await effectiveConfig(env, { fresh: true }), workload);
   if (embeddingChanged(before, after)) await startReembed(env, after.model);
 }
@@ -401,8 +415,7 @@ export async function setGoogle(
   actor: Actor,
   on: boolean,
 ): Promise<PortalWays | Problem> {
-  const before = await googleSignIn(env);
-  if (on && before === "unset")
+  if (on && (await googleSignIn(env)) === "unset")
     return {
       error:
         "This environment has no Google client yet. Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET as GitHub secrets and deploy; then it can be turned on.",
@@ -410,18 +423,21 @@ export async function setGoogle(
     };
   const at = now();
   await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO portal_settings (key, value, updated_at) VALUES (?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-    ).bind(GOOGLE_SETTING, on ? "1" : "0", at),
     auditRecord(
       env.DB,
       actor,
       "ways.google",
       null,
-      { before: { on: before === "on" }, after: { on } },
+      {
+        beforeSql: settingsBefore({ on: { key: GOOGLE_SETTING, unset: false } }),
+        after: { on },
+      },
       at,
     ),
+    env.DB.prepare(
+      `INSERT INTO portal_settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    ).bind(GOOGLE_SETTING, on ? "1" : "0", at),
   ]);
   return portalWays(env);
 }

@@ -116,7 +116,7 @@ export interface ApiAnswer {
   // biome-ignore lint/suspicious/noExplicitAny: compliance answers share the envelope
   data?: ApiPost | ApiPost[] | any;
   includes?: { users?: ApiUser[]; media?: ApiMedia[]; tweets?: ApiPost[] };
-  errors?: { title?: string; detail?: string; resource_id?: string }[];
+  errors?: { title?: string; type?: string; detail?: string; resource_id?: string }[];
   meta?: { next_token?: string; result_count?: number };
 }
 
@@ -169,6 +169,25 @@ async function reach(
 
 /** A post's id as X's API takes it (`PostId` in its reference): one to nineteen digits. */
 const POST_ID = /^\d{1,19}$/;
+
+/**
+ * X answered the read and has no such post to show: deleted, from a protected account, or
+ * withheld. The page holds nothing either (X answers it with an error), so the save fails with
+ * that reason and keeps nothing (#278).
+ */
+export class XPostUnavailable extends Error {}
+
+/** X's own kinds of error for a post that is not there, or not shown to this key. */
+const UNAVAILABLE =
+  /resource-not-found|not-authorized-for-resource|Not Found Error|Authorization Error/;
+
+/** Whether X answered that the post `id` is gone, protected or withheld. */
+function unavailable(answer: ApiAnswer, id: string): boolean {
+  return (answer.errors ?? []).some(
+    (error) =>
+      error.resource_id === id && UNAVAILABLE.test(`${error.type ?? ""} ${error.title ?? ""}`),
+  );
+}
 
 /** Another save is still reading this post from X: the stage is retried, and finds its capture. */
 export class XReadInProgress extends Error {}
@@ -724,7 +743,12 @@ export async function readThread(
   const answer = await api.lookup(saved);
   mapper.add(answer);
   const focal = newest ? await newestVersion(api, mapper, answer, saved) : mapper.post(saved);
-  if (!focal) return null; // deleted, private or never existed
+  if (!focal) {
+    // X says the post is not there for anyone, or not for this key: deleted, never made, from a
+    // protected account or withheld. Any other answer without it is read as a page (#278).
+    if (unavailable(answer, saved)) throw new XPostUnavailable(`X does not show post ${saved}`);
+    return null;
+  }
   const id = focal.id;
   let complete = true;
   let thread = [focal];
@@ -1049,7 +1073,8 @@ async function readAndKeep(
     read = await readThread(api, postId, { newest: edited });
   } catch (error) {
     // A rate limit or an outage: the stage is retried, since the page is an empty shell for X.
-    if (transientXError(error)) throw error;
+    // A post X does not show fails the save.
+    if (transientXError(error) || error instanceof XPostUnavailable) throw error;
     console.error("X API refused the read; falling back to the page", error);
     return null;
   }

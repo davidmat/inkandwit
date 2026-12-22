@@ -116,7 +116,7 @@ Each shelf is a signal to the Librarian. Every item is evidence for the Encyclop
 - **Snapshot:** every item gets a permanent snapshot.
 - **Tweets:** the whole thread by the author, quoted tweets, images and videos are one item. Read through the X API, a video plays in the text and a GIF repeats silently (decision 1044); saved with the extension, a video is its poster. An article linked from the tweet is saved as its own item and linked to it. A link alone is enough: the server reads the post, its thread and an X Article through the official X API, once for every member (decisions 666 and 667).
 - **Video and audio:** every item gets a transcript.
-- **Podcast episodes (decision 852):** an episode is saved as audio, as a video is saved as video. A link to an episode on Apple Podcasts is looked up in Apple's public podcast directory for its audio file, title, show and notes, also when the extension sent the page. A link from another podcast app, or an episode's own page, plays what the page names (`og:audio`, an `<audio>` element or its structured data), and a link to the audio file is the file. An episode saved from Periodicals keeps the audio its feed attaches, with the feed's notes as its text. An episode plays as soon as it is saved, before its transcript.
+- **Podcast episodes (decision 852):** an episode is saved as audio, as a video is saved as video. A link to an episode on Apple Podcasts is looked up in Apple's public podcast directory for its audio file, title, show and notes, also when the extension sent the page. A link from another podcast app, or an episode's own page, plays what the page names (`og:audio`, a player card that streams audio as on Overcast, an `<audio>` element or its structured data; decision 853), and a link to the audio file is the file. An episode saved from Periodicals keeps the audio its feed attaches, with the feed's notes as its text. An episode plays as soon as it is saved, before its transcript.
 - **Uploads:** PDF and EPUB files.
 
 The three ways in are the owner's own saves, Periodicals, and the Librarian's Acquisitions.
@@ -216,7 +216,8 @@ An always-on agent role, one per user.
 - Sources can be renamed, filed in one folder each, and imported from or exported to OPML. A video entry plays in the reader; podcast audio and video get a player.
 - Feedbin's keys work in Periodicals and are listed in Membership: `j` and `k` or the arrows, `m`, `s`, `v`, `c`, `Shift+A`, `r` and `Escape`.
 - Entries cannot be highlighted. Selecting text offers "Save to highlight", which saves the entry and opens the item.
-- Later, from the backlog: finding a site's feed from its address ([#153](https://github.com/davidmat/inkandwit/issues/153)) and a service that makes feeds for sites without one ([#154](https://github.com/davidmat/inkandwit/issues/154)).
+- Subscribe takes any address on a site and finds its feeds (decision 1010): it lists each with its format and newest entries, and the owner ticks the ones to follow. A feed's own address is subscribed to at once.
+- Later, from the backlog: a service that makes feeds for sites without one ([#154](https://github.com/davidmat/inkandwit/issues/154)).
 
 ## The Publicist
 

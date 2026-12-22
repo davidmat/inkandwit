@@ -148,6 +148,7 @@ import {
   MarkedRead,
   MarkRead,
   Source,
+  SourceDiscovery,
   SourceImport,
   SourceList,
   SourceListQuery,
@@ -854,6 +855,14 @@ export const CONTRACT: Operation[] = [
     body: Subscribe,
     status: 201,
     response: Source,
+  }),
+  op({
+    id: "discoverSources",
+    method: "post",
+    path: "/sources/discover",
+    summary: "The sources an address leads to, to choose from before subscribing",
+    body: Subscribe,
+    response: SourceDiscovery,
   }),
   op({
     id: "importSources",

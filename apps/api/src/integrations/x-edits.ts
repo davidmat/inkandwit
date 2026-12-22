@@ -20,7 +20,7 @@
  *   A quoted post keeps the version that was quoted, as it does on X.
  */
 import { integrationOn } from "./gateway";
-import { type XApi, xCapture } from "./x-api";
+import { type XApi, XPostUnavailable, xCapture } from "./x-api";
 import { xUpkeep } from "./x-booking";
 import { captureAgain, itemsOfPosts } from "./x-refresh";
 
@@ -158,8 +158,9 @@ export async function rereadEditedPosts(
             now,
           });
         } catch (error) {
-          // X limited or down, or a save is reading the post just now: no answer to count.
-          answered = false;
+          // X limited or down, or a save is reading the post just now: no answer to count. A post
+          // X no longer shows is an answer, short of a whole copy.
+          answered = error instanceof XPostUnavailable;
           console.error("Reading an edited X post again failed; trying on the next run", error);
         }
         const copy = await keptNow(env.DB, capture.id);
