@@ -636,8 +636,9 @@ export async function recoverStalledJobs(
     }
     // The message does not say whether the owner asked for a visual pass. A stalled job exists
     // because something queued it, so it keeps the owner's budget class. A transcript in a body
-    // goes on as optional work: one nobody asked for must not be made past 80% of the allowance,
-    // and one a member asked for says why it was not made, with the way to ask again.
+    // goes on as optional work, since the job does not say who asked and one nobody asked for must
+    // not be made past 80% of the allowance. So a stalled one a member asked for, past that, is
+    // forgotten like the others: its block offers the transcript again, which is the way to ask.
     const message: PipelineMessage =
       stage === "connect"
         ? { stage, userId, itemId, highlightId: job.target_id }
