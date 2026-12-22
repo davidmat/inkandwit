@@ -3290,6 +3290,7 @@ export interface components {
             visual: {
                 status: components["schemas"]["MediaStageStatus"];
                 scenes: components["schemas"]["VisualScene"][];
+                partial: boolean;
                 error: string | null;
             };
             body: components["schemas"]["BlockTranscript"][];

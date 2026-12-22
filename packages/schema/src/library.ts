@@ -185,6 +185,8 @@ export const ItemMedia = z.object({
   visual: z.object({
     status: MediaStageStatus,
     scenes: z.array(VisualScene),
+    /** Scenes may be missing: the model's answer broke part way (decision 611, #519). */
+    partial: z.boolean(),
     error: z.string().nullable(),
   }),
   /**
