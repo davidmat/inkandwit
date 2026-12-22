@@ -205,6 +205,8 @@ export async function saveSetting(
   source: SettingSource,
 ): Promise<void> {
   // What is stored now, or the default: read by the statements that record it, ahead of the change.
+  // A stored row of the right kind that the app cannot read is recorded as it stands, because it
+  // is what the change replaces.
   const beforeSql: Condition = {
     sql: `json(COALESCE((SELECT setting FROM ai_settings WHERE workload = ?
       AND CASE WHEN json_valid(setting) THEN json_extract(setting, '$.kind') = ? END), ?))`,

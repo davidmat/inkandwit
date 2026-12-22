@@ -140,11 +140,17 @@ describe("the value before a change, in the audit log", () => {
     const members = await both("limits.set", limit(9_001), limit(9_002));
     expect(members[0]?.before).toEqual(limits);
 
-    // One figure not stored and one that is no number: both are what the app takes them for.
+    // One figure not stored and three that are no number a limit can be: each is what the app
+    // takes it for.
     await env.DB.batch([
       env.DB.prepare("DELETE FROM portal_settings WHERE key = 'daily_saves'"),
       env.DB.prepare(
         `INSERT INTO portal_settings (key, value, updated_at) VALUES ('storage_gb', 'much', 0)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+      ),
+      env.DB.prepare(
+        `INSERT INTO portal_settings (key, value, updated_at)
+         VALUES ('daily_x_posts', '-5', 0), ('spend_ceiling_eur', '"x"', 0)
          ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
       ),
     ]);
@@ -247,5 +253,7 @@ describe("the value before a change, in the audit log", () => {
       n: number;
     }>();
     expect(started?.n).toBe(0);
+    // The log says what was replaced, unreadable as it was.
+    expect((await records("model.reset")).at(-1)?.before).toEqual({ kind: "embedding" });
   });
 });

@@ -84,7 +84,7 @@ export function auditRecord(
 /**
  * What `portal_settings` holds for a record's `before`, as one JSON object: for each name the row
  * it is stored under and what counts while there is none. A switch is stored as "1" or "0", a
- * number as its digits; a number that cannot be read counts as not stored, as it does for the
+ * number as its digits; what is no number from zero up counts as not stored, as it does for the
  * code that uses it.
  */
 export function settingsBefore(
@@ -101,7 +101,9 @@ export function settingsBefore(
       binds.push(name, key, unset ? "0" : "1", String(!unset), String(unset));
     } else {
       parts.push(
-        "?, json(COALESCE((SELECT value FROM portal_settings WHERE key = ? AND json_valid(value)), ?))",
+        `?, json(COALESCE((SELECT value FROM portal_settings WHERE key = ?
+          AND CASE WHEN json_valid(value) THEN json_type(value) IN ('integer', 'real')
+            AND CAST(value AS REAL) >= 0 END), ?))`,
       );
       binds.push(name, key, String(unset));
     }
