@@ -9,6 +9,9 @@ import { backfillPending } from "../src/encyclopedia/pending";
 import { newId } from "../src/util";
 import { createUser } from "./helpers";
 
+// The test files share one database, and the scale test may have left thousands of items unmarked.
+const EVERYTHING = 100_000;
+
 it("marks an item that never had a mark, once, and the owner becomes due for a compile run", async () => {
   const { id: userId } = await createUser();
   const at = Date.now();
@@ -30,7 +33,7 @@ it("marks an item that never had a mark, once, and the owner becomes due for a c
     )
       .bind(userId, itemId)
       .first<{ taken_at: number | null }>();
-  expect(await backfillPending(env.DB, at, 10_000)).toBeGreaterThanOrEqual(1);
+  expect(await backfillPending(env.DB, at, EVERYTHING)).toBeGreaterThanOrEqual(1);
   expect(await marked(old)).toEqual({ taken_at: null });
   expect(await marked(kept)).toBeNull();
   expect(await dueForCompile(env.DB, at, 10_000)).toContain(userId);
@@ -38,6 +41,6 @@ it("marks an item that never had a mark, once, and the owner becomes due for a c
   await env.DB.prepare("UPDATE encyclopedia_pending SET taken_at = ? WHERE user_id = ?")
     .bind(at, userId)
     .run();
-  await backfillPending(env.DB, at, 10_000);
+  await backfillPending(env.DB, at, EVERYTHING);
   expect(await marked(old)).toEqual({ taken_at: at });
 });

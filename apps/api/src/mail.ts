@@ -229,6 +229,18 @@ const WAYS = {
   "google removed":
     "The Google account that signed in to your Ink & Wit account was removed. It opens nothing any more.",
 } as const;
+/** To a member whose data request was answered. The answer is in the app only. */
+export function dataAnswerMail(to: string): Mail {
+  return {
+    to,
+    subject: "Your request about your data was answered",
+    lines: [
+      "The person who looks after Ink & Wit answered what you asked about the data kept about you.",
+      "The answer is in the app, under Your data in Membership.",
+    ],
+  };
+}
+
 export type WayChange = keyof typeof WAYS;
 
 /** To an account's address, whenever one of its ways to sign in is added or removed. */

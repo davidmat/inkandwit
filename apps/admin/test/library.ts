@@ -22,6 +22,7 @@ import type {
   OutsideReason,
   OutsideStore,
   PortalAdmin,
+  PortalDataRequest,
   PortalFairUse,
   PortalIntegration,
   PortalMember,
@@ -189,6 +190,43 @@ export class Library implements AdminApi {
       today: { calls: 0, failed: 0, ms: 0 },
       week: { calls: 5, failed: 0, ms: 5 * 51_800 },
       quota: null,
+    },
+  ];
+  /** What members asked about their data: one past its day, one that waits, one answered. */
+  dataRequestList: PortalDataRequest[] = [
+    {
+      id: "data-1",
+      kind: "erasure",
+      // A member typed this: the page shows it as text.
+      words: "Please delete <b>what the logs hold</b> about me.",
+      createdAt: T0 - 40 * 86_400_000,
+      dueAt: T0 - 10 * 86_400_000,
+      answer: null,
+      answeredAt: null,
+      member: { id: "m2", name: "Grace" },
+      overdue: true,
+    },
+    {
+      id: "data-2",
+      kind: "access",
+      words: "",
+      createdAt: T0,
+      dueAt: T0 + 31 * 86_400_000,
+      answer: null,
+      answeredAt: null,
+      member: { id: "m2", name: "Grace" },
+      overdue: false,
+    },
+    {
+      id: "data-3",
+      kind: "correction",
+      words: "My name has one l.",
+      createdAt: T0 - 60 * 86_400_000,
+      dueAt: T0 - 30 * 86_400_000,
+      answer: "It has one now.",
+      answeredAt: T0 - 50 * 86_400_000,
+      member: { id: "m2", name: "Grace" },
+      overdue: false,
     },
   ];
   requestList: InviteRequest[] = [
@@ -519,6 +557,10 @@ export class Library implements AdminApi {
       reembedding: false,
       waitingRequests: this.requestList.length,
       openReports: this.reportList.length,
+      dataRequests: {
+        waiting: this.dataRequestList.filter((r) => r.answeredAt === null).length,
+        overdue: this.dataRequestList.filter((r) => r.overdue).length,
+      },
       latest: this.log,
     }));
   }
@@ -834,6 +876,18 @@ export class Library implements AdminApi {
   }
   async jobs(token: string) {
     return this.#call(token, "jobs", [], () => this.jobList);
+  }
+  async dataRequests(token: string) {
+    return this.#call(token, "dataRequests", [], () => this.dataRequestList);
+  }
+  async answerDataRequest(token: string, id: string, answer: string) {
+    return this.#call(token, "answerDataRequest", [id, answer], () => {
+      const request = this.dataRequestList.find((r) => r.id === id && r.answeredAt === null);
+      if (!answer.trim()) return { error: "Write an answer of at most 4000 characters." };
+      if (!request) return { error: "This request is gone or was answered already." };
+      Object.assign(request, { answer, answeredAt: Date.now(), overdue: false });
+      return { ok: true } as const;
+    });
   }
   async reports(token: string) {
     return this.#call(token, "reports", [], () =>

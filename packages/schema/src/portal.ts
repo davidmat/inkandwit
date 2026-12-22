@@ -12,6 +12,7 @@ import type { FairUse, MemberLimits } from "./account";
 import type { AiSettings, CreatedInvite, Invite, InviteList, WebSearchTrial } from "./admin";
 import type { FeedPreview, FeedRecipe, ManagedFeed, ManagedFeedDetail } from "./feeds";
 import type { JobRun, JobState } from "./jobs";
+import type { DataRequest } from "./library";
 
 /** The admin a portal session belongs to. */
 export interface PortalAdmin {
@@ -411,6 +412,16 @@ export interface InviteRequests {
 }
 
 /**
+ * What a member asked about the data kept about them (decision 966). Its words were written to
+ * the admin, so the portal shows them.
+ */
+export interface PortalDataRequest extends DataRequest {
+  member: { id: string; name: string };
+  /** It waits and its day has passed. */
+  overdue: boolean;
+}
+
+/**
  * A page its member shared with the admin to have a problem looked at (Report a problem,
  * decisions 763 and 847). A report is the one thing of a library the portal shows, and only while
  * the share is open: thirty days, or until its member stops it or deletes the page.
@@ -497,6 +508,8 @@ export interface PortalOverview {
   waitingRequests: number;
   /** Pages members shared with the admin that are still shared. */
   openReports: number;
+  /** What members asked about their data and nobody answered yet, and how many are past their day. */
+  dataRequests: { waiting: number; overdue: number };
   /** Background jobs whose latest run failed. */
   failedJobs: number;
   /** Whether every library is being re-embedded. */
@@ -637,6 +650,15 @@ export interface AdminApi {
   /** One shared page's saved copy. Recorded in the audit log, by the report's id. */
   reportCopy(token: string, id: string): Promise<Answer<ReportCopy | Failed>>;
 
+  /** What members asked about their data: those that wait, the first due first, then the answered. */
+  dataRequests(token: string): Promise<Answer<PortalDataRequest[]>>;
+  /** Answers one, once. The answer is shown to its member and is not in the audit log. */
+  answerDataRequest(
+    token: string,
+    id: string,
+    answer: string,
+  ): Promise<Answer<{ ok: true } | Failed>>;
+
   /** The audit log, newest first, 50 records a page. */
   audit(token: string, before?: string): Promise<Answer<AuditPage>>;
   /**
@@ -694,6 +716,8 @@ export const ADMIN_API_METHODS = [
   "reports",
   "report",
   "reportCopy",
+  "dataRequests",
+  "answerDataRequest",
   "audit",
   "recordOutsideRead",
 ] as const satisfies readonly (keyof AdminApi)[];

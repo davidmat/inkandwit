@@ -35,6 +35,7 @@ import type {
   OutsideReason,
   OutsideStore,
   PortalAdmin,
+  PortalDataRequest,
   PortalFairUse,
   PortalIntegration,
   PortalMembers,
@@ -48,7 +49,7 @@ import type {
   ReportCopy,
   WebSearchTrial,
 } from "@library/schema";
-import { MEMBER_CHANGES, MEMBERS_PAGE } from "@library/schema";
+import { DATA_WORDS_MAX, MEMBER_CHANGES, MEMBERS_PAGE } from "@library/schema";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import {
@@ -76,6 +77,7 @@ import {
 } from "./admin-feeds";
 import { portalJobs, runJobNow } from "./admin-jobs";
 import { type AppEnv, forgetSessions, SESSION_COOKIE } from "./auth";
+import { answerDataRequest, listDataRequests, waitingDataRequests } from "./data-requests";
 import { fairUseFigures, setAllowance, setFairUse } from "./fair-use";
 import { portalIntegrations, setIntegration } from "./integrations";
 import {
@@ -255,6 +257,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
       memberCeiling: (await memberLimits(this.env.DB)).memberCeiling,
       waitingRequests: await waitingRequests(this.env.DB),
       openReports: await openReports(this.env.DB, at),
+      dataRequests: await waitingDataRequests(this.env.DB, at),
       failedJobs: jobs.filter((job) => job.last?.status === "failed").length,
       reembedding: reembed?.running ?? false,
       latest: (await auditPage(this.env.DB, undefined, 8)).entries,
@@ -543,6 +546,25 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
   async reports(token: string): Promise<Answer<PortalReport[]>> {
     if (!(await this.#actor(token))) return REFUSED;
     return listReports(this.env.DB);
+  }
+
+  async dataRequests(token: string): Promise<Answer<PortalDataRequest[]>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return listDataRequests(this.env.DB);
+  }
+
+  async answerDataRequest(
+    token: string,
+    id: string,
+    answer: string,
+  ): Promise<Answer<{ ok: true } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const words = typeof answer === "string" ? answer.trim() : "";
+    if (!words || words.length > DATA_WORDS_MAX)
+      return { error: `Write an answer of at most ${DATA_WORDS_MAX} characters.` };
+    const done = await answerDataRequest(this.env, actor, String(id), words);
+    return isProblem(done) ? failed(done) : done;
   }
 
   async report(token: string, id: string): Promise<Answer<PortalReportDetail | Failed>> {

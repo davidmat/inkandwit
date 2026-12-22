@@ -1,0 +1,135 @@
+/**
+ * What members asked about the data kept about them (milestone 20, criterion 7; decision 966):
+ * each request with the day it is due, and a form to answer it. An answer changes nothing by
+ * itself: what was asked for is done first, by hand, and then said here. The member reads it in
+ * Membership. The audit log records that a request was answered, and no word of it.
+ */
+import { DATA_WORDS_MAX, type DataRequestKind, type PortalDataRequest } from "@library/schema";
+import type { FC } from "hono/jsx";
+import { When } from "./pages";
+
+const ASKS: Record<DataRequestKind, { name: string; how: string }> = {
+  access: {
+    name: "What is kept about them",
+    how: "They can download almost all of it under Your data in Membership. Answer with what the archives leave out: what an admin did to the account (the audit log), and what its use cost if they ask.",
+  },
+  correction: {
+    name: "Correct something",
+    how: "They can change what they wrote themselves, and correct a page with a comment. Correct the rest, or say why it is right.",
+  },
+  erasure: {
+    name: "Delete something",
+    how: "They can delete anything in their library, and the account, themselves. What the database's history and the logs still hold is gone within 30 days.",
+  },
+  restriction: {
+    name: "Stop using something",
+    how: "Pausing the account under Members stops everything that is done with it and deletes nothing.",
+  },
+  objection: {
+    name: "Object to a use",
+    how: "Stop that use for them, or say which reason weighs more.",
+  },
+};
+
+const Day: FC<{ at: number }> = ({ at }) => (
+  <time class="day" datetime={new Date(at).toISOString()}>
+    {new Date(at).toISOString().slice(0, 10)}
+  </time>
+);
+
+const Waiting: FC<{ request: PortalDataRequest }> = ({ request }) => {
+  const field = `answer-${request.id}`;
+  return (
+    <section class="card workload" aria-labelledby={`asks-${request.id}`}>
+      <h2 id={`asks-${request.id}`}>
+        {ASKS[request.kind].name}{" "}
+        {request.overdue ? <span class="chip failed">Overdue</span> : null}
+      </h2>
+      <p class="muted">
+        {request.member.name}, on <When at={request.createdAt} />. Answer by{" "}
+        <Day at={request.dueAt} />.
+      </p>
+      {request.words ? (
+        <p class="shared-note">{request.words}</p>
+      ) : (
+        <p class="muted">Nothing more was said.</p>
+      )}
+      <form method="post" action={`/data-requests/${encodeURIComponent(request.id)}/answer`}>
+        <label for={field}>Your answer, for {request.member.name} to read</label>
+        <textarea id={field} name="answer" rows={5} maxlength={DATA_WORDS_MAX} required />
+        <p class="muted">{ASKS[request.kind].how}</p>
+        <button type="submit" class="primary">
+          Send the answer
+        </button>
+      </form>
+    </section>
+  );
+};
+
+export const DataRequestsPage: FC<{ requests: PortalDataRequest[]; error?: string }> = ({
+  requests,
+  error,
+}) => {
+  const waiting = requests.filter((request) => request.answeredAt === null);
+  const answered = requests.filter((request) => request.answeredAt !== null);
+  return (
+    <>
+      <header class="head">
+        <div>
+          <h1>Data requests</h1>
+          <p class="lede">
+            What members asked about the data kept about them. The law gives a month to answer. Do
+            what is asked first, then say so here: the member reads your answer in Membership. When
+            you refuse, say why, and that they can complain to a data protection authority. A
+            request that needs more time is answered within the month with the reason and a new day,
+            two months later at most.
+          </p>
+        </div>
+      </header>
+      {error ? (
+        <p class="error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {waiting.length ? (
+        waiting.map((request) => <Waiting request={request} />)
+      ) : (
+        <p class="muted">No request waits.</p>
+      )}
+      {answered.length ? (
+        <section aria-labelledby="answered">
+          <h2 id="answered">Answered</h2>
+          <p class="muted">A request is deleted a year after its answer.</p>
+          <section class="table-wrap" aria-label="Answered requests" tabindex={0}>
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Answered</th>
+                  <th scope="col">Member</th>
+                  <th scope="col">Asked for</th>
+                  <th scope="col">In their words</th>
+                  <th scope="col">Your answer</th>
+                </tr>
+              </thead>
+              <tbody>
+                {answered.map((request) => (
+                  <tr>
+                    <td>
+                      <Day at={request.answeredAt ?? 0} />
+                    </td>
+                    <td>{request.member.name}</td>
+                    <td>{ASKS[request.kind].name}</td>
+                    <td class="shared-note">
+                      {request.words || <span class="muted">Nothing more</span>}
+                    </td>
+                    <td class="shared-note">{request.answer}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        </section>
+      ) : null}
+    </>
+  );
+};

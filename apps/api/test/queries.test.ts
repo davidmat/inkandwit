@@ -240,10 +240,19 @@ const REASONS = {
     "an invitation is its sender's: `invites.user_id` names the account a passkey link is for, so a member's invitations are found by `created_by`",
   ceiling: "a count over every account and open invitation, for the ceiling on members",
   over: "the schedule's sweep of what is over by its own dates, whoever's it was: it reads nothing and hands nothing out",
+  asked: "what a member asked of the admin, read through the admin's own door",
   held: "whether any library still holds a kept X post: it answers about posts, and names no member",
 } as const;
 
 const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
+  // What members asked the admin about their data (decision 966): counted for the portal, and
+  // found by its id for the answer, which is then written with its member's id.
+  "data-requests.ts: SELECT COUNT(*) AS waiting, COALESCE(SUM(due_at <= ?), 0) AS overdue FROM data_requests WH #9ad3dfe6":
+    "asked",
+  "data-requests.ts: SELECT user_id FROM data_requests WHERE id = ? AND answered_at IS NULL #74763f7e":
+    "asked",
+  "data-requests.ts: EXISTS (SELECT 1 FROM data_requests WHERE id = ? AND answered_at IS NULL) #4c34c9e7":
+    "asked",
   "account-email.ts: DELETE FROM email_confirmations WHERE created_at <= ? #942a12ce": "secret",
   "account-removal.ts: DELETE FROM invites WHERE created_by = ?1 AND used_at IS NULL AND EXISTS (SELECT 1 FROM us #35d58080":
     "removal",

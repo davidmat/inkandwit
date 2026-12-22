@@ -123,6 +123,20 @@ describe("a member's archives", () => {
     expect(got.sort()).toEqual([...left, "new"].sort());
   });
 
+  it("hold an item whose text cannot be read, with that text as it is", async () => {
+    const eve = await createUser("Eve");
+    const its = await seed(eve);
+    await env.DB.prepare("UPDATE contents SET blocks = '[broken' WHERE item_id = ?")
+      .bind(its.item)
+      .run();
+    const files = await download(eve.cookie);
+    const name = [...files.keys()].find(
+      (n) => n.includes(its.item.slice(0, 8)) && n.endsWith(".md"),
+    );
+    expect(files.get(name as string)).not.toContain("## Text");
+    expect(files.get((name as string).replace(/md$/, "json"))).toContain('"blocks":"[broken"');
+  });
+
   it("send the browser back to the page with the reason when one is not downloaded", async () => {
     const dan = await createUser("Dan");
     const ask = (query: string) =>

@@ -13,6 +13,7 @@ import type {
   ChatSent,
   Collection,
   ConnectorInfo,
+  DataRequest,
   Draft,
   EncyclopediaIndex,
   Entry,
@@ -227,6 +228,28 @@ export const ITEMS: Item[] = [
 
 /** A page its member shared with the admin two days ago (Report a problem), opened since. */
 export const SHARED_ITEM = "a2";
+/** What was asked about the data that is kept: one that waits and one answered (decision 966). */
+export const DATA_REQUESTS: DataRequest[] = [
+  {
+    id: "dr2",
+    kind: "access",
+    words: "Which of my searches are kept?",
+    createdAt: NOW - 2 * DAY,
+    dueAt: NOW + 29 * DAY,
+    answer: null,
+    answeredAt: null,
+  },
+  {
+    id: "dr1",
+    kind: "correction",
+    words: "My name is spelled with one l.",
+    createdAt: NOW - 40 * DAY,
+    dueAt: NOW - 9 * DAY,
+    answer: "It is spelled with one now, also on your card.",
+    answeredAt: NOW - 38 * DAY,
+  },
+];
+
 /** A library that comes in several archives (decision 965). */
 export const EXPORT_PLAN: ExportPlan = {
   parts: [
