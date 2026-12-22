@@ -1535,6 +1535,65 @@ describe("the X compliance step", () => {
     expect(jobs).toBe(1);
   });
 
+  it("sends the job's token with its file to X's own addresses, and to no other host (#396)", async () => {
+    const id = newPostId();
+    const reader = fakeX((url) =>
+      url.pathname.startsWith("/2/tweets")
+        ? { data: [apiPost(id, "Checked by X.")], includes: { users: [ADA] } }
+        : null,
+    );
+    const ada = await createUser();
+    await saveLink(ada.cookie, `https://x.com/adalovelace/status/${id}`);
+    await drainQueue({ ...noFetch, xApi: reader.api });
+
+    const jobId = `job-auth-${id}`;
+    const x = fakeX((url) => {
+      if (url.pathname === "/2/compliance/jobs")
+        return {
+          data: {
+            id: jobId,
+            status: "created",
+            // X now answers with addresses on its own API, which take the bearer token.
+            upload_url: `https://api.x.com/2/compliance/jobs/${jobId}/upload?token=up`,
+            download_url: `https://api.x.com/2/compliance/jobs/${jobId}/download?token=down`,
+          },
+        };
+      if (url.pathname === `/2/compliance/jobs/${jobId}`)
+        return { data: { id: jobId, status: "complete" } };
+      return null;
+    });
+    const sent: { path: string; method: string; authorization: string | null }[] = [];
+    const files = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      const authorization = new Headers(init?.headers).get("Authorization");
+      sent.push({ path: url.pathname, method: init?.method ?? "GET", authorization });
+      // X refuses its own addresses without the token, as it did in production.
+      if (!authorization) return new Response(null, { status: 401 });
+      return url.pathname.endsWith("/upload")
+        ? Response.json({ data: { id: jobId } })
+        : new Response("");
+    }) as typeof fetch;
+    await testEnv.DB.prepare(
+      "UPDATE x_compliance_jobs SET status = 'done' WHERE status = 'uploaded'",
+    ).run();
+    const at = Date.now() + 50 * 24 * 3600_000;
+    expect(await runXCompliance(testEnv, x.api, files, true, at)).toMatchObject({ started: 1 });
+    expect(await runXCompliance(testEnv, x.api, files, false, at + 60_000)).toMatchObject({
+      applied: 1,
+    });
+    expect(sent).toEqual([
+      { path: `/2/compliance/jobs/${jobId}/upload`, method: "PUT", authorization: "Bearer token" },
+      {
+        path: `/2/compliance/jobs/${jobId}/download`,
+        method: "GET",
+        authorization: "Bearer token",
+      },
+    ]);
+    // A storage address elsewhere is sent no token.
+    expect(x.api.fileHeaders("https://storage.example/upload")).toEqual({});
+    expect(x.api.fileHeaders("http://api.x.com/upload")).toEqual({});
+  });
+
   it("collects a job again when applying its file fails part way", async () => {
     const id = newPostId();
     const reader = fakeX((url) =>
