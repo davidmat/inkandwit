@@ -17,10 +17,18 @@ const empty = (): Tally => ({ statements: 0, rowsRead: 0, rowsWritten: 0, sqlMs:
 class Counted {
   constructor(
     readonly real: D1PreparedStatement,
-    private readonly note: (meta: D1Meta | undefined) => void,
+    private readonly sql: string,
+    private readonly seen: (sql: string, meta: D1Meta | undefined) => void,
   ) {}
+  private note(meta: D1Meta | undefined) {
+    this.seen(this.sql, meta);
+  }
+  /** For a batch, which runs the real statements itself. */
+  tell(meta: D1Meta | undefined) {
+    this.note(meta);
+  }
   bind(...values: unknown[]) {
-    return new Counted(this.real.bind(...values), this.note);
+    return new Counted(this.real.bind(...values), this.sql, this.seen);
   }
   /** `first` answers no figures, so it is asked as `all`, which reads the same rows. */
   async first(column?: string) {
@@ -46,19 +54,26 @@ class Counted {
   }
 }
 
-export function counting(db: D1Database): { db: D1Database; take: () => Tally } {
+/** `each` is told every statement with what it read, for finding the one that scans. */
+export function counting(
+  db: D1Database,
+  each?: (sql: string, rowsRead: number) => void,
+): { db: D1Database; take: () => Tally } {
   let tally = empty();
-  const note = (meta: D1Meta | undefined) => {
+  const note = (sql: string, meta: D1Meta | undefined) => {
+    each?.(sql, meta?.rows_read ?? 0);
     tally.statements++;
     tally.rowsRead += meta?.rows_read ?? 0;
     tally.rowsWritten += meta?.rows_written ?? 0;
     tally.sqlMs += meta?.duration ?? 0;
   };
   const counted = {
-    prepare: (sql: string) => new Counted(db.prepare(sql), note),
+    prepare: (sql: string) => new Counted(db.prepare(sql), sql, note),
     async batch(statements: Counted[]) {
       const answers = await db.batch(statements.map((statement) => statement.real));
-      for (const answer of answers) note(answer.meta);
+      answers.forEach((answer, index) => {
+        (statements[index] as Counted).tell(answer.meta);
+      });
       return answers;
     },
     exec: (sql: string) => db.exec(sql),

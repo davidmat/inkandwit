@@ -100,6 +100,18 @@ const withoutTranscripts = (blocks: Block[]): Block[] =>
     JSON.stringify(blocks, (key, value) => (key === "transcript" ? undefined : value)),
   ) as Block[];
 
+/** The share of a video or a recording from which it counts as played to its end, as the API has it. */
+const PLAYED_OUT = 0.97;
+
+/**
+ * Where the player of an item that is a video or a recording starts: where it was left, or its
+ * beginning when it was never played or was played to its end.
+ */
+export function leftAt(item: Pick<Item, "mediaPosition" | "readingFraction">): number | null {
+  const at = item.mediaPosition ?? 0;
+  return at > 0 && item.readingFraction < PLAYED_OUT ? at : null;
+}
+
 /** How often the playback position of video and audio is saved while it plays. */
 export const POSITION_SAVE_MS = 5000;
 
@@ -251,7 +263,11 @@ export function ItemPage({
   // Known from the first draw, and still when the moment is deleted while the page is open.
   const inText = useRef(new Set<string>());
   for (const h of highlights) if (videoInText(h)) inText.current.add(h.id);
-  const ownStart = startHighlight && inText.current.has(startHighlight) ? null : startAt;
+  // Where the item's own player was left, as the item said when the page opened (#533): read
+  // once, since every save of the place while it plays comes back as a new item.
+  const left = useRef<number | null | undefined>(undefined);
+  const ownStart =
+    startHighlight && inText.current.has(startHighlight) ? null : (startAt ?? left.current ?? null);
 
   /** The item, or its text, could not be loaded: said where the text would be, with Try again. */
   const failLoad = useCallback((e: unknown) => setError((e as Error).message), []);
@@ -271,6 +287,7 @@ export function ItemPage({
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    left.current = undefined;
     // An item opened while it is still being processed is checked again until it is ready or
     // has failed, then its content is loaded.
     // The content is asked for at once, beside the item: most items opened are ready, and
@@ -278,6 +295,7 @@ export function ItemPage({
     const early = api.getContent(itemId).catch(() => null);
     const showWhenReady = async (loaded: Item, first = false) => {
       if (cancelled) return;
+      if (left.current === undefined) left.current = leftAt(loaded);
       setItem(loaded);
       places.current = loaded.mediaPlaces;
       if (loaded.status === "ready") {

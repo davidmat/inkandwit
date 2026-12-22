@@ -9,7 +9,6 @@
  */
 import { backfillPending, SETTLE_MS } from "../encyclopedia/pending";
 import { backfillSourcePages } from "../encyclopedia/sources";
-import { accountOpenSql } from "../members";
 import type { PipelineMessage } from "../pipeline";
 import { countCheck, MAX_CHECKS, stalledChecks, withholdUnchecked } from "../publicist";
 import { now } from "../util";
@@ -43,12 +42,14 @@ export async function librarianSchedule(
     // Entries are read ahead only for a member who has been here lately (decision 990): the
     // others' stay unread, and are read once their member is back, unless they expired by then.
     env.DB.prepare(
-      `SELECT DISTINCT user_id AS id FROM entries WHERE state = 'unread' AND deleted_at IS NULL AND expires_at > ?
-         AND ${accountOpenSql("entries.user_id")}
-         AND EXISTS (SELECT 1 FROM users u WHERE u.id = entries.user_id AND ${seenSql("u")})
+      // Asked of the accounts, not of the entries: with nobody here it reads no entry at all, and
+      // for a member who is here one look in `entries_waiting` answers it (issue #506).
+      `SELECT u.id FROM users u WHERE u.paused_at IS NULL AND ${seenSql("u")}
+         AND EXISTS (SELECT 1 FROM entries e WHERE e.user_id = u.id AND e.state = 'unread'
+           AND e.deleted_at IS NULL AND e.expires_at > ?)
        LIMIT ?`,
     )
-      .bind(at, seenAfter, limit)
+      .bind(seenAfter, at, limit)
       .all<{ id: string }>(),
   ]);
   let reviews = 0;

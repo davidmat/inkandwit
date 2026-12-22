@@ -369,8 +369,6 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "secret",
   "extension-sign-in.ts: DELETE FROM sessions WHERE token_hash = ? AND client = 'extension' #5852307c":
     "secret",
-  "periodicals.ts: (SELECT COUNT(*) FROM entries e WHERE e.source_id = sources.id AND e.deleted_at IS NULL AN #155f9ed0":
-    "part",
   "periodicals.ts: SELECT e.id, e.source_id, e.url, e.title, e.author, e.published_at, e.summary, e.state, e. #88e61996":
     "built",
   'periodicals.ts: SELECT e.id FROM entries e WHERE ${conditions.join(" AND ")} #72d8897f': "built",

@@ -193,7 +193,9 @@ export async function search(
   if (itemIds.length && !filters.skipWithheld) {
     const { results: marked } = await db
       .prepare(
-        "SELECT id FROM items WHERE user_id = ? AND do_not_process = 1 AND id IN (SELECT value FROM json_each(?))",
+        // From the ids to the items, in that order (`CROSS JOIN`): asked as "id IN (...)", the
+        // member's whole library is read to find them (issue #505).
+        "SELECT i.id FROM json_each(?2) j CROSS JOIN items i ON i.id = j.value WHERE i.user_id = ?1 AND i.do_not_process = 1",
       )
       .bind(userId, JSON.stringify(itemIds))
       .all<{ id: string }>();
