@@ -50,6 +50,11 @@ describe("candidates", () => {
       "a/m",
       "b/n",
     ]);
+    // Its fallback makes it no other candidate: each is tried without one.
+    const inUse = { ...current, fallback: "c/o" };
+    const again = candidatesFor("summarise", inUse, [picked, other]);
+    expect(again.map((c) => c.key)).toEqual(["a/m", "b/n"]);
+    expect(again[0]?.setting).toEqual(inUse);
   });
 });
 
