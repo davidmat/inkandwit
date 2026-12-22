@@ -306,6 +306,8 @@ export class Models {
   /**
    * The `watch` workload: asks the video model about a public YouTube video and returns the
    * reply's text. `low` asks for low media resolution (enough for speech, cheaper per second).
+   * A reply cut off at its limit is returned as it is: there is no fallback to ask, and
+   * `readTimedReply` keeps its whole pieces and says that it is partial.
    */
   watch(
     videoUrl: string,
