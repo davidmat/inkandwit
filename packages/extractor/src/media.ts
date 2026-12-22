@@ -116,10 +116,17 @@ export function findMedia(html: string, url: string): PageMedia {
       ?.getAttribute("content");
   const sourceOf = (el: Element | null) =>
     absolute(el?.getAttribute("src") ?? el?.querySelector("source[src]")?.getAttribute("src"), url);
+  // A player card whose stream is audio says the page is an episode: podcast apps' episode
+  // pages (Overcast) carry one and no `og:audio` (#451).
+  const streamType = (meta("twitter:player:stream:content_type") ?? "").toLowerCase();
+  const stream = streamType.startsWith("audio/")
+    ? absolute(meta("twitter:player:stream"), url)
+    : null;
   const own = ownMedia(document);
   const ownAudio = own.find((media) => media.type === "audio" && media.contentUrl);
   const audio =
     absolute(meta("og:audio") ?? meta("og:audio:url") ?? meta("og:audio:secure_url"), url) ??
+    stream ??
     sourceOf(document.querySelector("audio")) ??
     absolute(ownAudio?.contentUrl, url);
   const videoElement = document.querySelector("video");
@@ -140,7 +147,7 @@ export function findMedia(html: string, url: string): PageMedia {
   captions.sort((a, b) => Number(a.automatic) - Number(b.automatic));
   const ogType = (meta("og:type") ?? "").toLowerCase();
   const kind =
-    meta("og:audio") || meta("og:audio:url") || meta("og:audio:secure_url")
+    meta("og:audio") || meta("og:audio:url") || meta("og:audio:secure_url") || stream
       ? "audio"
       : ogType.startsWith("video") || own.some((media) => media.type === "video")
         ? "video"

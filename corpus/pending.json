@@ -1,5 +1,9 @@
 {
   "comment": "Pages added in milestone 5 that the extractor does not pass yet. They are scored and reported but left out of the corpus-wide averages until extraction improves (decision 136). Remove a page when it passes. `reasons` says what each one waits on.",
-  "pending": [],
-  "reasons": {}
+  "pending": [
+    "overcast-episode"
+  ],
+  "reasons": {
+    "overcast-episode": "Overcast's episode page has no show notes, only the player and the site's own links and footer, which leak into the text. The item is an audio episode (found from its player card, #451), so its words come from the transcript."
+  }
 }
