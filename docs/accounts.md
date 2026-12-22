@@ -304,6 +304,7 @@ What is left afterwards (decision 805):
 - The portal's statistics keep their totals: the counts of every day that was over when the account was deleted stay as they were (decision 843). They are sums over every account and hold no id and no name. What everyone spent in a month stays in the same way.
 - A connected assistant's grant is kept by the connector's own Worker. It is revoked the next time the assistant uses it, and it expires by itself after 30 days without use. It opens nothing in the meantime, because every call checks the account.
 - Cloudflare keeps 30 days of history of the database so that a mistake can be undone (D1 Time Travel). Deleted rows are in that history until it ages out. Nothing reads them unless the whole database is restored to an earlier moment.
+- The backups of the last 30 days hold the account until each of them runs out, 30 days after the deletion at the latest ([Backups and restores](backups.md)). They are read only to put back what was lost.
 
 What goes while an account is open, and after how long, is on a page of its own: [What is kept, and for how long](retention.md).
 

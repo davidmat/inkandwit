@@ -1,0 +1,601 @@
+import { env } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import removal from "../../api/src/account-removal.ts?raw";
+import { backUp, FILE_PLACES, failure, type Manifest, manifestKey } from "../src/backup";
+import { empty, type RestoreRequest, restore } from "../src/restore";
+import { nextRows, pack, writeRows } from "../src/rows";
+import { inOrder, LEFT_OUT, readSchema, type Table } from "../src/schema";
+import type { Steps } from "../src/steps";
+
+const db = env.LIBRARY_DB;
+const id = () => crypto.randomUUID();
+const PICTURE = new Uint8Array([0, 1, 2, 253, 254, 255]);
+
+/** Runs each step at once and, like a Workflow, hands on only what JSON can carry. */
+const atOnce: Steps = {
+  do: async (_name, work) => {
+    const answer = await work();
+    return answer === undefined ? answer : JSON.parse(JSON.stringify(answer));
+  },
+};
+
+/** The same, with every step done twice, as when its first answer was lost. */
+const twice: Steps = {
+  do: async (name, work) => {
+    await atOnce.do(name, work);
+    return atOnce.do(name, work);
+  },
+};
+
+async function insert(table: string, row: Record<string, unknown>, into = db): Promise<void> {
+  const names = Object.keys(row);
+  await into
+    .prepare(
+      `INSERT INTO ${table} (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`,
+    )
+    .bind(...Object.values(row))
+    .run();
+}
+
+interface Member {
+  id: string;
+  item: string;
+  file: string;
+}
+
+async function aMember(name: string): Promise<Member> {
+  const user = id();
+  const invite = id();
+  const item = id();
+  const at = Date.now();
+  const file = `snapshots/${user}/${item}/${id()}.html`;
+  await insert("invites", {
+    id: invite,
+    token_hash: id(),
+    created_at: at,
+    expires_at: at,
+    used_at: at,
+    used_by: user,
+  });
+  await insert("users", {
+    id: user,
+    name,
+    invite_id: invite,
+    created_at: at,
+    updated_at: at,
+    email: `${user}@example.test`,
+  });
+  // Two tables that point to each other.
+  await db.prepare("UPDATE invites SET user_id = ? WHERE id = ?").bind(user, invite).run();
+  await insert("credentials", {
+    id: id(),
+    user_id: user,
+    public_key: PICTURE,
+    counter: 7,
+    created_at: at,
+  });
+  await insert("sessions", { token_hash: id(), user_id: user, created_at: at, expires_at: at });
+  await insert("items", {
+    id: item,
+    user_id: user,
+    url: "https://example.test/",
+    title: `“Déjà vu” of ${name}\nand a second line ]`,
+    status: "ready",
+    reading_fraction: 0.1 + 0.2,
+    created_at: at,
+    updated_at: at,
+  });
+  await insert("snapshots", {
+    id: id(),
+    user_id: user,
+    item_id: item,
+    r2_key: file,
+    capture_method: "server",
+    content_hash: "hash",
+    content_type: "text/html",
+    size: 5,
+    created_at: at,
+    updated_at: at,
+  });
+  await env.FILES.put(file, `page of ${name}`, { httpMetadata: { contentType: "text/html" } });
+  await insert("usage", {
+    id: id(),
+    user_id: user,
+    workload: "summarize",
+    priority: "normal",
+    input_units: 1,
+    output_units: 1,
+    cost_micro_eur: 3,
+    created_at: at,
+  });
+  await insert("changes", {
+    user_id: user,
+    entity: "item",
+    entity_id: item,
+    op: "upsert",
+    fields: "{}",
+    created_at: at,
+  });
+  await insert("search_index", {
+    title: name,
+    body: "words",
+    user_id: user,
+    kind: "item",
+    target_id: item,
+    item_id: item,
+  });
+  return { id: user, item, file };
+}
+
+/** Everything a member has in the database, by table, without what a restore changes on purpose. */
+async function everythingOf(member: string): Promise<Record<string, unknown[]>> {
+  const { tables } = await readSchema(db);
+  const all: Record<string, unknown[]> = {};
+  for (const table of tables) {
+    if (!table.columns.some((c) => c.name === "user_id")) continue;
+    if (table.name in LEFT_OUT || ["reembeds", "invites"].includes(table.name)) continue;
+    const { results } = await db
+      .prepare(`SELECT * FROM "${table.name}" WHERE user_id = ?`)
+      .bind(member)
+      .all();
+    if (results.length) all[table.name] = results.map((r) => JSON.stringify(r)).sort();
+  }
+  return all;
+}
+
+async function forget(member: Member, account = true): Promise<void> {
+  const { tables } = await readSchema(db);
+  if (account)
+    await db.prepare("UPDATE invites SET user_id = NULL WHERE user_id = ?").bind(member.id).run();
+  for (const table of [...tables].reverse())
+    if (table.name !== "invites" && table.columns.some((c) => c.name === "user_id"))
+      await db.prepare(`DELETE FROM "${table.name}" WHERE user_id = ?`).bind(member.id).run();
+  if (account) {
+    await db.prepare("DELETE FROM users WHERE id = ?").bind(member.id).run();
+    await db.prepare("DELETE FROM invites WHERE used_by = ?").bind(member.id).run();
+  }
+}
+
+async function backup(steps = atOnce): Promise<Manifest> {
+  const instance = id();
+  await backUp(env, steps, instance);
+  const row = await env.KEEPER.prepare("SELECT * FROM backups WHERE id LIKE ?")
+    .bind(`%${instance.slice(-8)}`)
+    .first<{ id: string; error: string | null; finished_at: number }>();
+  expect(row).toMatchObject({ error: null });
+  expect(row?.finished_at).toBeGreaterThan(0);
+  const object = await env.BACKUPS.get(manifestKey(row?.id as string));
+  return (await object?.json()) as Manifest;
+}
+
+async function put(request: RestoreRequest, steps = atOnce) {
+  const instance = id();
+  await restore(env, steps, instance, request);
+  return outcome(instance);
+}
+
+const outcome = (instance: string) =>
+  env.KEEPER.prepare("SELECT * FROM restores WHERE id = ?").bind(instance).first<{
+    id: string;
+    error: string | null;
+    rows: number;
+    skipped: number;
+    files: number;
+    finished_at: number | null;
+  }>();
+
+async function refused(request: RestoreRequest): Promise<string> {
+  const instance = id();
+  await expect(restore(env, atOnce, instance, request)).rejects.toThrow();
+  return (await outcome(instance))?.error ?? "";
+}
+
+/** Puts something else where a chunk was: the bucket's lock would refuse it, a fault would not. */
+const spoil = (key: string, lines: string[]) =>
+  pack(lines).then((packed) => env.BACKUPS.put(key, packed));
+
+describe("what is in a backup", () => {
+  it("is every table but those left out for a reason", async () => {
+    await aMember("Ann");
+    const manifest = await backup();
+    const names = manifest.schema.tables.map((t) => t.name);
+    expect(names).toContain("items");
+    expect(names).toContain("search_index");
+    for (const left of Object.keys(LEFT_OUT)) expect(names, left).toContain(left);
+    expect(Object.keys(manifest.chunks).sort()).toEqual(
+      names.filter((name) => !(name in LEFT_OUT)).sort(),
+    );
+    // The parts of the full-text index are not tables of their own.
+    expect(names.filter((name) => name.startsWith("search_index"))).toEqual(["search_index"]);
+  });
+
+  it("needs no row that is left out", async () => {
+    const { tables } = await readSchema(db);
+    for (const table of tables)
+      if (!(table.name in LEFT_OUT))
+        for (const ref of table.refs)
+          expect(LEFT_OUT, `${table.name} points to ${ref.table}`).not.toHaveProperty(ref.table);
+  });
+
+  it("holds no sign-in, by any table's name", async () => {
+    const { tables } = await readSchema(db);
+    const suspicious = tables
+      .map((t) => t.name)
+      .filter((name) => /session|sign_in|challenge|confirmation/.test(name));
+    for (const name of suspicious) expect(LEFT_OUT, name).toHaveProperty(name);
+  });
+
+  it("gives every table a key, so that nothing is put back twice", async () => {
+    const { tables } = await readSchema(db);
+    for (const table of tables) {
+      if (table.name === "search_index") continue;
+      const { results } = await db
+        .prepare(`PRAGMA table_info("${table.name}")`)
+        .all<{ pk: number }>();
+      expect(
+        results.some((c) => c.pk > 0),
+        table.name,
+      ).toBe(true);
+    }
+  });
+
+  it("has every place of members' files but the one for uploads under way", () => {
+    const prefixes = removal.match(/FILE_PREFIXES = \[(.*?)\]/s)?.[1]?.match(/\w+/g);
+    expect(prefixes?.filter((p) => p !== "incoming").sort()).toEqual([...FILE_PLACES].sort());
+  });
+
+  it("follows the files: new, changed and gone", async () => {
+    const ann = await aMember("Ann");
+    await backup();
+    const copyOf = `files/${ann.file}`;
+    const first = await env.BACKUPS.get(copyOf);
+    expect(await first?.text()).toBe("page of Ann");
+    expect(first?.httpMetadata?.contentType).toBe("text/html");
+
+    // Nothing changed, nothing copied.
+    await backup();
+    expect((await env.BACKUPS.head(copyOf))?.uploaded).toEqual(first?.uploaded);
+
+    await env.FILES.put(ann.file, "another page");
+    await backup();
+    expect(await (await env.BACKUPS.get(copyOf))?.text()).toBe("another page");
+
+    await env.FILES.delete(ann.file);
+    await backup();
+    expect(await env.BACKUPS.head(copyOf)).toBeNull();
+    expect(await (await env.BACKUPS.get(`gone/${ann.file}`))?.text()).toBe("another page");
+  });
+
+  it("is whole when each step was done twice", async () => {
+    await aMember("Ann");
+    await backup();
+    const manifest = await backup(twiceButTheFirst());
+    for (const chunks of Object.values(manifest.chunks))
+      for (const chunk of chunks) expect(await env.BACKUPS.head(chunk.key)).not.toBeNull();
+    expect(await put({ kind: "test", backup: manifest.id })).toMatchObject({ error: null });
+  });
+});
+
+/** "begin" makes a row under a name of the moment, which twice in one second would be the same. */
+const twiceButTheFirst = (): Steps => ({
+  do: (name, work) => (name === "begin" ? atOnce : twice).do(name, work),
+});
+
+describe("the weekly test", () => {
+  it("puts everything back, compares it and leaves nothing behind", async () => {
+    await aMember("Ann");
+    await aMember("Ben");
+    const manifest = await backup();
+    const done = await put({ kind: "test" });
+    expect(done).toMatchObject({ error: null, skipped: 0 });
+    const rows = Object.values(manifest.chunks)
+      .flat()
+      .reduce((sum, chunk) => sum + chunk.rows, 0);
+    expect(done?.rows).toBe(rows);
+    expect(done?.files).toBeGreaterThan(0);
+    expect((await readSchema(env.TRIAL)).tables).toEqual([]);
+  });
+
+  it("runs again after one that stopped half way", async () => {
+    await aMember("Ann");
+    await backup();
+    const stops: Steps = {
+      do: (name, work) => {
+        if (name === "set the counters") throw new Error("stopped");
+        return atOnce.do(name, work);
+      },
+    };
+    await expect(restore(env, stops, id(), { kind: "test" })).rejects.toThrow("stopped");
+    expect((await readSchema(env.TRIAL)).tables.length).toBeGreaterThan(50);
+    expect(await put({ kind: "test" })).toMatchObject({ error: null });
+    expect(await put({ kind: "test" }, twiceButTheFirst())).toMatchObject({ error: null });
+  });
+
+  it("fails on a part that was changed or is missing", async () => {
+    await aMember("Ann");
+    const manifest = await backup();
+    const chunk = manifest.chunks.items?.[0];
+    if (!chunk) throw new Error("no items");
+    await spoil(chunk.key, ["[1]"]);
+    expect(await refused({ kind: "test", backup: manifest.id })).toContain("was changed");
+    await env.BACKUPS.delete(chunk.key);
+    expect(await refused({ kind: "test", backup: manifest.id })).toContain("is missing");
+  });
+
+  it("fails when a saved copy is not in the backup", async () => {
+    const ann = await aMember("Ann");
+    const manifest = await backup();
+    await env.BACKUPS.delete(`files/${ann.file}`);
+    expect(await refused({ kind: "test", backup: manifest.id })).toContain("saved copies");
+    await backup();
+  });
+
+  it("leaves out a row whose parent went while the backup ran, and says so", async () => {
+    const ann = await aMember("Ann");
+    const goes: Steps = {
+      do: async (name, work) => {
+        const answer = await atOnce.do(name, work);
+        // Its rows are in the backup by now, and the item they point to is not yet.
+        if (/ snapshots 1$/.test(name)) {
+          await db.prepare("DELETE FROM snapshots WHERE item_id = ?").bind(ann.item).run();
+          await db.prepare("DELETE FROM items WHERE id = ?").bind(ann.item).run();
+        }
+        return answer;
+      },
+    };
+    const manifest = await backup(goes);
+    expect(await put({ kind: "test", backup: manifest.id })).toMatchObject({
+      error: null,
+      skipped: 1,
+    });
+  });
+});
+
+describe("one member", () => {
+  it("comes back whole after the account was deleted, and nobody else is touched", async () => {
+    const ann = await aMember("Ann");
+    const ben = await aMember("Ben");
+    const before = await everythingOf(ann.id);
+    expect(Object.keys(before).length).toBeGreaterThan(5);
+    const benBefore = await everythingOf(ben.id);
+    await backup();
+    await forget(ann);
+    await env.FILES.delete(ann.file);
+    // The next day's backup no longer has the account, and has moved the file.
+    const { id: first } = await backupsNewest(1);
+    await backup();
+    expect(await everythingOf(ann.id)).toEqual({});
+
+    const done = await put({ kind: "member", member: ann.id, backup: first });
+    expect(done).toMatchObject({ error: null, skipped: 0, files: 1 });
+    expect(await everythingOf(ann.id)).toEqual(before);
+    expect(await everythingOf(ben.id)).toEqual(benBefore);
+    expect(await (await env.FILES.get(ann.file))?.text()).toBe("page of Ann");
+    const account = await db
+      .prepare("SELECT paused_at, paused_by, removal_at FROM users WHERE id = ?")
+      .bind(ann.id)
+      .first<{ paused_at: number }>();
+    expect(account).toMatchObject({ paused_by: "admin", removal_at: null });
+    expect(account?.paused_at).toBeGreaterThan(0);
+    // Nobody is signed in, and the vectors are asked for.
+    expect(
+      await db.prepare("SELECT 1 FROM sessions WHERE user_id = ?").bind(ann.id).first(),
+    ).toBeNull();
+    expect(
+      await db
+        .prepare("SELECT model, finished_at FROM reembeds WHERE user_id = ?")
+        .bind(ann.id)
+        .first(),
+    ).toEqual({ model: "", finished_at: null });
+
+    // A second time changes nothing.
+    expect(await put({ kind: "member", member: ann.id, backup: first })).toMatchObject({
+      files: 0,
+    });
+    expect(await everythingOf(ann.id)).toEqual(before);
+  });
+
+  it("gets back what is missing and keeps what is newer", async () => {
+    const ann = await aMember("Ann");
+    const manifest = await backup();
+    await db.prepare("DELETE FROM snapshots WHERE user_id = ?").bind(ann.id).run();
+    await db.prepare("UPDATE items SET title = 'Newer' WHERE id = ?").bind(ann.item).run();
+    await put({ kind: "member", member: ann.id, backup: manifest.id });
+    const now = await everythingOf(ann.id);
+    expect(now.snapshots).toHaveLength(1);
+    expect(now.items?.[0]).toContain("Newer");
+    expect(now.search_index).toHaveLength(1);
+  });
+
+  it("gets the library of that day in place of a damaged one, which is kept", async () => {
+    const ann = await aMember("Ann");
+    const before = await everythingOf(ann.id);
+    const manifest = await backup();
+    await db.prepare("UPDATE items SET title = 'Damaged' WHERE id = ?").bind(ann.item).run();
+    const added = id();
+    await insert("usage", {
+      id: added,
+      user_id: ann.id,
+      workload: "summarize",
+      priority: "normal",
+      input_units: 1,
+      output_units: 1,
+      cost_micro_eur: 9,
+      created_at: 1,
+    });
+    const done = await put({ kind: "member", member: ann.id, backup: manifest.id, replace: true });
+    const { usage, ...now } = await everythingOf(ann.id);
+    const { usage: usageBefore, ...rest } = before;
+    expect(now).toEqual(rest);
+    // What was spent stays spent.
+    expect(usage).toHaveLength((usageBefore?.length ?? 0) + 1);
+
+    // And back again, by the whole name of what was set aside.
+    await put({
+      kind: "member",
+      member: ann.id,
+      backup: `${done?.id}-before`,
+      replace: true,
+    });
+    expect((await everythingOf(ann.id)).items?.[0]).toContain("Damaged");
+  });
+
+  it("is refused when nobody by that id was there, and what was set aside is never the newest", async () => {
+    expect(await refused({ kind: "member", member: id() })).toContain("not in that backup");
+    expect(await refused({ kind: "member" })).toContain("which member");
+    expect(await refused({ kind: "test", backup: "1999" })).toContain("no finished backup");
+  });
+
+  it("does not bring back a file whose item its member deleted", async () => {
+    const ann = await aMember("Ann");
+    await backup();
+    await env.FILES.delete(ann.file);
+    await db.prepare("DELETE FROM snapshots WHERE item_id = ?").bind(ann.item).run();
+    await db.prepare("DELETE FROM items WHERE id = ?").bind(ann.item).run();
+    expect(await put({ kind: "files", member: ann.id })).toMatchObject({ files: 0 });
+    const ben = await aMember("Ben");
+    await backup();
+    await env.FILES.delete(ben.file);
+    expect(await put({ kind: "files", member: ben.id })).toMatchObject({ files: 1 });
+    expect(await env.FILES.head(ben.file)).not.toBeNull();
+  });
+});
+
+const backupsNewest = async (n: number) =>
+  (
+    await env.KEEPER.prepare("SELECT id FROM backups ORDER BY rowid DESC LIMIT ?")
+      .bind(n)
+      .all<{ id: string }>()
+  ).results[n - 1] as { id: string };
+
+describe("the whole database", () => {
+  it("is refused while anybody is in it, and fills an empty one", async () => {
+    const ann = await aMember("Ann");
+    await aMember("Ben");
+    const manifest = await backup();
+    expect(await refused({ kind: "database", backup: manifest.id })).toContain("not empty");
+
+    // A new database, as the API's migrations leave it: the trial database stands in for it.
+    await empty(env.TRIAL);
+    await env.TRIAL.batch(manifest.schema.sql.map((sql) => env.TRIAL.prepare(sql)));
+    const elsewhere = { ...env, LIBRARY_DB: env.TRIAL };
+    const instance = id();
+    await restore(elsewhere, atOnce, instance, { kind: "database", backup: manifest.id });
+    expect(await outcome(instance)).toMatchObject({ error: null, skipped: 0 });
+    for (const table of ["users", "items", "invites", "credentials", "changes", "search_index"]) {
+      const count = `SELECT COUNT(*) AS n FROM ${table}`;
+      expect(await env.TRIAL.prepare(count).first(), table).toEqual(
+        await db.prepare(count).first(),
+      );
+    }
+    const invite = "SELECT user_id FROM invites WHERE used_by = ?";
+    expect(await env.TRIAL.prepare(invite).bind(ann.id).first()).toEqual({ user_id: ann.id });
+    // The next change gets a number no device has seen.
+    const seq = "SELECT seq FROM sqlite_sequence WHERE name = 'changes'";
+    expect(await env.TRIAL.prepare(seq).first()).toEqual(await db.prepare(seq).first());
+    await empty(env.TRIAL);
+  });
+});
+
+describe("rows as text", () => {
+  const columns = [
+    { name: "id", blob: false, notNull: true },
+    { name: "bytes", blob: true, notNull: false },
+    { name: "real", blob: false, notNull: false },
+    ...Array.from({ length: 40 }, (_, i) => ({ name: `c${i}`, blob: false, notNull: false })),
+  ];
+  const table: Table = { name: "wide", columns, refs: [] };
+  const make = async () => {
+    await env.TRIAL.prepare("DROP TABLE IF EXISTS wide").run();
+    await env.TRIAL.prepare(
+      `CREATE TABLE wide (id TEXT PRIMARY KEY, bytes BLOB, real REAL, ${Array.from({ length: 40 }, (_, i) => `c${i}`).join(", ")})`,
+    ).run();
+  };
+
+  it("come back as they were: wide, large, empty, bytes and numbers", async () => {
+    await make();
+    const large = 'é\n"\\'.repeat(300_000);
+    await insert(
+      "wide",
+      { id: "a", bytes: PICTURE, real: 0.1, c0: 9007199254740991, c39: "]" },
+      env.TRIAL,
+    );
+    await insert(
+      "wide",
+      { id: "b", bytes: new Uint8Array(), real: 1e300, c1: "", c30: null },
+      env.TRIAL,
+    );
+    await insert("wide", { id: "c", bytes: PICTURE, real: 2, c2: large }, env.TRIAL);
+    const all = async () =>
+      (await env.TRIAL.prepare("SELECT rowid, * FROM wide ORDER BY id").raw()).map((r) =>
+        JSON.stringify(r),
+      );
+    const before = await all();
+    const rows = await nextRows(env.TRIAL, table, 0);
+    expect(rows?.lines).toHaveLength(3);
+    expect(
+      rows?.lines.every((l) => (JSON.parse(l) as unknown[]).length === columns.length + 1),
+    ).toBe(true);
+    await make();
+    const done = await writeRows(env.TRIAL, table, table, rows?.lines ?? [], {
+      existing: "keep",
+      numbered: true,
+    });
+    expect(done).toEqual({ written: 3, skipped: 0 });
+    expect(await all()).toEqual(before);
+    expect(await nextRows(env.TRIAL, table, rows?.last ?? 0)).toBeNull();
+    await env.TRIAL.prepare("DROP TABLE wide").run();
+  });
+
+  it("go into a table that gained and lost columns since", async () => {
+    await make();
+    await insert("wide", { id: "a", real: 1, c0: "kept", c1: "lost" }, env.TRIAL);
+    const rows = await nextRows(env.TRIAL, table, 0);
+    await env.TRIAL.prepare("DROP TABLE wide").run();
+    await env.TRIAL.prepare("CREATE TABLE wide (added TEXT DEFAULT 'new', c0, id TEXT)").run();
+    const to: Table = {
+      name: "wide",
+      refs: [],
+      columns: ["added", "c0", "id"].map((name) => ({ name, blob: false, notNull: false })),
+    };
+    await writeRows(env.TRIAL, table, to, rows?.lines ?? [], { existing: "keep", numbered: true });
+    expect(await env.TRIAL.prepare("SELECT * FROM wide").first()).toEqual({
+      added: "new",
+      c0: "kept",
+      id: "a",
+    });
+    await env.TRIAL.prepare("DROP TABLE wide").run();
+  });
+
+  it("says nothing of the text a broken part held", () => {
+    let error: unknown;
+    try {
+      JSON.parse("a secret word");
+    } catch (thrown) {
+      error = thrown;
+    }
+    expect(failure(error)).not.toContain("secret");
+  });
+});
+
+describe("the order of tables", () => {
+  const table = (name: string, refs: [string, string, boolean?][]): Table => ({
+    name,
+    columns: refs.map(([column, , notNull]) => ({ name: column, blob: false, notNull: !!notNull })),
+    refs: refs.map(([column, to]) => ({ column, table: to })),
+  });
+
+  it("cuts a circle where a column may be empty", () => {
+    const { tables, later } = inOrder([
+      table("a", [["b_id", "b", true]]),
+      table("b", [["a_id", "a"]]),
+      table("c", [["a_id", "a", true]]),
+    ]);
+    expect(tables.map((t) => t.name)).toEqual(["b", "a", "c"]);
+    expect(later).toEqual([{ table: "b", column: "a_id" }]);
+  });
+
+  it("has only that one in the library", async () => {
+    expect((await readSchema(db)).later).toEqual([{ table: "invites", column: "user_id" }]);
+  });
+});

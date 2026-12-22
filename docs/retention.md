@@ -25,6 +25,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | The Librarian's memory | The account's deletion empties it. What a single deleted item left in an old conversation stays until then: the agent framework cannot delete a part of a conversation yet ([#305](https://github.com/davidmat/inkandwit/issues/305)) |
 | Posts read from X | Kept once for every member. Once a post was kept for 30 days, the job looks every seven days whether a library, Deleted included, still holds it, and deletes it when none does |
 | The database's history | Cloudflare keeps 30 days of it, to undo a mistake. It cannot be edited, and is read only if the whole database is put back to an earlier moment. After that, run **Account removals** and **Retention** at once: they delete again what they had deleted. An item its member deleted permanently in between is back in Deleted, so tell the members |
+| Backups | A copy of every night is kept for 30 days, and one of a file for 30 days after it is gone. Nothing can be taken out of one sooner. They are read only to put back what was lost ([Backups and restores](backups.md)); after a restore of everything the same two jobs run at once |
 | Logs | They hold numbers and no words of a library, but for an error's own text; they are gone after 7 days |
 | Model providers, the web search provider, X | What they received to answer a call is under their own terms, which [Privacy records](privacy-records.md#who-else-handles-the-data) names |
 
@@ -127,6 +128,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | The Librarian's own memory (Durable Object) | What the Librarian needs to go on where it stopped | Notes on a run 90 days; its conversations as long as the account |
 | The connector's grants (Workers KV) | Which assistant may read the library | Until the assistant is disconnected, or 30 days without use |
 | History of the database (D1 Time Travel) | Cloudflare's copy of every change, to undo a mistake. A deleted row is in it until it ages out | 30 days |
+| Backups (R2, a bucket of its own) | A copy of the database made every night, without sign-ins and kept X posts, and of every file. Read only to put back what was lost | A day's rows 30 days; a file as long as the library holds it, then 30 days |
 | The Workers' logs | One line a request, with the internet address and without what follows the question mark; the words of an error | 7 days |
 | The AI Gateway's log | Which model was called, when, how much text and what it cost; of a web search also the query and the results | Until the owner deletes it, or its room is full |
 | The model test bench's database | Runs on the project's own test pages. Nothing of a library | As long as the service runs |

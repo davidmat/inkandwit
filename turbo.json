@@ -21,12 +21,10 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/corpus/**",
-        "$TURBO_ROOT$/apps/api/wrangler.jsonc",
-        "$TURBO_ROOT$/apps/mcp/wrangler.jsonc",
+        "$TURBO_ROOT$/apps/*/wrangler.jsonc",
         "$TURBO_ROOT$/apps/*/src/**",
         "$TURBO_ROOT$/apps/api/config/models.json",
         "$TURBO_ROOT$/apps/site/privacy.html",
-        "$TURBO_ROOT$/apps/site/wrangler.jsonc",
         "$TURBO_ROOT$/apps/site/public/_headers",
         "$TURBO_ROOT$/docs/privacy-records.md",
         "$TURBO_ROOT$/packages/schema/src/portal.ts"
@@ -51,6 +49,14 @@
     "@library/api#test": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/sources/test/fixtures/**"]
+    },
+    "@library/keeper#test": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/api/migrations/**",
+        "$TURBO_ROOT$/apps/api/src/account-removal.ts"
+      ]
     },
     "@library/admin#test": {
       "dependsOn": ["^build"],
