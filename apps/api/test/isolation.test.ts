@@ -89,6 +89,9 @@ const BODIES: Record<string, (a: Library) => { body: unknown; outcome?: Outcome;
     createHighlight: () => ({ body: { quote: "Paragraph 1", prefix: "", suffix: "" } }),
     createCapture: () => ({ body: { kind: "image", source: "https://example.com/picture.png" } }),
     requestBlockTranscript: () => ({ body: { src: `https://media.example/${CANARY}.mp3` } }),
+    savePlace: () => ({
+      body: { src: `https://media.example/${CANARY}.mp3`, at: 60, duration: 3600 },
+    }),
     addNote: (a) => ({
       body: { targetType: "item", targetId: a.item, body: "Bob's note" },
       outcome: "not found",

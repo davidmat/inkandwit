@@ -127,6 +127,7 @@ import {
   Me,
   Note,
   PdfLayout,
+  PlaceUpdate,
   ProgressUpdate,
   ReportProblem,
   RequestBlockTranscript,
@@ -522,6 +523,14 @@ export const CONTRACT: Operation[] = [
     path: "/items/{id}/progress",
     summary: "Saves where the owner is in an item",
     body: ProgressUpdate,
+    response: Item,
+  }),
+  op({
+    id: "savePlace",
+    method: "put",
+    path: "/items/{id}/media/place",
+    summary: "Saves where the owner is in a long video or recording of an item's body",
+    body: PlaceUpdate,
     response: Item,
   }),
   op({

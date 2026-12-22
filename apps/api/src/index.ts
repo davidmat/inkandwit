@@ -57,6 +57,7 @@ import {
   type PageKindList,
   PageListQuery,
   type PitchList,
+  PlaceUpdate,
   ProgressUpdate,
   PublishDraft,
   ReportProblem,
@@ -687,6 +688,17 @@ api.put("/items/:id/progress", async (c) => {
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
   const item = await new Library(c.env.DB, c.var.userId).saveProgress(c.req.param("id"), body.data);
   return item ? c.json(item) : c.json({ error: "not found" }, 404);
+});
+
+/** Saves where the member is in a long video or recording of the item's body (decision 1055). */
+api.put("/items/:id/media/place", async (c) => {
+  const body = PlaceUpdate.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  const saved = await new Library(c.env.DB, c.var.userId).savePlace(c.req.param("id"), body.data);
+  if (saved === "absent") return c.json({ error: "not found" }, 404);
+  if (saved === "short")
+    return c.json({ error: "only what is ten minutes or longer keeps its place" }, 409);
+  return c.json(saved);
 });
 
 /**

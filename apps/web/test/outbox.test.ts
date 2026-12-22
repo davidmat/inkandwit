@@ -162,6 +162,43 @@ describe("changes made offline", () => {
     }
   });
 
+  it("keeps the place in a long recording made offline, the newest alone, and starts there (#512)", async () => {
+    app.signIn("u1");
+    app.answer = undefined;
+    const { context, page } = await openControlled(app, "/items/mm1");
+    const talk = "https://media.example.org/shop-talk.mp3";
+    const recording = page.locator(`figure[data-media="${talk}"] audio`);
+    /** No file loads here, so the player says what one that stops at this second would say. */
+    const stopAt = (seconds: number) =>
+      recording.evaluate((audio, at) => {
+        for (const [name, value] of Object.entries({ readyState: 4, currentTime: at }))
+          Object.defineProperty(audio, name, { value, configurable: true });
+        audio.dispatchEvent(new Event("pause"));
+      }, seconds);
+    try {
+      await page.reload();
+      await recording.waitFor();
+      expect(await page.locator("figure[data-place]").getAttribute("data-place")).toBe("2472");
+      app.calls.length = 0;
+      await context.setOffline(true);
+      await stopAt(2500);
+      await expect.poll(() => waitingChanges(page)).toBe(1);
+      await stopAt(2600);
+      await page.waitForTimeout(500);
+      expect(await waitingChanges(page)).toBe(1);
+      await page.reload();
+      await recording.waitFor();
+      expect(await page.locator("figure[data-place]").getAttribute("data-place")).toBe("2600");
+      expect(changes()).toEqual([]);
+      await context.setOffline(false);
+      await expect.poll(() => waitingChanges(page), { timeout: 20_000 }).toBe(0);
+      const places = changes().filter((call) => call.path === "/items/mm1/media/place");
+      expect(places.map((call) => call.body)).toEqual([{ src: talk, at: 2600, duration: 4920 }]);
+    } finally {
+      await context.close();
+    }
+  });
+
   it("makes a link saved offline an item once the network returns", async () => {
     app.signIn("u1");
     const { context, page } = await openControlled(app, "/share");

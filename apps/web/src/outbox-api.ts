@@ -1,6 +1,7 @@
 /**
  * The app's changes through the outbox (epic #131 part 4, decision 484). Saving a link,
- * highlights and notes (made, changed, removed), reading progress and shelf moves are written to
+ * highlights and notes (made, changed, removed), reading progress, places in
+ * what an item plays and shelf moves are written to
  * the outbox first and sent from there, each with its `Idempotency-Key`. With the network up the
  * call answers as before; without it, the call answers at once with the change as it will be,
  * under a `waiting-` id the screens mark as waiting, and the outbox sends it later. Every other
@@ -13,11 +14,13 @@ import {
   HighlightCreated,
   Item,
   type ItemHighlights,
+  type MediaPlace,
   type Note,
   Note as NoteSchema,
   type ProgressUpdate,
   SaveResponse,
   type Shelf,
+  withPlace,
 } from "@library/schema";
 import { type Api, ApiError } from "./api";
 import {
@@ -418,6 +421,24 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
       );
     },
 
+    async savePlace(itemId, place) {
+      if (!user) return inner.savePlace(itemId, place);
+      return queue(
+        {
+          method: "PUT",
+          path: `/items/${encodeURIComponent(itemId)}/media/place`,
+          body: place,
+          kind: "place",
+          // An item has a place for each of its players, and a newer one replaces its own.
+          subject: `${itemId} ${place.src}`,
+          label: "The place in a recording or a video",
+        },
+        () => undefined,
+        () => undefined,
+        "place",
+      );
+    },
+
     async moveToShelf(itemId, shelf: Shelf) {
       if (!user) return inner.moveToShelf(itemId, shelf);
       return queue(
@@ -450,6 +471,11 @@ export function withOutbox(inner: Api, options: OutboxApiOptions): Api & { outbo
       for (const change of await waiting(user).catch(() => []))
         if (change.subject === itemId && (change.kind === "shelf" || change.kind === "progress"))
           shown = { ...shown, ...pick(change.shown as Item, change.kind) };
+        else if (change.kind === "place" && change.subject.startsWith(`${itemId} `))
+          shown = {
+            ...shown,
+            mediaPlaces: withPlace(shown.mediaPlaces, change.body as MediaPlace),
+          };
       return shown;
     },
 

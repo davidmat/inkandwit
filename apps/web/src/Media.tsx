@@ -1,4 +1,4 @@
-import { formatTime } from "@library/reader";
+import { formatTime, type LongRecording } from "@library/reader";
 import type { Item, ItemMedia, MediaPlayer } from "@library/schema";
 import { youtubeVideoId } from "@library/schema/urls";
 import {
@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import type { Api } from "./api";
 
 /** Plays an item's media from a time: the item page calls it for passages and highlights. */
@@ -183,6 +184,39 @@ export function PlayerControls({
       </label>
     </div>
   );
+}
+
+/**
+ * The app's moves for the long recordings in a text (decision 1056), each in the room the reader
+ * keeps for them under its player. `about` is what they are in: its title, and who made it.
+ */
+export function RecordingMoves({
+  recordings,
+  about,
+}: {
+  recordings: LongRecording[];
+  about: { title: string; artist: string };
+}) {
+  return recordings.map((recording) =>
+    createPortal(
+      <MovesOf
+        audio={recording.audio}
+        about={{ ...about, title: recording.title || about.title }}
+      />,
+      recording.room,
+    ),
+  );
+}
+
+function MovesOf({
+  audio,
+  about,
+}: {
+  audio: HTMLAudioElement;
+  about: { title: string; artist: string };
+}) {
+  const mediaRef = useMemo(() => ({ current: audio }), [audio]);
+  return <PlayerControls mediaRef={mediaRef} about={about} />;
 }
 
 function FilePlayer({

@@ -84,8 +84,25 @@ function replaceOnError(media: HTMLMediaElement, instead: () => HTMLElement): vo
   );
 }
 
+/** The second a figure's player starts at: the place kept for it, or 0 (decision 1055). */
+const placeOf = (player: Element) =>
+  Number(player.closest<HTMLElement>("figure")?.dataset.place) || 0;
+
+/** Starts a file at its place, once there is something of it to move in. */
+function startAtPlace(media: HTMLMediaElement): void {
+  media.addEventListener(
+    "loadedmetadata",
+    () => {
+      const place = placeOf(media);
+      // `!(>=)`: the length of some files is not known yet.
+      if (place && !(place >= media.duration)) media.currentTime = place;
+    },
+    { once: true },
+  );
+}
+
 /**
- * The platform's player, from its start or (YouTube) from a second in it. `enablejsapi` lets the
+ * The platform's player, from its start or from a second in it. `enablejsapi` lets the
  * page pause it when something else starts.
  */
 function platformFrame(doc: Document, video: PlatformVideo, from = 0): HTMLIFrameElement {
@@ -98,7 +115,7 @@ function platformFrame(doc: Document, video: PlatformVideo, from = 0): HTMLIFram
   frame.src =
     video.platform === "youtube"
       ? `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&enablejsapi=1${from >= 1 ? `&start=${Math.floor(from)}` : ""}`
-      : `https://player.vimeo.com/video/${video.id}?autoplay=1${video.key ? `&h=${video.key}` : ""}`;
+      : `https://player.vimeo.com/video/${video.id}?autoplay=1${video.key ? `&h=${video.key}` : ""}${from >= 1 ? `#t=${Math.floor(from)}s` : ""}`;
   return frame;
 }
 
@@ -129,7 +146,7 @@ function platformPlayer(
   label.textContent = `Play on ${PLATFORMS[video.platform]}`;
   button.append(label);
   if (name) button.setAttribute("aria-label", `${label.textContent}: ${name}`);
-  button.addEventListener("click", () => startPlatform(box, video).focus());
+  button.addEventListener("click", () => startPlatform(box, video, placeOf(box)).focus());
   box.append(button);
   return box;
 }
@@ -158,6 +175,7 @@ export function videoPlayer(
   }
   player.setAttribute("aria-label", name || "Video");
   player.src = src;
+  startAtPlace(player);
   replaceOnError(player, () => notPlayed(doc, "video", src, poster));
   return player;
 }
@@ -178,6 +196,7 @@ export function audioPlayer(doc: Document, block: AudioBlock, name: string): HTM
   player.preload = "none";
   player.setAttribute("aria-label", title || name || "Recording");
   player.src = src;
+  startAtPlace(player);
   replaceOnError(player, () => notPlayed(doc, "recording", src, undefined));
   return [...parts, player];
 }
@@ -204,16 +223,16 @@ export function playFrom(figure: HTMLElement, seconds: number): boolean {
   }
   const box = figure.querySelector<HTMLElement>(".reader-platform");
   const video = platformVideo(figure.dataset.media ?? "");
-  if (!box || video?.platform !== "youtube") return false;
+  if (!box || !video) return false;
   const frame = box.querySelector("iframe");
   // A player that has not answered yet would lose the command, so it is loaded at the time.
   if (frame?.dataset.heard === undefined) startPlatform(box, video, seconds);
   else
-    for (const [func, args] of [
-      ["seekTo", [seconds, true]],
-      ["playVideo", []],
-    ])
-      tell(frame, { youtube: { event: "command", func, args }, vimeo: {} });
+    for (const [func, args, vimeo] of [
+      ["seekTo", [seconds, true], { method: "setCurrentTime", value: seconds }],
+      ["playVideo", [], { method: "play" }],
+    ] as const)
+      tell(frame, { youtube: { event: "command", func, args }, vimeo });
   return true;
 }
 
@@ -243,6 +262,9 @@ function platformOf(frame: HTMLIFrameElement): { platform: string; origin: strin
     return null;
   }
 }
+
+/** Whether a frame is a platform's player, whose messages the page may take. */
+export const playersFrame = (frame: HTMLIFrameElement): boolean => platformOf(frame) !== null;
 
 function tell(frame: HTMLIFrameElement, message: { youtube: object; vimeo: object }): void {
   const player = platformOf(frame);
@@ -284,29 +306,65 @@ export function hearPlayer(frame: HTMLIFrameElement): void {
     if (event.source !== frame.contentWindow) return;
     frame.dataset.heard = "";
     // Vimeo takes the request once its player says it is ready; YouTube's answer is enough.
-    tell(frame, { youtube: { event: "listening" }, vimeo: LISTEN_VIMEO });
+    listen(frame);
     stop();
   };
   const asking = view.setInterval(() => {
     if (!frame.isConnected || ++tries > HEAR_TRIES) return stop();
-    tell(frame, { youtube: { event: "listening" }, vimeo: LISTEN_VIMEO });
+    listen(frame);
   }, HEAR_MS);
   view.addEventListener("message", onMessage);
 }
 
-const LISTEN_VIMEO = { method: "addEventListener", value: "play" };
+/** Asks a platform's player to say that it plays, stops and moves, and where it is. */
+function listen(frame: HTMLIFrameElement): void {
+  const vimeo = platformOf(frame)?.platform === "vimeo";
+  if (!vimeo) tell(frame, { youtube: { event: "listening" }, vimeo: {} });
+  for (const value of vimeo ? ["play", "pause", "timeupdate", "seeked"] : [])
+    tell(frame, { youtube: {}, vimeo: { method: "addEventListener", value } });
+}
 
-/** Whether a message of a platform's player says that it plays, stopped, or neither. */
-function saysPlaying(data: unknown): boolean | null {
-  let message: { event?: string; info?: { playerState?: number } | null };
+/** What one message of a platform's player says; null where it says nothing of these. */
+interface FrameSays {
+  /** Whether it plays. */
+  playing: boolean | null;
+  /** It was paused, or came to its end: not a wait for more of the video. */
+  stopped: boolean;
+  /** Seconds. */
+  at: number | null;
+  duration: number | null;
+}
+
+export function frameSays(data: unknown): FrameSays | null {
+  type Message = {
+    event?: string;
+    info?: { playerState?: number; currentTime?: number; duration?: number } | null;
+    data?: { seconds?: number; duration?: number } | null;
+  };
+  let message: Message | null;
   try {
-    message = typeof data === "string" ? JSON.parse(data) : (data as typeof message);
+    message = typeof data === "string" ? JSON.parse(data) : (data as Message);
   } catch {
     return null;
   }
-  if (message?.event === "play") return true;
-  const state = message?.info?.playerState;
-  return typeof state === "number" ? state === 1 : null;
+  const { event, info, data: vimeo } = message ?? {};
+  const state = info?.playerState;
+  const seconds = (value: unknown) =>
+    typeof value === "number" && Number.isFinite(value) ? value : null;
+  const says: FrameSays = {
+    playing:
+      event === "play"
+        ? true
+        : event === "pause"
+          ? false
+          : typeof state === "number"
+            ? state === 1
+            : null,
+    stopped: event === "pause" || state === 0 || state === 2,
+    at: seconds(info?.currentTime ?? vimeo?.seconds),
+    duration: seconds(info?.duration ?? vimeo?.duration),
+  };
+  return says.playing === null && says.at === null && says.duration === null ? null : says;
 }
 
 /**
@@ -322,7 +380,7 @@ export function onePlaysAtATime(doc: Document): () => void {
   /** The frames known to play: only a start pauses the rest, not each word of one that plays. */
   const playing = new WeakSet<Element>();
   const onMessage = (event: MessageEvent) => {
-    const says = saysPlaying(event.data);
+    const says = frameSays(event.data)?.playing ?? null;
     if (says === null) return;
     const frame = Array.from(doc.querySelectorAll("iframe")).find(
       (candidate) => candidate.contentWindow === event.source,

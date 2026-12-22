@@ -13,13 +13,17 @@ import {
   type ItemType,
   type ItemUpdate,
   itemTypeForUrl,
+  LONG_MEDIA_SECONDS,
+  type MediaPlace,
   type PdfLayout,
+  type PlaceUpdate,
   type Progress,
   type ProgressUpdate,
   pageKey,
   type Shelf,
   type ShelfCounts,
   type ShelfMover,
+  withPlace,
 } from "@library/schema";
 import { keepTranscripts, mediaOf, withTranscript } from "./body-media";
 import { changeRow } from "./changes";
@@ -52,6 +56,8 @@ export interface ItemRow {
   reading_offset: number | null;
   reading_fraction: number;
   media_position: number | null;
+  /** JSON: the places kept in the videos and recordings of the body, the newest last. */
+  media_places: string;
   page: number | null;
   triage_score: number | null;
   not_for_publication: number;
@@ -72,7 +78,7 @@ export type Stage = "snapshot" | "extract" | "transcribe" | "enrich" | "connect"
 export const STAGE_LEASE_MS = 16 * 60 * 1000;
 
 export const ITEM_COLUMNS =
-  "id, type, url, title, author, published_on, site, language, status, error, shelf, shelf_changed_at, shelf_changed_by, touched_at, resurfaced_at, progress, reading_offset, reading_fraction, media_position, page, triage_score, not_for_publication, do_not_process, enrichment, created_at, updated_at";
+  "id, type, url, title, author, published_on, site, language, status, error, shelf, shelf_changed_at, shelf_changed_by, touched_at, resurfaced_at, progress, reading_offset, reading_fraction, media_position, media_places, page, triage_score, not_for_publication, do_not_process, enrichment, created_at, updated_at";
 
 /** Reading this share of an item or more counts as reaching its end ("Finished?"). */
 export const FINISHED_FRACTION = 0.97;
@@ -104,6 +110,7 @@ export function toItem(row: ItemRow): Item {
     readingOffset: row.reading_offset,
     readingFraction: row.reading_fraction,
     mediaPosition: row.media_position,
+    mediaPlaces: JSON.parse(row.media_places) as MediaPlace[],
     page: row.page,
     triageScore: row.triage_score,
     notForPublication: row.not_for_publication === 1,
@@ -337,6 +344,7 @@ export class Library {
       readingOffset: null,
       readingFraction: 0,
       mediaPosition: null,
+      mediaPlaces: [],
       page: null,
       triageScore: null,
       notForPublication: false,
@@ -607,7 +615,9 @@ export class Library {
       try {
         return await write(await this.storedContent(itemId));
       } catch (error) {
-        const changed = /NOT NULL constraint failed: contents\.blocks/.test(String(error));
+        const changed = /NOT NULL constraint failed: (contents\.blocks|items\.url)/.test(
+          String(error),
+        );
         if (!changed || attempt >= CONTENT_TRIES) throw error;
       }
     }
@@ -620,6 +630,13 @@ export class Library {
         "UPDATE contents SET blocks = NULL WHERE user_id = ? AND item_id = ? AND updated_at IS NOT ?",
       )
       .bind(this.userId, itemId, stored?.updatedAt ?? null);
+  }
+
+  /** The same for the item's kept places: two players can save theirs at once. */
+  private placesUnchanged(itemId: string, stored: MediaPlace[]): D1PreparedStatement {
+    return this.db
+      .prepare("UPDATE items SET url = NULL WHERE user_id = ? AND id = ? AND media_places <> ?")
+      .bind(this.userId, itemId, JSON.stringify(stored));
   }
 
   /**
@@ -771,7 +788,7 @@ export class Library {
     const at = Math.max(now(), (stored?.updatedAt ?? 0) + 1);
     const state = await this.db
       .prepare(
-        "SELECT shelf, shelf_changed_by, do_not_process, enrichment FROM items WHERE user_id = ? AND id = ?",
+        "SELECT shelf, shelf_changed_by, do_not_process, enrichment, media_places FROM items WHERE user_id = ? AND id = ?",
       )
       .bind(this.userId, itemId)
       .first<{
@@ -779,8 +796,13 @@ export class Library {
         shelf_changed_by: ShelfMover;
         do_not_process: number;
         enrichment: EnrichmentStatus;
+        media_places: string;
       }>();
     const text = contentText(content.blocks);
+    // A place in a video or a recording the content no longer holds goes (decision 1055).
+    const places = JSON.parse(state?.media_places ?? "[]") as MediaPlace[];
+    const addresses = new Set(mediaOf(content.blocks).map((block) => block.src));
+    const held = places.filter((place) => addresses.has(place.src));
     // Enrichment runs once per item; an item marked "do not process" is never sent to a model.
     const enrichment: EnrichmentStatus | null =
       state?.do_not_process === 1
@@ -805,6 +827,7 @@ export class Library {
     );
     await this.db.batch([
       this.contentUnchanged(itemId, stored),
+      this.placesUnchanged(itemId, places),
       ...settled,
       ...indexStatements(this.db, this.userId, "item", itemId, itemId, content.title ?? "", text),
       ...(enrichment === "pending" ? [this.jobRow(itemId, "enrich", "queued", at)] : []),
@@ -820,6 +843,7 @@ export class Library {
           language: content.language,
           ...(content.type ? { type: content.type } : {}),
           ...(enrichment ? { enrichment } : {}),
+          ...(held.length < places.length ? { mediaPlaces: held } : {}),
         },
         at,
       ),
@@ -921,6 +945,33 @@ export class Library {
       touchedAt: at,
       updatedAt: at,
     };
+  }
+
+  /**
+   * Saves where the member is in a video or a recording of the body that is ten minutes or longer
+   * (decision 1055). "absent" when the item, or a block at that address in it, is not there, and
+   * "short" for one that keeps no place. Listening on touches the item, as reading further does,
+   * and moves neither its progress nor its shelf.
+   */
+  async savePlace(itemId: string, update: PlaceUpdate): Promise<Item | "absent" | "short"> {
+    return this.fromStored(itemId, async (stored) => {
+      const item = await this.getItem(itemId);
+      const block = mediaOf(stored?.blocks ?? []).find((media) => media.src === update.src);
+      if (!item || !block) return "absent";
+      if (Math.max(block.duration ?? 0, update.duration ?? 0) < LONG_MEDIA_SECONDS) return "short";
+      const at = now();
+      const mediaPlaces = withPlace(item.mediaPlaces, {
+        src: update.src,
+        at: Math.round(update.at * 10) / 10,
+      });
+      await this.db.batch([
+        this.contentUnchanged(itemId, stored),
+        this.placesUnchanged(itemId, item.mediaPlaces),
+        ...this.itemUpdate(itemId, { mediaPlaces }, at),
+        ...this.touchStatements(itemId, at),
+      ]);
+      return { ...item, mediaPlaces, touchedAt: at, updatedAt: at };
+    });
   }
 
   /**
@@ -1139,6 +1190,7 @@ export class Library {
         | "readingOffset"
         | "readingFraction"
         | "mediaPosition"
+        | "mediaPlaces"
         | "page"
         | "triageScore"
         | "notForPublication"
@@ -1159,7 +1211,9 @@ export class Library {
           ? value
             ? 1
             : 0
-          : value,
+          : Array.isArray(value)
+            ? JSON.stringify(value)
+            : value,
     );
     return [
       this.db

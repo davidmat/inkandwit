@@ -120,6 +120,7 @@ const JSON_COLUMNS = new Set([
   "data",
   "enclosures",
   "evidence",
+  "media_places",
   "moment",
   "rects",
   "refs",
@@ -489,7 +490,11 @@ function itemMarkdown(
   if (with_.highlights.length) {
     parts.push("## Highlights");
     for (const highlight of with_.highlights) {
-      parts.push(quoted(highlight.quote || highlight.description || "A picture"));
+      const shown =
+        highlight.kind === "video_moment"
+          ? `The video at ${Math.floor(Number(highlight.moment))} seconds`
+          : "A picture";
+      parts.push(quoted(highlight.quote || highlight.description || shown));
       for (const note of about(highlight.id)) parts.push(`Note: ${note.body}`);
     }
   }

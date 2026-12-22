@@ -70,6 +70,7 @@ function item(over: Partial<Item> & Pick<Item, "id" | "title">): Item {
     readingOffset: null,
     readingFraction: 0,
     mediaPosition: null,
+    mediaPlaces: [],
     page: null,
     triageScore: 0.6,
     notForPublication: false,
@@ -269,6 +270,7 @@ const MIXED_ITEM = item({
   author: "Ines Prado",
   site: "print.example.org",
   url: "https://print.example.org/riso",
+  mediaPlaces: [{ src: "https://media.example.org/shop-talk.mp3", at: 2472 }],
   createdAt: NOW - 3 * HOUR,
 });
 
@@ -328,6 +330,14 @@ export const MIXED: Block[] = [
     title: "The press at ninety sheets a minute",
     caption: [{ text: "Recorded in the shop, with the lid open." }],
   },
+  p("The printer tells the rest herself, over an hour and a pot of coffee:"),
+  // Long enough for the app's moves, and with a place kept in it (docs/mixed-media.md, step 3).
+  {
+    type: "audio",
+    src: "https://media.example.org/shop-talk.mp3",
+    title: "An afternoon in the print shop",
+    duration: 4920,
+  },
   p("The playlist the printers work to:"),
   { type: "embed", url: "https://open.spotify.com/embed/playlist/1", title: "Press day" },
   p("Then the sheets dry overnight, because the ink never quite does."),
@@ -338,6 +348,7 @@ export const MIXED_TRANSCRIPTS: BlockTranscript[] = [
   { src: "https://media.example.org/drum.mp4", status: "done", error: null },
   { src: "https://www.youtube.com/watch?v=riso-print1", status: "pending", error: null },
   { src: "https://media.example.org/press.mp3", status: "none", error: null },
+  { src: "https://media.example.org/shop-talk.mp3", status: "none", error: null },
 ];
 
 /** A saved YouTube page as the extractor leaves it, with its transcript. */

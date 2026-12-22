@@ -225,6 +225,7 @@ export const demoApi: Api = {
       quality: 0.9,
     }),
   saveProgress: async (id) => found(id),
+  savePlace: () => ok(undefined),
   opened: async (id) => found(id),
   listHighlights: (id) =>
     ok(

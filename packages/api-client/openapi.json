@@ -2336,6 +2336,11 @@
                 "type": "number",
                 "minimum": 0
               },
+              "src": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8192
+              },
               "image": {
                 "$ref": "#/components/schemas/CaptureImage"
               },
@@ -4023,6 +4028,13 @@
               }
             ]
           },
+          "mediaPlaces": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaPlace"
+            }
+          },
           "page": {
             "anyOf": [
               {
@@ -4083,6 +4095,7 @@
           "readingOffset",
           "readingFraction",
           "mediaPosition",
+          "mediaPlaces",
           "page",
           "triageScore",
           "notForPublication",
@@ -5165,6 +5178,25 @@
           "id",
           "name",
           "admin"
+        ],
+        "additionalProperties": false
+      },
+      "MediaPlace": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          },
+          "at": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "src",
+          "at"
         ],
         "additionalProperties": false
       },
@@ -6715,6 +6747,29 @@
           "drafted",
           "published"
         ]
+      },
+      "PlaceUpdate": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          },
+          "at": {
+            "type": "number",
+            "minimum": 0
+          },
+          "duration": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "src",
+          "at"
+        ],
+        "additionalProperties": false
       },
       "Position": {
         "type": "object",
@@ -9927,6 +9982,78 @@
         }
       }
     },
+    "/items/{id}/media/place": {
+      "put": {
+        "operationId": "savePlace",
+        "summary": "Saves where the owner is in a long video or recording of an item's body",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "src": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192
+                  },
+                  "at": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "duration": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "src",
+                  "at"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/items/{id}/opened": {
       "post": {
         "operationId": "opened",
@@ -10703,6 +10830,11 @@
                       "at": {
                         "type": "number",
                         "minimum": 0
+                      },
+                      "src": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 8192
                       },
                       "image": {
                         "type": "object",

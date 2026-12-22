@@ -28,6 +28,7 @@ const item = (over: Partial<Item>): Item => ({
   touchedAt: 1,
   resurfaced: false,
   mediaPosition: null,
+  mediaPlaces: [],
   page: null,
   triageScore: null,
   notForPublication: false,

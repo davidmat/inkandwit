@@ -694,7 +694,7 @@ export function pageParts({ body, citations, mediaUrl }: PageBodyProps): {
               />
             ) : null}
             <figcaption>
-              {capture.description ?? source.quote ?? CAPTURE_NAME[capture.kind]}{" "}
+              {capture.description || source.quote || CAPTURE_NAME[capture.kind]}{" "}
               <sup className="cite">{href ? <a href={href}>{n}</a> : n}</sup>
               {capture.kind === "video_moment" && at !== null && href ? (
                 <>
@@ -817,8 +817,8 @@ function SourceGroup({ entries }: { entries: Cited[] }) {
                 const href = citationHref(source);
                 const asOf = source.asOf ? asOfText(source.asOf) : null;
                 const said =
-                  source.quote ??
-                  source.capture?.description ??
+                  source.quote ||
+                  source.capture?.description ||
                   (source.capture ? CAPTURE_NAME[source.capture.kind] : null);
                 return (
                   <li key={key} value={n}>
