@@ -23,7 +23,7 @@ import {
 } from "@library/schema";
 import type { Context } from "hono";
 import { inviteById, type Problem } from "./admin";
-import { type Actor, auditRecord, type Condition } from "./admin-audit";
+import { type Actor, auditRecord, type Condition, settingsBefore } from "./admin-audit";
 import {
   allOf,
   INVITE_MS,
@@ -253,15 +253,21 @@ export async function setRequestsOpen(
   open: boolean,
 ): Promise<{ open: boolean }> {
   const at = now();
-  const before = await requestsOpen(db);
   await db.batch([
+    auditRecord(
+      db,
+      actor,
+      "requests.set",
+      null,
+      { beforeSql: settingsBefore({ open: { key: OPEN_KEY, unset: true } }), after: { open } },
+      at,
+    ),
     db
       .prepare(
         `INSERT INTO portal_settings (key, value, updated_at) VALUES (?, ?, ?)
          ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
       )
       .bind(OPEN_KEY, open ? "1" : "0", at),
-    auditRecord(db, actor, "requests.set", null, { before: { open: before }, after: { open } }, at),
   ]);
   return { open };
 }
