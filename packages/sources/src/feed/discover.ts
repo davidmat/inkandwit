@@ -93,7 +93,11 @@ export async function discoverFeeds(address: string, io: SourceIo): Promise<Disc
     tried,
     io,
   );
-  if (found.length || known) return { found: choose(found), problem };
+  if (found.length) return { found: choose(found), problem };
+  // A site known to keep a feed here, whose page may open while its feed does not (Reddit).
+  if (rules.some((r) => r.feeds.length))
+    problem ??= "This site has a feed for this address, but does not let it be read.";
+  if (known) return { found: [], problem };
 
   // Nothing yet: the site's front page, then the usual addresses, the nearest section first.
   if ((at.pathname !== "/" || at.search) && tried.size < MAX_READS) {
