@@ -78,6 +78,7 @@ export async function executeCase<W extends BenchWorkload>(input: {
                 "standard",
                 {
                   maxTokens: 400,
+                  whole: true,
                 },
               ),
             )

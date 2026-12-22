@@ -11,7 +11,9 @@ vi.mock("../../src/scoring", async (original) => ({
     _case: unknown,
     ctx: { models: { chat: (...args: unknown[]) => Promise<string> } },
   ) => {
-    await ctx.models.chat("repair", [{ role: "user", content: "Fix this." }], "standard");
+    await ctx.models.chat("repair", [{ role: "user", content: "Fix this." }], "standard", {
+      maxTokens: 100,
+    });
     throw new Error("the scorer broke");
   },
 }));
