@@ -1,0 +1,221 @@
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+    <channel>
+      <title>Supabase Blog</title>
+      <link>https://supabase.com</link>
+      <description>Latest news from Supabase</description>
+      <language>en</language>
+      <lastBuildDate>Thu, 17 Dec 2026 00:00:00 -0700</lastBuildDate>
+      <atom:link href="https://supabase.com/rss.xml" rel="self" type="application/rss+xml"/>
+      <item>
+  <guid>https://supabase.com/blog/supabase-mcp-now-supports-managed-authorization-in-chatgpt</guid>
+  <title>Supabase MCP now supports managed authorization in ChatGPT</title>
+  <link>https://supabase.com/blog/supabase-mcp-now-supports-managed-authorization-in-chatgpt</link>
+  <description>Admins can enable automatic sign-in to Supabase for their teams in ChatGPT, using OpenAI or Okta. In beta on ChatGPT Business and Enterprise.</description>
+  <pubDate>Thu, 17 Dec 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/you-can-now-sign-in-to-supabase-with-your-claude-account</guid>
+  <title>You can now sign in to Supabase with your Claude account</title>
+  <link>https://supabase.com/blog/you-can-now-sign-in-to-supabase-with-your-claude-account</link>
+  <description>Create your Supabase account straight from the Supabase plugin for Claude, or use your Claude account to sign in to Supabase.</description>
+  <pubDate>Wed, 16 Dec 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/supabase-plugin-antigravity-marketplace</guid>
+  <title>The Supabase plugin is in the Antigravity Marketplace</title>
+  <link>https://supabase.com/blog/supabase-plugin-antigravity-marketplace</link>
+  <description>Install the Supabase plugin from the Antigravity Marketplace and your agent can build, query, and ship on your Supabase backend.</description>
+  <pubDate>Tue, 15 Dec 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/official-supabase-sdks</guid>
+  <title>Official Supabase SDKs for Flutter, Swift, Python, Kotlin, Go, and Terraform</title>
+  <link>https://supabase.com/blog/official-supabase-sdks</link>
+  <description>We redesigned Flutter, Swift, and Python, took ownership of the Kotlin SDK and the Terraform provider, and built an official Go SDK.</description>
+  <pubDate>Fri, 11 Dec 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/realtime-replay-generally-available</guid>
+  <title>Realtime Replay is now generally available</title>
+  <link>https://supabase.com/blog/realtime-replay-generally-available</link>
+  <description>Store Broadcast messages and replay them to clients that join later or reconnect.</description>
+  <pubDate>Fri, 11 Dec 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/connected-logs-find-the-root-cause-faster</guid>
+  <title>Connected Logs: find the root cause faster, with your agents</title>
+  <link>https://supabase.com/blog/connected-logs-find-the-root-cause-faster</link>
+  <description>You and your coding agent can now follow one request, or one user, across your Supabase logs.</description>
+  <pubDate>Thu, 10 Dec 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/supabase-cli-v3-agentic-debugging</guid>
+  <title>Introducing Supabase CLI v3 with agentic debugging</title>
+  <link>https://supabase.com/blog/supabase-cli-v3-agentic-debugging</link>
+  <description>CLI v3 lets your AI coding agent read production logs and data from the terminal. Commands run locally by default, and remote changes need your confirmation.</description>
+  <pubDate>Thu, 10 Dec 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/secure-database-access-for-trusted-partners</guid>
+  <title>Secure Database Access for Trusted Partners</title>
+  <link>https://supabase.com/blog/secure-database-access-for-trusted-partners</link>
+  <description>The Trusted Partner Program sets a standard for integrations on Supabase. Partners can now connect to user databases with their OAuth token.</description>
+  <pubDate>Wed, 09 Dec 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/scoped-access-for-supabase-mcp</guid>
+  <title>Scoped access for Supabase MCP</title>
+  <link>https://supabase.com/blog/scoped-access-for-supabase-mcp</link>
+  <description>Scope Supabase MCP to the projects you pick, keep each agent within its user&apos;s role, and get a confirmation prompt before risky changes.</description>
+  <pubDate>Tue, 08 Dec 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/storage-versioning</guid>
+  <title>Supabase Storage: Versioning</title>
+  <link>https://supabase.com/blog/storage-versioning</link>
+  <description>Supabase Storage now has an undo. Turn on versioning for a bucket, and Storage keeps the earlier version of a file that gets deleted or overwritten.</description>
+  <pubDate>Mon, 07 Dec 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/post-quantum-cryptography-and-your-supabase-project</guid>
+  <title>Post-quantum cryptography and your Supabase project: what to do, and what not to do</title>
+  <link>https://supabase.com/blog/post-quantum-cryptography-and-your-supabase-project</link>
+  <description>The December 2 joint statement on cryptography does not require immediate changes to your Supabase project. What is already protected, what we are doing, and what you can do now.</description>
+  <pubDate>Fri, 04 Dec 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/introducing-supabase-knowledge-base</guid>
+  <title>Introducing Supabase Knowledge Base</title>
+  <link>https://supabase.com/blog/introducing-supabase-knowledge-base</link>
+  <description>Migration guides, troubleshooting, FAQs, tutorials, and community guides for applied Supabase answers, all in one place your coding agent can read.</description>
+  <pubDate>Mon, 23 Nov 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/set-up-supabase-for-every-expo-environment-in-one-command</guid>
+  <title>Set up Supabase for every Expo environment in one command</title>
+  <link>https://supabase.com/blog/set-up-supabase-for-every-expo-environment-in-one-command</link>
+  <description>Set up a Supabase backend for your Expo app in one EAS CLI command, with a separate database per environment and security findings next to your build logs.</description>
+  <pubDate>Tue, 10 Nov 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/claude-issued-enterprise-managed-auth-for-mcp</guid>
+  <title>Enterprise-managed auth for MCP: Claude can now issue the identity assertion</title>
+  <link>https://supabase.com/blog/claude-issued-enterprise-managed-auth-for-mcp</link>
+  <description>Claude can now issue the identity assertion for enterprise-managed auth on the Supabase MCP server when your identity provider can&apos;t.</description>
+  <pubDate>Tue, 03 Nov 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/explorer-and-notebooks-investigations-your-team-can-rerun</guid>
+  <title>Explorer and Notebooks: investigations your team can rerun</title>
+  <link>https://supabase.com/blog/explorer-and-notebooks-investigations-your-team-can-rerun</link>
+  <description>Explorer is one editor for your Supabase database and your logs. Save an investigation as a Notebook and anyone on the project can run it again.</description>
+  <pubDate>Fri, 30 Oct 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/introducing-dbarena</guid>
+  <title>Introducing DBArena: open, reproducible benchmarks for hosted Postgres</title>
+  <link>https://supabase.com/blog/introducing-dbarena</link>
+  <description>DBArena benchmarks hosted Postgres providers on price-performance, with a public methodology.</description>
+  <pubDate>Fri, 30 Oct 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/multigres-private-alpha</guid>
+  <title>Multigres private alpha: automatic failover for Supabase Postgres</title>
+  <link>https://supabase.com/blog/multigres-private-alpha</link>
+  <description>Multigres brings automatic failover to Supabase Postgres, in private alpha for organizations on a paid plan.</description>
+  <pubDate>Thu, 29 Oct 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/automate-your-supabase-backend-with-make</guid>
+  <title>Automate your Supabase backend with Make</title>
+  <link>https://supabase.com/blog/automate-your-supabase-backend-with-make</link>
+  <description>Connect Supabase to Make with OAuth and bring your database, Edge Functions, logs, and projects into automated scenarios and AI agents.</description>
+  <pubDate>Wed, 28 Oct 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/orioledb-public-beta</guid>
+  <title>OrioleDB public beta: a Postgres storage engine for update-heavy tables</title>
+  <link>https://supabase.com/blog/orioledb-public-beta</link>
+  <description>OrioleDB, an open-source storage engine for Postgres, is in public beta on every Supabase plan.</description>
+  <pubDate>Wed, 28 Oct 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/supabase-compute-private-alpha</guid>
+  <title>Supabase Compute: run your agents inside your project</title>
+  <link>https://supabase.com/blog/supabase-compute-private-alpha</link>
+  <description>Supabase Compute is in private alpha and runs your agents and background jobs inside your Supabase project.</description>
+  <pubDate>Tue, 27 Oct 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/scope-your-personal-access-tokens</guid>
+  <title>Scope your Personal Access Tokens</title>
+  <link>https://supabase.com/blog/scope-your-personal-access-tokens</link>
+  <description>Give each Personal Access Token only the organizations, projects, and permissions it needs.</description>
+  <pubDate>Mon, 26 Oct 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/give-your-supabase-app-its-own-mcp-server</guid>
+  <title>Give your Supabase app its own MCP server</title>
+  <link>https://supabase.com/blog/give-your-supabase-app-its-own-mcp-server</link>
+  <description>Every tool call runs as the signed-in user, so the RLS you already wrote decides what each agent reaches.</description>
+  <pubDate>Thu, 22 Oct 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/getting-started-with-the-supabase-dotnet-sdk</guid>
+  <title>Getting started with the Supabase .NET SDK</title>
+  <link>https://supabase.com/blog/getting-started-with-the-supabase-dotnet-sdk</link>
+  <description>How to set up and use the Supabase C# client in .NET, for ASP.NET Core, Console Apps, Desktop, Unity and Mobile.</description>
+  <pubDate>Wed, 21 Oct 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/introducing-the-unified-supabase-net-sdk</guid>
+  <title>Introducing the unified Supabase .NET SDK</title>
+  <link>https://supabase.com/blog/introducing-the-unified-supabase-net-sdk</link>
+  <description>The Supabase .NET libraries move to a single repo, with a unified version number.</description>
+  <pubDate>Wed, 21 Oct 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/operate-with-confidence-check-production-with-your-coding-agent</guid>
+  <title>Operate with confidence: check production with your coding agent</title>
+  <link>https://supabase.com/blog/operate-with-confidence-check-production-with-your-coding-agent</link>
+  <description>Know when something changes in production, and where to look, without adding a monitoring tool.</description>
+  <pubDate>Tue, 20 Oct 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/how-a-new-branch-gets-its-config-migrations-and-functions</guid>
+  <title>Faster config, migrations and functions on branches</title>
+  <link>https://supabase.com/blog/how-a-new-branch-gets-its-config-migrations-and-functions</link>
+  <description>What runs when you create a branch: which settings are copied, where your migrations and functions come from, and what order the steps run in.</description>
+  <pubDate>Thu, 15 Oct 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/stripe-data-pipeline-now-syncs-real-time-data-to-supabase</guid>
+  <title>Sync real-time Stripe data to Supabase with Stripe Data Pipeline</title>
+  <link>https://supabase.com/blog/stripe-data-pipeline-now-syncs-real-time-data-to-supabase</link>
+  <description>Sync real-time Stripe data to Supabase from the Stripe Dashboard. Data Pipeline backfills and keeps it in sync, with no webhooks or rate limits to manage.</description>
+  <pubDate>Thu, 15 Oct 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/supabase-middleware</guid>
+  <title>Supabase Middleware: composable, reusable middleware for Web Fetch handlers</title>
+  <link>https://supabase.com/blog/supabase-middleware</link>
+  <description>Type-safe, composable middleware for Web Fetch handlers. Write it once, use it on any fetch runtime or inside a framework.</description>
+  <pubDate>Thu, 15 Oct 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/how-we-made-the-supabase-select-2026-badge</guid>
+  <title>How we made the Supabase Select 2026 badge</title>
+  <link>https://supabase.com/blog/how-we-made-the-supabase-select-2026-badge</link>
+  <description>Every Supabase Select attendee walked away with a programmable badge. Here’s how we made 800 of them, and what you can do with yours.</description>
+  <pubDate>Wed, 14 Oct 2026 00:00:00 -0700</pubDate>
+</item>
+<item>
+  <guid>https://supabase.com/blog/local-supabase-project-per-agent-with-or-without-docker</guid>
+  <title>A local Supabase project per agent, with or without Docker</title>
+  <link>https://supabase.com/blog/local-supabase-project-per-agent-with-or-without-docker</link>
+  <description>Run several local Supabase projects on one machine, one per coding agent, with or without Docker. Faster starts, less memory, and branches ready in seconds.</description>
+  <pubDate>Wed, 14 Oct 2026 00:00:00 -0700</pubDate>
+</item>
+
+    </channel>
+  </rss>

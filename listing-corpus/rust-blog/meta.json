@@ -1,0 +1,6 @@
+{
+  "page": "https://blog.rust-lang.org/",
+  "feed": "https://blog.rust-lang.org/feed.xml",
+  "capturedAt": "2026-12-22T16:52:05Z",
+  "capturedWith": "fetch (Node, GitHub Actions) as \"Mozilla/5.0 (compatible; LibraryBot/1.0; feed reader)\""
+}
