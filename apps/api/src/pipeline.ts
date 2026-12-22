@@ -15,6 +15,7 @@ import { findMedia } from "@library/extractor/documents";
 import { botWall, extract, type Repair } from "@library/extractor/server";
 import { itemTypeForUrl, MAX_UPLOAD_BYTES, youtubeVideoId } from "@library/schema";
 import { FetchError, isPublicHost, publicFetch, readTextCapped } from "@library/schema/fetch";
+import { keepDeadLetters } from "./again";
 import { agentRuntime } from "./agent/runtime";
 import { effectiveConfig, gatewayRunner, modelsFor, modelsWith } from "./ai";
 import { clearPassing, queueAutomaticTranscripts, transcribeBlock } from "./body-transcripts";
@@ -529,8 +530,10 @@ export async function handleBatch(
         body.stage === "ground" ||
         body.stage === "reembed"
       ) {
+        // One sent again after an outage has fewer tries than the queue gives: it is kept here.
+        if (final && body.again) await keepDeadLetters(env.DB, [message]);
         // After its last try the queue moves it to the dead-letter queue, which keeps it.
-        message.retry({ delaySeconds: 10 * 2 ** (message.attempts - 1) });
+        else message.retry({ delaySeconds: 10 * 2 ** (message.attempts - 1) });
         continue;
       }
       const library = new Library(env.DB, messageUser(body));

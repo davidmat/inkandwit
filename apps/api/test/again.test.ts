@@ -190,6 +190,43 @@ describe("a message the queue gave up on", () => {
     expect(outcomes).toEqual(["retry"]);
   });
 
+  it("has two tries when it is sent again, and is then kept for the next time", async () => {
+    const { id: userId } = await createUser();
+    const { handleBatch } = await import("../src/pipeline");
+    const broken = {
+      ...noFetch,
+      fetchSource: () => Promise.reject(new Error("away")),
+      runner: () => {
+        throw new Error("the model is away");
+      },
+    };
+    const outcomes: string[] = [];
+    for (const attempts of [1, 2])
+      await handleBatch(
+        {
+          messages: [
+            {
+              id: newId(),
+              attempts,
+              body: { stage: "index", userId, noteId: "n", again: 1 },
+              ack: () => outcomes.push("ack"),
+              retry: () => outcomes.push("retry"),
+            },
+          ],
+        } as unknown as MessageBatch<PipelineMessage>,
+        testEnv,
+        broken,
+      );
+    expect(outcomes).toEqual(["retry", "ack"]);
+    expect(await kept(userId)).toMatchObject([
+      {
+        kind: "index",
+        again_at: expect.any(Number),
+        message: expect.stringContaining('"again":1'),
+      },
+    ]);
+  });
+
   it("is kept once, sent again over a day, and then waits for the admin", async () => {
     const { id: userId } = await createUser();
     const message = { stage: "index", userId, noteId: newId() };
@@ -244,6 +281,14 @@ describe("a message the queue gave up on", () => {
     expect(await resendDeadLetters(testEnv, actor, "ground")).toMatchObject({ status: 404 });
 
     await arrive([message]);
+    // Not while its member is paused: the queue would drop it unread.
+    const pause = (at: number | null) =>
+      env.DB.prepare("UPDATE users SET paused_at = ? WHERE id = ?").bind(at, userId).run();
+    await pause(1);
+    expect(await resendDeadLetters(testEnv, actor, "ground")).toEqual({ count: 0 });
+    expect(queued).toEqual([]);
+    expect(await ground()).toMatchObject({ count: 1 });
+    await pause(null);
     expect(await dropDeadLetters(env.DB, actor, "ground")).toEqual({ count: 1 });
     expect(await dropDeadLetters(env.DB, actor, "ground")).toMatchObject({ status: 404 });
     const { results } = await env.DB.prepare(
@@ -253,6 +298,7 @@ describe("a message the queue gave up on", () => {
       .all();
     expect(results).toEqual([
       { action: "letters.resend", subject: "ground", before: '{"kept":2}' },
+      { action: "letters.resend", subject: "ground", before: '{"kept":1}' },
       { action: "letters.drop", subject: "ground", before: '{"kept":1}' },
     ]);
   });

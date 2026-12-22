@@ -159,7 +159,10 @@ export async function resendDeadLetters(
   const asked = await answered(env.DB, actor, "letters.resend", kind).run();
   if (!asked.meta.changes) return NONE_LEFT;
   const { results } = await env.DB.prepare(
-    "SELECT id, message FROM dead_letters WHERE kind = ? ORDER BY created_at LIMIT 100",
+    // The queue would drop one of a paused account unread: it stays until the account is resumed.
+    `SELECT id, message FROM dead_letters d
+     WHERE kind = ? AND (d.user_id IS NULL OR ${accountOpenSql("d.user_id")})
+     ORDER BY created_at LIMIT 100`,
   )
     .bind(kind)
     .all<LetterRow>();
