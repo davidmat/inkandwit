@@ -138,7 +138,7 @@ export async function runXCompliance(
   try {
     const upload = await fetchImpl(created.upload_url, {
       method: "PUT",
-      headers: { "Content-Type": "text/plain" },
+      headers: { "Content-Type": "text/plain", ...api.fileHeaders(created.upload_url) },
       body: `${[...ids].join("\n")}\n`,
     });
     if (!upload.ok) failure = `X's compliance upload answered ${upload.status}`;
@@ -191,7 +191,9 @@ async function collect(
   // A dropped connection or a timeout: the file is fetched again on the next run.
   const unreachable = (error: unknown) =>
     new Transient(`X's compliance download failed: ${(error as Error).message}`);
-  const download = await fetchImpl(job.download_url).catch((error) => {
+  const download = await fetchImpl(job.download_url, {
+    headers: api.fileHeaders(job.download_url),
+  }).catch((error) => {
     throw unreachable(error);
   });
   if (!download.ok) {
