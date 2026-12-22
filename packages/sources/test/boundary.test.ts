@@ -39,7 +39,11 @@ describe("connector boundary", () => {
   });
 
   it("imports only the package root, never a connector's files", () => {
-    const deep = sources.filter((s) => /from "@library\/sources\/(?!testing")/.test(s.text));
+    // The recipe engine (decision 1012) is an entry of the package beside the root: it reads pages
+    // and knows no connector.
+    const deep = sources.filter((s) =>
+      /from "@library\/sources\/(?!testing"|recipe")/.test(s.text),
+    );
     expect(deep.map((s) => s.path)).toEqual([]);
     const testing = sources.filter((s) => s.text.includes('"@library/sources/testing"'));
     expect(testing.map((s) => s.path)).toEqual([]);

@@ -1,0 +1,1237 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Irrational Exuberance</title><link>https://lethain.com/</link><description>Recent content on Irrational Exuberance</description><generator>Hugo -- gohugo.io</generator><language>en-us</language><copyright>Will Larson</copyright><lastBuildDate>Sun, 20 Dec 2026 07:00:00 -0800</lastBuildDate><atom:link href="https://lethain.com/feeds.xml" rel="self" type="application/rss+xml"/><item><title>2026 in review.</title><link>https://lethain.com/2026-in-review/</link><pubDate>Sun, 20 Dec 2026 07:00:00 -0800</pubDate><guid>https://lethain.com/2026-in-review/</guid><description>&lt;p&gt;This has been the most chaotic year professionally in recent memory for me,
+and I&amp;rsquo;ve learned more this year than I have in some three- or four-
+year stretches earlier in my career. It&amp;rsquo;s also been a good family year.
+These are my notes.&lt;/p&gt;
+&lt;p&gt;&lt;em&gt;Previously:&lt;/em&gt;
+&lt;em&gt;&lt;a href="https://lethain.com/2025-in-review/"&gt;2025&lt;/a&gt;, &lt;a href="https://lethain.com/2024-in-review/"&gt;2024&lt;/a&gt;, &lt;a href="https://lethain.com/2023-in-review/"&gt;2023&lt;/a&gt;, &lt;a href="https://lethain.com/2022-in-review/"&gt;2022&lt;/a&gt;, &lt;a href="https://lethain.com/2021-in-review/"&gt;2021&lt;/a&gt;,&lt;/em&gt;
+&lt;em&gt;&lt;a href="https://lethain.com/2020-in-review/"&gt;2020&lt;/a&gt;, &lt;a href="https://lethain.com/2019-in-review/"&gt;2019&lt;/a&gt;, &lt;a href="https://lethain.com/2018-in-review/"&gt;2018&lt;/a&gt;, &lt;a href="https://lethain.com/things-learned-in-2017/"&gt;2017&lt;/a&gt;&lt;/em&gt;&lt;/p&gt;
+&lt;h2 id="goals"&gt;Goals&lt;/h2&gt;
+&lt;p&gt;This is my &lt;em&gt;tenth year&lt;/em&gt; of writing publicly about my goals.
+A decade in, I have some thoughts on the process, but first let&amp;rsquo;s
+check in on my &lt;a href="https://lethain.com/2022-in-review/"&gt;decade goals I last revised in 2022&lt;/a&gt;:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;[Completed]&lt;/strong&gt;
+&lt;em&gt;Write at least four good blog posts each year.&lt;/em&gt;&lt;/p&gt;
+&lt;p&gt;&lt;a href="https://lethain.com/passing-100-prs-in-a-week/"&gt;Shipping 100+ PRs to production in a week&lt;/a&gt;,
+&lt;a href="https://lethain.com/agents-series/"&gt;&amp;ldquo;Building internal agents&amp;rdquo; series&lt;/a&gt;,
+&lt;a href="https://lethain.com/small-changes/"&gt;Speeding up code review with &lt;code&gt;small-change&lt;/code&gt;&lt;/a&gt;,
+&lt;a href="https://lethain.com/revised-rules-of-engineering-leadership/"&gt;Revised rules of engineering leadership&lt;/a&gt;&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;[Completed]&lt;/strong&gt;
+&lt;em&gt;Write three books about engineering or leadership in the 2020s.&lt;/em&gt;&lt;/p&gt;
+&lt;p&gt;Completed last year: &lt;em&gt;Staff Engineer&lt;/em&gt; (2021), &lt;em&gt;The Engineering Executive’s Primer&lt;/em&gt; (2024), and &lt;em&gt;Crafting Engineering Strategy&lt;/em&gt; (2025)&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;[Completed]&lt;/strong&gt;
+&lt;em&gt;Do something substantial and new every year that provides new perspective or deeper practice.&lt;/em&gt;&lt;/p&gt;
+&lt;p&gt;I&amp;rsquo;ve been deep in the mines of learning how to operate in this new world, shipping software at
+a rate that I&amp;rsquo;ve certainly never shipped at before, which has forced me to reevaluate pretty
+much everything I know about software development.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;[In progress]&lt;/strong&gt;
+&lt;em&gt;20+ folks who I’ve managed or meaningfully supported move into VPE or CTO roles at 50+ person or $100M+ valuation companies.&lt;/em&gt;&lt;/p&gt;
+&lt;p&gt;I have myself at 17 out of 20 on this one, with 3 years to go.&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;What have I learned from doing this for a decade?
+Most of my thoughts from &lt;a href="https://lethain.com/2022-in-review/"&gt;2022&lt;/a&gt; still ring true,
+which is that it&amp;rsquo;s easy to set too many goals.
+It&amp;rsquo;s also easy to set goals which don&amp;rsquo;t really matter much to me, and are a bit of a distraction,
+unless I have a clear sense of what I&amp;rsquo;m trying to do longer term.&lt;/p&gt;
+&lt;p&gt;For me, the idea of &lt;a href="https://lethain.com/advancing-the-industry/"&gt;Advancing the industry&lt;/a&gt; (and &lt;a href="https://lethain.com/advancing-the-industry-pt2/"&gt;part two&lt;/a&gt;)
+has been especially helpful as I think about the long-term impact I want to have on the world outside of
+any particular role.
+That said, to be totally honest, I&amp;rsquo;ve been quite consumed by my work and my family this year, and I imagine it will
+be the same next year as well, so I anticipate keeping these personal goals similarly minimal for the next year or
+two.&lt;/p&gt;
+&lt;h2 id="work"&gt;Work&lt;/h2&gt;
+&lt;p&gt;From 2014 to 2024, I merged perhaps 10 pull requests that went to production.
+In the first 20 days of December of this year, I&amp;rsquo;ve merged 851 pull requests
+that went to production, including a project to substantially tighten which sort
+of requests are allowed to reach our servers. It&amp;rsquo;s undoubtedly true that I&amp;rsquo;ve written
+and merged more software this year than I have in my entire career before it,
+which is very much not what I expected when I entered this year.&lt;/p&gt;
+&lt;p&gt;It&amp;rsquo;s been a year of experimenting in the details, then popping out to work on the
+meta, then going back into the details. Over and over again. I haven&amp;rsquo;t really worked
+this way since my time at Uber more than a decade ago, but it&amp;rsquo;s quite fun and something
+that I have missed. It&amp;rsquo;s also taught me a lot, and I simply have no idea how I would be
+leading an engineering team in this era without doing this. This month I merged
+more pull requests than the entire company did in January, and I have no idea how I could
+have navigated that rate of shifting engineering practices without being submerged inside
+of them. I&amp;rsquo;m sure there are others who could, but I certainly could not have.&lt;/p&gt;
+&lt;p&gt;This year has brought back some of my worst characteristics, which I wrote about six
+years ago in &lt;a href="https://lethain.com/hard-to-work-with/"&gt;Hard to work with&lt;/a&gt;, which you might call &amp;ldquo;toxic clarity.&amp;rdquo;
+Toxic clarity is when you can see the details and big picture in enough detail that working with you can become
+oppressive. I spent much of the past decade deliberately avoiding the details to temper
+my toxic clarity, but this is a year when avoiding the details was no longer an option.
+It&amp;rsquo;s also, I think, a year when it&amp;rsquo;s become possible to use that toxic clarity to drive
+harness and workflow evolution in a way where each piece of clarity is constructive
+since it&amp;rsquo;s instructing a harness on how to guide an agent.
+Humans don&amp;rsquo;t appreciate extremely rigid, precise feedback on how to approach things,
+but harnesses and agents do. In some ways, it&amp;rsquo;s a rediscovery of a working model that
+I&amp;rsquo;ve finally been able to deploy effectively now, whereas it was a bit of a disaster in prior iterations.&lt;/p&gt;
+&lt;p&gt;I also spent about six months of this year serving as a Chief Product and Technology Officer,
+before we hired the excellent Maia Bittner to lead Product. This is a role that I&amp;rsquo;ve
+studiously avoided taking on previously&amp;ndash;all things being equal, my energy really does head towards
+engineering problems first&amp;ndash;and it was very instructive for me. I&amp;rsquo;m very glad that Maia joined,
+but I learned a lot trying to balance both perspectives, particularly in a period of such immense
+change.&lt;/p&gt;
+&lt;p&gt;The biggest work thought I have is: I imagine 2027 is going to be even wilder.
+Having spent much of the past month working on hardening our security posture
+as public attacks become more visible and encryption best practices rapidly shift,
+I am cautiously optimistic about the future, but I am a bit worried as well.
+So many critical public institutions (e.g. as I type this, numerous US state benefits websites are down in
+response to fraudulent claims) are already suffering from the acceleration,
+and it&amp;rsquo;s only going to get harder.&lt;/p&gt;
+&lt;h2 id="writing"&gt;Writing&lt;/h2&gt;
+&lt;p&gt;There are no ambitious writing goals in my future, and
+I&amp;rsquo;ve been enjoying writing in the &lt;a href="https://lethain.com/writers-who-operate/"&gt;Writers who operate&lt;/a&gt; mode
+after &lt;strong&gt;seven years&lt;/strong&gt; of writing books.
+My favorite piece I wrote this year is &lt;a href="https://lethain.com/passing-100-prs-in-a-week/"&gt;Shipping 100+ PRs to production in a week&lt;/a&gt;,
+which captures the iterative, non-miraculous approach we&amp;rsquo;ve taken to building an efficient
+development process at &lt;a href="https://imprint.co/about"&gt;Imprint&lt;/a&gt;.&lt;/p&gt;
+&lt;p&gt;Finally, back in January, I &lt;a href="https://lethain.com/newsletter-mailchimp-to-buttondown/"&gt;moved my newsletter to Buttondown&lt;/a&gt; and
+off Mailchimp, which has been a much-improved experience.
+It hasn&amp;rsquo;t changed my workflow, but it has changed my periodic annoyance at Mailchimp.&lt;/p&gt;
+&lt;h2 id="family"&gt;Family&lt;/h2&gt;
+&lt;p&gt;While I am always blessed with my family, this has been a particularly special year.
+My son is in first grade, and really turning into an increasingly nuanced, thoughtful and joyful human.
+My wife has been working with &lt;a href="https://www.usdigitalresponse.org/"&gt;US Digital Response&lt;/a&gt;,
+particularly on civic AI adoption, and it&amp;rsquo;s been very inspiring to watch.&lt;/p&gt;
+&lt;h2 id="speaking"&gt;Speaking&lt;/h2&gt;
+&lt;p&gt;I did a lot of speaking this year:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;At &lt;a href="https://orbit.linear.app/"&gt;Linear Orbit&lt;/a&gt;, I spoke about &lt;a href="https://x.com/linear/status/2133294231179431943?a=LNRpQpUDQmmEW7lmC6o"&gt;everything that hasn&amp;rsquo;t changed&lt;/a&gt; despite the AI era&amp;rsquo;s many changes (&lt;a href="https://lethain.com/everything-that-hasnt-changed/"&gt;notes from talk&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;Spoke with Gergely Orosz on The Pragmatic Engineer about &lt;a href="https://newsletter.pragmaticengineer.com/p/the-revised-rules-of-engineering"&gt;The revised rules of engineering management with Will Larson&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;Did an opening keynote at &lt;a href="https://leaddev.com/leaddev-new-york/agenda/"&gt;LDX3 New York 2026&lt;/a&gt; in September about how Imprint moved from
+manual deploys in January to fully continuous CI/CD with contributions from an orchestrated agent harness in August&lt;/li&gt;
+&lt;li&gt;I also got to speak at Anthropic&amp;rsquo;s &lt;a href="https://www.anthropic.com/webinar-series/guest-lecture-series-leadership-in-engineering"&gt;Guest Lecture Series: Leadership in Engineering&lt;/a&gt;
+about &lt;a href="https://lethain.com/decisions-not-dates/"&gt;Roadmapping with decisions rather than dates&lt;/a&gt;&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="thats-it"&gt;That&amp;rsquo;s it!&lt;/h2&gt;
+&lt;p&gt;If you&amp;rsquo;ve written something about your year, send it my way!&lt;/p&gt;</description></item><item><title>Has evaluating engineering performance changed in 2026?</title><link>https://lethain.com/eval-eng-perf-2026/</link><pubDate>Sun, 20 Dec 2026 06:00:00 -0700</pubDate><guid>https://lethain.com/eval-eng-perf-2026/</guid><description>&lt;p&gt;Part of my &lt;a href="https://lethain.com/everything-that-hasnt-changed/"&gt;recent talk at Linear Orbit&lt;/a&gt;,
+about everything that hasn&amp;rsquo;t changed in the past few years, focuses
+on the many times I&amp;rsquo;ve had to relearn practices and tools over the course
+of my career.
+An attendee earlier in their career sent me a follow-up question that flips the premise a bit:&lt;/p&gt;
+&lt;blockquote&gt;
+&lt;p&gt;I&amp;rsquo;m particularly interested in how early-career engineers can develop independent technical judgment when AI is increasingly capable of handling the work through which that judgment was traditionally developed.
+If you were starting your engineering career today, what would you deliberately invest your time in learning and doing, even if AI could already do it well?&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;This ties into a conversation the engineering leadership team at Imprint had together last week
+as we discussed our in-progress team performance cycle. So many upward, downward and peer reviews can effectively
+be AI slop now (&amp;ldquo;review PERSON&amp;rsquo;s performance against our rubric at URL, look at their work in TOOL, TOOL and TOOL&amp;rdquo;),
+but even well-written reviews can be messy because expectations around what
+it means to be a good engineer feel like they have shifted in ambiguous ways.&lt;/p&gt;
+&lt;p&gt;Here&amp;rsquo;s the summary of what we aligned around in that meeting, and how I&amp;rsquo;d think about
+applying each of these as an earlier-career engineer:&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Alignment&lt;/strong&gt; is understanding and acting in alignment with others on approach and priorities.
+When it&amp;rsquo;s possible to move so quickly, staying aligned is even more important.
+Being quick and aligned makes you incredibly impactful. Being quick and unaligned
+is incredibly destructive. In the past, realigning someone who wasn&amp;rsquo;t aligned was
+a less frequent problem, but today folks who are poor at alignment are a continual drain
+on their colleagues.&lt;/p&gt;
+&lt;p&gt;&lt;em&gt;As an early-career engineer,&lt;/em&gt; practice this by asking easy questions that don&amp;rsquo;t
+just extract information but inform your understanding. For example, a bad practice question is
+&amp;ldquo;What are our priorities?&amp;rdquo; That&amp;rsquo;s work to answer, and you don&amp;rsquo;t learn anything because you
+haven&amp;rsquo;t produced anything. A much better question is, &amp;ldquo;Is this list of priorities the right list?
+I want to add PROJECT to the list, and put it above OTHER PROJECT. Does that seem right?&amp;rdquo;
+Creating this list has forced you to refine your mental model&amp;ndash;which is the practice part&amp;ndash;and
+the question is cheap to answer.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Judgment&lt;/strong&gt; is ensuring the nuances of your approach align with reality, constraints, and strategy.
+For example, introducing a new programming language for your new service almost undoubtedly solves
+your local problem, but it introduces an entirely new language ecosystem to support and secure.
+It&amp;rsquo;s a solution, but it&amp;rsquo;s almost always the wrong solution, and introducing it reveals a gap in judgment.&lt;/p&gt;
+&lt;p&gt;&lt;em&gt;As an early-career engineer,&lt;/em&gt; the answer once again is practice, but of three different kinds.
+First, practice designing software: for example, drafting a simple RFC for practice and asking for feedback,
+&amp;ldquo;I&amp;rsquo;ve drafted this practice RFC, and wanted to get feedback on what could be better.&amp;rdquo;
+It&amp;rsquo;s vastly easier for a teammate to give unvarnished, useful feedback on a draft RFC where
+they know you want to learn rather than one where they&amp;rsquo;re trying to be kind about a piece of work you&amp;rsquo;ve put
+weeks of effort into that has substantial flaws. It&amp;rsquo;s also a lot more energy for you to make it.&lt;/p&gt;
+&lt;p&gt;Second, go unreasonably deep into areas over a prolonged period of time to build your understanding.
+For example, after making a change to our edge filtering mechanism (e.g. what types of input do we filter
+out as traffic from security researchers?), I started a loop that evaluates what is blocked and what is allowed through
+to improve the filtering. Over the course of a few weeks, I&amp;rsquo;ve found dozens of interesting things, such
+as genuine identifier values in an invalid format we generated years ago, and so on. Understanding these edge cases that
+I missed helped me refine my mental model of how to design and model real-world problems.&lt;/p&gt;
+&lt;p&gt;Third, have a small number of long-running side projects. Especially a few side projects where you have
+to &lt;em&gt;maintain&lt;/em&gt; something. For example, a virtual server you have to keep running your blog over a decade
+will teach you a lot of painful lessons. No, it&amp;rsquo;s not the most effective way to run your blog,
+but doing it will teach you a lot.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Scale&lt;/strong&gt; is deploying your alignment and judgment on an increasingly broad set of opportunities.
+This is &lt;em&gt;not&lt;/em&gt; velocity, because doing more low-alignment or low-judgment work is net negative.
+This is &lt;em&gt;not&lt;/em&gt; personal throughput, because it&amp;rsquo;s not about working harder; it&amp;rsquo;s about either designing
+mechanisms to do work for you (harnesses, agents, loops, etc.) or picking increasingly high-leverage
+problems (building a new product, optimizing the most important user interaction, foundational infrastructure, etc.).&lt;/p&gt;
+&lt;p&gt;&lt;em&gt;As an early-career engineer,&lt;/em&gt; this is the last place to focus.
+I see &lt;em&gt;so many&lt;/em&gt; folks skipping directly to this, hence the term &amp;ldquo;Slop Cannon.&amp;rdquo;
+You should &lt;em&gt;ask&lt;/em&gt; a senior member of your team if you should start scaling out
+or if you should stay focused on the first two. Until you are good at the first two,
+focusing here will slow you down, because you want to spend as much time as you can practicing them instead.&lt;/p&gt;
+&lt;p&gt;Once the answer is that you &lt;em&gt;should&lt;/em&gt; scale your work, it&amp;rsquo;s a matter of observing and asking effective folks what they are
+doing, and then (once again) practicing their approaches.
+Particularly today, workflows are changing constantly, so you have to keep asking and experimenting.
+You should be asking &lt;em&gt;beyond&lt;/em&gt; your team and company as well: much of what I&amp;rsquo;ve learned this year has come off of Twitter.&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;The two most important pieces are not skipping steps (don&amp;rsquo;t try to scale before you have judgment),
+and the value of practice.
+Both pieces of advice might be controversial to some folks.
+The first, because it feels like it&amp;rsquo;s holding them back; the second, because it might require folks to
+invest in their craft outside of the structure of a typical workday.
+Those are valid points of disagreement, but they don&amp;rsquo;t relate to how I&amp;rsquo;ve learned, or the circumstances I&amp;rsquo;ve been in,
+over the course of my career.&lt;/p&gt;</description></item><item><title>Everything that hasn't changed</title><link>https://lethain.com/everything-that-hasnt-changed/</link><pubDate>Sat, 12 Dec 2026 06:00:00 -0700</pubDate><guid>https://lethain.com/everything-that-hasnt-changed/</guid><description>&lt;p&gt;Each time I log into &lt;del&gt;Twitter&lt;/del&gt; X, I am bombarded by the idea that the world has changed.
+When I post on LinkedIn, the majority of replies give me strong LLM vibes, but honestly it&amp;rsquo;s unclear
+that the conversation quality has shifted much.
+I&amp;rsquo;m also, personally, having more fun working in software than I&amp;rsquo;ve had for many years,
+so I agree with the sensation that everything has changed.&lt;/p&gt;
+&lt;p&gt;However, when we step away from the memes and the mania, it&amp;rsquo;s true that the tools
+have changed a tremendous amount, but most of what I have learned and lived over the past twenty years working in
+startups remains surprisingly intact.&lt;/p&gt;
+&lt;p&gt;&lt;em&gt;This is a talk I gave on December 9th at the &lt;a href="https://orbit.linear.app/"&gt;Linear Orbit conference&lt;/a&gt; in San Francisco.&lt;/em&gt;&lt;/p&gt;
+&lt;h2 id="models-labs-and-the-sp-500"&gt;Models, labs, and the S&amp;amp;P 500&lt;/h2&gt;
+&lt;p&gt;&lt;img src="https://lethain.com/static/blog/2026/slide2-everything-changed.png" alt="Chart titled “S&amp;amp;P 500, frontier model releases, AI capital events” with rows for Anthropic, OpenAI, and Google model releases and the S&amp;amp;P 500 at 5,882, on a timeline from January 2025 to November 24, 2026"&gt;&lt;/p&gt;
+&lt;p&gt;It&amp;rsquo;s been a wild couple of years. There&amp;rsquo;s been a frontier model release almost every month. There have been staggeringly large fundraises.
+The S&amp;amp;P 500 has gone up, and up, and down, and up, and down. Which isn&amp;rsquo;t that atypical, I guess, but the thing driving the ups and downs
+has been consistently the same topic over the timeframe: the frontier labs and AI.
+Working through this period has felt very messy, and that&amp;rsquo;s even ignoring the anxiety around the potential
+singularity.&lt;/p&gt;
+&lt;h2 id="my-tools-and-time-have-all-shifted-too"&gt;My tools and time have all shifted, too&lt;/h2&gt;
+&lt;p&gt;&lt;img src="https://lethain.com/static/blog/2026/slide3-prs-per-week.png" alt="Chart titled “My merged PRs per week, 2026” with a legend for local harness and cloud harness, and a partner launches axis spanning January through December"&gt;&lt;/p&gt;
+&lt;p&gt;The thrash over the past two years has not been at a remove, but has very much impacted how I work every day.
+Before 2025, I had contributed perhaps 10 production PRs since leaving Uber in 2016, but in October of this year
+I finally passed shipping &lt;a href="https://lethain.com/passing-100-prs-in-a-week/"&gt;100 production PRs in a week&lt;/a&gt;. That was without moving
+back into an individual contributor role, but staying in the same sort of role I filled in 2016.
+Getting there has required adapting how I use tools, and which tools I use, on a monthly basis.&lt;/p&gt;
+&lt;p&gt;It has been chaotic. However, as I step out of the daily chaos a bit, I think that&amp;ndash;for all the mess&amp;ndash;the
+core of how I work and the work that the industry needs from its leaders has not changed a great deal.&lt;/p&gt;
+&lt;h2 id="ive-worked-fast"&gt;I&amp;rsquo;ve worked fast&lt;/h2&gt;
+&lt;p&gt;&lt;img src="https://lethain.com/static/blog/2026/slide4-uber-map.png" alt="Scattered points labeled “Mapping Silicon Valley Bay Area from Uber car traffic on Halloween, 2014”"&gt;&lt;/p&gt;
+&lt;p&gt;The pace of my work certainly has accelerated from the early 2020s, but the pace and rate of change
+isn&amp;rsquo;t higher than it was at Uber in 2014. When I think about the fastest pace I&amp;rsquo;ve worked at, I think
+of this map of the San Francisco Bay Area, created solely from Uber traffic collected the night of Halloween 2014.
+(Full credit to Sophia Cui, who was Uber&amp;rsquo;s data engineering manager at the time, created this diagram,
+and gave out beautiful prints of it, one of which I still keep in my office at home.)&lt;/p&gt;
+&lt;p&gt;&lt;img src="https://lethain.com/static/blog/2026/slide5-uber-2014.png" alt="Timeline starting at May 2014, “Peaceful existence before Uber,” with a 137 days span marked along it"&gt;&lt;/p&gt;
+&lt;p&gt;My 2014 is split into two halves: before and after joining Uber.
+When I joined Uber, the team I joined to manage had 137 days to move off our current datacenter in PEAK hosting
+into a new datacenter (we didn&amp;rsquo;t want to pay more to stay in PEAK, whose service we struggled with because
+we were growing quite rapidly). We also struggled with service provisioning as we migrated from an architecture of
+20 services to an architecture of 2,000+ services over the course of two years: every day we woke up, we were further
+behind than the day before on the service provisioning backlog. We also had problems of many other sorts, like scaling
+Kafka, Postgres, and so on.&lt;/p&gt;
+&lt;p&gt;To work through those problems before we ran out of hardware, we had to work hard, but also work thoughtfully.
+We went from working directly on one of the many backlogs to using the freshly gained experience to improve our
+automation. Then we went back into the details again. A progression loop that feels &lt;em&gt;extremely&lt;/em&gt; relevant today
+in 2026, as I do the same with our agents.&lt;/p&gt;
+&lt;h2 id="ive-navigated-ambiguity"&gt;I&amp;rsquo;ve navigated ambiguity&lt;/h2&gt;
+&lt;p&gt;&lt;img src="https://lethain.com/static/blog/2026/slide7-digg.png" alt="Timeline starting at 2006–2007 with Digg v3, “Categories like technology, science and entertainment”"&gt;&lt;/p&gt;
+&lt;p&gt;The last few years have been packed with fads, uncertainty, and vibe shifts: why aren&amp;rsquo;t you tokenmaxing!?! Stop tokenmaxing immediately!!
+and so on. However, it&amp;rsquo;s certainly not the most ambiguous period I&amp;rsquo;ve had to work through; that
+distinction belongs to the &lt;a href="https://lethain.com/digg-v4/"&gt;Digg v4 launch&lt;/a&gt;, where our entire site failed to start after reprovisioning our entire datacenter&amp;rsquo;s
+worth of servers to a complete rewrite of our server, service and product stacks.&lt;/p&gt;
+&lt;p&gt;Each day over the course of a month, we came in and debugged from first principles. What was working? What wasn&amp;rsquo;t working?
+Why might that be happening? How could we prove or disprove that hypothesis? Each day, more folks gave up the pursuit, until
+only a few folks were left to bring the site up. Interestingly, it wasn&amp;rsquo;t a particularly senior group either who kept at it
+until the site finally worked again.&lt;/p&gt;
+&lt;p&gt;I learned a lot in that month about the tenacity to be wrong over, and over, and over again, in pursuit of a complex and important goal.
+The challenges of rethinking my workflow every six weeks as the &amp;ldquo;AI meta&amp;rdquo; shifts remind me a lot of that time:
+yes, it&amp;rsquo;s exhausting to start over every six weeks, but sometimes that&amp;rsquo;s the only way to navigate complex environments,
+and it&amp;rsquo;s neither the first nor the last time it&amp;rsquo;ll be necessary in my work.&lt;/p&gt;
+&lt;h2 id="ive-rebuilt-my-expertise"&gt;I&amp;rsquo;ve rebuilt my expertise&lt;/h2&gt;
+&lt;p&gt;&lt;img src="https://lethain.com/static/blog/2026/slide8-relearn.png" alt="Timeline starting at 2008 with Yahoo, “On-prem. Erlang. YUI, yapache, yinst, yphp”"&gt;&lt;/p&gt;
+&lt;p&gt;When I started at Yahoo!, I had to learn an entire Yahoo!-specific toolkit of &lt;code&gt;yphp&lt;/code&gt; (Yahoo! PHP), &lt;code&gt;yapache&lt;/code&gt; (Yahoo! Apache),
+&lt;code&gt;yinst&lt;/code&gt; (you guessed it, Yahoo! Install), and so on. I also had to learn Erlang, which my team had built some of their software
+in, entirely against corporate policy. There was a learning curve, but I learned it.
+Then I left, and never used it again.
+Similarly, at Digg, I had to learn an early version of Cassandra fairly deeply, and never used that again.
+At Uber, my team had to run a custom, very manual, scheduler for compute resources, and I fortunately never
+did that again either.&lt;/p&gt;
+&lt;p&gt;The AI era has certainly invalidated the value of many things I knew coming into it,
+but this has always been the case, and the AI era makes the many meta lessons I&amp;rsquo;ve
+accumulated along the way even more valuable. Even where the very detailed technical lessons
+are, sort of, invalidated (who cares about Cassandra), the lessons I learned deploying and validating
+its behavior are still deeply relevant, and I use them even more frequently today, when much of my workflow is
+largely conducting one codebase-wide migration after another in short succession.&lt;/p&gt;
+&lt;h2 id="ive-had-to-opt-back-in"&gt;I&amp;rsquo;ve had to opt back in&lt;/h2&gt;
+&lt;p&gt;&lt;img src="https://lethain.com/static/blog/2026/slide9-opt-back-in.png" alt="Timeline starting from joining Calm as CTO to recovering from stroke"&gt;&lt;/p&gt;
+&lt;p&gt;I &lt;a href="https://lethain.com/joining-calm/"&gt;joined Calm&lt;/a&gt; as CTO in January of 2020, and it was my first true executive job.
+The global Covid pandemic hit over the next few months, which generated quite a bit of interest in Calm.
+Soon thereafter, in June 2020, my son was born. It was one of the most challenging and rewarding stretches
+of my life. One night, a bit before my son turned one, I had a headache in the evening and told my wife I
+was turning in for bed, but she couldn&amp;rsquo;t understand me. I thought I was making sense, but to her I was just
+speaking gibberish.&lt;/p&gt;
+&lt;p&gt;I was 35, with an 11-month-old son, and my first executive job, and I was having a stroke.&lt;/p&gt;
+&lt;p&gt;Like most extreme medical events, having a stroke was surreal. I didn&amp;rsquo;t grasp the severity of it in the moment,
+probably because my brain didn&amp;rsquo;t have enough oxygen to function properly. But I remember my wife getting me and our son
+into the car, checking me into the emergency room at UCSF Parnassus, and then being forced to leave because it
+was still relatively early in the pandemic and she had our son with her.
+So I spent the next 8-9 hours alone, recuperating from a stroke, and unable to communicate.
+The thing that&amp;rsquo;s truly scary in these moments is how unknowable the future is.
+What I remember worrying about most that day was the fear that my son would only know me as this idiot,
+this person who couldn&amp;rsquo;t even function, rather than the person I had been the day before.&lt;/p&gt;
+&lt;p&gt;I couldn&amp;rsquo;t even look at a computer screen for a week&amp;ndash;it was too overwhelming&amp;ndash;but I went back to work about two weeks
+later.
+I think that comes across as a bit obsessive, but that wasn&amp;rsquo;t the motivation: I wanted to find out who I was now.
+It took six months to have the energy to truly work a full day. Along the way, every day there was the option of stepping down,
+but I wanted to live on my own terms, not on the terms of the freak accident.&lt;/p&gt;
+&lt;p&gt;When I talk to some folks deep in their career about how AI has changed their job over the past two years,
+I see some of the same fear in them that I felt during my recovery. Can they still do it?
+Is their career effectively dead-ended now? Did they waste their last decade?
+This is particularly profound in folks who&amp;rsquo;ve been on the cusp of executive roles,
+but now find executive roles&amp;ndash;and even their current roles&amp;ndash;being recoded against
+a new set of much more hands-on expectations.&lt;/p&gt;
+&lt;p&gt;This &lt;em&gt;is&lt;/em&gt; difficult, and it&amp;rsquo;s easy to lose confidence in your grip on your career when this kind of thing
+happens, but this has always been a common experience; it&amp;rsquo;s usually just a much more personal and private one.
+Dropping out of work to care for family
+or your new child. Your employer&amp;ndash;one of few in a small market&amp;ndash;closing and leaving you stuck between
+your community of a decade (or a lifetime) and finding another job.&lt;/p&gt;
+&lt;p&gt;For some, opting back into our professions has never come up until the recent AI-driven shift has forced
+a shared moment of reevaluation: am I ready to retire, or do I have to start over in the new way?
+However, for many of us, opting back in is a choice that has been forced upon us by our lives&amp;ndash;perhaps
+is being forced on you today&amp;ndash;and something we&amp;rsquo;re already experiencing.&lt;/p&gt;
+&lt;h2 id="platform-shifts-are-a-rare-gift"&gt;Platform shifts are a rare gift&lt;/h2&gt;
+&lt;p&gt;&lt;img src="https://lethain.com/static/blog/2026/slide10-platform-shifts.png" alt="Timeline titled “Major platform shifts across a 40-year career, 1986–2026” with five filled points and one hollow point between 1986 and 2026"&gt;&lt;/p&gt;
+&lt;p&gt;Pulling all of this together, the shift in software development created by the AI-driven changes
+over the past couple of years has been quite profound. This feels unique, but really it&amp;rsquo;s the core
+of any good platform shift, and as you go further into your profession you&amp;rsquo;ll keep running into them.
+These are such rare moments that it&amp;rsquo;s easy to forget they happen (especially if you&amp;rsquo;re newer in your
+career and haven&amp;rsquo;t lived through one from start to finish yet), but they are a common feature of how
+our industry works.&lt;/p&gt;
+&lt;p&gt;Every ten years or so, everything we know will change, and we&amp;rsquo;ll be forced to either retire or
+relearn how to operate. It&amp;rsquo;s not easy, but if you want to be successful over not a ten-year but a forty-year
+timeframe, you have to look at these as a rare gift: much of the board will be swept clean,
+we get to reimagine our professional identities, and then start again.&lt;/p&gt;</description></item><item><title>Approaching security as risks accelerate.</title><link>https://lethain.com/security-strategy/</link><pubDate>Sun, 06 Dec 2026 06:00:00 -0700</pubDate><guid>https://lethain.com/security-strategy/</guid><description>&lt;p&gt;As is often the case recently, it&amp;rsquo;s been an interesting week on security
+with the &lt;a href="https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF"&gt;NSA&amp;rsquo;s advisory&lt;/a&gt;,
+rampant speculation on Twitter, and the excellent writeup from &lt;a href="https://words.filippo.io/nsa-advisory/"&gt;Filippo Valsorda&lt;/a&gt;.
+Behind this specific issue, though, is an even more important theme: the rate of security findings is going to continue accelerating
+over the next several years, and every engineering organization has to figure out a strategy for navigating that.&lt;/p&gt;
+&lt;p&gt;With the hope that it will be useful, this is my high-level summary of the strategy that we&amp;rsquo;re taking
+at &lt;a href="https://imprint.co/about"&gt;Imprint&lt;/a&gt;.&lt;/p&gt;
+&lt;h2 id="diagnosis-whats-changed"&gt;Diagnosis: what&amp;rsquo;s changed?&lt;/h2&gt;
+&lt;p&gt;Before solving a problem, you have to &lt;a href="https://craftingengstrategy.com/diagnosis/"&gt;diagnose&lt;/a&gt; what&amp;rsquo;s going wrong.
+My diagnosis of the current situation is:&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Attackers are accelerating, getting more sophisticated, and getting cheaper.&lt;/strong&gt;
+Since the &lt;a href="https://en.wikipedia.org/wiki/Eternal_September"&gt;Eternal September&lt;/a&gt; of last year&amp;rsquo;s winter break when
+models finally crossed a threshold of being really, really effective at software tasks,
+they&amp;rsquo;ve continued to both get better and get cheaper.
+Combined with the rise of abliterated models, that means that surprisingly effective attacks
+are available to anyone who wants them and has even a very modest amount of funds.&lt;/p&gt;
+&lt;p&gt;However fast these attackers are today, we should expect them to be multiple times faster every year
+for at least the next few years.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Attackers can and do search further downstream because the highest-value targets are already under so much pressure.&lt;/strong&gt;
+You may be a low-value target, and everyone is a low-value target compared to someone else,
+but the highest-value targets are already under so much attack volume that it&amp;rsquo;s surprisingly
+difficult to attack them in a novel way. The reduction of cost means the highest-value targets
+are even less interesting for the incremental attacker, and lower-value targets are coming under
+more load as well.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;The mathematics behind &amp;ldquo;best-in-class defenses&amp;rdquo; is shifting.&lt;/strong&gt;
+Many of the techniques for securing software are shifting. They are not shifting overnight,
+but it seems likely that we will have to rework the algorithms defending our software
+multiple times over the next few years as advances in mathematics accelerate.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;The majority of defenders have access to more capital and context than attackers.&lt;/strong&gt;
+Even though the attacks are getting much cheaper, defenders can benefit equally from every advantage,
+and only have to defend one company versus having to scan an infinite number of targets.
+Defenders generally have substantially more resources than any attacker would (perhaps excluding nation-state actors),
+and critically have access to the full context of their environment to identify and prevent attacks.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Capabilities to identify vulnerabilities are substantially improved.&lt;/strong&gt;
+With a combination of vendors (e.g. Wiz, Panther, Claude Security, etc.), you can get an excellent
+stream of potential issues flowing in to evaluate. These tools are increasingly a combination of
+what&amp;rsquo;s always worked (e.g. static analysis, monitoring suspicious patterns in SIEM) and what
+has newly worked over the past 12 months (e.g. excellent foundation models).&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Designing out categories of weaknesses is vastly easier than it was even a year ago.&lt;/strong&gt;
+This one is a bit counter-intuitive, but my experience is that it&amp;rsquo;s conceptually easier and faster
+to design out entire categories of problems than to solve the full volume of one-offs.
+I&amp;rsquo;ve added a &lt;strong&gt;Designing out categories&lt;/strong&gt; header below to make this argument in more detail.&lt;/p&gt;
+&lt;p&gt;Throughout this piece, when I talk about &amp;ldquo;designing categories&amp;rdquo; out, I&amp;rsquo;m specifically
+referring to John Ousterhout&amp;rsquo;s idea of &amp;ldquo;defining errors out of existence&amp;rdquo; that he explores
+in &lt;a href="https://www.amazon.com/Philosophy-Software-Design-2nd/dp/173210221X/"&gt;&lt;em&gt;A Philosophy of Software Design&lt;/em&gt;&lt;/a&gt;.&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ol&gt;
+&lt;h2 id="policy--operations-what-to-do-about-it"&gt;Policy &amp;amp; Operations: what to do about it?&lt;/h2&gt;
+&lt;p&gt;The above issues in the diagnosis are intimidating. However, I believe the best approach to addressing them
+is both fairly compelling and accessible to even very modestly funded companies. There&amp;rsquo;s no way to &lt;em&gt;solve&lt;/em&gt;
+security; even the very best security companies will be exposed to breaches over time, but I think this is
+an effective combination of policy and operations to address our collective circumstances:&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Standardize on highly funded, security-minded vendors.&lt;/strong&gt;
+Access to information about vulnerabilities is being directed to a small number of highly visible
+companies. If you&amp;rsquo;re not in one, you largely don&amp;rsquo;t have access to accurate information about security risks.
+Standardize on vendors with strong access to the latest findings: they are likely to have fixed particularly serious
+issues before you are aware of the findings.&lt;/p&gt;
+&lt;p&gt;There are legitimate gripes about whether this is a good way for things to be working,
+but it&amp;rsquo;s not particularly clear what an effective alternative to the status quo looks like,
+and strategy&amp;rsquo;s goal is to protect our company, not to preserve fair competition in the market.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Ensure your harness has comprehensive access to context about your setup.&lt;/strong&gt;
+At one point, our Cloudflare configuration was not managed via Terraform. It was, in some ways, more convenient
+that way. However, it meant that static analysis made assumptions about how Cloudflare&amp;rsquo;s setup interacted
+with our backend code. Assumptions are the enemy, generating both false findings and missing gaps.
+We moved Cloudflare into Terraform, and ensured that our Terraform is equally available to our
+security scanners along with our backend code, clients (web, iOS, Android), our security scanner itself,
+and other relevant details.&lt;/p&gt;
+&lt;p&gt;The combination of static analysis along with a frontier-class foundation model (e.g. Claude Mythos)
+is extremely valuable and works extremely well. However, it only works if you have set up your systems
+to make the entirety of the relevant context available to it. If not, attackers will have more context
+about your software than you do via inspection, and that is where weaknesses emerge.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Automate detection, triaging, and ticketing.&lt;/strong&gt;
+Have findings from your various suspicious pattern detection, automated attacking tools,
+security findings, and package dependency updates flow automatically&amp;ndash;with zero human hands involved&amp;ndash;into
+a centralized bucket of issues, enriched with as much relevant context as possible.
+Handle reconciling new findings into existing issues here.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Automate initial resolution in a centralized harness.&lt;/strong&gt;
+I&amp;rsquo;ve previously discussed &lt;a href="https://lethain.com/passing-100-prs-in-a-week/"&gt;our centralized harness&lt;/a&gt;, and that harness
+is a load-bearing part of our strategy here. As new issues are identified, immediately kick off
+resolution of those issues. Now when they reach a human, there is a proposed solution.
+Sometimes that solution is good enough to merge after reviewing it. Sometimes it&amp;rsquo;s misguided.
+In either case, you&amp;rsquo;re getting a fully-formed view on the problem and at least one option for
+addressing it.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Automate clustering of problems into categories.&lt;/strong&gt;
+Every week, have an automated process run to analyze the new findings, and look at the known categories
+of issues. Automatically enrich the known categories with new findings, and automatically create new
+clusters with the related issues. Automatically suggest categories of solutions that might support
+&amp;ldquo;designing out.&amp;rdquo;&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Assign clusters to experienced engineers to design out.&lt;/strong&gt;
+For each cluster of problems, assign it to an experienced engineer to reason about how to close the gap permanently
+by making it effectively impossible to occur in your software. The next section will go into
+&lt;em&gt;how&lt;/em&gt; to do this in more detail, but here let&amp;rsquo;s focus on the &lt;em&gt;why&lt;/em&gt;.&lt;/p&gt;
+&lt;p&gt;You can, sort of, solve one-offs by simply fixing them very quickly, but that still means you have these issues
+showing up in your software. If they show up, that&amp;rsquo;s a vulnerability.
+Then you can argue that we should be using automated code-review scanners to identify and prevent those issues in code review.
+I think that&amp;rsquo;s true-ish, but I don&amp;rsquo;t find it true in practice for a couple reasons.
+First, code review is inefficient: giving instructions is the slowest and least reliable way of preventing problems
+versus adding automated lints that are very quick and deterministic, so it&amp;rsquo;s quite easy for a code review to miss
+a particular problem, especially if you provide enough of them. This problem applies equally to non-deterministic
+approaches to solving this in the harness&amp;rsquo; software development loop before code review. (If you say, let&amp;rsquo;s use deterministic
+ways to provide feedback, then I would say that we&amp;rsquo;re fully aligned: that is exactly what I mean by designing out.)&lt;/p&gt;
+&lt;p&gt;Second, repurposing code review to introduce a wide variety of constraints tends to drive down cohesion of changes in a way
+that reduces quality over time. You&amp;rsquo;re almost always better off solving the categorical problem in one set of pull requests,
+and then adding the new functionality in a distinct pull request. Automated code review mechanisms almost always couple
+both concepts into a single change.
+You can make the argument that your code review should still be providing this feedback, and then the harness should be
+taking the feedback to solve the categorical problem and then solve the problem it&amp;rsquo;s actually focused on.
+I think directionally that&amp;rsquo;s right, but usually solving the category is sufficiently interesting that it&amp;rsquo;s a place where
+you really do want a human involved.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Weekly review of the security operating system.&lt;/strong&gt;
+Once you have all the above, perform a weekly deep-dive with the folks working on security looking at how
+the findings, resolutions, and categorical fixes are flowing through the system.
+These systems can get bottlenecked in so many places, especially early on.
+You have to keep reviewing the pipelines and triaging fixes.&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;If you adopt these mechanisms, I think you&amp;rsquo;ll find yourself in a good place to keep accelerating as changes come.
+Most importantly, as new categories of problems come up, e.g. moving to post-quantum encryption, that is just a new
+category of problem to fix.&lt;/p&gt;
+&lt;h2 id="designing-out-categories-of-vulnerabilities"&gt;Designing out categories of vulnerabilities&lt;/h2&gt;
+&lt;p&gt;Alright, so as the final part of this strategy, it&amp;rsquo;s important to align on what it means to design out a category of
+vulnerabilities. As an example, I&amp;rsquo;ll use a perennial favorite: inadvertently logging sensitive fields. This is a category
+of problem I&amp;rsquo;ve been dealing with my entire career. I remember once at Stripe in ~2017 arguing that we needed to move to an approach
+where every single sensitive value was stored in a specific type (e.g. &lt;code&gt;string.SSN&lt;/code&gt; and &lt;code&gt;string.PAN&lt;/code&gt;) that every logger knew how
+to handle. That made sense&amp;ndash;everyone agreed we should&amp;ndash;but who was going to do that massive project?&lt;/p&gt;
+&lt;p&gt;Well, things are different in 2026: I did exactly this project myself at Imprint as a side project over the course of two weeks.
+It was a good chunk of work, but now we have complete visibility into the full lifecycle of every sensitive value through our codebase:
+that is what I mean by designing a category out of existence.&lt;/p&gt;
+&lt;p&gt;My approach to this project was:&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;As our automated findings improved and were ticketed, it became clear that one category was lack of complete lifecycle control
+over sensitive values in our codebase. For example, if a sensitive value was later added to an object, it was possible for that
+value to be emitted into a log.&lt;/li&gt;
+&lt;li&gt;I worked a handful of one-off findings with Claude to make sure I really understood the problem as it existed in our codebase.
+This can feel unnecessary, but I think it&amp;rsquo;s so easy to misunderstand the underlying problem if you don&amp;rsquo;t dig into a few concrete
+examples quite deeply. Solving the wrong problem is a great way to waste time.&lt;/li&gt;
+&lt;li&gt;Brainstorm with Claude how we could wholly eliminate this category of problem. This largely came down to:
+&lt;ol&gt;
+&lt;li&gt;Banning all functions and logging verbs (e.g. &lt;code&gt;%v&lt;/code&gt;) that allowed printed objects,
+moving all existing usage to an exception comment&lt;/li&gt;
+&lt;li&gt;Adding specific types for each type of sensitive field, which log as expected depending on their type,
+and providing a mix of strategies depending on the type. For example, most of these write to logs as
+&lt;code&gt;[REDACTED]&lt;/code&gt;, but some write with a few pieces of data, e.g. &lt;code&gt;[REDACTED] XXX-1234&lt;/code&gt;.
+Less sensitive types offer a &lt;code&gt;.Digest&lt;/code&gt; which provides a value that&amp;rsquo;s stable within an environment
+using a shared secret within that environment&lt;/li&gt;
+&lt;/ol&gt;
+&lt;/li&gt;
+&lt;li&gt;Orchestrate implementing those capabilities, the initial comment-exceptions of existing cases,
+and then the slice-by-slice migration of the entire codebase such that all exceptions were removed.
+This took fewer than 200 pull requests to fully implement: some of them were large, and they were sliced based
+on what would minimize merge conflicts and maximize reviewability for the areas that had felt risky,
+mostly regarding where a field might be used downstream in data pipelines.&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;This was &lt;em&gt;only&lt;/em&gt; possible because our codebase is so highly visible to our harnesses, and because our central harness
+is highly usable. For example, I must have had 100+ merge conflicts across this project, but I didn&amp;rsquo;t even think about any
+of them; they just automatically got fixed within the centralized harness without me being aware they had occurred.&lt;/p&gt;
+&lt;p&gt;I don&amp;rsquo;t mean to imply that this was &lt;em&gt;easy&lt;/em&gt;; it was a lot of work that required a good amount of thinking,
+but now our codebase has total control over what is used and logged, and we can statically enforce claims
+about exactly how each kind of sensitive data is used. Our code review doesn&amp;rsquo;t even have to think about
+logging sensitive data accidentally, because that category of error cannot be represented in our codebase.&lt;/p&gt;</description></item><item><title>Shaping the industry through independent reproduction of results within our companies</title><link>https://lethain.com/independent-reproduction-of-results/</link><pubDate>Fri, 27 Nov 2026 06:00:00 -0700</pubDate><guid>https://lethain.com/independent-reproduction-of-results/</guid><description>&lt;p&gt;A friend who angel invests shared that some of his pre-seed investments
+are considering shutting down before even &lt;em&gt;trying&lt;/em&gt; to raise their next round.
+This isn&amp;rsquo;t super surprising; many early-stage startups are struggling to hit the growth expectations to raise,
+which are extremely high at the moment, but what&amp;rsquo;s been interesting is
+why these companies are losing confidence: they&amp;rsquo;re just not sure there&amp;rsquo;s a need for software anymore,
+given how rapidly a good harness with a frontier model can build.
+This anxiety about the future isn&amp;rsquo;t limited to young startups; you can find it in startups of almost
+any size right now, boiling down to the fear that a lab might recreate your business tomorrow as a side project.&lt;/p&gt;
+&lt;p&gt;The anxiety is not purely economic.
+For folks who are personally ambitious and want to have an impact
+on our profession, it&amp;rsquo;s easy to feel like all work done outside of
+the frontier labs is meaningless.
+The tech ecosystem has always been an echo chamber,
+and over the past year the participants in the echo chamber have concentrated.
+It&amp;rsquo;s not just the folks who have been writing thoughtfully about LLM evolution and ecosystem
+for years like &lt;a href="https://simonwillison.net/"&gt;Simon Willison&lt;/a&gt; or &lt;a href="https://clairevo.com/"&gt;Claire Vo&lt;/a&gt;;
+many leads within frontier labs have become celebrities like &lt;a href="https://x.com/bcherny"&gt;Boris&lt;/a&gt; or &lt;a href="https://x.com/poteto"&gt;poteto&lt;/a&gt;,
+and prolific authors like Addy Osmani have joined frontier labs and &lt;a href="https://claude.dev/blog/the-work-after-you-open-a-pr/"&gt;started publishing there&lt;/a&gt;.&lt;/p&gt;
+&lt;p&gt;As someone who did not join the labs when dozens of folks I previously managed did, I&amp;rsquo;ve occasionally pondered if I&amp;rsquo;ve
+delivered a grave strategic wound to my own relevance, and wanted to write down my case for advancing the industry outside the labs in 2026.
+I&amp;rsquo;ve been thinking about this for a few years, and parts of my thinking have endured over the last two decades,
+parts have endured over the past two years, and some parts I&amp;rsquo;ve only unpacked over the past few months.&lt;/p&gt;
+&lt;h2 id="two-decades-reputation-is-precious"&gt;Two decades: reputation is precious&lt;/h2&gt;
+&lt;p&gt;My long-term goal for my writing is to &lt;a href="https://lethain.com/advancing-the-industry/"&gt;advance the industry&lt;/a&gt; (&lt;a href="https://lethain.com/advancing-the-industry-pt2/"&gt;pt 2&lt;/a&gt;)
+by being thoughtful, transparent, and practical.
+My writing has always been an accurate reflection of my experience,
+even though that&amp;rsquo;s never the best short-term strategy to &lt;a href="https://lethain.com/tech-influencer/"&gt;increase distribution&lt;/a&gt;.
+Sometimes that contributes to my writing being overly plain, and that&amp;rsquo;s a tradeoff I willingly make.
+Nothing about the last few years has made me want to revisit this approach.&lt;/p&gt;
+&lt;h2 id="two-years-much-of-ai-is-a-bubble"&gt;Two years: much of AI is a bubble&lt;/h2&gt;
+&lt;p&gt;When I joined &lt;a href="https://imprint.co/about"&gt;Imprint&lt;/a&gt; a couple years ago,
+I enjoyed getting to know Daragh, and the impact the business was having for the companies we partnered with.
+But that wasn&amp;rsquo;t my whole thesis: I also wanted to join a company whose business was growing
+well, and whose economic value was not highly dependent on AI.
+For short-term investors, bubbles matter because timing determines their return,
+but bubbles have an inescapable impact on company culture,
+even when the company is &amp;ldquo;winning.&amp;rdquo;&lt;/p&gt;
+&lt;p&gt;My professional goal at this point in my life is cultivating, and participating within, environments
+where I and folks I admire are able to do the best work of our lives.
+That&amp;rsquo;s hard to do! It&amp;rsquo;s even harder to do in a company that&amp;rsquo;s highly exposed to a bubble,
+because tenure matters a &lt;em&gt;lot&lt;/em&gt; when it comes to doing excellent work.
+Technical context is relatively transferable, but domain context is not, and
+&lt;a href="https://lethain.com/quality/"&gt;quality&lt;/a&gt; is the intersection of both.
+There&amp;rsquo;s a chance of doing extraordinary work in a bubble, but bubbles breed mercenary behavior, with substantial jumping across roles.
+There&amp;rsquo;s nothing inherently wrong with being mercenary&amp;ndash;which mostly means looking out for yourself&amp;ndash;but it&amp;rsquo;s at odds with
+the sort of durably excellent environment I am striving to create.&lt;/p&gt;
+&lt;h2 id="two-months-independent-reproduction-of-results"&gt;Two months: independent reproduction of results&lt;/h2&gt;
+&lt;p&gt;Even if you accept my two-decade and two-year arguments, it&amp;rsquo;s still not
+quite clear what the opportunity for engineers in non-labs is to shape our industry.
+My take is that our biggest opportunity is to independently reproduce the stated
+results from the publishing and marketing machines of the lab ecosystems.
+We get to figure out what&amp;rsquo;s actually effective in a world where token spend is metered,
+economic results are measured, and even the best vibes only get you to Meets Expectations.&lt;/p&gt;
+&lt;p&gt;For example, there was a period earlier this year where you were either tokenmaxing
+or you were &lt;em&gt;behind&lt;/em&gt;. But, as best I can tell, tokenmaxing was a transient meme;
+instead, what mattered was ensuring everyone in your company could use a frontier model
+without friction. Imprint got there without the tokenmaxing detour, instead by focusing
+directly on the biggest, albeit not very exciting, blocker: addressing restrictive
+financial and IT controls that prevented adoption.&lt;/p&gt;
+&lt;p&gt;That&amp;rsquo;s such an obvious point that it&amp;rsquo;s hard to even write about, because anyone who&amp;rsquo;s
+thinking deeply about the problem already knows it, and anyone not thinking about the
+problem will dismiss it as too banal to mention.
+However, that is exactly the sort of thing we &lt;em&gt;should&lt;/em&gt; be writing about, and the
+best current opportunity to shape the industry&amp;rsquo;s current evolution.&lt;/p&gt;
+&lt;p&gt;Some of my writing along those lines this year has been
+&lt;a href="https://lethain.com/passing-100-prs-in-a-week/"&gt;Shipping 100+ PRs to production in a week&lt;/a&gt;,
+&lt;a href="https://lethain.com/explorer-pattern/"&gt;The Explorer Pattern for product invention and development&lt;/a&gt;,
+and &lt;a href="https://lethain.com/small-changes/"&gt;Speeding up code review with &lt;code&gt;small-change&lt;/code&gt;&lt;/a&gt;.
+I think this is the most interesting and impactful place to be writing right now,
+and it&amp;rsquo;s only outside of a lab (away from the immense economic influences shaping narratives within labs)
+that we can write about it usefully (constrained by the practical constraints experienced by
+companies with things like budgets and current customers who matter at least equivalently to future customers).&lt;/p&gt;</description></item><item><title>Shipping 100+ PRs to production in a week</title><link>https://lethain.com/passing-100-prs-in-a-week/</link><pubDate>Sun, 22 Nov 2026 05:00:00 -0700</pubDate><guid>https://lethain.com/passing-100-prs-in-a-week/</guid><description>&lt;p&gt;After pushing towards the goal for some time, I finally shipped 100+ pull requests to production in a week, reaching 115 the week of November 9th.
+Because I&amp;rsquo;m vain, I&amp;rsquo;ll cook the numbers slightly to take the highest seven day period rather than calendar week, which up to this point
+peaks at 170 merged PRs.
+Of those 170, 17 nuanced and UX-centric PRs were written on a harness running on my laptop,
+and the remaining 153 were written on &lt;a href="https://imprint.co/about"&gt;Imprint&lt;/a&gt;&amp;rsquo;s internal cloud harness called &lt;code&gt;fleet&lt;/code&gt;.
+About 150 of these were true production PRs that continuously deployed to production (but didn&amp;rsquo;t necessarily &lt;em&gt;release&lt;/em&gt;), and the other
+20 were skills, internal tools, and so on.&lt;/p&gt;
+&lt;p&gt;&lt;img src="https://lethain.com/static/blog/2027/prs-per-week-2026.png" alt="Weekly commits through 2026, split into authored (solid blue) and co-authored (orange hatched) bars, holding steady around 20-40 per week until a sharp climb starting in September that spikes past 110 in November"&gt;&lt;/p&gt;
+&lt;p&gt;Many people in the industry are shipping far more PRs than I am, but I think it&amp;rsquo;s interesting to discuss how I got here specifically,
+especially in the context of a fintech company shipping software that&amp;rsquo;s critical from reliability (members&amp;rsquo; lives depend on rapid access
+to credit), security (members require their credit is kept safe), and revenue (our partners rely on our cards to accelerate revenue) perspectives.
+We&amp;rsquo;re also six years old, so we were not built from zero to be an AI-native company, but have instead had to retrofit
+our approach at each step along the way.&lt;/p&gt;
+&lt;h2 id="the-mental-model-we-worked"&gt;The mental model we worked&lt;/h2&gt;
+&lt;p&gt;Fundamentally, productivity with AI tooling comes down to optimizing the same software development
+loop we&amp;rsquo;ve been optimizing since I entered the industry. It&amp;rsquo;s just that we have many new techniques
+to optimize that loop, and many things that were previously unattainable for most companies
+(e.g. formal verification) are now attainable for anyone willing to make a persistent attempt.&lt;/p&gt;
+&lt;p&gt;&lt;img src="https://lethain.com/static/blog/2027/dev-loop.png" alt="The development loop from work to structured issues to pull requests all the way through release"&gt;&lt;/p&gt;
+&lt;p&gt;At each step in pushing from 5-10 PRs per week, to 20 per week, to 40 per week, and now to 80-100 per week,
+it&amp;rsquo;s been optimizing a new place in this model. At first the problem was lack of structured issues that the
+harness could use, then it was a low quality of generated pull requests, then it was slow approvals, then
+it became running out of straightforward work, and so on.&lt;/p&gt;
+&lt;h2 id="working-the-model"&gt;Working the model&lt;/h2&gt;
+&lt;p&gt;With the model at hand, let&amp;rsquo;s talk through the order of the specific problems that the model
+revealed in our workflows, and how we&amp;rsquo;ve solved our bottlenecks:&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Modernizing our practices for deployment (CI/CD) and release (feature flags) (December/January &amp;lsquo;26).&lt;/strong&gt;
+I&amp;rsquo;ve &lt;a href="https://lethain.com/revised-rules-of-engineering-leadership/"&gt;written about these steps before&lt;/a&gt;, so I won&amp;rsquo;t belabor them,
+but we were very bottlenecked on deployment and release until we moved to a standard, modern process for both.
+Without this work, we would have never hit the subsequent bottlenecks.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Reducing context poison in our knowledge base (February &amp;lsquo;26).&lt;/strong&gt;
+After our CI/CD improved, we started to recognize the need to surface our RFCs and PRDs into the context window
+of the agents developing our software. We quickly realized that much of that context was wrong.
+Where possible, we moved context directly into our repositories themselves (e.g. terraform to manage cloud configuration
+so the harness can see the full networking and orchestration setup in addition to the code running on it).&lt;/p&gt;
+&lt;p&gt;We also &lt;a href="https://lethain.com/refactoring-internal-docs-notion/"&gt;refactored our Notion documentation&lt;/a&gt; to ensure every document was largely accurate,
+and in particular to eliminate wholly inaccurate documents from our knowledge base.
+This has been running since, reducing the risk of inaccurate information surfacing in context windows,
+and one of our managers (ty Andrew) has subsequently gone further, adding loops that update stale documentation in our knowledge base
+based on code changes.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Providing structured issue management with Linear (June &amp;lsquo;26).&lt;/strong&gt;
+I&amp;rsquo;ve also written about &lt;a href="https://lethain.com/revised-rules-of-engineering-leadership/"&gt;this one before&lt;/a&gt;,
+but we had significant friction getting into a unified tool holding all of our issues,
+and which made it easy to add new issues via a UX, Slack, and agents.
+We moved the whole company from Jira to Linear in June.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Supporting orchestrated agents instead of running only on a laptop (July to October &amp;lsquo;26).&lt;/strong&gt;
+Even with folks running many agents locally, we found two problems.
+First, there were more tasks than they could work on simultaneously without losing track of them.
+Second, there were more grooming tasks than expected, for things like dealing with
+new merge conflicts, responding to comments on pull requests, and dealing with CI/CD failures.
+We built out the &lt;code&gt;fleet&lt;/code&gt; cloud harness to make it possible to run work in the cloud,
+when your laptop was closed, and triggered by events rather than an emergent system composed
+of dozens of laptop-local loops.&lt;/p&gt;
+&lt;p&gt;Building the first pass of this was quick, but it took longer than expected to get to a level
+of polish that drove substantial adoption. It had to not only be reliable, it had to be &lt;em&gt;better&lt;/em&gt;
+than the local experience to convince folks it was worth moving.
+The biggest places we passed that bar were concurrency (run as many as you want),
+decoupling from laptop (trigger and respond when laptop is closed),
+MCPs and tools available by default (don&amp;rsquo;t have to maintain or manage the integrations, especially relevant for non-engineers),
+and reacting to events rather than polling (always and immediately pick up new comments or build issues).&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Standardizing around an internal MCP to reduce human actions and IT burden (September &amp;lsquo;26).&lt;/strong&gt;
+Earlier in the year, we rebuilt how we handled configuration into a unified data model managed through
+a single UX. This substantially eased management, but it still required human involvement for checking
+and updating values.&lt;/p&gt;
+&lt;p&gt;We introduced an internal MCP that offers all the same functionality as that internal UX,
+while doubling down on that UX&amp;rsquo;s existing pattern: anyone can propose a draft that gets automated review for safety,
+but approval of changes is managed via a series of task-specific roles only available via the UX.
+Now an agent can pull down all values, and can &lt;em&gt;propose&lt;/em&gt; updates, but every update remains reviewed
+and approved by a human with full context.
+This has substantially increased the ease of management while preserving correctness and safety.&lt;/p&gt;
+&lt;p&gt;This internal MCP also means that most folks can rely on it, rather than the numerous downstream per-tool MCPs
+provided by vendors, for their day-to-day work. For example, we were unlikely to provision everyone onto our feature flag
+tooling, but now almost no one needs that access since they and their agents can access the data directly.&lt;/p&gt;
+&lt;p&gt;This tooling is also available in our Slack agents which has
+largely eliminated the prior access gates (and limited human expertise) that interfered
+with diagnosing what might have driven a shift in behavior.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Slow approvals on pull requests (October &amp;lsquo;26).&lt;/strong&gt;
+As the volume of pull requests started to creep up,
+we (like everyone else in the industry) started to run into
+friction getting approvals.&lt;/p&gt;
+&lt;p&gt;We&amp;rsquo;ve adopted two primary mechanisms to address this. First, we&amp;rsquo;ve used
+the &lt;a href="https://lethain.com/small-changes/"&gt;&lt;code&gt;small-change&lt;/code&gt;&lt;/a&gt; approach to streamline a subset of
+clearly safe changes.
+Second, we allow some changes made using our cloud harness to be approved
+by a single person. Both of these have reduced load, with about half of our
+changes now going through one of these mechanisms, but I think the idea that &amp;ldquo;approval&amp;rdquo;
+was the bottleneck was actually a bit of a misread on the situation: the bigger problem
+was the quality of the pull requests wasn&amp;rsquo;t high enough, which we started to work on next.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Using verification to increase confidence in changes and ease review (October &amp;lsquo;26).&lt;/strong&gt;
+As some approvals got faster, we found that our agents were still frequently generating pull requests
+that were hard to approve either because they didn&amp;rsquo;t fully verify their work, or because
+it was ambiguous what they had verified.
+In this case, the bottleneck wasn&amp;rsquo;t pull request approval, but instead generating approvable pull requests.&lt;/p&gt;
+&lt;p&gt;To address that, we adopted pieces of poteto&amp;rsquo;s &lt;a href="https://github.com/cursor/plugins/blob/main/pstack/skills/poteto-mode/SKILL.md"&gt;pstack&lt;/a&gt;
+to structure how we verified changes. I wrote &lt;a href="https://lethain.com/adopting-verification-pattern/"&gt;about adopting the verification pattern&lt;/a&gt; previously,
+and we&amp;rsquo;ve since then also adopted pstack&amp;rsquo;s &lt;a href="https://github.com/cursor/plugins/blob/main/pstack/skills/create-formal-verification-skill/SKILL.md"&gt;formal verification approach&lt;/a&gt;.&lt;/p&gt;
+&lt;p&gt;At this point, I largely review verification files and from that decide whether I need to review the pull request in more
+detail.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Running out of easily addressable work (October-November &amp;lsquo;26).&lt;/strong&gt;
+As the quality of verifications increased, it became increasingly fast to verify work.
+Fast enough that I started to run out of &lt;em&gt;easy&lt;/em&gt; work to do.
+There was still &lt;em&gt;hard&lt;/em&gt; work to do, but that required some focused time to set up,
+and I was pretty sure there was still a lot of &lt;em&gt;easy&lt;/em&gt; work out there, it just wasn&amp;rsquo;t
+getting logged as structured issues that we could work.&lt;/p&gt;
+&lt;p&gt;We solved this bottleneck in several ways:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;loops to maintain verifications, review recent launches for performance and problems, check for new errors, prune stabilized feature flags, and so on&lt;/li&gt;
+&lt;li&gt;&lt;a href="https://lethain.com/software-factory-experiment/"&gt;software-factory pattern&lt;/a&gt; is a subset of the loop pattern, and has been effective at generating ongoing work on a well-scoped
+problem. Getting this set up for a specific area requires some focused attention, as does triaging its suggestions,
+but it&amp;rsquo;s very much like having a mid-level engineer proactively thinking about a problem.
+There are a lot of problems where that&amp;rsquo;s quite valuable&lt;/li&gt;
+&lt;li&gt;events that provide new work. For example, security findings from static analysis, new errors showing up in error logs,
+customer concerns surfaced in customer support calls,
+and a &lt;code&gt;distress&lt;/code&gt; tool provided to all of our harnesses that allows the harness itself to
+flag problems to triage&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;I&amp;rsquo;m sure we&amp;rsquo;ll keep iteratively adding more of these.
+Many of these are categories of work that we&amp;rsquo;ve trained ourselves to stop thinking about because it&amp;rsquo;s
+valuable but has an insufficient return-on-attention to actually do&amp;hellip; but now that&amp;rsquo;s not true.
+All this sort of cleanup work is eminently doable.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Improving orchestration with &lt;code&gt;/my-open-work&lt;/code&gt; (November &amp;lsquo;26).&lt;/strong&gt;
+It seems too small to say, but the major unlock at this point was that orchestrating
+our issues and cloud harness had gotten too burdensome given the volume of concurrent
+tasks, and the final major breakthrough that got me to over 100 merged PRs
+was a skill I run once or twice a day to triage my open work.
+This can go from autonomously pushing the cloud harness to recover from a failure mode,
+to scheduling new work onto the cloud harness for new issues,
+to stepping me through open questions that benefit from human input,
+to identifying the changes that require my personal review.&lt;/p&gt;
+&lt;p&gt;I imagine in a month or two this will be an automated process that happens for all of
+us every morning, but we&amp;rsquo;re still feeling through the nuances of doing it by hand.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;strong&gt;Accelerating hard work (November &amp;lsquo;26 - ?).&lt;/strong&gt;
+The biggest problem we are dealing with now is figuring out how to accelerate hard work.
+The sort of work that requires deep thinking about partner needs, member experience,
+fintech nuances, and how the industry is moving.
+The bottleneck a year ago was development bandwidth, but that&amp;rsquo;s not true today,
+and we&amp;rsquo;re experimenting with the
+&lt;a href="https://lethain.com/explorer-pattern/"&gt;Explorer pattern&lt;/a&gt; to allow teams to take advantage of our newfound iteration speed.&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;Are we done working the model? No, of course not.
+As things stand today, our three biggest bottlenecks are:&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;Accelerate our ability to complete hard work. I suspect there&amp;rsquo;s no end to the ways
+we&amp;rsquo;ll benefit from this kind of work&lt;/li&gt;
+&lt;li&gt;Increase verification coverage to be able to verify even more complex and nuanced
+pieces of work. As a narrow example, our cloud fleet often creates one-off shims to manipulate feature flags
+for verification, but we should really provide a reusable tool for it to simulate modifying feature flags
+to ensure it can easily do so&lt;/li&gt;
+&lt;li&gt;Improve our ability to facilitate orchestration without human involvement.
+For example, we should keep improving on our &lt;code&gt;/my-open-work&lt;/code&gt; skill, and have it run automatically
+and push updates for each of us every morning&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;Based on our latest progress, I&amp;rsquo;m certain we&amp;rsquo;ll make substantial progress over the next month,
+and even more by the end of the year.
+These do feel like enduring points of optimization, but the bottleneck has continued to move over the
+course of the year, and I&amp;rsquo;m sure it&amp;rsquo;ll move again.&lt;/p&gt;
+&lt;h2 id="cicd-is-dead-code-review-is-dead-etc"&gt;CI/CD is dead! Code review is dead! Etc!&lt;/h2&gt;
+&lt;p&gt;There are a lot of narratives about how CI/CD is dead and so on.
+Maybe that&amp;rsquo;s true, I guess? But I don&amp;rsquo;t personally see a ton of evidence of those sorts of claims yet.
+Maybe as one gets to 1,000s of PRs per week for each engineer, you reach that point,
+but I&amp;rsquo;m a little bit skeptical that it is the expected outcome for the sort of software
+that Imprint is working on, which has substantial correctness, security, compliance, and partner integration points,
+along with needing to remain comprehensible to the human beings who rely on the software every day.&lt;/p&gt;
+&lt;p&gt;This isn&amp;rsquo;t a hard refutation&amp;ndash;best-practice is shifting so quickly these days that I suspect
+everything we are doing today is long-term wrong&amp;ndash;but I&amp;rsquo;m not a buyer on these memes yet.&lt;/p&gt;
+&lt;h2 id="does-merged-pr-per-week-matter"&gt;Does merged PR per week matter?&lt;/h2&gt;
+&lt;p&gt;No, not really. Merged PRs per week is just a number that &lt;strong&gt;asks&lt;/strong&gt; questions, not a number that &lt;strong&gt;answers&lt;/strong&gt; questions.
+Many of the PRs I work on are objectively much simpler than the PRs that our senior-most engineers work on.
+I don&amp;rsquo;t think that disproves the fact that merging 50x our p50 PRs/week/engineer from a year ago is
+a fascinating sign of how the fundamentals of software development have changed.&lt;/p&gt;</description></item><item><title>The Explorer Pattern for product invention and development.</title><link>https://lethain.com/explorer-pattern/</link><pubDate>Sat, 21 Nov 2026 07:00:00 -0800</pubDate><guid>https://lethain.com/explorer-pattern/</guid><description>&lt;p&gt;tl;dr: the Explorer Pattern is one individual or team building a functional implementation that minimizes cross-team and cross-functional impacts as much as humanly possible, and then reconciling the details with other teams after that prototype is completed, accepting that this approach can require very substantial rework to that initial development.&lt;/p&gt;
+&lt;h2 id="why-write-this"&gt;Why write this?&lt;/h2&gt;
+&lt;p&gt;Imprint previously called this the &amp;ldquo;Tech-led&amp;rdquo; or &amp;ldquo;Engineering-led&amp;rdquo; development model, but it&amp;rsquo;s pretty unclear to folks what that means. This writeup provides a more defined term, the &amp;ldquo;Explorer Pattern&amp;rdquo;, and explains in more detail how this works.&lt;/p&gt;
+&lt;h2 id="why-do-we-need-to-adjust-the-way-we-work"&gt;Why do we need to adjust the way we work?&lt;/h2&gt;
+&lt;p&gt;Before 2026:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Code is expensive, and we design process to minimize implementation and rework&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;In and after 2026:&lt;/p&gt;
+&lt;ul&gt;
+&lt;li&gt;Writing software is extremely cheap, but it&amp;rsquo;s a wider phenomenon: &lt;strong&gt;generating output is effectively-free across many dimensions&lt;/strong&gt;. Code is nearly free — if we have appropriate constraints. Designs are nearly free — if they follow patterns. Analysis is nearly free — if we&amp;rsquo;ve instrumented things properly&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Reworking software is extremely cheap&lt;/strong&gt;. Historically industry has optimized around avoiding engineering rework because engineering was the highest cost / narrowest constraint. In many companies this was interpreted as writing code being the constraint, which was never true, but many common practices were designed as if that were true (e.g. bringing engineering into problem-solving late &amp;ldquo;to protect their time&amp;rdquo;)&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Working on the system is much more effective than historically if we get automated integration and feedback loops right&lt;/strong&gt;, e.g. not improving a one-off design but improving the design system. Any place where improving the higher-leverage process is slower than solving the one-off is a bug in our process&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2 id="explorer-pattern-primary-and-replicas-metaphor"&gt;Explorer Pattern: primary-and-replicas metaphor&lt;/h2&gt;
+&lt;p&gt;&lt;img src="https://lethain.com/static/blog/2027/explorer-pattern-replication.png" alt="Database replication diagram: three Writer boxes feed a single Primary database, which fans out to a chain of Secondary replicas"&gt;&lt;/p&gt;
+&lt;p&gt;The easiest metaphor to think about the Explorer Pattern is database replication. Databases like MySQL and PostgreSQL have a primary database, where writes are performed. Every write is verified at that point, and once it&amp;rsquo;s verified, you know that the writes will flow downstream to various secondary replicas. Those downstream replicas can be &lt;em&gt;delayed&lt;/em&gt; but they can&amp;rsquo;t be &lt;em&gt;wrong&lt;/em&gt; because writes are verified upstream. (I&amp;rsquo;ve resisted the desire to talk about the &lt;a href="https://en.wikipedia.org/wiki/CAP_theorem"&gt;CAP theorem&lt;/a&gt;.)&lt;/p&gt;
+&lt;p&gt;&lt;img src="https://lethain.com/static/blog/2027/explorer-pattern-multiple-primaries.png" alt="Diagram of three Writers writing to three separate Primary databases, with the write paths crossing and tangling to show inconsistency"&gt;&lt;/p&gt;
+&lt;p&gt;A different model for database design is that used by Dynamo or Cassandra (or MongoDB to a certain extent), where you have a replica set, and have to get an acknowledgement from the majority of the replica set for a write to be strongly consistent. This is a very reliable setup, because it means you can tolerate losing a node, but it also introduces inconsistencies, and on a fixed amount of hardware they tend to be much, much slower than running a primary-secondary setup (or rely on bad performance metrics that don&amp;rsquo;t &lt;code&gt;fsync&lt;/code&gt; to disk to create the illusion of throughput).&lt;/p&gt;
+&lt;p&gt;The Explorer Pattern is the former primary-secondary model, where the vast majority of the work is done by the working individual or team. This makes all work internally consistent because it&amp;rsquo;s passed through the same small group. It doesn&amp;rsquo;t, however, mean that the work is perfect. For example, you can always insert data that meets the table&amp;rsquo;s requirements but is still inherently wrong (e.g. &lt;code&gt;200&lt;/code&gt; is a valid integer, but it doesn&amp;rsquo;t mean that my credit limit was supposed to be &lt;code&gt;200&lt;/code&gt;, that depends on the surrounding application logic).&lt;/p&gt;
+&lt;p&gt;Other teams become aware of the changes downstream, not synchronously upfront, and it&amp;rsquo;s instead the working group&amp;rsquo;s responsibility to both rationalize approach and create visibility into their work for other teams to engage in a non-blocking fashion.&lt;/p&gt;
+&lt;h2 id="example-support-for-financial-aggregators"&gt;Example: Support for Financial Aggregators&lt;/h2&gt;
+&lt;p&gt;A concrete example of this practice at Imprint was rolling out financial aggregator support, e.g. allowing folks to connect to their Imprint powered accounts via Plaid.
+This has always been something folks want, but it&amp;rsquo;s particularly important in the realm of agentic commerce where more folks&amp;rsquo; agents are analyzing their financial
+state for them. For this project, one of our engineering leaders (Ron), built the first pass of the feature at a low-burn while understanding the shape of the problem
+in a private alpha. He chatted through some of the details periodically to keep other teams aware,
+but it was a bit of a side project.&lt;/p&gt;
+&lt;p&gt;However, once he found the full shape of the problem and had implemented a full solution, we cut the replica-lag across teams down to near-zero,
+identified and ran through the small number of remaining issues, and shipped it. Like many of our projects this year, it was never officially
+on a roadmap, and shipped a quality feature that our members have wanted for some time.&lt;/p&gt;
+&lt;h2 id="how-to-follow-the-explorer-pattern"&gt;How to follow the Explorer pattern&lt;/h2&gt;
+&lt;p&gt;The rough rules for following the Explorer pattern:&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;strong&gt;Know your goal and sponsor&lt;/strong&gt;: every initiative ultimately has to have a specific outcome it&amp;rsquo;s pursuing and a sponsor who&amp;rsquo;s bankrolling that pursuit. This doesn&amp;rsquo;t always need to be explicit, especially for smaller projects, but once a project goes beyond ~3 weeks of effort, if you can&amp;rsquo;t very explicitly identify who the stakeholder is sponsoring your project and they would not enthusiastically agree, then you are likely closer to &amp;ldquo;lost&amp;rdquo; than &amp;ldquo;exploring&amp;rdquo;&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Small working group is small&lt;/strong&gt;: at most 5 people, and preferably smaller. Everyone in the group has to keep the entire project in their head for as long as possible to detect problems and opportunities&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Small working group is flexible&lt;/strong&gt;: folks in small working groups have to &amp;ldquo;find a way to yes&amp;rdquo; rather than &amp;ldquo;find a way to no&amp;rdquo;. Exploring is about uncovering the fundamental shape of a problem rather than pretending we know the fundamental shape&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Publish progress in a public channel&lt;/strong&gt;: explorers have to report home with the progress they are making so others are aware. This is both a Linear Project and a Slack channel.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Make the narrowest viable changes to what already exists&lt;/strong&gt;: when we introduce unnecessary changes, we invalidate others&amp;rsquo; mental models about how the world works. When we haven&amp;rsquo;t made those changes with care, we&amp;rsquo;re not only invalidating others&amp;rsquo; mental model, we are creating the expectation that we&amp;rsquo;ve done it very intentionally for a good reason, which has a chilling effect on others improving them later, which is very expensive, whereas the Explorer pattern depends on being as inexpensive as possible&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Exercise good judgment to identify reasonable hypotheses&lt;/strong&gt;: discard bad ideas immediately, and then filter the rest by trying to implement them as quickly as possible. Once you see the shape of the implementation, you can figure out which of the remainders are interesting&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Hold assumptions constant to avoid getting stuck&lt;/strong&gt;: the only way to &lt;a href="https://lethain.com/navigating-ambiguity/"&gt;navigate complex ambiguous problems&lt;/a&gt; is to hold things constant, even when you know they are imperfect. For example, to do headcount planning we have to know our revenue, to know our revenue we have to forecast it, to forecast it we have to know the day that partners will go live next year. We don&amp;rsquo;t truly know any of those things, so just anchoring on a plausible guess to unblock us is much more valuable than trying to get them accurate. A little prework is useful, but a lot is just artificial precision that&amp;rsquo;s a distraction from progress&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Hold space for being totally wrong&lt;/strong&gt;: when we move fast, with low information, we always find the way out, but often it&amp;rsquo;s not the way out we anticipated when we got started. Being open to throwing it all away, and starting a second, third, fourth time&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Ship all the way to production behind a feature flag&lt;/strong&gt;: features and products move fast when we get the pieces working every step from frontend to backend to data pulls. This is the first step of exploration. Just make sure it&amp;rsquo;s behind a feature flag that&amp;rsquo;s only enabled for internal folks!&lt;/li&gt;
+&lt;/ol&gt;</description></item><item><title>Self-reinforcing quality / adopting verification pattern</title><link>https://lethain.com/adopting-verification-pattern/</link><pubDate>Fri, 30 Oct 2026 05:00:00 -0700</pubDate><guid>https://lethain.com/adopting-verification-pattern/</guid><description>&lt;p&gt;After implementing the &lt;a href="https://lethain.com/small-changes/"&gt;&lt;code&gt;small-change&lt;/code&gt;&lt;/a&gt; pattern, Imprint Engineering&amp;rsquo;s next focus
+in improving our development loop has been
+implementing a verification loop for our software development. This is an increasingly common
+pattern, particularly popularized by poteto&amp;rsquo;s &lt;a href="https://x.com/poteto/article/2094457600259842065"&gt;pstack&lt;/a&gt;,
+but you&amp;rsquo;ll find similar ideas emerging in other places as well, e.g. Niko Matsakis&amp;rsquo; post on
+&lt;a href="https://smallcultfollowing.com/babysteps/blog/2026/10/30/trust-but-verify/"&gt;the correctness ratchet&lt;/a&gt;,
+among others.&lt;/p&gt;
+&lt;p&gt;This captures some of the confusion I&amp;rsquo;ve seen in our initial rollout,
+and the particulars of how we are implementing the approach.&lt;/p&gt;
+&lt;h2 id="what-verification-pattern-is-and-what-it-isnt"&gt;What verification pattern is, and what it isn&amp;rsquo;t&lt;/h2&gt;
+&lt;p&gt;The verification pattern suffers from confusing naming:
+when you tell a team that you&amp;rsquo;re planning to roll it out,
+they&amp;rsquo;ll often ask you what mechanism you&amp;rsquo;re using to verify the codebase,
+don&amp;rsquo;t we already have tests, linters and so on?&lt;/p&gt;
+&lt;p&gt;However, the verification pattern itself is more similar to the
+&lt;a href="http://arxiv.org/abs/2201.11903"&gt;chain-of-thought&lt;/a&gt; pattern,
+which aims to steer the harness towards your desired outcome in a clear way.
+For example, we require that each pull request generate a &lt;code&gt;verifications/{pr_num}.md&lt;/code&gt; file
+that describes each step the harness took to verify the changes, and also what
+it was unable to verify.&lt;/p&gt;
+&lt;p&gt;You can argue that your harness was already performing these steps, but it&amp;rsquo;s actually
+hard to say whether it was or wasn&amp;rsquo;t. My sense is that it often wasn&amp;rsquo;t happening: I&amp;rsquo;ve seen too many pull requests go to CICD that
+had failed basic lints that could have been run locally to believe the harness was always running them.
+Now the harness has to explicitly document that it&amp;rsquo;s done those steps, or acknowledge it hasn&amp;rsquo;t.
+This allows the harness to self-drive more effectively.&lt;/p&gt;
+&lt;p&gt;Equally importantly, this generates a renewing source of data about where your harness
+is struggling to verify its work. That list is your roadmap for improving the ability
+of your harness to self-drive work more reliably over time.&lt;/p&gt;
+&lt;h2 id="our-verification-loop"&gt;Our verification loop&lt;/h2&gt;
+&lt;p&gt;&lt;img src="https://lethain.com/static/blog/2026/verification-loop.png" alt="Verification loop from creating changes through verifying changes"&gt;&lt;/p&gt;
+&lt;p&gt;The core of our verification loop is five steps:&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;strong&gt;Implement something&lt;/strong&gt; that you&amp;rsquo;ve identified or that has been identified by an automated system to resolve.
+Let&amp;rsquo;s say addressing a new error that&amp;rsquo;s shown up in the logs.&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Create a pull request&lt;/strong&gt; containing that work after your harness has verified it locally.
+Pull requests cannot be moved from &lt;code&gt;draft&lt;/code&gt; to &lt;code&gt;ready&lt;/code&gt; until they have a &lt;code&gt;verifications/{pr}.md&lt;/code&gt; verification file available&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Provide feedback&lt;/strong&gt; on the pull request, at minimum from our &lt;code&gt;ai-code-review&lt;/code&gt; tool that automatically reviews all
+pull requests, but potentially also from humans&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Incorporate and reject feedback&lt;/strong&gt; on the pull request. For low quality feedback, we explicitly dismiss it using a &lt;code&gt;/dismiss {reason}&lt;/code&gt;
+syntax in the pull request comment responses&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Maintain&lt;/strong&gt; our systems on a daily basis by pulling in the above steps to improve our software:
+&lt;ol&gt;
+&lt;li&gt;Use pstack&amp;rsquo;s &lt;a href="https://github.com/cursor/plugins/tree/main/pstack/skills/maintain-verification-skill"&gt;&lt;code&gt;/maintain-verification-skill&lt;/code&gt;&lt;/a&gt; skill
+to update the feature maps and tools used based on what has changed and where verifications have run into issues.
+Automatically generate a pull request with these changes for review&lt;/li&gt;
+&lt;li&gt;Review all verification files to identify where they struggled to verify, and generate issues
+for review that would reduce those gaps&lt;/li&gt;
+&lt;li&gt;Review which feedback from &lt;code&gt;ai-code-review&lt;/code&gt; was incorporated and which was rejected, tightening up its guidance&lt;/li&gt;
+&lt;/ol&gt;
+&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;This is working pretty well for us so far, typically each of our major code areas (frontend, backend,
+data, and native) wakes up with 4-6 pull requests to review as output of this process, improving our
+codebase&amp;rsquo;s correctness while we sleep.&lt;/p&gt;
+&lt;h2 id="feedback-tool"&gt;&lt;code&gt;feedback&lt;/code&gt; tool&lt;/h2&gt;
+&lt;p&gt;The above feedback loop still misses meta-issues in our CICD and testing patterns.
+To address that, we&amp;rsquo;ve implemented the &lt;code&gt;feedback&lt;/code&gt; tool pattern described by
+Teddy Riker in &lt;a href="https://x.com/teddy_riker/status/2047312986696454584?"&gt;Designing for Agents&lt;/a&gt;,
+which has worked very well for us with respect to addressing places where CICD and harnesses themselves are
+failing above the level of verifying a specific pull request.&lt;/p&gt;
+&lt;p&gt;&lt;code&gt;feedback&lt;/code&gt; and verifications are complementary, not competing, techniques.
+For example, if the container&amp;rsquo;s runner crashed before completing, the &lt;code&gt;feedback&lt;/code&gt; tool would often
+report on this issue, whereas the verification file wouldn&amp;rsquo;t even get generated.&lt;/p&gt;
+&lt;h2 id="explore-raise-ceiling-vs-exploit-raise-floor"&gt;Explore (raise ceiling) vs exploit (raise floor)&lt;/h2&gt;
+&lt;p&gt;One of the fundamental tradeoffs in how organizations approach AI adoption comes down
+to an explore vs exploit tradeoff. When you explore by having the full team do its own
+thing, you explore for ideas which can raise the ceiling, but when you centralize you
+raise the floor by ensuring everyone gets better PR review and better tooling.&lt;/p&gt;
+&lt;p&gt;The other related&amp;ndash;and extremely open&amp;ndash;question is whether exploration tends to over-optimize
+for the particulars of a given individual or team&amp;rsquo;s preferences, which often reduces
+cohesion across a codebase.
+At this point, I think of misaligned guidance as &amp;ldquo;context poison&amp;rdquo;, and am pushing hard to
+eliminate duplicate guidance on any topic, to ensure we have consistent, cohesive direction.&lt;/p&gt;
+&lt;p&gt;So far, our approach is running this as a centralized process for our repositories,
+building a single, continually improving, corpus for each area using the self-reinforcing
+loop built around the verification pattern. I think it&amp;rsquo;s working well for us, although
+certainly I&amp;rsquo;ll admit that there&amp;rsquo;s some skepticism about how far we go towards centralizing,
+and I think that skepticism is warranted: we do want to continue exploring, even if we
+are primarily exploiting. The best techniques for AI-enhanced development in 2027 will be ideas
+that are mostly unknown today.&lt;/p&gt;</description></item><item><title>Speeding up code review with `small-change`</title><link>https://lethain.com/small-changes/</link><pubDate>Sat, 17 Oct 2026 05:00:00 -0700</pubDate><guid>https://lethain.com/small-changes/</guid><description>&lt;p&gt;Imprint&amp;rsquo;s average engineer is merging 4x more PRs than 2 years ago. Yay.
+Aggregated behind the average is something even more interesting:
+we have two teams that are merging 10x their PRs over that period.
+One engineer is merging 25x the PRs per week of our average engineer two years ago,
+and a number of others are closing in on that number.
+That&amp;rsquo;s pretty neat, and the slope of the line suggests our average in a year is going to look much closer to
+today&amp;rsquo;s p90 than today&amp;rsquo;s p50.
+Even more importantly, we aren&amp;rsquo;t just shipping more, our quality has improved:
+incidents are down 42% half-over-half, and critical incidents are down 78% half-over-half.
+I think we&amp;rsquo;ve always known the quality/velocity tradeoff wasn&amp;rsquo;t a particularly useful
+construct, but that&amp;rsquo;s undeniable today.&lt;/p&gt;
+&lt;p&gt;As we&amp;rsquo;ve walked this path, we&amp;ndash;&lt;a href="https://claude.dev/blog/solving-code-review-at-anthropic/"&gt;like everyone else&lt;/a&gt;
+progressing down it&amp;ndash;have run into the problem of pull request review. The p50 pull request review took about 33 minutes to complete
+2 years ago, but now takes us about 77 minutes. The slope here correlates tightly with the number of
+pull requests getting merged. Tightly enough that addressing it became one of my priorities for the week.&lt;/p&gt;
+&lt;p&gt;We solved it! Just kidding, we&amp;rsquo;ve absolutely not solved it, but I think our current
+approach is an interesting one, which we call the &lt;code&gt;small-change&lt;/code&gt;.&lt;/p&gt;
+&lt;hr&gt;
+&lt;p&gt;&lt;em&gt;The work discussed here was shaped and done by many folks at Imprint including Dan, Joy, Daniel, Lenny, Taylor, Ted, and Annie, among many others.&lt;/em&gt;&lt;/p&gt;
+&lt;h2 id="why-review-pull-requests"&gt;Why review pull requests?&lt;/h2&gt;
+&lt;p&gt;There are four reasons we review pull requests:&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;&lt;strong&gt;Knowledge sharing between author and reviewer&lt;/strong&gt; &amp;ndash; software engineering is generally learned via
+apprenticeship, and reviews are a primary mechanism of experienced engineers teaching others what
+good software looks like. We believe the current volume means that this knowledge sharing
+will have to move towards operating on clusters of pull requests, rather than individual pull requests&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Preventing errors&lt;/strong&gt; &amp;ndash; review has always been an expensive time to catch errors,
+and we believe that effective CICD along with harness verification techniques like poteto&amp;rsquo;s
+&lt;a href="https://github.com/cursor/plugins/tree/main/pstack"&gt;pstack&lt;/a&gt; are more effective mechanisms
+for preventing errors than review&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Preventing malicious behavior&lt;/strong&gt; &amp;ndash; my experience is that even careful code review will generally
+miss &lt;em&gt;competent&lt;/em&gt; malicious behavior, although fortunately most malicious behavior is incompetent.
+We believe both sorts of behavior are best identified using a combination of fixed rules (modifying
+these specific objects/classes/files requires review), anti-abuse mechanisms that we&amp;rsquo;ve refined in
+our LLM-based member support experiences, auditing, and audit log inspection&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;Compliance obligations in our documented controls&lt;/strong&gt; &amp;ndash; these can be changed, but today they require that
+an independent human reviews changes in a subset of our repositories&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;In the modern development paradigm, we think there is a better solution for each of these problems.
+But, we also want to make these changes very cautiously.&lt;/p&gt;
+&lt;h2 id="small-steps-with-small-change"&gt;Small steps with &lt;code&gt;small-change&lt;/code&gt;&lt;/h2&gt;
+&lt;p&gt;We believe we move fast by finding narrow, contained ways to validate new practices,
+so to iterate our way into an effective solution, we&amp;rsquo;ve developed the concept of a
+&lt;code&gt;small-change&lt;/code&gt;. Here&amp;rsquo;s how it works:&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;When a pull request is marked ready, CICD determines whether it is eligible to be a &lt;code&gt;small-change&lt;/code&gt;.
+This is represented as a passing Github check. There is &lt;em&gt;also&lt;/em&gt; a label for visibility,
+but it is the check itself, managed by the build and not human modifiable, that determines eligibility.
+(The label is used for initial filtering, but the check is still independently verified.)&lt;/li&gt;
+&lt;li&gt;Something is a &lt;code&gt;small-change&lt;/code&gt; if it meets all of these criteria:
+&lt;ol&gt;
+&lt;li&gt;It is less than 1,000 lines of code&lt;/li&gt;
+&lt;li&gt;There are no p1 or p2 findings from our &lt;code&gt;ai-code-review&lt;/code&gt; automated review bot&lt;/li&gt;
+&lt;li&gt;The author has &amp;ldquo;experience&amp;rdquo; in the service or application, defined as 10+ prior merged pull requests
+into that service or application&amp;rsquo;s directories.
+For changes working across multiple services or applications, the author must have experience in all of them to qualify&lt;/li&gt;
+&lt;li&gt;Impacts fewer than &lt;code&gt;N&lt;/code&gt; distinct services or applications. &lt;code&gt;N&lt;/code&gt; is 1 on our frontend monorepo,
+and &lt;code&gt;N&lt;/code&gt; is 3 in our backend monorepo, where typical changes will modify both a gRPC service and a common HTTP gateway&lt;/li&gt;
+&lt;li&gt;Shared libraries and utilities files are not eligible for &lt;code&gt;small-change&lt;/code&gt;&lt;/li&gt;
+&lt;li&gt;Each repository has a &lt;code&gt;.small_change&lt;/code&gt; file which allows per-path customization while we continue to tune the behaviors.
+For example, a service dealing with money movement can be excluded&lt;/li&gt;
+&lt;/ol&gt;
+&lt;/li&gt;
+&lt;li&gt;Our Slack automation tags every reference to a pull request with reacji labeling the state of that pull request,
+for example if it has failing tests, if it has been approved but tests are still running, or if it is ready to merge.
+We added a &lt;code&gt;small-change&lt;/code&gt; reacji that indicates which of those pull requests meet the &lt;code&gt;small-change&lt;/code&gt; criteria&lt;/li&gt;
+&lt;li&gt;In our internal skills repository, we created two skills that have been distributed across harnesses:
+&lt;ol&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;code&gt;review-small-change&lt;/code&gt; which takes a list of repositories and reviews all open, non-draft, small-changes,
+including providing approval if they meet the review&amp;rsquo;s criteria (all checks pass including &lt;code&gt;small-change&lt;/code&gt; check,
+and not touching on sensitive topics such as payments and security).&lt;/p&gt;
+&lt;p&gt;Importantly, this skill has only two options: approve or ignore. It &lt;em&gt;never&lt;/em&gt; comments on the PR to avoid
+the proliferation of &amp;ldquo;&lt;a href="https://simonwillison.net/2026/Aug/3/dont-be-a-meat-proxy/"&gt;meat proxy&lt;/a&gt; review&amp;rdquo;
+which has become a bottleneck-pretending-to-be-a-solution on some teams&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;&lt;code&gt;review-pr-cluster&lt;/code&gt; which reviews batches of pull requests to identify common themes that came up, and suggest opportunities
+for discussion and adding verifications&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ol&gt;
+&lt;/li&gt;
+&lt;li&gt;We set the social expectation that any error caused by a &lt;code&gt;small-change&lt;/code&gt; is a failure in our system,
+and has to be solved at the system level: improvements to &lt;code&gt;ai-code-review&lt;/code&gt;, to our verification mechanisms,
+to our CICD, to our harness, etc.&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;This took about two days of infrequent attention to implement and rollout,
+although I imagine we will be tuning the knobs here for a long time. Maybe forever.&lt;/p&gt;
+&lt;h2 id="meat-proxy-review"&gt;Meat proxy review&lt;/h2&gt;
+&lt;p&gt;I mentioned this in &lt;code&gt;4.1&lt;/code&gt; above, but &lt;a href="https://simonwillison.net/2026/Aug/3/dont-be-a-meat-proxy/"&gt;meat proxy&lt;/a&gt; review has become
+an interesting bottleneck for many teams. It&amp;rsquo;s a particularly difficult bottleneck because it initially &lt;em&gt;looks like&lt;/em&gt; a solution,
+but it makes things worse. The pattern is roughly:&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;Team is overwhelmed with reviews&lt;/li&gt;
+&lt;li&gt;Team decides to review pull requests with their local harness&lt;/li&gt;
+&lt;li&gt;Pull requests get a large number of comments, some of which make sense, and some of which don&amp;rsquo;t.
+It&amp;rsquo;s unclear which is which without study, and you don&amp;rsquo;t know which comments reflect the reviewer&amp;rsquo;s
+point of view. So you end up having to do substantial work to disprove comments that the reviewer may
+not even agree with&lt;/li&gt;
+&lt;li&gt;Those teams then start using harnesses to respond to the harness-generated comments,
+making the entire review process an illusion that doesn&amp;rsquo;t facilitate learning,
+and most importantly could be done without the involvement of the other team members&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;In every case that meat proxy review is performed, the team would get better outcomes by
+investing into the centralized review mechanism, the harness&amp;rsquo; loop for addressing the centralized review&amp;rsquo;s feedback,
+and simply stamping approval.&lt;/p&gt;
+&lt;h2 id="fleet-centrally-orchestrated-harness"&gt;&lt;code&gt;fleet&lt;/code&gt;: centrally orchestrated harness&lt;/h2&gt;
+&lt;p&gt;I&amp;rsquo;ll briefly mention our other approach to reducing code review
+volume, which anchors on our centrally-orchestrated harness, &lt;code&gt;fleet&lt;/code&gt;.
+(Which is similar to &lt;a href="https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents"&gt;Stripe&amp;rsquo;s Minions&lt;/a&gt;
+although not following the one-shot approach in particular).
+We rely on &lt;code&gt;fleet&lt;/code&gt;
+to implement and verify software in a highly controlled harness running in the cloud, with independent
+evaluation mechanisms to identify the correct number of independent reviewers for
+any given change. That number can be as low as one (e.g. &lt;code&gt;fleet&lt;/code&gt; writes, one human reviews)
+for changes evaluated as safe.&lt;/p&gt;
+&lt;h2 id="results--next-steps--reception"&gt;Results / next steps / reception&lt;/h2&gt;
+&lt;p&gt;I&amp;rsquo;ll be honest, it&amp;rsquo;s too early to give a useful result here.
+From early results, about 10% of changes qualify as a &lt;code&gt;small-change&lt;/code&gt;.
+Those are now eligible for very fast approval, and generally get it unless
+they trip a flag, generally due to touching a security or money adjacent topic.&lt;/p&gt;
+&lt;p&gt;While 10% is a small percentage, the core concept here is working,
+and ultimately will succeed or fail based on our ability to expand
+that percentage over the next few months in tandem with expanding
+our verification mechanisms to be increasingly comprehensive.
+This is ultimately going to fail or succeed depending on our ability
+to improve our verifications, which does require more difficult sorts of techniques
+to accomplish in &lt;a href="https://lethain.com/quality/"&gt;low scale-complexity, high domain-complexity&lt;/a&gt; software
+than in the high scale-complexity, low domain-complexity products where many techniques
+like incremental rollouts are exceptionally effective. (Don&amp;rsquo;t get me wrong,
+they still work, they just provide less coverage when most users have different configuration and behavior.)&lt;/p&gt;
+&lt;p&gt;Folks have not been uniformly excited about this,
+it&amp;rsquo;s a substantial change from how we&amp;rsquo;ve learned to be good engineers,
+and it&amp;rsquo;s uncomfortable to reevaluate whether a long-held best practice has become merely dogma.
+The most energizing part of the current cycle is that we get to reevaluate these
+practices we grew up on every week; the most painful part of the current cycle is that
+we&amp;rsquo;re likely to fall behind if we ever stop reevaluating them.&lt;/p&gt;</description></item><item><title>Trying the Software Factory pattern.</title><link>https://lethain.com/software-factory-experiment/</link><pubDate>Sun, 20 Sep 2026 05:00:00 -0700</pubDate><guid>https://lethain.com/software-factory-experiment/</guid><description>&lt;p&gt;One of the interesting challenges of the AI ecosystem in 2026 is that new,
+effective patterns emerge faster than I can adopt them. I&amp;rsquo;ll find a handful,
+get back to work, and realize a month later that I&amp;rsquo;d missed four or five more.
+The adoption cycle for Imprint this year has been something like:&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;January: get every engineer onto Claude Code every single day&lt;/li&gt;
+&lt;li&gt;March: ok, let&amp;rsquo;s also get everyone else onto Claude Code or Claude Cowork every single day&lt;/li&gt;
+&lt;li&gt;April: local development is bottlenecked on checkout and worktree model,
+instead create ~10 local workspaces which each have an independent checkout of every repository,
+and operate at the workspace level, not at the repository level, so it can generate cross-repository
+pull requests across frontend, backend, infrastructure and data monorepos&lt;/li&gt;
+&lt;li&gt;June: oh boy, agent-driven development is heavily constrained by lack of a common task management
+system with higher visibility and less permission complexity than Jira,
+so let&amp;rsquo;s migrate the entire company over to Linear and hard stop on Jira&lt;/li&gt;
+&lt;li&gt;July: yikes, now we have visibility into all these tickets, many of them are trivial
+but managing them through local development isn&amp;rsquo;t scaling, let&amp;rsquo;s roll out an orchestrated harness
+which internally we call &amp;ldquo;Agent Fleet&amp;rdquo;,
+along the lines of Stripe&amp;rsquo;s &lt;a href="https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents"&gt;Minions&lt;/a&gt;&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;The most recent question for me has been figuring out how to adopt the software factory pattern.
+(After some light research, the specific AI-context origin of this term is slightly messy to
+attribute, but I think it might be Justin McCarthy in February 2026&amp;rsquo;s
+&lt;a href="https://factory.strongdm.ai/"&gt;Software Factories And The Agentic Moment&lt;/a&gt;.)&lt;/p&gt;
+&lt;p&gt;The software factory pattern is looping on a broad goal, and then relying on the harness to
+drive progress towards that goal. Our first pass at implementation is fairly basic:&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;
+&lt;p&gt;An agent skill &lt;code&gt;/linear-project-loop&lt;/code&gt; which reads in a Linear project and starts by auditing
+that project&amp;rsquo;s goal definition on these dimensions:&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;An RFC in Notion that describes the project&amp;rsquo;s goals, how those goals are measured, and the general approach&lt;/li&gt;
+&lt;li&gt;A Datadog dashboard or Snowflake queries that measure progress against those goals&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;If those are missing, or the Linear project is missing in its entirety, it iterates with you on creating those missing tools.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;Then it reviews the state of the metrics and issues for the project.
+If new work is identified, it adds those issues to the project.
+It updates the state of issues that have moved.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;It works on the non-blocked tasks based on the project&amp;rsquo;s current state. This is often writing a pull request, updating a pull request, pinging for review, asking
+a clarifying question, etc.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;When a task completes, if the project description is fresh, it takes on the next task.
+If the description hasn&amp;rsquo;t been updated in a while, it reruns the loop starting with the first step.&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;Right now I am running this locally in a local harness, but it&amp;rsquo;s working well enough that I anticipate
+moving the behavior to be driven by the same orchestrated harness that we assign one-off tasks to.&lt;/p&gt;
+&lt;p&gt;What I particularly like about the factory pattern is that it parallels very closely how I&amp;rsquo;ve been working locally,
+while forcing me to recognize the places where I was accidentally hoarding parts of the state for myself regarding
+the goals of the project. I was already asking agents to iterate on specific Linear projects, but they didn&amp;rsquo;t
+have the ability to evaluate if they were going in the right direction, or if it was missing necessary tasks.
+Now it does.
+The other place this has been extremely helpful for me is checking in on projects post-release.
+For example, I shipped our passkeys implementation earlier this year, but some months go by without my checking in
+on how it&amp;rsquo;s going. If we saw adoption spike, or error rates start to turn, I might miss it, but running the
+factory in a less frequent post-release mode would catch it immediately.&lt;/p&gt;
+&lt;p&gt;The final thought that&amp;rsquo;s been interesting to me is how much all of the pieces here compound only to the extent
+that you have the other pieces. For example, this factory pattern depends on having Datadog MCP and Snowflake access available
+to manage goal-tracking, but it also depends on Linear being the single source of state for the company&amp;rsquo;s work,
+and an orchestrated harness that can perform work independently from your laptop. Keeping up with this
+many &lt;a href="https://lethain.com/migrations/"&gt;migrations&lt;/a&gt; is a fascinating industry moment.&lt;/p&gt;</description></item><item><title>Roadmap decisions rather than dates.</title><link>https://lethain.com/decisions-not-dates/</link><pubDate>Tue, 11 Aug 2026 07:00:00 -0700</pubDate><guid>https://lethain.com/decisions-not-dates/</guid><description>&lt;p&gt;One thing that bothered me about Imprint&amp;rsquo;s product after joining was our lack of passkey support.
+Passkey support is a rare opportunity to increase resiliency to phishing attacks
+while simultaneously reducing login friction. If it&amp;rsquo;s good for our members, our partners, and our product,
+it felt like something we should have already shipped.
+Nonetheless, it was hard to get it onto the roadmap alongside everything else we were working on.&lt;/p&gt;
+&lt;p&gt;To dig into passkeys, I started sketching out the implementation as a side quest.
+Some iterations later, I had something implemented behind a disabled feature flag for team review.
+At that point, most problems had a concrete solution implemented, and the remaining issues
+were messy intersections between passkey implementation and user experience.
+Issues remained, but the tangible implementation made tradeoffs explicit, and we were able to work through them.
+Soon thereafter, we launched passkeys to a small group in our web experience,
+iterated on feedback, finalized the details, and brought those details forward to our native
+mobile experiences as well.
+It never got onto the roadmap, but it did ship.&lt;/p&gt;
+&lt;p&gt;Our passkey release planted a seed for me, but it required another experience to fully germinate.
+We had a discussion about hitting a date for a product extension we&amp;rsquo;re developing.
+Our conversation kept anchoring on the idea that pulling in a date was dependent on pushing out dates for other
+projects. Presenting two conflicting projects as requiring timeline tradeoffs wouldn&amp;rsquo;t have caused me
+to blink an eye five years ago, but in this conversation it inspired a sort of instinctual revolt:
+with modern development techniques, I believe very few projects are essentially constrained by execution bandwidth.
+Some are constrained by approvals, others are constrained by cross-team and cross-functional handoffs,
+and many are constrained by missing decisions, but almost none should be constrained purely on &lt;em&gt;time&lt;/em&gt;.
+Shifting blocks of time across projects to speed up delivery felt wholly divorced from the reality
+I work in.&lt;/p&gt;
+&lt;p&gt;Grappling with my frustration for some time didn&amp;rsquo;t lead to a profound awakening, but
+it did help me bring together my thoughts about how effective modern organizations operate.
+The modern organization operates most effectively by orienting itself around highly empowered teams who broaden their capabilities to
+absorb cross-team and cross-functional handoffs,
+can rely on automated harnesses to address most remaining cross-functional approvals,
+and accelerate high-quality decision making through rapid prototyping.
+The premise here is an old one, but AI-tooling has shifted what&amp;rsquo;s possible in remarkable ways.&lt;/p&gt;
+&lt;h2 id="reducing-handoffs-with-team-and-individual-accountability"&gt;Reducing handoffs with team and individual accountability&lt;/h2&gt;
+&lt;p&gt;In 1975, Fred Brooks&amp;rsquo;s &lt;a href="https://www.amazon.com/Mythical-Man-Month-Anniversary-Engineering-Documents-ebook/dp/B0CLKZK6XD/"&gt;The Mythical Man-Month&lt;/a&gt;
+warned us that adding individuals to a late project makes that project even later rather than speeding it up.
+However well-understood this is, it remains extremely common for leaders to repeat this mistake, even today.
+My personal theory is that most leaders performing the &amp;ldquo;ask for more staffing&amp;rdquo; gambit intuitively know they are optimizing to
+&amp;ldquo;get stuck&amp;rdquo; in a way that shifts responsibility off them because they didn&amp;rsquo;t get the requested funding,
+rather than that there is no way to accomplish the task at hand.&lt;/p&gt;
+&lt;p&gt;Even if teams avoid the simplest versions of the mythical man-month&amp;rsquo;s trap, organizations that operate through
+strict ownership of defined boundaries introduce the same problem.
+Well, of course your team can&amp;rsquo;t launch that without approval from the architecture team and the security team and performing
+a user research study. That&amp;rsquo;s not really your team&amp;rsquo;s ownership area, you&amp;rsquo;ll need approval from the membership accounts team, at a minimum!
+Agile, with the idea of collective code ownership, rejected this idea in principle, although certainly it remains messy in practice.&lt;/p&gt;
+&lt;p&gt;Even with strong AI-enhanced workflows, I still find human review of load-bearing technical decisions (e.g. a decision that will
+meaningfully impact subsequent decisions) to be extremely valuable. This is why the highly-empowered team model is an effective
+compromise: there needs to be an experienced engineer whose perspective is infused into the architecture, who shares the team&amp;rsquo;s
+context, and who is aligned with the team&amp;rsquo;s priorities. This creates space for earlier career folks to be highly effective,
+while also allowing teams to largely operate independently across complex, intersecting goals.&lt;/p&gt;
+&lt;p&gt;The final piece of driving accountability is rejecting the argument that a problem is too confusing or too hard for someone to know the consequences of their work.
+There are a lot of hard problems, and that&amp;rsquo;s what makes creating software such an interesting job.
+However, in a world with infinite feedback readily available, even if that feedback is of inconsistent quality,
+getting surprised or being unable to unpack a problem is an algorithmic gap in how work is being approached.
+Learning how to manage that gap is a core part of being an engineer, and something we are accountable for learning.&lt;/p&gt;
+&lt;p&gt;To be explicit, the argument isn&amp;rsquo;t that folks should be flawless: mistakes are fine, even laudable in some cases.
+Laudable mistakes are almost always couched in a web of derisking, often feature flags, to make them inexpensive.
+If someone isn&amp;rsquo;t increasingly effective at derisking their decisions throughout their career, then they&amp;rsquo;re not
+being accountable for their impact as an engineer.&lt;/p&gt;
+&lt;hr&gt;
+&lt;p&gt;The above section has been fairly standard advice for decades, but I believe AI-tooling has substantially changed three dimensions of this approach:&lt;/p&gt;
+&lt;ol&gt;
+&lt;li&gt;
+&lt;p&gt;Maintained context in e.g. &lt;code&gt;AGENTS.md&lt;/code&gt; files can improve the overall approach of the company working
+on a given area. It&amp;rsquo;s very hard to train an entire company, but today you can get many of the outcomes
+of training by manipulating centralized context. This makes it far easier to operate decentralized teams
+than in prior eras.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;Inconsistent patterns in a codebase will &amp;ldquo;poison&amp;rdquo; an LLM&amp;rsquo;s context window with bad patterns,
+but it&amp;rsquo;s never been easier to simply remove those bad patterns from the codebase.
+Bad patterns within your codebase are largely a problem you can choose not to have at this point.
+This further simplifies operating decentralized teams, especially if you love introducing tighter typing and linting.
+Which I do.&lt;/p&gt;
+&lt;/li&gt;
+&lt;li&gt;
+&lt;p&gt;One high context engineer can scale themselves across a team&amp;rsquo;s scope much more easily than before
+by using LLM-tooling to investigate, debug, monitor and influence agent development.&lt;/p&gt;
+&lt;p&gt;The broader this engineer&amp;rsquo;s judgment extends, the more effective they&amp;rsquo;ll become.
+I don&amp;rsquo;t think that any of design or product or engineering are going away,
+but individuals whose judgment spans across multiple of these fields
+are increasingly impactful on their teams because they can breeze through
+the easy cross-domain problems rather than get hung up on them.&lt;/p&gt;
+&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;In aggregate, I believe that these changes in degree become a change in kind for running an empowered team.&lt;/p&gt;
+&lt;h2 id="minimize-cross-functional-dependencies-with-relationships-or-escalations"&gt;Minimize cross-functional dependencies with relationships or escalations&lt;/h2&gt;
+&lt;p&gt;Even if code ownership is shared, it can become impossible to move forward if there&amp;rsquo;s enough cross-functional
+permission required to make changes. To a small extent this is due to inherent misalignment in incentives across
+functions, but it&amp;rsquo;s much more driven by incompatible priorities.
+Where possible, it&amp;rsquo;s ideal to embed functions into a common pod to align priorities, but in an era of lean teams,
+that&amp;rsquo;s not a particularly accessible solution.&lt;/p&gt;
+&lt;p&gt;Instead your two most likely solutions are the same ones that have always been there.
+First, building relationships across functions to help get your project unblocked by
+a helping hand from within that function. Second, an effective executive team is able
+to make collective tradeoffs&amp;ndash;and share some of their treasury of cross-functional relationship merit&amp;ndash;to
+unblock a given project.&lt;/p&gt;
+&lt;p&gt;Now, however, I think we finally have a playbook for speeding up cross-functional approval
+in a meaningful way, which is providing function-specific harnesses that can perform elements
+of their function&amp;rsquo;s work, especially of the approval variety.
+I don&amp;rsquo;t see substantial adoption of this technique &lt;em&gt;yet&lt;/em&gt;, but I see it coming, and Imprint has spun
+up an internal AI team to iterate our way through deploying this approach. Hopefully we&amp;rsquo;ll be writing
+about our learning there in a month or two.&lt;/p&gt;
+&lt;p&gt;Our goal is that every function has a centrally managed harness that can perform an increasingly large portion
+of their team&amp;rsquo;s work, prioritizing the sorts of things that require cross-team approvals.
+They would have a collection of general tools&amp;ndash;e.g. search indexes of their work corpus&amp;ndash;and also very
+function specific tools&amp;ndash;e.g. access to a tool like Zip for financial approvals on the Finance team&amp;ndash;along
+with the ability to provide skills and direction to the harness.
+Assuming this idea works, this harness will become a shim on top of functions to further allow teams to
+focus on the highest value work rather than getting caught up in the least interesting approvals.&lt;/p&gt;
+&lt;h2 id="eliminate-decisions-through-the-iterative-application-of-judgment"&gt;Eliminate decisions through the iterative application of judgment&lt;/h2&gt;
+&lt;p&gt;With less accidental complexity slowing down our organizations from cross-team
+and cross-functional dependencies, we still have one very large remaining:
+deciding what software to write.
+Software is not, as some argue today, free, but it&amp;rsquo;s no longer constrained on
+implementation weeks but instead on correct decisions.&lt;/p&gt;
+&lt;p&gt;Grounding this in an example, for an upcoming release we found ourselves grappling with
+implications of changing how applicants applied for a new credit card.
+There were concerns that we didn&amp;rsquo;t have enough weeks to implement the change.
+However, the actual work to be done was roughly two weeks, and we were talking about
+the initiative taking two months. The gap between the two weeks and the two months
+was a dozen ambiguous decisions. Those proposing the longer timeline assumed we&amp;rsquo;d
+continue making decisions at the current decision-making pace, resulting in the longer schedule.&lt;/p&gt;
+&lt;p&gt;There was some discussion around how we might find that number of months to complete the project.
+Treating decision-making speed as a fixed constant
+oriented the discussion around a complex, low-value workstream of deciding the relative
+priority of other tasks we were currently working on and then reranking them to free up more calendar time.
+But we were never constrained on calendar time, what mattered was accelerating the pace of high-quality decision-making.&lt;/p&gt;
+&lt;p&gt;In my experience, calendar discussions are another way that folks deliberately get stuck, because no company ever has a central
+list of the true priority of every task. Asking for that non-existent list shifts accountability for forward progress
+off the asker, but it&amp;rsquo;s a fundamentally unreasonable thing to ask for. Thinking about things from
+a CPU scheduling perspective: any scheduler that tried to centrally orchestrate priority within every thread
+would be extraordinarily slow and stuck all the time; it&amp;rsquo;s only by locally determining priority&amp;ndash;often
+through extremely crude methods&amp;ndash;that things move quickly overall.&lt;/p&gt;
+&lt;hr&gt;
+&lt;p&gt;Decision-making at a fixed degree of complexity hasn&amp;rsquo;t gotten easier with AI-tooling
+but AI-tooling has dramatically reduced the complexity of most decisions I see in practice.
+Going back to the passkey problem, trying to make those decisions from a blank slate was very
+difficult. I was simply too ignorant of the handshake&amp;rsquo;s constraints to correctly decide the UX details.
+However, I was able to iterate through the open decisions as a side project, until the answers became obvious.
+The answers became obvious not because I got smarter&amp;ndash;I didn&amp;rsquo;t get smarter&amp;ndash;but because iterative
+exploration discarded many of the initial options until the inherent constraints of passkeys and
+our user experience simplified the problem.&lt;/p&gt;
+&lt;p&gt;Prototyping&amp;ndash;e.g. the iterative application of judgment&amp;ndash;can turn most complex problems into a series of simple problems,
+and the rate of prototyping today makes it a substantially more accessible strategy than in the past.
+Yes, prototyping has always been a well-received solution to validate ideas, but it used to be expensive
+enough that many teams didn&amp;rsquo;t take advantage of it, but these days I think it is the most accessible way
+to find high-quality decisions within an ambiguous problem space.&lt;/p&gt;
+&lt;h2 id="a-roadmap-of-decisions-not-on-dates"&gt;A roadmap of decisions, not on dates&lt;/h2&gt;
+&lt;p&gt;Combining all of these ideas, the world we live in is increasingly constrained by
+access to high-quality decisions. Rather than talk about scheduling software around software,
+we should be fixated on the idea of accelerating making high-quality decisions.
+Every hour we spend deciding priorities or timelines is a distraction from making the next decision.&lt;/p&gt;
+&lt;p&gt;As an ending caveat, this isn&amp;rsquo;t an argument that we shouldn&amp;rsquo;t have dates on projects.
+Dates are the external interface for coordinating across companies, so you still need dates.
+However, I think teams are better picking a plausible, slightly conservative external date
+and then entirely ignoring that date internally. Instead, they should
+focus on the list of decisions to be made, and work through
+them directly. Dates, global priorities, stack ranked items&amp;hellip; An engineer who doesn&amp;rsquo;t know the release date
+can still ship.&lt;/p&gt;</description></item></channel></rss>

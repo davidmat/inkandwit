@@ -33,6 +33,7 @@ export function connectorList(): ConnectorInfo[] {
       listFormat,
       discover,
       finds,
+      makes,
     }) => ({
       kind,
       label,
@@ -41,6 +42,7 @@ export function connectorList(): ConnectorInfo[] {
       ...(accountFields?.length ? { accountFields } : {}),
       ...(importList && listFormat ? { listFormat } : {}),
       ...(discover && finds ? { finds } : {}),
+      ...(makes ? { makes: makes.what } : {}),
     }),
   );
 }

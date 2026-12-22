@@ -21,9 +21,11 @@ import {
   parseExplanations,
   parseJsonReply,
   type Questions,
+  RECIPE_MAX_TOKENS,
   RENDITION_LISTS,
   REPAIR_PROMPT,
   Renditions,
+  recipeMessages,
   STARTER_RELATION_TYPES,
   SUMMARY_WORDS,
   summariseMessages,
@@ -31,6 +33,7 @@ import {
   watchTranscript,
   writeConceptPage,
 } from "@library/ai";
+import { type PageEntry, readRecipe, runRecipe } from "@library/sources/recipe";
 import type {
   AgentCase,
   BenchWorkload,
@@ -38,6 +41,7 @@ import type {
   DecideCase,
   DescribeCase,
   EmbedCase,
+  RecipeCase,
   RelateCase,
   RepairCase,
   SharedOf,
@@ -680,6 +684,64 @@ async function agent(c: AgentCase, ctx: ScoreContext<"agent">): Promise<Outcome>
 
 // ---------------------------------------------------------------------------------------------
 
+/** Days a page's date may be off the feed's: a page shows a day in the site's own time zone. */
+const DATE_SLACK_MS = 36 * 3_600_000;
+
+/**
+ * Half on finding the entries the site's own feed names, a fifth on finding nothing else among
+ * them, and the rest on their titles. An entry below the last known one is not held against the
+ * recipe: the page may simply list older pieces than the feed. Dates are reported and not scored,
+ * since a page may show none.
+ */
+export function recipeParts(found: PageEntry[], known: RecipeCase["known"]) {
+  const wanted = new Map(known.map((k) => [comparableUrl(k.url), k]));
+  const pairs = found.map((entry) => ({ entry, known: wanted.get(comparableUrl(entry.url)) }));
+  const hits = pairs.filter((p) => p.known);
+  const last = pairs.reduce((at, p, i) => (p.known ? i : at), -1);
+  const share = (ok: (p: (typeof hits)[number]) => boolean) =>
+    hits.length ? hits.filter(ok).length / hits.length : 0;
+  return {
+    found: known.length ? Math.min(1, hits.length / known.length) : 0,
+    clean: last < 0 ? 0 : hits.length / (last + 1),
+    titles: share((p) => normaliseText(p.entry.title) === normaliseText(p.known?.title ?? "")),
+    dates: share(
+      (p) =>
+        p.entry.published !== null &&
+        typeof p.known?.published === "number" &&
+        Math.abs(p.entry.published - p.known.published) <= DATE_SLACK_MS,
+    ),
+  };
+}
+
+async function recipe(c: RecipeCase, ctx: ScoreContext<"recipe">): Promise<Outcome> {
+  let text = "";
+  let found: PageEntry[];
+  try {
+    text = await ctx.models.chat("recipe", recipeMessages(c.url, c.outline), "standard", {
+      maxTokens: RECIPE_MAX_TOKENS,
+    });
+    const written = readRecipe(parseJsonReply(text));
+    if (!written) throw new Error("the reply is no recipe");
+    found = runRecipe(c.html, c.url, written);
+  } catch (error) {
+    return failed(error, text);
+  }
+  const parts = recipeParts(found, c.known);
+  return ok(
+    0.5 * parts.found + 0.2 * parts.clean + 0.3 * parts.titles,
+    parts,
+    `${text}\n\n${found
+      .slice(0, 10)
+      .map((e) => `${e.title}\n${e.url}`)
+      .join("\n")}`,
+    parts.found < 1
+      ? `found ${Math.round(parts.found * c.known.length)} of ${c.known.length} known entries`
+      : null,
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+
 type Scorer<W extends BenchWorkload> = (c: CaseOf[W], ctx: ScoreContext<W>) => Promise<Outcome>;
 
 const SCORERS: { [W in BenchWorkload]: Scorer<W> } = {
@@ -693,6 +755,7 @@ const SCORERS: { [W in BenchWorkload]: Scorer<W> } = {
   describe,
   websearch,
   agent,
+  recipe,
 };
 
 /** Runs and scores one case. Throws only `BudgetRefused`. */

@@ -10,6 +10,7 @@
  */
 import type { FairUse, MemberLimits } from "./account";
 import type { AiSettings, CreatedInvite, Invite, InviteList, WebSearchTrial } from "./admin";
+import type { FeedPreview, FeedRecipe, ManagedFeed, ManagedFeedDetail } from "./feeds";
 import type { JobRun, JobState } from "./jobs";
 
 /** The admin a portal session belongs to. */
@@ -488,6 +489,27 @@ export interface AdminApi {
     on: boolean,
   ): Promise<Answer<PortalIntegration[] | Failed>>;
 
+  /** The feeds made from pages (issue #154), failing ones first. None says who asked for it. */
+  feeds(token: string): Promise<Answer<ManagedFeed[]>>;
+  feed(token: string, id: string): Promise<Answer<ManagedFeedDetail | Failed>>;
+  /** What a recipe finds on the feed's page as it is now. Changes nothing. */
+  previewFeed(token: string, id: string, recipe: unknown): Promise<Answer<FeedPreview | Failed>>;
+  /** Changes a feed's name or recipe. The input is `{ title, recipe }`. */
+  changeFeed(
+    token: string,
+    id: string,
+    input: unknown,
+  ): Promise<Answer<ManagedFeedDetail | Failed>>;
+  /** Has a model write a new recipe for the page as it is now. It is shown, not saved. */
+  repairFeed(
+    token: string,
+    id: string,
+  ): Promise<Answer<{ recipe: FeedRecipe; preview: FeedPreview } | Failed>>;
+  setFeedPaused(token: string, id: string, paused: boolean): Promise<Answer<ManagedFeed | Failed>>;
+  /** Reads the feed's page now. */
+  runFeed(token: string, id: string): Promise<Answer<ManagedFeed | Failed>>;
+  removeFeed(token: string, id: string): Promise<Answer<{ ok: true } | Failed>>;
+
   models(token: string): Promise<Answer<AiSettings>>;
   /** Sets a workload's model. The setting is an `AiSetting` of the workload's kind. */
   setModel(
@@ -572,6 +594,14 @@ export const ADMIN_API_METHODS = [
   "statistics",
   "integrations",
   "setIntegration",
+  "feeds",
+  "feed",
+  "previewFeed",
+  "changeFeed",
+  "repairFeed",
+  "setFeedPaused",
+  "runFeed",
+  "removeFeed",
   "models",
   "setModel",
   "resetModel",

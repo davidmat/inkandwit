@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+
+
+
+<html lang="en-US">
+
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width" />
+<link rel="profile" href="http://gmpg.org/xfn/11" />
+
+<title>Krebs on Security &#8211; In-depth security news and investigation</title>
+<meta name='robots' content='max-image-preview:large' />
+<link rel='dns-prefetch' href='//fonts.googleapis.com' />
+<link rel="alternate" type="application/rss+xml" title="Krebs on Security &raquo; Feed" href="https://krebsonsecurity.com/feed/" />
+<link rel="alternate" type="application/rss+xml" title="Krebs on Security &raquo; Comments Feed" href="https://krebsonsecurity.com/comments/feed/" />
+
+<link rel='stylesheet' id='colorbox-theme1-css' href='https://krebsonsecurity.com/wp-content/plugins/jquery-lightbox-for-native-galleries/colorbox/theme1/colorbox.css?ver=1.3.14' type='text/css' media='screen' />
+
+<link rel='stylesheet' id='wp-block-library-css' href='https://krebsonsecurity.com/wp-includes/css/dist/block-library/style.min.css?ver=6.6.9' type='text/css' media='all' />
+
+<link rel='stylesheet' id='contact-form-7-css' href='https://krebsonsecurity.com/wp-content/plugins/contact-form-7/includes/css/styles.css?ver=5.8.2' type='text/css' media='all' />
+<link rel='stylesheet' id='publisho-style-css' href='https://krebsonsecurity.com/wp-content/themes/kos-mar2021/style.css?subver=1.2&#038;ver=6.6.9' type='text/css' media='all' />
+
+<link rel='stylesheet' id='publisho-custom-style-css' href='https://krebsonsecurity.com/wp-content/themes/kos-mar2021/custom.css?subver=1.2&#038;ver=6.6.9' type='text/css' media='all' />
+
+<link rel='stylesheet' id='fontawesome-css-css' href='https://krebsonsecurity.com/wp-content/themes/kos-mar2021/fonts/font-awesome.min.css?ver=6.6.9' type='text/css' media='all' />
+<link rel='stylesheet' id='publisho_custom_fonts-css' href='//fonts.googleapis.com/css?family=Roboto%3Aregular%2Citalic%2C500%26subset%3Dlatin%2C' type='text/css' media='screen' />
+
+<link rel="https://api.w.org/" href="https://krebsonsecurity.com/wp-json/" /><link rel="EditURI" type="application/rsd+xml" title="RSD" href="https://krebsonsecurity.com/xmlrpc.php?rsd" />
+<meta name="generator" content="WordPress 6.6.9" />
+
+	<link rel="stylesheet" href="https://krebsonsecurity.com/wp-content/plugins/jspullquotes/resources/jspullquotes-core.css" type="text/css" />
+	<link rel="stylesheet" href="https://krebsonsecurity.com/wp-content/plugins/jspullquotes/resources/jspullquotes-default.css" type="text/css" />
+
+
+
+
+	</head>
+<body class="home blog custom-background custom-background-white single-author frontp hfeed">
+<div id="page" class="site">
+
+	<div class="themonic-logo themonic-ad3"><div class="a-statement">Advertisement</div><a href="https://spycloud.com/check-your-exposure/?utm_medium=paid-ads&amp;utm_source=third-party&amp;utm_term=banner&amp;utm_campaign=ads-cye-krebs-2026&amp;cid=701UM00000o23RgYAI">
+<img src="/b-spycloud/5.png">
+</a></div>
+	<div class="themonic-logo themonic-ad6"><div class="a-statement">Advertisement</div><a href="https://flashpoint.io/ignite/?utm_source=krebsonsecurity&amp;utm_medium=display&amp;utm_campaign=brand-ignite&amp;utm_content=noise-a">
+<img src="/b-flashpoint/6.png">
+</a></div>
+	<nav id="site-navigation" class="themonic-nav" role="navigation">
+	</nav>
+	<div class="clear"></div>
+	<header id="masthead" class="site-header" role="banner">
+ 					<div class="desktop-social">
+						<div class="socialmedia">
+							<a href="http://twitter.com/briankrebs" target="_blank"><i class="fa fa-twitter"></i></a>
+															<a class="rss" href="https://krebsonsecurity.com/feed/" target="_blank"><i class="fa fa-rss"></i></a>
+									<a class="rss" href="https://www.linkedin.com/in/bkrebs/" target="_blank"><i class="fa fa-linkedin"></i></a>
+								</div>
+				 	</div>
+
+
+		<div class="themonic-logo responsive-img-container">
+			<a href="https://krebsonsecurity.com/" title="Krebs on Security" rel="home"><img src="https://krebsonsecurity.com/wp-content/uploads/2021/03/kos-27-03-2021.jpg" alt="Krebs on Security"></a>
+		</div>
+
+					<div class="mobile-social">
+						<div class="socialmedia">
+							<a href="http://twitter.com/briankrebs" target="_blank"><i class="fa fa-twitter"></i></a>
+															<a class="rss" href="https://krebsonsecurity.com/feed/" target="_blank"><i class="fa fa-rss"></i></a>
+									<a class="rss" href="https://www.linkedin.com/in/bkrebs/" target="_blank"><i class="fa fa-linkedin"></i></a>
+								</div>
+					</div>
+
+
+		<nav id="site-navigation" class="themonic-nav" role="navigation">
+			<a class="assistive-text" href="#content" title="Skip to content">Skip to content</a>
+			<div id="menu-top" class="nav-menu"><ul>
+<li class="current_page_item"><a href="https://krebsonsecurity.com/">Home</a></li><li class="page_item page-item-2"><a href="https://krebsonsecurity.com/about/">About the Author</a></li>
+<li class="page_item page-item-645"><a href="https://krebsonsecurity.com/cpm/">Advertising/Speaking</a></li>
+</ul></div>
+		</nav>
+		<div class="clear"></div>
+	</header>
+	<div id="main" class="wrapper">
+		<div id="primary" class="site-content">
+
+
+
+		<div id="content" role="main">
+
+		<article id="post-74848" class="post-74848 post type-post status-publish format-standard has-post-thumbnail hentry category-sunshine category-data-breaches category-neer-do-well-news tag-abdel-kahim-el-ahmadi tag-adel-zohair-el-mainy tag-allison-nixon tag-austin-larsen tag-charles-carmakal tag-gabriel-kimiaie-asadi-bildstein tag-gnostic-players tag-google-threat-intelligence-group tag-instructure tag-iverify tag-kuroi tag-lapsus tag-pepijn-van-der-stap tag-raphael-lenoir tag-rtl tag-salesloft tag-salesloft-drift tag-scattered-lapsus-hunters tag-scattered-spider tag-sebastien-raoult tag-sezyo-kaizen tag-shinyhunters tag-snowflake tag-teampcp tag-the-department-of-justice tag-unit-221b">
+				<header class="entry-header">
+						<h2 class="entry-title">
+				<a href="https://krebsonsecurity.com/2026/12/alleged-shinyhunters-members-indicted-as-murder-for-hire-details-emerge/" title="Permalink to Alleged ShinyHunters Members Indicted as Murder-for-Hire Details Emerge" rel="bookmark">Alleged ShinyHunters Members Indicted as Murder-for-Hire Details Emerge</a>
+			</h2>
+					<div class="clear"></div>
+	<div class="btm-wrap">
+	<div class="below-title-meta">
+		<div class="adt">
+
+
+
+				<span class="date updated">December 21, 2026</span>
+
+        </div>
+		<div class="adt-comment">
+		<span><a class="link-comments" href="https://krebsonsecurity.com/2026/12/alleged-shinyhunters-members-indicted-as-murder-for-hire-details-emerge/#comments">3 Comments</a></span>
+        </div>    <div class="clear"></div>
+    </div>
+	</div>
+
+						</header>
+
+							<div class="entry-content">
+												<p><strong>The Department of Justice</strong> (DOJ) today unsealed an indictment against two French nationals wanted for alleged involvement with <strong>ShinyHunters</strong>, a prolific data theft and cyber extortion group. Meanwhile, the alleged leader of the cybercrime gang faced murder-for-hire charges in a Netherlands court today, where he was accused of plotting to kill one of the French suspects and a security researcher at Google.</p>
+<p>First emerging in 2020, ShinyHunters has taken credit for hundreds of data breaches that followed a tried-and-true playbook: Gain access to protected databases and threaten to publish the stolen information unless an extortion payment is made. Most of the group&#8217;s core founding members are believed to hail from France, and today the DOJ unsealed <a href="https://www.justice.gov/sites/default/files/2026-12/shinyhunters_indictment_0.pdf" target="_blank" rel="noopener">an indictment (PDF)</a> against two alleged ShinyHunters founders who were arrested by French authorities on cybercrime charges in June 2025.</p>
+<p>The U.S. government alleges that<strong> Adel Zohair El Mainy</strong>, 23, of Bolbec, France, and 28-year-old <strong>Raphael Lenoir</strong>, a.k.a. &#8220;Hollow,&#8221; &#8220;Clown Piece,&#8221; and &#8220;Trihash,&#8221; played an integral role in the group&#8217;s initial operations and recent resurgence. The indictment charges that both men were founders of the cybercrime community <strong>BreachForums</strong>, where ShinyHunters would routinely recruit affiliates and sell or publish the data from victims who refused to pay. The indictment states that the two men also operated social media accounts that would boast about big breaches to drive traffic to the forum and attract prospective buyers.</p>
+<p>Prosecutors allege both men participated in intrusions between 2020 and 2021 that stole data from more than 60 companies. The government further alleges El Mainy used the hacker handles &#8220;Yuro&#8221; and &#8220;YuroSH,&#8221; and that between 2023 and 2025 he was involved in schemes to extort at least 30 hacking victims. According to the DOJ, both El Mainy and Lenoir remain in custody in France pending trial.</p>
+<p>Experts say ShinyHunters has morphed over the years from a tight-knit group of mostly French criminal hackers into more of a decentralized network of threat actor groups operating under a common alias that operates cybercrime forums and pays freelancers to steal data from companies on its behalf. In 2025, the group absorbed refugees from two rival cybercrime gangs &#8212; <a href="https://krebsonsecurity.com/tag/scattered-spider/" target="_blank" rel="noopener">Scattered Spider</a> and <a href="https://krebsonsecurity.com/?s=lapsus%24" target="_blank" rel="noopener">Lapsus$</a> &#8212; launching one successful cybercrime campaign after another by compromising cloud-based services used by some of the world&#8217;s largest organizations.</p>
+<p>But ShinyHunters would eventually succumb to infighting over control of the group&#8217;s operations. On June 12, 2025, the official ShinyHunters account on Telegram published booking photos and personal details of El Mainy and Lenoir, naming them as members and linking them to cyber extortion activity attributed to ShinyHunters.</p>
+<div id="attachment_74854" class="wp-caption aligncenter"><a href="https://krebsonsecurity.com/wp-content/uploads/2026/12/trihash-yurosh.png" target="_blank" rel="noopener"><img fetchpriority="high" decoding="async" aria-describedby="caption-attachment-74854" class="wp-image-74854" src="https://krebsonsecurity.com/wp-content/uploads/2026/12/trihash-yurosh.png" alt="" width="750" height="413" /></a><p id="caption-attachment-74854" class="wp-caption-text">Police booking photos released by the ShinyHunters Telegram account, along with a statement blaming the two for most of the group&#8217;s extortion attacks. Pictured on the left is Raphael Lenoir aka Hollow/Trihash, and Adel El Mainy, aka Yuro and YuroSH.</p></div>
+<p>Around that same time, French authorities arrested El Mainy and Lenoir for alleged cybercrime activities, along with two other defendants identified by the handles &#8220;Noct&#8221; and &#8220;Mizaru/Depressed.&#8221; [A review of online postings from both YuroSH and Mizaru finds the two knew each other prior to the formation of ShinyHunters, and had previously hacked together in various legal &#8220;capture-the-flag&#8221; competitions wherein contestants compete to exploit intentionally planted security vulnerabilities or find hidden targets on a controlled network].</p>
+<p>Thanks to testimony today in a Dutch courtroom, we now have a better idea which alleged ShinyHunters member was likely responsible for outing El Mainy and Lenoir as founding members of the group. In mid-September 2026, Dutch authorities <a href="https://krebsonsecurity.com/2026/09/dutch-police-arrest-reformed-hacker-in-shiny-hunters-investigation/" target="_blank" rel="noopener">arrested</a> convicted cybercriminal <strong>Pepijn van der Stap</strong>, 24, on suspicion of orchestrating extortions for ShinyHunters and on charges that he hatched a murder-for-hire scheme targeting two people.</p>
+<p>Van der Stap was previously convicted in 2023 in connection with a string of data thefts and extortions that prosecutors said earned between €1.5 million and €2.7 million. At his trial in late 2023, van der Stap admitted that he lived a Dr. Jekyll and Mr. Hyde existence, secretly using the hacker handle “<strong>Umbreon</strong>” to extort victims. By day, however, van der Stap was working as a software engineer at the Amsterdam-based cybersecurity startup <strong>Hadrian</strong>, while volunteering at the <strong>Dutch Institute for Vulnerability Disclosure</strong> (DIVD), a nonprofit security research group.</p>
+<p>Van der Stap confessed to his data theft and extortion activity at trial, and was sentenced to four years in prison (one of which was suspended). By the time he was <a href="https://krebsonsecurity.com/2026/09/dutch-police-arrest-reformed-hacker-in-shiny-hunters-investigation/" target="_blank" rel="noopener">rearrested by the Dutch police</a> in connection with ShinyHunters in September 2026, van der Stap was once again employed at a local cybersecurity firm and in charge of its offensive cybersecurity team. <a href="https://krebsonsecurity.com/2026/12/alleged-shinyhunters-members-indicted-as-murder-for-hire-details-emerge/#more-74848" class="more-link">Continue reading <span class="meta-nav">&rarr;</span></a></p>
+											</div>
+
+
+
+	<footer class="entry-meta">
+
+
+	</footer>
+
+	</article>
+	<div id="between_article_ad" class="themonic-ad5"><a href="https://spycloud.com/check-your-exposure/?utm_medium=paid-ads&amp;utm_source=third-party&amp;utm_term=banner&amp;utm_campaign=ads-cye-krebs-2026&amp;cid=701UM00000o23RgYAI">
+<img src="/b-spycloud/4.png">
+</a></div>	<article id="post-74668" class="post-74668 post type-post status-publish format-standard has-post-thumbnail hentry category-sunshine category-latest-warnings category-comingstorm category-patches category-web-fraud-2-0 tag-artex tag-cairn tag-censys tag-chris-krebs tag-chris-ueland tag-cve-2026-142748 tag-cybersecurity-and-infrastructure-security-agency tag-cyberstrikeai tag-fbi tag-hunt-intelligence tag-huntress tag-infrawatch tag-norforge tag-patrick-gray tag-risky-business tag-snorre-fagerland">
+				<header class="entry-header">
+						<h2 class="entry-title">
+				<a href="https://krebsonsecurity.com/2026/12/ai-attack-tools-are-making-margin-calls-on-tech-debt/" title="Permalink to AI Attack Tools are Making Margin Calls on Tech Debt" rel="bookmark">AI Attack Tools are Making Margin Calls on Tech Debt</a>
+			</h2>
+					<div class="clear"></div>
+	<div class="btm-wrap">
+	<div class="below-title-meta">
+		<div class="adt">
+
+
+
+				<span class="date updated">December 15, 2026</span>
+
+        </div>
+		<div class="adt-comment">
+		<span><a class="link-comments" href="https://krebsonsecurity.com/2026/12/ai-attack-tools-are-making-margin-calls-on-tech-debt/#comments">40 Comments</a></span>
+        </div>    <div class="clear"></div>
+    </div>
+	</div>
+
+						</header>
+
+							<div class="entry-content">
+												<p>The recent proliferation of easy to use AI-based cyberattack platforms has unleashed a torrent of data breaches and tech outages across corporate America and the U.S. government in recent weeks. Security experts warn these attack platforms help to streamline and speed up intrusions, and that cybercriminals are finding rampant success with them not by exploiting novel &#8220;zero-day&#8221; vulnerabilities but by rapidly pinpointing where organizations have buried their infosec skeletons.</p>
+<p>The FBI recently joined many security firms in <a href="https://www.ic3.gov/PSA/2026/PSA261205" target="_blank" rel="noopener">warning</a> about a spike in automated attacks from <strong>ARTEX</strong>, an AI-based autonomous penetration testing tool first released on GitHub in July 2026. ARTEX&#8217;s developer pulled the code offline in October after media reports identified its use in a growing number of cyber intrusions, but by that time the code had already been incorporated or &#8220;forked&#8221; into several dozen open-source copycat variants, with names like <strong>CyberStrikeAI</strong> and <strong>Cairn</strong>.</p>
+<p>Experts say ARTEX and its ilk work by rapidly finding and chaining together multiple low-level misconfigurations, vulnerabilities, and exposed credentials to gain administrative control over a target. Using these platforms requires little to no technical sophistication, apart from connecting them to accounts at large language model (LLM) providers &#8212; particularly China-based LLMs that have fewer (or at least more pliable) guardrails restricting what users can do on their platforms.</p>
+<p>Using natural language instructions, attackers can simply tell ARTEX what to attack or what they&#8217;re after, and the platform will spin up multiple AI &#8220;agents&#8221; that try to achieve that goal by aggressively probing the target and any of its suppliers and partners for known security weaknesses and exposed secrets. This rather &#8220;noisy&#8221; activity can include exploiting unpatched systems, brute-force &#8220;password spraying&#8221; attacks to break into online accounts, and poring over all public code commits made by employees at the targeted app, website or network in the hunt for leaked API keys.</p>
+<p>According to the FBI, ARTEX excels at &#8220;identifying and exploiting peripheral systems receiving less security attention than flagship applications, including partner and supplier portals, mobile backends, employee applications, sales-support systems, legacy services, third party integrations, and applications created across different business units.&#8221;</p>
+<p>There is a phrase in the lexicon of information security called &#8220;tech debt&#8221; that aptly describes why these autonomous attack platforms are having so much success right now. Put simply, tech debt is the accumulation and continued use of outdated IT infrastructure that is unpalatably expensive and/or inconvenient to replace. It describes a pattern of &#8220;security by obscurity&#8221; that involves hiding and limiting access to all of the IT stuff that&#8217;s woefully insecure, often while repeatedly kicking the can down the road on a variety of important security initiatives.</p>
+<p>Tech debt often flows from a failure to revisit critical security assumptions made eons ago in Internet time, such as the amount of resources an attacker would likely need to exploit security gaps, or the likelihood of certain types of cyberattacks. But as the FBI explained in its warning, tools like ARTEX provide robust automation for the time-consuming phases of attacks &#8212; vulnerability enumeration and exploitation &#8212; meaning that even small shoestring-budget threat groups can now run concurrent intrusion campaigns at a scale previously unavailable to them.</p>
+<p><strong>Patrick Gray</strong>, co-host of the <strong>Risky Business</strong> podcast, put it succinctly in <a href="https://risky.biz/RB859/" target="_blank" rel="noopener">a recent show</a> that examined a spate of ARTEX-fueled breaches, noting that tons of organizations are still laboring under the delusion that it would take an entire army of attackers, nation-state level resources, and incredible persistence to break their security.</p>
+<p>&#8220;I think there&#8217;s a lot of chickens coming home to roost,&#8221; Gray said. &#8220;I think for too long people really have relied on the fact that there aren&#8217;t enough man hours in the underground to go and exploit everything, and AI changes that.&#8221;</p>
+<p>Many of these attack frameworks lack basic authentication features and are wide open to anyone who wishes to abuse them. Security firms report that they are increasingly finding wildly different types of threat actors conducting attack campaigns at the same time from the same hosts, which can muddy the waters and make correctly attributing cyberattacks more challenging.</p>
+<p>&#8220;There are overlaps right now between the tools, the models, and the actors,&#8221; said <strong>Chris Krebs</strong>, former director of the Cybersecurity and Infrastructure Security Agency (CISA), in an interview with KrebsOnSecurty [no relation].</p>
+<p>&#8220;A Chinese criminal group might be using the exact same operational setup as an MSS actor [China&#8217;s Ministry of State Security], so that their workflow and everything about it are going to be substantially the same as a state actor,&#8221; Krebs said. &#8220;There are a lot of people doing these attacks that don&#8217;t have the operational security you&#8217;d typically associate with a successful cybercrime group. So they&#8217;re leaving things wide open, making notes sitting on an unsecured server, and you can see everything.&#8221; <a href="https://krebsonsecurity.com/2026/12/ai-attack-tools-are-making-margin-calls-on-tech-debt/#more-74668" class="more-link">Continue reading <span class="meta-nav">&rarr;</span></a></p>
+											</div>
+
+
+
+	<footer class="entry-meta">
+
+
+	</footer>
+
+	</article>
+	<div class="themonic-ad2"><div class="a-statement">Advertisement</div></div>	<article id="post-74753" class="post-74753 post type-post status-publish format-standard has-post-thumbnail hentry category-sunshine category-breadcrumbs category-latest-warnings category-neer-do-well-news category-russias-war-on-ukraine category-web-fraud-2-0 tag-certa-payments tag-cryptomus tag-domaintools-com tag-enigmoss tag-eranet-international-ltd tag-global-domain-group-llc tag-heleket tag-richard-sanders tag-tavrion tag-trm-labs tag-xeltox-enterprises">
+				<header class="entry-header">
+						<h2 class="entry-title">
+				<a href="https://krebsonsecurity.com/2026/12/sanctioned-exchange-cryptomus-rebrands-embraces-botnet-model/" title="Permalink to Sanctioned Exchange Cryptomus Rebrands, Embraces Botnet Model" rel="bookmark">Sanctioned Exchange Cryptomus Rebrands, Embraces Botnet Model</a>
+			</h2>
+					<div class="clear"></div>
+	<div class="btm-wrap">
+	<div class="below-title-meta">
+		<div class="adt">
+
+
+
+				<span class="date updated">December 11, 2026</span>
+
+        </div>
+		<div class="adt-comment">
+		<span><a class="link-comments" href="https://krebsonsecurity.com/2026/12/sanctioned-exchange-cryptomus-rebrands-embraces-botnet-model/#comments">9 Comments</a></span>
+        </div>    <div class="clear"></div>
+    </div>
+	</div>
+
+						</header>
+
+							<div class="entry-content">
+												<p><strong>Cryptomus</strong>, a cybercrime-friendly cryptocurrency exchange recently sanctioned by the United Kingdom for processing billions of dollars in transactions benefiting Russian banks, is now undertaking its fifth reincarnation. In the weeks since the U.K. sanctions, Cryptomus &#8212; currently transitioning to a new brand name &#8220;<strong>Enigmoss</strong>&#8221; &#8212; has adopted a botnet-like infrastructure that can rapidly swap in a new customer-facing storefront and brand if the exchange&#8217;s domains are seized or sanctioned.</p>
+<p>On October 8, the U.K. <a href="https://assets.publishing.service.gov.uk/media/6ac767c6e8ef5609e7c93369/Sanctions_Notice__Russia__8_October_2026.pdf" target="_blank" rel="noopener">issued sanctions</a> (PDF) against Cryptomus — previously known as <strong>Xeltox Enterprises</strong> and <strong>Certa Payments</strong> — for processing payments that benefit the Russian government and its financial institutions. The sanctions froze Cryptomus assets at U.K. banks, and barred British companies from offering it any business, virtual or otherwise.</p>
+<p>As noted in our 2024 investigation <a href="https://krebsonsecurity.com/2024/12/how-cryptocurrency-turns-to-cash-in-russian-banks/" target="_blank" rel="noopener">How Cryptocurrency Turns to Cash in Russian Banks</a>, Cryptomus has long been a key payment processor for dozens of cryptocurrency exchanges and websites hawking services advertised on cybercrime forums. The company has changed its name several times since emerging in 2022, most recently to “<strong>Heleket</strong>” last year after the Canadian government levied <a href="https://krebsonsecurity.com/2025/10/canada-fines-cybercrime-friendly-cryptomus-176m/" target="_blank" rel="noopener">a record CAD $176 million fine</a> against the platform for anti-money laundering (AML) violations.</p>
+<p>Canada&#8217;s financial regulators charged that Xeltox/Cryptomus emerged as a frequent conduit for payments originating from Iran in the latter half of 2024, and that it failed to report thousands of transactions linked to sanctions evasion, fraud, ransomware, darknet markets, and child exploitation.</p>
+<div id="attachment_74775" class="wp-caption aligncenter"><img decoding="async" aria-describedby="caption-attachment-74775" class=" wp-image-74775" src="https://krebsonsecurity.com/wp-content/uploads/2026/12/cryptomus-heleket-appeal.png" alt="" width="750" height="330" /><p id="caption-attachment-74775" class="wp-caption-text">A table taken from a 2,000-page &#8220;appeal book&#8221; filed in August 2026 by Xeltox Enterprises Ltd., contesting a record CAD $176 million fine from Canadian regulators.</p></div>
+<p>In April 2026, the blockchain analysis firm <strong>TRM Labs</strong> <a href="https://www.trmlabs.com/resources/intel-library/cryptomus" target="_blank" rel="noopener">found</a> Cryptomus had processed more than $7 billion in transactions since its inception in 2022. TRM noted that Cryptomus’s transaction volume cratered after the platform instituted new “know your customer” or KYC rules, and that the cryptocurrency platform responded to the Canadian fines by launching Heleket as a parallel service that continued to offer no-KYC payment processing.</p>
+<p>Xeltox has <a href="https://www.theglobeandmail.com/business/economy/article-cryptocurrency-firm-appeals-176-million-fine-by-fintrac/" target="_blank" rel="noopener">appealed the record penalty</a> with Canada&#8217;s Federal Court, arguing that regulators erred in concluding that Xeltox and Cryptomus are &#8220;functionally the same entity.&#8221; Xeltox said it merely licenses the Cryptomus platform from a Panama-based company called Padel West S.A., and maintains that Xeltox shouldn&#8217;t be held responsible for transactions conducted by other licensees. Attorneys for Xeltox did not respond to a request for comment.</p>
+<p>An analysis of the domains invoked by Heleket&#8217;s mobile payment apps and APIs indicates that in the days surrounding the U.K. sanctions, the Heleket organization registered several dozen new payment-related names, including enigmoss[.]com, rootpeek[.]com, cryptomire[.]com, noctapay[.]com, amlkey[.]com, flagaml[.]com, tokenaml[.]com, zlatopay[.]com and zlatocard[.]com.</p>
+<p>All of the domains were registered in rapid bursts through <strong>Global Domain Group LLC</strong>, and most are currently pointing to the same Internet address &#8212; 70.34.245,42 &#8212; which is registered to a Florida internet provider and maps to a server in Poland, according to <strong>DomainTools.com</strong>.</p>
+<p>Between November 2 and 3, initial code commits landed in a brand new <a href="http://github.com/enigmoss" target="_blank" rel="noopener">Enigmoss account on GitHub</a>, advertising four &#8220;<strong>Enigmoss Project API v4</strong>&#8221; software development kits (SDKs) that integrate the exchange&#8217;s payment platform into mobile apps and websites. The Enigmoss SDK files are identical in name to the four SDKs on <a href="https://github.com/Heleket" target="_blank" rel="noopener">Heleket&#8217;s GitHub page</a>.</p>
+<p>On or around November 9, Heleket began halting withdrawals, with its Telegram account citing a &#8220;technical issue&#8221; amid <a href="https://blog.globalledger.io/research-investigations/heleket-wallets-drained" target="_blank" rel="noopener">press reports</a> of unauthorized attempted withdrawals. On November 13, Heleket&#8217;s registrar Namecheap placed heleket[.]com on client hold status, which blocked the domain from resolving.</p>
+<p>The following day, <strong>heleket[.]hk</strong> was registered at <strong>Eranet International Ltd.</strong>, the same registrar used by cryptomus[.]com. Less than 48 hours after Namecheap suspended Heleket&#8217;s .com domain, the <a href="https://github.com/enigmoss/python-sdk/blob/main/CHANGELOG.md" target="_blank" rel="noopener">new Enigmoss SDKs</a> &#8212; published across <strong>GitHub</strong>, <strong>Packagist</strong>, <strong>npm</strong> and <strong>PyPI</strong> &#8212; all added a fallback domain: <strong>tavrion[.]org</strong>.</p>
+<p>The new SDKs make it so that if a payment API or domain is seized or blocked, any merchant servers using the platform to process payments will automatically query tavrion[.]org within a few seconds to pull a signed replacement payment API domain while simultaneously swapping the customer-facing checkout brand. Curiously, this fallback domain is currently parked at the Russian-language domain and virtual private server reseller <strong>HQClouds</strong>, where the rest of Heleket&#8217;s new payment-themed domains reside.</p>
+<div id="attachment_74780" class="wp-caption aligncenter"><img decoding="async" aria-describedby="caption-attachment-74780" class=" wp-image-74780" src="https://krebsonsecurity.com/wp-content/uploads/2026/12/enigmoss-python-sdk-tavrion.png" alt="" width="749" height="505" /><p id="caption-attachment-74780" class="wp-caption-text">The Tavrion fallback domain can be seen in the SDKs for Enigmoss, the new rebranded Cryptomus. Image: github.com/enigmoss</p></div>
+<p>Certificate transparency logs for the newly registered rootpeek[.]com and cryptomire[.]com show several live public API documentation portals for these domains that are verbatim from the documentation pages at heleket[.]hk, with the same five language options for the website and all set to Moscow Time (UTC+3).</p>
+<div id="attachment_74785" class="wp-caption aligncenter"><img loading="lazy" decoding="async" aria-describedby="caption-attachment-74785" class=" wp-image-74785" src="https://krebsonsecurity.com/wp-content/uploads/2026/12/sslmate-rootpeek.png" alt="" width="749" height="295" /><p id="caption-attachment-74785" class="wp-caption-text">Certificate transparency logs from sslmate.com reveal documentation portals with texts taken verbatim from Heleket documentation.</p></div>
+<p>Historical DNS records from DomainTools reveal a number of online merchants which previously relied on Heleket to process cryptocurrency transactions recently shifted to using and publicly referencing Enigmoss instead. For example, the disposable SMS number service <strong>MistSMS</strong> still references Heleket in its DNS records, but recent posts on the site state that payments are now being processed through Enigmoss. Ditto for the mobile number service <strong>eSIMgrove</strong>, which names Enigmoss and Cryptomus while its homepage HTML still carries meta tags for Heleket. <a href="https://krebsonsecurity.com/2026/12/sanctioned-exchange-cryptomus-rebrands-embraces-botnet-model/#more-74753" class="more-link">Continue reading <span class="meta-nav">&rarr;</span></a></p>
+											</div>
+
+
+
+	<footer class="entry-meta">
+
+
+	</footer>
+
+	</article>
+		<article id="post-74762" class="post-74762 post type-post status-publish format-standard has-post-thumbnail hentry category-latest-warnings category-comingstorm category-patches tag-chris-goettl tag-cve-2026-139934 tag-cve-2026-145693 tag-cve-2026-145705 tag-cve-2026-42897 tag-iisbleed tag-ivanti tag-microsoft tag-patch-tuesday-december-2026 tag-sans-internet-storm-center tag-satnam-narang tag-tenable">
+				<header class="entry-header">
+						<h2 class="entry-title">
+				<a href="https://krebsonsecurity.com/2026/12/microsoft-patches-1300-flaws-warns-of-exchange-zero-day/" title="Permalink to Microsoft Patches 1,300+ Flaws, Warns of Exchange Zero-Day" rel="bookmark">Microsoft Patches 1,300+ Flaws, Warns of Exchange Zero-Day</a>
+			</h2>
+					<div class="clear"></div>
+	<div class="btm-wrap">
+	<div class="below-title-meta">
+		<div class="adt">
+
+
+
+				<span class="date updated">December 8, 2026</span>
+
+        </div>
+		<div class="adt-comment">
+		<span><a class="link-comments" href="https://krebsonsecurity.com/2026/12/microsoft-patches-1300-flaws-warns-of-exchange-zero-day/#comments">14 Comments</a></span>
+        </div>    <div class="clear"></div>
+    </div>
+	</div>
+
+						</header>
+
+							<div class="entry-content">
+												<p><strong>Microsoft</strong> today released updates to plug more than 1,300 security holes in <strong>Windows</strong> and related software, the second-largest Patch Tuesday ever for Redmond. The software giant also warned that attackers are exploiting a critical, as-yet unpatched bug in <strong>Outlook Web Access</strong> to read or send email from vulnerable <strong>Exchange Server</strong> mailboxes.</p>
+<div id="attachment_74767" class="wp-caption aligncenter"><img loading="lazy" decoding="async" aria-describedby="caption-attachment-74767" class=" wp-image-74767" src="https://krebsonsecurity.com/wp-content/uploads/2026/12/ss-awstoys.png" alt="" width="750" height="557" /><p id="caption-attachment-74767" class="wp-caption-text">Shutterstock.com: @awstoys.</p></div>
+<p>The closing Patch Tuesday for 2026 addressed at least 1,326 vulnerabilities, including 105 Microsoft rated &#8220;critical,&#8221; meaning attackers can exploit them to seize remote control over a vulnerable system with little or no help from users.</p>
+<p>Microsoft disclosed on Sunday, December 6 that attackers are exploiting a cross-site scripting bug in Outlook Web Access (<a href="https://msrc.microsoft.com/update-guide/en-US/advisory/CVE-2026-145693" target="_blank" rel="noopener">CVE-2026-145693</a>). <strong>Adam Barnett</strong> at <strong>Rapid7</strong> said an attacker could exploit the flaw by sending an email with a malicious script to an Exchange Server, hoping that a user will then view the email using Outlook on the Web (OWA). Once the malicious email is viewed, the attacker can read or send mail as the victim. <a href="https://krebsonsecurity.com/2026/12/microsoft-patches-1300-flaws-warns-of-exchange-zero-day/#more-74762" class="more-link">Continue reading <span class="meta-nav">&rarr;</span></a></p>
+											</div>
+
+
+
+	<footer class="entry-meta">
+
+
+	</footer>
+
+	</article>
+		<article id="post-74306" class="post-74306 post type-post status-publish format-standard has-post-thumbnail hentry category-sunshine category-data-breaches category-comingstorm tag-clear-secure tag-craig-allen-keefner tag-id-me tag-idscan-net tag-intellicheck tag-nexus tag-persona-identities tag-the-industry-group">
+				<header class="entry-header">
+						<h2 class="entry-title">
+				<a href="https://krebsonsecurity.com/2026/12/lawmakers-probe-data-security-at-id-verification-firms/" title="Permalink to Lawmakers Probe Data Security at ID Verification Firms" rel="bookmark">Lawmakers Probe Data Security at ID Verification Firms</a>
+			</h2>
+					<div class="clear"></div>
+	<div class="btm-wrap">
+	<div class="below-title-meta">
+		<div class="adt">
+
+
+
+				<span class="date updated">December 2, 2026</span>
+
+        </div>
+		<div class="adt-comment">
+		<span><a class="link-comments" href="https://krebsonsecurity.com/2026/12/lawmakers-probe-data-security-at-id-verification-firms/#comments">37 Comments</a></span>
+        </div>    <div class="clear"></div>
+    </div>
+	</div>
+
+						</header>
+
+							<div class="entry-content">
+												<p>Lawmakers in the House and Senate are investigating the data security and privacy practices of leading ID verification companies, following the recent data breach at <strong>IDScan.net</strong> that exposed digital scans of more than 153 million drivers licenses from people in the United States and Canada. Meanwhile, a study examining more than two dozen vendors in the ID verification kiosk market finds many do not publish information about their image handling and retention policies, and that these decisions are often left up to commercial customers and system integrators.</p>
+<div id="attachment_74738" class="wp-caption aligncenter"><img loading="lazy" decoding="async" aria-describedby="caption-attachment-74738" class=" wp-image-74738" src="https://krebsonsecurity.com/wp-content/uploads/2026/12/idcheckvendorletter.png" alt="" width="709" height="847" /><p id="caption-attachment-74738" class="wp-caption-text">A Nov. 23 letter to top executives at identity verification firms, sent by Sens. Marsha Blackburn (R-Tenn), Katie Boyd Britt (R-Ala) and Andy Kim (D-NJ), and Reps. Kweisi Mfume D-MD), Brian Schatz (D-HI), and Pete Sessions (R-TX).</p></div>
+<p>In <a href="https://www.schatz.senate.gov/imo/media/doc/nexus_breach_letter.pdf" target="_blank" rel="noopener">a letter</a> (PDF) sent last week to IDScan.net, <strong>Clear Secure</strong>, <strong>Intellicheck</strong>, <strong>ID.me </strong>and <strong>Persona Identities</strong>, a bipartisan group of legislators from both houses of Congress quizzed executives on their data security, sharing and retention practices.</p>
+<p>&#8220;This breach&#8217;s scale warrants additional attention to the data-handling practices of companies like yours,&#8221; the letter reads, referencing our breaking report on the IDScan.net breach. &#8220;Companies like yours should reduce these risks by employing zero-trust architectures, proactively examining vulnerabilities in their systems, and minimizing overall data exposure through limited retention, collection, and sharing of PII where possible.”</p>
+<p>On September 1, 2026, KrebsOnSecurity broke the news that a breach at IDscan.net was <a href="https://krebsonsecurity.com/2026/09/fbi-probes-service-selling-153m-drivers-licenses/" target="_blank" rel="noopener">powering a new identity theft service</a> on the darknet dubbed &#8220;<strong>Nexus</strong>&#8221; that sold digital scans of identity documents on more than 170 million people in North America (Nexus went offline without explanation shortly after that story). Among the records for sale included drivers license scans for high-ranking U.S. government officials such as <strong>Defense Secretary Pete Hegseth</strong> and the assistant director of the FBI.</p>
+<p>The proprietor of Nexus used my Virginia drivers license as a freebie in their initial sales thread advertising the service, and the sample included infrared and ultraviolet scans of my license. These are covert security features that document readers check, and experts warned that a stolen set of these images could function as a template for crafting license forgeries calibrated to defeat automated authentication.</p>
+<div id="attachment_74234" class="wp-caption aligncenter"><img loading="lazy" decoding="async" aria-describedby="caption-attachment-74234" class=" wp-image-74234" src="https://krebsonsecurity.com/wp-content/uploads/2026/09/nexus-phegseth.png" alt="" width="748" height="432" /><p id="caption-attachment-74234" class="wp-caption-text">A record available at the Nexus identity theft service that included the drivers license for U.S. Secretary of Defense Pete Hegseth.</p></div>
+<p>After interviewing nearly a dozen friends and family members whose license scans were also for sale at Nexus, it was clear the images were being siphoned in real time from IDscan.net, an identity verification company in Louisiana whose technology performs more than 21 million verifications monthly.</p>
+<p>That report prompted the FBI to announce it had launched an investigation into the incident, and caused IDscan.net <a href="https://idscan.net/notification-data-security-incident/" target="_blank" rel="noopener">to admit</a> several days later that &#8220;an unauthorized third party gained access to a portion of our cloud environment between April 4, 2026, and September 2, 2026.&#8221;</p>
+<p>Many of the questions lawmakers asked IDscan.net can be answered by reading the company&#8217;s <a href="https://support.idscan.net/veriscan-cloud-portal/data-collection-and-retention" target="_blank" rel="noopener">published documentation</a>, which states that &#8220;the default setting for new customers is to retain all records in our secure cloud,&#8221; and that this setting cannot be changed in the Basic tier. <a href="https://krebsonsecurity.com/2026/12/lawmakers-probe-data-security-at-id-verification-firms/#more-74306" class="more-link">Continue reading <span class="meta-nav">&rarr;</span></a></p>
+											</div>
+
+
+
+	<footer class="entry-meta">
+
+
+	</footer>
+
+	</article>
+		<article id="post-74696" class="post-74696 post type-post status-publish format-standard has-post-thumbnail hentry category-sunshine category-neer-do-well-news category-ransomware category-web-fraud-2-0 tag-juan-ricardo-palacio-escobar tag-lockbit tag-paul-ihme tag-ransomwarehelp-com tag-soteria">
+				<header class="entry-header">
+						<h2 class="entry-title">
+				<a href="https://krebsonsecurity.com/2026/11/cto-of-ransomwarehelp-indicted-for-wire-fraud/" title="Permalink to CTO of &#8216;RansomwareHelp&#8217; Indicted for Wire Fraud" rel="bookmark">CTO of &#8216;RansomwareHelp&#8217; Indicted for Wire Fraud</a>
+			</h2>
+					<div class="clear"></div>
+	<div class="btm-wrap">
+	<div class="below-title-meta">
+		<div class="adt">
+
+
+
+				<span class="date updated">November 20, 2026</span>
+
+        </div>
+		<div class="adt-comment">
+		<span><a class="link-comments" href="https://krebsonsecurity.com/2026/11/cto-of-ransomwarehelp-indicted-for-wire-fraud/#comments">17 Comments</a></span>
+        </div>    <div class="clear"></div>
+    </div>
+	</div>
+
+						</header>
+
+							<div class="entry-content">
+												<p>The chief technology officer and co-founder of <strong>ransomwarehelp.com</strong>, a six year old Florida business that claimed to use &#8220;advanced cryptographic tools&#8221; to restore data locked by ransomware, has been charged with wire fraud after an FBI sting operation found the company was simply paying the attackers for a decryption key and charging victims a markup for work that was never performed.</p>
+<div id="attachment_74706" class="wp-caption aligncenter"><img loading="lazy" decoding="async" aria-describedby="caption-attachment-74706" class=" wp-image-74706" src="https://krebsonsecurity.com/wp-content/uploads/2026/11/ransomwarehelp.png" alt="" width="749" height="344" /><p id="caption-attachment-74706" class="wp-caption-text">A portion of the now-defunct website ransomwarehelp.com.</p></div>
+<p>The website RansomwareHelp urged victims &#8220;Do not pay the ransom!,&#8221; claiming its advanced cryptographic tools could restore 100 percent of data, servers, and systems to their original format, and that there was no need to give in to extortion demands.</p>
+<p>&#8220;Our cryptography experts use proprietary tools and algorithms to achieve 100% data recovery, all backed by a success rate of over 99%,&#8221; the website enthused, claiming the company had over 28 years of experience and a team of 80 experts in cryptography, cybersecurity, forensic analysis and reverse engineering. &#8220;We never promote, intermediate or pay ransom to threat actors on behalf of our clients.&#8221;</p>
+<p>But according to <a href="https://krebsonsecurity.com/wp-content/uploads/2026/11/palacio.pdf" target="_blank" rel="noopener">an indictment</a> (PDF) returned this week in Rhode Island, the company&#8217;s co-founder &#8212; 52-year-old <strong>Juan Ricardo Palacio Escobar</strong> of Miami and Medellin, Colombia &#8212; routinely paid ransomware groups for a decryption key to unlock victim data, and then charged those victims well above what he&#8217;d secretly paid the threat actors [Palacio&#8217;s indictment was reported earlier this week by <a href="https://www.404media.co/ransomware-fraud-attack-fbi-indictment/" target="_blank" rel="noopener">404 Media</a>, but for some reason that story did not name the defendant&#8217;s company].</p>
+<p>The indictment says the FBI set up a sting operation in which the feds were posing both as a ransomware victim company and as a fictitious ransomware group. Pretending to be victims of a cyberattack, investigators contacted RansomwareHelp and supplied the company with a copy of a phony ransomware note, saying they did not wish to pay a ransom. RansomwareHelp replied by reiterating its policy against negotiating with or making ransom payments to threat actors.</p>
+<p>The government said Palacio soon after contacted the fake ransomware group run by the FBI and requested the lowest possible price for the decryptor. FBI investigators responded with a price of .2 bitcoin, or around $13,000 at the time. Less than 48 hours later, Palacio allegedly told agents acting as the victim company that the diagnostic assessment was successful and that the cost of decrypting the files would be $13,260.</p>
+<p>The following day, the government alleges, Palacio messaged the fictitious ransomware group operated by the feds and asked to reduce the ransom demand to $4,000 for the purchase of a decryption tool. The indictment states that the agreed upon price was around $6,000 in bitcoin, and that Palacio charged the FBI&#8217;s fake victim firm $16,010, including an initial $2,750 diagnostic fee and the full fee of $13,260.</p>
+<p><strong>Paul Ihme </strong>is co-founder of the security firm <strong>Soteria</strong>. Ihme told KrebsOnSecurity that in 2024 he heard from a small accounting firm that had paid RansomwareHelp a diagnostic fee to help recover from a Lockbit ransomware infection that had locked all of their company and client data.</p>
+<p>Ihme said RansomwareHelp sent a proposal to the victim with a recovery price of $438,880, which it claimed included &#8220;professional configuration of forensic servers,&#8221; &#8220;expert engineering hours of programming to configure decryption algorithms,&#8221; and &#8220;eight (6-hour processing cycles) related to the decryption process.&#8221;</p>
+<div id="attachment_74708" class="wp-caption aligncenter"><a href="https://krebsonsecurity.com/wp-content/uploads/2026/11/ransomwarehelpproposal.png" target="_blank" rel="noopener"><img loading="lazy" decoding="async" aria-describedby="caption-attachment-74708" class="wp-image-74708" src="https://krebsonsecurity.com/wp-content/uploads/2026/11/ransomwarehelpproposal.png" alt="" width="749" height="428" /></a><p id="caption-attachment-74708" class="wp-caption-text">A portion of the proposal that RansomwareHelp sent to a victim accounting firm in March 2024. Click to enlarge.</p></div>
+<p>The proposal stated that the recovery process involved reverse engineering the ransomware encryption using &#8220;510 preconfigured forensic servers of the maximum quantitative capacity located in different parts of the world.&#8221;</p>
+<p>&#8220;Our programmers will inject randomly the encryption codes extracted during the forensic and cryptographic analysis using brute force processes,&#8221; the proposal claimed. <a href="https://krebsonsecurity.com/2026/11/cto-of-ransomwarehelp-indicted-for-wire-fraud/#more-74696" class="more-link">Continue reading <span class="meta-nav">&rarr;</span></a></p>
+											</div>
+
+
+
+	<footer class="entry-meta">
+
+
+	</footer>
+
+	</article>
+		<article id="post-74672" class="post-74672 post type-post status-publish format-standard has-post-thumbnail hentry category-sunshine category-data-breaches category-security-tools category-web-fraud-2-0 tag-content-security-policy tag-coruna tag-crawler-ninja tag-darksword tag-decryptads tag-infoblox tag-javascript tag-optimizely tag-report-uri tag-scott-helme tag-zach-edwards">
+				<header class="entry-header">
+						<h2 class="entry-title">
+				<a href="https://krebsonsecurity.com/2026/11/attackers-used-optimizely-to-a-b-test-malware-on-top-websites/" title="Permalink to Attackers Used Optimizely to A/B Test Malware on Top Websites" rel="bookmark">Attackers Used Optimizely to A/B Test Malware on Top Websites</a>
+			</h2>
+					<div class="clear"></div>
+	<div class="btm-wrap">
+	<div class="below-title-meta">
+		<div class="adt">
+
+
+
+				<span class="date updated">November 17, 2026</span>
+
+        </div>
+		<div class="adt-comment">
+		<span><a class="link-comments" href="https://krebsonsecurity.com/2026/11/attackers-used-optimizely-to-a-b-test-malware-on-top-websites/#comments">26 Comments</a></span>
+        </div>    <div class="clear"></div>
+    </div>
+	</div>
+
+						</header>
+
+							<div class="entry-content">
+												<p>At least 178 top web destinations unwittingly served a variety of malware exploits against visitors over the past 24 hours thanks to a security vulnerability involving <strong>Optimizely</strong>, a company that helps websites customize user experiences and test out new features. Experts say the incident, which saw data-stealing malicious software silently injected into sites like the <strong>BBC</strong>, <strong>CNN</strong>, <strong>Equifax</strong>, <strong>Ledger</strong> and <strong>Zoom</strong>, was exacerbated by the reality that few popular websites enforce strict rules on the sources of third-party content.</p>
+<div id="attachment_74676" class="wp-caption aligncenter"><a href="https://krebsonsecurity.com/wp-content/uploads/2026/11/zoom-reporturi.png" target="_blank" rel="noopener"><img loading="lazy" decoding="async" aria-describedby="caption-attachment-74676" class="wp-image-74676" src="https://krebsonsecurity.com/wp-content/uploads/2026/11/zoom-reporturi.png" alt="" width="750" height="492" /></a><p id="caption-attachment-74676" class="wp-caption-text">The Zoom.com homepage loading the malicious JavaScript file from Optimizely. Image: blog.report-uri.com. Click to enlarge.</p></div>
+<p>According to a blog post from the security firm <strong>Report URI</strong>, on November 16 malicious JavaScript code was served to visitors of 178 organizations through Optimizely&#8217;s platform. Report URI researcher <strong>Scott Helme</strong> wrote that the payload delivered by the malicious Javascript was rebuilt 26 times during the day, dropping a multi-purpose malware kit that could steal payment card data, cookies and screenshots, and swap any cryptocurrency payment addresses for the attacker&#8217;s.</p>
+<p>Helme noted the affected websites also served exploit code custom made to attack known vulnerabilities in older Apple iPhone and iPad devices. Known by such names as &#8220;<strong>DarkSword</strong>&#8221; and &#8220;<strong>Coruna</strong>,&#8221; these are zero-click exploit kits that chain together a half-dozen security holes to seize complete control over outdated devices and extract data.</p>
+<p>&#8220;The important lesson here is that trusted JavaScript doesn&#8217;t always remain trustworthy,&#8221; Helme <a href="https://blog.report-uri.com/worlds-largest-brands-infected-with-malware-via-optimizely/" target="_blank" rel="noopener">wrote</a>. &#8220;A website can be compromised through a third-party dependency without its own code or infrastructure ever being breached.&#8221;</p>
+<p>Contacted for comment, Optimizely said that on November 16, 2026 it &#8220;identified a security incident in which an unauthorized party exploited a vulnerability in the Optimizely Experimentation to add malicious JavaScript to some customer projects.&#8221;</p>
+<p>&#8220;We acted swiftly to contain the incident and have fully remediated the identified vulnerability,&#8221; reads a written statement shared by Optimizely. &#8220;These measures included blocking access to the vulnerable path, deploying a fix, removing the injected code from affected projects, ending active sessions, revoking tokens, and resetting access for affected user accounts. We have also implemented additional protections to prevent malicious code from being delivered in Cloudflare. While the incident has been fully remediated, we are working with third-party experts on a comprehensive investigation.&#8221;</p>
+<p>Many top web properties no longer fully display content unless visitors agree to let often dozens of third parties serve JavaScript, a powerful web scripting language that enables interactive content. JavaScript code is run on the user&#8217;s device, and it can read information displayed in the user&#8217;s browser and even modify a website&#8217;s appearance or content.</p>
+<p>One reason JavaScript is so heavily used is that it enables fairly precise browser fingerprinting and other ways of tracking visitors and clicks. According to the <a href="https://almanac.httparchive.org/en/2025/table-of-contents" target="_blank" rel="noopener">2025 Web Almanac</a> by HTTP Archive, the median homepage loads at least 22 JavaScript files. But as the incident with Optimizely shows, a compromise at a third-party vendor&#8217;s website can quickly snowball into a supply chain attack against downstream websites that end up serving visitors tampered and malicious JavaScript files.</p>
+<p><strong>Zach Edwards</strong> is a researcher at <strong>Infoblox</strong> and the co-founder of the ad-tracking service <strong>DecryptAds</strong>. Edwards said Optimizely is a vendor which often collects data outside of consent flows, with their JavaScript snippets being embedded as close to the top of the page as possible to ensure that it&#8217;s one of the first things to render, which is important since the product is primarily built for A/B testing.</p>
+<p>&#8220;So to make the product work as expected, this code is setup to fire immediately on-page load, and not restrict rendering behind a consent dialog box,&#8221; he said. &#8220;This means that this supply chain attack didn&#8217;t require any clicking or consent to trigger &#8212; most of the impacted clients would immediately serve up the payload as soon as someone loaded the page, further increasing risks from this type of JavaScript snippet being compromised.&#8221;</p>
+<p>Websites can minimize the chances that a breach at a third-party content provider spirals into a supply chain attack by taking full advantage of &#8220;<a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP" target="_blank" rel="noopener">Content Security Policies</a>&#8221; or CSPs, which specify the domain names that are allowed to serve third-party content. But Edwards said most websites &#8212; apart from perhaps the largest e-commerce, social media and financial platforms &#8212; don&#8217;t even bother with CSPs, or else tend to leave them overly permissive for marketing reasons.</p>
+<p>&#8220;With literally all websites which embed 3rd party JavaScript resources, if you don&#8217;t have a content security policy then if any of those partners get compromised, new domains can be injected into your website via JavaScript which won&#8217;t be stopped,&#8221; he said. &#8220;We&#8217;re in the age of JavaScript supply chain attacks and yet almost no one is talking about why content security policies were invented and how this is largely the solution for operators, even though it&#8217;s not always simple to get it initially deployed.&#8221; <a href="https://krebsonsecurity.com/2026/11/attackers-used-optimizely-to-a-b-test-malware-on-top-websites/#more-74672" class="more-link">Continue reading <span class="meta-nav">&rarr;</span></a></p>
+											</div>
+
+
+
+	<footer class="entry-meta">
+
+
+	</footer>
+
+	</article>
+		<article id="post-74550" class="post-74550 post type-post status-publish format-standard has-post-thumbnail hentry category-sunshine category-breadcrumbs category-neer-do-well-news category-ransomware tag-aleksey-mikhailovich-yakovtsev tag-aleksey1990yakovmail-ru tag-alexbigboss44 tag-constella-intelligence tag-flashpoint tag-haise tag-intel-471 tag-intelhawk tag-leo-bogod tag-mail-30amail-ru tag-ncc-group tag-qilin tag-ramp tag-rjun tag-spycloud">
+				<header class="entry-header">
+						<h2 class="entry-title">
+				<a href="https://krebsonsecurity.com/2026/11/who-runs-the-ransomware-group-qilin/" title="Permalink to Who Runs the Ransomware Group Qilin?" rel="bookmark">Who Runs the Ransomware Group Qilin?</a>
+			</h2>
+					<div class="clear"></div>
+	<div class="btm-wrap">
+	<div class="below-title-meta">
+		<div class="adt">
+
+
+
+				<span class="date updated">November 11, 2026</span>
+
+        </div>
+		<div class="adt-comment">
+		<span><a class="link-comments" href="https://krebsonsecurity.com/2026/11/who-runs-the-ransomware-group-qilin/#comments">29 Comments</a></span>
+        </div>    <div class="clear"></div>
+    </div>
+	</div>
+
+						</header>
+
+							<div class="entry-content">
+												<p>The cybercrime group <strong>Qilin</strong> has emerged as the world&#8217;s most active ransomware affiliate program, claiming at least 365 victim organizations in the past three months alone. But even top Russian hackers make operational security mistakes, and the administrator of Qilin has made a few key missteps over the last decade that all point to a 36-year-old man living in St. Petersburg, Russia.</p>
+<p>Operating since September 2022, the Russia-based ransomware group Qilin is the currently the most industrious ransomware-as-a-service gang, according to <a href="https://insights.nccgroup.com/l/898251/2026-10-20/31p2gvf/898251/1792504020AatiUmdr/September_2026_Review_of_Q3_Cyber_Threat_Intelligence_Report_FREEMIUM.pdf" target="_blank" rel="noopener">a report</a> (PDF) this month by the cybersecurity firm <strong>NCC Group </strong>(KrebsOnSecurity profiled the administrator of the second most active ransomware group &#8212; <a href="https://krebsonsecurity.com/2026/06/who-runs-the-ransomware-group-the-gentlemen/" target="_blank" rel="noopener">The Gentlemen</a> &#8212; in June).</p>
+<div id="attachment_74633" class="wp-caption aligncenter"><img loading="lazy" decoding="async" aria-describedby="caption-attachment-74633" class=" wp-image-74633" src="https://krebsonsecurity.com/wp-content/uploads/2026/11/haise-ramp-kela.png" alt="" width="747" height="621" /><p id="caption-attachment-74633" class="wp-caption-text">The Qilin ransomware administrator &#8220;Haise&#8221; advertising his affiliate program on the cybercrime forum RAMP. Image: Ke-la.com.</p></div>
+<p>Qilin attracts affiliates to hack into companies and deploy ransomware by offering them at least 80 percent of any extortion amount paid by victims. Its members practice the &#8220;double extortion&#8221; model, stealing sensitive data before encrypting systems and threatening to publish the files online. Unlike most ransomware partnerships based out of Russia, Qilin is happy to team with English-speaking affiliates, and its leader has shared on Telegram that they&#8217;ve worked with cybercrime groups like <a href="https://krebsonsecurity.com/tag/scattered-spider/" target="_blank" rel="noopener">Scattered Spider</a> and <a href="https://www.cisa.gov/news-events/cybersecurity-advisories/aa24-242a" target="_blank" rel="noopener">RansomHub</a>.</p>
+<p>The head of Qilin goes by the handle &#8220;<strong>Haise</strong>,&#8221; but they weren&#8217;t always known by this nickname. It is not uncommon for cybercriminals to change their handle periodically as an operational security (opsec) measure. Doing so is generally a smart move, because it helps to sever one&#8217;s ties to older identities that may not have been as careful on basic opsec, such as separating their real life identity from their cybercrime activities. But even those cautious criminals will sometimes have to reference their past monikers when applying for membership at a new forum. And forums eventually get hacked or seized. That is precisely what happened with Haise.</p>
+<p>The cyber intelligence platform <a href="https://intel471.com" target="_blank" rel="noopener">Intel 471</a> records that in June 2022, Haise applied for membership to <strong>RAMP</strong>, a closely-guarded Russian cybercrime forum that was created as a haven for ransomware affiliate programs. Intel 471 has indexed direct messages from RAMP (the forum was <a href="https://www.cloudsek.com/blog/the-rise-and-fall-of-ramp-inside-the-forum-where-ransomware-was-always-welcome" target="_blank" rel="noopener">seized by the FBI</a> in January 2026), and those missives show the RAMP administrator approved Haise&#8217;s application, referring to this user as Haise and by their Telegram username: <strong>Alexbigboss44</strong>. <a href="https://krebsonsecurity.com/2026/11/who-runs-the-ransomware-group-qilin/#more-74550" class="more-link">Continue reading <span class="meta-nav">&rarr;</span></a></p>
+											</div>
+
+
+
+	<footer class="entry-meta">
+
+
+	</footer>
+
+	</article>
+		<article id="post-74619" class="post-74619 post type-post status-publish format-standard has-post-thumbnail hentry category-latest-warnings category-security-tools category-patches tag-adobe tag-chris-goettl tag-cve-2026-124194 tag-cve-2026-125350 tag-google tag-ivanti tag-lee-neely tag-microsoft tag-microsoft-office tag-microsoft-outlook tag-mozilla tag-sans-institute">
+				<header class="entry-header">
+						<h2 class="entry-title">
+				<a href="https://krebsonsecurity.com/2026/11/microsoft-fixes-nearly-1100-security-vulnerabilities/" title="Permalink to Microsoft Fixes Nearly 1,100 Security Vulnerabilities" rel="bookmark">Microsoft Fixes Nearly 1,100 Security Vulnerabilities</a>
+			</h2>
+					<div class="clear"></div>
+	<div class="btm-wrap">
+	<div class="below-title-meta">
+		<div class="adt">
+
+
+
+				<span class="date updated">November 10, 2026</span>
+
+        </div>
+		<div class="adt-comment">
+		<span><a class="link-comments" href="https://krebsonsecurity.com/2026/11/microsoft-fixes-nearly-1100-security-vulnerabilities/#comments">27 Comments</a></span>
+        </div>    <div class="clear"></div>
+    </div>
+	</div>
+
+						</header>
+
+							<div class="entry-content">
+												<p><strong>Microsoft</strong> did another four-digit patch drop today, releasing updates to fix almost 1,100 security vulnerabilities in its <strong>Windows</strong> operating systems and supported software. This month&#8217;s Patch Tuesday addresses 63 critical flaws &#8212; including a zero-day in <strong>Microsoft Outlook</strong> &#8212; and comes amid important security updates from other software makers, including <strong>Adobe</strong>, <strong>Apple</strong>, <strong>Google</strong> and <strong>Mozilla</strong>.</p>
+<div id="attachment_74623" class="wp-caption aligncenter"><img loading="lazy" decoding="async" aria-describedby="caption-attachment-74623" class=" wp-image-74623" src="https://krebsonsecurity.com/wp-content/uploads/2026/11/ss-orangemencomputer.png" alt="" width="749" height="497" /><p id="caption-attachment-74623" class="wp-caption-text">Image: Shutterstock.com. Diorama by @zepp1969.</p></div>
+<p>November&#8217;s patch release from Redmond tackles 1,093 vulnerabilities, fixing 63 &#8220;critical&#8221; flaws that can be exploited to seize control over a Windows system with little or no help from users. Nearly half of those critical bugs are remote code execution vulnerabilities. Overall, 535 of the flaws addressed this month allow an attacker to elevate their privileges on a vulnerable device.</p>
+<p>This latest round of updates means Microsoft has shipped more than 5,100 security patches so far this year, a staggering number considering that a year ago Microsoft was averaging around 100 patches per month. Microsoft credits advances in artificial intelligence for helping to find (and fix) such a large volume of security bugs in recent months. Last month, Microsoft pushed more than 1,400 fixes.</p>
+<p>According to Redmond, just one of the flaws is already seeing active exploitation: <a href="https://msrc.microsoft.com/update-guide/en-US/advisory/CVE-2026-124194" target="_blank" rel="noopener">CVE-2026-124194</a>, a spoofing bug in Outlook. The advisory for CVE-2026-124194 says it affects <strong>Microsoft 365 Apps for Enterprise</strong> and editions of <strong>Microsoft Office</strong>. <a href="https://krebsonsecurity.com/2026/11/microsoft-fixes-nearly-1100-security-vulnerabilities/#more-74619" class="more-link">Continue reading <span class="meta-nav">&rarr;</span></a></p>
+											</div>
+
+
+
+	<footer class="entry-meta">
+
+
+	</footer>
+
+	</article>
+		<article id="post-74588" class="post-74588 post type-post status-publish format-standard has-post-thumbnail hentry category-sunshine category-latest-warnings tag-as2650 tag-ben-brundage tag-infoblox tag-king-servers tag-layer3-intel tag-residential-proxies tag-spur tag-synthient tag-vladimir-fomenko">
+				<header class="entry-header">
+						<h2 class="entry-title">
+				<a href="https://krebsonsecurity.com/2026/11/want-to-rent-an-internet-address-at-the-white-house/" title="Permalink to Want to Rent an Internet Address at the White House?" rel="bookmark">Want to Rent an Internet Address at the White House?</a>
+			</h2>
+					<div class="clear"></div>
+	<div class="btm-wrap">
+	<div class="below-title-meta">
+		<div class="adt">
+
+
+
+				<span class="date updated">November 4, 2026</span>
+
+        </div>
+		<div class="adt-comment">
+		<span><a class="link-comments" href="https://krebsonsecurity.com/2026/11/want-to-rent-an-internet-address-at-the-white-house/#comments">47 Comments</a></span>
+        </div>    <div class="clear"></div>
+    </div>
+	</div>
+
+						</header>
+
+							<div class="entry-content">
+												<p>Several staffers at the White House are using computers or mobile devices equipped with residential proxy services that render their internet address available for others to rent, security experts warned today. One of the proxy services is a Russian company whose founder&#8217;s web hosting business was ground zero for cyberattacks against election systems in Arizona and Illinois in 2016.</p>
+<p>The security firm <strong>Layer3 Intel</strong> said it detected multiple residential proxy nodes beaconing out from the internet address network reserved for the Executive Office of the President (<a href="https://ipgeolocation.io/browse/asn/AS2650" target="_blank" rel="noopener">AS2650</a>). Layer3 said the proxy activity was relatively persistent between October 5 to November 3, and that a review of the proxies available from AS2650 showed they exited from the White House network 236 times during that period.</p>
+<p>The proxy tracking company <strong>Synthient</strong> <a href="https://x.com/synthient/status/2118115310922518777" target="_blank" rel="noopener">said</a> on Twitter/X that the activity it saw coming from AS2650 was related to multiple Windows 11 installations of a service called <strong>Infatica</strong>, a proxy program that is often integrated into &#8220;free&#8221; <a href="https://krebsonsecurity.com/2021/03/is-your-browser-extension-a-botnet-backdoor/" target="_blank" rel="noopener">mobile and desktop applications</a>. Infatica&#8217;s founder <strong>Vladimir Fomenko</strong> is a Russian man whose hosting firm <strong>King Servers</strong> was home to six of the eight internet addresses used by Russia&#8217;s state security services to <a href="https://edition.cnn.com/2016/08/29/politics/hackers-breach-illinois-arizona-election-systems/" target="_blank" rel="noopener">compromise databases for election systems</a> in Arizona and Illinois in 2016.</p>
+<div id="attachment_74596" class="wp-caption aligncenter"><a href="https://krebsonsecurity.com/wp-content/uploads/2026/11/synthient-whitehouse.png" target="_blank" rel="noopener"><img loading="lazy" decoding="async" aria-describedby="caption-attachment-74596" class="wp-image-74596" src="https://krebsonsecurity.com/wp-content/uploads/2026/11/synthient-whitehouse.png" alt="" width="745" height="140" /></a><p id="caption-attachment-74596" class="wp-caption-text">Synthient&#8217;s depiction of the outgoing proxy traffic from the dedicated White House network (AS2650). Click to enlarge.</p></div>
+<p>There are dozens of residential proxy providers with varying degrees of legitimacy, many of them based in China or Russia. But at a minimum, they all make it simple for customers to rent someone else&#8217;s internet address as a way to anonymize their web traffic or spoof their true location. From a website’s perspective, the traffic from a proxy network user appears to originate from the rented IP address, not from the proxy service customer.</p>
+<p>Layer3 Intel said the proxy exit nodes at the White House came from six internet addresses, on 26 of the 30 days, and that most of the activity happens in the evening, between 5 p.m. and midnight.</p>
+<p>Incredibly, Infatica was not the only proxy service that reportedly has been reselling access to White House internet addresses: Layer3 Intel <em>said it found 28 separate residential proxy services were able to exit through this network</em>.</p>
+<p>&#8220;This is public access,&#8221; the Layer3 Intel team <a href="https://layer3intel.com/blog/residential-proxies-white-house-network" target="_blank" rel="noopener">wrote</a>. &#8220;Anybody can obtain it by signing up to a public residential proxy service, paying a few dollars and sending requests through it. We did not selectively target this network or try to make our probes exit from it. We caught this by chance, simply by requesting global rotating access through these services.&#8221; <a href="https://krebsonsecurity.com/2026/11/want-to-rent-an-internet-address-at-the-white-house/#more-74588" class="more-link">Continue reading <span class="meta-nav">&rarr;</span></a></p>
+											</div>
+
+
+
+	<footer class="entry-meta">
+
+
+	</footer>
+
+	</article>
+
+
+								<div class="themonic-pagination"><div class='pagination'><ul><li class='current'><span class='currenttext'>1</span></li><li><a href='https://krebsonsecurity.com/page/2/' class='inactive'>2</a></li><li><a href='https://krebsonsecurity.com/page/3/' class='inactive'>3</a></li><li><a href='https://krebsonsecurity.com/page/4/' class='inactive'>4</a></li><li><a href='https://krebsonsecurity.com/page/2/' class='inactive'>Next &rsaquo;</a></li><a class='inactive' href='https://krebsonsecurity.com/page/255/'>Last &raquo;</a></ul></div></div>
+					<div></div>
+
+
+
+
+
+		</div>
+	</div>
+
+
+			<div id="secondary" class="widget-area" role="complementary">
+
+        <div id="sidebar_ad" class="widget themonic-ad5"><div class="a-statement">Advertisement</div><a href="https://spycloud.com/check-your-exposure/?utm_medium=paid-ads&amp;utm_source=third-party&amp;utm_term=banner&amp;utm_campaign=ads-cye-krebs-2026&amp;cid=701UM00000o23RgYAI">
+<img src="/b-spycloud/7.png">
+</a></div>
+
+                        <br><div class="widget themonic-ad1"><div class="a-statement">Advertisement</div></div><br>
+
+			<aside id="custom_html-2" class="widget_text widget widget_custom_html"><p class="widget-title">Mailing List</p><div class="textwidget custom-html-widget"><a href="/subscribe/">Subscribe here</a></div></aside><aside id="search-2" class="widget widget_search"><p class="widget-title">Search KrebsOnSecurity</p><form role="search" method="get" id="searchform" class="searchform" action="https://krebsonsecurity.com/">
+				<div>
+					<label class="screen-reader-text" for="s">Search for:</label>
+					<input type="text" value="" name="s" id="s" />
+					<input type="submit" id="searchsubmit" value="Search" />
+				</div>
+			</form></aside>
+		<aside id="recent-posts-3" class="widget widget_recent_entries">
+		<p class="widget-title">Recent Posts</p>
+		<ul>
+											<li>
+					<a href="https://krebsonsecurity.com/2026/12/alleged-shinyhunters-members-indicted-as-murder-for-hire-details-emerge/">Alleged ShinyHunters Members Indicted as Murder-for-Hire Details Emerge</a>
+									</li>
+											<li>
+					<a href="https://krebsonsecurity.com/2026/12/ai-attack-tools-are-making-margin-calls-on-tech-debt/">AI Attack Tools are Making Margin Calls on Tech Debt</a>
+									</li>
+											<li>
+					<a href="https://krebsonsecurity.com/2026/12/sanctioned-exchange-cryptomus-rebrands-embraces-botnet-model/">Sanctioned Exchange Cryptomus Rebrands, Embraces Botnet Model</a>
+									</li>
+											<li>
+					<a href="https://krebsonsecurity.com/2026/12/microsoft-patches-1300-flaws-warns-of-exchange-zero-day/">Microsoft Patches 1,300+ Flaws, Warns of Exchange Zero-Day</a>
+									</li>
+											<li>
+					<a href="https://krebsonsecurity.com/2026/12/lawmakers-probe-data-security-at-id-verification-firms/">Lawmakers Probe Data Security at ID Verification Firms</a>
+									</li>
+					</ul>
+
+		</aside><aside id="text-2" class="widget widget_text">			<div class="textwidget"><a name="subscribe2"></a></div>
+		</aside><aside id="categories-2" class="widget widget_categories"><p class="widget-title">Story Categories</p>
+			<ul>
+					<li class="cat-item cat-item-5"><a href="https://krebsonsecurity.com/category/sunshine/">A Little Sunshine</a>
+</li>
+	<li class="cat-item cat-item-2240"><a href="https://krebsonsecurity.com/category/all-about-skimmers/">All About Skimmers</a>
+</li>
+	<li class="cat-item cat-item-9085"><a href="https://krebsonsecurity.com/category/ashley-madison-breach/">Ashley Madison breach</a>
+</li>
+	<li class="cat-item cat-item-3191"><a href="https://krebsonsecurity.com/category/breadcrumbs/">Breadcrumbs</a>
+</li>
+	<li class="cat-item cat-item-3771"><a href="https://krebsonsecurity.com/category/data-breaches/">Data Breaches</a>
+</li>
+	<li class="cat-item cat-item-4624"><a href="https://krebsonsecurity.com/category/ddos-for-hire/">DDoS-for-Hire</a>
+</li>
+	<li class="cat-item cat-item-11540"><a href="https://krebsonsecurity.com/category/doge/">DOGE</a>
+</li>
+	<li class="cat-item cat-item-9173"><a href="https://krebsonsecurity.com/category/employment-fraud/">Employment Fraud</a>
+</li>
+	<li class="cat-item cat-item-2151"><a href="https://krebsonsecurity.com/category/how-to-break-into-security/">How to Break Into Security</a>
+</li>
+	<li class="cat-item cat-item-10357"><a href="https://krebsonsecurity.com/category/internet-of-things-iot/">Internet of Things (IoT)</a>
+</li>
+	<li class="cat-item cat-item-87"><a href="https://krebsonsecurity.com/category/latest-warnings/">Latest Warnings</a>
+</li>
+	<li class="cat-item cat-item-4071"><a href="https://krebsonsecurity.com/category/neer-do-well-news/">Ne&#039;er-Do-Well News</a>
+</li>
+	<li class="cat-item cat-item-9"><a href="https://krebsonsecurity.com/category/other/">Other</a>
+</li>
+	<li class="cat-item cat-item-1306"><a href="https://krebsonsecurity.com/category/pharma-wars/">Pharma Wars</a>
+</li>
+	<li class="cat-item cat-item-8240"><a href="https://krebsonsecurity.com/category/ransomware/">Ransomware</a>
+</li>
+	<li class="cat-item cat-item-9635"><a href="https://krebsonsecurity.com/category/russias-war-on-ukraine/">Russia&#039;s War on Ukraine</a>
+</li>
+	<li class="cat-item cat-item-599"><a href="https://krebsonsecurity.com/category/security-tools/">Security Tools</a>
+</li>
+	<li class="cat-item cat-item-8298"><a href="https://krebsonsecurity.com/category/sim-swapping/">SIM Swapping</a>
+</li>
+	<li class="cat-item cat-item-4079"><a href="https://krebsonsecurity.com/category/spam-nation/">Spam Nation</a>
+</li>
+	<li class="cat-item cat-item-1"><a href="https://krebsonsecurity.com/category/smallbizvictims/">Target: Small Businesses</a>
+</li>
+	<li class="cat-item cat-item-5167"><a href="https://krebsonsecurity.com/category/tax-refund-fraud/">Tax Refund Fraud</a>
+</li>
+	<li class="cat-item cat-item-3"><a href="https://krebsonsecurity.com/category/comingstorm/">The Coming Storm</a>
+</li>
+	<li class="cat-item cat-item-4"><a href="https://krebsonsecurity.com/category/patches/">Time to Patch</a>
+</li>
+	<li class="cat-item cat-item-21"><a href="https://krebsonsecurity.com/category/web-fraud-2-0/">Web Fraud 2.0</a>
+</li>
+			</ul>
+
+			</aside><aside id="media_image-2" class="widget widget_media_image"><p class="widget-title">Why So Many Top Hackers Hail from Russia</p><a href="https://krebsonsecurity.com/2017/06/why-so-many-top-hackers-hail-from-russia/"><img width="580" height="389" src="https://krebsonsecurity.com/wp-content/uploads/2017/06/computered-580x389.png" class="image wp-image-39684  attachment-medium size-medium" alt="" decoding="async" loading="lazy" /></a></aside>		</div>
+		</div>
+
+	<div id="publisho-footer" class="widget-area">
+				<div class="footer-widget">
+                				</div>
+				<div class="footer-widget">
+								</div>
+				<div class="footer-widget">
+								</div>
+	</div>
+
+	<div class="site-wordpress">
+					&copy; Krebs on Security - <a rel="me" href="https://infosec.exchange/@briankrebs">Mastodon</a> <br />
+  </div>
+	<div class="clear"></div>
+</div>
+
+
+</body>
+</html>
+

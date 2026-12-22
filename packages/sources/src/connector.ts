@@ -185,6 +185,16 @@ export interface Connector<Raw = unknown, Cursor = unknown> {
   /** What `discover` looks for, in the plural, for the form's button ("Find feeds"). */
   finds?: string;
   /**
+   * How a page that leads to no source gets one made for it (decision 1012): what is made, in the
+   * singular ("feed"), which address of the form is the page, and the form's values that subscribe
+   * to what was made. Optional.
+   */
+  makes?: {
+    what: string;
+    page(settings: Readonly<Record<string, string>>): string;
+    settings(address: string): Record<string, string>;
+  };
+  /**
    * Reads a list of subscriptions in this kind's own format (OPML for feeds). Throws a
    * `SourceError` when the file is not one. Optional.
    */

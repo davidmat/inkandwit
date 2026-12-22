@@ -65,4 +65,4 @@ The open `roadmap` issue with the lowest milestone number: milestone 19 ([#55](h
 | 22 | Scaling | [#57](https://github.com/davidmat/inkandwit/issues/57) |
 | | Backlog: iOS and macOS apps | [#58](https://github.com/davidmat/inkandwit/issues/58) |
 | | Feed discovery, after the feed reader (built 22/12/2026) | [#153](https://github.com/davidmat/inkandwit/issues/153) |
-| | Backlog: feed generation service, after the feed reader | [#154](https://github.com/davidmat/inkandwit/issues/154) |
+| | Feeds for sites that have none, after feed discovery (built 22/12/2026) | [#154](https://github.com/davidmat/inkandwit/issues/154) |

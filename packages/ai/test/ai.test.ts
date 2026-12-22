@@ -31,6 +31,7 @@ const config: WorkloadConfig = {
     agent: { input: 1, output: 1 },
     websearch: { input: 7000, output: 0 },
     describe: { input: 1, output: 1 },
+    recipe: { input: 1, output: 1 },
   },
   decide: { model: "decision-model", caseField: "input" },
   embed: { model: "embedding-model", protocol: "workers-ai", dimensions: 3, minSimilarity: 0.5 },

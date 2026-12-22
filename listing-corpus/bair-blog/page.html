@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html prefix="og: http://ogp.me/ns#">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <title>The Berkeley Artificial Intelligence Research Blog</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="The BAIR Blog">
+    <meta name="author" content="C.K. Wolfe">
+
+    <link rel="canonical" href="https://bair.berkeley.edu/blog/">
+    <link rel="alternate" type="application/rss+xml" title="RSS Feed for The Berkeley Artificial Intelligence Research Blog" href="/blog/feed.xml" />
+    <link rel="stylesheet" href="/blog/css/pixyll.css?202612211431" type="text/css">
+    <link rel="stylesheet" href="/blog/css/bair-blog.css?202612211431" type="text/css">
+
+    <link rel="stylesheet" href="/blog/assets/rosetta-neuron-scaling/viz-theme.css">
+    <link rel="stylesheet" href="/blog/assets/rosetta-neuron-scaling/components/index.css">
+    <link rel="stylesheet" href="/blog/css/rosetta-neuron-scaling.css">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600;700&amp;display=swap">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,600;1,400;1,600&amp;display=swap">
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,600;0,700;1,400;1,600&amp;family=IBM+Plex+Mono:wght@400&amp;family=IBM+Plex+Serif:ital,wght@0,400;0,600;1,400;1,600&amp;display=swap">
+
+      <link href="//maxcdn.bootstrapcdn.com/font-awesome/4.4.0/css/font-awesome.min.css" rel="stylesheet">
+
+    <link rel="stylesheet" href="/blog/css/bair-minimal.css?202612211431" type="text/css">
+
+    <meta property="og:locale" content="en_US">
+    <meta property="og:type" content="article">
+    <meta property="og:title" content="The Berkeley Artificial Intelligence Research Blog">
+    <meta property="og:description" content="The BAIR Blog">
+    <meta property="og:url" content="https://bair.berkeley.edu/blog/">
+    <meta property="og:site_name" content="The Berkeley Artificial Intelligence Research Blog">
+    <meta property="og:image" content="https://bair.berkeley.edu/static/blog/BAIR_Logo.png" />
+    <meta property="og:image:url" content="https://bair.berkeley.edu/static/blog/BAIR_Logo.png" />
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:site" content="@berkeley_ai">
+    <meta name="twitter:title" content="The Berkeley Artificial Intelligence Research Blog">
+    <meta name="twitter:image" content="https://bair.berkeley.edu/static/blog/BAIR_Logo.png">
+    <meta name="twitter:description" content="The BAIR Blog">
+
+</head>
+
+<body class="site">
+
+  <div class="site-wrap">
+
+<a href="#main-content" class="skip-link">Skip to main content</a>
+<nav class="navbar" aria-label="BAIR">
+  <div class="navbar__inner">
+    <a href="https://bair.berkeley.edu/" class="navbar__logo" aria-label="BAIR Home">
+      <img src="https://bair.berkeley.edu/static/blog/bair-logo-header.svg" alt="BAIR" width="189" height="100" />
+    </a>
+
+    <ul class="navbar__menu" id="navbar-menu">
+      <li><a href="https://bair.berkeley.edu/about" class="navbar__link">About</a></li>
+      <li><a href="/blog/" class="navbar__link active" aria-current="true">Blog</a></li>
+      <li class="navbar__dropdown">
+        <a href="https://bair.berkeley.edu/people/faculty" class="navbar__link">People</a>
+        <ul class="navbar__submenu">
+          <li><a href="https://bair.berkeley.edu/people/faculty">Faculty</a></li>
+          <li><a href="https://bair.berkeley.edu/people/staff">Staff</a></li>
+          <li><a href="https://bair.berkeley.edu/people/students">Students &amp; Alumni</a></li>
+        </ul>
+      </li>
+      <li class="navbar__dropdown">
+        <a href="https://bair.berkeley.edu/resources/admissions" class="navbar__link">Resources</a>
+        <ul class="navbar__submenu">
+          <li><a href="https://bair.berkeley.edu/resources/admissions">Admissions</a></li>
+          <li><a href="https://bair.berkeley.edu/resources/courses">Courses</a></li>
+          <li><a href="https://bair.berkeley.edu/resources/software">Software</a></li>
+        </ul>
+      </li>
+      <li class="navbar__dropdown">
+        <a href="https://bair.berkeley.edu/initiatives/hic" class="navbar__link">Initiatives</a>
+        <ul class="navbar__submenu navbar__submenu--end">
+          <li><a href="https://bair.berkeley.edu/initiatives/hic">Humanoid Intelligence (HIC)</a></li>
+          <li><a href="https://bair.berkeley.edu/initiatives/bair-reu">BAIR REU</a></li>
+          <li><a href="https://bcommons.berkeley.edu/" target="_blank" rel="noopener" class="external-link">BAIR Commons</a></li>
+          <li><a href="https://deepdrive.berkeley.edu/" target="_blank" rel="noopener" class="external-link">Berkeley Deep Drive</a></li>
+          <li><a href="https://re-ai.berkeley.edu/" target="_blank" rel="noopener" class="external-link">Responsible &amp; Equitable AI</a></li>
+        </ul>
+      </li>
+      <li><a href="https://bair.berkeley.edu/partners" class="navbar__link">Partners</a></li>
+      <li class="navbar__auth-slot">
+        <span class="navbar__divider" aria-hidden="true">|</span>
+        <a href="https://bair.berkeley.edu/login" class="navbar__link navbar__link--login">Log In</a>
+      </li>
+    </ul>
+
+    <button class="navbar__mobile-toggle" type="button" aria-label="Toggle menu" aria-expanded="false" aria-controls="navbar-menu">
+      <span></span>
+      <span></span>
+      <span></span>
+    </button>
+  </div>
+</nav>
+
+<nav class="blog-subnav" aria-label="Blog">
+  <div class="blog-subnav__inner">
+    <a class="blog-subnav__home" href="/blog/">Blog Home</a>
+    <ul class="blog-subnav__tabs">
+
+<li><a href="/blog/" class="blog-subnav__tab is-active" aria-current="page" data-label="Latest">Latest</a></li>
+<li><a href="/blog/archive/" class="blog-subnav__tab" data-label="Archive">Archive</a></li>
+<li><a href="/blog/subscribe/" class="blog-subnav__tab" data-label="Subscribe">Subscribe</a></li>
+<li><a href="/blog/about/#editorial-board" class="blog-subnav__tab" data-label="Editors">Editors</a></li>
+
+    </ul>
+  </div>
+</nav>
+
+    <div id="main-content" class="post p2 p-responsive wrap" role="main">
+      <div class="measure">
+        <div class="home">
+  <div class="posts">
+
+      <div class="post" data-figure-numbers>
+
+      <h1 class="h1 post-title">
+      <center>
+      <a href="/blog/2026/12/22/hardening-intelligence/" class="post-link">Hardening Neural Networks for Space</a>
+      </center>
+      </h1>
+      <p class="post-summary">
+
+      <h5><center>
+      <span class="post-meta post-authors"><a href="https://peterma.ca/">Peter Ma</a><sup class="author-affiliation-mark">1</sup> and <a href="https://joshbloom.org/">Joshua S. Bloom</a><sup class="author-affiliation-mark">1</sup></span>
+      &nbsp;&nbsp;&nbsp;&nbsp;
+      <span class="post-affiliation-list" aria-label="Author affiliations">
+  <span class="post-affiliation"><span class="author-affiliation-mark">1</span> Department of Astronomy, UC Berkeley</span>
+</span>
+
+      <span class="post-meta">Dec 22, 2026</span>
+      </center></h5>
+      <br>
+       <p><img src="https://bair.berkeley.edu/static/blog/hardening-intelligence/image1.jpg" alt="ATLAS detector at CERN, a nuclear reactor core, and the James Webb Space Telescope" width="100%"><br><i><b>Where these failures show up.</b> High-radiation settings such as particle accelerators at CERN (left), a nuclear reactor core (center), and the James Webb Space Telescope (right). Instruments and flight software in these settings are already radiation-hardened. A deployed model usually is not. Image generated with Gemini.</i></p>
+      <p>With recent <a href="https://nvidianews.nvidia.com/news/nvidia-launches-vera-rubin-nvl72-space-computing-platform-in-partnership-with-spacex">excitement</a> on deploying new computing platforms to space, it is clear that future deep learning models will increasingly be run in extremely hostile environments—places where the hardware itself is hard to protect, like spacecraft, particle detectors, and reactors. A model’s weights, stored in memory, remain susceptible to degradation from a high-energy particle that can flip bits and silently change the model’s performance. We introduce <a href="https://arxiv.org/abs/2610.27621">Projection Healing</a>, a runtime defense that detects this damage and repairs both the weights and activations at inference time, without keeping extra copies of the network. On commodity hardware, it gives roughly a 2× increase in survivability. <a class="post-more" href="/blog/2026/12/22/hardening-intelligence/" aria-label="Continue reading: Hardening Neural Networks for Space"><span aria-hidden="true">&rarr;</span></a></p>
+
+      </p>
+      </div>
+
+      <div class="post">
+
+      <h1 class="h1 post-title">
+      <center>
+      <a href="/blog/2026/12/21/population-serving/" class="post-link">Learning Continually from Inference Compute</a>
+      </center>
+      </h1>
+      <p class="post-summary">
+
+      <h5><center>
+      <span class="post-meta post-authors"><a href="https://akshat57.github.io/">Akshat Gupta</a><sup class="author-affiliation-mark">1</sup>, <a href="https://www.linkedin.com/in/marquita-ellis-97509439/">Marquita Ellis</a><sup class="author-affiliation-mark">2</sup>, <a href="https://people.eecs.berkeley.edu/~gopala/">Gopala Anumanchipalli</a><sup class="author-affiliation-mark">1</sup>, and <a href="https://ktilana.wixsite.com/leshem-choshen">Leshem Choshen</a><sup class="author-affiliation-mark">3</sup></span>
+      &nbsp;&nbsp;&nbsp;&nbsp;
+      <span class="post-affiliation-list" aria-label="Author affiliations">
+  <span class="post-affiliation"><span class="author-affiliation-mark">1</span> UC Berkeley</span>
+  <span class="post-affiliation"><span class="author-affiliation-mark">2</span> IBM Research</span>
+  <span class="post-affiliation"><span class="author-affiliation-mark">3</span> Weizmann Institute of Science</span>
+</span>
+
+      <span class="post-meta">Dec 21, 2026</span>
+      </center></h5>
+      <br>
+
+      <a class="post-tile" href="/blog/2026/12/21/population-serving/" tabindex="-1" aria-hidden="true"><img src="https://bair.berkeley.edu/static/blog/population-serving/card.png" alt="" loading="lazy"></a>
+
+      Can deployed models learn from the inference compute they already use? Population serving answers requests using perturbed copies of a common model, scores them on their own traffic, and periodically merges them. We study learning under heterogeneous requests, imperfect verifiers, and forgetting. <a class="post-more" href="/blog/2026/12/21/population-serving/" aria-label="Continue reading: Learning Continually from Inference Compute"><span aria-hidden="true">&rarr;</span></a>
+
+      </p>
+      </div>
+
+      <div class="post post--editors" data-figure-numbers>
+
+      <h1 class="h1 post-title">
+      <center>
+      <a href="/blog/2026/12/14/bair-at-cdc-2026/" class="post-link">BAIR at CDC 2026</a>
+      </center>
+      </h1>
+      <p class="post-summary">
+
+      <h5><center>
+      <span class="post-meta post-authors"><a class="post-meta__editors" href="/blog/about/">Berkeley AI Research Editors</a></span>
+      &nbsp;&nbsp;&nbsp;&nbsp;
+
+      <span class="post-meta">Dec 14, 2026</span>
+      </center></h5>
+      <br>
+
+      <p><img class="conf-card" src="https://bair.berkeley.edu/static/blog/bair-at-cdc-2026/cover-full.png" alt="CDC 2026 — 65th IEEE Conference on Decision and Control" width="100%" /></p>
+
+<p>The 65th IEEE Conference on Decision and Control (CDC) takes place December 15–18, 2026, at the Hilton Hawaiian Village in Honolulu, Hawaiʻi, preceded by workshops on December 14. Berkeley researchers are presenting 30 papers on topics including safe learning, predictive control, robotics, and multi-agent systems. Browse the day-by-day schedule below for papers with Berkeley-affiliated authors, along with workshop participation and session-chair roles listed in the official program. <a class="post-more" href="/blog/2026/12/14/bair-at-cdc-2026/" aria-label="Continue reading: BAIR at CDC 2026"><span aria-hidden="true">&rarr;</span></a></p>
+
+      </p>
+      </div>
+
+      <div class="post">
+
+      <h1 class="h1 post-title">
+      <center>
+      <a href="/blog/2026/12/14/rosetta-neuron-scaling/" class="post-link">Scaling Laws for Rosetta Neurons: Universality, Superposition, and Specialization</a>
+      </center>
+      </h1>
+      <p class="post-summary">
+
+      <h5><center>
+      <span class="post-meta post-authors"><a href="https://avdravid.github.io/">Amil Dravid</a><sup class="author-affiliation-mark">1</sup>, <a href="https://sites.google.com/view/yasamanbahri/home/">Yasaman Bahri</a><sup class="author-affiliation-mark">1</sup>, <a href="https://people.eecs.berkeley.edu/~efros/">Alexei A. Efros</a><sup class="author-affiliation-mark">1</sup>, and <a href="https://yossigandelsman.github.io/">Yossi Gandelsman</a><sup class="author-affiliation-mark">2</sup></span>
+      &nbsp;&nbsp;&nbsp;&nbsp;
+      <span class="post-affiliation-list" aria-label="Author affiliations">
+  <span class="post-affiliation"><span class="author-affiliation-mark">1</span> UC Berkeley</span>
+  <span class="post-affiliation"><span class="author-affiliation-mark">2</span> OpenAI</span>
+</span>
+
+      <span class="post-meta">Dec 14, 2026</span>
+      </center></h5>
+      <br>
+
+      <div class="rv-figure rosetta-home-card" data-component="hero-population" data-height="480" data-variant="connectome" aria-label="Interactive Rosetta Neuron scaling animation">
+  <p class="rv-fallback">As models grow, Rosetta Neurons increase in number while becoming a smaller share of all neurons.</p>
+
+</div>
+
+      Rosetta Neurons recur across independently trained models. Their number grows predictably with model size, but they occupy a shrinking fraction of the neuron population. We connect this scaling law to superposition and show how these shared neurons become more selective and specialized as models grow. <a class="post-more" href="/blog/2026/12/14/rosetta-neuron-scaling/" aria-label="Continue reading: Scaling Laws for Rosetta Neurons: Universality, Superposition, and Specialization"><span aria-hidden="true">&rarr;</span></a>
+
+      </p>
+      </div>
+
+      <div class="post">
+
+      <h1 class="h1 post-title">
+      <center>
+      <a href="/blog/2026/12/13/fdfo/" class="post-link">Finite Difference Flow Optimization: RL Post-Training for Flow-Based Image Generators</a>
+      </center>
+      </h1>
+      <p class="post-summary">
+
+      <h5><center>
+      <span class="post-meta post-authors"><a href="https://mcallisterdavid.com/">David McAllister</a><sup class="author-affiliation-mark">1</sup>, <a href="https://people.csail.mit.edu/miika/">Miika Aittala</a><sup class="author-affiliation-mark">2</sup>, <a href="https://research.nvidia.com/person/tero-karras">Tero Karras</a><sup class="author-affiliation-mark">2</sup>, <a href="https://research.nvidia.com/person/janne-hellsten">Janne Hellsten</a><sup class="author-affiliation-mark">2</sup>, <a href="https://people.eecs.berkeley.edu/~kanazawa/">Angjoo Kanazawa</a><sup class="author-affiliation-mark">1</sup>, <a href="https://users.aalto.fi/~ailat1/">Timo Aila</a><sup class="author-affiliation-mark">2</sup> and <a href="https://users.aalto.fi/~laines9/">Samuli Laine</a><sup class="author-affiliation-mark">2</sup></span>
+      &nbsp;&nbsp;&nbsp;&nbsp;
+      <span class="post-affiliation-list" aria-label="Author affiliations">
+  <span class="post-affiliation"><span class="author-affiliation-mark">1</span> UC Berkeley</span>
+  <span class="post-affiliation"><span class="author-affiliation-mark">2</span> NVIDIA</span>
+</span>
+
+      <span class="post-meta">Dec 13, 2026</span>
+      </center></h5>
+      <br>
+
+<meta name="twitter:title" content="Finite Difference Flow Optimization: RL Post-Training for Flow-Based Image Generators" />
+
+<meta name="twitter:card" content="summary_large_image" />
+
+<meta name="twitter:image" content="https://bair.berkeley.edu/static/blog/fdfo/card.jpg" />
+
+<meta name="keywords" content="reinforcement learning, flow matching, diffusion models, image generation, post-training, human preferences" />
+
+<meta name="description" content="FDFO is an online RL algorithm for post-training flow-based image generators. It samples paired trajectories and pulls the flow velocity toward the more favorable image." />
+
+<meta name="author" content="David McAllister, Miika Aittala, Tero Karras, Janne Hellsten, Angjoo Kanazawa, Timo Aila, Samuli Laine" />
+
+<div class="fdfo-pair">
+<div class="fdfo-frame"><img src="https://bair.berkeley.edu/static/blog/fdfo/cat_before.png" alt="Before training: Cat floating inside the international space station" /><div class="fdfo-label">Epoch 0</div></div>
+<div class="fdfo-frame"><img src="https://bair.berkeley.edu/static/blog/fdfo/cat_after.png" alt="After training: Cat floating inside the international space station" /><div class="fdfo-label">Epoch 50</div></div>
+</div>
+<p class="fdfo-fig-cap">Results from before and after our human preference RL post-training. No CFG is used in either image.</p>
+
+<p>We set out to find a simple, grounded RL post-training method for diffusion image generators. We made a few observations about the structure of diffusion flows that lead to Finite Difference Flow Optimization (FDFO), a new online RL algorithm that reduces variance in the model updates by sampling paired trajectories and pulling the flow velocity in the direction of the more favorable image. In our experiments, FDFO converges faster, reaches higher rewards, and produces fewer artifacts than current solutions. <a class="post-more" href="/blog/2026/12/13/fdfo/" aria-label="Continue reading: Finite Difference Flow Optimization: RL Post-Training for Flow-Based Image Generators"><span aria-hidden="true">&rarr;</span></a></p>
+
+      </p>
+      </div>
+
+      <div class="post" data-figure-numbers>
+
+      <h1 class="h1 post-title">
+      <center>
+      <a href="/blog/2026/12/05/fantasticml/" class="post-link">Fantastic ML Discoveries and Where to Find Them</a>
+      </center>
+      </h1>
+      <p class="post-summary">
+
+      <h5><center>
+      <span class="post-meta post-authors"><details class="author-expand"><summary>Bohan Lyu, Hengyu Fu, Zhifei Li, Siqiao Huang, Jiaru Zhang, <span class="author-expand__more">…</span>, Tri Dao, Danqi Chen, Jiantao Jiao, Ion Stoica and Dawn Song</summary><span class="author-expand__all"><span class="post-author">Bohan Lyu<sup class="author-affiliation-mark">1</sup></span>, <span class="post-author">Hengyu Fu<sup class="author-affiliation-mark">1,2</sup></span>, <span class="post-author">Zhifei Li<sup class="author-affiliation-mark">3</sup></span>, <span class="post-author">Siqiao Huang<sup class="author-affiliation-mark">4</sup></span>, <span class="post-author">Jiaru Zhang<sup class="author-affiliation-mark">7</sup></span>, <span class="post-author">Fang Wu<sup class="author-affiliation-mark">5</sup></span>, <span class="post-author">Wenduo Cheng<sup class="author-affiliation-mark">4</sup></span>, <span class="post-author">Wenkun He<sup class="author-affiliation-mark">6</sup></span>, <span class="post-author">Zichen Wang<sup class="author-affiliation-mark">3</sup></span>, <span class="post-author">Ji Xie<sup class="author-affiliation-mark">4</sup></span>, <span class="post-author">Shuaike Shen<sup class="author-affiliation-mark">4</sup></span>, <span class="post-author">Bingda Tang<sup class="author-affiliation-mark">1</sup></span>, <span class="post-author">Qixin Xu<sup class="author-affiliation-mark">4</sup></span>, <span class="post-author">Haozhe Jiang<sup class="author-affiliation-mark">1</sup></span>, <span class="post-author">Zixuan Wang<sup class="author-affiliation-mark">1,3</sup></span>, <span class="post-author">Xingyu Dang<sup class="author-affiliation-mark">3</sup></span>, <span class="post-author">Jingxu Xie<sup class="author-affiliation-mark">1</sup></span>, <span class="post-author">Zhining Zhang<sup class="author-affiliation-mark">1</sup></span>, <span class="post-author">Yucheng Yang<sup class="author-affiliation-mark">5</sup></span>, <span class="post-author">Haixu Wu<sup class="author-affiliation-mark">6</sup></span>, <span class="post-author">Kazusato Oko<sup class="author-affiliation-mark">1</sup></span>, <span class="post-author">Gan Luo<sup class="author-affiliation-mark">5</sup></span>, <span class="post-author">Ruogu Chen<sup class="author-affiliation-mark">8</sup></span>, <span class="post-author">Ming Liu<sup class="author-affiliation-mark">1</sup></span>, <span class="post-author">Jayden Teoh<sup class="author-affiliation-mark">6</sup></span>, <span class="post-author">Kunjun Li<sup class="author-affiliation-mark">1</sup></span>, <span class="post-author">Zirui Wang<sup class="author-affiliation-mark">1</sup></span>, <span class="post-author">Zeyun Deng<sup class="author-affiliation-mark">7</sup></span>, <span class="post-author">Benhao Huang<sup class="author-affiliation-mark">4</sup></span>, <span class="post-author">Sumanth Varambally<sup class="author-affiliation-mark">9</sup></span>, <span class="post-author">Salva Rühling Cachay<sup class="author-affiliation-mark">9</sup></span>, <span class="post-author">Kun Wang<sup class="author-affiliation-mark">3</sup></span>, <span class="post-author">Hantao Lou<sup class="author-affiliation-mark">1</sup></span>, <span class="post-author">Yihan Geng<sup class="author-affiliation-mark">1</sup></span>, <span class="post-author">Hermann Kumbong<sup class="author-affiliation-mark">5</sup></span>, <span class="post-author">Yichuan Wang<sup class="author-affiliation-mark">1</sup></span>, <span class="post-author">Wenhao Chai<sup class="author-affiliation-mark">3</sup></span>, <span class="post-author">Xingyang Li<sup class="author-affiliation-mark">6</sup></span>, <span class="post-author">Runhan Huang<sup class="author-affiliation-mark">12</sup></span>, <span class="post-author">Xiangcheng Zhang<sup class="author-affiliation-mark">12</sup></span>, <span class="post-author">Yanay Rosen<sup class="author-affiliation-mark">5</sup></span>, <span class="post-author">Xinyue Ai<sup class="author-affiliation-mark">10</sup></span>, <span class="post-author">Zeyuan Hu<sup class="author-affiliation-mark">2</sup></span>, <span class="post-author">Evan Trop<sup class="author-affiliation-mark">4</sup></span>, <span class="post-author">Fan Nie<sup class="author-affiliation-mark">5</sup></span>, <span class="post-author">Haotian Ye<sup class="author-affiliation-mark">5</sup></span>, <span class="post-author">Yiran Zhang<sup class="author-affiliation-mark">1</sup></span>, <span class="post-author">Rushi Qiang<sup class="author-affiliation-mark">11</sup></span>, <span class="post-author">Yunjia He<sup class="author-affiliation-mark">13</sup></span>, <span class="post-author">Xinghan Li<sup class="author-affiliation-mark">14</sup></span>, <span class="post-author">Yuetai Li<sup class="author-affiliation-mark">14</sup></span>, <span class="post-author">Xinyang Han<sup class="author-affiliation-mark">1</sup></span>, <span class="post-author">Chengshuai Shi<sup class="author-affiliation-mark">3</sup></span>, <span class="post-author">Yadi Cao<sup class="author-affiliation-mark">15</sup></span>, <span class="post-author">Ruqi Zhang<sup class="author-affiliation-mark">7</sup></span>, <span class="post-author">Ziran Wang<sup class="author-affiliation-mark">7</sup></span>, <span class="post-author">Chao Beyond Zhou<sup class="author-affiliation-mark">16</sup></span>, <span class="post-author">Rose Yu<sup class="author-affiliation-mark">9</sup></span>, <span class="post-author">Serina Chang<sup class="author-affiliation-mark">1</sup></span>, <span class="post-author">Max Simchowitz<sup class="author-affiliation-mark">4</sup></span>, <span class="post-author">Louis-Philippe Morency<sup class="author-affiliation-mark">4</sup></span>, <span class="post-author">Jian Ma<sup class="author-affiliation-mark">4</sup></span>, <span class="post-author">Yilun Du<sup class="author-affiliation-mark">12</sup></span>, <span class="post-author">Kannan Ramchandran<sup class="author-affiliation-mark">1</sup></span>, <span class="post-author">Trevor Darrell<sup class="author-affiliation-mark">1</sup></span>, <span class="post-author">Pieter Abbeel<sup class="author-affiliation-mark">1</sup></span>, <span class="post-author">Jason D. Lee<sup class="author-affiliation-mark">1</sup></span>, <span class="post-author">Jose Blanchet<sup class="author-affiliation-mark">5</sup></span>, <span class="post-author">Jure Leskovec<sup class="author-affiliation-mark">5</sup></span>, <span class="post-author">Ravi Netravali<sup class="author-affiliation-mark">3</sup></span>, <span class="post-author">Tri Dao<sup class="author-affiliation-mark">3</sup></span>, <span class="post-author">Danqi Chen<sup class="author-affiliation-mark">3</sup></span>, <span class="post-author">Jiantao Jiao<sup class="author-affiliation-mark">1,2</sup></span>, <span class="post-author">Ion Stoica<sup class="author-affiliation-mark">1</sup></span> and <span class="post-author">Dawn Song<sup class="author-affiliation-mark">1</sup></span><span class="post-affiliation-list" aria-label="Author affiliations">
+  <span class="post-affiliation"><span class="author-affiliation-mark">1</span> University of California, Berkeley</span>
+  <span class="post-affiliation"><span class="author-affiliation-mark">2</span> NVIDIA</span>
+  <span class="post-affiliation"><span class="author-affiliation-mark">3</span> Princeton University</span>
+  <span class="post-affiliation"><span class="author-affiliation-mark">4</span> Carnegie Mellon University</span>
+  <span class="post-affiliation"><span class="author-affiliation-mark">5</span> Stanford University</span>
+  <span class="post-affiliation"><span class="author-affiliation-mark">6</span> Massachusetts Institute of Technology</span>
+  <span class="post-affiliation"><span class="author-affiliation-mark">7</span> Purdue University</span>
+  <span class="post-affiliation"><span class="author-affiliation-mark">8</span> University of Alberta</span>
+  <span class="post-affiliation"><span class="author-affiliation-mark">9</span> University of California, San Diego</span>
+  <span class="post-affiliation"><span class="author-affiliation-mark">10</span> University of Pennsylvania</span>
+  <span class="post-affiliation"><span class="author-affiliation-mark">11</span> Georgia Institute of Technology</span>
+  <span class="post-affiliation"><span class="author-affiliation-mark">12</span> Harvard University</span>
+  <span class="post-affiliation"><span class="author-affiliation-mark">13</span> Kulta AI</span>
+  <span class="post-affiliation"><span class="author-affiliation-mark">14</span> University of Washington</span>
+  <span class="post-affiliation"><span class="author-affiliation-mark">15</span> University of Central Florida</span>
+  <span class="post-affiliation"><span class="author-affiliation-mark">16</span> Meta</span>
+</span>
+</span></details></span>
+      &nbsp;&nbsp;&nbsp;&nbsp;
+
+      <span class="post-meta">Dec 5, 2026</span>
+      </center></h5>
+      <br>
+
+      <a class="post-tile" href="/blog/2026/12/05/fantasticml/" tabindex="-1" aria-hidden="true"><video src="https://bair.berkeley.edu/static/blog/fantasticml/tiles.mp4" poster="https://bair.berkeley.edu/static/blog/fantasticml/tiles.jpg" autoplay muted loop playsinline preload="metadata"></video></a>
+      <p>FantasticML is an expert-verified benchmark of 48 tasks at the active frontier of ML research. Under this verification, frontier agents surpass the human state of the art on nearly every task. Expert review finds some non-trivial improvements and a few new mechanisms. Most methods, however, exploit existing techniques without diagnosing why existing methods fall short, different agents often converge on the same designs, and every task leaves ample headroom. <a class="post-more" href="/blog/2026/12/05/fantasticml/" aria-label="Continue reading: Fantastic ML Discoveries and Where to Find Them"><span aria-hidden="true">&rarr;</span></a></p>
+
+      </p>
+      </div>
+
+      <div class="post post--editors" data-figure-numbers>
+
+      <h1 class="h1 post-title">
+      <center>
+      <a href="/blog/2026/12/04/bair-at-neurips-2026/" class="post-link">BAIR at NeurIPS 2026</a>
+      </center>
+      </h1>
+      <p class="post-summary">
+
+      <h5><center>
+      <span class="post-meta post-authors"><a class="post-meta__editors" href="/blog/about/">Berkeley AI Research Editors</a></span>
+      &nbsp;&nbsp;&nbsp;&nbsp;
+
+      <span class="post-meta">Dec 4, 2026</span>
+      </center></h5>
+      <br>
+
+<meta name="twitter:title" content="BAIR at NeurIPS 2026" />
+
+<meta name="twitter:card" content="summary_large_image" />
+
+<meta name="twitter:image" content="https://bair.berkeley.edu/static/blog/bair-at-neurips-2026/cover.jpg" />
+
+<meta name="keywords" content="NeurIPS, machine learning, conference, schedule, BAIR" />
+
+<meta name="description" content="BAIR at NeurIPS 2026: a day-by-day schedule of Berkeley faculty, student and postdoc research, December 6–13 in Sydney, Atlanta and Paris, with full author lists." />
+
+<meta name="author" content="Berkeley AI Research Editors" />
+
+<p><img class="conf-card" src="https://bair.berkeley.edu/static/blog/bair-at-neurips-2026/cover.jpg" alt="The NeurIPS logo: an arc of purple, neuron-like connected dots beside the words Neural Information Processing Systems" width="100%" /></p>
+
+<p>The Conference on Neural Information Processing Systems (NeurIPS) takes place December 6–12, 2026, in Sydney, Australia, with satellite sites in Atlanta and Paris running December 9–13. BAIR faculty, postdocs and students will be presenting research at various sessions, including five oral presentations and 12 spotlight papers. See below for the full schedule of sessions with BAIR members, including papers co-authored with collaborators at other universities and companies. <a class="post-more" href="/blog/2026/12/04/bair-at-neurips-2026/" aria-label="Continue reading: BAIR at NeurIPS 2026"><span aria-hidden="true">&rarr;</span></a></p>
+
+      </p>
+      </div>
+
+      <div class="post" data-figure-numbers>
+
+      <h1 class="h1 post-title">
+      <center>
+      <a href="/blog/2026/12/03/fcs2/" class="post-link">Delete the Paper, Beat the Authors: Introducing FrontierCS 2</a>
+      </center>
+      </h1>
+      <p class="post-summary">
+
+      <h5><center>
+      <span class="post-meta post-authors"><span class="post-author"><a href="https://hanchenli.github.io/">Hanchen Li</a><sup class="author-affiliation-mark">1</sup></span> and <span class="post-author">The FrontierCS Team</span></span>
+      &nbsp;&nbsp;&nbsp;&nbsp;
+      <span class="post-affiliation-list" aria-label="Author affiliations">
+  <span class="post-affiliation"><span class="author-affiliation-mark">1</span> UC Berkeley</span>
+</span>
+
+      <span class="post-meta">Dec 3, 2026</span>
+      </center></h5>
+      <br>
+
+      <a class="post-tile" href="/blog/2026/12/03/fcs2/" tabindex="-1" aria-hidden="true"><img src="https://bair.berkeley.edu/static/blog/fcs2/fcs2-card.png" alt="" loading="lazy"></a>
+
+<meta name="twitter:title" content="Delete the Paper, Beat the Authors: Introducing FrontierCS 2" />
+
+<meta name="twitter:card" content="summary_large_image" />
+
+<meta name="twitter:image" content="https://bair.berkeley.edu/static/blog/fcs2/fcs2-social.png" />
+
+<meta name="keywords" content="FrontierCS, benchmark, coding agents, AI for research, computer science R&amp;D, agent evaluation" />
+
+<meta name="description" content="We took 48 published CS papers, deleted each one's key contribution from its own repository, and asked frontier agents to write it back better than the authors did. The best agent pulls it off on 28 of them." />
+
+<meta name="author" content="Hanchen Li and The FrontierCS Team" />
+
+<p>FrontierCS 2 is a benchmark of 48 open-ended research and development tasks in 13 areas of computer science, among them ML systems, HPC, databases, cryptography and robotics. Each task is built from a published paper: we delete the paper’s key contribution from its repository and ask an agent to write it back. The agent passes only if its version is better than the authors’ own code.<span class="teaser-more"> …</span> <a class="post-more" href="/blog/2026/12/03/fcs2/" aria-label="Continue reading: Delete the Paper, Beat the Authors: Introducing FrontierCS 2"><span aria-hidden="true">&rarr;</span></a></p>
+
+      </p>
+      </div>
+
+      <div class="post" data-figure-numbers>
+
+      <h1 class="h1 post-title">
+      <center>
+      <a href="/blog/2026/12/02/peel/" class="post-link">How to Peel with a Knife: Aligning Fine-Grained Manipulation with Human Preference</a>
+      </center>
+      </h1>
+      <p class="post-summary">
+
+      <h5><center>
+      <span class="post-meta post-authors"><a href="https://toruowo.github.io/">Toru Lin</a><sup class="author-affiliation-mark">1</sup>, <a href="https://shuyingdeng.github.io">Shuying Deng</a><sup class="author-affiliation-mark">1</sup>, <a href="https://zhaohengyin.github.io/">Zhao-Heng Yin</a><sup class="author-affiliation-mark">1</sup>, <a href="https://people.eecs.berkeley.edu/~pabbeel/">Pieter Abbeel</a><sup class="author-affiliation-mark">1</sup> and <a href="https://people.eecs.berkeley.edu/~malik/">Jitendra Malik</a><sup class="author-affiliation-mark">1</sup></span>
+      &nbsp;&nbsp;&nbsp;&nbsp;
+      <span class="post-affiliation-list" aria-label="Author affiliations">
+  <span class="post-affiliation"><span class="author-affiliation-mark">1</span> UC Berkeley</span>
+</span>
+
+      <span class="post-meta">Dec 2, 2026</span>
+      </center></h5>
+      <br>
+
+      <a class="post-tile" href="/blog/2026/12/02/peel/" tabindex="-1" aria-hidden="true"><video src="https://bair.berkeley.edu/static/blog/peel/teaser.mp4" poster="https://bair.berkeley.edu/static/blog/peel/teaser.jpg" autoplay muted loop playsinline preload="metadata"></video></a>
+      <p>Many essential robotic manipulation tasks — ranging from food preparation to surgery and craftsmanship — remain stubbornly out of reach for autonomous systems. What makes these tasks so difficult?</p> <p>Peeling a potato requires precise control of contact and force, while qualities like a smooth, visually appealing peel are difficult to capture in a reward function. We introduce a two-stage learning framework: first, the robot learns the motions and forces of peeling from human demonstrations; then, human feedback helps it refine the quality of each peel. Combining force-aware imitation learning with preference-based finetuning enables a robot to peel cucumbers, apples, and potatoes with a real kitchen knife, achieving an average success rate above 90%. <a class="post-more" href="/blog/2026/12/02/peel/" aria-label="Continue reading: How to Peel with a Knife: Aligning Fine-Grained Manipulation with Human Preference"><span aria-hidden="true">&rarr;</span></a></p>
+
+      </p>
+      </div>
+
+      <div class="post post--editors" data-figure-numbers>
+
+      <h1 class="h1 post-title">
+      <center>
+      <a href="/blog/2026/11/09/bair-at-corl-2026/" class="post-link">BAIR at CoRL 2026</a>
+      </center>
+      </h1>
+      <p class="post-summary">
+
+      <h5><center>
+      <span class="post-meta post-authors"><a class="post-meta__editors" href="/blog/about/">Berkeley AI Research Editors</a></span>
+      &nbsp;&nbsp;&nbsp;&nbsp;
+
+      <span class="post-meta">Nov 9, 2026</span>
+      </center></h5>
+      <br>
+
+<meta name="twitter:title" content="BAIR at CoRL 2026" />
+
+<meta name="twitter:card" content="summary_large_image" />
+
+<meta name="twitter:image" content="https://bair.berkeley.edu/static/blog/bair-at-corl-2026/cover.jpg" />
+
+<meta name="keywords" content="CoRL, robot learning, conference, schedule, BAIR" />
+
+<meta name="description" content="BAIR at CoRL 2026: a day-by-day schedule of Berkeley faculty, student and postdoc research, November 9–12 in Austin, with full author lists." />
+
+<meta name="author" content="Berkeley AI Research Editors" />
+
+<p><img class="conf-card" src="https://bair.berkeley.edu/static/blog/bair-at-corl-2026/cover.jpg" alt="The CoRL 2026 logo: the letters C, R and L in burnt orange, with the O drawn as a circular emblem of a city skyline above a circuit-board pattern, topped by a cowboy hat" width="100%" /></p>
+
+<p>The Conference on Robot Learning (CoRL) takes place November 9–12, 2026, in Austin, Texas. BAIR faculty, postdocs and students will be presenting research at various sessions, including an Early Career Keynote from Professor Negar Mehr. See below for the full schedule of sessions with BAIR members, including papers co-authored with collaborators at other universities and companies. <a class="post-more" href="/blog/2026/11/09/bair-at-corl-2026/" aria-label="Continue reading: BAIR at CoRL 2026"><span aria-hidden="true">&rarr;</span></a></p>
+
+      </p>
+      </div>
+
+  </div>
+
+<nav class="pagination mb1 mt4" aria-label="Pages of posts">
+
+    <span class="pagination-item disabled"><span class="pagination__arrow" aria-hidden="true">&larr;</span> Latest</span>
+
+    <a class="pagination-item" data-dir="on" rel="next" href="/blog/page2/">Previous <span class="pagination__arrow" aria-hidden="true">&rarr;</span></a>
+
+</nav>
+
+</div>
+
+      </div>
+    </div>
+  </div>
+
+  <footer class="center">
+  <div class="measure">
+  </div>
+</footer>
+
+</body>
+</html>

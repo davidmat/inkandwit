@@ -1206,6 +1206,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sources/make": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Makes a source of a page that leads to none, to look at before subscribing */
+        post: operations["makeSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sources/import": {
         parameters: {
             query?: never;
@@ -2495,7 +2512,7 @@ export interface components {
         };
         AiWorkloadState: {
             /** @enum {string} */
-            workload: "summarise" | "decide" | "relate" | "embed" | "agent" | "repair" | "transcribe" | "watch" | "websearch" | "describe";
+            workload: "summarise" | "decide" | "relate" | "embed" | "agent" | "repair" | "transcribe" | "watch" | "websearch" | "describe" | "recipe";
             kind: components["schemas"]["AiModelKind"];
             current: components["schemas"]["AiSetting"];
             default: components["schemas"]["AiSetting"];
@@ -2810,6 +2827,7 @@ export interface components {
                 accept: string;
             };
             finds?: string;
+            makes?: string;
         };
         ConnectorList: {
             connectors: components["schemas"]["ConnectorInfo"][];
@@ -6821,6 +6839,44 @@ export interface operations {
         };
     };
     discoverSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    kind: string;
+                    settings: {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceDiscovery"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    makeSource: {
         parameters: {
             query?: never;
             header?: never;

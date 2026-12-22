@@ -150,6 +150,7 @@ import { Knowledge } from "./knowledge";
 import { Ledger } from "./ledger";
 import { Library, uploadUrl } from "./library";
 import { checkLinks } from "./link-check";
+import { makeSource } from "./made-feeds";
 import { fileKey, itemMedia, visualPassAutomatic, youtubeUrl } from "./media";
 import { ASSET_PATH, assetKey, CaptureError, createCapture } from "./media-captures";
 import { leave, tellClosed, tellWays } from "./members";
@@ -1167,6 +1168,22 @@ api.post("/sources/discover", async (c) => {
     body.data.settings,
   );
   if ("error" in result) return c.json({ error: result.error }, 422);
+  return c.json(result satisfies SourceDiscovery);
+});
+
+/** How many of the minute's link checks making a source of a page counts as. */
+const MAKING_CHECKS = 24;
+
+/**
+ * Makes a source of a page that leads to none (decision 1012), for the owner to look at before
+ * subscribing with `POST /sources`.
+ */
+api.post("/sources/make", async (c) => {
+  const body = Subscribe.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  if (!(await checksWithin(c.env, c.var.userId, MAKING_CHECKS))) return tooMany(c);
+  const result = await makeSource(c.env, c.var.userId, body.data.kind, body.data.settings);
+  if ("error" in result) return c.json({ error: result.error }, result.status);
   return c.json(result satisfies SourceDiscovery);
 });
 

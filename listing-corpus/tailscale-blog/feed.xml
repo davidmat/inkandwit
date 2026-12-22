@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+    <channel>
+        <title>Blog on Tailscale</title>
+        <link>https://tailscale.com/blog/</link>
+        <description>Recent blog posts from Tailscale</description>
+        <lastBuildDate>Tue, 22 Dec 2026 16:51:51 GMT</lastBuildDate>
+        <docs>https://validator.w3.org/feed/docs/rss2.html</docs>
+        <generator>tailscale.com</generator>
+        <language>en-US</language>
+        <copyright>© 2026 Tailscale Inc. All rights reserved.</copyright>
+        <atom:link href="https://tailscale.com/blog/index.xml" rel="self" type="application/rss+xml"/>
+        <item>
+            <title>Your workstation, wherever your laptop is: Rune's Tailscale integration</title>
+            <link>https://tailscale.com/blog/rune-remote-workspace-tsnet</link>
+            <guid>https://tailscale.com/blog/rune-remote-workspace-tsnet</guid>
+            <pubDate>Thu, 17 Dec 2026 15:45:00 GMT</pubDate>
+            <description>Rune 1.4 opens workspaces over your tailnet, so you can close that laptop.</description>
+            <author>Kevin Purdy</author>
+        </item>
+        <item>
+            <title>Secret Agent Men: How three friends vibe-coded "Attic"</title>
+            <link>https://tailscale.com/blog/vibe-coding-app-tailscale-sharing</link>
+            <guid>https://tailscale.com/blog/vibe-coding-app-tailscale-sharing</guid>
+            <pubDate>Wed, 16 Dec 2026 15:00:00 GMT</pubDate>
+            <description>Three non-programmers, a coding agent, and an app we hope not many people use.</description>
+            <author>Kevin Purdy</author>
+        </item>
+        <item>
+            <title>Secret Agent Men: How I vibe-coded "Bankee Doodle" on local models</title>
+            <link>https://tailscale.com/blog/vibe-coding-lm-studio-local-models</link>
+            <guid>https://tailscale.com/blog/vibe-coding-lm-studio-local-models</guid>
+            <pubDate>Wed, 16 Dec 2026 15:00:00 GMT</pubDate>
+            <description>Local AI models, a Mac Studio, and a Tailscale-fenced sandbox.</description>
+            <author>Andrew Cunningham</author>
+        </item>
+        <item>
+            <title>The AI that logged in as me</title>
+            <link>https://tailscale.com/blog/ai-agents-tailscale-identity-tags-policy</link>
+            <guid>https://tailscale.com/blog/ai-agents-tailscale-identity-tags-policy</guid>
+            <pubDate>Mon, 14 Dec 2026 15:00:00 GMT</pubDate>
+            <description>Some AI agents sign in as you by default. Here’s how to stop that.
+</description>
+            <author>Reza Ramezanpour</author>
+        </item>
+        <item>
+            <title>Tailscale 1.106: A window into windows on Windows</title>
+            <link>https://tailscale.com/blog/windows-gui-features-1106</link>
+            <guid>https://tailscale.com/blog/windows-gui-features-1106</guid>
+            <pubDate>Mon, 07 Dec 2026 19:30:00 GMT</pubDate>
+            <description>Plus: Apple TV shortcuts and setup, Linux efficiencies, and iPhone Duo support.</description>
+            <author>Andrew Cunningham, Kevin Purdy</author>
+        </item>
+        <item>
+            <title>Post-quantum key exchange in Tailscale v1.106</title>
+            <link>https://tailscale.com/blog/pqc-key-exchange</link>
+            <guid>https://tailscale.com/blog/pqc-key-exchange</guid>
+            <pubDate>Thu, 03 Dec 2026 18:00:07 GMT</pubDate>
+            <description>New PQC protection against “harvest now, decrypt later” attacks</description>
+            <author>Mike Shaver</author>
+        </item>
+        <item>
+            <title>Who can write to your AWS database?</title>
+            <link>https://tailscale.com/blog/tailscale-pam-aws-webinar</link>
+            <guid>https://tailscale.com/blog/tailscale-pam-aws-webinar</guid>
+            <pubDate>Wed, 02 Dec 2026 20:15:09 GMT</pubDate>
+            <description>Set up Tailscale PAM for AWS, so database access doesn&#039;t mean S3 access too.</description>
+            <author>Andrew Cunningham</author>
+        </item>
+        <item>
+            <title>Working remotely, staying connected: why digital security matters in the outdoors</title>
+            <link>https://tailscale.com/blog/iwo-secure-remote-access</link>
+            <guid>https://tailscale.com/blog/iwo-secure-remote-access</guid>
+            <pubDate>Fri, 20 Nov 2026 15:00:00 GMT</pubDate>
+            <description>Public Wi-Fi, private data: an outdoor nonprofit’s case for Tailscale.</description>
+            <author>Aiyana Anderson-MacIsaac</author>
+        </item>
+        <item>
+            <title>Netmap caching: keeping Tailscale up on iffy connections</title>
+            <link>https://tailscale.com/blog/netmap-caching</link>
+            <guid>https://tailscale.com/blog/netmap-caching</guid>
+            <pubDate>Tue, 17 Nov 2026 16:45:00 GMT</pubDate>
+            <description>Tailscale can now start from a saved copy of your tailnet map, speeding everybody&#039;s startup times and mitigating some rough connections.</description>
+            <author>Claus Lensbøl</author>
+        </item>
+        <item>
+            <title>Share skills across users, teams, and agents with Aperture</title>
+            <link>https://tailscale.com/blog/skill-sharing-with-aperture</link>
+            <guid>https://tailscale.com/blog/skill-sharing-with-aperture</guid>
+            <pubDate>Tue, 10 Nov 2026 15:00:00 GMT</pubDate>
+            <description>Aperture keeps your team’s agent skills in one place, ready for both users and agents.</description>
+            <author>Remy Guercio, Ondrej Bilek</author>
+        </item>
+        <item>
+            <title>Grok Bot has a Tailscale integration—and now you can, too</title>
+            <link>https://tailscale.com/blog/oauth-apps-ga</link>
+            <guid>https://tailscale.com/blog/oauth-apps-ga</guid>
+            <pubDate>Mon, 09 Nov 2026 20:30:00 GMT</pubDate>
+            <description>Agent access without exposing your network — Tailscale OAuth apps are now GA.</description>
+            <author>Sam Linville</author>
+        </item>
+        <item>
+            <title>100x more programmers</title>
+            <link>https://tailscale.com/blog/100x-more-programmers</link>
+            <guid>https://tailscale.com/blog/100x-more-programmers</guid>
+            <pubDate>Thu, 05 Nov 2026 14:00:00 GMT</pubDate>
+            <description>AI could create a billion new programmers. Let&#039;s make sure they stay in control.</description>
+            <author>Avery Pennarun</author>
+        </item>
+        <item>
+            <title>I wish I had Tailscale when I was at university</title>
+            <link>https://tailscale.com/blog/tailscale-at-university</link>
+            <guid>https://tailscale.com/blog/tailscale-at-university</guid>
+            <pubDate>Fri, 30 Oct 2026 14:00:00 GMT</pubDate>
+            <description>The files I forgot, and the desktop I couldn&#039;t reach from campus.</description>
+            <author>Elliot Blackburn</author>
+        </item>
+        <item>
+            <title>Tailscale SSH: Findings and fixes</title>
+            <link>https://tailscale.com/blog/tailscale-ssh-findings-fixes</link>
+            <guid>https://tailscale.com/blog/tailscale-ssh-findings-fixes</guid>
+            <pubDate>Wed, 28 Oct 2026 01:15:00 GMT</pubDate>
+            <description>What Tailscale version 1.104.4 fixes in Tailscale SSH.</description>
+            <author>Mike Shaver</author>
+        </item>
+        <item>
+            <title>Where Tailscale VPN ends and Tailscale PAM begins</title>
+            <link>https://tailscale.com/blog/what-is-tailscale-pam</link>
+            <guid>https://tailscale.com/blog/what-is-tailscale-pam</guid>
+            <pubDate>Mon, 26 Oct 2026 14:00:00 GMT</pubDate>
+            <description>Tailscale VPN locks the door. PAM logs who makes it through.</description>
+            <author>Andrew Cunningham</author>
+        </item>
+    </channel>
+</rss>

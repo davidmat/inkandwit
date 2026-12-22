@@ -2264,6 +2264,7 @@ export const CONNECTORS: ConnectorInfo[] = [
     ],
     listFormat: { name: "OPML", accept: ".opml,.xml,text/x-opml" },
     finds: "feeds",
+    makes: "feed",
   },
 ];
 
@@ -2300,6 +2301,25 @@ export const DISCOVERY: SourceDiscovery = {
       title: "Comments for Field Notes on Software",
       detail: "RSS",
       latest: [],
+      self: false,
+      sourceId: null,
+    },
+  ],
+};
+
+/** A feed made of a page that has none (decision 1012). */
+export const MADE: SourceDiscovery = {
+  problem: null,
+  sources: [
+    {
+      settings: { url: "https://feeds.example.org/3f2a.atom" },
+      title: "Notes from the engineering team",
+      detail: "Made from no-feed.example.org",
+      latest: [
+        { title: "How we moved a queue without stopping it", publishedAt: NOW - 86_400_000 },
+        { title: "Reading a flame graph", publishedAt: NOW - 9 * 86_400_000 },
+        { title: "The year in incidents", publishedAt: NOW - 20 * 86_400_000 },
+      ],
       self: false,
       sourceId: null,
     },

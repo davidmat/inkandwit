@@ -251,6 +251,10 @@ export const STORES: Record<string, Kept> = {
     how: SERVICE,
     what: "Runs on the project's own test pages. Nothing of a library",
   },
+  "The database of the feeds made from pages": {
+    how: "Until the owner deletes the feed, or two days when nobody ever read it; each feed's newest 100 entries",
+    what: "Feeds made from public pages, shared by everyone, and when each was last read. Never who asked for one or reads it",
+  },
   "The member's own devices": {
     how: "Until signing out, or removing the offline copies",
     what: "Copies for reading offline and changes that wait to be sent",

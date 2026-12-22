@@ -11,10 +11,11 @@ How code gets from a pull request to production, and every GitHub Actions workfl
 | API | `https://api.inkandwit.app` | `https://api.stage.inkandwit.app` |
 | MCP server | `https://mcp.inkandwit.app/mcp` | `https://mcp.stage.inkandwit.app/mcp` |
 | Model test bench | `https://bench.inkandwit.app` | `https://bench.stage.inkandwit.app` |
+| Generated feeds | `https://feeds.inkandwit.app` | `https://feeds.stage.inkandwit.app` |
 | Admin portal | `https://admin.inkandwit.app` | `https://admin.stage.inkandwit.app` |
 | Docs site | `https://docs.inkandwit.app` | none |
 
-Locally, `pnpm dev` runs the API on port 8787 (with its D1 migrated first), the MCP Worker on 8788, the model test bench on 8791, the admin portal on 8792, the web app on 5173, and `pnpm --filter @library/docs dev` the docs on 5174.
+Locally, `pnpm dev` runs the API on port 8787 (with its D1 migrated first), the MCP Worker on 8788, the model test bench on 8791, the admin portal on 8792, the feeds Worker on 8793, the web app on 5173, and `pnpm --filter @library/docs dev` the docs on 5174.
 
 ## From pull request to production
 
@@ -22,7 +23,7 @@ Locally, `pnpm dev` runs the API on port 8787 (with its D1 migrated first), the 
 2. **Claude code review** reviews every pull request with inline comments and one summary. The thread that owns the pull request answers each comment before it merges.
 3. **The owner's merge is the approval** (decision 69). Merging to `main` starts **Deploy**:
    - it runs CI again on `main`;
-   - it deploys staging: creates any missing Cloudflare resources (`scripts/provision.ts`), applies the D1 migrations, deploys the API, the MCP Worker, the bench, the admin portal, the web app and the landing page, then checks in a browser that each one reports this commit, that the admin portal shows no page and takes no form without a session, and that the landing page's request slip posts to this environment's API and its policy allows that (`scripts/check-deploy.ts`);
+   - it deploys staging: creates any missing Cloudflare resources (`scripts/provision.ts`), applies the D1 migrations, deploys the feeds Worker (first, because the API is bound to it), the API, the MCP Worker, the bench, the admin portal, the web app and the landing page, then checks in a browser that each one reports this commit, that the admin portal shows no page and takes no form without a session, and that the landing page's request slip posts to this environment's API and its policy allows that (`scripts/check-deploy.ts`);
    - only when staging passed, it deploys production the same way;
    - each environment's run attaches the Chrome extension built for it, as `inkandwit-extension-staging` and `inkandwit-extension-production`.
 4. **Docs** publishes this site to GitHub Pages when a merge touches `docs/` or `skills/`.
@@ -33,7 +34,7 @@ Two deploys never run at once, and a deploy in progress always finishes.
 
 - **A step failed on a transient Cloudflare error** (for example API code 10013): re-run the failed job once from the run's page.
 - **The check shows as cancelled, and nobody cancelled it:** "Lint, type-check and test the rest" stops after 25 minutes and each "Web app tests" runner after 15 (`timeout-minutes` in `.github/workflows/ci.yml`), and GitHub shows a job cut at its limit as cancelled. A deploy whose check was cut deploys nothing, so production stays behind `main` until a later deploy passes. A waiting deploy that a newer merge replaced is cancelled too, and that one is fine: it never started a job, and the newer deploy carries its commit. To tell them apart, look at the check's length: a cut one ran for the whole limit and its log ends with "The operation was canceled". Find what grew before raising the limit; on 20 December 2026 it was the web app's tests, which walk every harness screen ([#481](https://github.com/davidmat/inkandwit/issues/481)). Since [#480](https://github.com/davidmat/inkandwit/issues/480) they draw each screen once for every check and run on three runners of their own: when one comes near its limit, give the walk another part (`walk-5.test.ts`) or the job another runner.
-- **Production is broken after a deploy:** run **Roll back** from the Actions tab, with the environment and a reason. It puts the admin portal, the web app, the MCP Worker, the model test bench, the API and the landing page back on the version each ran before its latest deploy (`wrangler rollback`); run it twice to go back two deploys. D1 migrations are not undone, so a rollback is safe only while migrations only add columns and tables. Then fix forward with a pull request.
+- **Production is broken after a deploy:** run **Roll back** from the Actions tab, with the environment and a reason. It puts the admin portal, the web app, the MCP Worker, the model test bench, the API, the feeds Worker and the landing page back on the version each ran before its latest deploy (`wrangler rollback`); run it twice to go back two deploys. D1 migrations are not undone, so a rollback is safe only while migrations only add columns and tables. Then fix forward with a pull request.
 - **Never roll back past a database move** (decision 410): the API would read the old database, which stopped taking writes at the move. Fix forward instead.
 
 ## Every workflow
@@ -43,7 +44,7 @@ Two deploys never run at once, and a deploy in progress always finishes.
 | CI | Every pull request, and inside Deploy | Lint, type-check, tests, build, boundary tests, MCP conformance |
 | Secret scan | Every pull request, by hand | gitleaks over the whole history (decision 238), with the allowances in `.gitleaks.toml` on the base branch, so a pull request cannot allow its own leak (decision 711) |
 | Claude code review | Every pull request | An independent review by Claude (decisions 236 and 279) |
-| Capture corpus pages | A pull request with the label `capture` | Fetches the pages in `corpus/capture.txt` and the feeds in `feed-corpus/capture.txt` and commits them to the branch ([Test corpus](test-corpus.md), [Feed corpus](feed-corpus.md)); slugs are plain names and addresses named public hosts (decision 711) |
+| Capture corpus pages | A pull request with the label `capture` | Fetches the pages in `corpus/capture.txt` the feeds in `feed-corpus/capture.txt` and the listing pages in `listing-corpus/capture.txt` and commits them to the branch ([Test corpus](test-corpus.md), [Feed corpus](feed-corpus.md), [Generated feeds](generated-feeds.md#the-listing-corpus)); slugs are plain names and addresses named public hosts (decision 711) |
 | Deploy | Every merge to `main`, by hand | Staging, the smoke check, then production (above) |
 | Deploy one environment | Called by Deploy | The steps for one environment |
 | Roll back | By hand | One environment back one version (above) |

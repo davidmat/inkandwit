@@ -129,6 +129,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | The Workers' logs | One line a request, with the internet address and without what follows the question mark; the words of an error | 7 days |
 | The AI Gateway's log | Which model was called, when, how much text and what it cost; of a web search also the query and the results | Until the owner deletes it, or its room is full |
 | The model test bench's database | Runs on the project's own test pages. Nothing of a library | As long as the service runs |
+| The database of the feeds made from pages | Feeds made from public pages, shared by everyone, and when each was last read. Never who asked for one or reads it | Until the owner deletes the feed, or two days when nobody ever read it; each feed's newest 100 entries |
 | The member's own devices | Copies for reading offline and changes that wait to be sent | Until signing out, or removing the offline copies |
 
 <!-- the lists end -->

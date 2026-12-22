@@ -80,6 +80,10 @@ const BODIES: Record<string, (a: Library) => { body: unknown; outcome?: Outcome;
     discoverSources: () => ({
       body: { kind: "feed", settings: { address: "https://example.com/bobs-own" } },
     }),
+    // Makes a feed of a public page, by a Worker that is never told who asked.
+    makeSource: () => ({
+      body: { kind: "feed", settings: { address: "https://example.com/bobs-own" } },
+    }),
     upload: () => ({ body: null }),
     updateItem: () => ({ body: { doNotProcess: true } }),
     moveToShelf: () => ({ body: { shelf: "reference" } }),

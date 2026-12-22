@@ -1,0 +1,1328 @@
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>Kubernetes Blog</title><link>https://kubernetes.io/</link><description>The Kubernetes blog is used by the project to communicate new features, community reports, and any news that might be relevant to the Kubernetes community.</description><generator>Hugo -- gohugo.io</generator><language>en</language><image><url>https://raw.githubusercontent.com/kubernetes/kubernetes/master/logo/logo.png</url><title>The Kubernetes project logo</title><link>https://kubernetes.io/</link></image><atom:link href="https://kubernetes.io/feed.xml" rel="self" type="application/rss+xml"/><item><title>Kubernetes v1.38: kubectl user preferences (kuberc) are now stable</title><link>https://kubernetes.io/blog/2026/12/21/kubernetes-v1-38-kubectl-kuberc-stable/</link><pubDate>Mon, 21 Dec 2026 10:30:00 -0800</pubDate><guid>https://kubernetes.io/blog/2026/12/21/kubernetes-v1-38-kubectl-kuberc-stable/</guid><description>
+&lt;p>Kubernetes has always been rather strict when it comes to backwards compatibility.
+You can read about it in the &lt;a href="https://kubernetes.io/releases/version-skew-policy/#kubectl">version skew policy&lt;/a>
+or in the &lt;a href="https://kubernetes.io/docs/reference/deprecation-policy/#deprecating-a-flag-or-cli">deprecation policy&lt;/a>.
+On the one hand, this strong guarantee ensures that our users can always rely on
+kubectl's behavior to be consistent across versions. At the same time, this puts
+a lot of pressure on the kubectl maintainers to ensure that this statement remains
+true. Unfortunately, sometimes this means not being able to introduce breaking
+changes, even when they would protect users from unintentional deletions.
+&lt;code>kuberc&lt;/code> solves this by letting each user opt into safer behavior, without breaking
+anyone else's scripts. That's why, on behalf of Kubernetes SIG CLI, I'm excited
+to announce that kubectl user preferences (&lt;code>kuberc&lt;/code>) are graduating to stable
+in the 1.38 release.&lt;/p>
+&lt;p>The functionality of &lt;code>kuberc&lt;/code> can be divided into three main categories:&lt;/p>
+&lt;ol>
+&lt;li>&lt;em>Aliases&lt;/em> let you create shorter alternatives to built-in kubectl commands,
+optionally with preset flags and arguments.&lt;/li>
+&lt;li>&lt;em>Defaults&lt;/em> let you set default values for kubectl flags.&lt;/li>
+&lt;li>&lt;em>Credential plugin policy&lt;/em> controls which credential plugins kubectl may execute.&lt;/li>
+&lt;/ol>
+&lt;h2 id="how-it-works">How it works&lt;a class="td-heading-self-link" href="#how-it-works" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>A full description of this functionality is available &lt;a href="https://kubernetes.io/docs/reference/kubectl/kuberc/">in our official documentation&lt;/a>,
+but this blog post should give you a quick introduction into the land of customizing
+kubectl.&lt;/p>
+&lt;p>&lt;code>kuberc&lt;/code> is a configuration file like any other one you may be familiar with.
+By default, it is located in &lt;code>~/.kube/kuberc&lt;/code> and is loaded by &lt;code>kubectl&lt;/code> during
+every command invocation. You don't need to create it by hand, run &lt;code>kubectl kuberc view&lt;/code>
+and if the file doesn't exist, &lt;code>kubectl&lt;/code> offers to generate one:&lt;/p>
+&lt;div class="alert alert-info" role="note">&lt;h4 class="alert-heading">Note:&lt;/h4>Make sure to use kubectl v1.38 or later.&lt;/div>
+&lt;pre tabindex="0">&lt;code>$ kubectl kuberc view
+kuberc file not found at /home/user/.kube/kuberc
+Would you like to generate a default kuberc file with recommended options? (y/N): y
+Updated /home/user/.kube/kuberc
+&lt;/code>&lt;/pre>&lt;p>Answering &lt;code>y&lt;/code> will create the file with the Kubernetes &lt;a href="https://kubernetes.io/docs/reference/kubectl/kuberc/#suggested-defaults">recommended default options&lt;/a>:&lt;/p>
+&lt;ul>
+&lt;li>&lt;code>apply&lt;/code> commands will use &lt;code>--server-side&lt;/code> by default&lt;/li>
+&lt;li>&lt;code>delete&lt;/code> commands will use &lt;code>--interactive&lt;/code> by default&lt;/li>
+&lt;/ul>
+&lt;p>The &lt;code>kuberc&lt;/code> entry for the above two options is shown below:&lt;/p>
+&lt;div class="highlight">&lt;pre tabindex="0" class="chroma">&lt;code class="language-yaml" data-lang="yaml">&lt;span class="line">&lt;span class="cl">&lt;span class="nt">apiVersion&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">kubectl.config.k8s.io/v1&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">kind&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">Preference&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">defaults&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>- &lt;span class="nt">command&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">apply&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">options&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>- &lt;span class="nt">default&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="s2">&amp;#34;true&amp;#34;&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">name&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">server-side&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>- &lt;span class="nt">command&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">delete&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">options&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>- &lt;span class="nt">default&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="s2">&amp;#34;true&amp;#34;&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">name&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">interactive&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;p>You can manage the file either by editing it directly or with the &lt;code>kubectl kuberc&lt;/code>
+command, which has two subcommands: &lt;code>view&lt;/code> shown earlier, which displays the current
+file, and &lt;code>set&lt;/code> which sets values in its sections.&lt;/p>
+&lt;h2 id="aliases">Aliases&lt;a class="td-heading-self-link" href="#aliases" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>Aliases are meant to provide a shorthand for frequently used commands, or allow
+you to customize the behavior of &lt;code>kubectl&lt;/code> commands. For example, you can define
+a shorthand for an extended &lt;code>kubectl get&lt;/code> command like so:&lt;/p>
+&lt;div class="highlight">&lt;pre tabindex="0" class="chroma">&lt;code class="language-bash" data-lang="bash">&lt;span class="line">&lt;span class="cl">kubectl kuberc &lt;span class="nb">set&lt;/span> --section aliases --name gj --command get --option &lt;span class="nv">output&lt;/span>&lt;span class="o">=&lt;/span>json
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;p>which will result in the following section being added to your &lt;code>kuberc&lt;/code> file:&lt;/p>
+&lt;div class="highlight">&lt;pre tabindex="0" class="chroma">&lt;code class="language-yaml" data-lang="yaml">&lt;span class="line">&lt;span class="cl">&lt;span class="nt">aliases&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>- &lt;span class="nt">command&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">get&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">name&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">gj&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">options&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>- &lt;span class="nt">default&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">json&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">name&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">output&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;p>Now, running &lt;code>kubectl gj&lt;/code> will execute &lt;code>kubectl get&lt;/code> with &lt;code>output=json&lt;/code> as the default.&lt;/p>
+&lt;h2 id="defaults">Defaults&lt;a class="td-heading-self-link" href="#defaults" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>The defaults section was populated earlier when I showed an example of running
+&lt;code>kubectl kuberc view&lt;/code>. It currently contains two default values: &lt;code>--server-side=true&lt;/code>
+for &lt;code>kubectl apply&lt;/code> and &lt;code>--interactive=true&lt;/code> for &lt;code>kubectl delete&lt;/code>. As before, you
+can adjust other commands by running &lt;code>kubectl kuberc set&lt;/code>. Equivalent &lt;code>kubectl kuberc set&lt;/code>
+commands for setting these two defaults would look like:&lt;/p>
+&lt;div class="highlight">&lt;pre tabindex="0" class="chroma">&lt;code class="language-bash" data-lang="bash">&lt;span class="line">&lt;span class="cl">kubectl kuberc &lt;span class="nb">set&lt;/span> --section defaults --command apply --option server-side&lt;span class="o">=&lt;/span>&lt;span class="nb">true&lt;/span>
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;div class="highlight">&lt;pre tabindex="0" class="chroma">&lt;code class="language-bash" data-lang="bash">&lt;span class="line">&lt;span class="cl">kubectl kuberc &lt;span class="nb">set&lt;/span> --section defaults --command delete --option &lt;span class="nv">interactive&lt;/span>&lt;span class="o">=&lt;/span>&lt;span class="nb">true&lt;/span>
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;h2 id="credential-plugin-policy">Credential Plugin Policy&lt;a class="td-heading-self-link" href="#credential-plugin-policy" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>&lt;a href="https://kubernetes.io/docs/reference/access-authn-authz/authentication/#client-go-credential-plugins">Credential Plugins&lt;/a>
+allow users to execute binaries responsible for acquiring credentials to authenticate
+the client to the cluster. Unfortunately, this mechanism provides no way to restrict
+which binaries can be executed. That is why &lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/cli/">SIG CLI&lt;/a>
+in cooperation with &lt;a href="https://git.k8s.io/community/sig-auth">SIG Auth&lt;/a> decided to
+let users restrict which binaries can run as credential plugins.&lt;/p>
+&lt;p>The simplest option, and &lt;a href="https://kubernetes.io/docs/reference/kubectl/kuberc/#credential-plugin-policy">recommended&lt;/a>,
+is the &lt;code>DenyAll&lt;/code> policy, which prevents all exec plugins from running:&lt;/p>
+&lt;div class="highlight">&lt;pre tabindex="0" class="chroma">&lt;code class="language-bash" data-lang="bash">&lt;span class="line">&lt;span class="cl">kubectl kuberc &lt;span class="nb">set&lt;/span> --section credentialplugin --policy DenyAll
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;p>is equivalent to the following &lt;code>kuberc&lt;/code> entry:&lt;/p>
+&lt;div class="highlight">&lt;pre tabindex="0" class="chroma">&lt;code class="language-yaml" data-lang="yaml">&lt;span class="line">&lt;span class="cl">&lt;span class="nt">credentialPluginPolicy&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">DenyAll&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;p>Users can pick one of the three available policies:&lt;/p>
+&lt;ul>
+&lt;li>&lt;code>AllowAll&lt;/code> - no restrictions on which binaries are allowed to run. This is the
+default, for backwards compatibility.&lt;/li>
+&lt;li>&lt;code>DenyAll&lt;/code> - no binaries may run as credential plugins.&lt;/li>
+&lt;li>&lt;code>Allowlist&lt;/code> - only binaries on an explicit list may run as credential plugins.&lt;/li>
+&lt;/ul>
+&lt;p>All the information you need to get going is available in &lt;a href="https://kubernetes.io/docs/reference/kubectl/kuberc/#credential-plugin-policy">our official documentation&lt;/a>.&lt;/p>
+&lt;h2 id="debugging">Debugging&lt;a class="td-heading-self-link" href="#debugging" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>Whenever you're in doubt, feel free to run &lt;code>kubectl&lt;/code> with increased verbosity.
+At &lt;code>-v=5&lt;/code>, you should get all the debugging information this feature provides,
+which will be crucial when reporting issues.&lt;/p>
+&lt;h2 id="what-s-next">What's next&lt;a class="td-heading-self-link" href="#what-s-next" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>I hope that &lt;code>kubectl&lt;/code> user preferences will open up new possibilities for Kubernetes
+and its users. There are many more tweaks and options to customize your &lt;code>kubectl&lt;/code>
+experience, but we couldn't cover all of them in this short post. You can learn
+more about them in the official &lt;a href="https://kubernetes.io/docs/reference/kubectl/kuberc/">kuberc documentation&lt;/a>.&lt;/p>
+&lt;h2 id="get-involved">Get involved&lt;a class="td-heading-self-link" href="#get-involved" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>Kubectl user preferences have graduated as a stable feature, but that doesn't mean
+we are done. We'd love to hear what other problems you would like to see solved.
+Feel free to join the &lt;a href="https://kubernetes.slack.com/archives/C2GL57FJ4">SIG CLI slack channel&lt;/a>,
+or open an issue in the &lt;a href="https://git.k8s.io/kubectl/">kubectl repository&lt;/a>.
+You can also join our &lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/cli/#meetings">community meetings&lt;/a>,
+held every other Wednesday, and share your stories with us.&lt;/p></description></item><item><title>Kubernetes v1.38: A Better Way to Configure File Owner of Volume Files</title><link>https://kubernetes.io/blog/2026/12/18/kubernetes-v1-38-atomic-write-volume-user-fields-beta/</link><pubDate>Fri, 18 Dec 2026 10:30:00 -0800</pubDate><guid>https://kubernetes.io/blog/2026/12/18/kubernetes-v1-38-atomic-write-volume-user-fields-beta/</guid><description>
+&lt;p>With the recent release Kubernetes v1.38, file user ownership (UID) fields for &lt;code>configMap&lt;/code>, &lt;code>secret&lt;/code>, &lt;code>downwardAPI&lt;/code>
+and &lt;code>projected&lt;/code> volumes were promoted to beta.&lt;/p>
+&lt;p>This feature is enabled by default via the &lt;code>AtomicWriteVolumeUserFields&lt;/code> feature gate.&lt;/p>
+&lt;h2 id="the-problem">The problem&lt;a class="td-heading-self-link" href="#the-problem" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>Many popular software requires strict file ownerships, such as MongoDB replica set
+&lt;a href="https://www.mongodb.com/docs/manual/tutorial/enforce-keyfile-access-control-in-existing-replica-set/#enforce-keyfile-access-control-on-existing-replica-set">key files&lt;/a> and SSHD &lt;a href="https://man.openbsd.org/sshd_config#HostKey">host keys&lt;/a>. The existing implementation
+creates files owned by root and therefore not satisfying such ownership requirements.
+A known workaround involves running &lt;code>initContainers&lt;/code> as root to perform &lt;code>chown&lt;/code>.&lt;/p>
+&lt;p>However, this workaround is not feasible in clusters that enforce Pods to meet the &lt;a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/#restricted">&lt;em>restricted&lt;/em>&lt;/a> Pod Security Standard.
+Requiring that Pods meet the restricted standard means that all of their containers, even init containers and sidecars,
+must run as non-root and drop all capabilities, therefore rendering the workaround impossible.&lt;/p>
+&lt;p>Even in less hardened clusters, this init containers workaround still adds unnecessary friction and maintenance overhead.&lt;/p>
+&lt;h2 id="how-it-works">How it works&lt;a class="td-heading-self-link" href="#how-it-works" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>When &lt;code>defaultUser&lt;/code> is specified at the volume level, it sets the owner UID for all its data files at creation time.
+At the item level, the &lt;code>user&lt;/code> field controls owner UID of an individual file and takes precedence over &lt;code>defaultUser&lt;/code>.&lt;/p>
+&lt;p>The following example demonstrates how the file owner UIDs are determined by the new user fields.&lt;/p>
+&lt;div class="highlight">&lt;pre tabindex="0" class="chroma">&lt;code class="language-yaml" data-lang="yaml">&lt;span class="line">&lt;span class="cl">&lt;span class="nt">apiVersion&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">v1&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">kind&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">Pod&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">metadata&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">name&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">volume-user-fields-example&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">spec&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">containers&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>- &lt;span class="nt">name&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">test&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">image&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">busybox:1.28&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">command&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="p">[&lt;/span>&lt;span class="s1">&amp;#39;sh&amp;#39;&lt;/span>&lt;span class="p">,&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="s1">&amp;#39;-c&amp;#39;&lt;/span>&lt;span class="p">,&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="s1">&amp;#39;echo &amp;#34;The app is running!&amp;#34; &amp;amp;&amp;amp; tail -f /dev/null&amp;#39;&lt;/span>&lt;span class="p">]&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">volumeMounts&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>- &lt;span class="nt">name&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">vol-a&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">mountPath&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">/mnt/volA&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>- &lt;span class="nt">name&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">vol-b&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">mountPath&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">/mnt/volB&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>- &lt;span class="nt">name&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">vol-c&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">mountPath&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">/mnt/volC&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">volumes&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>- &lt;span class="nt">name&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">vol-a&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">configMap&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">defaultUser&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="m">1000&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">name&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">cm1&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">items&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>- &lt;span class="nt">key&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">foo&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="c"># Owner=defaultUser&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">path&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">foo&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>- &lt;span class="nt">key&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">bar&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="c"># Owner=user&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">path&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">bar&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">user&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="m">1001&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>- &lt;span class="nt">name&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">vol-b&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">secret&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="c"># Owner=defaultUser&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">defaultUser&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="m">1000&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">secretName&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">secret1&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>- &lt;span class="nt">name&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">vol-c&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">projected&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">sources&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>- &lt;span class="nt">secret&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">name&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">secret2&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">items&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>- &lt;span class="nt">key&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">moo&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="c"># Owner=root&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">path&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">moo&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>- &lt;span class="nt">key&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">baa&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="c"># Owner=user&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">path&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">baa&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">user&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="m">1000&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;h2 id="how-can-i-learn-more">How can I learn more?&lt;a class="td-heading-self-link" href="#how-can-i-learn-more" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>Please refer to the &lt;a href="https://kubernetes.io/docs/concepts/storage/volumes/#user-ownership-uid">User ownership (UID)&lt;/a>
+section of the Volumes documentation.&lt;/p>
+&lt;p>You can also read the enhancement proposal, &lt;a href="https://www.kubernetes.dev/resources/keps/5936/">KEP-5936&lt;/a>.&lt;/p></description></item><item><title>Kubernetes v1.38: Workload-Aware Scheduling Core Is Now Beta</title><link>https://kubernetes.io/blog/2026/12/17/kubernetes-v1-38-workload-aware-scheduling/</link><pubDate>Thu, 17 Dec 2026 10:30:00 -0800</pubDate><guid>https://kubernetes.io/blog/2026/12/17/kubernetes-v1-38-workload-aware-scheduling/</guid><description>
+&lt;p>AI/ML training, batch processing and other distributed workloads need the scheduler
+to treat a group of Pods as one unit:
+place all of it or none of it, keep it close together on the network,
+and preempt it as a whole rather than Pod by Pod.
+Since Kubernetes v1.35, the Workload-Aware Scheduling (WAS) effort has been building
+these capabilities into &lt;code>kube-scheduler&lt;/code>, one release at a time.&lt;/p>
+&lt;p>In Kubernetes v1.38, topology-aware scheduling and the CompositePodGroup API graduate to Beta.
+They join gang scheduling and workload-aware preemption, which got there in v1.37,
+so for the first time the entire WAS core is in Beta.
+Workload controllers get a common language for these features, too:
+the building blocks they embed in their own APIs graduate alongside the core,
+so gang scheduling or a topology constraint looks the same on a Job, a Deployment,
+or any other workload whose controller adopts them.
+The Job integration built on them is Beta, and the Deployment integration debuts in Alpha.&lt;/p>
+&lt;p>This release is less about new concepts and more about making the existing ones dependable.
+&lt;code>kube-apiserver&lt;/code> and &lt;code>kube-scheduler&lt;/code> now enforce the same consistency rules at every level of a workload,
+scheduling failures are reported on the objects you would check first,
+preemption prefers cheaper victims,
+and topology-aware scheduling stays fast in large clusters because it no longer evaluates every possible placement.&lt;/p>
+&lt;h2 id="was-core">Workload-aware scheduling in v1.38 at a glance&lt;a class="td-heading-self-link" href="#was-core" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;table>
+&lt;thead>
+&lt;tr>
+&lt;th>Area&lt;/th>
+&lt;th>KEP&lt;/th>
+&lt;th>Stage in v1.38&lt;/th>
+&lt;th>Feature gate&lt;/th>
+&lt;th>Change since v1.37&lt;/th>
+&lt;/tr>
+&lt;/thead>
+&lt;tbody>
+&lt;tr>
+&lt;td>&lt;a href="#gang-scheduling">Gang scheduling, Workload and PodGroup APIs&lt;/a>&lt;/td>
+&lt;td>&lt;a href="https://www.kubernetes.dev/resources/keps/4671/">KEP-4671&lt;/a>&lt;/td>
+&lt;td>Beta&lt;/td>
+&lt;td>&lt;code>GenericWorkload&lt;/code>&lt;/td>
+&lt;td>Stays in Beta&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;a href="#workload-aware-preemption">Workload-aware preemption&lt;/a>&lt;/td>
+&lt;td>&lt;a href="https://www.kubernetes.dev/resources/keps/5710/">KEP-5710&lt;/a>&lt;/td>
+&lt;td>Beta&lt;/td>
+&lt;td>&lt;code>GenericWorkload&lt;/code>&lt;/td>
+&lt;td>Stays in Beta; the PodGroup &lt;code>preemptionPolicy&lt;/code> field joins the Beta&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;a href="#topology-aware-scheduling">Topology-aware scheduling&lt;/a>&lt;/td>
+&lt;td>&lt;a href="https://www.kubernetes.dev/resources/keps/5732/">KEP-5732&lt;/a>&lt;/td>
+&lt;td>Beta&lt;/td>
+&lt;td>&lt;code>TopologyAwareWorkloadScheduling&lt;/code>&lt;/td>
+&lt;td>Graduates from Alpha&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;a href="#compositepodgroup-api">CompositePodGroup API&lt;/a>&lt;/td>
+&lt;td>&lt;a href="https://www.kubernetes.dev/resources/keps/6012/">KEP-6012&lt;/a>&lt;/td>
+&lt;td>Beta&lt;/td>
+&lt;td>&lt;code>CompositePodGroup&lt;/code>&lt;/td>
+&lt;td>Graduates from Alpha; now served in &lt;code>v1beta1&lt;/code>&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;a href="#controller-integration-apis">Controller integration APIs&lt;/a>&lt;/td>
+&lt;td>&lt;a href="https://www.kubernetes.dev/resources/keps/6089/">KEP-6089&lt;/a>&lt;/td>
+&lt;td>Beta&lt;/td>
+&lt;td>None of its own&lt;/td>
+&lt;td>Graduates from Alpha; building blocks move to &lt;code>scheduling.k8s.io/v1&lt;/code>&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;a href="#job-integration">Job controller integration&lt;/a>&lt;/td>
+&lt;td>&lt;a href="https://www.kubernetes.dev/resources/keps/5547/">KEP-5547&lt;/a>&lt;/td>
+&lt;td>Beta&lt;/td>
+&lt;td>&lt;code>WorkloadWithJob&lt;/code>&lt;/td>
+&lt;td>Graduates from Alpha&lt;/td>
+&lt;/tr>
+&lt;tr>
+&lt;td>&lt;a href="#deployment-integration">Deployment controller integration&lt;/a>&lt;/td>
+&lt;td>&lt;a href="https://www.kubernetes.dev/resources/keps/6276/">KEP-6276&lt;/a>&lt;/td>
+&lt;td>Alpha&lt;/td>
+&lt;td>&lt;code>WorkloadWithDeployment&lt;/code>&lt;/td>
+&lt;td>New in v1.38&lt;/td>
+&lt;/tr>
+&lt;/tbody>
+&lt;/table>
+&lt;p>All of these feature gates are disabled by default, and so is the &lt;code>scheduling.k8s.io/v1beta1&lt;/code> API group;
+&lt;a href="#getting-started">Getting started&lt;/a> lists what to enable.&lt;/p>
+&lt;p>The plan for this release originally included graduating the Workload and PodGroup APIs,
+gang scheduling and workload-aware preemption to General Availability (GA).
+With work on preemption still in progress, they stay in Beta for one more release,
+and GA is now targeted for v1.39.&lt;/p>
+&lt;p>If you tried any of these features in v1.37, each area section below ends with
+the behavior changes to check before you upgrade.&lt;/p>
+&lt;h2 id="gang-scheduling">Gang scheduling and the Workload and PodGroup APIs&lt;a class="td-heading-self-link" href="#gang-scheduling" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;!-- Area section owned by the KEP-4671 owners. -->
+&lt;p>The Workload and PodGroup APIs, together with gang scheduling, remain in Beta in v1.38.
+Most of the work in this release went into the extension point that gang scheduling is built on,
+and into making it obvious why a group is not being scheduled.&lt;/p>
+&lt;h3 id="placementfeasible-is-now-a-configurable-extension-point">&lt;code>PlacementFeasible&lt;/code> is now a configurable extension point&lt;a class="td-heading-self-link" href="#placementfeasible-is-now-a-configurable-extension-point" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>During a &lt;a href="https://kubernetes.io/docs/concepts/scheduling-eviction/podgroup-scheduling/">PodGroup scheduling cycle&lt;/a>,
+&lt;code>kube-scheduler&lt;/code> evaluates the Pods of a PodGroup one by one against a single snapshot of the cluster.
+After each Pod, &lt;code>PlacementFeasible&lt;/code> plugins check whether the PodGroup meets its requirements,
+or can still meet them, so the scheduler can give up early when it can't.
+The &lt;code>GangScheduling&lt;/code> plugin uses this to enforce &lt;code>minCount&lt;/code>.
+For a CompositePodGroup, the same check runs after each of its child groups is evaluated,
+which is how &lt;code>GangScheduling&lt;/code> enforces &lt;code>minGroupCount&lt;/code>.&lt;/p>
+&lt;p>Starting with v1.38, you can configure &lt;code>placementFeasible&lt;/code> in
+&lt;a href="https://kubernetes.io/docs/reference/scheduling/config/#extension-points">&lt;code>KubeSchedulerConfiguration&lt;/code>&lt;/a>
+like any other extension point, so out-of-tree plugins can add their own feasibility rules for PodGroups.
+Because it now covers what gang scheduling previously used &lt;code>Permit&lt;/code> for,
+the &lt;code>GangScheduling&lt;/code> plugin no longer implements &lt;code>Permit&lt;/code>;
+it works only through &lt;code>PreEnqueue&lt;/code> and &lt;code>PlacementFeasible&lt;/code>.&lt;/p>
+&lt;h3 id="clearer-reasons-when-a-group-cannot-be-scheduled">Clearer reasons when a group cannot be scheduled&lt;a class="td-heading-self-link" href="#clearer-reasons-when-a-group-cannot-be-scheduled" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>When a PodGroup fails as a whole, its Pods no longer repeat the group's failure details.
+Their &lt;code>PodScheduled&lt;/code> condition just points at the group
+(&lt;code>parent pod group &amp;quot;training-workers&amp;quot; is unschedulable&lt;/code>),
+and the details are reported once, in the &lt;code>PodGroupInitiallyScheduled&lt;/code> condition of the PodGroup.
+For a gang that can't reach its &lt;code>minCount&lt;/code>, that condition now says how close the gang got:
+how many Pods were scheduled, how many were found unschedulable, and how many weren't evaluated yet.&lt;/p>
+&lt;p>A new &lt;code>PodGroupError&lt;/code> reason separates configuration problems from capacity problems.
+If the Pods of a group don't all use the same &lt;code>schedulerName&lt;/code>,
+or don't match the group's &lt;code>priority&lt;/code> or &lt;code>preemptionPolicy&lt;/code>,
+the scheduler reports &lt;code>PodGroupError&lt;/code> on the PodGroup instead of trying to schedule it.&lt;/p>
+&lt;h3 id="a-note-for-controller-authors">A note for controller authors&lt;a class="td-heading-self-link" href="#a-note-for-controller-authors" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>&lt;code>kube-scheduler&lt;/code> identifies a PodGroup by its namespace and name.
+If a controller replaces a PodGroup with a new one that has the same name but a different scheduling policy,
+Pods can be placed according to the wrong policy.
+Use a new name for every runtime PodGroup instance, for example by deriving it from the UID of the owning object.&lt;/p>
+&lt;h3 id="gang-scheduling-metrics">Metrics&lt;a class="td-heading-self-link" href="#gang-scheduling-metrics" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>The PodGroup scheduling and queue metrics now distinguish between PodGroups and CompositePodGroups:&lt;/p>
+&lt;ul>
+&lt;li>&lt;code>scheduler_podgroup_schedule_attempts_total&lt;/code>, &lt;code>scheduler_podgroup_scheduling_attempt_duration_seconds&lt;/code>
+and &lt;code>scheduler_podgroup_scheduling_algorithm_duration_seconds&lt;/code> have a new &lt;code>entity&lt;/code> label
+(&lt;code>podgroup&lt;/code> or &lt;code>compositepodgroup&lt;/code>).
+&lt;code>scheduler_podgroup_scheduling_algorithm_duration_seconds&lt;/code> also gains a &lt;code>profile&lt;/code> label.&lt;/li>
+&lt;li>The &lt;code>type&lt;/code> label of &lt;code>scheduler_queued_entities&lt;/code> and &lt;code>scheduler_queue_incoming_entities_total&lt;/code>
+is renamed to &lt;code>entity&lt;/code> (&lt;code>pod&lt;/code>, &lt;code>podgroup&lt;/code> or &lt;code>compositepodgroup&lt;/code>).&lt;/li>
+&lt;/ul>
+&lt;p>&lt;strong>Other improvements:&lt;/strong>&lt;/p>
+&lt;ul>
+&lt;li>Once &lt;code>PodGroupInitiallyScheduled&lt;/code> is &lt;code>True&lt;/code>, it stays &lt;code>True&lt;/code>:
+a race that could flip it back to &lt;code>False&lt;/code> is fixed.&lt;/li>
+&lt;li>Optimizations of the scheduling queue for PodGroups that are still waiting for their Pods to be created.&lt;/li>
+&lt;li>If a PodGroup is deleted and recreated under the same name while the scheduler's watch is interrupted,
+the scheduler now treats it as a new object instead of an update of the old one.&lt;/li>
+&lt;/ul>
+&lt;p>&lt;strong>Upgrading from v1.37:&lt;/strong>&lt;/p>
+&lt;ul>
+&lt;li>If a custom &lt;code>KubeSchedulerConfiguration&lt;/code> lists &lt;code>GangScheduling&lt;/code> under &lt;code>plugins.permit.enabled&lt;/code>,
+remove that entry before upgrading; otherwise &lt;code>kube-scheduler&lt;/code> fails to start.&lt;/li>
+&lt;li>Update dashboards and alerts that filter &lt;code>scheduler_queued_entities&lt;/code> or
+&lt;code>scheduler_queue_incoming_entities_total&lt;/code> by the &lt;code>type&lt;/code> label; the label is now called &lt;code>entity&lt;/code>.&lt;/li>
+&lt;/ul>
+&lt;h2 id="workload-aware-preemption">Workload-aware preemption&lt;a class="td-heading-self-link" href="#workload-aware-preemption" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;!-- Area section owned by the KEP-5710 owners. -->
+&lt;p>Workload-aware preemption lets &lt;code>kube-scheduler&lt;/code> evict lower-priority Pods and groups
+across many nodes at once to make room for a whole PodGroup,
+while honoring the &lt;code>disruptionMode&lt;/code> of the groups it preempts.
+It remains in Beta in v1.38 as part of the &lt;code>GenericWorkload&lt;/code> feature gate,
+and it got considerably better at choosing what to preempt.&lt;/p>
+&lt;h3 id="victim-aware-node-ranking">Victim-aware node ranking&lt;a class="td-heading-self-link" href="#victim-aware-node-ranking" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>To find room for a preemptor PodGroup, the scheduler simulates removing all potential victims,
+runs the PodGroup scheduling algorithm once, and then reprieves as many victims as it can.
+Until now, all nodes looked equally empty during that simulated pass,
+so the Pods of the preemptor could scatter across nodes with expensive victims
+even when free nodes, or nodes already being cleared for the same group, were available.&lt;/p>
+&lt;p>In v1.38, the &lt;code>DefaultPreemption&lt;/code> plugin ranks candidate nodes by preemption cost during that pass,
+before filtering and scoring is performed for each Pod of the group.
+When a Pod of the group is tentatively placed on a node, all potential victims on that node become &lt;em>condemned&lt;/em>.
+This simplification keeps ranking fast, but a condemned victim can still be reprieved at the end.
+The ranking works as follows:&lt;/p>
+&lt;ol>
+&lt;li>Nodes that need no additional evictions rank best.
+These are nodes without potential victims, and nodes whose victims were already condemned
+by earlier Pods of the same group (for example, the remaining nodes of a multi-node victim group
+with the &lt;code>all&lt;/code> disruption mode).&lt;/li>
+&lt;li>Other nodes are ordered by preemption cost: fewer PodDisruptionBudget violations first,
+lower-priority victims first, then fewer of them at each priority level,
+and finally less important victim types (individual Pods before PodGroups with mode &lt;code>all&lt;/code>,
+PodGroups before CompositePodGroups, smaller groups before larger ones).&lt;/li>
+&lt;li>Score plugins only break ties between feasible nodes within the best available rank.&lt;/li>
+&lt;li>Ranks are recomputed for each Pod of the group,
+so later Pods take into account the victims condemned by earlier ones.&lt;/li>
+&lt;/ol>
+&lt;p>As a result, the scheduler packs the preemptor onto free nodes and already-disrupted victim groups first,
+minimizing unnecessary evictions across the rest of the cluster.
+To track condemned victims, &lt;code>DefaultPreemption&lt;/code> now also implements the &lt;code>Reserve&lt;/code> extension point,
+which is enabled by default when the &lt;code>GenericWorkload&lt;/code> feature gate is enabled.&lt;/p>
+&lt;h3 id="group-level-preemption-policy-joins-the-beta">Group-level preemption policy joins the Beta&lt;a class="td-heading-self-link" href="#group-level-preemption-policy-joins-the-beta" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>In v1.37, PodGroups, CompositePodGroups and Workload templates gained a &lt;code>preemptionPolicy&lt;/code> field,
+gated by the separate Alpha &lt;code>PodGroupPreemptionPolicy&lt;/code> feature gate.
+In v1.38 that feature gate is removed, and the field is part of the Beta API,
+gated by &lt;code>GenericWorkload&lt;/code> (and by &lt;code>CompositePodGroup&lt;/code> for CompositePodGroups).&lt;/p>
+&lt;p>The field works like &lt;code>preemptionPolicy&lt;/code> on Pods: when a PodGroup or
+CompositePodGroup is created and the field is omitted,
+the priority admission controller fills it in from the group's PriorityClass
+or from the global default class.
+It is authoritative for the whole group.
+A PodGroup with &lt;code>preemptionPolicy: Never&lt;/code> never triggers workload-aware preemption,
+and every Pod in the group must use the same policy as the group:&lt;/p>
+&lt;div class="highlight">&lt;pre tabindex="0" class="chroma">&lt;code class="language-yaml" data-lang="yaml">&lt;span class="line">&lt;span class="cl">&lt;span class="nt">apiVersion&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">scheduling.k8s.io/v1&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">kind&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">PriorityClass&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">metadata&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">name&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">high-priority-nonpreempting&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">value&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="m">1000000&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">preemptionPolicy&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">Never&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nn">---&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">apiVersion&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">scheduling.k8s.io/v1beta1&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">kind&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">PodGroup&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">metadata&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">name&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">analytics-workers&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">spec&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">priorityClassName&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">high-priority-nonpreempting&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="c"># preemptionPolicy: Never is filled in from the PriorityClass.&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">schedulingPolicy&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">gang&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">minCount&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="m">8&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;p>Two consistency rules come with it:&lt;/p>
+&lt;ul>
+&lt;li>&lt;code>kube-apiserver&lt;/code> rejects newly created Workloads whose templates don't all share
+the same &lt;code>preemptionPolicy&lt;/code>, as it already did for &lt;code>priorityClassName&lt;/code> and &lt;code>priority&lt;/code>.&lt;/li>
+&lt;li>&lt;code>kube-scheduler&lt;/code> doesn't schedule a PodGroup whose Pods don't match its &lt;code>preemptionPolicy&lt;/code>,
+and reports the mismatch with the &lt;code>PodGroupError&lt;/code> reason.&lt;/li>
+&lt;/ul>
+&lt;p>PodGroups created in v1.37 without &lt;code>preemptionPolicy&lt;/code> keep working:
+for them, the scheduler falls back to the previous behavior,
+which requires all Pods in the group to share the same &lt;code>preemptionPolicy&lt;/code> and uses it for the group.&lt;/p>
+&lt;h3 id="metrics">Metrics&lt;a class="td-heading-self-link" href="#metrics" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Workload-aware preemption metrics now tell PodGroup and CompositePodGroup
+preemptors apart, and report what kind of victims were evicted:&lt;/p>
+&lt;ul>
+&lt;li>&lt;code>scheduler_workload_preemption_attempts_total&lt;/code> and &lt;code>scheduler_workload_preemption_victims&lt;/code>
+have a new &lt;code>preemptor&lt;/code> label (&lt;code>podgroup&lt;/code> or &lt;code>compositepodgroup&lt;/code>).&lt;/li>
+&lt;li>&lt;code>scheduler_preemption_evaluation_duration_seconds&lt;/code> now reports CompositePodGroup preemptors
+as &lt;code>compositepodgroup&lt;/code>.&lt;/li>
+&lt;li>&lt;code>scheduler_preemption_workload_disruptions&lt;/code> has a new &lt;code>victim&lt;/code> label. A disruption is either
+a whole group evicted with the &lt;code>all&lt;/code> disruption mode (&lt;code>victim&lt;/code> is &lt;code>podgroup&lt;/code> or
+&lt;code>compositepodgroup&lt;/code>, the type of its topmost &lt;code>all&lt;/code> group), or a single Pod evicted on
+its own (&lt;code>victim=&amp;quot;pod&amp;quot;&lt;/code>).&lt;/li>
+&lt;li>&lt;code>scheduler_framework_extension_point_duration_seconds&lt;/code> reports the time spent ranking
+nodes during preemption under &lt;code>extension_point=&amp;quot;RankNodes&amp;quot;&lt;/code>.&lt;/li>
+&lt;/ul>
+&lt;p>&lt;strong>Other improvements:&lt;/strong>&lt;/p>
+&lt;ul>
+&lt;li>The &lt;code>all&lt;/code> disruption mode now requires the &lt;code>gang&lt;/code> scheduling policy:
+&lt;code>kube-apiserver&lt;/code> rejects new PodGroups, CompositePodGroups and Workload templates
+that combine &lt;code>all&lt;/code> with the &lt;code>basic&lt;/code> policy. Existing objects can still be updated.&lt;/li>
+&lt;li>A Pod of a group with the &lt;code>single&lt;/code> disruption mode is evicted on its own,
+so when choosing victims, the scheduler now ranks it like a standalone Pod of the same priority.
+Previously, such Pods were needlessly treated as more important than standalone Pods of the same priority,
+which were therefore evicted first.&lt;/li>
+&lt;li>Fixed nomination handling for PodGroups: stale &lt;code>nominatedNodeName&lt;/code> values of failed or
+unplaced PodGroup Pods are cleared, and so are the nominations of lower-priority
+Pods on the nodes nominated for a preempting PodGroup.&lt;/li>
+&lt;li>At startup, &lt;code>kube-scheduler&lt;/code> logs an error for every enabled &lt;code>PostFilter&lt;/code> plugin
+that is not also enabled at &lt;code>PodGroupPostFilter&lt;/code>, because such plugins never run for Pods of a PodGroup.&lt;/li>
+&lt;/ul>
+&lt;p>&lt;strong>Upgrading from v1.37:&lt;/strong>&lt;/p>
+&lt;ul>
+&lt;li>Remove &lt;code>PodGroupPreemptionPolicy&lt;/code> from the &lt;code>--feature-gates&lt;/code> flags;
+Kubernetes components refuse to start when they are given an unrecognized feature gate.&lt;/li>
+&lt;li>New Workloads must use the same &lt;code>preemptionPolicy&lt;/code> in all templates;
+a mix of set and unset values is rejected as well.&lt;/li>
+&lt;li>New PodGroups, CompositePodGroups and Workload templates can no longer combine
+the &lt;code>all&lt;/code> disruption mode with the &lt;code>basic&lt;/code> scheduling policy.&lt;/li>
+&lt;li>If a custom &lt;code>KubeSchedulerConfiguration&lt;/code> disables &lt;code>DefaultPreemption&lt;/code> at the &lt;code>Reserve&lt;/code> extension point,
+workload-aware preemption falls back to unranked node selection.&lt;/li>
+&lt;li>Adapt dashboards to reflect changes in workload-aware preemption metrics.&lt;/li>
+&lt;/ul>
+&lt;h2 id="topology-aware-scheduling">Topology-aware scheduling&lt;a class="td-heading-self-link" href="#topology-aware-scheduling" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;!-- Area section owned by the KEP-5732 owners. -->
+&lt;p>Topology-aware scheduling (TAS) keeps the Pods of a group within a single topology domain,
+such as a rack or a zone, which matters for distributed training
+and other workloads that are sensitive to network latency between their Pods.
+You request it with a topology constraint on a PodGroup, or on its template in a Workload:&lt;/p>
+&lt;div class="highlight">&lt;pre tabindex="0" class="chroma">&lt;code class="language-yaml" data-lang="yaml">&lt;span class="line">&lt;span class="cl">&lt;span class="nt">apiVersion&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">scheduling.k8s.io/v1beta1&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">kind&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">PodGroup&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">metadata&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">name&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">training-workers&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">spec&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">schedulingPolicy&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">gang&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">minCount&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="m">8&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">schedulingConstraints&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">topology&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>- &lt;span class="nt">key&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">topology.example.com/rack&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;p>For such a group, &lt;code>kube-scheduler&lt;/code> generates candidate placements, one for each value of the rack label,
+checks whether the group fits into each of them, and picks the best feasible one.
+In v1.38, TAS graduates to Beta, behind the &lt;code>TopologyAwareWorkloadScheduling&lt;/code> feature gate.
+The Beta focuses on predictable performance in large clusters
+and on working well with the rest of the WAS core.&lt;/p>
+&lt;h3 id="bounded-placement-evaluation">Bounded placement evaluation&lt;a class="td-heading-self-link" href="#bounded-placement-evaluation" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Checking a placement means simulating the whole group on that placement's nodes,
+so in large clusters with fine-grained topology keys, checking every candidate placement gets expensive.
+Similar to how &lt;code>percentageOfNodesToScore&lt;/code> limits node scoring for individual Pods,
+the new &lt;code>percentageOfPlacementsToScore&lt;/code> setting limits how many feasible placements the scheduler looks for
+before it stops searching and scores the ones it found.
+For example, if 500 placements are generated and the value is 30,
+the scheduler stops after finding 150 feasible placements.
+You can set it globally or per scheduling profile:&lt;/p>
+&lt;div class="highlight">&lt;pre tabindex="0" class="chroma">&lt;code class="language-yaml" data-lang="yaml">&lt;span class="line">&lt;span class="cl">&lt;span class="nt">apiVersion&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">kubescheduler.config.k8s.io/v1&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">kind&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">KubeSchedulerConfiguration&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">percentageOfPlacementsToScore&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="m">30&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">profiles&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>- &lt;span class="nt">schedulerName&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">default-scheduler&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;p>When the setting is unset or &lt;code>0&lt;/code>, the scheduler adapts the percentage to the size of the problem.
+It decreases linearly from 100% when the generated placements contain few nodes in total,
+to 10% when they contain 5,000 nodes, and keeps decreasing beyond that, down to a minimum of 5%.
+The scheduler always tries to find at least one feasible placement.&lt;/p>
+&lt;h3 id="preemption-and-nominated-nodes">Preemption and nominated nodes&lt;a class="td-heading-self-link" href="#preemption-and-nominated-nodes" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>TAS works together with workload-aware preemption:
+if no topology domain has enough free capacity,
+the scheduler can preempt lower-priority workloads to make room for the group within a single domain.
+After a preemption, the Pods of the group are nominated to the nodes being freed up.
+Placement selection now respects these nominations and evaluates the placement
+that contains the nominated nodes first,
+so the group doesn't end up in a different domain than the one where victims were just evicted.
+This also applies within CompositePodGroup hierarchies.&lt;/p>
+&lt;h3 id="composable-placement-generation">Composable placement generation&lt;a class="td-heading-self-link" href="#composable-placement-generation" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>You can now configure more than one &lt;code>PlacementGenerate&lt;/code> plugin.
+The scheduler runs them independently and intersects their results,
+so you can combine topology-based placements with placements produced by another plugin,
+for example an out-of-tree one.&lt;/p>
+&lt;p>&lt;strong>Other improvements:&lt;/strong>&lt;/p>
+&lt;ul>
+&lt;li>Nodes whose topology label value is an empty string are no longer treated as a topology domain.&lt;/li>
+&lt;li>Placement metrics (&lt;code>scheduler_generated_placements_total&lt;/code>, &lt;code>scheduler_placement_evaluations_total&lt;/code>
+and &lt;code>scheduler_placement_evaluation_duration_seconds&lt;/code>) now distinguish PodGroups from CompositePodGroups.&lt;/li>
+&lt;li>As in v1.37, each group can specify a single topology constraint.&lt;/li>
+&lt;/ul>
+&lt;p>&lt;strong>Upgrading from v1.37:&lt;/strong>&lt;/p>
+&lt;ul>
+&lt;li>With &lt;code>TopologyAwareWorkloadScheduling&lt;/code> enabled, the scheduler now evaluates an adaptive subset
+of placements by default. To keep evaluating all placements as in v1.37,
+set &lt;code>percentageOfPlacementsToScore: 100&lt;/code>.&lt;/li>
+&lt;/ul>
+&lt;h2 id="compositepodgroup-api">CompositePodGroup API&lt;a class="td-heading-self-link" href="#compositepodgroup-api" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;!-- Area section owned by the KEP-6012 owners. -->
+&lt;p>The CompositePodGroup API, introduced in v1.37, lets you express multi-level scheduling requirements
+by organizing a workload in a tree-shaped hierarchy consisting of CompositePodGroups (which group
+other groups) and PodGroups (which group Pods). &lt;code>kube-scheduler&lt;/code> treats such a tree as a single
+scheduling unit and attempts to satisfy the scheduling requirements specified at every level.&lt;/p>
+&lt;p>In v1.38, the CompositePodGroup API graduates to Beta and is now served in &lt;code>scheduling.k8s.io/v1beta1&lt;/code>
+behind the &lt;code>CompositePodGroup&lt;/code> feature gate. The Beta brings improvements in elasticity, performance,
+observability and validation mechanisms of the feature.&lt;/p>
+&lt;h3 id="status-at-every-level-of-the-hierarchy">Status at every level of the hierarchy&lt;a class="td-heading-self-link" href="#status-at-every-level-of-the-hierarchy" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>In v1.38, &lt;code>kube-scheduler&lt;/code> populates &lt;code>status.conditions&lt;/code> on every CompositePodGroup in a hierarchy.
+After each scheduling attempt, the scheduler sets the &lt;code>CompositePodGroupInitiallyScheduled&lt;/code> condition
+with an appropriate reason, indicating if the group has been initially scheduled. Once set to &lt;code>True&lt;/code>,
+the condition does not revert to &lt;code>False&lt;/code> if Pods or child groups are later evicted or fail in
+subsequent scheduling cycles.&lt;/p>
+&lt;p>Scheduling failures are also propagated down the group tree. When an ancestor CompositePodGroup
+cannot be scheduled, descendant groups that fit on their own (or were skipped, once the ancestor's
+policy could no longer be satisfied) cannot be bound either. The scheduler marks those descendant
+groups &lt;code>Unschedulable&lt;/code> with a message naming the failed ancestor.&lt;/p>
+&lt;h3 id="elastic-hierarchies-with-a-mutable-mingroupcount">Elastic hierarchies with a mutable &lt;code>minGroupCount&lt;/code>&lt;a class="td-heading-self-link" href="#elastic-hierarchies-with-a-mutable-mingroupcount" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>&lt;code>minGroupCount&lt;/code> field in the &lt;code>gang&lt;/code> scheduling policy of CompositePodGroup and
+CompositePodGroupTemplate is now mutable, matching the mutability of &lt;code>minCount&lt;/code> in the PodGroup API.
+A workload controller can now lower its value to fit a smaller portion of a multi-level workload or
+raise it as the workload grows.&lt;/p>
+&lt;p>Changes apply to future scheduling cycles and don't affect Pods that are already scheduled. When
+&lt;code>minGroupCount&lt;/code> is decreased, the scheduler re-queues the pending hierarchy for another scheduling
+attempt.&lt;/p>
+&lt;h3 id="stricter-validation-and-deletion-protection">Stricter validation and deletion protection&lt;a class="td-heading-self-link" href="#stricter-validation-and-deletion-protection" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;ul>
+&lt;li>&lt;code>kube-apiserver&lt;/code> rejects Workloads whose templates break the parent-child rules: child templates
+of a &lt;code>CompositePodGroupTemplate&lt;/code> with the &lt;code>gang&lt;/code> policy must use the &lt;code>gang&lt;/code> policy too, and child
+templates of a template with the &lt;code>all&lt;/code> disruption mode must use the &lt;code>all&lt;/code> mode as well.&lt;/li>
+&lt;li>&lt;code>kube-scheduler&lt;/code> extends the runtime hierarchy validation: all groups must refer to the same
+Workload, all Pods must share the same &lt;code>schedulerName&lt;/code>, all groups and Pods must share the same
+&lt;code>priority&lt;/code> and &lt;code>preemptionPolicy&lt;/code>. Policies and disruption modes must satisfy the same parent-child
+constraints as templates in the Workload API. Violations are reported in the group statuses with
+the &lt;code>CompositePodGroupError&lt;/code> and &lt;code>PodGroupError&lt;/code> reasons.&lt;/li>
+&lt;li>The maximum depth of a hierarchy increases from 4 to 5 levels, allowing up to 4 levels of
+CompositePodGroups above the leaf PodGroups.&lt;/li>
+&lt;li>The &lt;code>scheduling.k8s.io/compositepodgroup-protection&lt;/code> finalizer, added automatically at admission
+and removed by &lt;code>kube-controller-manager&lt;/code>, prevents a CompositePodGroup from being deleted while
+child groups still refer to it, so hierarchies are always cleaned up bottom-up.&lt;/li>
+&lt;/ul>
+&lt;h3 id="designing-hierarchies-that-schedule-well">Designing hierarchies that schedule well&lt;a class="td-heading-self-link" href="#designing-hierarchies-that-schedule-well" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Finding a valid placement for a multi-level workload is an NP-hard problem, so &lt;code>kube-scheduler&lt;/code>
+evaluates sibling groups greedily, in a single pass without backtracking. When sibling groups with
+different resource or scheduling requirements compete for the same nodes, the order of evaluation
+can determine whether a placement is found - for example, a more flexible group placed first can
+consume the capacity needed by a sibling with stricter requirements.&lt;/p>
+&lt;p>The documentation now includes
+&lt;a href="https://kubernetes.io/docs/concepts/scheduling-eviction/podgroup-scheduling/#workload-design-recommendations">workload design recommendations&lt;/a>
+to improve the chances of successfully placing a workload in a resource-constrained cluster.&lt;/p>
+&lt;p>&lt;strong>Upgrading from v1.37:&lt;/strong>&lt;/p>
+&lt;ul>
+&lt;li>Switch CompositePodGroup manifests and clients from &lt;code>scheduling.k8s.io/v1alpha3&lt;/code>
+to &lt;code>scheduling.k8s.io/v1beta1&lt;/code>. Once migrated, you no longer need to enable the
+&lt;code>scheduling.k8s.io/v1alpha3&lt;/code> API version.&lt;/li>
+&lt;li>Existing hierarchies that violate the runtime validation rules above are no longer scheduled;
+&lt;code>kube-scheduler&lt;/code> reports the &lt;code>CompositePodGroupError&lt;/code> reason on affected CompositePodGroups
+and &lt;code>PodGroupError&lt;/code> on leaf PodGroups.&lt;/li>
+&lt;/ul>
+&lt;h2 id="controller-integration-apis">Controller integration APIs&lt;a class="td-heading-self-link" href="#controller-integration-apis" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;!-- Area section owned by the KEP-6089 owners. -->
+&lt;p>Most users do not create Workload and PodGroup objects by hand.
+They expect workload controllers, such as Job, JobSet, or a training operator, to create those objects for them.
+Kubernetes v1.37 introduced the controller integration APIs.
+These APIs give controller authors two tools:&lt;/p>
+&lt;ul>
+&lt;li>Reusable API building blocks for the scheduling policy, scheduling constraints, disruption mode, and shared ResourceClaims.
+A controller embeds these structs in its own API so that users configure workload-aware scheduling the same way across controllers.&lt;/li>
+&lt;li>The &lt;code>workloadbuilder&lt;/code> Go library.
+This library validates the scheduling configuration and compiles it into Workload, PodGroup, and CompositePodGroup objects.&lt;/li>
+&lt;/ul>
+&lt;p>In v1.38, the controller integration APIs graduate to Beta.
+For example, this Job uses the building blocks in its &lt;code>spec.scheduling&lt;/code> field:&lt;/p>
+&lt;div class="highlight">&lt;pre tabindex="0" class="chroma">&lt;code class="language-yaml" data-lang="yaml">&lt;span class="line">&lt;span class="cl">&lt;span class="nt">apiVersion&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">batch/v1&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">kind&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">Job&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">metadata&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">name&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">training&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">spec&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">parallelism&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="m">8&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">completions&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="m">8&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">scheduling&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">schedulingPolicy&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">gang&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">minCount&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="m">8&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">schedulingConstraints&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">topology&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>- &lt;span class="nt">key&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">topology.example.com/rack&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">template&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">spec&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">restartPolicy&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">Never&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">containers&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>- &lt;span class="nt">name&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">worker&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">image&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">registry.example/training:latest&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;p>The Job controller compiles &lt;code>spec.scheduling&lt;/code> into a Workload and a PodGroup, and &lt;code>kube-scheduler&lt;/code> places all 8 Pods in a single rack, or none of them.&lt;/p>
+&lt;h3 id="building-blocks-move-to-scheduling-k8s-io-v1">Building blocks move to &lt;code>scheduling.k8s.io/v1&lt;/code>&lt;a class="td-heading-self-link" href="#building-blocks-move-to-scheduling-k8s-io-v1" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Controllers embed the building blocks directly into stable &lt;code>v1&lt;/code> APIs, such as &lt;code>spec.scheduling&lt;/code> on a &lt;code>batch/v1&lt;/code> Job or an &lt;code>apps/v1&lt;/code> Deployment.
+Moving embedded types through a temporary &lt;code>v1beta1&lt;/code> package breaks client code, so the building blocks move directly into &lt;code>k8s.io/api/scheduling/v1&lt;/code>.
+This example shows how the Job API composes them:&lt;/p>
+&lt;div class="highlight">&lt;pre tabindex="0" class="chroma">&lt;code class="language-go" data-lang="go">&lt;span class="line">&lt;span class="cl">&lt;span class="kn">import&lt;/span> &lt;span class="nx">schedulingv1&lt;/span> &lt;span class="s">&amp;#34;k8s.io/api/scheduling/v1&amp;#34;&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="c1">// JobSchedulingConfiguration is the type of the spec.scheduling field of a Job.&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="kd">type&lt;/span> &lt;span class="nx">JobSchedulingConfiguration&lt;/span> &lt;span class="kd">struct&lt;/span> &lt;span class="p">{&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="nx">SchedulingPolicy&lt;/span> &lt;span class="o">*&lt;/span>&lt;span class="nx">schedulingv1&lt;/span>&lt;span class="p">.&lt;/span>&lt;span class="nx">WorkloadPodGroupSchedulingPolicy&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="nx">SchedulingConstraints&lt;/span> &lt;span class="o">*&lt;/span>&lt;span class="nx">schedulingv1&lt;/span>&lt;span class="p">.&lt;/span>&lt;span class="nx">WorkloadPodGroupSchedulingConstraints&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="nx">DisruptionMode&lt;/span> &lt;span class="o">*&lt;/span>&lt;span class="nx">schedulingv1&lt;/span>&lt;span class="p">.&lt;/span>&lt;span class="nx">WorkloadPodGroupDisruptionMode&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl"> &lt;span class="nx">ResourceClaims&lt;/span> &lt;span class="p">[]&lt;/span>&lt;span class="nx">schedulingv1&lt;/span>&lt;span class="p">.&lt;/span>&lt;span class="nx">WorkloadPodGroupResourceClaim&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="p">}&lt;/span>
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;p>The types in &lt;code>k8s.io/api/scheduling/v1alpha3&lt;/code> remain as Go type aliases of the &lt;code>v1&lt;/code> types.
+Existing controllers continue to compile while their maintainers update imports.
+The leaf (&lt;code>WorkloadPodGroupSchedulingConstraints&lt;/code>) and composite (&lt;code>WorkloadCompositePodGroupSchedulingConstraints&lt;/code>) constraint blocks now share a single &lt;code>WorkloadTopologyConstraint&lt;/code> type.
+&lt;code>CompositePodGroup&lt;/code> does not support ResourceClaims yet, so there is no composite ResourceClaims building block.
+The building blocks are not standalone API resources and have no feature gate of their own.
+Users interact with them only through the controllers that embed them.&lt;/p>
+&lt;h3 id="a-stricter-more-helpful-workloadbuilder">A stricter, more helpful &lt;code>workloadbuilder&lt;/code>&lt;a class="td-heading-self-link" href="#a-stricter-more-helpful-workloadbuilder" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>In v1.38, the &lt;code>workloadbuilder&lt;/code> library adds several improvements:&lt;/p>
+&lt;ul>
+&lt;li>It compiles &lt;code>Workload&lt;/code>, &lt;code>PodGroup&lt;/code>, and &lt;code>CompositePodGroup&lt;/code> objects to &lt;code>scheduling.k8s.io/v1beta1&lt;/code>.&lt;/li>
+&lt;li>It validates the same hierarchy rules that &lt;code>kube-apiserver&lt;/code> enforces for &lt;code>Workload&lt;/code> objects.
+These rules cover depth and size limits, &lt;code>gang&lt;/code> children under &lt;code>gang&lt;/code> parents, &lt;code>all&lt;/code> children under &lt;code>all&lt;/code> parents, and one &lt;code>priorityClassName&lt;/code> across the tree.
+Validation errors point to the API field paths of the controller so that the controller can reject invalid input early.&lt;/li>
+&lt;li>It supports update-time validation through &lt;code>ValidationInput.OldRoot&lt;/code>.
+Controllers pass the old configuration there so that declarative validation checks immutability, while each controller decides which fields to freeze.&lt;/li>
+&lt;li>It copies &lt;code>preemptionPolicy&lt;/code> from each template to the &lt;code>PodGroup&lt;/code> and &lt;code>CompositePodGroup&lt;/code> objects that the template produces.&lt;/li>
+&lt;li>It provides &lt;code>GenerateWorkloadName&lt;/code> and &lt;code>GeneratePodGroupName&lt;/code>.
+These helpers derive deterministic names from the UID of the owner.
+As a result, a recreated owner does not collide with leftover objects, and sibling owners get separate PodGroups.&lt;/li>
+&lt;/ul>
+&lt;p>When the scheduling inputs do not change on an update, skip &lt;code>Validate&lt;/code>.
+This ratcheting validation pattern makes sure that stricter checks in future releases never break already-persisted objects.&lt;/p>
+&lt;p>When a feature gate is disabled, &lt;code>kube-apiserver&lt;/code> silently drops the compiled fields that depend on that gate.
+If &lt;code>TopologyAwareWorkloadScheduling&lt;/code> is off, &lt;code>kube-apiserver&lt;/code> drops &lt;code>schedulingConstraints&lt;/code> without an error.
+Therefore, a successful create call does not guarantee that &lt;code>kube-apiserver&lt;/code> stored every field.&lt;/p>
+&lt;h3 id="delegating-group-creation-across-controllers">Delegating group creation across controllers&lt;a class="td-heading-self-link" href="#delegating-group-creation-across-controllers" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Some controllers create intermediate objects that lower-level controllers turn into Pods.
+For example, a Kubeflow TrainJob creates a JobSet, and that JobSet creates Jobs.
+The TrainJob controller can compile the Workload for the full training run.
+However, it cannot create a PodGroup for each Job because it does not create those Jobs.&lt;/p>
+&lt;p>In these chains, the parent controller passes scheduling metadata down through well-known annotations on the child object:&lt;/p>
+&lt;ul>
+&lt;li>&lt;code>scheduling.k8s.io/workload-name&lt;/code> (new in v1.38) names the &lt;code>Workload&lt;/code> that holds the template, so a controller at any depth can fetch it directly.&lt;/li>
+&lt;li>&lt;code>scheduling.k8s.io/group-template-name&lt;/code> names the &lt;code>PodGroupTemplate&lt;/code> or &lt;code>CompositePodGroupTemplate&lt;/code> to build groups from.&lt;/li>
+&lt;li>&lt;code>scheduling.k8s.io/parent-compositepodgroup&lt;/code> names the parent &lt;code>CompositePodGroup&lt;/code> that the new groups attach to.&lt;/li>
+&lt;/ul>
+&lt;p>The parent controller must set &lt;code>scheduling.k8s.io/workload-name&lt;/code> and &lt;code>scheduling.k8s.io/group-template-name&lt;/code> together as non-empty, immutable values without inline &lt;code>spec.scheduling&lt;/code>.
+The lower-level controller reads these annotations, fetches the &lt;code>Workload&lt;/code>, and passes it to &lt;code>NewBuilderFromExistingWorkload&lt;/code>.
+It then calls &lt;code>NewPodGroup&lt;/code> or &lt;code>NewCompositePodGroup&lt;/code> to create the runtime groups without recompiling the &lt;code>Workload&lt;/code>.
+The built-in Job, Deployment, and ReplicaSet controllers honor the Workload and template annotations, and the Job controller also honors the parent annotation.&lt;/p>
+&lt;h3 id="job-integration">Job integration graduates to Beta&lt;a class="td-heading-self-link" href="#job-integration" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Built on these building blocks and &lt;code>workloadbuilder&lt;/code>, the
+&lt;a href="https://kubernetes.io/docs/concepts/workloads/controllers/job/#integrate-with-workload-apis">Job controller integration&lt;/a>
+graduates to Beta in v1.38 behind the &lt;code>WorkloadWithJob&lt;/code> feature gate.
+Key behavior updates since v1.37 include:&lt;/p>
+&lt;ul>
+&lt;li>Owned Jobs (such as Jobs created by a CronJob) that omit &lt;code>spec.scheduling&lt;/code> no longer get &lt;code>basic&lt;/code> Workload and PodGroup objects.
+A Job that sets &lt;code>spec.scheduling&lt;/code> always gets a Workload and a PodGroup.
+A Job that omits it gets the &lt;code>basic&lt;/code> defaults only if it has no controller owner.&lt;/li>
+&lt;li>When you suspend a Job, the controller deletes its owned &lt;code>PodGroup&lt;/code> and keeps the &lt;code>Workload&lt;/code>.
+When the Job resumes, the controller creates a new &lt;code>PodGroup&lt;/code> from that &lt;code>Workload&lt;/code>.&lt;/li>
+&lt;li>If referenced scheduling objects are missing or invalid, the controller sets a new &lt;code>SchedulingBlocked&lt;/code> condition and pauses Pod creation instead of failing the Job.&lt;/li>
+&lt;li>The Job controller honors all three delegation annotations (&lt;code>workload-name&lt;/code>, &lt;code>group-template-name&lt;/code>, and &lt;code>parent-compositepodgroup&lt;/code>), so higher-level controllers can delegate &lt;code>PodGroup&lt;/code> creation to it.&lt;/li>
+&lt;/ul>
+&lt;h3 id="deployment-integration">Deployment integration arrives in Alpha&lt;a class="td-heading-self-link" href="#deployment-integration" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>In v1.38, the
+&lt;a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#automatic-podgroup-management">Deployment and ReplicaSet controllers&lt;/a>
+add an Alpha integration behind the &lt;code>WorkloadWithDeployment&lt;/code> feature gate.
+A Deployment can declare &lt;code>spec.scheduling&lt;/code> with the same building blocks as a Job.
+The Deployment controller compiles &lt;code>spec.scheduling&lt;/code> into one &lt;code>Workload&lt;/code> and passes the delegation annotations to each ReplicaSet.
+The ReplicaSet controller then creates one &lt;code>PodGroup&lt;/code> per active ReplicaSet before it creates Pods.
+Gang scheduling on a Deployment requires the &lt;code>Recreate&lt;/code> strategy.
+When a Deployment omits &lt;code>spec.scheduling&lt;/code>, the controllers create no &lt;code>Workload&lt;/code> or &lt;code>PodGroup&lt;/code> objects.&lt;/p>
+&lt;h3 id="ecosystem-adoption">Ecosystem adoption&lt;a class="td-heading-self-link" href="#ecosystem-adoption" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Several out-of-tree workload controllers already use the building blocks and &lt;code>workloadbuilder&lt;/code>:&lt;/p>
+&lt;ul>
+&lt;li>&lt;a href="https://github.com/kubernetes-sigs/jobset">JobSet&lt;/a>,
+&lt;a href="https://github.com/kubernetes-sigs/lws">LeaderWorkerSet&lt;/a>, and
+&lt;a href="https://github.com/kubeflow/trainer">Kubeflow Trainer&lt;/a> merged initial &lt;code>workloadbuilder&lt;/code>-based integrations.&lt;/li>
+&lt;li>The &lt;a href="https://github.com/kubeflow/spark-operator">Spark Operator&lt;/a> has design and implementation work in progress.&lt;/li>
+&lt;/ul>
+&lt;p>&lt;strong>Upgrading from v1.37:&lt;/strong>&lt;/p>
+&lt;ul>
+&lt;li>Controller authors: import the building blocks from &lt;code>k8s.io/api/scheduling/v1&lt;/code>.
+The &lt;code>v1alpha3&lt;/code> aliases keep existing code working, and new code must use &lt;code>v1&lt;/code>.&lt;/li>
+&lt;li>Controller authors: the topology field of the building blocks (&lt;code>WorkloadPodGroupSchedulingConstraints&lt;/code>/&lt;code>WorkloadCompositePodGroupSchedulingConstraints&lt;/code>)
+now takes &lt;code>WorkloadTopologyConstraint&lt;/code>. Code that fills it with &lt;code>v1alpha3.TopologyConstraint&lt;/code>
+no longer compiles. The &lt;code>PodGroup&lt;/code> and &lt;code>CompositePodGroup&lt;/code> APIs themselves still use &lt;code>TopologyConstraint&lt;/code>.&lt;/li>
+&lt;li>Controller authors: update callers of &lt;code>BuildWorkload&lt;/code>, &lt;code>NewPodGroup&lt;/code>, and &lt;code>NewCompositePodGroup&lt;/code> to expect &lt;code>scheduling.k8s.io/v1beta1&lt;/code> objects.&lt;/li>
+&lt;li>Controller authors: if the scheduling inputs do not change on an update, skip &lt;code>Validate&lt;/code>.
+If they change, pass &lt;code>ValidationInput.OldRoot&lt;/code> so that declarative validation checks immutability.
+Also expect &lt;code>Validate&lt;/code> to reject invalid trees, such as &lt;code>basic&lt;/code> children under a &lt;code>gang&lt;/code> parent or mixed &lt;code>priorityClassName&lt;/code> values.&lt;/li>
+&lt;li>Controller authors: review &lt;code>AllowedPolicies&lt;/code> and &lt;code>AllowedDisruptionModes&lt;/code>.
+An empty allow-list now rejects everything, including implicit &lt;code>basic&lt;/code> and &lt;code>single&lt;/code> defaults.&lt;/li>
+&lt;li>&lt;code>WorkloadWithJob&lt;/code> users: owned Jobs (for example, CronJob children) without &lt;code>spec.scheduling&lt;/code> no longer get &lt;code>Workload&lt;/code> or &lt;code>PodGroup&lt;/code> objects.
+When you suspend a Job, the controller now deletes its &lt;code>PodGroup&lt;/code> until resume.&lt;/li>
+&lt;/ul>
+&lt;h2 id="whats-next">What's next?&lt;a class="td-heading-self-link" href="#whats-next" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>With the entire core in Beta, the focus of the
+&lt;a href="https://www.kubernetes.dev/community/community-groups/wg/workload-aware-scheduling/">Workload-Aware Scheduling Working Group&lt;/a>
+shifts to maturity and adoption:&lt;/p>
+&lt;ul>
+&lt;li>&lt;strong>GA for the foundation:&lt;/strong> the Workload and PodGroup APIs, gang scheduling, workload-aware preemption
+and the controller integration APIs are targeted to graduate to GA in v1.39,
+with topology-aware scheduling and the CompositePodGroup API following as they mature.&lt;/li>
+&lt;li>&lt;strong>Ecosystem integration:&lt;/strong> helping controllers such as
+&lt;a href="https://github.com/kubernetes-sigs/jobset">JobSet&lt;/a> and
+&lt;a href="https://github.com/kubernetes-sigs/lws">LeaderWorkerSet&lt;/a> complete their integrations
+based on the controller integration APIs, and aligning queueing systems such as
+&lt;a href="https://kueue.sigs.k8s.io/">Kueue&lt;/a> with workload-aware scheduling,
+so that none of them has to implement gang scheduling and topology-aware placement on its own.&lt;/li>
+&lt;li>&lt;strong>Your feedback:&lt;/strong> Beta is the best time to tell us what doesn't work for your workloads,
+while the APIs can still change.&lt;/li>
+&lt;/ul>
+&lt;p>The priority and order of this work are subject to change.&lt;/p>
+&lt;h2 id="getting-started">Getting started&lt;a class="td-heading-self-link" href="#getting-started" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>The scheduling features in this article are disabled by default.
+To try them out in a test cluster:&lt;/p>
+&lt;ol>
+&lt;li>Enable the &lt;code>scheduling.k8s.io/v1beta1&lt;/code>
+&lt;a class='glossary-tooltip' title='A set of related paths in the Kubernetes API.' data-bs-toggle='tooltip' data-bs-placement='top' href='https://kubernetes.io/docs/concepts/overview/kubernetes-api/#api-groups-and-versioning' target='_blank' aria-label='API group'>API group&lt;/a> on &lt;code>kube-apiserver&lt;/code>
+with &lt;code>--runtime-config=scheduling.k8s.io/v1beta1=true&lt;/code>.&lt;/li>
+&lt;li>Enable the feature gates for the features you want to use:
+&lt;ul>
+&lt;li>&lt;a href="https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/#GenericWorkload">&lt;code>GenericWorkload&lt;/code>&lt;/a>
+on &lt;code>kube-apiserver&lt;/code>, &lt;code>kube-controller-manager&lt;/code> and &lt;code>kube-scheduler&lt;/code>
+enables the Workload and PodGroup APIs, gang scheduling and workload-aware preemption.&lt;/li>
+&lt;li>&lt;a href="https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/#TopologyAwareWorkloadScheduling">&lt;code>TopologyAwareWorkloadScheduling&lt;/code>&lt;/a>
+on &lt;code>kube-apiserver&lt;/code> and &lt;code>kube-scheduler&lt;/code> enables topology-aware scheduling.
+It requires &lt;code>GenericWorkload&lt;/code>.&lt;/li>
+&lt;li>&lt;a href="https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/#CompositePodGroup">&lt;code>CompositePodGroup&lt;/code>&lt;/a>
+on &lt;code>kube-apiserver&lt;/code>, &lt;code>kube-controller-manager&lt;/code> and &lt;code>kube-scheduler&lt;/code> enables the CompositePodGroup API.
+It requires both &lt;code>GenericWorkload&lt;/code> and &lt;code>TopologyAwareWorkloadScheduling&lt;/code>
+on every component where you enable it.&lt;/li>
+&lt;li>&lt;a href="https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/#WorkloadWithJob">&lt;code>WorkloadWithJob&lt;/code>&lt;/a>
+on &lt;code>kube-apiserver&lt;/code> and &lt;code>kube-controller-manager&lt;/code> lets Jobs request these features
+through &lt;code>spec.scheduling&lt;/code>. It requires &lt;code>GenericWorkload&lt;/code>.&lt;/li>
+&lt;li>&lt;a href="https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/#WorkloadWithDeployment">&lt;code>WorkloadWithDeployment&lt;/code>&lt;/a> (Alpha)
+on &lt;code>kube-apiserver&lt;/code> and &lt;code>kube-controller-manager&lt;/code> lets Deployments request these features
+through &lt;code>spec.scheduling&lt;/code>. It requires &lt;code>GenericWorkload&lt;/code>.&lt;/li>
+&lt;/ul>
+&lt;/li>
+&lt;/ol>
+&lt;p>For example, to enable all of them:&lt;/p>
+&lt;div class="highlight">&lt;pre tabindex="0" class="chroma">&lt;code class="language-shell" data-lang="shell">&lt;span class="line">&lt;span class="cl">&lt;span class="c1"># kube-apiserver&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">--runtime-config&lt;span class="o">=&lt;/span>scheduling.k8s.io/v1beta1&lt;span class="o">=&lt;/span>&lt;span class="nb">true&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">--feature-gates&lt;span class="o">=&lt;/span>&lt;span class="nv">GenericWorkload&lt;/span>&lt;span class="o">=&lt;/span>true,TopologyAwareWorkloadScheduling&lt;span class="o">=&lt;/span>true,CompositePodGroup&lt;span class="o">=&lt;/span>true,WorkloadWithJob&lt;span class="o">=&lt;/span>true,WorkloadWithDeployment&lt;span class="o">=&lt;/span>&lt;span class="nb">true&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="c1"># kube-controller-manager&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">--feature-gates&lt;span class="o">=&lt;/span>&lt;span class="nv">GenericWorkload&lt;/span>&lt;span class="o">=&lt;/span>true,TopologyAwareWorkloadScheduling&lt;span class="o">=&lt;/span>true,CompositePodGroup&lt;span class="o">=&lt;/span>true,WorkloadWithJob&lt;span class="o">=&lt;/span>true,WorkloadWithDeployment&lt;span class="o">=&lt;/span>&lt;span class="nb">true&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="c1"># kube-scheduler&lt;/span>
+&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">--feature-gates&lt;span class="o">=&lt;/span>&lt;span class="nv">GenericWorkload&lt;/span>&lt;span class="o">=&lt;/span>true,TopologyAwareWorkloadScheduling&lt;span class="o">=&lt;/span>true,CompositePodGroup&lt;span class="o">=&lt;/span>&lt;span class="nb">true&lt;/span>
+&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;p>If you maintain a workload controller, the building blocks are in the &lt;code>k8s.io/api/scheduling/v1&lt;/code> package,
+and the &lt;code>workloadbuilder&lt;/code> library, together with usage examples, is in
+&lt;a href="https://github.com/kubernetes/component-helpers/tree/master/scheduling/schedulingv1/workloadbuilder">&lt;code>k8s.io/component-helpers&lt;/code>&lt;/a>.
+Neither needs a feature gate of its own, but the objects that the library compiles
+are only served when the API group and feature gates above are enabled.&lt;/p>
+&lt;p>We encourage you to try out workload-aware scheduling in your test clusters
+and share your experiences to help shape the future of Kubernetes scheduling.
+You can send your feedback by:&lt;/p>
+&lt;ul>
+&lt;li>Reaching out via &lt;a href="https://kubernetes.slack.com/archives/C0AHLJ0EAEL">Slack (#wg-workload-aware-scheduling)&lt;/a>.&lt;/li>
+&lt;li>Joining the &lt;a href="https://www.kubernetes.dev/community/community-groups/wg/workload-aware-scheduling/">WG Workload-Aware Scheduling&lt;/a>
+or &lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/scheduling/#meetings">SIG Scheduling&lt;/a> meetings.&lt;/li>
+&lt;li>Filing a new &lt;a href="https://github.com/kubernetes/kubernetes/issues">issue&lt;/a> in the Kubernetes repository.&lt;/li>
+&lt;/ul>
+&lt;h2 id="learn-more">Learn more&lt;a class="td-heading-self-link" href="#learn-more" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>To learn how to use these features, read the documentation:&lt;/p>
+&lt;ul>
+&lt;li>&lt;a href="https://kubernetes.io/docs/concepts/workloads/workload-api/">Workload API&lt;/a>,
+&lt;a href="https://kubernetes.io/docs/concepts/workloads/podgroup-api/">PodGroup API&lt;/a> and
+&lt;a href="https://kubernetes.io/docs/concepts/workloads/compositepodgroup-api/">CompositePodGroup API&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://kubernetes.io/docs/concepts/scheduling-eviction/podgroup-scheduling/">PodGroup scheduling&lt;/a> and
+&lt;a href="https://kubernetes.io/docs/concepts/scheduling-eviction/gang-scheduling/">gang scheduling&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://kubernetes.io/docs/concepts/scheduling-eviction/workload-aware-preemption/">Workload-aware preemption&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://kubernetes.io/docs/concepts/workloads/workload-api/topology-aware-scheduling/">Topology-aware workload scheduling&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://kubernetes.io/docs/concepts/workloads/workload-api/workloadbuilder/">Scheduling building block APIs and the &lt;code>workloadbuilder&lt;/code> library&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://kubernetes.io/docs/concepts/workloads/controllers/job/#integrate-with-workload-apis">Job integration with Workload APIs&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#automatic-podgroup-management">Deployment automatic PodGroup management&lt;/a>&lt;/li>
+&lt;/ul>
+&lt;p>To dive deeper into the architecture and design of these features, read the KEPs:&lt;/p>
+&lt;ul>
+&lt;li>&lt;a href="https://www.kubernetes.dev/resources/keps/4671/">KEP-4671: Gang Scheduling Support in Kubernetes&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://www.kubernetes.dev/resources/keps/5710/">KEP-5710: Workload-aware preemption&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://www.kubernetes.dev/resources/keps/5732/">KEP-5732: Topology-aware workload scheduling&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://www.kubernetes.dev/resources/keps/6012/">KEP-6012: CompositePodGroup API&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://www.kubernetes.dev/resources/keps/6089/">KEP-6089: WAS: Controller Integration APIs&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://www.kubernetes.dev/resources/keps/5547/">KEP-5547: WAS: Integrate Workload APIs with Job controller&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://www.kubernetes.dev/resources/keps/6276/">KEP-6276: WAS: Integrate Workload APIs with Deployment controller&lt;/a>&lt;/li>
+&lt;/ul></description></item><item><title>Kubernetes v1.38: The Lotus of the Heart</title><link>https://kubernetes.io/blog/2026/12/16/kubernetes-v1-38-release/</link><pubDate>Wed, 16 Dec 2026 00:00:00 +0000</pubDate><guid>https://kubernetes.io/blog/2026/12/16/kubernetes-v1-38-release/</guid><description>
+&lt;p>&lt;strong>Editors:&lt;/strong> Aaron Braundmeier, Arsh Sharma, Kirti Goyal, Omar Nasser, Sayan Chowdhury, Urvashi
+Choubey&lt;/p>
+&lt;p>Similar to previous releases, the release of &lt;a href="https://kubernetes.io/releases/1.38/">Kubernetes v1.38&lt;/a> introduces new
+Stable, Beta, and Alpha features. The consistent delivery of high-quality releases underscores the
+strength of our development cycle and the vibrant support from our community.&lt;/p>
+&lt;p>This release consists of 69 enhancements. Of those enhancements, 12 have graduated to Stable, 28
+have graduated to Beta, and 29 are entering Alpha.&lt;/p>
+&lt;h2 id="release-theme-and-logo">Release theme and logo&lt;a class="td-heading-self-link" href="#release-theme-and-logo" aria-label="Heading self-link">&lt;/a>&lt;/h2>
+&lt;figure class="release-logo ">
+&lt;img src="https://kubernetes.io/blog/2026/12/16/kubernetes-v1-38-release/k8s-v1.38.svg"
+alt="Kubernetes v1.38 &amp;lt;release theme&amp;gt; logo"/>
+&lt;/figure>
+&lt;p>2026 dawned under the clear spring skies of ハル (Haru) (v1.36) and wound its way up the Himalayan trails of Garhwal (v1.37). Now, as the year comes to a close, we come down from the peaks to still water, where the Hridaya Kamalam, the Lotus of the Heart, blooms.&lt;/p>
+&lt;p>Inspired by the South Indian tradition of &lt;a href="https://en.wikipedia.org/wiki/Kolam">Kolam&lt;/a>&lt;sup>1&lt;/sup>, the geometric art drawn at the doorsteps of homes, the Lotus of the Heart reimagines the Kubernetes logo we all know and love. The Hridaya Kamalam kolam is drawn in a single unbroken line that loops around every dot and closes back where it began, much like our community, which carries each release straight into the next without ever breaking the streak.&lt;/p>
+&lt;p>Kubernetes v1.38 also arrives on the first day of Margazhi (மார்கழி), the winter month of the Tamil calendar&lt;sup>2&lt;/sup>. For the next thirty days, people across South India will wake before dawn to draw their biggest, most elaborate kolams of the year, with each house greeting the sunrise with a pattern at its door. We think that's a fitting season for a release to bloom.&lt;/p>
+&lt;p>Kubernetes v1.38 is our Margazhi kolam. One unbroken line drawn by thousands of hands that keep the community going. Thank you to everyone who helped draw it!&lt;/p>
+&lt;p>&lt;sub>1. Kolam (கோலம்) in Tamil is also called Kolam (കോലം) in Malayalam, Muggu (ముగ్గు) in Telugu, and Rangoli (ರಂಗೋಲಿ) in Kannada.&lt;/sub>&lt;br>
+&lt;sub>2. Also called Dhanu (ധനു) in Malayalam, Dhanurmasam (ధనుర్మాసం) in Telugu, and Dhanurmasa (ಧನುರ್ಮಾಸ) in Kannada.&lt;/sub>&lt;/p>
+&lt;h2 id="spotlight-on-key-updates">Spotlight on key updates&lt;a class="td-heading-self-link" href="#spotlight-on-key-updates" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>Kubernetes v1.38 is packed with new features and improvements. Here are a few select updates the
+&lt;a href="https://github.com/kubernetes/sig-release/blob/master/releases/release-1.38/release-team.md">Release Team&lt;/a>
+would like to highlight!&lt;/p>
+&lt;h3 id="stable-pod-level-resources-and-in-place-pod-level-resize">Stable: Pod-level resources and in-place Pod-level resize&lt;a class="td-heading-self-link" href="#stable-pod-level-resources-and-in-place-pod-level-resize" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Instead of specifying resource requests and limits for every container in a Pod, you can now define
+a shared budget for CPU, memory and hugepages using &lt;code>spec.resources&lt;/code>. Containers within the Pod can
+even share these resources. If the resource requirements of your workload change you can also adjust
+the Pod's CPU and memory requests and limits without recreating it.&lt;/p>
+&lt;p>Both Pod-level resources and in-place Pod-level resize graduate to Stable in Kubernetes v1.38 and
+are enabled by default on Linux nodes. If your nodes use &lt;code>LimitedSwap&lt;/code>, make sure to read about the
+&lt;a href="#pod-level-resources-swap">change in swap behavior&lt;/a> before upgrading.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/2837/">KEP #2837&lt;/a> and
+&lt;a href="https://www.kubernetes.dev/resources/keps/5419/">KEP #5419&lt;/a>, led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/node/">SIG Node&lt;/a>.&lt;/p>
+&lt;h3 id="stable-dra-partitionable-devices">Stable: DRA partitionable devices&lt;a class="td-heading-self-link" href="#stable-dra-partitionable-devices" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>A lot of the times a workload needs a GPU but it doesn't really need the entire GPU. With support
+for partitionable devices in Dynamic Resource Allocation (DRA), device drivers can advertise
+different ways of partitioning a physical device. Workloads can request a whole device or a smaller
+partition and the scheduler ensures that conflicting partitions are not allocated at the same time.&lt;/p>
+&lt;p>This feature graduates to Stable in Kubernetes v1.38, and the &lt;code>DRAPartitionableDevices&lt;/code> feature gate
+is now locked on.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/4815/">KEP #4815&lt;/a>, led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/scheduling/">SIG Scheduling&lt;/a>.&lt;/p>
+&lt;h3 id="stable-websocket-streaming-in-kubectl">Stable: WebSocket streaming in kubectl&lt;a class="td-heading-self-link" href="#stable-websocket-streaming-in-kubectl" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Commands like &lt;code>kubectl exec&lt;/code>, &lt;code>attach&lt;/code>, &lt;code>cp&lt;/code> and &lt;code>port-forward&lt;/code> stream data between the client and a
+Pod. Kubernetes has been moving these connections from SPDY to WebSockets to improve compatibility
+with modern proxies and load balancers.&lt;/p>
+&lt;p>&lt;code>kubectl&lt;/code> has preferred WebSockets over SPDY by default for &lt;code>exec&lt;/code>, &lt;code>attach&lt;/code> and &lt;code>cp&lt;/code> since v1.30,
+and for &lt;code>port-forward&lt;/code> since v1.31. With the feature graduating to Stable in v1.38, the
+corresponding API server and kubelet feature gates can no longer be disabled.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/4006/">KEP #4006&lt;/a>, led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/api-machinery/">SIG API Machinery&lt;/a>.&lt;/p>
+&lt;h3 id="beta-workload-aware-scheduling">Beta: Workload-aware scheduling&lt;a class="td-heading-self-link" href="#beta-workload-aware-scheduling" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Scheduling Pods independently isn't always sufficient for distributed workloads such as machine
+learning training jobs. This is because a workload might need a minimum number of Pods to be
+scheduled together or it might need those Pods to run within the same network topology domain to
+reduce communication latency.&lt;/p>
+&lt;p>Workload-aware scheduling (WAS) lets Kubernetes take these requirements into account when making
+scheduling and preemption decisions.&lt;/p>
+&lt;p>Gang scheduling and workload-aware preemption graduated to Beta in v1.37. This release builds on
+that work by graduating topology-aware scheduling, the CompositePodGroup API, reusable scheduling
+APIs for workload controllers, and Job integration to Beta. You can now express scheduling
+requirements for a Job directly through its &lt;code>spec.scheduling&lt;/code> field.&lt;/p>
+&lt;p>Workload-aware scheduling remains opt-in in v1.38.&lt;/p>
+&lt;p>This work was done as part of several KEPs, including
+&lt;a href="https://www.kubernetes.dev/resources/keps/4671/">KEP #4671&lt;/a>,
+&lt;a href="https://www.kubernetes.dev/resources/keps/5710/">KEP #5710&lt;/a>,
+&lt;a href="https://www.kubernetes.dev/resources/keps/5732/">KEP #5732&lt;/a>,
+&lt;a href="https://www.kubernetes.dev/resources/keps/6012/">KEP #6012&lt;/a>,
+&lt;a href="https://www.kubernetes.dev/resources/keps/6089/">KEP #6089&lt;/a> and
+&lt;a href="https://www.kubernetes.dev/resources/keps/5547/">KEP #5547&lt;/a>, led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/scheduling/">SIG Scheduling&lt;/a> and
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/apps/">SIG Apps&lt;/a>.&lt;/p>
+&lt;h3 id="alpha-dynamic-pods">Alpha: Dynamic Pods&lt;a class="td-heading-self-link" href="#alpha-dynamic-pods" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Once a Pod is created most of its spec can't change. This can be limiting for workloads such as AI
+agents that frequently need to start new containers for short-lived tasks. Rather than creating and
+initializing a new Pod for every task, these workloads could benefit from reusing an existing Pod.&lt;/p>
+&lt;p>Kubernetes v1.38 introduces two Alpha features that make this possible through the new
+&lt;code>pods/dynamic&lt;/code> subresource.&lt;/p>
+&lt;p>In clusters with the &lt;code>DynamicContainers&lt;/code> feature gate enabled, Kubernetes allows you to add and
+remove regular containers in eligible running Linux Pods. The &lt;code>DynamicNodeLocalEphemeralVolumes&lt;/code>
+feature gate extends this functionality to node-local ephemeral volumes such as &lt;code>emptyDir&lt;/code>,
+&lt;code>configMap&lt;/code> and &lt;code>secret&lt;/code>.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/5972/">KEP #5972&lt;/a> and
+&lt;a href="https://www.kubernetes.dev/resources/keps/6395/">KEP #6395&lt;/a>, led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/node/">SIG Node&lt;/a> and
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/storage/">SIG Storage&lt;/a>.&lt;/p>
+&lt;h2 id="features-graduating-to-stable">Features graduating to Stable&lt;a class="td-heading-self-link" href="#features-graduating-to-stable" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>Here are some of the enhancements that graduated to Stable (also known as &lt;em>General Availability&lt;/em>).
+This release includes a total of &lt;em>12 enhancements&lt;/em> promoted to Stable. For a full list, see the
+&lt;a href="#graduations-to-stable">Graduations to Stable&lt;/a>.&lt;/p>
+&lt;h3 id="streaming-list-for-informers">Streaming list for informers&lt;a class="td-heading-self-link" href="#streaming-list-for-informers" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Listing a large collection has long been a good way to push kube-apiserver into using a lot of
+memory. In big clusters, a handful of &lt;strong>list&lt;/strong> requests is enough to cause trouble. With this
+feature, informers no longer page through the data from etcd. They open a &lt;strong>watch&lt;/strong> that is
+fulfilled from the API server's watch cache and receive the existing objects as a stream. The stream
+ends with a bookmark event, which tells the informer it is in sync.&lt;/p>
+&lt;p>Introduced as Alpha in v1.27 and Beta in v1.32, it graduates to Stable in v1.38. The &lt;code>WatchList&lt;/code> and
+&lt;code>WatchListClient&lt;/code> feature gates are now locked on. In a 5000-node scale test with compression
+enabled, the P99 latency of the streamed pod list dropped from 60 seconds (the highest value the
+histogram can record) to about 30 seconds.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/3157/">KEP #3157&lt;/a> led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/api-machinery/">SIG API Machinery&lt;/a>.&lt;/p>
+&lt;h3 id="transition-from-spdy-to-websockets">Transition from SPDY to WebSockets&lt;a class="td-heading-self-link" href="#transition-from-spdy-to-websockets" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>&lt;code>kubectl exec&lt;/code>, &lt;code>attach&lt;/code>, &lt;code>cp&lt;/code> and &lt;code>port-forward&lt;/code> need a connection that streams data in both
+directions, and for years that has meant SPDY/3.1. SPDY has been deprecated since 2015, and many
+proxies and load balancers don't support it. These commands now try a WebSocket connection first and
+fall back to SPDY when the server can't handle it. The API server translates or tunnels the stream,
+using the new &lt;code>v5.channel.k8s.io&lt;/code> and &lt;code>v2.portforward.k8s.io&lt;/code> subprotocols.&lt;/p>
+&lt;p>Introduced as Alpha in v1.29, with remote command streaming reaching Beta in v1.30 and port-forward
+in v1.31, the feature graduates to Stable in v1.38. The API server and kubelet feature gates are
+locked on, and the two &lt;code>kubectl&lt;/code> environment variables that let users opt out of WebSockets are
+removed.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/4006/">KEP #4006&lt;/a> led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/api-machinery/">SIG API Machinery&lt;/a>.&lt;/p>
+&lt;h3 id="kuberc-is-now-stable">kuberc is now Stable&lt;a class="td-heading-self-link" href="#kuberc-is-now-stable" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Your kubeconfig holds cluster addresses and credentials, which is not the best place for personal
+habits. The optional &lt;code>kuberc&lt;/code> file keeps user preferences separate. It lets you define your own
+command aliases and default flag values. Flags typed on the command line still take precedence over
+the defaults. It also lets you set a policy for which credential plugins kubectl may run, including
+an allowlist. The &lt;code>kubectl kuberc&lt;/code> command can view and edit the file.&lt;/p>
+&lt;p>Introduced as Alpha in v1.33 and Beta in v1.34, kuberc graduates to Stable in v1.38. Stable kuberc
+files use the &lt;code>kubectl.config.k8s.io/v1&lt;/code> API version. kubectl still reads files that use &lt;code>v1alpha1&lt;/code>
+or &lt;code>v1beta1&lt;/code>, but those versions are deprecated.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/3104/">KEP #3104&lt;/a> led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/cli/">SIG CLI&lt;/a>.&lt;/p>
+&lt;h3 id="pod-level-resources-and-in-place-resize">Pod-level resources and in-place resize&lt;a class="td-heading-self-link" href="#pod-level-resources-and-in-place-resize" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Pod-level resources and in-place resizing of those values, covered in the
+&lt;a href="#stable-pod-level-resources-and-in-place-pod-level-resize">spotlight&lt;/a> above, both graduate to
+Stable in v1.38. Pod-level resources was introduced as Alpha in v1.32 and reached Beta in v1.34, and
+in-place resize was introduced as Alpha in v1.35 and reached Beta in v1.36. Resizing needs a
+container runtime that implements &lt;code>UpdatePodSandboxResources&lt;/code>, which containerd and CRI-O do.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/2837/">KEP #2837&lt;/a> and
+&lt;a href="https://www.kubernetes.dev/resources/keps/5419/">KEP #5419&lt;/a> led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/node/">SIG Node&lt;/a>.&lt;/p>
+&lt;h3 id="dra-features-graduating-to-stable">DRA features graduating to Stable&lt;a class="td-heading-self-link" href="#dra-features-graduating-to-stable" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;h4 id="dra-partitionable-devices">DRA: partitionable devices&lt;a class="td-heading-self-link" href="#dra-partitionable-devices" aria-label="Heading self-link">&lt;/a>&lt;/h4>&lt;p>&lt;em>Partitionable devices&lt;/em>, covered in the &lt;a href="#stable-dra-partitionable-devices">spotlight&lt;/a> above, lets a
+DRA driver advertise a device together with its possible partitions, even when those partitions
+overlap, and the scheduler makes sure it never hands out two that conflict. The KEP's two main use
+cases are creating NVIDIA MIG partitions on demand and scheduling multi-host TPUs.&lt;/p>
+&lt;p>Introduced as Alpha in v1.33 and Beta in v1.36, it graduates to Stable in v1.38.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/4815/">KEP #4815&lt;/a> led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/scheduling/">SIG Scheduling&lt;/a>.&lt;/p>
+&lt;h4 id="dra-consumable-capacity">DRA: consumable capacity&lt;a class="td-heading-self-link" href="#dra-consumable-capacity" aria-label="Heading self-link">&lt;/a>&lt;/h4>&lt;p>&lt;em>Consumable capacity&lt;/em> lets independent ResourceClaims, even from unrelated Pods or different
+namespaces, each take a share of the same device. Before, sharing meant several Pods referencing one
+claim that already held the allocation. A claim now states how much capacity it needs. The scheduler
+keeps the total across claims within what the device offers and applies any &lt;code>requestPolicy&lt;/code> the
+driver defines, such as a minimum amount per claim. A distinct attribute constraint stops a single
+claim from getting the same shareable device twice when that isn't wanted.&lt;/p>
+&lt;p>Introduced as Alpha in v1.34 and Beta in v1.36, it graduates to Stable in v1.38.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/5075/">KEP #5075&lt;/a> led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/scheduling/">SIG Scheduling&lt;/a>.&lt;/p>
+&lt;h4 id="dra-device-binding-conditions">DRA: device binding conditions&lt;a class="td-heading-self-link" href="#dra-device-binding-conditions" aria-label="Heading self-link">&lt;/a>&lt;/h4>&lt;p>&lt;em>Device binding conditions&lt;/em> lets the scheduler hold off binding a Pod until an external
+infrastructure resource reports that it is ready. This helps with devices that need time to prepare,
+such as fabric-attached GPUs or FPGAs that must be reprogrammed. Devices declare &lt;code>BindingConditions&lt;/code>
+and &lt;code>BindingFailureConditions&lt;/code>, and the scheduler checks them in the PreBind phase. If preparation
+fails, the allocation can be cleared and the Pod scheduled again.&lt;/p>
+&lt;p>Introduced as Alpha in v1.34 and Beta in v1.36, it graduates to Stable in v1.38.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/5007/">KEP #5007&lt;/a> led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/scheduling/">SIG Scheduling&lt;/a>.&lt;/p>
+&lt;h2 id="features-graduating-to-beta">Features graduating to Beta&lt;a class="td-heading-self-link" href="#features-graduating-to-beta" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;h3 id="support-for-tls-credentials-in-grpc-probes">Support for TLS credentials in gRPC probes&lt;a class="td-heading-self-link" href="#support-for-tls-credentials-in-grpc-probes" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>The gRPC health probe in Kubernetes supported sending health probes to gRPC in plaintext. When users
+wanted to use TLS, they needed workarounds. This feature introduces the support for TLS connection
+mode to the gRPC probe to use TLS without certificate verification. You can configure this behavior
+by setting &lt;code>mode: TLS&lt;/code> in your probe's &lt;code>grpc&lt;/code> configuration alongside &lt;code>port&lt;/code> and &lt;code>service&lt;/code>.&lt;/p>
+&lt;p>In v1.38, this feature graduates from Alpha to Beta.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/4939/">KEP #4939&lt;/a>, led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/node/">SIG Node&lt;/a>.&lt;/p>
+&lt;h3 id="cri-list-streaming">CRI &lt;code>List&lt;/code> streaming&lt;a class="td-heading-self-link" href="#cri-list-streaming" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>CRI's List* RPCs return results in a single response. On nodes running a very large pool of
+containers and pods, responses can exceed the gRPC message limit. This feature adds new streaming
+RPCs (such as StreamContainers and StreamPodSandboxes) that stream results one item at a time to
+avoid hitting the gRPC message size limits while maintaining backward compatibility.&lt;/p>
+&lt;p>In v1.38, this feature graduates from Alpha to Beta.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/5825/">KEP #5825&lt;/a>, led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/node/">SIG Node&lt;/a>.&lt;/p>
+&lt;h3 id="container-stop-signals">Container Stop Signals&lt;a class="td-heading-self-link" href="#container-stop-signals" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Before this feature, you could only define STOPSIGNAL in container image files, which your container
+runtime uses to stop your container. This comes with a limitation for pre-built images where you
+can't define or introduce a change to it. This feature adds support for setting a custom stop signal
+for containers in the Pod specification.&lt;/p>
+&lt;p>In v1.38, this feature graduates from Alpha to Beta.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/4960/">KEP #4960&lt;/a>, led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/node/">SIG Node&lt;/a>.&lt;/p>
+&lt;h3 id="windows-cpu-and-memory-affinity">Windows CPU and memory affinity&lt;a class="td-heading-self-link" href="#windows-cpu-and-memory-affinity" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Kubernetes v1.38 brings CPU, Memory and Topology Manager support for Windows nodes to Beta. This
+allows Windows workloads to make use of CPU and memory affinity, particularly when multiple
+workloads are sharing a node.&lt;/p>
+&lt;p>With this enhancement, kubelet can assign CPU affinity to Windows containers and use it to influence
+memory locality. The Topology Manager coordinates these allocations based on node’s hardware
+topology. Memory locality is best effort, since Windows does not guarantee NUMA-local memory
+allocation.&lt;/p>
+&lt;p>The &lt;code>WindowsCPUAndMemoryAffinity&lt;/code> feature gate is enabled by default in v1.38. CPU and memory
+affinity are applied only when administrators configure the corresponding manager policies.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/4885/">KEP #4885&lt;/a>, led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/windows/">SIG Windows&lt;/a>.&lt;/p>
+&lt;h3 id="api-server-write-throughput-improvements">API server write throughput improvements&lt;a class="td-heading-self-link" href="#api-server-write-throughput-improvements" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Kubernetes v1.38 includes newly Beta changes to improve API server write throughput, with the
+&lt;code>ConsistentGetFromCache&lt;/code> feature gate enabled by default.&lt;/p>
+&lt;p>The enhancement reduces memory allocations in kube-apiserver when handling write requests.
+Consistent &lt;strong>get&lt;/strong> requests and retries after transaction conflicts can be served from the watch
+cache instead of fetching objects directly from etcd. This means kube-apiserver can reuse objects
+that are already decoded in memory, instead of fetching and decoding them again.&lt;/p>
+&lt;p>These changes help reduce the work kube-apiserver and etcd need to do when handling write traffic,
+especially during traffic spikes or disruptions.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/6404/">KEP #6404&lt;/a>, led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/api-machinery/">SIG API Machinery&lt;/a>.&lt;/p>
+&lt;h2 id="new-features-in-alpha">New features in Alpha&lt;a class="td-heading-self-link" href="#new-features-in-alpha" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;h3 id="per-container-ulimits-configuration">Per-container ulimits configuration&lt;a class="td-heading-self-link" href="#per-container-ulimits-configuration" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Ulimits are inherited from the container runtime, which in turn inherits them from the host
+operating system or systemd configuration, so users cannot configure them for individual containers.&lt;/p>
+&lt;p>Workloads with specific resource requirements often need finer control. For instance,
+high-concurrency servers may require higher limits for open files or processes than the runtime
+defaults. Without native support, users rely on workarounds that lack portability, security, and
+scalability in multi-tenant clusters.&lt;/p>
+&lt;p>Kubernetes v1.38 adds a &lt;code>ulimits&lt;/code> field to the Container SecurityContext, letting users set POSIX
+resource limits (rlimits) such as &lt;code>nofile&lt;/code> (open files), &lt;code>nproc&lt;/code> (process count), and &lt;code>memlock&lt;/code> per
+container.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/5758/">KEP #5758&lt;/a> led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/node/">SIG Node&lt;/a>.&lt;/p>
+&lt;h3 id="api-server-authentication-to-admission-webhooks">API server authentication to admission webhooks&lt;a class="td-heading-self-link" href="#api-server-authentication-to-admission-webhooks" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>By default, kube-apiserver does not authenticate itself to admission webhooks, so any entity with
+service network access can send requests to a webhook endpoint and impersonate kube-apiserver.
+&lt;a href="https://nvd.nist.gov/vuln/detail/cve-2025-1974">CVE-2025-1974&lt;/a> in the ingress-nginx admission
+controller demonstrated real-world consequences of this class of vulnerability. Existing options
+such as client certificates or bearer tokens require manual credential management and an API server
+restart to change.&lt;/p>
+&lt;p>Kubernetes v1.38 lets kube-apiserver and aggregated API servers authenticate themselves to admission
+webhooks, without requiring manual credential configuration. They present a short-lived service
+account token bound to the webhook configuration, which webhooks can verify using a new token
+verification library for client-go and controller-runtime. Existing kubeconfig-based webhook
+authentication setups continue to work without modification.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/6060/">KEP #6060&lt;/a> led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/auth/">SIG Auth&lt;/a>.&lt;/p>
+&lt;h3 id="workload-aware-scheduling-for-deployments">Workload-aware scheduling for Deployments&lt;a class="td-heading-self-link" href="#workload-aware-scheduling-for-deployments" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Long-running inference services, such as multi-GPU model servers and disaggregated prefill/decode
+pipelines, commonly run as Deployments and require all replicas to be placed atomically to avoid
+wasting accelerator capacity on partially placed groups. Previously, the only native path to
+gang-schedule a Deployment was to manually create a PodGroup and inject its name into the Pod
+template. This approach is fragile: a Pod created before its referenced PodGroup exists hangs
+silently in &lt;code>Pending&lt;/code> with no event or error.&lt;/p>
+&lt;p>Kubernetes v1.38 integrates &lt;em>workload-aware scheduling&lt;/em> into Deployments through a user-facing
+&lt;code>spec.scheduling&lt;/code> field (gated behind &lt;code>WorkloadWithDeployment&lt;/code>, which requires &lt;code>GenericWorkload&lt;/code>),
+allowing users to express scheduling intent such as gang scheduling, topology placement, disruption
+handling, and DRA resource claims. The Deployment and ReplicaSet controllers now manage Workload and
+PodGroup lifecycles automatically. In this alpha release, gang scheduling requires the &lt;code>Recreate&lt;/code>
+strategy (&lt;code>RollingUpdate&lt;/code> with gang scheduling is rejected at admission).&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/6276/">KEP #6276&lt;/a>, led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/apps/">SIG Apps&lt;/a>.&lt;/p>
+&lt;h3 id="named-rules-for-job-pod-failure-policies">Named rules for Job pod failure policies&lt;a class="td-heading-self-link" href="#named-rules-for-job-pod-failure-policies" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Higher-level APIs such as &lt;a href="https://jobset.sigs.k8s.io/">JobSet&lt;/a> use Jobs as building blocks and need
+to distinguish different types of Job failures. Before this change, different pod failure policy
+rules targeting different failure modes all used the same generic &lt;code>PodFailurePolicy&lt;/code> condition
+reason, so users could not identify which rule caused a Job failure.&lt;/p>
+&lt;p>Kubernetes v1.38 adds an optional &lt;code>name&lt;/code> field to &lt;code>PodFailurePolicyRule&lt;/code> in the Job API. When a rule
+with &lt;code>action: FailJob&lt;/code> matches a failed Pod, the Job controller includes the rule name in the Job
+failure condition message. The &lt;code>PodFailurePolicy&lt;/code> condition reason and the existing matching and
+action semantics are preserved.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/4443/">KEP #4443&lt;/a> led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/apps/">SIG Apps&lt;/a>.&lt;/p>
+&lt;h3 id="evictionrequest-api">EvictionRequest API&lt;a class="td-heading-self-link" href="#evictionrequest-api" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Evicting a Pod isn't always as simple as terminating it. Applications may be in the middle of
+important work, such as data migration or cleanup, and tools like kubectl drain rely on
+API-initiated eviction, which is application-agnostic.&lt;/p>
+&lt;p>Kubernetes v1.38 introduces new declarative APIs called EvictionRequest and Eviction behind the
+&lt;code>EvictionRequestAPI&lt;/code> feature gate, whose purpose is to coordinate the eviction of a Pod from a node.
+They create a contract between the eviction requester, the Pod, and the responder.&lt;/p>
+&lt;p>Pods carry a new &lt;code>.spec.evictionResponders&lt;/code> field, which allows multiple actors to take an action
+before the Pod is terminated, such as migrating data or waiting for important computations to
+complete. The responder with the highest priority is executed first.&lt;/p>
+&lt;p>If there is no responder, or responders stop making progress, the eviction falls back to the
+existing API-initiated eviction, taking PodDisruptionBudgets into consideration.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/4563/">KEP #4563&lt;/a> led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/node/">SIG Node&lt;/a>.&lt;/p>
+&lt;h2 id="other-notable-changes">Other notable changes&lt;a class="td-heading-self-link" href="#other-notable-changes" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;h3 id="stable-ip-cidr-validation-improvements">Stable: IP/CIDR validation improvements&lt;a class="td-heading-self-link" href="#stable-ip-cidr-validation-improvements" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Kubernetes has accepted any string that Go's &lt;code>net.ParseIP&lt;/code> and &lt;code>net.ParseCIDR&lt;/code> would parse,
+including some that different parsers read differently. Go versions before 1.17 read
+&lt;code>012.000.001.002&lt;/code> as &lt;code>12.0.1.2&lt;/code>, while libc-based code reads it as octal &lt;code>10.0.1.2&lt;/code>. That gap is
+behind &lt;a href="https://nvd.nist.gov/vuln/detail/cve-2021-29923">CVE-2021-29923&lt;/a>. Stricter validation now
+rejects IPv4 addresses with leading zeros, IPv4-mapped IPv6 addresses such as &lt;code>::ffff:1.2.3.4&lt;/code>, and
+ambiguous CIDRs such as &lt;code>192.12.2.8/24&lt;/code> where a network address is expected.&lt;/p>
+&lt;p>Introduced as Alpha in v1.33 and Beta in v1.36, it graduates to Stable in v1.38. The
+&lt;code>StrictIPCIDRValidation&lt;/code> feature gate has been on by default since Beta, and the API server has
+warned about such values for several releases.&lt;/p>
+&lt;p>Since this can reject values that used to be accepted, check before upgrading:&lt;/p>
+&lt;ul>
+&lt;li>Look for API server warnings saying a value &amp;quot;will be considered invalid in a future Kubernetes
+release&amp;quot;.&lt;/li>
+&lt;li>Search manifests, Helm charts and automation for leading-zero or &lt;code>::ffff:&lt;/code> addresses, for example
+in &lt;code>dnsConfig.nameservers&lt;/code>, &lt;code>hostAliases&lt;/code>, &lt;code>loadBalancerSourceRanges&lt;/code> and &lt;code>clusterIPs&lt;/code>.&lt;/li>
+&lt;li>Check templates that recreate Pods, such as DaemonSets, and third-party controllers that write
+IPs. A Pod whose template holds an invalid value can't be recreated.&lt;/li>
+&lt;/ul>
+&lt;p>Existing objects keep working. Invalid values already stored can stay as long as an update doesn't
+touch them, but new or changed values must be valid. Endpoints and EndpointSlices are stricter:
+invalid addresses stay only if the whole &lt;code>subsets&lt;/code> or &lt;code>endpoints&lt;/code> list is unchanged. To fix a value,
+write it in canonical form, such as &lt;code>5.6.7.8&lt;/code> instead of &lt;code>05.06.07.08&lt;/code>.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/4858/">KEP #4858&lt;/a> led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/network/">SIG Network&lt;/a>.&lt;/p>
+&lt;h3 id="beta-http-2-cleartext-h2c-container-probes">Beta: HTTP/2 cleartext (h2c) container probes&lt;a class="td-heading-self-link" href="#beta-http-2-cleartext-h2c-container-probes" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Kubernetes v1.38 graduates support for HTTP/2 cleartext (h2c) in container probes to Beta. This is
+useful for applications that use HTTP/2 without TLS inside the cluster, such as gRPC-based services.&lt;/p>
+&lt;p>Before this feature, kubelet’s HTTP probes could only use HTTP/1.1 for cleartext requests. This
+meant that applications had to run a separate HTTP/1.1 port for probes or use a TCP probe, which
+only checks if the port is open.&lt;/p>
+&lt;p>With this enhancement, users can set &lt;code>protocol: HTTP2&lt;/code> in their existing &lt;code>httpGet&lt;/code> probe
+configuration. The kubelet can then perform the probe over h2c, without requiring a separate port or
+changes to how the application serves traffic.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/5999/">KEP #5999&lt;/a>, led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/node/">SIG Node&lt;/a> and
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/network/">SIG Network&lt;/a>.&lt;/p>
+&lt;h3 id="beta-workload-aware-preemption-now-uses-the-genericworkload-feature-gate">Beta: Workload-aware preemption now uses the &lt;code>GenericWorkload&lt;/code> feature gate&lt;a class="td-heading-self-link" href="#beta-workload-aware-preemption-now-uses-the-genericworkload-feature-gate" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>With &lt;em>workload-aware preemption&lt;/em>, Kubernetes can preempt a whole PodGroup together instead of
+treating each Pod individually. This is useful for workloads like AI training jobs, where Pods need
+to run together. With Pod-based preemption, preempting a single Pod could leave the rest of the
+workload running without making any progress.&lt;/p>
+&lt;p>Workload-aware preemption lets users set the priority of a PodGroup and define how it can be
+disrupted. Then the scheduler can make room for higher-priority workloads while avoiding unnecessary
+disruptions.&lt;/p>
+&lt;p>In v1.38 the &lt;code>PodGroupPreemptionPolicy&lt;/code> feature gate is merged into &lt;code>GenericWorkload&lt;/code>, so both
+capabilities are now managed under the same feature gate.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/5710/">KEP #5710&lt;/a>, led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/scheduling/">SIG Scheduling&lt;/a>.&lt;/p>
+&lt;h3 id="alpha-leader-election-recovery-for-controller-managers">Alpha: Leader election recovery for controller managers&lt;a class="td-heading-self-link" href="#alpha-leader-election-recovery-for-controller-managers" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Kubernetes controller managers use Lease-based leader election to provide mutual exclusion. When
+Lease renewal fails for longer than the configured &lt;code>RenewDeadline&lt;/code>, the controller manager exits. As
+a consequence, temporary kube-apiserver or etcd unavailability amplifies into larger interruptions,
+forcing every controller to rebuild its caches and restart its reconciliation.&lt;/p>
+&lt;p>Kubernetes v1.38 introduces an opt-in recovery mode, behind the &lt;code>LeaderElectionRecovery&lt;/code> feature
+gate, built around a write gate that is only open when the controller manager is the leader. The
+write gate is a transport wrapper that the controller manager applies to the clients its controllers
+use. While the gate is closed, only safe HTTP methods (GET, HEAD, OPTIONS, TRACE) pass, every other
+request is rejected, and any in-flight write requests are cancelled. Losing the lease no longer
+forces the process to exit. Instead, the election loop keeps running with the same identity, and if
+a later renewal succeeds, the controller manager reopens the gate. The controllers never stopped, so
+reconciliation simply resumes with the existing caches.&lt;/p>
+&lt;p>This work was done as part of &lt;a href="https://www.kubernetes.dev/resources/keps/6361/">KEP #6361&lt;/a> led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/api-machinery/">SIG API Machinery&lt;/a>.&lt;/p>
+&lt;h3 id="choose-the-key-algorithm-for-kubelet-certificates">Choose the key algorithm for kubelet certificates&lt;a class="td-heading-self-link" href="#choose-the-key-algorithm-for-kubelet-certificates" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>The kubelet configuration file has two new fields, &lt;code>clientCertificateKeyAlgorithm&lt;/code> and
+&lt;code>serverCertificateKeyAlgorithm&lt;/code>, that set the key algorithm for the kubelet's client and serving
+certificates. You can choose ECDSA P-256 or P-384, RSA, or the post-quantum ML-DSA algorithms. The
+default stays ECDSA P-256. The fields only take effect when &lt;code>rotateCertificates&lt;/code> and
+&lt;code>serverTLSBootstrap&lt;/code> are enabled, respectively.&lt;/p>
+&lt;p>A &lt;a href="https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF">December 2026 NSA advisory&lt;/a>
+lists elliptic curves other than P-384 and P-521 among the cryptography to replace, so consider
+setting both fields to &lt;code>ECDSA-P384&lt;/code>. ML-DSA needs the API server's &lt;code>CertificateSigningRequestMLDSA&lt;/code>
+feature gate, which is on by default in v1.38, as well as TLS 1.3 and clients that support it.
+Before you switch, check that any external signer, CSR approver, or proxy in front of the API server
+accepts the new key type.&lt;/p>
+&lt;p>This work was done as part of
+&lt;a href="https://github.com/kubernetes/kubernetes/pull/142046">kubernetes/kubernetes#142046&lt;/a>, led by
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/node/">SIG Node&lt;/a> and
+&lt;a href="https://www.kubernetes.dev/community/community-groups/sigs/auth/">SIG Auth&lt;/a>.&lt;/p>
+&lt;h2 id="graduations-deprecations-and-removals-in-v1-38">Graduations, deprecations, and removals in v1.38&lt;a class="td-heading-self-link" href="#graduations-deprecations-and-removals-in-v1-38" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;h3 id="graduations-to-stable">Graduations to Stable&lt;a class="td-heading-self-link" href="#graduations-to-stable" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>This lists all the features that graduated to Stable (also known as general availability). For a
+full list of updates including new features and graduations from Alpha to Beta, see the
+&lt;a href="https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.38.md">release notes&lt;/a>.&lt;/p>
+&lt;p>This release includes a total of 12 enhancements promoted to Stable:&lt;/p>
+&lt;ul>
+&lt;li>&lt;a href="https://www.kubernetes.dev/resources/keps/3157/">Allow informers for getting a stream of data instead of chunking&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://www.kubernetes.dev/resources/keps/3104/">Introduce kuberc&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://www.kubernetes.dev/resources/keps/5419/">In-Place Pod-Level Resources Resize&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://www.kubernetes.dev/resources/keps/4858/">IP/CIDR Validation Improvements&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://www.kubernetes.dev/resources/keps/5922/">Explicitly Indicating Future Conformance Tests&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://www.kubernetes.dev/resources/keps/5905/">Migrate kubernetes-mixin from kubernetes-monitoring to kubernetes-sigs organization&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://www.kubernetes.dev/resources/keps/5075/">DRA Consumable Capacity&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://www.kubernetes.dev/resources/keps/2837/">Pod Level Resource Specifications&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://www.kubernetes.dev/resources/keps/4006/">Transition from SPDY to WebSockets&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://www.kubernetes.dev/resources/keps/5007/">DRA Device Binding Conditions&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://www.kubernetes.dev/resources/keps/6356/">Publishing ktesting&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://www.kubernetes.dev/resources/keps/4815/">DRA Partitionable Devices&lt;/a>&lt;/li>
+&lt;/ul>
+&lt;h2 id="deprecations-removals-and-community-updates">Deprecations, removals and community updates&lt;a class="td-heading-self-link" href="#deprecations-removals-and-community-updates" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>As Kubernetes develops and matures, features may be deprecated, removed, or replaced with better
+ones for the project's overall health.&lt;/p>
+&lt;p>See the Kubernetes &lt;a href="https://kubernetes.io/docs/reference/using-api/deprecation-policy/">deprecation and removal policy&lt;/a>
+for more details on this process.&lt;/p>
+&lt;p>Many of these deprecations and removals were announced in the
+&lt;a href="https://kubernetes.io/blog/2026/11/23/kubernetes-v1-38-sneak-peek/">Kubernetes v1.38 Sneak Peek&lt;/a> blog post.&lt;/p>
+&lt;h3 id="kubectl-websocket-opt-out-environment-variables-removed">&lt;code>kubectl&lt;/code>: WebSocket opt-out environment variables removed&lt;a class="td-heading-self-link" href="#kubectl-websocket-opt-out-environment-variables-removed" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>&lt;code>kubectl&lt;/code> has used WebSockets instead of SPDY by default for &lt;code>exec&lt;/code>, &lt;code>attach&lt;/code> and &lt;code>cp&lt;/code> since v1.30,
+and for &lt;code>port-forward&lt;/code> since v1.31. If you needed to, you could switch that off with the
+&lt;code>KUBECTL_REMOTE_COMMAND_WEBSOCKETS&lt;/code> and &lt;code>KUBECTL_PORT_FORWARD_WEBSOCKETS&lt;/code> environment variables. Now
+that the move to WebSockets is Stable in v1.38, both variables are gone. &lt;code>kubectl&lt;/code> always tries
+WebSockets first and only falls back to SPDY when it has to.&lt;/p>
+&lt;p>If your scripts or CI pipelines still set either variable, you can safely delete them. They don't do
+anything anymore.&lt;/p>
+&lt;p>To learn more, refer to &lt;a href="https://www.kubernetes.dev/resources/keps/4006/">KEP #4006&lt;/a>.&lt;/p>
+&lt;h3 id="kubectl-name-removed-from-kuberc-credential-plugin-allowlist-entries">&lt;code>kubectl&lt;/code>: &lt;code>name&lt;/code> removed from kuberc credential plugin allowlist entries&lt;a class="td-heading-self-link" href="#kubectl-name-removed-from-kuberc-credential-plugin-allowlist-entries" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>&lt;code>kuberc&lt;/code> is Stable in v1.38, and it comes with a new &lt;code>kubectl.config.k8s.io/v1&lt;/code> API. In that API, a
+credential plugin allowlist entry only takes &lt;code>command&lt;/code>. The old &lt;code>name&lt;/code> alias (deprecated since
+v1.36) didn't make the cut. If any of your allowlist entries still use &lt;code>name&lt;/code>, switch them to
+&lt;code>command&lt;/code>.&lt;/p>
+&lt;p>To learn more, read &lt;a href="https://kubernetes.io/docs/reference/kubectl/kuberc/">kubectl user preferences (kuberc)&lt;/a> or refer to
+&lt;a href="https://www.kubernetes.dev/resources/keps/3104/">KEP #3104&lt;/a>.&lt;/p>
+&lt;h3 id="kubectl-stops-using-the-openapi-v2-schema">&lt;code>kubectl&lt;/code> stops using the &lt;code>/openapi/v2&lt;/code> schema&lt;a class="td-heading-self-link" href="#kubectl-stops-using-the-openapi-v2-schema" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>&lt;code>kubectl&lt;/code> no longer downloads the deprecated &lt;code>/openapi/v2&lt;/code> document. &lt;code>kubectl apply&lt;/code>, &lt;code>create&lt;/code>,
+&lt;code>replace&lt;/code> and &lt;code>diff&lt;/code> use &lt;code>/openapi/v3&lt;/code> and server-side validation instead, and &lt;code>kubectl explain&lt;/code> no
+longer falls back to v2 when v3 isn't available. The &lt;code>kubectl explain --output=plaintext-openapiv2&lt;/code>
+option is now deprecated and will be removed in a future release, so if you use it, now is a good
+time to switch to the default output.&lt;/p>
+&lt;p>See &lt;a href="https://github.com/kubernetes/kubernetes/pull/143396">kubernetes/kubernetes#143396&lt;/a> and
+&lt;a href="https://github.com/kubernetes/kubernetes/pull/143328">kubernetes/kubernetes#143328&lt;/a> for details.&lt;/p>
+&lt;h3 id="removal-of-the-metrics-k8s-io-v1alpha1-and-apidiscovery-k8s-io-v2beta1-apis">Removal of the &lt;code>metrics.k8s.io/v1alpha1&lt;/code> and &lt;code>apidiscovery.k8s.io/v2beta1&lt;/code> APIs&lt;a class="td-heading-self-link" href="#removal-of-the-metrics-k8s-io-v1alpha1-and-apidiscovery-k8s-io-v2beta1-apis" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Two old API versions are gone in v1.38. The &lt;code>metrics.k8s.io/v1alpha1&lt;/code> API was deprecated and unused,
+so it's been removed. If anything still calls it, move it to &lt;code>metrics.k8s.io/v1&lt;/code>, which went Stable
+in v1.37. The &lt;code>apidiscovery.k8s.io/v2beta1&lt;/code> aggregated discovery types (and the
+&lt;code>AggregatedDiscoveryRemoveBetaType&lt;/code> feature gate) have also been removed. Clients should use
+&lt;code>apidiscovery.k8s.io/v2&lt;/code>.&lt;/p>
+&lt;p>See &lt;a href="https://github.com/kubernetes/kubernetes/pull/140862">kubernetes/kubernetes#140862&lt;/a> and
+&lt;a href="https://github.com/kubernetes/kubernetes/pull/141208">kubernetes/kubernetes#141208&lt;/a> for details.&lt;/p>
+&lt;h3 id="pod-level-resources-swap">Pod-level resources: swap behavior changes on &lt;code>LimitedSwap&lt;/code> nodes&lt;a class="td-heading-self-link" href="#pod-level-resources-swap" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>This one is easy to miss. On Linux nodes running cgroup v2 with &lt;code>swapBehavior: LimitedSwap&lt;/code>, the
+kubelet now works out swap limits for Pods that use pod-level resources from the Pod's pod-level
+memory settings. In practice, that means a Pod whose pod-level memory request equals its memory
+limit gets no swap at all, for the Pod or any of its containers, even if a container sets a memory
+request lower than its limit. If you have workloads that rely on swap, check them before you
+upgrade.&lt;/p>
+&lt;p>To learn more, refer to &lt;a href="https://www.kubernetes.dev/resources/keps/2837/">KEP #2837&lt;/a>.&lt;/p>
+&lt;h3 id="feature-gates-removed-for-long-stable-features">Feature gates removed for long-stable features&lt;a class="td-heading-self-link" href="#feature-gates-removed-for-long-stable-features" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>A batch of feature gates for features that have been Stable and locked on for several releases were
+removed in v1.38, including &lt;code>DynamicResourceAllocation&lt;/code>, &lt;code>NodeSwap&lt;/code>,
+&lt;code>SeparateTaintEvictionController&lt;/code>, &lt;code>PodSchedulingReadiness&lt;/code>, &lt;code>MatchLabelKeysInPodAffinity&lt;/code>,
+&lt;code>RelaxedEnvironmentVariableValidation&lt;/code>, &lt;code>CustomResourceFieldSelectors&lt;/code>, &lt;code>CRDValidationRatcheting&lt;/code>,
+&lt;code>ExecProbeTimeout&lt;/code>, &lt;code>SystemdWatchdog&lt;/code>, &lt;code>KubeletTracing&lt;/code> and &lt;code>SupplementalGroupsPolicy&lt;/code>. The features
+themselves aren't going anywhere. Only the switches are gone. If you still set any of these in
+&lt;code>--feature-gates&lt;/code> or a component config file, take them out before you upgrade. The full list is in
+the
+&lt;a href="https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.38.md">release notes&lt;/a>.&lt;/p>
+&lt;h3 id="release-notes">Release notes&lt;a class="td-heading-self-link" href="#release-notes" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Check out the full details of the Kubernetes v1.38 release in our
+&lt;a href="https://github.com/kubernetes/kubernetes/blob/master/CHANGELOG/CHANGELOG-1.38.md">release notes&lt;/a>.&lt;/p>
+&lt;h3 id="availability">Availability&lt;a class="td-heading-self-link" href="#availability" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Kubernetes v1.38 is available for download on
+&lt;a href="https://github.com/kubernetes/kubernetes/releases/tag/v1.38.0">GitHub&lt;/a> or on the
+&lt;a href="https://kubernetes.io/releases/download/">Kubernetes download page&lt;/a>.&lt;/p>
+&lt;p>To get started with Kubernetes, check out these &lt;a href="https://kubernetes.io/docs/tutorials/">interactive tutorials&lt;/a> or run
+local Kubernetes clusters using &lt;a href="https://minikube.sigs.k8s.io/">minikube&lt;/a>.&lt;/p>
+&lt;p>You can also easily install v1.38 using &lt;a href="https://kubernetes.io/docs/setup/independent/create-cluster-kubeadm/">kubeadm&lt;/a>.&lt;/p>
+&lt;h3 id="release-team">Release team&lt;a class="td-heading-self-link" href="#release-team" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Kubernetes is only possible with the support, commitment, and hard work of its community. Each
+release team is made up of dedicated community volunteers who work together to build the many pieces
+that make up the Kubernetes releases you rely on.&lt;/p>
+&lt;p>This requires the specialized skills of people from all corners of our community, from the code
+itself to its documentation and project management.&lt;/p>
+&lt;p>We would like to thank the entire
+&lt;a href="https://github.com/kubernetes/sig-release/blob/master/releases/release-1.38/release-team.md">release team&lt;/a>
+for the hours spent hard at work to deliver the Kubernetes v1.38 release to our community.&lt;/p>
+&lt;p>The Release Team's membership ranges from first-time shadows to returning team leads with experience
+forged over several release cycles.&lt;/p>
+&lt;p>A very special thanks goes out to our release lead,
+&lt;a href="https://github.com/sreeram-venkitesh">Sreeram Venkitesh&lt;/a>, for supporting us through a successful
+release cycle, advocating for us, making sure that we could all contribute in the best way possible,
+and challenging us to improve the release process.&lt;/p>
+&lt;h3 id="project-velocity">Project velocity&lt;a class="td-heading-self-link" href="#project-velocity" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>The CNCF K8s
+&lt;a href="https://k8s.devstats.cncf.io/d/11/companies-contributing-in-repository-groups?orgId=1&amp;var-period=m&amp;var-repogroup_name=All">DevStats&lt;/a>
+project aggregates a number of interesting data points related to the velocity of Kubernetes and
+various sub-projects.&lt;/p>
+&lt;p>This includes everything from individual contributions to the number of companies that are
+contributing and is an illustration of the depth and breadth of effort that goes into evolving this
+ecosystem.&lt;/p>
+&lt;p>In the v1.38 release cycle, which ran for 15 weeks from August 31st, 2026, to December 16th, 2026,
+contributions to Kubernetes reached a maximum of 328 different companies and 2762 individuals.&lt;/p>
+&lt;p>Source for this data:&lt;/p>
+&lt;ul>
+&lt;li>&lt;a href="https://k8s.devstats.cncf.io/d/11/companies-contributing-in-repository-groups?orgId=1&amp;from=1788114600000&amp;to=1797359400000&amp;var-period=m&amp;var-repogroup_name=Kubernetes&amp;var-repo_name=kubernetes%2Fkubernetes">Companies contributing to Kubernetes&lt;/a>&lt;/li>
+&lt;li>&lt;a href="https://k8s.devstats.cncf.io/d/11/companies-contributing-in-repository-groups?orgId=1&amp;from=1788114600000&amp;to=1797359400000&amp;var-period=m&amp;var-repogroup_name=All&amp;var-repo_name=kubernetes%2Fkubernetes">Overall ecosystem contributions&lt;/a>&lt;/li>
+&lt;/ul>
+&lt;p>By contribution we mean when someone makes a commit, code review, comment, creates an issue or PR,
+reviews a PR (including blogs and documentation), or comments on issues and PRs.&lt;/p>
+&lt;p>If you are interested in contributing, see our
+&lt;a href="https://www.kubernetes.dev/docs/guide/#getting-started">getting started&lt;/a> page.&lt;/p>
+&lt;h3 id="event-updates">Event updates&lt;a class="td-heading-self-link" href="#event-updates" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Explore the upcoming KubeCons worldwide:&lt;/p>
+&lt;ul>
+&lt;li>&lt;a href="https://events.linuxfoundation.org/kubecon-cloudnativecon-europe/">KubeCon + CloudNativeCon Europe&lt;/a>:
+March 15–18, 2027, in Barcelona, Spain&lt;/li>
+&lt;li>&lt;a href="https://www.lfopensource.cn/open-nexus-china/">KubeCon + CloudNativeCon China&lt;/a>: May 12–13, 2027,
+in Shanghai, China&lt;/li>
+&lt;li>&lt;a href="https://events.linuxfoundation.org/kubecon-cloudnativecon-japan/">KubeCon + CloudNativeCon Japan&lt;/a>:
+August 25–26, 2027, in Yokohama, Japan&lt;/li>
+&lt;li>&lt;a href="https://events.linuxfoundation.org/kubecon-cloudnativecon-india/">KubeCon + CloudNativeCon India&lt;/a>:
+September 9–10, 2027, in Bengaluru, India&lt;/li>
+&lt;li>&lt;a href="https://events.linuxfoundation.org/kubecon-cloudnativecon-north-america/">KubeCon + CloudNativeCon North America&lt;/a>:
+November 8–11, 2027, in New Orleans, United States&lt;/li>
+&lt;/ul>
+&lt;p>Explore the upcoming Kubernetes Community Days (KCDs) taking place in the first half of 2027:&lt;/p>
+&lt;h4 id="january-2027">January 2027&lt;a class="td-heading-self-link" href="#january-2027" aria-label="Heading self-link">&lt;/a>&lt;/h4>&lt;ul>
+&lt;li>&lt;a href="https://community2.cncf.io/events/details/cncf-kcd-panama-presents-kcd-panama/">KCD Panama&lt;/a>:
+January 22, 2027, in Panama City, Panama&lt;/li>
+&lt;/ul>
+&lt;h4 id="february-2027">February 2027&lt;a class="td-heading-self-link" href="#february-2027" aria-label="Heading self-link">&lt;/a>&lt;/h4>&lt;ul>
+&lt;li>&lt;a href="https://community2.cncf.io/events/details/cncf-kcd-florida-presents-kcd-florida-2026-miami/">KCD Florida – Miami&lt;/a>:
+February 19, 2027, in Miami, United States&lt;/li>
+&lt;/ul>
+&lt;h4 id="march-2027">March 2027&lt;a class="td-heading-self-link" href="#march-2027" aria-label="Heading self-link">&lt;/a>&lt;/h4>&lt;ul>
+&lt;li>&lt;a href="https://ocgroups.dev/cncf/group/kcd-beijing/event/emqx6ph">KCD Beijing&lt;/a>: March 20, 2027, in
+Beijing, China&lt;/li>
+&lt;li>&lt;a href="https://sessionize.com/kcd-bangkok-2027/">KCD Bangkok&lt;/a>: March 25, 2027, in Bangkok, Thailand&lt;/li>
+&lt;/ul>
+&lt;h4 id="april-2027">April 2027&lt;a class="td-heading-self-link" href="#april-2027" aria-label="Heading self-link">&lt;/a>&lt;/h4>&lt;ul>
+&lt;li>&lt;a href="https://community2.cncf.io/events/details/cncf-kcd-washington-dc-presents-kcd-washington-dc-1/">KCD Washington DC&lt;/a>:
+April 13, 2027, in Washington, DC, United States&lt;/li>
+&lt;li>&lt;a href="https://kcdcairo.com">KCD Cairo&lt;/a>: April 16, 2027, in Cairo, Egypt&lt;/li>
+&lt;/ul>
+&lt;p>You can find the latest event details at the &lt;a href="https://www.cncf.io/events/">CNCF Events Page&lt;/a>.&lt;/p>
+&lt;h3 id="upcoming-release-webinar">Upcoming release webinar&lt;a class="td-heading-self-link" href="#upcoming-release-webinar" aria-label="Heading self-link">&lt;/a>&lt;/h3>&lt;p>Join members of the Kubernetes v1.38 Release Team on Wednesday, January 13th, 2027 at [TIME TBD]
+(UTC) to learn about the release highlights of this release. For more information and registration,
+visit the event page on the CNCF Online Programs site [LINK TBD].&lt;/p>
+&lt;h2 id="get-involved">Get involved&lt;a class="td-heading-self-link" href="#get-involved" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>The simplest way to get involved with Kubernetes is by joining one of the many
+&lt;a href="https://kubernetes.dev/community/community-groups/sigs/">Special Interest Groups&lt;/a> (SIGs) that align
+with your interests.&lt;/p>
+&lt;p>If you don't know where to start, join our monthly
+&lt;a href="https://www.kubernetes.dev/docs/orientation/">New Contributor Orientations&lt;/a> where we teach the
+community how the project is structured, and we'll guide you on how to make your first contribution
+to the project.&lt;/p>
+&lt;ul>
+&lt;li>Read more on how to become a &lt;a href="https://www.kubernetes.dev/docs/guide/">Kubernetes Contributor&lt;/a>&lt;/li>
+&lt;li>Read more about what’s happening with Kubernetes on our &lt;a href="https://kubernetes.io/blog/">blog&lt;/a>&lt;/li>
+&lt;li>Join us on &lt;a href="https://slack.k8s.io/">Slack&lt;/a>&lt;/li>
+&lt;li>Follow us on &lt;a href="https://x.com/kubernetesio">X&lt;/a>&lt;/li>
+&lt;li>Follow us on &lt;a href="https://www.linkedin.com/company/kubernetes/">LinkedIn&lt;/a>&lt;/li>
+&lt;li>Follow us on &lt;a href="https://bsky.app/profile/kubernetes.io">Bluesky&lt;/a> for the latest updates&lt;/li>
+&lt;li>Join the community discussion on &lt;a href="https://discuss.kubernetes.io/">Discuss&lt;/a>&lt;/li>
+&lt;li>Post questions (or answer questions) on
+&lt;a href="https://stackoverflow.com/questions/tagged/kubernetes">Stack Overflow&lt;/a>&lt;/li>
+&lt;li>Share your &lt;a href="https://www.cncf.io/case-studies/">Kubernetes End User Story&lt;/a>&lt;/li>
+&lt;li>Learn more about the
+&lt;a href="https://github.com/kubernetes/sig-release/tree/master/release-team">Kubernetes Release Team&lt;/a>&lt;/li>
+&lt;/ul></description></item><item><title>Joint Statement on sorona.xyz and Vulnerability Disclosures</title><link>https://kubernetes.io/blog/2026/12/15/sorona-statement/</link><pubDate>Tue, 15 Dec 2026 00:00:00 +0000</pubDate><guid>https://kubernetes.io/blog/2026/12/15/sorona-statement/</guid><description>
+&lt;h2 id="what-happened">What Happened&lt;a class="td-heading-self-link" href="#what-happened" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>On December 10, we learned that a website called sorona.xyz was presenting itself as a channel for the disclosure of Kubernetes and etcd vulnerabilities and providing a bug bounty for those vulnerabilities. They were subsequently contacted and asked to delist both.&lt;/p>
+&lt;p>The only authorized avenues for reporting a vulnerability in Kubernetes are via email to the &lt;a href="https://kubernetes.io/docs/reference/issues-security/security/#report-a-vulnerability">Security Response Committee&lt;/a> or through &lt;a href="https://hackerone.com/kubernetes?type=team">HackerOne&lt;/a>. The only authorized avenue for reporting a vulnerability in etcd is via the &lt;a href="https://github.com/etcd-io/etcd/security/advisories/new">Security Vulnerability Reporting form&lt;/a> on GitHub. The &lt;a href="https://kubernetes.io/docs/reference/issues-security/security/#report-a-vulnerability">Security Response Committee&lt;/a> is the only CVE Numbering Authority (CNA) for both projects.&lt;/p>
+&lt;h2 id="the-problem">The Problem&lt;a class="td-heading-self-link" href="#the-problem" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>The fundamental problem with Sorona’s program is lack of consent. To help someone, they have to want your help and participate with you in whatever you are doing. “Helping” someone without their consent is not helpful; it’s causing a problem.&lt;/p>
+&lt;p>Project maintainers were not contacted by sorona.xyz prior to inclusion in their program. Furthermore, their &lt;a href="https://sorona.xyz/terms">terms&lt;/a> include provisions that are not standard in the process of a security disclosure:&lt;/p>
+&lt;p>“For each Live Submission, you grant Sorona and its partners a worldwide, irrevocable, perpetual, non-exclusive, transferable, sublicensable, royalty-free license to use, reproduce, modify, create derivative works of, display, disclose, distribute, sublicense, and sell the Submission and any derivatives, for any purpose and without attribution or further compensation beyond any bounty actually paid. Submissions are not confidential to you, and we may share and sell them to third parties, including affected vendors, customers, and intelligence partners.”&lt;/p>
+&lt;p>By their own terms, it is entirely possible that a report made to sorona.xyz may be packaged up and sold to anyone, bad actors included. The reporter has no awareness of or control over the use of a disclosure after submission, nor the ability to publicly disclose themselves after a period of time. Vulnerabilities may never be reported back to the project, giving us no opportunity to resolve the issue and effectively leaving something exploitable in the wild. This is not what a responsible, coordinated disclosure looks like.&lt;/p>
+&lt;p>We are not the only project affected by this; many others within our ecosystem and beyond were listed and have issued public statements. As a result, sorona.xyz appears to have paused their program for an undefined period of time. We have not been in communication with them about this and do not know what their plans are; regardless of any potential changes to their program, the above documented disclosure channels will remain the only official ways to report vulnerabilities in Kubernetes or etcd.&lt;/p>
+&lt;h2 id="unofficial-reports">Unofficial Reports&lt;a class="td-heading-self-link" href="#unofficial-reports" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>If you reported a &lt;a href="https://kubernetes.io/docs/reference/issues-security/security/">Kubernetes&lt;/a> or &lt;a href="https://github.com/etcd-io/etcd/blob/main/security/README.md">etcd&lt;/a> vulnerability through sorona.xyz, please report that activity to the projects directly to ensure that it is actually addressed. We are not currently aware of any disclosures received from sorona.xyz.&lt;/p>
+&lt;p>Thank you,&lt;/p>
+&lt;p>Kubernetes Steering Committee&lt;/p>
+&lt;p>Kubernetes Security Response Committee&lt;/p>
+&lt;p>Kubernetes SIG Security&lt;/p>
+&lt;p>etcd Product Security Committee&lt;/p></description></item><item><title>Kueue Now Works with Karpenter: Capacity-Aware Admission with CapacityBuffers</title><link>https://kubernetes.io/blog/2026/12/08/kueue-karpenter-capacitybuffers/</link><pubDate>Tue, 08 Dec 2026 10:00:00 -0800</pubDate><guid>https://kubernetes.io/blog/2026/12/08/kueue-karpenter-capacitybuffers/</guid><description>
+&lt;p>Many teams run batch and AI/ML workloads on clusters that grow and shrink with demand.
+&lt;a href="https://kueue.sigs.k8s.io/">Kueue&lt;/a> decides when those workloads can start,
+and an autoscaler such as &lt;a href="https://karpenter.sh/">Karpenter&lt;/a> adds the nodes they need.
+Until now, Kueue could admit a job before Karpenter had the nodes for it, because Kueue had no way to ask Karpenter for capacity and wait until it was ready.&lt;/p>
+&lt;p>Kueue v0.21 adds a &lt;a href="https://kueue.sigs.k8s.io/docs/concepts/admission_check/capacity_buffer/">CapacityBuffer admission check&lt;/a>, an alpha feature that closes this gap.
+Kueue now asks the autoscaler for capacity through the
+&lt;a href="https://github.com/kubernetes/autoscaler/tree/master/cluster-autoscaler/apis/capacitybuffer">CapacityBuffer&lt;/a> API,
+which Karpenter supports, and admits a workload only after Karpenter reports that it has room for it.&lt;/p>
+&lt;h2 id="quota-is-not-capacity">Quota is not capacity&lt;a class="td-heading-self-link" href="#quota-is-not-capacity" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>Kueue admits a workload when its ClusterQueue has enough quota for it.
+Quota is a budget: it says how much CPU, GPUs, or other resources a team may use, not how many nodes exist right now.
+On a cluster that scales with demand, the nodes for that quota may not exist yet.
+For example, a team can have quota for 16 GPUs while the cluster has no GPU nodes at all, because they are only added when needed.&lt;/p>
+&lt;p>When Kueue admits such a workload, the job starts and creates its Pods, but there is nowhere to run them yet.
+The Pods stay &lt;code>Pending&lt;/code> until the new nodes are ready, and while they wait, the workload holds quota that other workloads in the queue could have used.
+For a distributed training job, whose workers only make progress together, it is worse: the workers that start first sit idle on expensive accelerators until the nodes for the other workers are ready.&lt;/p>
+&lt;p>Kueue already solves this for &lt;a href="https://github.com/kubernetes/autoscaler/tree/master/cluster-autoscaler">Cluster Autoscaler&lt;/a>
+with the &lt;a href="https://kueue.sigs.k8s.io/docs/concepts/admission_check/provisioning_request/">ProvisioningRequest admission check&lt;/a>:
+Kueue asks Cluster Autoscaler for the capacity and admits the workload once it is provisioned.
+Karpenter does not implement ProvisioningRequest, so clusters that use Karpenter had no way to make Kueue wait for capacity.
+The CapacityBuffer admission check brings the same idea to Karpenter.&lt;/p>
+&lt;h2 id="how-it-works">How it works&lt;a class="td-heading-self-link" href="#how-it-works" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>A CapacityBuffer asks an autoscaler to keep room in the cluster for a number of Pods with a given shape.
+The CapacityBuffer admission check uses it to make Kueue wait for capacity:&lt;/p>
+&lt;ol>
+&lt;li>Kueue reserves quota for the workload, as usual.&lt;/li>
+&lt;li>Kueue creates a CapacityBuffer for the workload's Pods.&lt;/li>
+&lt;li>Karpenter sees the &lt;a href="https://karpenter.sh/docs/concepts/capacitybuffers/">CapacityBuffer&lt;/a> and tries to make room for the Pods, adding nodes if needed.&lt;/li>
+&lt;li>Once Karpenter reports that the buffer has room, Kueue admits the workload, and the job starts on that capacity.
+If the capacity does not arrive before the configured timeout, Kueue releases the quota so other workloads can use it,
+puts the workload back in the queue, and tries again later.&lt;/li>
+&lt;/ol>
+&lt;p>The &lt;a href="https://kueue.sigs.k8s.io/docs/concepts/admission_check/capacity_buffer/">CapacityBuffer admission check documentation&lt;/a> describes the details,
+such as which parts of a workload get a CapacityBuffer and the states the check goes through.&lt;/p>
+&lt;h2 id="getting-started">Getting started&lt;a class="td-heading-self-link" href="#getting-started" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>You need Kueue v0.21 or later, with the alpha APIs installed and the &lt;code>CapacityBufferACC&lt;/code> feature gate
+&lt;a href="https://kueue.sigs.k8s.io/docs/concepts/admission_check/capacity_buffer/#enable-the-capacitybuffer-admission-check">enabled&lt;/a>,
+and Karpenter v1.14 or later, with its alpha &lt;code>CapacityBuffer&lt;/code>
+&lt;a href="https://karpenter.sh/docs/reference/settings/#feature-gates">feature gate&lt;/a> enabled.&lt;/p>
+&lt;p>The setup is small. A CapacityBufferConfig says which resources need capacity first and how long to wait for it:&lt;/p>
+&lt;div class="highlight">&lt;pre tabindex="0" class="chroma">&lt;code class="language-yaml" data-lang="yaml">&lt;span class="line">&lt;span class="cl">&lt;span class="nt">apiVersion&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">kueue.x-k8s.io/v1alpha1&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">kind&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">CapacityBufferConfig&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">metadata&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">name&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="l">capacity-buffer-config&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w">&lt;/span>&lt;span class="nt">spec&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">managedResources&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>- &lt;span class="l">nvidia.com/gpu&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;span class="line">&lt;span class="cl">&lt;span class="w"> &lt;/span>&lt;span class="nt">timeoutSeconds&lt;/span>&lt;span class="p">:&lt;/span>&lt;span class="w"> &lt;/span>&lt;span class="m">600&lt;/span>&lt;span class="w">
+&lt;/span>&lt;/span>&lt;/span>&lt;/code>&lt;/pre>&lt;/div>&lt;p>&lt;code>timeoutSeconds&lt;/code> is optional. If it is unset, Kueue waits for the capacity without a limit.
+Set it long enough to cover how long new nodes take to start in your cluster.&lt;/p>
+&lt;p>An AdmissionCheck with the &lt;code>kueue.x-k8s.io/capacity-buffer&lt;/code> controller refers to it, and a ClusterQueue lists that AdmissionCheck.
+From then on, Kueue waits for Karpenter's capacity before it admits workloads that request GPUs from that ClusterQueue.
+The &lt;a href="https://kueue.sigs.k8s.io/docs/concepts/admission_check/capacity_buffer/">documentation&lt;/a> has the complete setup and an example Job.&lt;/p>
+&lt;h2 id="what-s-next">What's next&lt;a class="td-heading-self-link" href="#what-s-next" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>The CapacityBuffer admission check is alpha, and the &lt;a href="https://kueue.sigs.k8s.io/docs/concepts/admission_check/capacity_buffer/#limitations">documentation&lt;/a> lists its current limitations.
+Upstream work on CapacityBuffers would improve the integration:&lt;/p>
+&lt;ul>
+&lt;li>Today, Kueue deletes a workload's CapacityBuffer once the workload's Pods are created.
+&lt;a href="https://github.com/kubernetes/autoscaler/issues/9774">Capped CapacityBuffers&lt;/a> would let the autoscaler count the workload's own Pods against the buffer,
+so Kueue could keep the buffer for as long as the workload runs.&lt;/li>
+&lt;li>Each autoscaler currently reports CapacityBuffer status in its own way, and Karpenter's can say that a buffer has room while its new nodes are still starting.
+A common status condition across autoscalers would report capacity only on nodes that are ready to run Pods,
+so Kueue could read the same signal from any autoscaler that implements CapacityBuffers.&lt;/li>
+&lt;li>Karpenter does not yet report whether missing capacity is only temporarily unavailable or cannot be provisioned at all,
+so Kueue cannot decide whether a workload should keep waiting or be rejected, and waits until the timeout.
+A &lt;a href="https://github.com/kubernetes-sigs/karpenter/issues/3223">signal for capacity that cannot be provisioned&lt;/a> would let Kueue reject such workloads instead of waiting.&lt;/li>
+&lt;/ul>
+&lt;h2 id="get-involved">Get involved&lt;a class="td-heading-self-link" href="#get-involved" aria-label="Heading self-link">&lt;/a>&lt;/h2>&lt;p>The design is described in &lt;a href="https://github.com/kubernetes-sigs/kueue/tree/main/keps/5133-capacity-buffer-support">KEP-5133&lt;/a>.
+If you try the feature, feedback is very welcome, whether it works well for you or you run into problems.
+You can share it in the &lt;a href="https://github.com/kubernetes-sigs/kueue/issues">Kueue&lt;/a>
+or &lt;a href="https://github.com/kubernetes-sigs/karpenter/issues">Karpenter&lt;/a> repositories,
+or in the &lt;a href="https://kubernetes.slack.com/messages/wg-batch">#wg-batch&lt;/a>
+or &lt;a href="https://kubernetes.slack.com/archives/C02SFFZSA2K">#karpenter&lt;/a> channels on Kubernetes Slack.&lt;/p></description></item></channel></rss>
