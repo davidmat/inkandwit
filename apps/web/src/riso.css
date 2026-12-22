@@ -1251,6 +1251,37 @@ html:active-view-transition-type(screen) .content {
   font-weight: 700;
 }
 
+/* A player's own buttons are out of the page's reach: the ring is around the player they are in. */
+.content .reader :is(video, audio):focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* The transcript folded under a player, and what is said while there is none (decision 1049). */
+.content .reader .reader-transcript summary,
+.content .reader .reader-transcript-state {
+  color: var(--ink-muted);
+  font: 700 var(--text-small) / 1.4 var(--font-display);
+}
+
+.content .reader .reader-transcript summary:hover,
+.content .reader .reader-transcript[open] > summary {
+  color: var(--ink);
+}
+
+.content .reader .reader-transcript-state {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.content .reader .reader-transcript-state button {
+  font-size: var(--text-meta);
+  min-height: 30px;
+  padding: 0 10px;
+}
+
 .content .reader .reader-play,
 .content .reader .reader-play:hover {
   background: none;
@@ -6486,6 +6517,15 @@ kbd {
     content: "";
     inset: 0;
     position: absolute;
+  }
+
+  /* What a player in the text folds away or offers. */
+  .content .reader .reader-transcript summary {
+    line-height: 44px;
+  }
+
+  .content .reader .reader-transcript-state button {
+    min-height: 44px;
   }
 
   /* The player's moves (decision 852): a finger's height each. */

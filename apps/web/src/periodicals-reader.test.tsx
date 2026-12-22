@@ -686,6 +686,9 @@ describe("Periodicals as a feed reader", () => {
     ]);
     expect(within(text).getByRole("button", { name: "Play on YouTube" })).toBeTruthy();
     expect(text.querySelector("iframe")).toBeNull();
+    // An entry is not an item: no transcript, and none is offered (docs/mixed-media.md, step 2).
+    expect(text.querySelector(".reader-transcript, .reader-transcript-state")).toBeNull();
+    expect(within(text).queryByRole("button", { name: /transcript/i })).toBeNull();
     expect(within(text).getByRole("link", { name: "A pen" }).getAttribute("href")).toBe(
       "https://codepen.io/a/embed/b",
     );

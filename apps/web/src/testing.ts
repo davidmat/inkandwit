@@ -73,6 +73,7 @@ export function emptyApi(): Api {
     addToCollection: fail("addToCollection"),
     media: fail("media"),
     requestTranscript: vi.fn(async () => {}),
+    requestBlockTranscript: vi.fn(async () => {}),
     requestVisualPass: vi.fn(async () => {}),
     layout: fail("layout"),
     file: fail("file"),

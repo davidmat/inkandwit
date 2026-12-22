@@ -7,6 +7,7 @@ import type {
   Activity,
   AiSettings,
   Block,
+  BlockTranscript,
   Card,
   ChatMessage,
   ChatSent,
@@ -274,6 +275,12 @@ export const itemById = (id: string) => [...ITEMS, ...DELETED, MIXED_ITEM].find(
 
 const p = (text: string): Block => ({ type: "paragraph", content: [{ text }] });
 
+const said = (start: number, text: string): Block => ({
+  type: "paragraph",
+  content: [{ text }],
+  time: { start, end: start + 20 },
+});
+
 /** A poster drawn here, so a test asks no site for a picture. */
 const poster = (words: string) =>
   `data:image/svg+xml,${encodeURIComponent(
@@ -290,6 +297,14 @@ export const MIXED: Block[] = [
     poster: poster("The drum"),
     caption: [{ text: "The drum turns once for every sheet." }],
     duration: 48,
+    transcript: [
+      said(0, "This is the drum, with the stencil already around it."),
+      said(
+        14,
+        "Every sheet touches it once, so the speed of the drum is the speed of the press, and ninety a minute is about as fast as thin paper will go.",
+      ),
+      said(36, "When the colour changes, the whole drum comes out."),
+    ],
   },
   { type: "heading", level: 2, content: [{ text: "Cutting the stencil" }] },
   p("The talk below shows the whole process, from the scan to the first sheet."),
@@ -317,11 +332,12 @@ export const MIXED: Block[] = [
   p("Then the sheets dry overnight, because the ink never quite does."),
 ];
 
-const said = (start: number, text: string): Block => ({
-  type: "paragraph",
-  content: [{ text }],
-  time: { start, end: start + 20 },
-});
+/** One of its players has a transcript, one is having it made, and one offers the button. */
+export const MIXED_TRANSCRIPTS: BlockTranscript[] = [
+  { src: "https://media.example.org/drum.mp4", status: "done", error: null },
+  { src: "https://www.youtube.com/watch?v=riso-print1", status: "pending", error: null },
+  { src: "https://media.example.org/press.mp3", status: "none", error: null },
+];
 
 /** A saved YouTube page as the extractor leaves it, with its transcript. */
 export const VIDEO: Block[] = [

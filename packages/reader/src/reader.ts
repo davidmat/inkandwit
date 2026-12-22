@@ -150,6 +150,18 @@ export class ReaderView {
     return figure ? playFrom(figure, seconds) : false;
   }
 
+  /** Whether the text holds a video or a recording. */
+  hasPlayers(): boolean {
+    return players(this.root).length > 0;
+  }
+
+  /** Whether the transcript of the player at this address is in the text. */
+  hasTranscript(src: string): boolean {
+    return players(this.root).some(
+      (figure) => figure.dataset.media === src && figure.querySelector(TRANSCRIPT) !== null,
+    );
+  }
+
   /**
    * Says under each player how its transcript stands: a button to ask for it, that it is being
    * made, or why there is none. A player that is not named, or whose transcript is in the text,
