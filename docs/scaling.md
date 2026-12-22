@@ -62,6 +62,49 @@ What this says:
 - **The schedule's record is the largest table of a small database** and is no risk: it is already pruned after 14 days, so it stays near 12,000 rows.
 - **Files in R2** were 3.1 MB for the 7 items, about 440 KB an item, nearly all of it the saved copies of pages. **Vectors** were 13, about 2 an item, as on production.
 
+### What the load rig measured
+
+The largest library that exists holds 48 items, so nothing had been timed at size. The load rig (`apps/api/test/load`, decision 992) fills libraries in bulk with no model call, calls every read of the API contract as one member and every step of the schedule through a database that counts, and reports what D1 itself says each one read. `LOAD=10x10000 pnpm --filter @library/api load` prints the full report for ten members of 10,000 items; it fills a database of more than a gigabyte, so it takes minutes on a laptop.
+
+Run on 22/12/2026 in the local Workers runtime, at 100,000 items both ways. The synthetic items are short (2 KB of text, a tenth of a real one; the database was 1.6 GB), so the row counts are the finding and the milliseconds are a local machine's, not D1's.
+
+Reads, as one member. The other 46 reads the rig calls read 501 rows or fewer at both sizes, most of them under 10.
+
+| Read | Rows read, 10 members of 10,000 | Rows read, 100 members of 1,000 | In the database, ms |
+|---|---|---|---|
+| `GET /search` | 160,043 | 106,045 | 166 and 153 |
+| `GET /items/{id}/enrichment` | 20,023 | 2,023 | 6 and 1 |
+| `GET /membership` | 20,009 | 2,011 | 3 and 0 |
+| `GET /shelves` | 20,003 | 2,003 | 5 and 0 |
+| `GET /membership/card` | 15,021 | 1,611 | 6 and 0 |
+| `GET /encyclopedia` | 11,183 | 1,283 | 10 and 2 |
+| `GET /pages/{id}` | 10,015 | 1,014 | 2 and 0 |
+| `GET /up-next` | 10,007 | 1,007 | 12 and 1 |
+| `GET /sources` | 5,065 | 565 | 2 and 1 |
+
+Steps of the schedule, on the first tick over a full database with nothing due for anyone. On that tick the statistics step counts 31 days at once; every later tick counts one day or none.
+
+| Step | Rows read, 10 of 10,000 | Rows read, 100 of 1,000 | In the database, ms |
+|---|---|---|---|
+| `statistics`, counting 31 days | 39,376,546 | 39,435,477 | 2,543 and 3,138 |
+| `stalled` | 400,005 | 400,005 | 23 |
+| `bulletin` | 101,022 | 110,022 | 14 and 25 |
+| `librarian` | 83,373 | 83,703 | 12 and 21 |
+| `encyclopedia` | 10,829 | 11,009 | 3 |
+| `periodicals` | 214 | 2,014 | 1 |
+| the other six | under 230 | under 230 | under 1 |
+
+What this says:
+
+- **One read crosses libraries: keyword search.** It reads every member's matches in the one index and then keeps the asker's ([#447](https://github.com/davidmat/inkandwit/issues/447)). Every other read costs the same however many members there are, and a test now keeps it so: it measures each read alone and among five members and fails when one grows (`apps/api/test/load/load.test.ts`).
+- **Eight reads scan the member's own library to answer something small**: one item's enrichment reads 20,000 rows in a library of 10,000 items. No wall, but D1 bills rows read and these are the pages opened most ([#505](https://github.com/davidmat/inkandwit/issues/505)).
+- **The statistics step is the heaviest thing the app does**: the 39 million rows are 31 days counted at once, about 1.3 million rows for each count of one day at this size. After that it counts the open day again once an hour, so 24 counts and about 30 million rows a day in steady state, and ten times that at a million items ([#503](https://github.com/davidmat/inkandwit/issues/503)).
+- **The stalled-stages step reads every pipeline job every 15 minutes**, 38 million rows a day at this size to find nothing ([#504](https://github.com/davidmat/inkandwit/issues/504)). A partial index ends it, and it is the cheapest fix on this list.
+- **The Bulletin and Librarian steps read with the size of the libraries, not the number of members** ([#506](https://github.com/davidmat/inkandwit/issues/506)). On the tick where a daily review was due, the Librarian's step took 18 seconds for 100 idle members, one Durable Object after another inside one invocation, which is the measurement behind [#441](https://github.com/davidmat/inkandwit/issues/441).
+- **Not measured**: account removal, the pipeline under a burst of saves, and anything with a model in it. The rig fills D1 only; R2, Vectorize and the Durable Objects' own storage hold nothing for the synthetic members.
+
+At D1's price of a dollar for a billion rows read these are cents a day at 100 members. They are in the order of work because they grow with every item, and the first two steps are paid by an empty tick.
+
 ## The limits that matter
 
 | Resource | Limit | Reached at |
@@ -115,7 +158,7 @@ So each stage is also a question of what a member's month may cost and who pays 
 
 - See the limits: bytes per item by table, and the database, vectors, queue and spend against their limits in the portal ([#436](https://github.com/davidmat/inkandwit/issues/436)). Built on 22/12/2026 (decision 991): see [What the tables weigh](#what-the-tables-weigh).
 - Stop paying for idle accounts ([#437](https://github.com/davidmat/inkandwit/issues/437)). Built on 22/12/2026 (decision 990): see [What an idle day costs now](#what-an-idle-day-costs-now).
-- A load rig with synthetic members, because the largest library that exists holds 48 items ([#438](https://github.com/davidmat/inkandwit/issues/438)).
+- A load rig with synthetic members, because the largest library that exists holds 48 items ([#438](https://github.com/davidmat/inkandwit/issues/438)). Built on 22/12/2026 (decision 992): see [What the load rig measured](#what-the-load-rig-measured). What it found that belongs to this stage: the stalled-stages step ([#504](https://github.com/davidmat/inkandwit/issues/504)).
 - Built: the limit on what a member stores (decision 870, [Accounts](accounts.md#room-for-files)).
 - Already filed and needed here: backups with a tested restore ([#65](https://github.com/davidmat/inkandwit/issues/65)), alerts ([#63](https://github.com/davidmat/inkandwit/issues/63)).
 - The owner's: raise the ceiling on spend with the number of members, or everyone's Librarian rests when fifteen have used their allowance.
