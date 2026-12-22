@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { SearchResponse } from "@library/schema";
 import { beforeEach, describe, expect, it } from "vitest";
-import { snippet } from "../src/search";
+import { pageSnippet, snippet, withoutTitle } from "../src/search";
 import { call, createUser, drainQueue, resetModels } from "./helpers";
 import { article, clearQueue, highlightPassage, saveAndProcess } from "./intelligence";
 import type { FakeGateway } from "./models";
@@ -70,6 +70,47 @@ describe("search", () => {
     expect(hit?.matchedBy).toContain("keyword");
     expect(hit?.snippet).toContain("chaque étape");
     expect(hit?.snippet).not.toContain("\u0002");
+  });
+
+  it("does not open an item's excerpt with the title its result shows (#499)", async () => {
+    const { cookie } = await createUser();
+    const id = await saveAndProcess(
+      cookie,
+      "https://fr.wikipedia.org/wiki/Recherche_dichotomique",
+      FRENCH,
+    );
+    const { results } = await find(cookie, { q: "intervalle", kind: "item" });
+    const hit = results.find((r) => r.id === id);
+    expect(hit?.title).toBe("Recherche dichotomique");
+    expect(hit?.snippet).toMatch(/^La recherche dichotomique divise/);
+  });
+
+  it("takes only a whole title off the start of an item's text (#499)", () => {
+    expect(withoutTitle("Risograph Risograph is a brand of duplicator", "Risograph")).toBe(
+      "Risograph is a brand of duplicator",
+    );
+    expect(withoutTitle("Risographs are printers", "Risograph")).toBe("Risographs are printers");
+    expect(withoutTitle("Something else", "Risograph")).toBe("Something else");
+  });
+
+  it("shows an Encyclopedia page's excerpt as plain words (#499)", () => {
+    const body = [
+      "A short summary [item:i1].",
+      "## Summary",
+      "Risograph is a **Japanese** digital duplicator [item:abc-1] [highlight:h2].",
+      "[figure:h3]",
+      "## History of stencils",
+      "- It was made by [Riso Kagaku](https://example.test) in 1986 [note:n1].",
+    ].join("\n");
+    const prose = pageSnippet(body, "duplicator");
+    expect(prose).toBe(
+      "A short summary. Risograph is a Japanese digital duplicator. It was made by Riso Kagaku in 1986.",
+    );
+    // A word found only in a heading still shows, around that heading.
+    expect(pageSnippet(body, "stencils")).toContain("History of stencils");
+    for (const excerpt of [prose, pageSnippet(body, "stencils"), pageSnippet(body, "nothing")]) {
+      expect(excerpt).not.toMatch(/##|\[(item|highlight|note|figure):|\*\*|\]\(/);
+    }
   });
 
   it("finds by meaning when no keyword matches, across languages", async () => {

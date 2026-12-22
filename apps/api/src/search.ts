@@ -6,6 +6,7 @@
  */
 import { BudgetRefused, type Models } from "@library/ai";
 import type { ItemType, SearchKind, SearchResponse, SearchResult } from "@library/schema";
+import { plainWords } from "./encyclopedia/text";
 import { reembedding } from "./reembed";
 import { queryVectors, type VectorKind } from "./vectors";
 
@@ -273,10 +274,7 @@ async function describeHit(
       itemId: row.item_id,
       title: row.title,
       pageKind: row.kind,
-      snippet: snippet(
-        `${row.summary}\n${row.body}`.replace(/\[(?:item|highlight|note):[A-Za-z0-9-]+\]/g, ""),
-        q,
-      ),
+      snippet: pageSnippet(`${row.summary}\n${row.body}`, q),
     };
   }
 
@@ -370,13 +368,40 @@ async function describeHit(
       fallback = summaryText || (hit.body ?? "");
     }
   }
+  const title = item.title ?? item.url;
   return {
     kind: hit.kind,
     id: hit.id,
     itemId,
-    title: item.title ?? item.url,
-    snippet: snippet(text, q, fallback),
+    title,
+    snippet:
+      hit.kind === "item"
+        ? snippet(withoutTitle(text, title), q, withoutTitle(fallback, title))
+        : snippet(text, q, fallback),
   };
+}
+
+/** An item's text without the title it opens with, which its result already shows (#499). */
+export function withoutTitle(text: string, title: string): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  const name = title.replace(/\s+/g, " ").trim();
+  if (!name || !clean.toLowerCase().startsWith(name.toLowerCase())) return text;
+  const rest = clean.slice(name.length);
+  // Only a whole title: "Risograph" is not taken off "Risographs are …".
+  return /^[\p{L}\p{N}]/u.test(rest) ? text : rest.replace(/^[\s:.\-–—]+/, "");
+}
+
+/**
+ * A page's excerpt in plain words (#499): from its text without headings, or, when the query's
+ * words are only in a heading, from its text with them.
+ */
+export function pageSnippet(body: string, q: string): string {
+  const prose = plainWords(body, false);
+  const words = (q.match(/[\p{L}\p{N}]+/gu) ?? []).map((w) => w.toLowerCase());
+  const lower = prose.toLowerCase();
+  return words.some((w) => lower.includes(w))
+    ? snippet(prose, q)
+    : snippet(plainWords(body), q, prose.replace(/\s+/g, " ").trim());
 }
 
 /** About 200 characters of `text` around the first query word found, else its start or `fallback`. */
