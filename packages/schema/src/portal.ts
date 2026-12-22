@@ -198,6 +198,74 @@ export const STAT_UPKEEP = {
 } as const;
 
 /**
+ * How far the app is from the limits of what it runs on (docs/scaling.md, decision 991): figures
+ * that are measured, not counted from rows, and written as they are measured. Each is one number
+ * for everyone together: the size of the database's file, the vectors in the one index, and the
+ * messages that wait in the queue (as last measured, and the most a measurement of the day found).
+ */
+export const STAT_CAPACITY = {
+  database: "capacity.database.bytes",
+  vectors: "capacity.vectors",
+  backlog: "capacity.queue.backlog",
+  backlogPeak: "capacity.queue.peak",
+} as const;
+
+/**
+ * The tables whose weight is measured once a day: the ones that grow with every item, entry, page
+ * or run, and the record of the schedule's runs, which grows with time alone. A table's figures are its rows and the bytes of what its rows hold, without the indexes
+ * and the pages' own overhead, which only the file's size shows.
+ */
+export const CAPACITY_TABLES = [
+  "contents",
+  "search",
+  "changes",
+  "pages",
+  "page_revisions",
+  "entries",
+  "entry_contents",
+  "activities",
+  "chat_messages",
+  "events",
+  "usage",
+  "job_runs",
+] as const;
+export type CapacityTable = (typeof CAPACITY_TABLES)[number];
+/**
+ * A table's figures. `weighed` is 1 on a day the table was weighed and is what tells that day
+ * apart: a table that was emptied has rows and bytes of 0, and so does a day nothing was
+ * written for, since an answer carries a number for every day.
+ */
+export function tableFigures(table: CapacityTable): {
+  rows: string;
+  bytes: string;
+  weighed: string;
+} {
+  return {
+    rows: `capacity.table.${table}.rows`,
+    bytes: `capacity.table.${table}.bytes`,
+    weighed: `capacity.table.${table}.weighed`,
+  };
+}
+
+/**
+ * What the platform allows, as its documentation said on 20 December 2026: a D1 database holds
+ * 10 GB and is not made larger, one Vectorize index holds 20 million vectors and 50,000
+ * namespaces, and every member's vectors are one namespace.
+ */
+export const CAPACITY_LIMITS = {
+  databaseBytes: 10_000_000_000,
+  vectors: 20_000_000,
+  members: 50_000,
+} as const;
+/** The share of a limit from which the portal says so. */
+export const CAPACITY_NEAR = 0.7;
+/**
+ * The database is said earlier: where a library lives has to be decided before half of it is
+ * used, and built before it is at `CAPACITY_NEAR` (docs/scaling.md, issue 449).
+ */
+export const CAPACITY_DECIDE = 0.5;
+
+/**
  * The outside services the app calls through its integrations gateway (criterion 16, decision
  * 844): reading posts from X, web search, page rendering in a browser, and the models that listen
  * to a recording or watch a video. Each has a switch, state and figures in the portal.
@@ -274,6 +342,11 @@ export interface PortalStatistics {
   rolledAt: number | null;
   /** One value a day for every figure counted in the period. A figure never counted is absent. */
   figures: Record<string, number[]>;
+  /**
+   * What this calendar month has cost so far and the ceiling the admin set for a month, both in
+   * millionths of a euro, for everyone together.
+   */
+  month: { spentMicroEur: number; ceilingMicroEur: number };
 }
 
 /** Where an admin's action came from. `app` is the web app's admin page, until it goes. */
