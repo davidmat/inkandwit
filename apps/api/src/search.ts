@@ -387,8 +387,9 @@ export function withoutTitle(text: string, title: string): string {
   const name = title.replace(/\s+/g, " ").trim();
   if (!name || !clean.toLowerCase().startsWith(name.toLowerCase())) return text;
   const rest = clean.slice(name.length);
-  // Only a whole title: "Risograph" is not taken off "Risographs are …".
-  return /^[\p{L}\p{N}]/u.test(rest) ? text : rest.replace(/^[\s:.\-–—]+/, "");
+  // Only a whole title, followed by a space, the end or a separator and a space: "Risograph" is
+  // not taken off "Risographs are …", "C" off "C++ is …", nor "Node" off "Node.js".
+  return /^(?:\s|$|[:.\-–—](?:\s|$))/.test(rest) ? rest.replace(/^[\s:.\-–—]+/, "") : text;
 }
 
 /**

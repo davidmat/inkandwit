@@ -91,6 +91,9 @@ describe("search", () => {
     );
     expect(withoutTitle("Risographs are printers", "Risograph")).toBe("Risographs are printers");
     expect(withoutTitle("Something else", "Risograph")).toBe("Something else");
+    expect(withoutTitle("C++ is a language", "C")).toBe("C++ is a language");
+    expect(withoutTitle("Node.js runs JavaScript", "Node")).toBe("Node.js runs JavaScript");
+    expect(withoutTitle("Risograph: a printer", "Risograph")).toBe("a printer");
   });
 
   it("shows an Encyclopedia page's excerpt as plain words (#499)", () => {
