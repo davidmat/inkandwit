@@ -52,6 +52,7 @@ import {
   type StageDeps,
 } from "../src/pipeline";
 import { rollUp, statistics } from "../src/statistics";
+import { RETRIES_A_RUN, retryUnrendered } from "../src/unrendered";
 import {
   ARTICLE,
   call,
@@ -615,6 +616,181 @@ describe("page rendering behind the gateway", () => {
       expect(await library.getItem(walled)).toMatchObject({ status: "ready", error: null });
       expect(browser.quickAction).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("what was captured while page rendering was off", () => {
+  const shell = `<html><body><div id="root">Loading</div><script>${"x".repeat(5000)}</script></body></html>`;
+  const page = `<html><head><title>Drawn</title></head><body><article><h1>Drawn</h1>${"<p>Text a browser drew, long enough to be a paragraph of an article. </p>".repeat(40)}</article></body></html>`;
+  let drawn: () => Response;
+  const browser = { quickAction: vi.fn(async () => drawn()) };
+  const environment = () => ({ ...testEnv, BROWSER: browser as never });
+  const answers = (answer: () => Response) => (async () => answer()) as typeof fetch;
+  const fetching = (answer: () => Response): StageDeps => ({
+    ...noFetch,
+    fetchPage: (url, unrendered) => fetchPage(environment(), url, answers(answer), unrendered),
+  });
+  const nothing = () => new Response("no", { status: 500 });
+  const little = () => new Response(shell);
+  const mark = async (itemId: string) =>
+    (
+      await env.DB.prepare(
+        "SELECT unrendered_at FROM jobs WHERE item_id = ? AND stage = 'snapshot'",
+      )
+        .bind(itemId)
+        .first<{ unrendered_at: number | null }>()
+    )?.unrendered_at ?? null;
+  /** Saves a link while the switch is off, and runs its capture to the end. */
+  async function savedWhileOff(cookie: string, name: string, answer: () => Response) {
+    const id = await saveLink(cookie, `https://${name}.example.com/story`);
+    await off("rendering", async () => {
+      await drainQueue(fetching(answer), MAX_ATTEMPTS);
+    });
+    return id;
+  }
+
+  beforeEach(async () => {
+    // Other tests share the database: only what a test here saves is marked.
+    await env.DB.prepare("UPDATE jobs SET unrendered_at = NULL").run();
+    queued.length = 0;
+    browser.quickAction.mockClear();
+    drawn = () => Response.json({ success: true, result: page });
+  });
+
+  it("is tried again once the switch is on, and only then", async () => {
+    const user = await createUser();
+    const library = new Library(env.DB, user.id);
+    const failed = await savedWhileOff(user.cookie, "failed", nothing);
+    const kept = await savedWhileOff(user.cookie, "kept", little);
+    expect(await library.getItem(failed)).toMatchObject({ status: "failed" });
+    expect(await library.getItem(kept)).toMatchObject({ status: "ready" });
+    expect(await mark(failed)).not.toBeNull();
+    expect(await mark(kept)).not.toBeNull();
+
+    await off("rendering", async () => {
+      expect(await retryUnrendered(environment(), answers(little))).toEqual({
+        retried: 0,
+        reread: 0,
+      });
+    });
+    expect(queued).toEqual([]);
+
+    expect(await retryUnrendered(environment(), answers(little))).toEqual({
+      retried: 1,
+      reread: 1,
+    });
+    // The page read for the ready item is the one captured: it is not opened a second time.
+    expect(browser.quickAction).toHaveBeenCalledTimes(1);
+    await drainQueue(fetching(nothing));
+    expect(browser.quickAction).toHaveBeenCalledTimes(2);
+    for (const id of [failed, kept]) {
+      expect(await library.getItem(id)).toMatchObject({ status: "ready", error: null });
+      expect(await blocksOf(id)).toContain("Text a browser drew");
+      expect(await library.getSnapshot(id)).toMatchObject({ captureMethod: "server" });
+      expect(await mark(id)).toBeNull();
+    }
+    // Each is tried once.
+    expect(await retryUnrendered(environment(), answers(little))).toEqual({
+      retried: 0,
+      reread: 0,
+    });
+  });
+
+  it("leaves a ready item as it is when a browser shows no more, or nothing", async () => {
+    const user = await createUser();
+    const library = new Library(env.DB, user.id);
+    const outcomes: (() => Response)[] = [
+      () => Response.json({ success: true, result: shell }),
+      () => Response.json({ success: false }, { status: 422 }),
+      () => Response.json({ success: false }, { status: 503 }),
+    ];
+    for (const [n, outcome] of outcomes.entries()) {
+      const id = await savedWhileOff(user.cookie, `short-${n}`, little);
+      const before = await library.getItem(id);
+      drawn = outcome;
+      // The site no longer answers a plain fetch either.
+      expect(await retryUnrendered(environment(), answers(nothing))).toEqual({
+        retried: 0,
+        reread: 0,
+      });
+      expect(await library.getItem(id)).toEqual(before);
+      expect(await mark(id)).toBeNull();
+      expect(queued).toEqual([]);
+    }
+  });
+
+  it("leaves out what its member saved again, archived or deleted, and a paused account's", async () => {
+    const user = await createUser();
+    const again = await savedWhileOff(user.cookie, "again", nothing);
+    const archived = await savedWhileOff(user.cookie, "archived", nothing);
+    const deleted = await savedWhileOff(user.cookie, "deleted", nothing);
+    await call("/items", {
+      method: "POST",
+      cookie: user.cookie,
+      body: JSON.stringify({ url: "https://again.example.com/story", html: ARTICLE }),
+    });
+    await drainQueue(noFetch);
+    expect(await mark(again)).toBeNull();
+    await env.DB.prepare("UPDATE items SET shelf = 'stacks' WHERE id = ?").bind(archived).run();
+    await call(`/items/${deleted}`, { method: "DELETE", cookie: user.cookie });
+
+    const away = await createUser();
+    const waiting = await savedWhileOff(away.cookie, "paused", nothing);
+    await env.DB.prepare("UPDATE users SET paused_at = 1, paused_by = 'admin' WHERE id = ?")
+      .bind(away.id)
+      .run();
+    const run = () => retryUnrendered(environment(), answers(nothing));
+    expect(await run()).toEqual({ retried: 0, reread: 0 });
+    // It waited: once the account is open again, it is tried.
+    await env.DB.prepare("UPDATE users SET paused_at = NULL, paused_by = NULL WHERE id = ?")
+      .bind(away.id)
+      .run();
+    expect(await run()).toEqual({ retried: 1, reread: 0 });
+    expect(queued.map((message) => "itemId" in message && message.itemId)).toEqual([waiting]);
+  });
+
+  it("takes a few a run, oldest first, and keeps an item the queue would not take", async () => {
+    const user = await createUser();
+    const ids: string[] = [];
+    for (let n = 0; n <= RETRIES_A_RUN; n++) {
+      const id = await savedWhileOff(user.cookie, `many-${n}`, nothing);
+      await env.DB.prepare(
+        "UPDATE jobs SET unrendered_at = ? WHERE item_id = ? AND stage = 'snapshot'",
+      )
+        .bind(n + 1, id)
+        .run();
+      ids.push(id);
+    }
+    const refusing = {
+      ...environment(),
+      INGEST: {
+        send: async () => {
+          throw new Error("queue unavailable");
+        },
+      } as never,
+    };
+    expect(await retryUnrendered(refusing, answers(nothing))).toEqual({ retried: 0, reread: 0 });
+    expect(await new Library(env.DB, user.id).getItem(ids[0] as string)).toMatchObject({
+      status: "failed",
+      error: expect.stringContaining("page rendering is switched off"),
+    });
+    expect(await retryUnrendered(environment(), answers(nothing))).toEqual({
+      retried: RETRIES_A_RUN,
+      reread: 0,
+    });
+    expect(queued.map((message) => "itemId" in message && message.itemId)).toEqual(
+      ids.slice(0, RETRIES_A_RUN),
+    );
+    queued.length = 0;
+  });
+
+  it("is marked by the switch alone: a page that failed with rendering on is not tried again", async () => {
+    const user = await createUser();
+    drawn = () => Response.json({ success: false }, { status: 422 });
+    const id = await saveLink(user.cookie, "https://dead.example.com/story");
+    await drainQueue(fetching(nothing), MAX_ATTEMPTS);
+    expect(await new Library(env.DB, user.id).getItem(id)).toMatchObject({ status: "failed" });
+    expect(await mark(id)).toBeNull();
   });
 });
 

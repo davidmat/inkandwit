@@ -70,11 +70,14 @@ export function snapshotKey(userId: string, itemId: string, hash: string): strin
 }
 
 /** Visible text shorter than this means a plain fetch probably got a script shell or a block page. */
-const MIN_FETCHED_TEXT = 500;
+export const MIN_FETCHED_TEXT = 500;
 
 export interface StageDeps {
-  /** Fetches a page from the internet (only when the client sent no content). */
-  fetchPage: (url: string) => Promise<string>;
+  /**
+   * Fetches a page from the internet (only when the client sent no content). `unrendered` is
+   * called when the page needed a browser and page rendering is switched off.
+   */
+  fetchPage: (url: string, unrendered?: () => Promise<void>) => Promise<string>;
   /** Fetches a file: a PDF, EPUB, audio or video address, captions, or a page's media. */
   fetchFile?: (url: string) => Promise<Response>;
   repair?: Repair;
@@ -90,7 +93,7 @@ export interface StageDeps {
 
 export function defaultDeps(env: Env): StageDeps {
   return {
-    fetchPage: (url) => fetchPage(env, url),
+    fetchPage: (url, unrendered) => fetchPage(env, url, fetch, unrendered),
     fetchFile,
     xApi: xApiFor(env),
     runner: (userId) => gatewayRunner(env, userId),
@@ -256,7 +259,11 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
       // An episode on Apple Podcasts is looked up in Apple's directory, whatever the client sent:
       // its page plays nothing a save can find (decision 852).
       const episode = await podcastCapture(env.DB, item.url, deps.fetchDirectory);
-      const captureMethod = incoming && !episode ? "client" : "server";
+      // The schedule leaves a page here too, one it read itself (`unrendered.ts`).
+      const captureMethod =
+        incoming && !episode && incoming.customMetadata?.captureMethod !== "server"
+          ? "client"
+          : "server";
       // A link to an X post is read through the X API, once for every member (decision 667).
       const html =
         episode ??
@@ -264,7 +271,7 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
           ? await incoming.text()
           : ((await xCapture(env.DB, deps.xApi ?? null, item.url, {
               reader: xReader(env, library.userId),
-            })) ?? (await deps.fetchPage(item.url))));
+            })) ?? (await deps.fetchPage(item.url, () => library.markUnrendered(item.id, now())))));
       const bytes = new TextEncoder().encode(html);
       const hash = await sha256Hex(bytes);
       const key = snapshotKey(library.userId, item.id, hash);
@@ -595,12 +602,16 @@ export function blockedMessage(url: string, vendor: string, from: "client" | "se
 
 /**
  * Plain fetch first; Browser Rendering when the plain response is an error, nearly empty or a bot
- * wall. A wall from both is refused rather than saved as the item (decision 466).
+ * wall. A wall from both is refused rather than saved as the item (decision 466). `unrendered` is
+ * called when a browser was needed and page rendering is switched off, whether the page is then
+ * kept as the plain fetch got it or fails, so it can be tried again once the switch is on
+ * (decision 1031).
  */
 export async function fetchPage(
   env: Pick<Env, "BROWSER" | "DB">,
   url: string,
   fetchImpl = fetch,
+  unrendered?: () => Promise<void>,
 ): Promise<string> {
   // Browser Rendering runs outside this Worker's public-only fetch, so the host is checked first.
   let host: string;
@@ -659,6 +670,7 @@ export async function fetchPage(
     if (!html && wall && !transient) throw new StageSkipped(blockedMessage(url, wall, "server"));
   } catch (error) {
     if (error instanceof StageSkipped) throw error;
+    if (error instanceof IntegrationOff) await unrendered?.();
     // Switched off, no browser will open the page however often the stage runs: a wall from the
     // plain fetch is final at once, as it is when rendering answered that it could not load the
     // page. The item never waits for the switch instead (decision 844): a save from the
