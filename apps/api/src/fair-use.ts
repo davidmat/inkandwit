@@ -23,7 +23,7 @@ import {
   type PortalFairUse,
   STORAGE_MAX_GB,
 } from "@library/schema";
-import { type Actor, auditRecord } from "./admin-audit";
+import { type Actor, auditRecord, settingsBefore } from "./admin-audit";
 import { newId, now } from "./util";
 
 const KEYS: Record<keyof FairUse, string> = {
@@ -80,9 +80,23 @@ export async function setFairUse(
       error: `An allowance is from 0 to ${ALLOWANCE_MAX_EUR} euros, the ceiling from 0 to 100,000 euros, a day's limits are whole numbers from 0 to 100,000, and what a member may keep in files is from 0 to ${STORAGE_MAX_GB.toLocaleString("en-GB")} gigabytes.`,
       status: 400,
     };
-  const before = await fairUse(db);
   const at = now();
   await db.batch([
+    auditRecord(
+      db,
+      actor,
+      "fair-use.set",
+      null,
+      {
+        beforeSql: settingsBefore(
+          Object.fromEntries(
+            NAMES.map((name) => [name, { key: KEYS[name], unset: FAIR_USE_DEFAULTS[name] }]),
+          ),
+        ),
+        after: settings.data,
+      },
+      at,
+    ),
     ...NAMES.map((name) =>
       db
         .prepare(
@@ -91,7 +105,6 @@ export async function setFairUse(
         )
         .bind(KEYS[name], String(settings.data[name]), at),
     ),
-    auditRecord(db, actor, "fair-use.set", null, { before, after: settings.data }, at),
   ]);
   return settings.data;
 }
@@ -107,28 +120,29 @@ export async function setAllowance(
     return { error: `An allowance is from 0 to ${ALLOWANCE_MAX_EUR} euros a month.` };
   const after = microEur(eur);
   const at = now();
-  const before = await db
-    .prepare(
-      "SELECT monthly_budget_micro_eur AS allowance FROM users WHERE id = ? AND removal_at IS NULL",
-    )
-    .bind(id)
-    .first<{ allowance: number }>();
-  if (!before) return { error: "no such member" };
-  await db.batch([
-    db
-      .prepare(
-        "UPDATE users SET monthly_budget_micro_eur = ?, updated_at = ? WHERE id = ? AND removal_at IS NULL",
-      )
-      .bind(after, at, id),
+  const [, changed] = await db.batch([
     auditRecord(
       db,
       actor,
       "member.allowance",
       id,
-      { before: { eur: before.allowance / MICRO }, after: { eur: after / MICRO } },
+      {
+        beforeSql: {
+          sql: `(SELECT json_object('eur', monthly_budget_micro_eur / ${MICRO}.0) FROM users WHERE id = ?)`,
+          binds: [id],
+        },
+        after: { eur: after / MICRO },
+      },
       at,
+      { sql: "EXISTS (SELECT 1 FROM users WHERE id = ? AND removal_at IS NULL)", binds: [id] },
     ),
+    db
+      .prepare(
+        "UPDATE users SET monthly_budget_micro_eur = ?, updated_at = ? WHERE id = ? AND removal_at IS NULL",
+      )
+      .bind(after, at, id),
   ]);
+  if (changed?.meta.changes !== 1) return { error: "no such member" };
   return { allowanceEur: after / MICRO };
 }
 
