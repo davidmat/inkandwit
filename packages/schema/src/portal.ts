@@ -246,6 +246,11 @@ export const CAPACITY_LIMITS = {
 } as const;
 /** The share of a limit from which the portal says so. */
 export const CAPACITY_NEAR = 0.7;
+/**
+ * The database is said earlier: where a library lives has to be decided before half of it is
+ * used, and built before it is at `CAPACITY_NEAR` (docs/scaling.md, issue 449).
+ */
+export const CAPACITY_DECIDE = 0.5;
 
 /**
  * The outside services the app calls through its integrations gateway (criterion 16, decision

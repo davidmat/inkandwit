@@ -1376,6 +1376,20 @@ describe("the pages", () => {
     expect(html).toContain("2.5 GB now, which is 24.5 MB for each item");
     // Nothing is near its limit, so no line says so.
     expect(html).not.toContain('role="status"');
+    // The database is said from half, where the vectors at the same share are not yet.
+    library.figures = week(
+      {
+        items: last(100),
+        "capacity.database.bytes": last(5_500_000_000),
+        "capacity.vectors": last(11_000_000),
+      },
+      7,
+      { spentMicroEur: 0, ceilingMicroEur: 150_000_000 },
+    );
+    const half = await (await get("/statistics?days=7", cookie)).text();
+    expect(half.match(/role="status"/g)).toHaveLength(1);
+    expect(half).toContain("<b>The database</b>: 5.5 GB of 10.0 GB, 55%.");
+    expect(half).toContain("where a library lives has to be decided by now");
 
     // A day with the file's size and no weighing yet (the first hour after a deploy): the day
     // before answers, and where no day was weighed a table shows no weight, not none.

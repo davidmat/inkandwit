@@ -6,6 +6,7 @@
  */
 import {
   AI_WORKLOADS,
+  CAPACITY_DECIDE,
   CAPACITY_LIMITS,
   CAPACITY_NEAR,
   CAPACITY_TABLES,
@@ -209,6 +210,8 @@ interface Limit {
   say: (value: number) => string;
   /** What to do about it, for the line that says it is near. */
   near: string;
+  /** The share from which the line is shown, where it is not `CAPACITY_NEAR`. */
+  from?: number;
 }
 
 /**
@@ -222,7 +225,8 @@ export function limitsOf(stats: Stats): Limit[] {
       used: latest(stats, STAT_CAPACITY.database),
       limit: CAPACITY_LIMITS.databaseBytes,
       say: size,
-      near: "A database cannot be made larger: long text has to move out of it, or libraries into databases of their own.",
+      near: "A database cannot be made larger, so where a library lives has to be decided by now, and built before this is at 70%: long text moves out of it, or libraries into databases of their own.",
+      from: CAPACITY_DECIDE,
     },
     {
       name: "Vectors in the search index",
@@ -247,7 +251,8 @@ export function limitsOf(stats: Stats): Limit[] {
     },
   ];
 }
-const near = (limit: Limit) => limit.limit > 0 && limit.used / limit.limit >= CAPACITY_NEAR;
+const near = (limit: Limit) =>
+  limit.limit > 0 && limit.used / limit.limit >= (limit.from ?? CAPACITY_NEAR);
 
 export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
   statistics: stats,
@@ -650,7 +655,8 @@ export const StatisticsPage: FC<{ statistics: Stats; days: number }> = ({
               How far the app is from what it runs on, measured by the app at every count. The first
               three limits are the platform's and no setting moves them; the ceiling is yours, under{" "}
               <a href="/fair-use">Fair use</a>. A line at the top of this page says so once one of
-              them is past {PERCENT.format(CAPACITY_NEAR)}.
+              them is past {PERCENT.format(CAPACITY_NEAR)}, and for the database from{" "}
+              {PERCENT.format(CAPACITY_DECIDE)}, since what replaces it takes that long to build.
             </p>
             <section class="table-wrap" aria-label="Limits and what is used of them" tabindex={0}>
               <table>
