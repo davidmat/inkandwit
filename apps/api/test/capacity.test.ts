@@ -175,6 +175,24 @@ describe("capacity", () => {
     expect(weighings).toHaveLength(CAPACITY_TABLES.length);
   });
 
+  it("weighs the tables once a week once the database is large", async () => {
+    const at = Date.UTC(2071, 5, 2, 10);
+    const weighedOn = async (when: number) =>
+      (await figuresOn(when))[tableFigures("contents").weighed] === 1;
+    // Every database is "large" for this test: the last argument is the size it begins at.
+    await measureCapacity(testEnv, at, false, 0);
+    expect(await weighedOn(at)).toBe(true);
+    // Six days on its weight still stands, so the table is not read again.
+    await measureCapacity(testEnv, at + 6 * DAY, false, 0);
+    expect(await weighedOn(at + 6 * DAY)).toBe(false);
+    // A week on it is weighed again.
+    await measureCapacity(testEnv, at + 7 * DAY, false, 0);
+    expect(await weighedOn(at + 7 * DAY)).toBe(true);
+    // A small database is weighed every day, whatever was weighed the day before.
+    await measureCapacity(testEnv, at + 8 * DAY);
+    expect(await weighedOn(at + 8 * DAY)).toBe(true);
+  });
+
   it("says a table was weighed when nothing is in it", async () => {
     const at = Date.UTC(2071, 2, 13, 10);
     // The test files share one database, so no table can be emptied for this: the statement

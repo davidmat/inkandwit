@@ -6,7 +6,9 @@
  *   call: the size of the database's file (D1 tells it with every answer), the vectors in the
  *   index, and the messages that wait in the queue.
  * - The weight of the tables that grow is measured once a day, because it reads every row of
- *   them: a table's rows, and the bytes its rows hold. D1 has no `dbstat`, so what a table's
+ *   them: a table's rows, and the bytes its rows hold. Once the database's file is over a
+ *   gigabyte that is once a week (issue #503): the weighing reads all of the database, and the
+ *   portal shows each table's weight with the day it was measured. D1 has no `dbstat`, so what a table's
  *   indexes and pages add is not in its figure; the file's size holds all of it.
  * - Every figure is one number for everyone together. The statements below read across every
  *   account on purpose and answer a count and a sum of lengths: no row, no id and no text of a
@@ -22,6 +24,9 @@ import { dayStart } from "./fair-use";
 import { now } from "./util";
 
 const HOUR = 3600_000;
+const DAY = 86_400_000;
+/** From this size of the database's file on, the tables are weighed once a week. */
+export const WEIGH_WEEKLY_FROM = 1_000_000_000;
 /** The cron step runs this often. */
 const RUN_EVERY = 15 * 60_000;
 
@@ -95,11 +100,12 @@ export async function measureCapacity(
   env: Pick<Env, "DB" | "VECTORS" | "INGEST">,
   at = now(),
   force = false,
+  weeklyFrom = WEIGH_WEEKLY_FROM,
 ): Promise<{ measured: number }> {
   // The step has counted the day before this is called, so a database that refuses here (the
   // read of what was weighed, or the writes) must not make that counting a failed run.
   try {
-    return await measure(env, at, force);
+    return await measure(env, at, force, weeklyFrom);
   } catch (error) {
     console.error("Capacity: nothing was measured", error);
     return { measured: 0 };
@@ -110,19 +116,24 @@ async function measure(
   env: Pick<Env, "DB" | "VECTORS" | "INGEST">,
   at: number,
   force: boolean,
+  weeklyFrom: number,
 ): Promise<{ measured: number }> {
   const day = dayStart(at);
   const db = env.DB;
   const [weighed, vectors, backlog] = await Promise.all([
-    // Which tables have their weight for today: each is asked for by itself, so a table that
+    // Which tables have their weight: for today, or for the last seven days once the database
+    // is large, which the answer itself tells. Each table is asked for by itself, so one that
     // could not be weighed is tried again at the next run, alone, and the others are not.
     db
       .prepare(
-        "SELECT metric FROM stat_days WHERE day = ? AND metric LIKE 'capacity.table.%.weighed'",
+        "SELECT day, metric FROM stat_days WHERE day > ? AND day <= ? AND metric LIKE 'capacity.table.%.weighed'",
       )
-      .bind(day)
-      .all<{ metric: string }>()
-      .then(({ results }) => new Set(results.map((row) => row.metric))),
+      .bind(day - 7 * DAY, day)
+      .all<{ day: number; metric: string }>()
+      .then(({ results, meta }) => {
+        const since = meta.size_after >= weeklyFrom ? day - 6 * DAY : day;
+        return new Set(results.filter((row) => row.day >= since).map((row) => row.metric));
+      }),
     measured("the vectors", () => vectorCount(env.VECTORS)),
     measured("the queue", async () => (await env.INGEST.metrics()).backlogCount),
   ]);

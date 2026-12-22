@@ -186,6 +186,25 @@ export async function fill(
       ),
     ],
     [
+      // A comment with its answer on every page: a read of one page must not read the others'.
+      "page_comments",
+      made(
+        `INSERT INTO page_comments (id, user_id, page_id, kind, body, author, created_at, updated_at)
+         SELECT ?1 || '-pc' || i, ?2, ?1 || '-p' || i, 'question', ${pick("?5")}, 'owner', ?4, ?4 FROM n`,
+        Math.ceil(items / 10),
+        SHORT,
+      ),
+    ],
+    [
+      "page_comment_messages",
+      made(
+        `INSERT INTO page_comment_messages (id, user_id, comment_id, author, body, created_at)
+         SELECT ?1 || '-pm' || i, ?2, ?1 || '-pc' || (i / 2), 'librarian', ${pick("?5")}, ?4 FROM n`,
+        Math.ceil(items / 10) * 2,
+        SHORT,
+      ),
+    ],
+    [
       "sources",
       made(
         `INSERT INTO sources (id, user_id, kind, address, title, status, next_check_at, last_checked_at, created_at, updated_at)
