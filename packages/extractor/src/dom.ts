@@ -404,13 +404,11 @@ function linkedMedia(document: Document): LinkedMedia[] {
     for (const held of ([] as unknown[]).concat(entry.audio ?? [], entry.associatedMedia ?? [])) {
       if (!held || typeof held !== "object") continue;
       const recording = held as Record<string, unknown>;
-      // One with its own name is told from the page's by that name, like any other.
-      if (typeOf(recording) !== "audio") continue;
-      found.push({
-        type: "audio",
-        name: typeof recording.name === "string" ? recording.name : entry.name,
-        contentUrl: typeof recording.contentUrl === "string" ? recording.contentUrl : null,
-      });
+      // It goes by its episode's name, which is what tells that the page is that episode's: its
+      // own is often a file's name. One that names no file would make the page an episode with
+      // nothing to play, so it is left out.
+      if (typeOf(recording) !== "audio" || typeof recording.contentUrl !== "string") continue;
+      found.push({ type: "audio", name: entry.name, contentUrl: recording.contentUrl });
     }
   };
   for (const script of Array.from(

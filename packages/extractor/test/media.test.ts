@@ -54,6 +54,26 @@ describe("media in saved pages", () => {
       "https://example.org/e1",
     );
     expect(own).toMatchObject({ kind: "audio", audio: "https://cdn.example/e1.mp3" });
+    // A recording with a name of its own (often its file's) goes by its episode's.
+    const named = findMedia(
+      ld({
+        "@type": "PodcastEpisode",
+        name: "How the press works",
+        audio: { ...recording, name: "episode-12.mp3" },
+      }),
+      "https://example.org/e1",
+    );
+    expect(named).toMatchObject({ kind: "audio", audio: "https://cdn.example/e1.mp3" });
+    // One that names no file makes no episode of the page: there would be nothing to play.
+    const noFile = findMedia(
+      ld({
+        "@type": "PodcastEpisode",
+        name: "How the press works",
+        audio: { "@type": "AudioObject", url: "https://example.org/e1" },
+      }),
+      "https://example.org/e1",
+    );
+    expect(noFile).toMatchObject({ kind: null, audio: null });
     // An article that names another episode is not that episode.
     const other = findMedia(
       ld({ "@type": "PodcastEpisode", name: "Episode 12: Something else", audio: recording }),
