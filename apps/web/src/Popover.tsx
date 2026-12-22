@@ -11,14 +11,18 @@ const GAP = 8;
 
 export type Anchor = () => DOMRect | null;
 
-/** Where a panel of this size goes for this anchor: below it when it fits, else above. */
+/**
+ * Where a panel of this size goes for this anchor: below it when it fits, else above. `left` is
+ * where the page begins: beside the sidebar the panel keeps clear of it, as it does of the
+ * window's edge, since the sidebar is drawn over whatever slides under it.
+ */
 export function place(
   anchor: Pick<DOMRect, "top" | "bottom" | "left" | "width">,
   size: { width: number; height: number },
-  viewport: { width: number; height: number },
+  viewport: { width: number; height: number; left?: number },
 ): { top: number; left: number } {
   const left = Math.max(
-    GAP,
+    (viewport.left ?? 0) + GAP,
     Math.min(anchor.left + anchor.width / 2 - size.width / 2, viewport.width - size.width - GAP),
   );
   const below = anchor.bottom + GAP;
@@ -68,10 +72,16 @@ export function Popover({
       // On a phone the tab bar covers the bottom of the window.
       const bar = document.querySelector<HTMLElement>(".tabbar");
       const covered = bar?.offsetHeight ? window.innerHeight - bar.getBoundingClientRect().top : 0;
+      // The page's own pane: the sidebar stands to its left on a wide window.
+      const pane = document.getElementById("content")?.getBoundingClientRect().left ?? 0;
       const next = place(
         rect,
         { width: element.offsetWidth, height: element.offsetHeight },
-        { width: window.innerWidth, height: window.innerHeight - Math.max(0, covered) },
+        {
+          width: window.innerWidth,
+          height: window.innerHeight - Math.max(0, covered),
+          left: Math.max(0, pane),
+        },
       );
       setPosition((now) => (now?.top === next.top && now.left === next.left ? now : next));
     };

@@ -1,12 +1,29 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AddDialog } from "./AddDialog";
 import type { Api } from "./api";
+import { NO_HOVER } from "./use-media";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("AddDialog", () => {
+  it("asks a phone to choose its files, and a computer to drop or choose them (decision 911)", () => {
+    const computer = render(<AddDialog api={{} as Api} onClose={() => undefined} />);
+    const area = () => document.querySelector(".drop-area") as HTMLElement;
+    expect(area().textContent).toBe("Drop PDF or EPUB files here, or choose files");
+    computer.unmount();
+    // A device with nothing that hovers has no window beside the app to drag a file from.
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === NO_HOVER }));
+    render(<AddDialog api={{} as Api} onClose={() => undefined} />);
+    expect(area().textContent).toBe("Choose PDF or EPUB files");
+    // The same field takes the files, under the same name.
+    expect(screen.getByLabelText("Choose PDF or EPUB files").getAttribute("type")).toBe("file");
+  });
+
   it("keeps focus in the dialog when its parent re-renders, and gives it back on close", () => {
     const opener = document.createElement("button");
     document.body.append(opener);
@@ -38,6 +55,203 @@ describe("AddDialog", () => {
     fireEvent.mouseDown(backdrop);
     fireEvent.click(backdrop);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers to subscribe to a feed, and files each link where its choice says (decision 851)", async () => {
+    const FEED = "https://fieldnotes.example.org/feed/";
+    const SITE = "https://inkandswitch.example/";
+    const ESSAY = "https://inkandswitch.example/essay/local-first";
+    const REPO = "https://github.com/a/b";
+    const source = (address: string, title: string, self: boolean) => ({
+      kind: "k1",
+      label: "Feed",
+      title,
+      settings: { address },
+      self,
+    });
+    let n = 0;
+    const api = {
+      checkLinks: vi.fn(async (urls: string[]) => ({
+        links: urls.map((url) => ({
+          url,
+          source:
+            url === FEED
+              ? source(FEED, "Field Notes", true)
+              : url.startsWith(SITE)
+                ? source(`${SITE}feed.xml`, "Ink & Switch", false)
+                : null,
+        })),
+      })),
+      save: vi.fn(async (url: string) => ({
+        id: `i${++n}`,
+        type: url === REPO ? ("repo" as const) : ("article" as const),
+        status: "queued" as const,
+      })),
+      subscribe: vi.fn(async (_kind: string, settings: Record<string, string>) => ({
+        title: settings.address === FEED ? "Field Notes" : "Ink & Switch",
+        address: settings.address,
+      })),
+      moveToShelf: vi.fn(async () => ({})),
+    } as unknown as Api;
+    render(<AddDialog api={api} onClose={() => undefined} />);
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: [FEED, SITE, ESSAY, REPO].join("\n") },
+    });
+    const plan = screen.getByRole("list", { name: "What Save does with each link" });
+    const choice = (name: string) =>
+      within(plan).getByRole("combobox", { name: `What to do with ${name}` }) as HTMLSelectElement;
+    // A feed's address is subscribed to, and so is a site's front page that names one; an article
+    // on that site is saved, and a repo goes to Reference.
+    await waitFor(() => expect(choice("fieldnotes.example.org/feed/").value).toBe("subscribe"));
+    expect(api.checkLinks).toHaveBeenCalledTimes(1);
+    expect(choice("inkandswitch.example").value).toBe("subscribe");
+    expect([...choice("inkandswitch.example").options].map((o) => o.textContent)).toEqual([
+      "Subscribe to Ink & Switch (Feed)",
+      "Save to Reading",
+      "Save to Reference",
+    ]);
+    expect(choice("inkandswitch.example/essay/local-first").value).toBe("reading");
+    expect(choice("github.com/a/b").value).toBe("reference");
+    // The owner keeps the site's front page, and sends the essay to Reference.
+    fireEvent.change(choice("inkandswitch.example"), { target: { value: "reading" } });
+    fireEvent.change(choice("inkandswitch.example/essay/local-first"), {
+      target: { value: "reference" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save 4" }));
+    const status = await screen.findByRole("status");
+    expect(api.subscribe).toHaveBeenCalledTimes(1);
+    expect(api.subscribe).toHaveBeenCalledWith("k1", { address: FEED });
+    expect((api.save as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual([
+      SITE,
+      ESSAY,
+      REPO,
+    ]);
+    // The essay is moved by the owner's choice; the repo was filed there by the API.
+    expect(api.moveToShelf).toHaveBeenCalledTimes(1);
+    expect(api.moveToShelf).toHaveBeenCalledWith("i2", "reference");
+    expect(status.textContent).toContain("Saved 3 items, 2 of them to Reference.");
+    expect(status.textContent).toContain("Subscribed to “Field Notes”.");
+    expect(screen.getByRole("link", { name: "Open Periodicals" }).getAttribute("href")).toBe(
+      "/periodicals",
+    );
+  });
+
+  it("moves a repo the owner sends to Reading out of Reference", async () => {
+    const api = {
+      checkLinks: vi.fn(async (urls: string[]) => ({
+        links: urls.map((url) => ({ url, source: null })),
+      })),
+      save: vi.fn(async () => ({ id: "r1", type: "repo" as const, status: "queued" as const })),
+      moveToShelf: vi.fn(async () => ({})),
+    } as unknown as Api;
+    render(<AddDialog api={api} onClose={() => undefined} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "https://github.com/a/b" } });
+    const plan = screen.getByRole("list", { name: "What Save does with each link" });
+    const choice = within(plan).getByRole("combobox", {
+      name: "What to do with github.com/a/b",
+    }) as HTMLSelectElement;
+    await waitFor(() => expect(api.checkLinks).toHaveBeenCalledTimes(1));
+    expect(choice.value).toBe("reference");
+    fireEvent.change(choice, { target: { value: "reading" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const status = await screen.findByRole("status");
+    // The API filed it in Reference (decision 205); the owner's choice moves it back.
+    expect(api.moveToShelf).toHaveBeenCalledWith("r1", "reading");
+    expect(status.textContent).not.toContain("Reference");
+  });
+
+  it("reports a move that fails as a save that was not filed, not as a failed save", async () => {
+    const api = {
+      checkLinks: vi.fn(async (urls: string[]) => ({
+        links: urls.map((url) => ({ url, source: null })),
+      })),
+      save: vi.fn(async () => ({ id: "a1", type: "article" as const, status: "queued" as const })),
+      moveToShelf: vi.fn(async () => {
+        throw new Error("offline");
+      }),
+    } as unknown as Api;
+    render(<AddDialog api={api} onClose={() => undefined} />);
+    const essay = "https://example.com/essay";
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: essay } });
+    const plan = screen.getByRole("list", { name: "What Save does with each link" });
+    await waitFor(() => expect(api.checkLinks).toHaveBeenCalledTimes(1));
+    fireEvent.change(within(plan).getByRole("combobox"), { target: { value: "reference" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const status = await screen.findByRole("status");
+    expect(status.textContent).toContain("Saved 1 item.");
+    expect(status.textContent).toContain(`Not filed as you chose: ${essay} (offline).`);
+    expect(status.textContent).not.toContain("could not be saved");
+  });
+
+  it("checks a link Save is pressed on before its check ran, and subscribes to a feed", async () => {
+    const feed = "https://example.org/feed.xml";
+    const api = {
+      checkLinks: vi.fn(async (urls: string[]) => ({
+        links: urls.map((url) => ({
+          url,
+          source: {
+            kind: "k1",
+            label: "Feed",
+            title: "A feed",
+            settings: { address: url },
+            self: true,
+          },
+        })),
+      })),
+      save: vi.fn(),
+      subscribe: vi.fn(async () => ({ title: "A feed", address: feed })),
+    } as unknown as Api;
+    render(<AddDialog api={api} onClose={() => undefined} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: feed } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("status");
+    expect(api.subscribe).toHaveBeenCalledWith("k1", { address: feed });
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it("checks every link on Save, more than one list at a time when it must", async () => {
+    const feeds = Array.from({ length: 21 }, (_, i) => `https://example.org/${i}/feed.xml`);
+    const api = {
+      checkLinks: vi.fn(async (urls: string[]) => ({
+        links: urls.map((url) => ({
+          url,
+          source: { kind: "k1", label: "Feed", title: url, settings: { address: url }, self: true },
+        })),
+      })),
+      save: vi.fn(),
+      subscribe: vi.fn(async (_kind: string, settings: Record<string, string>) => ({
+        title: settings.address,
+        address: settings.address,
+      })),
+    } as unknown as Api;
+    render(<AddDialog api={api} onClose={() => undefined} />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: feeds.join("\n") } });
+    fireEvent.click(screen.getByRole("button", { name: "Save 21" }));
+    await screen.findByRole("status");
+    const asked = (api.checkLinks as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0].length);
+    expect(asked).toEqual([20, 1]);
+    expect(api.subscribe).toHaveBeenCalledTimes(21);
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it("saves as before when the links cannot be checked", async () => {
+    const api = {
+      checkLinks: vi.fn(async () => {
+        throw new Error("offline");
+      }),
+      save: vi.fn(async () => ({ id: "i1", type: "article" as const, status: "queued" as const })),
+    } as unknown as Api;
+    render(<AddDialog api={api} onClose={() => undefined} />);
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "https://example.com/feed" },
+    });
+    await waitFor(() => expect(api.checkLinks).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText("Checking…")).toBeNull());
+    // The owner is told the link was not checked, and Save asks once more before saving a page.
+    expect(screen.getByText("Not checked yet: Save tries again.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect((await screen.findByRole("status")).textContent).toContain("Saved 1 item.");
+    expect(api.checkLinks).toHaveBeenCalledTimes(2);
   });
 
   it("says when a save went to Reference, with a link there", async () => {

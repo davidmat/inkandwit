@@ -2,8 +2,11 @@
  * The passkey check on the way to the admin portal (decision 762): the web app's part of the
  * portal's sign-in. The API's side is tested in apps/api/test/admin-service.test.ts.
  */
+
+import type { Me } from "@library/schema";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Account } from "./account";
 import { Confirm } from "./Confirm";
 import { continueTo, Home } from "./Home";
 import { emptyApi } from "./testing";
@@ -73,6 +76,25 @@ describe("the way to the admin portal", () => {
     expect(navigate).toHaveBeenCalledWith(HAND_OFF);
     expect(signedIn).toHaveBeenCalledTimes(1);
     window.removeEventListener("library:signed-in", signedIn);
+  });
+
+  it("has its name at the top inside the shell, and none on the signed-out card", () => {
+    at("/confirm", HAND_OFF);
+    const api = { ...emptyApi(), signIn: vi.fn() };
+    // Signed out the card's lockup is the page's heading, so the page adds none.
+    const alone = render(
+      <Account.Provider value={null}>
+        <Confirm api={api} />
+      </Account.Provider>,
+    );
+    expect(screen.queryByRole("heading")).toBeNull();
+    alone.unmount();
+    render(
+      <Account.Provider value={{ id: "u", name: "David", admin: true } as Me}>
+        <Confirm api={api} />
+      </Account.Provider>,
+    );
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Confirm it is you");
   });
 
   it("stays on the page and says why when the passkey is not accepted", async () => {

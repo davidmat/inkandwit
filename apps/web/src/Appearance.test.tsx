@@ -15,6 +15,20 @@ describe("Appearance", () => {
     expect(document.documentElement.dataset.theme).toBeUndefined();
   });
 
+  it("offers its three values as radio buttons, joined as one control", () => {
+    render(<AppearanceSetting />);
+    const values = screen.getAllByRole("radio");
+    expect(values.map((value) => value.closest("label")?.textContent)).toEqual([
+      "Match system",
+      "Light",
+      "Dark",
+    ]);
+    // One element holds the three, which is what draws them side by side (decision 910).
+    const holders = new Set(values.map((value) => value.closest(".segments")));
+    expect(holders.size).toBe(1);
+    expect([...holders][0]).not.toBeNull();
+  });
+
   it("forces dark, then goes back to the system", () => {
     render(<AppearanceSetting />);
     fireEvent.click(screen.getByLabelText("Dark"));

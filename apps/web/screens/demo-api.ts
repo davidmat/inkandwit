@@ -19,7 +19,9 @@ import {
   type Shelf,
 } from "@library/schema";
 import { type Api, ApiError } from "../src/api";
+import { NO_ANSWER, NOT_THERE } from "../src/failures";
 import { OFFLINE_MESSAGE } from "../src/offline-rules";
+import { waiting } from "../src/outbox";
 import * as F from "./fixtures";
 
 type State =
@@ -38,9 +40,7 @@ const state = (localStorage.getItem("screens.state") ?? "ready") as State;
 const never = <T>() => new Promise<T>(() => {});
 const fail = () =>
   Promise.reject(
-    state === "offline"
-      ? new ApiError(503, OFFLINE_MESSAGE)
-      : new ApiError(500, "The server did not answer. Try again."),
+    state === "offline" ? new ApiError(503, OFFLINE_MESSAGE) : new ApiError(500, NO_ANSWER),
   );
 
 /** Asked on every read, unlike the state: it is set while the app is open. */
@@ -72,7 +72,7 @@ const counts = () => ({
 
 const found = (id: string): Item => {
   const item = F.itemById(id);
-  if (!item) throw new ApiError(404, "Not found");
+  if (!item) throw new ApiError(404, NOT_THERE);
   return item;
 };
 
@@ -88,7 +88,23 @@ const boardCards = (): Card[] =>
     c.state === "new" && seenCards.has(c.id) ? { ...c, state: "seen" } : c,
   );
 
+/**
+ * The outbox (decision 484) is the app's own storage with nothing behind it: a screen of what
+ * waits to be sent fills it and asks for it with `localStorage["screens.outbox"]`. Nothing is
+ * ever sent from here, so what waits goes on waiting.
+ */
+const queued = localStorage.getItem("screens.outbox") !== null;
+
 export const demoApi: Api = {
+  ...(queued
+    ? {
+        outbox: {
+          signedIn: async () => {},
+          send: async () => {},
+          waitingCount: async () => (await waiting("u1")).length,
+        },
+      }
+    : {}),
   me: () =>
     ok(
       state === "signed-out" || state === "leaving"
@@ -161,9 +177,9 @@ export const demoApi: Api = {
           },
           { entries: [] },
         ),
-  moveToShelf: (id, shelf) => ok({ ...found(id), shelf }),
+  moveToShelf: async (id, shelf) => ({ ...found(id), shelf }),
   deleteItem: () => ok(undefined),
-  restoreItem: (id) => ok(found(id)),
+  restoreItem: async (id) => found(id),
   deleteItemPermanently: () => ok(undefined),
   itemReport: (id) => ok(shares.get(id) ?? null),
   reportItem: (id, note) => {
@@ -186,7 +202,7 @@ export const demoApi: Api = {
       ? never()
       : state === "error" || state === "offline"
         ? fail()
-        : ok(found(id)),
+        : (async () => found(id))(),
   getContent: (id) =>
     ok({
       itemId: id,
@@ -194,8 +210,8 @@ export const demoApi: Api = {
       extractor: { name: "defuddle", version: "1" },
       quality: 0.9,
     }),
-  saveProgress: (id) => ok(found(id)),
-  opened: (id) => ok(found(id)),
+  saveProgress: async (id) => found(id),
+  opened: async (id) => found(id),
   listHighlights: (id) =>
     ok(
       id === "a1" && state !== "empty"
@@ -226,7 +242,7 @@ export const demoApi: Api = {
   addNote: () => fail(),
   editNote: () => fail(),
   deleteNote: () => ok(undefined),
-  updateItem: (id) => ok(found(id)),
+  updateItem: async (id) => found(id),
   getEnrichment: (id) =>
     ok(
       id === "a1"
@@ -309,6 +325,27 @@ export const demoApi: Api = {
   connectors: () => ok({ connectors: F.CONNECTORS }),
   sources: () => data({ sources: F.SOURCES }, { sources: [] }),
   subscribe: () => fail(),
+  // A feed's own address, and a site's front page that names one (decision 851).
+  checkLinks: (urls) =>
+    ok({
+      links: urls.map((url) => {
+        const { pathname } = new URL(url);
+        const self = /feed|rss|atom/.test(pathname);
+        return {
+          url,
+          source:
+            self || pathname === "/"
+              ? {
+                  kind: "feed",
+                  label: "Feed",
+                  title: self ? "Field Notes on Software" : "Ink & Switch",
+                  settings: { address: self ? url : new URL("/feed.xml", url).href },
+                  self,
+                }
+              : null,
+        };
+      }),
+    }),
   unsubscribe: () => ok(undefined),
   checkSource: () => ok(undefined),
   entries: (query = {}) => {
@@ -333,7 +370,7 @@ export const demoApi: Api = {
       (id === "en9" && F.ENTRIES[0]
         ? { ...F.ENTRIES[0], id, title: "Datasette 1.0 is out", state: "expired" as const }
         : undefined);
-    return found ? data(found, found) : Promise.reject(new ApiError(404, "Not found"));
+    return found ? data(found, found) : Promise.reject(new ApiError(404, NOT_THERE));
   },
   // en9 has expired while it was open.
   entryContent: (id, origin = "auto") =>

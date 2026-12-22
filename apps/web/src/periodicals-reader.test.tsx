@@ -419,9 +419,11 @@ describe("Periodicals as a feed reader", () => {
       />,
     );
     const article = await screen.findByRole("article", { name: "Entry" });
-    expect((await within(article).findByRole("alert")).textContent).toContain(
-      "This entry is not in Periodicals",
-    );
+    // Nothing went wrong: said calmly, as a thing that is not here (decision 906).
+    const gone = await within(article).findByText(/This entry is not in Periodicals/);
+    expect(gone.getAttribute("role")).toBe("status");
+    expect(gone.closest(".failure")?.className).toBe("failure calm");
+    expect(within(article).queryByRole("alert")).toBeNull();
     expect(within(article).queryByText("Loading the entry…")).toBeNull();
     // The note's own link, after the toolbar's back arrow (shown on a phone).
     const back = within(article).getAllByRole("link", { name: "Back to the list" }).at(-1);
@@ -599,7 +601,12 @@ describe("Periodicals as a feed reader", () => {
         })}
       />,
     );
-    expect(await screen.findByText("This entry has expired.")).toBeTruthy();
+    const said = await screen.findByText("This entry has expired.");
+    // An entry leaves after its 30 days: no fault, so no red and no alarm (decision 909).
+    const box = said.closest(".failure") as HTMLElement;
+    expect(box.className).toBe("failure calm");
+    expect(box.getAttribute("role")).toBe("status");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("plays a video entry, audio enclosures, and lists other files", async () => {
@@ -643,6 +650,90 @@ describe("Periodicals as a feed reader", () => {
         .getAllByRole("link")
         .map((a) => a.textContent),
     ).toEqual(["slides.pdf"]);
+  });
+
+  it("plays an episode in an entry with back, on and the kept speed, as the reader does (decision 915)", async () => {
+    window.localStorage.setItem("library:playback-rate", "1.2");
+    render(
+      <Periodicals
+        at="/periodicals/entries/e1?view=all"
+        api={api({
+          entries: async () => ({ entries: [entry({ readAt: 5 })], next: null }),
+          entryContent: async () =>
+            content({
+              enclosures: [
+                { url: "https://cdn.example.org/show-12.mp3", type: "audio/mpeg", length: 1000 },
+              ],
+            }),
+        })}
+      />,
+    );
+    const audio = (await screen.findByLabelText("Audio player")) as HTMLAudioElement;
+    // The speed chosen in the reader is the entry's too.
+    expect(audio.playbackRate).toBe(1.2);
+    Object.defineProperty(audio, "duration", { configurable: true, value: 600 });
+    audio.currentTime = 100;
+    fireEvent.click(screen.getByRole("button", { name: "Back 15 s" }));
+    expect(audio.currentTime).toBe(85);
+    fireEvent.click(screen.getByRole("button", { name: "On 30 s" }));
+    expect(audio.currentTime).toBe(115);
+    fireEvent.change(screen.getByRole("combobox", { name: "Speed" }), { target: { value: "1.5" } });
+    expect(audio.playbackRate).toBe(1.5);
+    expect(window.localStorage.getItem("library:playback-rate")).toBe("1.5");
+    window.localStorage.removeItem("library:playback-rate");
+  });
+
+  it("gives the lock screen's controls to the episode that plays, where an entry has two", async () => {
+    const handlers = new Map<string, ((details: { seekOffset?: number }) => void) | null>();
+    const session = {
+      metadata: null as unknown,
+      setActionHandler: (action: string, handler: ((d: { seekOffset?: number }) => void) | null) =>
+        handlers.set(action, handler),
+    };
+    vi.stubGlobal(
+      "MediaMetadata",
+      class {
+        constructor(readonly init: { title: string; artist: string }) {}
+      },
+    );
+    Object.defineProperty(navigator, "mediaSession", { configurable: true, value: session });
+    try {
+      render(
+        <Periodicals
+          at="/periodicals/entries/e1?view=all"
+          api={api({
+            entries: async () => ({ entries: [entry({ readAt: 5 })], next: null }),
+            entryContent: async () =>
+              content({
+                enclosures: [
+                  { url: "https://cdn.example.org/part-1.mp3", type: "audio/mpeg", length: 1000 },
+                  { url: "https://cdn.example.org/part-2.mp3", type: "audio/mpeg", length: 1000 },
+                ],
+              }),
+          })}
+        />,
+      );
+      await waitFor(() => expect(document.querySelectorAll("audio")).toHaveLength(2));
+      const [first, second] = [...document.querySelectorAll("audio")] as HTMLAudioElement[];
+      for (const audio of [first, second]) {
+        Object.defineProperty(audio, "duration", { configurable: true, value: 600 });
+        if (audio) audio.currentTime = 100;
+      }
+      // The member plays the second part: a headphone's "forward" moves that one alone.
+      second?.dispatchEvent(new Event("play"));
+      handlers.get("seekforward")?.({});
+      expect(second?.currentTime).toBe(130);
+      expect(first?.currentTime).toBe(100);
+      // Then the first: the controls follow it.
+      first?.dispatchEvent(new Event("play"));
+      handlers.get("seekbackward")?.({});
+      expect(first?.currentTime).toBe(85);
+      expect(second?.currentTime).toBe(130);
+    } finally {
+      cleanup();
+      Reflect.deleteProperty(navigator, "mediaSession");
+      vi.unstubAllGlobals();
+    }
   });
 
   it("moves with j and k, toggles read with m, saves with s and switches version with c", async () => {

@@ -63,6 +63,8 @@ The new library is empty, and Reading, the section the app opens on, says so wit
 | Save from Chrome | **Get the extension**, the extension's page in the Chrome Web Store, where the environment has one (production, once the item's id is set). Elsewhere **How to install the extension**, the guide |
 | Connect an assistant | The connector's address with **Copy**, and **How to connect an assistant**, the guide |
 
+On a phone, or a tablet without a mouse, nothing is offered that the device cannot do (decision 911): the first way says to choose a file, since none is dropped there, and the second is **Share from another app**, with **How to share to Ink & Wit**, the guide to the share sheet, in place of the Chrome extension. The cards stand in one row from 1280 pixels of window, and one under another below that.
+
 The welcome is gone once anything is saved, and it does not come back for a member who moves everything to Deleted: it returns only once the library holds nothing at all again. The last two ways stay in Membership, under **Extension and assistants**. Where each is found comes from the API (`GET /setup`, the same answer for every member), which reads the store item's id and the connector's host from its own configuration.
 
 A second member's extension and connector reach only their own library: the isolation tests walk every route through a second member's extension session and every connector method as a second member, each holding the first one's ids (decision 760).
@@ -87,6 +89,7 @@ The API refuses a caller who asks too often, with status 429 and `Retry-After: 6
 | The request slip on the landing page | 3 a minute | the caller's connection |
 | Asking for a link back into an account | 5 calls a minute | the caller's connection |
 | Saving: a link, a page from the extension, an upload, an entry, an accepted suggestion, by a member or by their connected assistant | 60 a minute | the member |
+| Links Add checks before saving (whether each is a feed) | 120 links a minute | the member |
 
 The sign-in card first asks whether Google is offered, which is one call. A sign-in is then two more, with a passkey or with Google (the way there and the way back). Making an account is three calls (the page first asks what its link is for); made with Google it is two of those and a sign-in. So the first two limits allow fewer attempts than calls. The web app keeps a save that was refused and sends it again by itself, as it does for a save made offline; the extension shows the message. The counts are Cloudflare's (the Workers Rate Limiting binding): they are kept for a minute at the place the call arrived, they are approximate, and the address they are counted by is not stored by the app. They stop a caller who hammers a door. How much a member may use over a day and a month is a separate matter: [Fair use](#fair-use).
 

@@ -20,6 +20,7 @@ import { enrichItem } from "./enrichment";
 import { fairUseLevel } from "./fair-use";
 import { Highlights } from "./highlights";
 import { IntegrationOff, integrationOn } from "./integrations/gateway";
+import { podcastCapture } from "./integrations/podcasts";
 import { renderPage } from "./integrations/rendering";
 import { type XApi, xApiFor, xCapture } from "./integrations/x-api";
 import { xReader } from "./integrations/x-booking";
@@ -83,6 +84,8 @@ export interface StageDeps {
   runner?: (userId: string) => Runner;
   /** Reads X posts through the official API (decision 666); null or missing reads X as a page. */
   xApi?: XApi | null;
+  /** Asks Apple's podcast directory (decision 852); tests answer it with saved replies. */
+  fetchDirectory?: (input: string, init?: RequestInit) => Promise<Response>;
 }
 
 export function defaultDeps(env: Env): StageDeps {
@@ -250,13 +253,18 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
       // An uploaded or fetched file: stored as it is (snapshotFile recorded it).
     } else if (claim === "claimed") {
       const incoming = await env.SNAPSHOTS.get(incomingKey(library.userId, item.id));
-      const captureMethod = incoming ? "client" : "server";
+      // An episode on Apple Podcasts is looked up in Apple's directory, whatever the client sent:
+      // its page plays nothing a save can find (decision 852).
+      const episode = await podcastCapture(env.DB, item.url, deps.fetchDirectory);
+      const captureMethod = incoming && !episode ? "client" : "server";
       // A link to an X post is read through the X API, once for every member (decision 667).
-      const html = incoming
-        ? await incoming.text()
-        : ((await xCapture(env.DB, deps.xApi ?? null, item.url, {
-            reader: xReader(env, library.userId),
-          })) ?? (await deps.fetchPage(item.url)));
+      const html =
+        episode ??
+        (incoming
+          ? await incoming.text()
+          : ((await xCapture(env.DB, deps.xApi ?? null, item.url, {
+              reader: xReader(env, library.userId),
+            })) ?? (await deps.fetchPage(item.url))));
       const bytes = new TextEncoder().encode(html);
       const hash = await sha256Hex(bytes);
       const key = snapshotKey(library.userId, item.id, hash);

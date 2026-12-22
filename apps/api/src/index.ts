@@ -40,6 +40,8 @@ import {
   ItemQuery,
   ItemUpdate,
   LeaveRequest,
+  LinkCheckRequest,
+  type LinkChecks,
   type LinkList,
   LinkUpdate,
   MAX_UPLOAD_BYTES,
@@ -129,6 +131,7 @@ import { handleQueue, type JobMessage, runScheduledJobs } from "./jobs";
 import { Knowledge } from "./knowledge";
 import { Ledger } from "./ledger";
 import { Library, uploadUrl } from "./library";
+import { checkLinks } from "./link-check";
 import { fileKey, itemMedia, visualPassAutomatic, youtubeUrl } from "./media";
 import { ASSET_PATH, assetKey, CaptureError, createCapture } from "./media-captures";
 import { leave, tellClosed, tellWays } from "./members";
@@ -145,7 +148,7 @@ import {
 import { WritingDesk } from "./publicist";
 import { push } from "./push";
 import { type R2Part, servedRange } from "./ranges";
-import { dayFull, refuseSave, savingRefused, tooMany } from "./rate-limits";
+import { checksWithin, dayFull, refuseSave, savingRefused, tooMany } from "./rate-limits";
 import { endItemReport, itemReport, reportItem } from "./reports";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
@@ -257,6 +260,18 @@ api.get("/me", async (c) => {
 api.get("/setup", (c) => c.json(setup(c.env)));
 
 /**
+ * What each link pasted into Add is (decision 851), so the dialog can offer to subscribe to a feed
+ * instead of saving it. Reads the links and keeps nothing.
+ */
+api.post("/links/check", async (c) => {
+  const body = LinkCheckRequest.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  // It reads public pages on the member's behalf: each link counts against a limit of its own.
+  if (!(await checksWithin(c.env, c.var.userId, body.data.urls.length))) return tooMany(c);
+  return c.json({ links: await checkLinks(body.data.urls) } satisfies LinkChecks);
+});
+
+/**
  * Save. Only the work needed to answer is on the request path: the client's page (if any) goes to
  * R2, the item row to D1, and a message to the pipeline queue. Snapshot and extraction follow.
  */
@@ -295,6 +310,7 @@ api.post("/items", async (c) => {
         id: known.item.id,
         type: known.item.type,
         status: known.item.status,
+        shelf: known.item.shelf,
       } satisfies SaveResponse,
       202,
     );
@@ -319,15 +335,34 @@ api.post("/items", async (c) => {
         503,
       );
     }
-    return c.json({ id: found.id, type: found.type, status: "queued" } satisfies SaveResponse, 202);
+    return c.json(
+      {
+        id: found.id,
+        type: found.type,
+        status: "queued",
+        shelf: found.shelf,
+      } satisfies SaveResponse,
+      202,
+    );
   }
   // Another save took the failed item a moment ago: it is that item, not a new one.
   if (found)
-    return c.json({ id: found.id, type: found.type, status: "queued" } satisfies SaveResponse, 202);
+    return c.json(
+      {
+        id: found.id,
+        type: found.type,
+        status: "queued",
+        shelf: found.shelf,
+      } satisfies SaveResponse,
+      202,
+    );
   const item = await library.createItem(body.data.url);
   const failed = await startProcessing(c.env, library, item.id, html);
   if (failed) return c.json({ error: failed, id: item.id }, 503);
-  return c.json({ id: item.id, type: item.type, status: item.status } satisfies SaveResponse, 202);
+  return c.json(
+    { id: item.id, type: item.type, status: item.status, shelf: item.shelf } satisfies SaveResponse,
+    202,
+  );
 });
 
 /**
@@ -382,7 +417,10 @@ api.post("/uploads", async (c) => {
     await library.recordFailure(item.id, "snapshot", reason);
     return c.json({ error: reason, id: item.id }, 503);
   }
-  return c.json({ id: item.id, type: item.type, status: item.status } satisfies SaveResponse, 202);
+  return c.json(
+    { id: item.id, type: item.type, status: item.status, shelf: item.shelf } satisfies SaveResponse,
+    202,
+  );
 });
 
 /**
@@ -553,7 +591,7 @@ api.get("/items/:id/media", async (c) => {
   const item = await library.getItem(c.req.param("id"));
   if (!item) return c.json({ error: "not found" }, 404);
   const fileUrl = new URL(`/items/${item.id}/file`, c.req.url).href;
-  return c.json(await itemMedia(c.env.DB, library, item, fileUrl));
+  return c.json(await itemMedia(c.env.DB, library, item, fileUrl, c.env.SNAPSHOTS));
 });
 
 /** Makes (or makes again) the transcript of a video or audio item, then enrichment. */

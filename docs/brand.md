@@ -155,6 +155,8 @@ Errors:
 |---|---|
 | This page could not be read: the site asked for a sign-in. Open original | Oops! Something went wrong. |
 | You are offline, and this is not kept on this device. | Network error (ERR_FAILED). |
+| Ink & Wit could not answer just now. | Request failed (500). |
+| This is not here. It may have been deleted, or the address is not right. | Not found. |
 | That link is not a feed. Paste the address of an RSS, Atom or JSON feed. | Invalid input. |
 | The Librarian is resting until 1 January. Saving, reading and search go on as always. | AI quota exceeded. Upgrade to continue. |
 
@@ -266,6 +268,8 @@ The full lockup, from top to bottom:
 | 3 | A rule | 1px to 2px in `ink-line`, about half the width of the wordmark |
 | 4 | Read widely. Think for yourself. | Spectral italic, `ink` |
 | 5 | EST. 2026 · SAPERE AUDE | As line 1 |
+
+On a phone's sign-in card (a screen of 480 pixels or under) lines 1 and 5 are tracked at 0.18em, so line 1 stays whole down to a screen of 360 pixels (decision 910). A small line never leaves one word on a line of its own: where it must break, it breaks into two even lines.
 
 The frame is a 1px to 2px `ink-line` border with square corners in print and `radius-card` in the app. Where the lockup fills a card that already has that border, such as the sign-in card, the card's border is the frame and no second frame is drawn inside it.
 
@@ -520,11 +524,13 @@ A dashed frame with one line on what the page is for and its first action, as [d
 |---|---|
 | Extension name | Ink & Wit |
 | Toolbar button title and context menu | Save to Ink & Wit |
-| Popup heading after a save | Saved to Reading. |
-| Popup when signed out | Sign in to Ink & Wit |
+| The card's heading after a save | Saved to Ink & Wit |
+| The same for a video or a thread | Video saved to Ink & Wit, Thread saved to Ink & Wit |
+| The card when the extension is not connected | Connect the extension to Ink & Wit to save. |
+| The connect page's heading | Connect to Ink & Wit, then Connected to Ink & Wit |
 | Toolbar icon | The app mark |
 
-The popup is a small `paper` sheet with the wordmark in one ink at the top, Collection chips and a note field. The save itself is one click and asks nothing.
+The extension has no popup: a save answers with a card on the page, a small `paper` sheet with its heading, Collection chips, a note field and Open in Ink & Wit (decision 905). The save itself is one click and asks nothing. On a page the extension writes the name with non-breaking spaces, so it stays on one line.
 
 ### Assistants
 

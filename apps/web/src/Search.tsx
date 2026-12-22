@@ -165,7 +165,7 @@ export function Search({ api }: { api: Api }) {
       <input
         type="search"
         aria-label="Search the library"
-        placeholder="Search items, highlights, notes and Encyclopedia pages"
+        placeholder="Search your library"
         value={q}
         onChange={(e) => setQ(e.target.value)}
         className="search-box"

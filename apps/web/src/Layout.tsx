@@ -11,8 +11,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { failureKind } from "./failures";
 import { Icon } from "./Icon";
-import { OFFLINE_MESSAGE } from "./offline-rules";
 
 export function PageHeader({
   title,
@@ -68,16 +68,22 @@ export function Loading({ rows = 5, label = "Loading…" }: { rows?: number; lab
 }
 
 /**
- * A failed load: what went wrong and, when it can be retried, Try again. Being offline is no
- * fault (#382): a page that is not kept on this device says so calmly, as a status and without the
- * frame of an error, and offers the same Try again for when the network is back.
+ * A failed load, in one of three ways (`failureKind`, decision 906). A fault says what went wrong
+ * and, when it can be retried, offers Try again. Being offline or out of reach is no fault (#382):
+ * the page says so calmly, as a status and without the frame of an error, with the same Try again
+ * for when the network is back. And what is not there will not come by trying again: that one
+ * leads to the Library.
  */
 export function Failure({ message, onRetry }: { message: string; onRetry?: () => void }) {
-  const offline = message === OFFLINE_MESSAGE;
+  const kind = failureKind(message);
   return (
-    <div className={offline ? "failure offline" : "failure"}>
-      <p role={offline ? "status" : "alert"}>{message}</p>
-      {onRetry ? (
+    <div className={kind === "fault" ? "failure" : "failure calm"}>
+      <p role={kind === "fault" ? "alert" : "status"}>{message}</p>
+      {kind === "gone" ? (
+        <a className="button" href="/">
+          Go to your Library
+        </a>
+      ) : onRetry ? (
         <button type="button" onClick={onRetry}>
           Try again
         </button>

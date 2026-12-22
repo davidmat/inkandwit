@@ -7,7 +7,7 @@ import { useBarsAway } from "./bars";
 import { Icon } from "./Icon";
 import { hideRepeatedTitle } from "./ItemPage";
 import { Failure, Loading, Menu } from "./Layout";
-import { YouTubePlayer } from "./Media";
+import { PlayerControls, YouTubePlayer } from "./Media";
 import { Time } from "./when";
 
 /** What the article pane does for the keyboard (`m`, `s`, `v`, `c`). */
@@ -428,7 +428,9 @@ export function PeriodicalsArticle({
       </nav>
       {actionError ? <p role="alert">{actionError}</p> : null}
       {expired ? (
-        <div className="failure" role="alert">
+        // Nothing went wrong: an entry leaves after its 30 days. Said calmly, as a thing that is
+        // no longer here (decision 906), not in the red of a fault.
+        <div className="failure calm" role="status">
           <p>
             <strong>This entry has expired.</strong> Entries leave Periodicals 30 days after they
             arrive unless you save them.
@@ -442,8 +444,8 @@ export function PeriodicalsArticle({
       ) : loadError ? (
         <Failure message={loadError} onRetry={() => setAttempt((n) => n + 1)} />
       ) : !entry && entryError === "gone" ? (
-        <div className="failure">
-          <p role="alert">
+        <div className="failure calm">
+          <p role="status">
             This entry is not in Periodicals: it was removed, or the link is wrong.
           </p>
           <a className="button" href={listHref}>
@@ -481,14 +483,21 @@ export function PeriodicalsArticle({
               <VideoFrame videoId={video} />
             </div>
           ) : null}
-          {enclosures.length ? <Enclosures enclosures={enclosures} /> : null}
+          {enclosures.length ? (
+            <Enclosures
+              enclosures={enclosures}
+              about={{ title: entry.title ?? entry.url, artist: sourceName }}
+            />
+          ) : null}
           {fetchingPage ? (
             <p className="muted feed-note" role="status">
               Reading the full page…
             </p>
           ) : null}
           {pageFailed && content?.origin === "feed" ? (
-            <div className="feed-note failure" role="status">
+            // The site kept its page to itself; the feed's own text follows. A thing that is
+            // away, said calmly (decision 906).
+            <div className="feed-note failure calm" role="status">
               <p>
                 <strong>The full page could not be read.</strong> {pageFailed}
               </p>
@@ -541,20 +550,59 @@ function VideoFrame({ videoId }: { videoId: string }) {
   return <YouTubePlayer videoId={videoId} frameRef={frame} startAt={null} />;
 }
 
-function Enclosures({ enclosures }: { enclosures: Enclosure[] }) {
+/**
+ * An episode or a video in an entry plays with the app's moves under the browser's control, as it
+ * does once saved: Back 15, On 30, the speed and the lock screen's controls (decision 915). It
+ * keeps no place; saving the entry does.
+ */
+function EnclosurePlayer({
+  enclosure,
+  about,
+}: {
+  enclosure: Enclosure;
+  about: { title: string; artist: string };
+}) {
+  const mediaRef = useRef<HTMLMediaElement | null>(null);
+  return (
+    <div>
+      {enclosureKind(enclosure) === "audio" ? (
+        // biome-ignore lint/a11y/useMediaCaption: a feed's audio comes without captions.
+        <audio
+          ref={mediaRef as RefObject<HTMLAudioElement>}
+          controls
+          preload="none"
+          src={enclosure.url}
+          aria-label="Audio player"
+        />
+      ) : (
+        // biome-ignore lint/a11y/useMediaCaption: a feed's video comes without captions.
+        <video
+          ref={mediaRef as RefObject<HTMLVideoElement>}
+          controls
+          preload="none"
+          src={enclosure.url}
+          aria-label="Video player"
+        />
+      )}
+      <PlayerControls mediaRef={mediaRef} about={about} />
+    </div>
+  );
+}
+
+function Enclosures({
+  enclosures,
+  about,
+}: {
+  enclosures: Enclosure[];
+  about: { title: string; artist: string };
+}) {
   const players = enclosures.filter((e) => enclosureKind(e) !== "file").slice(0, 3);
   const files = enclosures.filter((e) => enclosureKind(e) === "file");
   return (
     <div className="feed-media">
-      {players.map((enclosure) =>
-        enclosureKind(enclosure) === "audio" ? (
-          // biome-ignore lint/a11y/useMediaCaption: a feed's audio comes without captions.
-          <audio key={enclosure.url} controls preload="none" src={enclosure.url} />
-        ) : (
-          // biome-ignore lint/a11y/useMediaCaption: a feed's video comes without captions.
-          <video key={enclosure.url} controls preload="none" src={enclosure.url} />
-        ),
-      )}
+      {players.map((enclosure) => (
+        <EnclosurePlayer key={enclosure.url} enclosure={enclosure} about={about} />
+      ))}
       {files.length ? (
         <ul className="feed-files" aria-label="Attachments">
           {files.map((file) => (

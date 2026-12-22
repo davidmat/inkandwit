@@ -81,9 +81,14 @@ describe("saving", () => {
       const card = ui(page).locator(".confirmation");
       await expect.poll(() => card.isVisible()).toBe(true);
       const chips = card.locator("button.chip");
-      expect(await chips.allTextContents()).toEqual(["Work", "Reading group"]);
+      // Said in words, not with a dashed line: a dash means something is not here (decision 793).
+      expect(await chips.allTextContents()).toEqual(["Work · suggested", "Reading group"]);
       expect(await chips.first().getAttribute("class")).toBe("chip suggested");
       expect(await chips.first().getAttribute("aria-pressed")).toBe("false");
+      // Chosen, it is the member's own and no longer a suggestion.
+      await chips.first().click();
+      await expect.poll(() => chips.first().getAttribute("aria-pressed")).toBe("true");
+      expect(await chips.first().textContent()).toBe("Work");
       const asked = session.api.requests.findLast(
         (r) => r.method === "GET" && r.path.startsWith("/collections?"),
       );
@@ -103,9 +108,20 @@ describe("saving", () => {
 
     const card = ui(page).locator(".confirmation");
     await expect.poll(() => card.isVisible()).toBe(true);
-    await expect.poll(() => card.textContent()).toContain("Saved to Ink & Wit");
+    // The name stays on one line (docs/brand.md): its spaces do not break.
+    await expect.poll(() => card.textContent()).toContain("Saved to Ink\u00a0&\u00a0Wit");
     const chips = card.locator("button.chip");
     expect(await chips.allTextContents()).toEqual(["Reading group", "Work"]);
+    // Few Collections: the field names a new one, and nothing on the card is dashed.
+    const field = card.locator("input.collection");
+    expect(await field.getAttribute("placeholder")).toBe("New Collection");
+    expect(
+      await card.evaluate((node) =>
+        Array.from(node.querySelectorAll("button, input, textarea"))
+          .filter((control) => getComputedStyle(control).borderTopStyle === "dashed")
+          .map((control) => control.className),
+      ),
+    ).toEqual([]);
     expect(
       await card.getByRole("link", { name: "Open in Ink & Wit" }).getAttribute("href"),
     ).toMatch(new RegExp(`/items/${itemId}$`));
@@ -118,7 +134,7 @@ describe("saving", () => {
       const chip = root?.querySelector("button.chip") as HTMLButtonElement;
       chip.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
       chip.click();
-      const field = root?.querySelector("input.new-collection") as HTMLInputElement;
+      const field = root?.querySelector("input.collection") as HTMLInputElement;
       field.value = "Injected";
       field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       const note = root?.querySelector("textarea") as HTMLTextAreaElement;
@@ -128,7 +144,7 @@ describe("saving", () => {
     await page.waitForTimeout(500);
     expect(session.api.requests.slice(before).filter((r) => r.method !== "GET")).toEqual([]);
     expect(session.api.collections.some((c) => c.name === "Injected")).toBe(false);
-    await card.locator("input.new-collection").fill("");
+    await field.fill("");
     await card.locator("textarea").fill("");
 
     // Picking a chip, making a new Collection and writing a note keep the card open.
@@ -136,8 +152,19 @@ describe("saving", () => {
     await expect
       .poll(() => chips.filter({ hasText: "Work" }).getAttribute("aria-pressed"))
       .toBe("true");
-    await card.locator("input.new-collection").fill("Bridges");
-    await card.locator("input.new-collection").press("Enter");
+    // What is chosen is filled with the ink, as in the web app (decision 794), not with pink.
+    expect(
+      await chips
+        .filter({ hasText: "Work" })
+        .evaluate((chip) => getComputedStyle(chip).backgroundColor),
+    ).toBe("rgb(31, 63, 176)");
+    // Typing a new name moves no chip, and the card says what Enter will make.
+    await field.fill("Bridges");
+    expect(await chips.allTextContents()).toEqual(["Reading group", "Work"]);
+    expect(await card.locator("button.new").textContent()).toBe("New Collection “Bridges”");
+    await field.press("Enter");
+    await expect.poll(() => chips.allTextContents()).toEqual(["Reading group", "Work", "Bridges"]);
+    expect(await card.locator("button.new").isVisible()).toBe(false);
     await card.locator("textarea").fill("Read with the maintenance story.");
     await page.waitForTimeout(2000); // longer than the dismissal delay
     expect(await card.isVisible()).toBe(true);
@@ -317,6 +344,108 @@ describe("saving", () => {
     const chip = ui(page).locator(".confirmation button.chip").filter({ hasText: "Work" });
     await expect.poll(() => chip.getAttribute("aria-pressed")).toBe("true");
     await page.close();
+  });
+
+  it("finds a Collection by its name once there are more than eight (#392)", async () => {
+    const url = "https://blog.example.test/posts/many-collections";
+    await serve(session.context, url, await fixture("article-v1.html"));
+    const before = session.api.collections.length;
+    const names = [
+      "Agent design",
+      "Agent memory",
+      "Bridges and tunnels",
+      "Calm software",
+      "Home renovation",
+      "Maintenance",
+      "Queues",
+      "Rust",
+      "Typography",
+    ];
+    const added = names.map((name) => session.api.addCollection(name));
+    const queues = added.find((c) => c.name === "Queues");
+    const rust = added.find((c) => c.name === "Rust");
+    session.api.suggested = [queues?.id as string];
+    try {
+      const page = await session.context.newPage();
+      await page.goto(url);
+      const first = (await clickSave(session, page)) as string;
+      // The page is saved again, already in Rust.
+      session.api.memberships.set(first, [rust?.id as string]);
+      await page.reload();
+      await clickSave(session, page);
+      const total = session.api.collections.length;
+      const card = ui(page).locator(".confirmation");
+      const chips = card.locator("button.chip");
+      const shown = () => chips.allTextContents();
+      const count = card.locator(".count");
+      const field = card.locator("input.collection");
+
+      // The suggested one, the three used most recently (the API lists those first) and the
+      // page's own are chips; the rest are counted, not drawn.
+      const recent = session.api.collections.slice(0, 3).map((c) => c.name);
+      await expect.poll(shown).toEqual(["Queues · suggested", ...recent, "Rust"]);
+      expect(await chips.last().getAttribute("aria-pressed")).toBe("true");
+      expect(await count.textContent()).toBe(`${total - 5} more. Type a name to find one.`);
+      expect(await field.getAttribute("placeholder")).toBe("Find or name a Collection");
+
+      // The field finds the rest by name, and a press on a match puts the page into it.
+      await field.pressSequentially("agent");
+      await expect.poll(shown).toEqual(["Agent design", "Agent memory"]);
+      expect(await count.textContent()).toBe("");
+      expect(await card.locator("button.new").textContent()).toBe("New Collection “agent”");
+      await chips.filter({ hasText: "Agent memory" }).click();
+      await expect
+        .poll(() => chips.filter({ hasText: "Agent memory" }).getAttribute("aria-pressed"))
+        .toBe("true");
+
+      // Esc empties the field first, and what was pressed keeps its chip.
+      await field.press("Escape");
+      expect(await field.inputValue()).toBe("");
+      expect(await card.isVisible()).toBe(true);
+      await expect.poll(shown).toEqual(["Queues · suggested", ...recent, "Agent memory", "Rust"]);
+
+      // Enter with a Collection's exact name, in any case, takes that one and makes no other.
+      await field.pressSequentially("typography");
+      expect(await card.locator("button.new").isVisible()).toBe(false);
+      await field.press("Enter");
+      await expect
+        .poll(shown)
+        .toEqual(["Queues · suggested", ...recent, "Agent memory", "Rust", "Typography"]);
+      expect(session.api.collections.length).toBe(total);
+
+      // A name no Collection has is said. One that could not be saved is back in the field,
+      // and the button makes it at the next press.
+      await field.pressSequentially("Zettelkasten");
+      expect(await count.textContent()).toBe("No Collection has that name yet.");
+      session.api.refuseCollections = true;
+      await card.locator("button.new").click();
+      await expect.poll(() => card.locator(".status").textContent()).toContain("Could not save");
+      expect(await field.inputValue()).toBe("Zettelkasten");
+      session.api.refuseCollections = false;
+      await card.locator("button.new").click();
+      await expect
+        .poll(shown)
+        .toEqual([
+          "Queues · suggested",
+          ...recent,
+          "Agent memory",
+          "Rust",
+          "Typography",
+          "Zettelkasten",
+        ]);
+      const made = session.api.collections.find((c) => c.name === "Zettelkasten");
+      const ids = ["Agent memory", "Rust", "Typography"].map(
+        (name) => session.api.collections.find((c) => c.name === name)?.id,
+      );
+      await expect
+        .poll(() => session.api.memberships.get(first)?.slice().sort())
+        .toEqual([...ids, made?.id].sort());
+      await page.close();
+    } finally {
+      session.api.suggested = [];
+      session.api.refuseCollections = false;
+      session.api.collections.splice(before);
+    }
   });
 
   it("dismisses the confirmation on its own when it is not touched", async () => {
@@ -521,6 +650,117 @@ describe("highlights on the live page", () => {
     await reader.close();
   });
 
+  it("puts the Highlight button where the pointer let go, on none of the selected words (#392)", async () => {
+    const size = page.viewportSize() as { width: number; height: number };
+    // Narrow enough for the closing paragraph to run over several lines.
+    await page.setViewportSize({ width: 340, height: 640 });
+    const button = ui(page).locator("button.highlight");
+    /** The closing paragraph's lines, and the selection and the button as they stand. */
+    const measure = () =>
+      page.evaluate(() => {
+        const sized = (boxes: DOMRectList) =>
+          Array.from(boxes)
+            .filter((box) => box.width > 0 && box.height > 0)
+            .map(({ top, bottom, left, right }) => ({ top, bottom, left, right }));
+        const paragraph = Array.from(document.querySelectorAll("article p")).at(-1) as HTMLElement;
+        const whole = document.createRange();
+        whole.selectNodeContents(paragraph);
+        const selection = document.getSelection() as Selection;
+        const root = document.querySelector("library-extension-ui")?.shadowRoot as ShadowRoot;
+        const drawn = root.querySelector("button.highlight")?.getBoundingClientRect();
+        return {
+          lines: sized(whole.getClientRects()),
+          selected: selection.rangeCount ? sized(selection.getRangeAt(0).getClientRects()) : [],
+          button: drawn
+            ? { top: drawn.top, bottom: drawn.bottom, left: drawn.left, right: drawn.right }
+            : null,
+          window: { width: innerWidth, height: innerHeight },
+        };
+      });
+    type Measured = Awaited<ReturnType<typeof measure>>;
+    type Box = Measured["lines"][number];
+    const middle = (box: Box) => (box.top + box.bottom) / 2;
+    const centre = ({ button: at }: Measured) => at && (at.left + at.right) / 2;
+    /** The pointer's place along a line of the selection: within what was selected of it. */
+    const along = (line: Box, x: number) => Math.max(line.left, Math.min(x, line.right));
+    const drag = async (from: { x: number; y: number }, to: { x: number; y: number }) => {
+      await page.mouse.move(from.x, from.y);
+      await page.mouse.down();
+      await page.mouse.move(to.x, to.y, { steps: 6 });
+      await page.mouse.up();
+      await button.waitFor();
+      return measure();
+    };
+    const covered = ({ selected, button: at }: Measured) =>
+      selected.filter(
+        (line) =>
+          at !== null &&
+          line.left < at.right &&
+          at.left < line.right &&
+          line.top < at.bottom &&
+          at.top < line.bottom,
+      ).length;
+    const clear = async () => {
+      await page.evaluate(() => {
+        document.getSelection()?.removeAllRanges();
+        document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+      });
+      await expect.poll(() => button.count()).toBe(0);
+    };
+    try {
+      const { lines } = await measure();
+      expect(lines.length).toBeGreaterThan(1);
+      const first = lines[0] as Box;
+      const last = lines.at(-1) as Box;
+      const start = { x: first.left + 120, y: middle(first) };
+      const end = { x: last.right - 2, y: middle(last) };
+
+      // Dragged forward: under the last line, at the pointer.
+      const forward = await drag(start, end);
+      expect((forward.button as Box).top - last.bottom).toBeCloseTo(8, 1);
+      expect(centre(forward)).toBeCloseTo(along(forward.selected.at(-1) as Box, end.x), 0);
+      expect(covered(forward)).toBe(0);
+      await clear();
+
+      // Dragged backward: over the first line, at the pointer.
+      const back = await drag(end, start);
+      expect(first.top - (back.button as Box).bottom).toBeCloseTo(8, 1);
+      expect(centre(back)).toBeCloseTo(along(back.selected[0] as Box, start.x), 0);
+      expect(covered(back)).toBe(0);
+      await clear();
+
+      // No room under the last line: over the first one, still on none of the selected words.
+      await page.evaluate((bottom) => {
+        // The article starts a window down, so there is room to scroll whatever its length.
+        document.body.style.padding = "100vh 0 150vh";
+        scrollBy(0, bottom + 4);
+      }, last.bottom);
+      const low = await measure();
+      const lowFirst = low.lines[0] as Box;
+      const lowLast = low.lines.at(-1) as Box;
+      expect(low.window.height - lowLast.bottom).toBeLessThan(8);
+      const foot = await drag(
+        { x: lowFirst.left + 120, y: middle(lowFirst) },
+        { x: lowLast.right - 2, y: middle(lowLast) },
+      );
+      // A drag at the window's foot may scroll the page a little: measured as it stands now.
+      const footFirst = foot.lines[0] as Box;
+      const footLast = foot.lines.at(-1) as Box;
+      const height = (foot.button as Box).bottom - (foot.button as Box).top;
+      expect(foot.window.height - footLast.bottom).toBeLessThan(height + 16);
+      expect(footFirst.top - (foot.button as Box).bottom).toBeCloseTo(8, 1);
+      expect(covered(foot)).toBe(0);
+      expect((foot.button as Box).bottom).toBeLessThanOrEqual(foot.window.height);
+      await clear();
+    } finally {
+      await page.evaluate(() => {
+        document.body.style.padding = "";
+        scrollTo(0, 0);
+      });
+      await page.setViewportSize(size);
+    }
+  });
+
   it("lists highlights that can no longer be found when the page has changed", async () => {
     await session.context.unroute(URL);
     await serve(session.context, URL, await fixture("article-v2.html"));
@@ -593,7 +833,7 @@ describe("capturing an image on a live page (milestone 14)", () => {
     });
     await expect
       .poll(() => ui(page).locator(".message").textContent())
-      .toContain("Image captured to Ink & Wit");
+      .toContain("Image captured to Ink\u00a0&\u00a0Wit");
     // The capture is not a passage to find on the page, so it is never listed as lost (#269).
     await page.waitForTimeout(1000);
     expect(await ui(page).locator(".lost").count()).toBe(0);

@@ -352,7 +352,8 @@ describe("Shell", () => {
     me.mockResolvedValue({ id: "u1", name: "David", admin: false });
     await renderShell("/", { ...api(), me } as unknown as ReturnType<typeof api>);
     expect(screen.queryByRole("button", { name: "Sign in with a passkey" })).toBeNull();
-    expect(screen.getByRole("alert").textContent).toContain("Network down");
+    // The sentence as it came, once: no lead in front of it that says the same (decision 906).
+    expect(screen.getByRole("alert").textContent).toBe("Network down");
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     });

@@ -7,6 +7,7 @@
  */
 import type { Collection, Me } from "@library/schema";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AddDialog } from "./AddDialog";
 import { Account } from "./account";
 import type { Api } from "./api";
@@ -175,15 +176,21 @@ function AccountMenu({
   }, [open]);
   return (
     <div className="account" ref={root}>
-      {ask && waitingCount > 0 ? (
-        <SignOutCheck
-          count={waitingCount}
-          online={online}
-          onSend={() => void attempt(sendThenSignOut)}
-          onStay={() => setAsk(false)}
-          onDiscard={() => void attempt(() => signOut(true))}
-        />
-      ) : null}
+      {/* Drawn at the end of the document, not here in the sidebar (decision 913): in here it
+          took the plate's white for its words and its focus ring, on its own white card, and on
+          a phone the sheet it would be part of slides and clips it. */}
+      {ask && waitingCount > 0
+        ? createPortal(
+            <SignOutCheck
+              count={waitingCount}
+              online={online}
+              onSend={() => void attempt(sendThenSignOut)}
+              onStay={() => setAsk(false)}
+              onDiscard={() => void attempt(() => signOut(true))}
+            />,
+            document.body,
+          )
+        : null}
       {signOutFailed ? (
         <p role="alert" className="failure sign-out-failed">
           Could not sign out: signing out needs the network. Try again when you are online.
@@ -297,7 +304,7 @@ function useCounts(api: Api, me: Me | null | undefined): Partial<Counts> {
   return counts;
 }
 
-/** The width under which riso.css makes the sidebar a drawer behind More (keep the two in step). */
+/** The width under which riso.css makes the sidebar a sheet behind More (keep the two in step). */
 const PHONE = "(max-width: 800px)";
 
 export function Shell({
@@ -525,8 +532,9 @@ export function Shell({
       <main className="welcome">
         <div className="welcome-card">
           <Lockup />
+          {/* The client's own sentence (decision 906): a lead before it said the same twice. */}
           <Failure
-            message={`The library could not be reached: ${meError}`}
+            message={meError}
             onRetry={() => {
               setMeError(null);
               window.dispatchEvent(new Event("library:signed-in"));

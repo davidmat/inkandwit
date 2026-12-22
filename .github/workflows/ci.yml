@@ -15,9 +15,11 @@ concurrency:
 
 jobs:
   check:
-    name: Lint, type-check and test
+    name: Lint, type-check and test the rest
     runs-on: ubuntu-latest
-    # A full run takes about five minutes; a hung test should not hold the runner for six hours.
+    # The web app's tests run in the next job, beside this one (#480). A hung test should not hold
+    # the runner for six hours. A job cut at this limit shows as cancelled, and a deploy that
+    # called it deploys nothing (#481): when a run comes near the limit, find what grew.
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
@@ -29,8 +31,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The extension's tests run the built extension in headless Chromium (decision 122), and the
-      # web app's drop test runs in it too.
+      # The extension's tests run the built extension in headless Chromium (decision 122).
       # The runner's Microsoft package source can fail apt-get update (403 on 11/12/2026), which
       # stops Playwright's --with-deps install; nothing here needs it, so it is dropped first.
       - name: Drop the runner's Microsoft package source
@@ -47,7 +48,10 @@ jobs:
         # create, and silently falls back to running everything; point it at the remote one.
         env:
           TURBO_SCM_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
-        run: pnpm exec turbo run typecheck test build ${{ github.event_name == 'pull_request' && '--affected' || '' }}
+        run: pnpm exec turbo run typecheck test build ${{ github.event_name == 'pull_request' && '--affected' || '' }} --filter='!@library/web'
+      # The web app is type-checked and built here; its tests are the next job.
+      - name: Type-check and build the web app
+        run: pnpm exec turbo run typecheck build ${{ github.event_name == 'pull_request' && '--affected' || '' }} --filter=@library/web
       # Boundary tests read other packages' sources, which --affected does not follow: a change in
       # apps/web alone once broke @library/sources' test on main only, and every deploy after it.
       - name: Boundary tests (read other packages' sources)
@@ -57,3 +61,58 @@ jobs:
       # (decision 173). Runs the API Worker locally with wrangler dev; no Cloudflare credentials.
       - name: MCP conformance
         run: pnpm --filter @library/scripts conformance
+
+  # The web app's tests walk every harness screen in Chromium (decision 914), most of a full run's
+  # work: they run on three runners of their own, beside the other packages. The files are dealt
+  # by weight (`WeightedShards` in apps/web/vitest.config.ts), so each runner takes about a third.
+  web:
+    name: Web app tests (${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    # Each runner took 5 to 6 minutes, setup included, on 22/12/2026 (#480); the walk grows with
+    # every screen. A runner near this limit wants another walk part or another runner.
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # Turborepo compares against the base branch to find affected packages
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # On a pull request the tests run when the web app or a package it uses changed, as
+      # --affected decides in the other job; on main (a deploy) they always run.
+      - name: Find whether the web app changed
+        id: affected
+        env:
+          TURBO_SCM_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        run: |
+          if [ "${{ github.event_name }}" != pull_request ] ||
+            pnpm exec turbo run test --affected --dry=json | grep -q '"taskId": "@library/web#test"'; then
+            echo run=true >> "$GITHUB_OUTPUT"
+          fi
+      - name: Drop the runner's Microsoft package source
+        if: steps.affected.outputs.run == 'true'
+        run: (grep -rl packages.microsoft.com /etc/apt/sources.list.d || true) | xargs -r sudo rm -f
+      - name: Install Chromium for the browser tests
+        if: steps.affected.outputs.run == 'true'
+        run: pnpm --filter @library/web exec playwright install --with-deps chromium
+      - name: Test the web app
+        if: steps.affected.outputs.run == 'true'
+        run: pnpm exec turbo run test --filter=@library/web -- --shard=${{ matrix.shard }}/3
+
+  # The check main's ruleset requires (and deploy.yml waits for): it passes when every job above
+  # did, so a pull request merges only once the web app's tests have passed too.
+  all:
+    name: Lint, type-check and test
+    needs: [check, web]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.check.result }}" = success && test "${{ needs.web.result }}" = success

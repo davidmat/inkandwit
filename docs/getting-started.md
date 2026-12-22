@@ -22,7 +22,7 @@ The app never asks to be installed by itself. Its icon offers Add, Search, Chat 
 
 ## 3. Save things
 
-In the app, press `n` (or Add) and paste one or more links, or drop a PDF or EPUB on it. Dragging links or files over the Library, the Encyclopedia or a Collection saves them too. Press `/` to search.
+In the app, press `n` (or Add) and paste one or more links, or drop a PDF or EPUB on it; on a phone or a tablet, Add has a button to choose the files. Dragging links or files over the Library, the Encyclopedia or a Collection saves them too. Press `/` to search.
 
 ### From Chrome: the extension
 

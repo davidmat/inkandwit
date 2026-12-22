@@ -4508,6 +4508,99 @@
         ],
         "additionalProperties": false
       },
+      "LinkCheck": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "settings": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 2000
+                    }
+                  },
+                  "self": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "label",
+                  "title",
+                  "settings",
+                  "self"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "url",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "LinkCheckRequest": {
+        "type": "object",
+        "properties": {
+          "urls": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 8000,
+              "format": "uri"
+            }
+          }
+        },
+        "required": [
+          "urls"
+        ],
+        "additionalProperties": false
+      },
+      "LinkChecks": {
+        "type": "object",
+        "properties": {
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LinkCheck"
+            }
+          }
+        },
+        "required": [
+          "links"
+        ],
+        "additionalProperties": false
+      },
       "LinkEnd": {
         "type": "object",
         "properties": {
@@ -6732,6 +6825,9 @@
           },
           "status": {
             "$ref": "#/components/schemas/ItemStatus"
+          },
+          "shelf": {
+            "$ref": "#/components/schemas/Shelf"
           }
         },
         "required": [
@@ -8730,6 +8826,64 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ItemList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/links/check": {
+      "post": {
+        "operationId": "checkLinks",
+        "summary": "What each pasted link is before Add saves it: a feed, a page that names one, or a page",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "urls": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 8000,
+                      "format": "uri"
+                    }
+                  }
+                },
+                "required": [
+                  "urls"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkChecks"
                 }
               }
             }

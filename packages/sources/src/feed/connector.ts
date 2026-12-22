@@ -53,6 +53,22 @@ export const feedConnector: Connector<FeedItem, FeedCursor> = {
     return { address: url.href, settings: {} };
   },
 
+  async recognise(address, io) {
+    try {
+      const first = await read(address, null, io);
+      if (first === "unchanged") return null;
+      const parsed = parseFeed(first.body, first.url);
+      if (parsed.format !== "html")
+        return { settings: { address: first.url }, title: parsed.title, self: true };
+      const named = parsed.feeds[0];
+      return named
+        ? { settings: { address: named }, title: pageTitle(first.body), self: false }
+        : null;
+    } catch {
+      return null;
+    }
+  },
+
   async check(source, io) {
     const first = await read(source.address, source.cursor, io);
     if (first === "unchanged") return { unchanged: true };
@@ -220,4 +236,28 @@ export function decodeFeed(bytes: ArrayBuffer, contentType: string | null): stri
   } catch {
     return new TextDecoder("utf-8").decode(bytes);
   }
+}
+
+/** A numeric entity's character; one that names no character is left as it was written. */
+function character(code: number, written: string): string {
+  if (!Number.isSafeInteger(code) || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff))
+    return written;
+  return String.fromCodePoint(code);
+}
+
+/** A page's own title, from its `<title>`, with entities decoded; null when it has none. */
+function pageTitle(html: string): string | null {
+  const raw = /<title[^>]*>([^<]*)<\/title>/i.exec(html.slice(0, 100_000))?.[1];
+  if (!raw) return null;
+  const text = raw
+    .replace(/&#(\d+);/g, (whole, n) => character(Number(n), whole))
+    .replace(/&#x([0-9a-f]+);/gi, (whole, n) => character(Number.parseInt(n, 16), whole))
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text ? truncate(text, 200) : null;
 }

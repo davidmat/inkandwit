@@ -18,7 +18,7 @@ import { Dialog, Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
 import { notify } from "./notify";
 import { Welcome } from "./Setup";
 import { usePageTitle } from "./title";
-import { useMedia } from "./use-media";
+import { NO_HOVER, useMedia } from "./use-media";
 
 export const STATUS_LABEL: Record<Item["status"], string> = {
   queued: "Saving…",
@@ -47,12 +47,17 @@ export const SHELF_LABEL: Record<Shelf, string> = {
 
 /** The Library's views, as tabs: a shelf each except Done, and All, which includes Done. */
 export type LibraryView = "reading" | "reference" | "stacks" | "all";
-const VIEWS: { view: LibraryView; label: string; empty: string }[] = [
+/**
+ * `emptyTouch` is the empty shelf's line on a device that cannot do what `empty` names: no file
+ * is dropped on a phone, and no browser extension installed on one (decision 911).
+ */
+const VIEWS: { view: LibraryView; label: string; empty: string; emptyTouch?: string }[] = [
   {
     view: "reading",
     label: "Reading",
     empty:
       "Nothing to read. What you mean to read, watch or listen to lands here: add a link or a file, drop one on this page, or save from the browser extension.",
+    emptyTouch: "Nothing to read. What you mean to read, watch or listen to lands here.",
   },
   {
     view: "reference",
@@ -69,8 +74,15 @@ const VIEWS: { view: LibraryView; label: string; empty: string }[] = [
     view: "all",
     label: "All",
     empty: "Nothing saved yet. Add a link or a file, or drop one here.",
+    emptyTouch: "Nothing saved yet.",
   },
 ];
+
+/** What an empty shelf says, in the words of the device it is read on. */
+function emptyLine(view: LibraryView, touch: boolean): string | undefined {
+  const shelf = VIEWS.find((v) => v.view === view);
+  return (touch ? shelf?.emptyTouch : undefined) ?? shelf?.empty;
+}
 
 /** The view a Library address asks for: `?shelf=` names it, Reading by default. */
 export function viewFrom(search: string): LibraryView {
@@ -446,6 +458,7 @@ export function Library({
   initialFilter?: AllFilter;
 }) {
   const [filter, setFilter] = useState<AllFilter>(view === "all" ? initialFilter : {});
+  const touch = useMedia(NO_HOVER);
   // Reading and Reference are sections, named by the shell; a tab of Reading names its view.
   usePageTitle(
     view === "reading" || view === "reference" ? null : VIEWS.find((v) => v.view === view)?.label,
@@ -735,9 +748,7 @@ export function Library({
                   )
                 }
               >
-                {filtered
-                  ? "Nothing here matches these filters."
-                  : VIEWS.find((v) => v.view === view)?.empty}
+                {filtered ? "Nothing here matches these filters." : emptyLine(view, touch)}
               </Empty>
             ) : (
               <ul aria-label="Saved items" className="cards lib-rows" ref={list}>

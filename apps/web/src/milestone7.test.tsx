@@ -363,6 +363,29 @@ describe("Periodicals", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("says once that nothing of Periodicals could be loaded, with one Try again for all of it", async () => {
+    const down = new Error("Ink & Wit could not answer just now.");
+    const sources = vi
+      .fn()
+      .mockRejectedValueOnce(down)
+      .mockResolvedValue({ sources: [source({})] });
+    const entries = vi
+      .fn()
+      .mockRejectedValueOnce(down)
+      .mockResolvedValue({ entries: [entry({})], next: null });
+    render(<Periodicals api={api({ sources, entries })} />);
+    // The subscriptions and the entries failed together: one line and one button, not a frame
+    // in every pane (decision 909).
+    const alerts = await screen.findAllByRole("alert");
+    expect(alerts.map((a) => a.textContent)).toEqual(["Ink & Wit could not answer just now."]);
+    expect(screen.getAllByRole("button", { name: "Try again" })).toHaveLength(1);
+    expect(screen.queryByRole("navigation", { name: "Sources" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("list", { name: "Entries" })).toBeTruthy();
+    expect(await screen.findByRole("list", { name: "Subscriptions" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("shows a failure when the entries of another source cannot load", async () => {
     const entries = vi
       .fn()

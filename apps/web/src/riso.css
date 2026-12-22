@@ -446,7 +446,7 @@ div.cards > .card,
 }
 
 /* App shell (Shell.tsx): the plate sidebar on desktop; on phones a top bar, a tab bar and the
-   sidebar as a drawer behind "More". */
+   sidebar as a sheet behind "More". */
 
 .app {
   display: grid;
@@ -769,18 +769,25 @@ a.nav-group:hover {
     color: #10163a;
   }
 
+  /* More's panel is a sheet that rises from the tab bar, where More is (#391, decision 904): it
+     slid in from the left, across the screen from the button that opened it. It is as tall as
+     what it holds, and scrolls under the top bar's height on a short screen. */
   .sidebar {
+    border-radius: 20px 20px 0 0;
     bottom: 0;
+    gap: 6px;
+    height: auto;
     left: 0;
+    max-height: calc(100dvh - 56px - var(--safe-top));
     position: fixed;
-    top: 0;
-    transform: translateX(-105%);
+    right: 0;
+    top: auto;
+    transform: translateY(105%);
     /* Hidden once it has slid away, so nothing in it can be reached by Tab or read (#276). */
     transition:
       transform 0.2s ease,
       visibility 0s linear 0.2s;
     visibility: hidden;
-    width: min(300px, 86vw);
     z-index: 30;
   }
 
@@ -791,13 +798,39 @@ a.nav-group:hover {
   }
 
   .sidebar {
-    padding: calc(22px + var(--safe-top)) 14px calc(16px + var(--safe-bottom))
+    padding: 14px calc(14px + var(--safe-right)) calc(16px + var(--safe-bottom))
       calc(14px + var(--safe-left));
     scroll-padding-bottom: calc(16px + var(--safe-bottom));
   }
 
+  /* The top bar behind the sheet has the name, Add and Search: the sheet holds what it lacks, and
+     its Close stands at the end of its first row. */
+  .sidebar-head .wordmark,
+  .sidebar-head .offline-badge,
+  .sidebar .sidebar-actions {
+    display: none;
+  }
+
+  .sidebar-head {
+    padding: 0;
+    position: absolute;
+    right: calc(14px + var(--safe-right));
+    top: 14px;
+  }
+
   .sidebar-head .drawer-close {
     display: inline-flex;
+  }
+
+  .sidebar .account {
+    margin-top: 8px;
+  }
+
+  /* While More's sheet is open a notice lies under it and its scrim (decision 913): a notice
+     that stays until it is closed stood over the sheet's last rows, Sign out among them. It is
+     there again when the sheet closes. */
+  .app[data-drawer="open"] .notices {
+    z-index: 22;
   }
 
   .app[data-drawer="open"] .scrim {
@@ -903,8 +936,9 @@ a.nav-group:hover {
     gap: 14px;
     padding: calc(18px + var(--safe-top)) 0 calc(14px + var(--safe-bottom));
     /* The account menu opens out of the rail, over the page: the rail and what opens from it
-       lie above whatever the page positions (a card, a row's hit area). */
-    z-index: 30;
+       lie above whatever the page positions (a card, a row's hit area), a notice at the page's
+       foot too (decision 913), which stood over the menu's last rows. */
+    z-index: 46;
   }
 
   .sidebar-head .wordmark,
@@ -1324,13 +1358,24 @@ footer {
   max-width: 560px;
 }
 
+/* One column as wide as the line above it, and three cards in a row only where each has the
+   room for its address and its buttons on one line (decision 911): a row of three at a
+   tablet's width broke both in two. */
 .ways {
   display: grid;
   gap: 14px;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   list-style: none;
   margin: 16px 0 0;
+  max-width: 560px;
   padding: 0;
+}
+
+@media (min-width: 1280px) {
+  .ways {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-width: none;
+  }
 }
 
 .ways > li {
@@ -1384,6 +1429,18 @@ footer {
 }
 
 .copy-row button {
+  margin: 0;
+}
+
+/* What is done with the address stands under it: buttons of one height in one row. */
+.way-buttons {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.way-buttons > * {
   margin: 0;
 }
 
@@ -1567,6 +1624,23 @@ footer {
   margin: 12px 0 20px;
 }
 
+/* On a phone the All view's three filters are one row that scrolls sideways and runs to the
+   screen's edges, as Search's are (decision 838): they stood in two rows (#391). The row's own
+   padding keeps a field's ring and its 44 pixels whole where the row cuts what scrolls. */
+@media (max-width: 800px) {
+  .filters.all-filters {
+    flex-wrap: nowrap;
+    margin: 6px calc(-16px - var(--safe-right)) 14px calc(-16px - var(--safe-left));
+    overflow-x: auto;
+    padding: 6px calc(16px + var(--safe-right)) 6px calc(16px + var(--safe-left));
+    scrollbar-width: none;
+  }
+
+  .filters.all-filters select {
+    flex: none;
+  }
+}
+
 /* Two columns on wide screens: the main list, and a narrower side column for managing it. */
 
 .content > :has(> .split) {
@@ -1628,6 +1702,11 @@ footer {
   display: grid;
   font-weight: 600;
   gap: 4px;
+}
+
+/* A form's own button is as wide as its words, at the form's left edge (decision 908). */
+.stack-form > button {
+  justify-self: start;
 }
 
 .summary {
@@ -1702,24 +1781,28 @@ footer {
   justify-self: start;
 }
 
-/* A title edited in place: its words start at the page's edge, not its border's (#362), and it
-   gives way to what shares its row on a narrow screen. */
-input.title-input {
+/* A title edited in place: its words start at the page's edge, not its border's (#362). It wraps
+   and is as tall as its words (`TitleField`, decision 908), so a long title is never cut. */
+textarea.title-input {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
-  flex: 1;
+  display: block;
   font-size: var(--text-display-l);
   font-weight: 800;
   letter-spacing: -0.03em;
+  line-height: 1.15;
   margin-left: -10px;
   min-height: 0;
   min-width: 0;
+  overflow: hidden;
   padding: 2px 8px;
+  resize: none;
+  width: calc(100% + 10px);
 }
 
-input.title-input:hover,
-input.title-input:focus {
+textarea.title-input:hover,
+textarea.title-input:focus {
   border-color: var(--ink-line);
 }
 
@@ -1814,6 +1897,29 @@ textarea.draft-body {
   display: grid;
   gap: 8px;
   padding-left: 18px;
+}
+
+/* A source of an answer is one line (#388): its title is cut, what is counted beside it is not. */
+.citations > li {
+  min-width: 0;
+}
+
+.citation-line {
+  align-items: baseline;
+  display: flex;
+  gap: 0.35em;
+  min-width: 0;
+}
+
+.citation-line > a {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.citation-line > small {
+  flex: none;
 }
 
 /* A draft's sources under their numbers: the passage or the note is a line under the title. */
@@ -2116,6 +2222,61 @@ html:has(.dialog-backdrop) {
   width: 100%;
 }
 
+/* What Save does with each link (decision 851): the link, then its choice. The choices are one
+   column, as wide as the longest of them and never more than most of the dialog, so they stand
+   under one another whatever each says (decision 911). */
+.link-plan {
+  column-gap: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(62%);
+  list-style: none;
+  margin: 0;
+  max-height: 40vh;
+  overflow-y: auto;
+  padding: 0;
+  row-gap: 6px;
+}
+
+.link-plan-row {
+  align-items: center;
+  display: grid;
+  gap: 4px 10px;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.link-plan-link {
+  font-size: var(--text-label);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.add-dialog .link-plan-row label {
+  margin: 0;
+  min-width: 0;
+}
+
+.link-plan-row select {
+  min-width: 0;
+  text-overflow: ellipsis;
+  width: 100%;
+}
+
+/* What is said of a link's check has the row's whole width, under the link. */
+.link-plan-row > .meta {
+  grid-column: 1 / -1;
+}
+
+/* On a phone each link has a line and its choice the next, both the dialog's width. */
+@media (max-width: 480px) {
+  .link-plan {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 12px;
+  }
+}
+
 .drop-area {
   border: 2px dashed var(--ink-line);
   border-radius: var(--radius-note);
@@ -2128,6 +2289,15 @@ html:has(.dialog-backdrop) {
 .drop-area[data-over="true"] {
   background: var(--paper);
   border-color: var(--focus);
+}
+
+/* Nothing is dropped where nothing hovers: the files are a button, and the frame that says
+   where a dropped file lands is not drawn (decision 911). */
+@media (any-hover: none) {
+  .drop-area {
+    border: 0;
+    padding: 0;
+  }
 }
 
 .item-actions {
@@ -2300,6 +2470,31 @@ html:has(.dialog-backdrop) {
 .comments .reply label {
   flex: 1;
   width: 100%;
+}
+
+/* A button is as wide as its words (decision 908): stretched over the form's width, pale while
+   there was nothing to send, it read as a field that could not be typed in. */
+.comment-form > button {
+  align-self: flex-start;
+}
+
+/* A reply is one row: the field takes the room, and the button stands level with it. */
+.comments .reply {
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+.comments .reply label {
+  min-width: 0;
+}
+
+.comments .reply input {
+  width: 100%;
+}
+
+.comments .reply button {
+  flex: none;
+  margin: 0;
 }
 
 .comment-form .chip:focus-within {
@@ -2492,8 +2687,23 @@ button.link {
   padding-left: 14px;
 }
 
+/* Who said it and when, on one line: a long name is cut before its time is pushed under it. */
+.chat-author {
+  align-items: baseline;
+  display: flex;
+  gap: 0.4em;
+}
+
+.chat-author strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .chat-author time {
   color: var(--ink-muted);
+  flex: none;
   font-size: var(--text-small);
 }
 
@@ -2586,10 +2796,19 @@ button.link {
   position: sticky;
 }
 
+/* The field grows with what is written in it, in script (#388), and scrolls past its ceiling. */
 .chat-compose textarea {
   flex: 1 1 14rem;
   font: inherit;
-  resize: vertical;
+  max-height: min(40vh, 15rem);
+  overflow-y: auto;
+  resize: none;
+}
+
+/* A day of the conversation, said once over its first message. */
+.chat-day .day-label {
+  margin: 4px 0 0;
+  text-align: center;
 }
 
 /* Media captures (milestone 14): captured images in the list, figures on Encyclopedia pages. */
@@ -2712,8 +2931,9 @@ button.link {
   margin: 0;
 }
 
-/* Offline, and the page is not kept on this device: nothing went wrong, so no red (#382). */
-.failure.offline {
+/* Offline or out of reach, or the thing is not there: nothing went wrong, so no red (#382,
+   decision 906). */
+.failure.calm {
   border-color: var(--ink-line);
   color: var(--ink-muted);
 }
@@ -2788,6 +3008,13 @@ button.link {
   text-decoration: none;
 }
 
+/* A link in a menu is a row like a button: its words stand in the middle of the row's height,
+   where a block's words stood a pixel and a half higher than its neighbours'. */
+.menu-items > a {
+  align-items: center;
+  display: flex;
+}
+
 .menu-items > button:hover,
 .menu-items > a:hover,
 .menu-items > button:focus-visible,
@@ -2823,7 +3050,7 @@ button.link {
   gap: 16px;
   justify-content: space-between;
   min-height: 36px;
-  padding: 4px 10px;
+  padding: 3px 10px;
 }
 
 /* Under 700 pixels a column of text is as wide as the window: there is no line to make longer. */
@@ -2870,6 +3097,15 @@ button.link {
   letter-spacing: 0.3em;
   margin: 0;
   text-transform: uppercase;
+  text-wrap: balance;
+}
+
+/* On a phone the card is narrower than the first small line at its full spacing, and its last
+   word stood alone on a second line (decision 910). */
+@media (max-width: 480px) {
+  .lockup-small {
+    letter-spacing: 0.18em;
+  }
 }
 
 .lockup-name {
@@ -3147,7 +3383,7 @@ button.large {
 }
 
 /* A title edited in place (a draft's) is printed like every page's title. */
-input.title-input {
+textarea.title-input {
   text-shadow: var(--overprint-x) var(--overprint-y) 0 var(--pink);
 }
 
@@ -3262,6 +3498,9 @@ input.title-input {
   max-height: calc(100vh - 80px);
   overflow-y: auto;
   padding-left: 24px;
+  /* What scrolls cuts what reaches past its edge: room for the focus ring of a field as wide as
+     the column (3 pixels, 2 off the field). */
+  padding-right: 6px;
   position: sticky;
   scroll-margin-top: 72px;
   top: 64px;
@@ -3589,6 +3828,16 @@ input.title-input {
     padding-top: 14px;
     top: calc(56px + var(--safe-top));
     z-index: 18;
+  }
+}
+
+/* A phone held upright has no room beside the sheet: a strip of 30 pixels showed cut letters and
+   took no finger. The sheet is the screen's width there, between the two bars (decision 907). */
+@media (max-width: 480px) {
+  .reader-page[data-details] .reader-rail {
+    border-left: 0;
+    padding-left: calc(20px + var(--safe-left));
+    width: 100%;
   }
 }
 
@@ -4564,15 +4813,18 @@ button.quiet-action {
   padding: 0;
 }
 
+/* A source's name, and what became of it. A long answer goes under the name: beside it, it left
+   the name a column one letter wide on a phone (decision 909). */
 .import-report li {
   align-items: baseline;
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 0 12px;
 }
 
 .import-report .grow {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 12rem;
+  min-width: min(12rem, 100%);
   overflow-wrap: anywhere;
 }
 
@@ -4641,6 +4893,14 @@ button.quiet-action {
 
 .periodicals[data-panes="1"] .feed-list .feed-sources {
   padding: 6px 0 24px;
+}
+
+/* Where the list is the page, what stands in its place starts at the page's edge, as on every
+   other page: the inset of a column among columns set it 14 pixels in. */
+.periodicals[data-panes="1"] .feed-list .empty,
+.periodicals[data-panes="1"] .feed-list .failure,
+.periodicals[data-panes="1"] .feed-list .loading {
+  margin-inline: 0;
 }
 
 /* On an upright tablet the article is the reader's column, in the middle of the page. */
@@ -4766,8 +5026,8 @@ button.chip[aria-pressed="true"] {
   padding: 0 1px;
 }
 
-/* A draft's title is one line of input: keep long titles readable on phones. Type this small
-   carries no overprint, which would read as a blur (#383). */
+/* A draft's title on a phone is a size smaller, so that most titles are two lines at most. Type
+   this small carries no overprint, which would read as a blur (#383). */
 @media (max-width: 800px) {
   .draft-form .title-input {
     font-size: var(--text-heading);
@@ -5115,11 +5375,13 @@ button.small {
   text-transform: uppercase;
 }
 
+/* Each figure is as wide as its words (decision 910): in four equal columns the caption of the
+   second, a sentence, stood in four short lines under its number. */
 .run-figures {
   align-items: start;
-  display: grid;
-  gap: 12px 20px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
   margin: 6px 0 4px;
 }
 
@@ -5127,6 +5389,7 @@ button.small {
   display: flex;
   flex-direction: column-reverse;
   gap: 2px;
+  min-width: 4.5rem;
 }
 
 .run-figures dt {
@@ -5145,6 +5408,18 @@ button.small {
 .settings-add input:not([type="checkbox"], [type="radio"], [type="date"]) {
   flex: 1 1 8rem;
   min-width: 0;
+}
+
+/* Two answers to one question (Want more, Want less): where the line is full they go to the next
+   one together (decision 910). */
+.settings-add-answers {
+  display: inline-flex;
+  flex: none;
+  gap: 8px;
+}
+
+.settings-add-answers button {
+  margin: 0;
 }
 
 /* A form whose one field has its label in words above it (Invitations, E-mail address): the button
@@ -5188,7 +5463,15 @@ button.small {
 }
 
 .passkey-add {
-  margin: 14px 0 0;
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 10px;
+}
+
+.passkey-add button {
+  margin: 0;
 }
 
 .passkey-ask {
@@ -5220,6 +5503,18 @@ button.large.with-google {
   width: 26px;
 }
 
+/* Inside the shell (a signed-in member confirming something) what stands under the page's title
+   is as wide as the signed-out card, so its one button is a button and not a bar across the page
+   (decision 910). */
+.content > .sign-in > :not(.page-header) {
+  max-width: 28rem;
+}
+
+/* What went wrong stands clear of the button above it. */
+.sign-in > [role="alert"] {
+  margin: 14px 0 0;
+}
+
 /* The way back in for a member without a passkey, under the sign-in button, and the way back
    to that button from its page. */
 .sign-in-help {
@@ -5245,10 +5540,6 @@ button.large.with-google {
 
   .run-row .card-kind {
     grid-column: 1 / -1;
-  }
-
-  .run-figures {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .memory-actions {
@@ -5392,14 +5683,69 @@ kbd {
   display: block;
 }
 
-.settings-page #appearance-section fieldset label {
+/* A choice among a few on a page of settings (decision 910): its values side by side with the
+   chosen one filled, as in the reader's menu (decision 834). Here they are radio buttons, as a
+   form's choice is: the button itself is not drawn and lies over its value, so the value is what
+   is pressed and what holds the focus. */
+.segments {
   display: inline-flex;
-  gap: 6px;
-  margin: 8px 20px 8px 0;
+  margin: 8px 0;
+}
+
+.segments label {
+  align-items: center;
+  border: 2px solid var(--ink-line);
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  font: 600 var(--text-meta) / 1 var(--font-display);
+  justify-content: center;
+  margin: 0;
+  min-height: 30px;
+  padding: 0 12px;
+  position: relative;
+}
+
+.segments label:hover {
+  background: var(--paper-raised);
+}
+
+.segments label + label {
+  border-left: 0;
+}
+
+.segments label:first-child {
+  border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+}
+
+.segments label:last-child {
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+}
+
+.segments label:has(input:checked) {
+  background: var(--action);
+  color: var(--on-action);
+}
+
+.segments label:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  z-index: 1;
+}
+
+.segments input[type="radio"] {
+  appearance: none;
+  cursor: pointer;
+  height: 100%;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  position: absolute;
+  width: 100%;
 }
 
 /* A choice among a few in a fieldset of several things (Reading's text size and lines): its name,
-   then its values in a row, spaced as Appearance's are. */
+   then its values, joined as Appearance's are. */
 .settings-page .choice-row {
   align-items: center;
   display: flex;
@@ -5409,12 +5755,6 @@ kbd {
 .settings-page .choice-row .choice-label {
   font-weight: 600;
   min-width: 6em;
-}
-
-.settings-page .choice-row label {
-  display: inline-flex;
-  gap: 6px;
-  margin: 8px 20px 8px 0;
 }
 
 /* On a phone a choice's name stands over its values, which then fit on one line (#390): beside
@@ -5548,6 +5888,15 @@ kbd {
   white-space: nowrap;
 }
 
+/* On a phone what the panel is about has a line of its own, and its buttons the next: beside
+   them it left room for one button and pushed the other under it. */
+@media (max-width: 480px) {
+  .floating.popover > .popover-about {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
+
 /* On a touch screen the buttons are finger-sized. */
 @media (pointer: coarse) {
   .floating.popover button,
@@ -5600,11 +5949,27 @@ kbd {
    a hit area of 44 by 44 pixels or more, and no two areas overlap. A field is drawn that tall. A
    button, a chip or a link keeps the shape it is drawn with, and its hit area grows around it
    (`::after`) into room its own margin or its row's gap keeps free. A link in a sentence stays
-   text. `apps/web/test/touch.test.ts` presses every control on every screen of the harness. */
+   text. The walk in `apps/web/test/walk.ts` presses every control on every screen of the harness. */
+/* Back, on and the speed, under a recording's player, saved or in an entry (decisions 852, 915). */
+.player-controls {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 8px 0 0;
+}
+
+.player-controls label {
+  align-items: center;
+  display: inline-flex;
+  font-size: var(--text-label);
+  gap: 6px;
+}
+
 @media (pointer: coarse) {
   /* 16px or more in a field: Safari on the iPhone zooms the page in for anything smaller. A title
-     edited in place is a page's title, far larger already, and keeps its size. */
-  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], .title-input),
+     edited in place is a page's title, far larger already, and keeps its size by its own rule. */
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]),
   select,
   textarea,
   .add-dialog textarea,
@@ -5613,8 +5978,10 @@ kbd {
     min-height: 44px;
   }
 
-  input.title-input {
+  /* A title of one line stands in the middle of its 44 pixels, as a field's words do. */
+  textarea.title-input {
     min-height: 44px;
+    padding-block: 8px;
   }
 
   /* The hit area: 44 pixels or more each way, centred on what is drawn. */
@@ -5652,9 +6019,11 @@ kbd {
     position: absolute;
   }
 
-  /* Buttons are drawn a little taller than with a mouse: 40 pixels, a small one 36. */
+  /* Buttons are drawn a little taller than with a mouse: 40 pixels, a small one 36. So is the
+     button that chooses files, which stands alone where nothing is dropped (decision 911). */
   button,
-  a.button {
+  a.button,
+  .upload {
     min-height: 40px;
   }
 
@@ -5729,12 +6098,6 @@ kbd {
     min-height: 44px;
   }
 
-  /* A link in a menu sits in the middle of its 44 pixels, as a button's words do. */
-  .menu-items > a {
-    align-items: center;
-    display: flex;
-  }
-
   /* The small buttons of the reader's details: drawn at 36, with rows 44 apart. */
   .reader-rail button:not(.chip, .icon-button) {
     margin-block: 4px;
@@ -5790,6 +6153,11 @@ kbd {
     width: 20px;
   }
 
+  /* A value of a choice on a settings page is wide enough for a thumb, whatever its word. */
+  .segments label {
+    min-width: 52px;
+  }
+
   /* A row of a list: the title's hit area is all of the row's text. The site's name under a
      Library row's title is text on every screen (decision 820): the reader and the row's menu
      open the original. */
@@ -5811,6 +6179,7 @@ kbd {
   .cards.compact > li > a:first-child::after,
   .card-refs > li > a::after,
   .citations > li > a::after,
+  .citation-line > a::after,
   .feed-files > li > a::after,
   .rail-links > li > div:first-child > a::after {
     content: "";
@@ -5850,6 +6219,12 @@ kbd {
     padding-block: 11px;
   }
 
+  /* An Acquisition's title is a row of one line on its card: in its middle too, where it stood
+     at the row's top with the rest of the row empty under it (#388). */
+  .bulletin-card > .item-row {
+    align-items: center;
+  }
+
   /* The entry's title is a link to the original: all of the heading is. */
   .feed-article-header h1 a {
     display: block;
@@ -5882,5 +6257,11 @@ kbd {
   .cite a {
     margin: -8px;
     padding: 8px;
+  }
+
+  /* The player's moves (decision 852): a finger's height each. */
+  .player-controls button {
+    min-height: 44px;
+    min-width: 44px;
   }
 }

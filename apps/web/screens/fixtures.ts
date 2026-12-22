@@ -1219,8 +1219,9 @@ export const CARDS: Card[] = [
     state: "seen",
     body: "Cited in a passage you highlighted: the original 2019 essay.",
     actions: [
-      { key: "accept", label: "Save to Library" },
-      { key: "decline", label: "Not for me" },
+      // The API's own words for an Acquisition's two buttons (`actionsOf` in apps/api/src/cards.ts).
+      { key: "accept", label: "Accept" },
+      { key: "decline", label: "Decline" },
     ],
     acquisition: {
       id: "aq1",
@@ -1360,7 +1361,8 @@ export const CHAT: ChatMessage[] = [
     id: "m1",
     author: "owner",
     body: "What have I read about undo for agents?",
-    createdAt: NOW - 2 * HOUR,
+    // The conversation began the day before, so Chat shows a day said once over its messages.
+    createdAt: NOW - DAY - 2 * HOUR,
   }),
   msg({
     id: "m2",
@@ -1386,7 +1388,7 @@ export const CHAT: ChatMessage[] = [
     outside:
       "Event sourcing is the usual name for keeping every change as a record you can replay.",
     steps: ["Searched the library for “undo agents”", "Read Agent scaffolding"],
-    createdAt: NOW - 2 * HOUR + 30_000,
+    createdAt: NOW - DAY - 2 * HOUR + 30_000,
   }),
   msg({
     id: "m3",

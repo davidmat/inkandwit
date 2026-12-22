@@ -38,7 +38,7 @@ import { SignInWaysSection } from "./SignInWays";
 import { TermsLine } from "./Terms";
 import { ThisDeviceSection } from "./ThisDevice";
 import { usePageTitle } from "./title";
-import { useMedia } from "./use-media";
+import { NO_HOVER, useMedia } from "./use-media";
 import { isoDay, Time } from "./when";
 
 const lines = (text: string) =>
@@ -90,7 +90,7 @@ function LibrarianRunsSection({ api }: { api: Api }) {
   const [list, setList] = useState<LibrarianRunList | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    api.librarianRuns().then(setList, (e: unknown) => setError(String(e)));
+    api.librarianRuns().then(setList, (e: unknown) => setError((e as Error).message));
   }, [api]);
   const sum = list?.last30Days;
   return (
@@ -101,12 +101,11 @@ function LibrarianRunsSection({ api }: { api: Api }) {
     >
       <h2 id="librarian-runs">The Librarian's runs</h2>
       <p className="muted">
-        <small>
-          What each run did, and how much of what it wrote is found in the sources it cites.
-        </small>
+        What each run did, and how much of what it wrote is found in the sources it cites.
       </p>
       {error ? <p role="alert">{error}</p> : null}
-      {sum ? (
+      {/* With no run yet there is nothing to sum: "0 Runs" stood over "No runs yet." */}
+      {sum && sum.runs > 0 ? (
         <>
           <p className="run-figures-caption" id="librarian-runs-30">
             The last 30 days
@@ -162,6 +161,13 @@ const MEMORY_LABEL: Record<OwnerMemoryKind, string> = {
   fact: "Fact",
   event: "Event",
   task: "Task",
+};
+
+/** What the add row's empty field asks for, by the kind chosen beside it. */
+const MEMORY_ASK: Record<OwnerMemoryKind, string> = {
+  fact: "About you",
+  event: "Coming up",
+  task: "To do",
 };
 
 /**
@@ -227,11 +233,9 @@ function OwnerMemorySection({ api }: { api: Api }) {
     <section aria-labelledby="owner-memory" id="owner-memory-section" className="settings-section">
       <h2 id="owner-memory">What the Librarian knows about you</h2>
       <p className="muted">
-        <small>
-          Facts, events and tasks you mentioned in Chat or a comment, or wrote here. The Librarian
-          reads the current ones when it answers you in Chat or a comment. Standing instructions
-          belong in your <a href={partHref("librarian")}>Notes to the Librarian</a>.
-        </small>
+        Facts, events and tasks you mentioned in Chat or a comment, or wrote here. The Librarian
+        reads the current ones when it answers you in Chat or a comment. Standing instructions
+        belong in your <a href={partHref("librarian")}>Notes to the Librarian</a>.
       </p>
       {error ? <p role="alert">{error}</p> : null}
       {memories?.length === 0 ? <p className="muted">Nothing kept yet.</p> : null}
@@ -344,6 +348,7 @@ function OwnerMemorySection({ api }: { api: Api }) {
         </select>
         <input
           aria-label="What the Librarian should know"
+          placeholder={MEMORY_ASK[kind]}
           value={body}
           maxLength={500}
           onChange={(e) => setBody(e.target.value)}
@@ -363,6 +368,13 @@ function OwnerMemorySection({ api }: { api: Api }) {
 }
 
 const KIND_LABEL: Record<InterestKind, string> = { topic: "Topic", author: "Author", site: "Site" };
+
+/** What the add row's empty field asks for, by the kind chosen beside it. */
+const INTEREST_ASK: Record<InterestKind, string> = {
+  topic: "A topic",
+  author: "An author's name",
+  site: "A site's address",
+};
 
 /** How many interests the profile shows before "Show all": the strongest, either way. */
 export const INTERESTS_SHOWN = 10;
@@ -429,11 +441,9 @@ function InterestProfileSection({ api }: { api: Api }) {
     >
       <h2 id="interest-profile">Interest profile</h2>
       <p className="muted">
-        <small>
-          Learned from what you save, read, highlight, accept, decline and dismiss. Your corrections
-          win over what was learned: choose one to set it, and once more to go back to what was
-          learned.
-        </small>
+        Learned from what you save, read, highlight, accept, decline and dismiss. Your corrections
+        win over what was learned: choose one to set it, and once more to go back to what was
+        learned.
       </p>
       {error ? <p role="alert">{error}</p> : null}
       {interests?.length === 0 ? <p className="muted">Nothing learned yet.</p> : null}
@@ -514,11 +524,19 @@ function InterestProfileSection({ api }: { api: Api }) {
             </option>
           ))}
         </select>
-        <input aria-label="Name" value={key} onChange={(e) => setKey(e.target.value)} />
-        <button type="submit">Want more</button>
-        <button type="button" onClick={(e) => void add(e, -1)}>
-          Want less
-        </button>
+        <input
+          aria-label="Name"
+          placeholder={INTEREST_ASK[kind]}
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+        />
+        {/* The two answers are one thing: on a phone they go to the next line together. */}
+        <span className="settings-add-answers">
+          <button type="submit">Want more</button>
+          <button type="button" onClick={(e) => void add(e, -1)}>
+            Want less
+          </button>
+        </span>
       </form>
     </section>
   );
@@ -702,7 +720,7 @@ export const PARTS = [
  * keyboard either, so the shortcuts are not listed there (#390). The question is asked of every
  * pointer the device has: an iPad beside a trackpad lists them.
  */
-export const NO_KEYBOARD = "(any-hover: none)";
+export const NO_KEYBOARD = NO_HOVER;
 const DEVICE_WITHOUT_KEYS = "Notifications, offline copies, appearance and reading.";
 
 export type PartId = (typeof PARTS)[number]["id"];
@@ -906,10 +924,8 @@ export function MembershipPage({
           </p>
         ) : null}
         <p className="muted">
-          <small>
-            The Librarian reads these on every run. A change is saved as you make it, and it follows
-            it from its next run.
-          </small>
+          The Librarian reads these on every run. A change is saved as you make it, and it follows
+          it from its next run.
         </p>
         <Field save={save} name="interests" label="Interests (one per line)">
           <textarea
@@ -1037,10 +1053,8 @@ export function MembershipPage({
       <fieldset aria-label="Publicist" id="publicist-section">
         <legend>The Publicist</legend>
         <p className="muted">
-          <small>
-            Pitches follow how much you read and highlight: none in a quiet week, up to the number
-            below in a busy one. A change is saved as you make it.
-          </small>
+          Pitches follow how much you read and highlight: none in a quiet week, up to the number
+          below in a busy one. A change is saved as you make it.
         </p>
         {/* biome-ignore lint/a11y/useSemanticElements: a fieldset inside a fieldset would need a legend's layout. */}
         <div className="field" role="group" aria-labelledby="pitch-formats">
@@ -1132,9 +1146,7 @@ export function MembershipPage({
         {keys ? (
           <section aria-labelledby="shortcuts" id="shortcuts-section" className="settings-section">
             <h2 id="shortcuts">Keyboard shortcuts</h2>
-            <p className="muted">
-              <small>They work anywhere except while typing in a field.</small>
-            </p>
+            <p className="muted">They work anywhere except while typing in a field.</p>
             <ShortcutList shortcuts={SHORTCUTS} />
             <h3>In Periodicals</h3>
             <ShortcutList shortcuts={PERIODICALS_SHORTCUTS} />

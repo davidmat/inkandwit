@@ -1,7 +1,7 @@
 /**
  * The screen harness (decision 293): every screen of the web app with its states, served on the
  * fixtures by Vite in the `screens` mode and opened in Playwright's Chromium. `shoot.ts` saves
- * pictures of them; `test/a11y.test.ts` checks them for contrast and keyboard use.
+ * pictures of them; `test/walk.ts` checks them for contrast, keyboard use, touch sizes and a way out.
  */
 
 import { join } from "node:path";
@@ -52,6 +52,64 @@ export async function markDone(page: Page, row = 0) {
   await page.locator(".menu-items").getByRole("button", { name: "Done", exact: true }).click();
 }
 
+/**
+ * Fills the outbox as a member's changes made offline fill it (decision 484): two that wait,
+ * and one the API refused for good. The changes go in through the app's own module, so its
+ * stores are the ones the app opens. It is a string because it is the page that imports that
+ * module, by the address the page itself loads it from: as a function, the test runner would
+ * rewrite the import for its own process.
+ */
+const FILL_OUTBOX = `
+  import("/src/outbox.ts").then(async (outbox) => {
+    const change = { user: "u1", method: "POST", body: {}, createdAt: Date.now() };
+    await outbox.add({
+      ...change,
+      key: "screens-1",
+      path: "/items/a1/highlights",
+      label: "Highlight “general methods that use computation”",
+      kind: "highlight",
+      subject: "a1",
+    });
+    await outbox.add({
+      ...change,
+      key: "screens-2",
+      path: "/items/a1/notes",
+      label: "Note “For the talk: lead with the undo log.”",
+      kind: "note",
+      subject: "a1",
+    });
+    const base = await new Promise((resolve, reject) => {
+      const open = indexedDB.open("library-outbox");
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    await new Promise((resolve, reject) => {
+      const write = base.transaction("refused", "readwrite");
+      write.objectStore("refused").add({
+        user: "u1",
+        key: "screens-3",
+        label: "Note “Still missing: anything on agents working together.”",
+        error: "This item is in Deleted.",
+        status: 404,
+        at: Date.now(),
+      });
+      write.oncomplete = () => resolve(undefined);
+      write.onerror = () => reject(write.error);
+    });
+    base.close();
+  })
+`;
+
+/** Draws the page again with an outbox to read, filled as above. */
+async function fillOutbox(page: Page) {
+  await page.evaluate(() => localStorage.setItem("screens.outbox", "1"));
+  await page.evaluate(FILL_OUTBOX);
+  await page.reload();
+  // The shell is drawn again before anything in it is looked for: the account's button is in
+  // it at every size, out of sight on a phone until More is opened.
+  await page.locator(".account-button").waitFor({ state: "attached" });
+}
+
 export const SCREENS: Screen[] = [
   {
     // `empty` is a library that holds nothing, which welcomes its member (decision 848);
@@ -69,6 +127,25 @@ export const SCREENS: Screen[] = [
     states: ["ready"],
     act: async (page) => {
       await page.getByRole("button", { name: /^Add/ }).first().click();
+    },
+  },
+  {
+    name: "add-links",
+    path: "/",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: /^Add/ }).first().click();
+      await page
+        .getByRole("textbox")
+        .first()
+        .fill(
+          [
+            "https://example.com/essays/local-first",
+            "https://github.com/example/tool",
+            "https://example.org/feed.xml",
+          ].join("\n"),
+        );
+      await page.getByRole("list", { name: "What Save does with each link" }).waitFor();
     },
   },
   {
@@ -94,6 +171,44 @@ export const SCREENS: Screen[] = [
     act: async (page) => {
       await markDone(page);
       await page.locator(".notice-card").waitFor();
+    },
+  },
+  {
+    // A row's More menu: what can be done with an item without opening it.
+    name: "library-row-menu",
+    path: "/",
+    states: ["ready"],
+    act: async (page) => {
+      await page
+        .getByRole("button", { name: /^More for / })
+        .first()
+        .click();
+      await page.locator(".menu-items").waitFor();
+    },
+  },
+  {
+    // A change made offline that the API refused for good is said in the app's place for
+    // notices until it is closed (decisions 484 and 827).
+    name: "outbox-refused",
+    path: "/",
+    states: ["ready"],
+    act: async (page) => {
+      await fillOutbox(page);
+      await page.locator(".outbox-notice").waitFor();
+    },
+  },
+  {
+    // Signing out while changes wait asks first what to do with them (decision 484).
+    name: "sign-out-waiting",
+    path: "/",
+    states: ["ready"],
+    act: async (page) => {
+      await fillOutbox(page);
+      const more = page.getByRole("button", { name: "More", exact: true });
+      if (await more.isVisible()) await more.click();
+      await page.locator(".account-button").click();
+      await page.getByRole("button", { name: "Sign out" }).click();
+      await page.getByRole("dialog", { name: "2 changes have not been sent" }).waitFor();
     },
   },
   {
@@ -132,6 +247,19 @@ export const SCREENS: Screen[] = [
     act: async (page) => {
       await page.getByRole("button", { name: "Details" }).click();
       await page.getByRole("heading", { name: "Summary" }).waitFor();
+    },
+  },
+  {
+    // A highlight in the details is its words and one More menu (decision 835).
+    name: "reader-highlight-menu",
+    path: "/items/a1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Details" }).click();
+      const more = page.getByRole("button", { name: "More for this highlight" }).first();
+      await more.evaluate((element) => element.scrollIntoView({ block: "center" }));
+      await more.click();
+      await page.locator(".menu-items").waitFor();
     },
   },
   {
@@ -186,6 +314,21 @@ export const SCREENS: Screen[] = [
   { name: "encyclopedia-page", path: "/encyclopedia/pg1", states: ["ready", "loading", "error"] },
   // A long Topic page: forty items and thirty sources (#366).
   { name: "encyclopedia-topic", path: "/encyclopedia/pg2", states: ["ready"] },
+  {
+    // The owner's note on a page is its words and one More menu (decision 908). Where the page
+    // has one column the notes open from its bar.
+    name: "encyclopedia-note-menu",
+    path: "/encyclopedia/pg2",
+    states: ["ready"],
+    act: async (page) => {
+      const notes = page.getByRole("button", { name: "Notes and comments" });
+      if (await notes.isVisible()) await notes.click();
+      const more = page.getByRole("button", { name: "More for this note" }).first();
+      await more.evaluate((element) => element.scrollIntoView({ block: "center" }));
+      await more.click();
+      await page.locator(".menu-items").waitFor();
+    },
+  },
   { name: "collections", path: "/collections", states: ["ready", "empty"] },
   { name: "collection", path: "/collections/c1", states: ["ready", "empty"] },
   {
@@ -233,6 +376,15 @@ export const SCREENS: Screen[] = [
   },
   { name: "desk", path: "/desk", states: ["ready", "empty"] },
   { name: "draft", path: "/desk/drafts/dr1", states: ["ready"] },
+  {
+    name: "desk-new-draft",
+    path: "/desk",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "New draft…" }).click();
+      await page.getByRole("dialog").waitFor();
+    },
+  },
   {
     name: "search",
     path: "/search",
@@ -297,6 +449,38 @@ export const SCREENS: Screen[] = [
     states: ["ready"],
     act: async (page) => {
       await page.getByRole("button", { name: "Mark all as read" }).click();
+    },
+  },
+  {
+    // On a phone an entry's toolbar is one row, and what is used less is behind More (decision
+    // 790); a wider window has the room, and no such menu.
+    name: "periodicals-entry-menu",
+    path: "/periodicals/entries/en1?view=unread",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Save", exact: true }).waitFor();
+      const more = page.getByRole("button", { name: "More for this entry" });
+      if (!(await more.isVisible())) return;
+      await more.click();
+      await page.locator(".menu-items").waitFor();
+    },
+  },
+  {
+    name: "periodicals-menu",
+    path: "/periodicals",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "More for Periodicals" }).click();
+      await page.locator(".menu-items").waitFor();
+    },
+  },
+  {
+    name: "periodicals-subscribe",
+    path: "/periodicals",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Subscribe…" }).click();
+      await page.getByRole("dialog").waitFor();
     },
   },
   {
@@ -412,8 +596,21 @@ export const SCREENS: Screen[] = [
       await page.getByRole("dialog").waitFor();
     },
   },
+  // An address the app has no page for, and an item that is not in the library (decision 906).
+  { name: "not-found", path: "/nowhere", states: ["ready"] },
+  { name: "item-not-found", path: "/items/none", states: ["ready"] },
   { name: "activity", path: "/activity", states: ["ready", "empty"] },
   { name: "deleted", path: "/deleted", states: ["ready", "empty"] },
+  {
+    // Deleting for good is asked once more, in the row.
+    name: "deleted-confirm",
+    path: "/deleted",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Delete permanently" }).first().click();
+      await page.getByRole("button", { name: "Yes, delete permanently" }).waitFor();
+    },
+  },
   {
     name: "confirm",
     path: `/confirm?continue=${encodeURIComponent("https://api.screens.test/admin-sign-in?state=abcdefghijklmnop0123")}`,

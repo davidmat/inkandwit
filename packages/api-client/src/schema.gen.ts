@@ -379,6 +379,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/links/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What each pasted link is before Add saves it: a feed, a page that names one, or a page */
+        post: operations["checkLinks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/uploads": {
         parameters: {
             query?: never;
@@ -3023,6 +3040,24 @@ export interface components {
             dismissed: boolean;
             createdAt: number;
         };
+        LinkCheck: {
+            url: string;
+            source: {
+                kind: string;
+                label: string;
+                title: string | null;
+                settings: {
+                    [key: string]: string;
+                };
+                self: boolean;
+            } | null;
+        };
+        LinkCheckRequest: {
+            urls: string[];
+        };
+        LinkChecks: {
+            links: components["schemas"]["LinkCheck"][];
+        };
         LinkEnd: {
             type: components["schemas"]["LinkEndType"];
             id: string;
@@ -3519,6 +3554,7 @@ export interface components {
             id: string;
             type: components["schemas"]["ItemType"];
             status: components["schemas"]["ItemStatus"];
+            shelf?: components["schemas"]["Shelf"];
         };
         /** @enum {string} */
         SearchKind: "item" | "highlight" | "note" | "page";
@@ -4496,6 +4532,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SaveResponse"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    checkLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    urls: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkChecks"];
                 };
             };
             /** @description The request failed; `error` says why. */

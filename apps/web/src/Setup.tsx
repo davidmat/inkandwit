@@ -12,11 +12,13 @@ import { useEffect, useState } from "react";
 import type { Api } from "./api";
 import { askToAdd } from "./events";
 import { notify } from "./notify";
+import { NO_HOVER, useMedia } from "./use-media";
 
 /** The guides on the docs site, the same pages for every environment (decision 631). */
 export const EXTENSION_GUIDE =
   "https://docs.inkandwit.app/getting-started#from-chrome-the-extension";
 export const CONNECTOR_GUIDE = "https://docs.inkandwit.app/assistants";
+export const SHARE_GUIDE = "https://docs.inkandwit.app/getting-started#from-android-and-chromeos";
 
 /** Where the extension and the connector are found; null until the API has said, or if it cannot. */
 export function useSetup(api: Api): Setup | null {
@@ -71,6 +73,32 @@ export function ExtensionWay({ setup }: { setup: Setup | null }) {
   );
 }
 
+/**
+ * A phone's or a tablet's way in from other apps: its share sheet. It stands where the Chrome
+ * extension stands on a computer, which such a device cannot install (decision 911).
+ */
+export function ShareWay() {
+  return (
+    <>
+      <p>
+        Share a link to Ink &amp; Wit from your browser or any other app. Add opens with the link
+        filled in, and nothing is saved until you press Save.
+      </p>
+      <p className="way-action">
+        <a className="button" href={SHARE_GUIDE} rel="noopener noreferrer" target="_blank">
+          How to share to Ink &amp; Wit
+        </a>
+      </p>
+      <p className="muted">
+        <small>
+          On Android, Ink &amp; Wit is in the share sheet once it is installed. On an iPhone or an
+          iPad, a Shortcut puts it there.
+        </small>
+      </p>
+    </>
+  );
+}
+
 /** The connector: what an assistant can do with it, and the address it is added with. */
 export function ConnectorWay({ setup }: { setup: Setup | null }) {
   const address = setup?.connector;
@@ -84,9 +112,15 @@ export function ConnectorWay({ setup }: { setup: Setup | null }) {
         <p className="way-action copy-row">
           <span className="visually-hidden">The connector's address: </span>
           <code>{address}</code>
+        </p>
+      ) : null}
+      {/* The address has the line; what is done with it stands under it, two buttons of one
+          height (decision 911). Beside the address, Copy was a smaller button that fell to a
+          line of its own where the card was narrow. */}
+      <p className="way-action way-buttons">
+        {address ? (
           <button
             type="button"
-            className="small"
             onClick={() =>
               void navigator.clipboard.writeText(address).then(
                 () => notify({ name: "connector-copied", text: "Copied the connector's address." }),
@@ -100,9 +134,7 @@ export function ConnectorWay({ setup }: { setup: Setup | null }) {
           >
             Copy
           </button>
-        </p>
-      ) : null}
-      <p className="way-action">
+        ) : null}
         <a className="button" href={CONNECTOR_GUIDE} rel="noopener noreferrer" target="_blank">
           How to connect an assistant
         </a>
@@ -123,6 +155,9 @@ export function ConnectorWay({ setup }: { setup: Setup | null }) {
  */
 export function Welcome({ api }: { api: Api }) {
   const setup = useSetup(api);
+  // Nothing is offered that the device cannot do: no file is dropped on a phone, and no Chrome
+  // extension installed on one.
+  const touch = useMedia(NO_HOVER);
   return (
     <section className="first-ways" aria-labelledby="first-ways-title">
       <h2 id="first-ways-title">Welcome to your library</h2>
@@ -130,7 +165,11 @@ export function Welcome({ api }: { api: Api }) {
       <ol className="ways">
         <li>
           <h3>Add a link or a file</h3>
-          <p>Paste one or more links, or drop a PDF or an EPUB anywhere on this page.</p>
+          <p>
+            {touch
+              ? "Paste one or more links, or choose a PDF or an EPUB."
+              : "Paste one or more links, or drop a PDF or an EPUB anywhere on this page."}
+          </p>
           <p className="way-action">
             <button type="button" className="primary" aria-haspopup="dialog" onClick={askToAdd}>
               Add
@@ -138,8 +177,17 @@ export function Welcome({ api }: { api: Api }) {
           </p>
         </li>
         <li>
-          <h3>Save from Chrome</h3>
-          <ExtensionWay setup={setup} />
+          {touch ? (
+            <>
+              <h3>Share from another app</h3>
+              <ShareWay />
+            </>
+          ) : (
+            <>
+              <h3>Save from Chrome</h3>
+              <ExtensionWay setup={setup} />
+            </>
+          )}
         </li>
         <li>
           <h3>Connect an assistant</h3>

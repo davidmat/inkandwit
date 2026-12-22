@@ -1,6 +1,17 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
+import { Account } from "./account";
 import type { Api } from "./api";
 import { continueTo } from "./Home";
+import { PageHeader } from "./Layout";
+
+/**
+ * The page's title where the shell is around it (decision 910). Signed out, the card's lockup
+ * stands above the page and its first line says what it is for; signed in, the page is a page of
+ * the app like any other, and a page of the app has its name at the top.
+ */
+export function TitleInShell({ title }: { title: string }) {
+  return useContext(Account) ? <PageHeader title={title} /> : null;
+}
 
 /**
  * The step before the admin portal (decisions 762 and 776). The portal opens only when a passkey
@@ -22,6 +33,7 @@ export function Confirm({
   if (!next || new URL(next).pathname !== "/admin-sign-in")
     return (
       <section className="sign-in" aria-label="Confirm it is you">
+        <TitleInShell title="Confirm it is you" />
         <p className="welcome-line">There is nothing to confirm here.</p>
         <p>
           <a href="/">Back to the Library</a>
@@ -30,6 +42,7 @@ export function Confirm({
     );
   return (
     <section className="sign-in" aria-label="Confirm it is you">
+      <TitleInShell title="Confirm it is you" />
       <p className="welcome-line">
         The admin portal asks for your passkey each time you open it. Confirm it is you to go on.
       </p>

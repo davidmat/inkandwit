@@ -4,7 +4,7 @@
  */
 import type { ConnectorInfo } from "@library/schema";
 import { isPublicHost } from "@library/schema/fetch";
-import type { Connector } from "./connector";
+import type { Connector, Recognised, SourceIo } from "./connector";
 import { feedConnector } from "./feed/connector";
 
 export * from "./connector";
@@ -32,6 +32,21 @@ export function connectorList(): ConnectorInfo[] {
       ...(importList && listFormat ? { listFormat } : {}),
     }),
   );
+}
+
+/**
+ * What an address pasted into Add is to Periodicals (decision 851): the first connector that
+ * recognises it, as the source itself or as a page that names one; null when none does.
+ */
+export async function recognise(
+  address: string,
+  io: SourceIo,
+): Promise<(Recognised & { kind: string; label: string }) | null> {
+  for (const connector of connectors.values()) {
+    const found = await connector.recognise?.(address, io);
+    if (found) return { ...found, kind: connector.kind, label: connector.label };
+  }
+  return null;
 }
 
 /**

@@ -189,7 +189,7 @@ export const STAT_UPKEEP = {
  * 844): reading posts from X, web search, page rendering in a browser, and the models that listen
  * to a recording or watch a video. Each has a switch, state and figures in the portal.
  */
-export const INTEGRATIONS = ["x", "websearch", "rendering", "transcripts"] as const;
+export const INTEGRATIONS = ["x", "websearch", "rendering", "transcripts", "podcasts"] as const;
 export type Integration = (typeof INTEGRATIONS)[number];
 
 /**

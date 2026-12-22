@@ -1,12 +1,24 @@
+import { MAX_LINK_CHECKS } from "@library/schema";
 import { type DragEvent, type FormEvent, useEffect, useRef, useState } from "react";
 import type { Api } from "./api";
-import { describe, dropped, linksIn, saveAll } from "./capture";
+import {
+  describe,
+  dropped,
+  type FoundSource,
+  firstChoice,
+  type LinkChoice,
+  linksIn,
+  saveAll,
+} from "./capture";
 import { Icon } from "./Icon";
 import { useBackdropClose } from "./Layout";
+import { NO_HOVER, useMedia } from "./use-media";
 
 /**
  * The Add dialog (decision 209): paste one or more links, or drop or choose PDF and EPUB files.
- * It replaces the sidebar's save field and the Library's upload control.
+ * It replaces the sidebar's save field and the Library's upload control. Before saving it asks the
+ * API what each link is (decision 851) and says what Save will do with it: a feed is subscribed to,
+ * a repo or tool goes to Reference, anything else to Reading; each choice can be changed.
  */
 export function AddDialog({
   api,
@@ -31,9 +43,53 @@ export function AddDialog({
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const [toReference, setToReference] = useState(false);
+  const [toPeriodicals, setToPeriodicals] = useState(false);
   const [over, setOver] = useState(false);
+  const touch = useMedia(NO_HOVER);
   const field = useRef<HTMLTextAreaElement>(null);
   const links = linksIn(text);
+  // What the API found each link to be: a source, null for a page, missing while not yet known.
+  const [found, setFound] = useState<ReadonlyMap<string, FoundSource | null>>(new Map());
+  // The owner's own choices, which win over what Add offers first.
+  const [chosen, setChosen] = useState<ReadonlyMap<string, LinkChoice["what"]>>(new Map());
+  // Links whose check failed (offline, refused): shown as pages, and asked again on Save.
+  const guessed = useRef(new Set<string>());
+  const choiceIn = (known: ReadonlyMap<string, FoundSource | null>, link: string): LinkChoice => {
+    const offered = firstChoice(link, known.get(link));
+    const what = chosen.get(link);
+    const source = known.get(link);
+    if (!what || what === offered.what) return offered;
+    if (what === "subscribe") return source ? { what, source } : offered;
+    return { what, own: true };
+  };
+  const choiceFor = (link: string) => choiceIn(found, link);
+  const unchecked = links.filter((link) => !found.has(link)).slice(0, MAX_LINK_CHECKS);
+  const uncheckedKey = unchecked.join("\n");
+  // Links are checked a moment after typing stops, a list at a time; one that cannot be checked
+  // (offline, an error) is a page, and Save works as it always did.
+  useEffect(() => {
+    if (!uncheckedKey) return;
+    const urls = uncheckedKey.split("\n");
+    let live = true;
+    const timer = setTimeout(() => {
+      Promise.resolve()
+        .then(() => api.checkLinks(urls))
+        .then(
+          (answer) => answer.links.map((l) => [l.url, l.source] as const),
+          () => {
+            for (const url of urls) guessed.current.add(url);
+            return urls.map((url) => [url, null] as const);
+          },
+        )
+        .then((pairs) => {
+          if (live) setFound((current) => new Map([...current, ...pairs]));
+        });
+    }, CHECK_DELAY_MS);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [api, uncheckedKey]);
 
   const form = useRef<HTMLFormElement>(null);
 
@@ -84,14 +140,43 @@ export function AddDialog({
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
-    const outcome = await saveAll(api, links, files);
+    // Save does not go ahead on a guess: links not checked yet, or whose check failed, are asked
+    // now, so a feed saved at once is still subscribed to. If that fails too, they are pages.
+    const known = new Map(found);
+    const ask = links.filter((link) => !known.has(link) || guessed.current.has(link));
+    // In lists of as many as the API takes, side by side, until every link has its answer.
+    const lists: string[][] = [];
+    for (let i = 0; i < ask.length; i += MAX_LINK_CHECKS)
+      lists.push(ask.slice(i, i + MAX_LINK_CHECKS));
+    const answers = await Promise.all(
+      lists.map((list) =>
+        Promise.resolve()
+          .then(() => api.checkLinks(list))
+          .catch(() => null),
+      ),
+    );
+    for (const answer of answers)
+      for (const l of answer?.links ?? []) {
+        known.set(l.url, l.source);
+        guessed.current.delete(l.url);
+      }
+    if (answers.some(Boolean)) setFound(known);
+    const outcome = await saveAll(
+      api,
+      links,
+      files,
+      undefined,
+      new Map(links.map((link) => [link, choiceIn(known, link)])),
+    );
     setBusy(false);
     setResult(describe(outcome));
     setToReference(outcome.reference > 0);
+    setToPeriodicals(outcome.subscribed.length > 0);
     if (!outcome.failed.length) {
       setText("");
       setFiles([]);
       setSkipped([]);
+      setChosen(new Map());
     }
   }
 
@@ -159,10 +244,33 @@ export function AddDialog({
             }}
           />
         </label>
+        {links.length ? (
+          <ul className="link-plan" aria-label="What Save does with each link">
+            {links.map((link) => (
+              <LinkPlan
+                key={link}
+                link={link}
+                source={found.get(link)}
+                failed={guessed.current.has(link)}
+                choice={choiceFor(link)}
+                onChoose={(what) => {
+                  setChosen((current) => new Map(current).set(link, what));
+                  setResult(null);
+                }}
+              />
+            ))}
+          </ul>
+        ) : null}
+        {/* Nothing is dropped on a phone: there the files are one button, with no frame to
+            drop them in (decision 911). */}
         <div className="drop-area" data-over={over ? "true" : undefined}>
-          <span>Drop PDF or EPUB files here, or</span>{" "}
+          {touch ? null : (
+            <>
+              <span>Drop PDF or EPUB files here, or</span>{" "}
+            </>
+          )}
           <label className="upload">
-            <span>choose files</span>
+            <span>{touch ? "Choose PDF or EPUB files" : "choose files"}</span>
             <input
               type="file"
               accept=".pdf,.epub,application/pdf,application/epub+zip"
@@ -206,20 +314,10 @@ export function AddDialog({
           <p role="status">
             {result}
             {toReference ? (
-              <>
-                {" "}
-                {/* Opens the shelf with the dialog closed (#276). */}
-                <a
-                  href="/reference"
-                  onClick={(e) => {
-                    // A modified or middle click opens the shelf elsewhere: this dialog stays.
-                    if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey)
-                      close.current();
-                  }}
-                >
-                  Open Reference
-                </a>
-              </>
+              <PlaceLink href="/reference" label="Open Reference" close={close} />
+            ) : null}
+            {toPeriodicals ? (
+              <PlaceLink href="/periodicals" label="Open Periodicals" close={close} />
             ) : null}
           </p>
         ) : null}
@@ -228,12 +326,100 @@ export function AddDialog({
             {busy ? "Saving…" : count > 1 ? `Save ${count}` : "Save"}
           </button>
           <span className="meta">
-            Saved items land on Reading, or Reference for repos and tools.
+            Links go to Reading, repos and tools to Reference, and feeds to Periodicals.
           </span>
         </div>
       </form>
     </div>
   );
+}
+
+/** A link to where the saves went, which closes the dialog on a plain click (#276). */
+function PlaceLink({
+  href,
+  label,
+  close,
+}: {
+  href: string;
+  label: string;
+  close: { current: () => void };
+}) {
+  return (
+    <>
+      {" "}
+      <a
+        href={href}
+        onClick={(e) => {
+          // A modified or middle click opens the place elsewhere: this dialog stays.
+          if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey)
+            close.current();
+        }}
+      >
+        {label}
+      </a>
+    </>
+  );
+}
+
+/** How long Add waits after typing stops before it asks what the links are. */
+export const CHECK_DELAY_MS = 400;
+
+const WHAT_LABEL: Record<LinkChoice["what"], string> = {
+  reading: "Save to Reading",
+  reference: "Save to Reference",
+  subscribe: "Subscribe",
+};
+
+/** One link and what Save does with it: a choice of Reading, Reference, or its source. */
+function LinkPlan({
+  link,
+  source,
+  failed,
+  choice,
+  onChoose,
+}: {
+  link: string;
+  /** Undefined while the link is being checked. */
+  source: FoundSource | null | undefined;
+  /** Its check failed: it is offered as a page, and Save checks it again. */
+  failed: boolean;
+  choice: LinkChoice;
+  onChoose: (what: LinkChoice["what"]) => void;
+}) {
+  const name = shortLink(link);
+  const subscribeLabel = source
+    ? `Subscribe to ${source.title ?? (source.self ? name : "its feed")} (${source.label})`
+    : null;
+  return (
+    <li className="link-plan-row">
+      <span className="link-plan-link" title={link}>
+        {name}
+      </span>
+      <label>
+        <span className="visually-hidden">What to do with {name}</span>
+        <select
+          value={choice.what}
+          onChange={(e) => onChoose(e.target.value as LinkChoice["what"])}
+        >
+          {subscribeLabel ? <option value="subscribe">{subscribeLabel}</option> : null}
+          <option value="reading">{WHAT_LABEL.reading}</option>
+          <option value="reference">{WHAT_LABEL.reference}</option>
+        </select>
+      </label>
+      {source === undefined ? <span className="meta">Checking…</span> : null}
+      {failed ? <span className="meta">Not checked yet: Save tries again.</span> : null}
+    </li>
+  );
+}
+
+/** A link as a row shows it: host and path, without the scheme or a trailing slash. */
+function shortLink(link: string): string {
+  try {
+    const url = new URL(link);
+    return `${url.host.replace(/^www\./, "")}${url.pathname === "/" ? "" : url.pathname}`;
+  } catch {
+    return link;
+  }
 }
 
 /**

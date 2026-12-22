@@ -52,7 +52,11 @@ describe("connecting the extension", () => {
       // Not connected: the API refuses, and the extension holds no session.
       expect(await sync(session)).toBe("sign in first");
 
+      // The name stays on one line in the heading, before and after (#392, docs/brand.md).
+      const waiting = await connectPage(session);
+      expect(await waiting.locator("#title").textContent()).toBe("Connect to Ink\u00a0&\u00a0Wit");
       const page = await connect(session);
+      expect(await page.locator("#title").textContent()).toBe("Connected to Ink\u00a0&\u00a0Wit");
       expect(await page.getByRole("button", { name: "Connect" }).isVisible()).toBe(false);
       // Node's URL gives no origin for this scheme.
       const origin = `chrome-extension://${new URL(page.url()).host}`;
@@ -98,7 +102,7 @@ describe("connecting the extension", () => {
       const message = page.locator("library-extension-ui .message");
       await expect
         .poll(() => message.textContent())
-        .toContain("Connect the extension to Ink & Wit to save.");
+        .toContain("Connect the extension to Ink\u00a0&\u00a0Wit to save.");
       const stored = await session.worker.evaluate(() => chrome.storage.local.get("session"));
       expect(stored.session).toBeUndefined();
 

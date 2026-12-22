@@ -239,6 +239,11 @@ export const INTEGRATION_WORDS: Record<
     does: "Opens a saved page in a browser when a plain fetch got little of it: a page built by script, or one that answered with a bot check. A page it could not open, a dead link for one, is the page's doing and is not counted as a failed call.",
     off: "A page is kept as a plain fetch got it. One the fetch got nothing of fails: after a bot check at once, with the note to save it with the extension, and otherwise saying that page rendering is off. It is not held until this is on again, because only a failed page can be tried again from its reader or saved with the extension.",
   },
+  podcasts: {
+    name: "Podcast directory",
+    does: "Looks up an episode linked from Apple Podcasts in Apple's public directory, which needs no key, to find its audio file, title, show and notes, so the episode is saved as audio with a player and a transcript (decision 852).",
+    off: "A link to an episode on Apple Podcasts is read as a web page, which plays nothing: it is saved as a page, without its audio or a transcript. Links from other podcast apps, and episodes from Periodicals, are not affected.",
+  },
   transcripts: {
     name: "Transcripts",
     does: "A model listens to a recording or watches a video: the transcript of a video or an episode whose platform publishes no captions, a video's visual pass, and the description of a moment captured from a video.",

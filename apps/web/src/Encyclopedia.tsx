@@ -35,10 +35,11 @@ import { DropZone } from "./DropZone";
 import { libraryChanged } from "./events";
 import { Icon } from "./Icon";
 import { ItemRow } from "./ItemRow";
-import { Empty, Failure, Loading, PageHeader } from "./Layout";
+import { Empty, Failure, Loading, Menu, PageHeader } from "./Layout";
 import { LibrarianSwitch } from "./Librarian";
 import { movesFor, SHELF_LABEL } from "./Library";
 import { NoteEditor } from "./NoteEditor";
+import { notify } from "./notify";
 import { usePageTitle } from "./title";
 import { isoDay, Time } from "./when";
 
@@ -1199,6 +1200,8 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
     null,
   );
   const bodyRef = useRef<HTMLDivElement>(null);
+  /** The note whose field is open: its row's menu asks for it. */
+  const [noting, setNoting] = useState<string | null>(null);
 
   // Every look at the page takes a number, and only the latest one's answer is shown: a poll that
   // returns after a refresh (from Undo or Delete) cannot put the older page back.
@@ -1209,7 +1212,19 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
       if (n === latest.current) setPage(p);
     });
   }, [api, pageId]);
-  const refresh = useCallback(() => load().catch((e: Error) => setError(e.message)), [load]);
+  // Something done on the page that did not work is said in a notice, in sight wherever the page
+  // is scrolled to, as in the reader (decision 907): a comment is sent from under the text, far
+  // from the line above the title that said so before. Only a page that could not be loaded at
+  // all is said in the page, where its text would be.
+  const fail = useCallback((e: unknown) => {
+    notify({ name: "page-failed", text: (e as Error).message, stays: true });
+  }, []);
+  const shown = useRef(false);
+  shown.current = page !== null;
+  const refresh = useCallback(
+    () => load().catch((e: Error) => (shown.current ? fail(e) : setError(e.message))),
+    [load, fail],
+  );
   useEffect(() => {
     void refresh();
   }, [refresh]);
@@ -1260,11 +1275,22 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
       if (existing) await api.editNote(existing.id, body);
       else await api.addNote({ targetType: "page", targetId: pageId, body });
     } catch (e) {
-      setError((e as Error).message);
+      fail(e);
       // The note field stays open with what was typed (#274).
       throw e;
     }
     await refresh();
+  }
+
+  async function removeNote(note: Note) {
+    try {
+      await api.deleteNote(note.id);
+      // The row's field goes with its note.
+      setNoting((open) => (open === note.id ? null : open));
+      await refresh();
+    } catch (e) {
+      fail(e);
+    }
   }
 
   const groups = new Map<string, Page["links"]>();
@@ -1282,7 +1308,7 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
         ...(passage ? { passage } : {}),
       });
     } catch (e) {
-      setError((e as Error).message);
+      fail(e);
       // The form keeps the comment that was typed (#274).
       throw e;
     }
@@ -1326,7 +1352,6 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
           Notes and comments
         </a>
       </nav>
-      {error && <p role="alert">{error}</p>}
       <div className="reader-layout">
         <div className="reader-main">
           <PageHeader title={page.title} lede={page.summary || undefined} />
@@ -1391,22 +1416,37 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
           <section aria-label="Your notes" className="rail-section">
             <h2 className="rail-heading">Your notes</h2>
             <p className="muted">Yours alone: the Librarian never reads or changes them.</p>
-            {page.notes.map((note) => (
-              <NoteEditor
-                key={note.id}
-                note={note}
-                label="Add note"
-                onSave={(body) => saveNote(note, body)}
-                onRemove={async () => {
-                  try {
-                    await api.deleteNote(note.id);
-                    await refresh();
-                  } catch (e) {
-                    setError((e as Error).message);
-                  }
-                }}
-              />
-            ))}
+            {/* A note is a row, as in the reader's details (decision 835): its words, and one
+                menu at its corner with what can be done to it. */}
+            {page.notes.length ? (
+              <ul aria-label="Notes on this page" className="rail-list">
+                {page.notes.map((note) => (
+                  <li key={note.id} className="mark-row">
+                    <div className="mark-what">
+                      <NoteEditor
+                        note={note}
+                        label="Add note"
+                        editing={noting === note.id}
+                        onEditing={(on) => setNoting(on ? note.id : null)}
+                        onSave={(body) => saveNote(note, body)}
+                      />
+                    </div>
+                    <Menu label="More for this note">
+                      <button type="button" onClick={() => setNoting(note.id)}>
+                        Edit note
+                      </button>
+                      <button
+                        type="button"
+                        className="danger"
+                        onClick={() => void removeNote(note)}
+                      >
+                        Remove note
+                      </button>
+                    </Menu>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             <NoteEditor
               key={`new-${page.notes.length}`}
               note={null}
@@ -1427,7 +1467,7 @@ export function EncyclopediaPage({ api, pageId }: { api: Api; pageId: string }) 
                       try {
                         await api.replyToComment(c.id, body);
                       } catch (e) {
-                        setError((e as Error).message);
+                        fail(e);
                         throw e;
                       }
                       await refresh();

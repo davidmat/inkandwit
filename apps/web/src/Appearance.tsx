@@ -49,21 +49,24 @@ export function AppearanceSetting() {
   return (
     <fieldset aria-label="Appearance">
       <legend>Appearance</legend>
-      {CHOICES.map(([value, label]) => (
-        <label key={value} style={{ marginRight: "1rem" }}>
-          <input
-            type="radio"
-            name="appearance"
-            value={value}
-            checked={choice === value}
-            onChange={() => {
-              setChoice(value);
-              applyAppearance(value);
-            }}
-          />{" "}
-          {label}
-        </label>
-      ))}
+      {/* Values side by side, the chosen one filled, as in the reader's menu (decision 910). */}
+      <span className="segments">
+        {CHOICES.map(([value, label]) => (
+          <label key={value}>
+            <input
+              type="radio"
+              name="appearance"
+              value={value}
+              checked={choice === value}
+              onChange={() => {
+                setChoice(value);
+                applyAppearance(value);
+              }}
+            />
+            {label}
+          </label>
+        ))}
+      </span>
       <p>
         <small>Saved on this browser.</small>
       </p>

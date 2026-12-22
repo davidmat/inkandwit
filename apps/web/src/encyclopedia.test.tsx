@@ -24,9 +24,14 @@ import {
   relationLabel,
   TopicRedirect,
 } from "./Encyclopedia";
+import { Notices } from "./Notices";
+import { clearNotices } from "./notify";
 import { emptyApi } from "./testing";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  clearNotices();
+});
 
 const flush = () => act(async () => {});
 
@@ -729,6 +734,61 @@ describe("a page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reply" }));
     await flush();
     expect(api.replyToComment).toHaveBeenCalledWith("c1", "Thanks");
+  });
+
+  it("draws a note as a row with one menu, as the reader's details do", async () => {
+    const deleteNote = vi.fn(async () => undefined);
+    const editNote = vi.fn(async () => note);
+    const api: Api = { ...emptyApi(), page: vi.fn(async () => PAGE), deleteNote, editNote };
+    render(<EncyclopediaPage api={api} pageId="p1" />);
+    await flush();
+    const notes = screen.getByRole("region", { name: "Your notes" });
+    const row = within(notes).getByText("My own view.").closest("li") as HTMLElement;
+    // The row holds the note's words and one button: no Edit and Remove beside every note.
+    expect(
+      within(row)
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label")),
+    ).toEqual(["More for this note"]);
+    fireEvent.click(within(row).getByRole("button", { name: "More for this note" }));
+    fireEvent.click(within(row).getByRole("button", { name: "Edit note" }));
+    const field = within(row).getByLabelText("Note") as HTMLTextAreaElement;
+    expect(field.value).toBe("My own view.");
+    fireEvent.change(field, { target: { value: "My own view, revised." } });
+    fireEvent.click(within(row).getByRole("button", { name: "Save note" }));
+    await flush();
+    expect(editNote).toHaveBeenCalledWith("n1", "My own view, revised.");
+    fireEvent.click(within(row).getByRole("button", { name: "More for this note" }));
+    fireEvent.click(within(row).getByRole("button", { name: "Remove note" }));
+    await flush();
+    expect(deleteNote).toHaveBeenCalledWith("n1");
+  });
+
+  it("says a comment that could not be sent in a notice, and keeps what was typed (decision 907)", async () => {
+    const api: Api = {
+      ...emptyApi(),
+      page: vi.fn(async () => PAGE),
+      commentOnPage: vi.fn(async () => {
+        throw new Error("Ink & Wit could not answer just now.");
+      }),
+    };
+    render(
+      <>
+        <EncyclopediaPage api={api} pageId="p1" />
+        <Notices />
+      </>,
+    );
+    await flush();
+    const form = screen.getByRole("form", { name: "New comment" });
+    const field = within(form).getByLabelText("Your comment") as HTMLTextAreaElement;
+    fireEvent.change(field, { target: { value: "Which court opinions?" } });
+    fireEvent.click(within(form).getByText("Send to the Librarian"));
+    await flush();
+    const card = document.querySelector(".notice-card") as HTMLElement;
+    expect(card.textContent).toContain("Ink & Wit could not answer just now.");
+    // Nothing is written above the title, out of sight of the form it is about.
+    expect(screen.getByRole("article").querySelector('[role="alert"]')).toBeNull();
+    expect(field.value).toBe("Which court opinions?");
   });
 
   it("looks for the Librarian's answer while a comment waits, then stops", async () => {

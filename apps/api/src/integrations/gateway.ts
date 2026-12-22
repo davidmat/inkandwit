@@ -41,6 +41,7 @@ const NAMES: Record<Integration, string> = {
   websearch: "web search",
   rendering: "page rendering",
   transcripts: "transcribing",
+  podcasts: "the podcast directory",
 };
 
 /** A service was asked for while the admin has it switched off. */

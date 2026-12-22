@@ -10,8 +10,8 @@ Each deploy also attaches a build to its GitHub Actions run: `inkandwit-extensio
 
 ## Use
 
-- Click the toolbar button (or press Alt+Shift+S) to save the page. A card confirms it and offers Collections and a note, then goes away.
-- On a saved page, select text and click **Highlight**. Highlights made in the reader show on the page; those that can no longer be found are listed in a panel.
+- Click the toolbar button (or press Alt+Shift+S) to save the page. A card confirms it and offers Collections and a note, then goes away. With more than eight Collections the card shows the page's own, the suggested ones and the three used most recently, and its field finds the rest by name (decision 905).
+- On a saved page, select text and click **Highlight**, which appears where the pointer let go, under the selection's last line or over its first. Highlights made in the reader show on the page; those that can no longer be found are listed in a panel.
 
 ## Layout
 

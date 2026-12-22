@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { NO_ANSWER, NOT_THERE, UNREACHABLE } from "./failures";
 import { Dialog, Failure, Menu, menuPlacement } from "./Layout";
 import { OFFLINE_MESSAGE } from "./offline-rules";
 
@@ -128,9 +129,9 @@ describe("Menu", () => {
 describe("Failure", () => {
   it("says a failed load as an alert, with Try again", () => {
     const again = vi.fn();
-    render(<Failure message="The server did not answer. Try again." onRetry={again} />);
+    render(<Failure message={NO_ANSWER} onRetry={again} />);
     const said = screen.getByRole("alert");
-    expect(said.textContent).toBe("The server did not answer. Try again.");
+    expect(said.textContent).toBe(NO_ANSWER);
     expect(said.parentElement?.className).toBe("failure");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(again).toHaveBeenCalledTimes(1);
@@ -142,10 +143,27 @@ describe("Failure", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     const said = screen.getByRole("status");
     expect(said.textContent).toBe(OFFLINE_MESSAGE);
-    expect(said.parentElement?.className).toBe("failure offline");
+    expect(said.parentElement?.className).toBe("failure calm");
     // The same way on once the network is back.
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(again).toHaveBeenCalledTimes(1);
+  });
+
+  it("says out of reach as calmly as offline (decision 906)", () => {
+    render(<Failure message={UNREACHABLE} onRetry={() => {}} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status").parentElement?.className).toBe("failure calm");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+  });
+
+  it("offers the Library, not Try again, for what is not there (decision 906)", () => {
+    const again = vi.fn();
+    render(<Failure message={NOT_THERE} onRetry={again} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe(NOT_THERE);
+    // Asking again would find the same nothing.
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Go to your Library" }).getAttribute("href")).toBe("/");
   });
 });
 
