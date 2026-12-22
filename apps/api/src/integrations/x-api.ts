@@ -7,7 +7,13 @@
  * the shared `x_captures` table by post id, for every member (decision 667). The API's answer is
  * turned into the same `XPostData` the extension sends, so the `site-x` extractor reads both.
  */
-import { renderXCapture, type XMedia, type XPostData, type XRun } from "@library/extractor/server";
+import {
+  renderXCapture,
+  type XMedia,
+  type XPostData,
+  type XRun,
+  xVideoHtml,
+} from "@library/extractor/server";
 import type { IntegrationFailure } from "@library/schema";
 import { xPost } from "@library/schema/urls";
 import { failureOfStatus, integrationOn, recordCall } from "./gateway";
@@ -18,7 +24,7 @@ const TWEET_FIELDS =
   "created_at,conversation_id,author_id,entities,note_tweet,referenced_tweets,attachments,in_reply_to_user_id";
 const EXPANSIONS =
   "author_id,attachments.media_keys,referenced_tweets.id,referenced_tweets.id.author_id,referenced_tweets.id.attachments.media_keys";
-const MEDIA_FIELDS = "url,preview_image_url,alt_text,type";
+const MEDIA_FIELDS = "url,preview_image_url,alt_text,type,variants,duration_ms";
 const USER_FIELDS = "name,username";
 
 /** Most posts a thread search reads (two pages of 100): a cap on one save's cost. */
@@ -71,6 +77,33 @@ interface ApiMedia {
   url?: string;
   preview_image_url?: string;
   alt_text?: string;
+  duration_ms?: number;
+  /** A video's files: MP4s with their bit rate, and an HLS playlist without one. */
+  variants?: { bit_rate?: number; content_type?: string; url?: string }[];
+}
+
+/** 720p on X: enough for a column of text, and light on a phone (decision 1044). */
+export const MAX_VIDEO_BIT_RATE = 2_500_000;
+
+/**
+ * What a video's block needs beside its poster: the MP4 with the highest bit rate up to 2.5
+ * Mbit/s (the lowest when all are above), its length, and whether it is a GIF. Empty for a
+ * picture, and for a video X gives no MP4 of, which keeps its poster alone.
+ */
+export function videoFile(item: ApiMedia): Pick<XMedia, "file" | "duration" | "loop"> {
+  if (item.type === "photo") return {};
+  const files = (item.variants ?? [])
+    .flatMap(({ content_type, url, bit_rate }) =>
+      content_type === "video/mp4" && url ? [{ url, rate: bit_rate ?? 0 }] : [],
+    )
+    .sort((a, b) => a.rate - b.rate);
+  const file = files.filter(({ rate }) => rate <= MAX_VIDEO_BIT_RATE).at(-1) ?? files[0];
+  if (!file) return {};
+  return {
+    file: file.url,
+    ...(item.duration_ms ? { duration: item.duration_ms / 1000 } : {}),
+    ...(item.type === "animated_gif" ? { loop: true } : {}),
+  };
 }
 
 interface ApiUser {
@@ -384,8 +417,8 @@ export function hasArticleText(article: ApiPost["article"]): boolean {
   return Boolean(article?.plain_text && articleHtml(article.plain_text, article.entities));
 }
 
-/** A picture in an Article's body. */
-export interface ArticleMedia {
+/** A picture or a video in an Article's body; `src` is a video's poster. */
+export interface ArticleMedia extends Pick<XMedia, "file" | "duration" | "loop"> {
   src: string;
   alt: string;
   video: boolean;
@@ -451,6 +484,8 @@ function runsHtml(runs: XRun[]): string {
 }
 
 function figureHtml(picture: ArticleMedia): string {
+  const { file } = picture;
+  if (file) return `<figure>${xVideoHtml({ ...picture, file })}</figure>`;
   const caption = picture.video ? "<figcaption>Video</figcaption>" : "";
   const alt = picture.video ? "Video" : picture.alt;
   return `<figure><img src="${escapeHtml(picture.src)}" alt="${escapeHtml(alt)}">${caption}</figure>`;
@@ -511,6 +546,7 @@ export class Mapper {
           kind: item.type === "photo" ? "image" : "video",
           src,
           alt: item.alt_text ?? "",
+          ...videoFile(item),
         });
     }
     const link = (entities?.urls ?? []).find((u) => {
@@ -587,7 +623,9 @@ export class Mapper {
       if (item && item.media_key === coverKey) continue;
       const src = item ? (item.type === "photo" ? item.url : item.preview_image_url) : undefined;
       out.push(
-        item && src ? { src, alt: item.alt_text ?? "", video: item.type !== "photo" } : null,
+        item && src
+          ? { src, alt: item.alt_text ?? "", video: item.type !== "photo", ...videoFile(item) }
+          : null,
       );
     }
     return out;
@@ -774,8 +812,11 @@ interface CaptureRow {
   thread: string;
 }
 
-/** The layout an Article read through the API is kept in: 2 keeps its pictures and headings (#346). */
-export const ARTICLE_LAYOUT = 2;
+/**
+ * The layout an Article read through the API is kept in: 2 keeps its pictures and headings (#346),
+ * 3 its videos' files (decision 1044).
+ */
+export const ARTICLE_LAYOUT = 3;
 
 /**
  * Who a read is made for (milestone 19, criterion 14): a member whose save caused it, or the
@@ -923,8 +964,8 @@ async function keptThread(db: D1Database, postId: string): Promise<XPostData[] |
     .first<CaptureRow>();
   if (!row) return null;
   const thread = JSON.parse(row.thread) as XPostData[];
-  // A capture kept before #346 with an Article X gave no text for, or with an Article read before
-  // its pictures and headings were kept, is read again, not reused.
+  // A capture kept before #346 with an Article X gave no text for, or with an Article read in an
+  // older layout, is read again, not reused.
   if (thread.some((post) => post.article && !post.article.html)) return null;
   if (thread.some((post) => post.article && post.article.layout !== ARTICLE_LAYOUT)) return null;
   return thread;
@@ -948,7 +989,7 @@ export async function xArticleLacksText(db: D1Database, url: string): Promise<bo
     .bind(target.id)
     .first<CaptureRow>();
   if (!row) return false;
-  // An Article kept in an older layout (before its pictures and headings, #346) counts too.
+  // An Article kept in an older layout (`ARTICLE_LAYOUT`) counts too.
   return (JSON.parse(row.thread) as XPostData[]).some(
     (post) => post.article && (!post.article.html || post.article.layout !== ARTICLE_LAYOUT),
   );
