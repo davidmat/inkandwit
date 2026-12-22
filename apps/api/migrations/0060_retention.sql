@@ -7,7 +7,7 @@ CREATE INDEX events_age ON events(created_at);
 CREATE INDEX usage_age ON usage(created_at);
 CREATE INDEX run_scores_age ON run_scores(finished_at);
 CREATE INDEX activities_age ON activities(created_at);
-CREATE INDEX cards_age ON cards(created_at);
+CREATE INDEX cards_age ON cards(updated_at);
 CREATE INDEX page_revisions_age ON page_revisions(created_at);
 CREATE INDEX idempotency_keys_created ON idempotency_keys(created_at);
 

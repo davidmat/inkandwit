@@ -15,7 +15,7 @@ An Undo that would bring back something deleted for good is refused, and says so
 
 A thing that something else still needs waits for it, marked and shown nowhere: a subscription for the entries that were saved from it, a Topic that was merged into another for the page it had, a page for the comments on it. It goes in the first run after what needed it is gone, and with the account at the latest.
 
-What the Librarian wrote is treated as what it is about. When an item, a highlight or a note is deleted, the Encyclopedia's pages are revised at once so that none cites it. An earlier version of such a page, which its history shows, may still tell what it said, and is deleted once it is a year old.
+What the Librarian wrote is treated as what it is about. When an item, a highlight or a note is deleted, the Encyclopedia's pages are revised at once so that none cites it. An earlier version of such a page, which its history shows, may still tell what it said, and is deleted a year after it was replaced.
 
 ## Copies outside the database
 
@@ -74,7 +74,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | `search_index` | Search by keyword | As long as what it finds |
 | `reports` | A page shared with the admin with Report a problem | 30 days, or until its member stops sharing |
 | `pages` | Encyclopedia pages | Until its member deletes it, then 30 days; at most as long as the account |
-| `page_revisions` | Versions of a page | The current one as long as the page; an earlier one a year |
+| `page_revisions` | Versions of a page | The current one as long as the page; an earlier one a year after it was replaced |
 | `page_citations` | What a page cites | As long as the version of the page |
 | `page_links` | Links between pages | Until its member deletes it, then 30 days; at most as long as the account |
 | `page_kinds` | The kinds of page | Until its member deletes it, then 30 days; at most as long as the account |

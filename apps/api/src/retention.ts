@@ -126,7 +126,7 @@ export const KEPT: Record<string, Kept> = {
   // The Encyclopedia.
   pages: { how: WITH_LIBRARY, what: "Encyclopedia pages" },
   page_revisions: {
-    how: "The current one as long as the page; an earlier one a year",
+    how: "The current one as long as the page; an earlier one a year after it was replaced",
     what: "Versions of a page",
   },
   page_citations: { how: "As long as the version of the page", what: "What a page cites" },
@@ -469,7 +469,8 @@ export const ERASABLE: Erasable[] = [
   {
     table: "cards",
     entity: "card",
-    due: "t.created_at <= ?1 AND t.state NOT IN ('new', 'seen')",
+    // From when it was answered or faded: every way to close a card sets `updated_at`.
+    due: "t.updated_at <= ?1 AND t.state NOT IN ('new', 'seen')",
     days: HISTORY_DAYS,
     count: "history",
   },
@@ -493,8 +494,11 @@ export const ERASABLE: Erasable[] = [
   {
     table: "page_revisions",
     entity: null,
+    // From when it was replaced: a page left alone for years keeps the version before its next one.
     due: `t.created_at <= ?1 AND EXISTS (
-      SELECT 1 FROM pages p WHERE p.user_id = t.user_id AND p.id = t.page_id AND p.revision > t.revision)`,
+      SELECT 1 FROM pages p WHERE p.user_id = t.user_id AND p.id = t.page_id AND p.revision > t.revision)
+      AND EXISTS (SELECT 1 FROM page_revisions n WHERE n.page_id = t.page_id
+        AND n.revision > t.revision AND n.created_at <= ?1)`,
     days: HISTORY_DAYS,
     count: "history",
     first: [

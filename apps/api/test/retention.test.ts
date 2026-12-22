@@ -423,7 +423,7 @@ describe("what is over by its age", () => {
           state: "faded",
           body: "b",
           fades_at: ago(d),
-          created_at: ago(d),
+          created_at: ago(500), // its year starts when it closed
           updated_at: ago(d),
         }),
         HISTORY_DAYS,
@@ -470,7 +470,8 @@ describe("what is over by its age", () => {
     await runRetention(testEnv);
     expect(await count("activities WHERE id = ?", id)).toBe(0);
     expect(await count("changes WHERE entity_id = ?", id)).toBe(0);
-    // Earlier versions of a page go after a year, with what they cite; the current one never.
+    // An earlier version of a page goes a year after it was replaced, with what it cites; the
+    // current one never.
     for (const revision of [0, -1])
       await insert("page_revisions", {
         id: newId(),
@@ -481,7 +482,7 @@ describe("what is over by its age", () => {
         summary: "",
         body: "b",
         cause: "compile",
-        created_at: ago(revision ? HISTORY_DAYS + 1 : 10),
+        created_at: ago(HISTORY_DAYS + 1),
       });
     for (const revision of [-1, 0, 1])
       await insert("page_citations", {
@@ -494,11 +495,11 @@ describe("what is over by its age", () => {
         item_id: alice.library.item,
         created_at: 1,
       });
-    await env.DB.prepare(
-      "UPDATE page_revisions SET created_at = 1 WHERE page_id = ? AND revision = 1",
-    )
-      .bind(page)
-      .run();
+    const replaced = (at: number) =>
+      env.DB.prepare("UPDATE page_revisions SET created_at = ? WHERE page_id = ? AND revision = 1")
+        .bind(at, page)
+        .run();
+    await replaced(ago(10));
     await runRetention(testEnv);
     const revisions = async (table: string) =>
       (
@@ -508,6 +509,10 @@ describe("what is over by its age", () => {
       ).results.map((row) => row.revision);
     expect(await revisions("page_revisions")).toEqual([0, 1]);
     expect(await revisions("page_citations")).toEqual([0, 1]);
+    await replaced(ago(HISTORY_DAYS + 1));
+    await runRetention(testEnv);
+    expect(await revisions("page_revisions")).toEqual([1]);
+    expect(await revisions("page_citations")).toEqual([1]);
   });
 
   it("keeps an open card, and the line that puts pages back while its item waits in Deleted", async () => {
@@ -515,7 +520,7 @@ describe("what is over by its age", () => {
     const { item, card } = alice.library;
     const line = newId();
     await env.DB.batch([
-      env.DB.prepare("UPDATE cards SET created_at = 1 WHERE id = ?").bind(card),
+      env.DB.prepare("UPDATE cards SET created_at = 1, updated_at = 1 WHERE id = ?").bind(card),
       env.DB.prepare(
         `INSERT INTO activities (id, user_id, role, action, target_type, target_id, summary, reason, undo, created_at, updated_at)
          VALUES (?, ?, 'librarian', 'withdraw_sources', 'item', ?, 's', 'r', '[]', 1, 1)`,
