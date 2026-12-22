@@ -54,7 +54,8 @@ describe("bindings", () => {
       "0054_integrations.sql",
       "0055_reports.sql",
       "0056_storage.sql",
-      "0058_retention.sql",
+      "0059_unrendered_captures.sql",
+      "0060_retention.sql",
     ]);
   });
 

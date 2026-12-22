@@ -64,11 +64,13 @@ export const JOBS: Record<
 > = {
   stalled: {
     name: "Stalled saves",
-    does: "Queues again the steps of a save (snapshot, transcript, summary…) that have stopped moving for 20 minutes, gives up on one that has failed six times, and starts again a re-embedding of the library that has stopped moving. A summary or a transcript that waits because its account is past twice its allowance is left waiting, and queued once it may be made.",
+    does: "Queues again the steps of a save (snapshot, transcript, summary…) that have stopped moving for 20 minutes, gives up on one that has failed six times, and starts again a re-embedding of the library that has stopped moving. A summary or a transcript that waits because its account is past twice its allowance is left waiting, and queued once it may be made. Once page rendering is on again, tries the pages saved while it was off, a few a run.",
     counts: {
       requeued: ["step queued again", "steps queued again"],
       failed: ["step given up", "steps given up"],
       reembeds: ["re-embedding started again", "re-embeddings started again"],
+      retried: ["failed page tried again", "failed pages tried again"],
+      reread: ["page read again in a browser", "pages read again in a browser"],
     },
   },
   periodicals: {

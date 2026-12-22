@@ -29,6 +29,7 @@ import { endExpiredReports } from "./reports";
 import { runRetention } from "./retention";
 import { rollUp } from "./statistics";
 import { measureStorage } from "./storage";
+import { retryUnrendered } from "./unrendered";
 import { newId, now } from "./util";
 
 /** The queue message for an admin's run. */
@@ -44,8 +45,17 @@ type Counts = Record<string, number>;
 export async function runJob(env: Env, job: JobName, force: boolean): Promise<Counts> {
   const at = now();
   switch (job) {
-    case "stalled":
-      return recoverStalledJobs(env, at);
+    case "stalled": {
+      const counts = await recoverStalledJobs(env, at);
+      // Then, best effort, what was captured while page rendering was off (decision 1031).
+      let unrendered: Counts = {};
+      try {
+        unrendered = await retryUnrendered(env);
+      } catch (error) {
+        console.error("Trying again what was captured without a browser failed", error);
+      }
+      return { ...counts, ...unrendered };
+    }
     case "periodicals":
       return runSchedule(env, at, { force });
     case "librarian":
