@@ -236,6 +236,31 @@ describe("the archive's format", () => {
     expect(files.get("empty")?.length).toBe(0);
   });
 
+  it("stops reading when the download is given up", async () => {
+    for (const packed of [true, false]) {
+      let closed = false;
+      const endless = zip(
+        (async function* () {
+          yield {
+            name: "x",
+            at: 0,
+            packed,
+            body: (async function* () {
+              try {
+                for (;;) yield crypto.getRandomValues(new Uint8Array(60_000));
+              } finally {
+                closed = true;
+              }
+            })(),
+          };
+        })(),
+      ).getReader();
+      for (let i = 0; i < 5; i++) await endless.read();
+      await endless.cancel();
+      expect(closed, packed ? "packed" : "compressed").toBe(true);
+    }
+  });
+
   it("fails the download when an entry cannot be read, rather than ending it early", async () => {
     const broken = zip(
       (async function* () {

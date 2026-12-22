@@ -69,12 +69,19 @@ async function* compressed(body: Bytes): AsyncGenerator<Uint8Array> {
     }
   })();
   const reader = (deflate.readable as ReadableStream<Uint8Array>).getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    yield value;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      yield value;
+    }
+  } finally {
+    // A download that was given up stops here: the write that waits for room then fails, which
+    // ends the loop above and closes what it reads from.
+    await reader.cancel().catch(() => {});
+    await writer.abort().catch(() => {});
+    await written;
   }
-  await written;
 }
 
 /** Deflate without compression: blocks of up to 65,535 bytes, each after a header of five. */
