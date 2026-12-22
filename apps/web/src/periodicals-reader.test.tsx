@@ -683,6 +683,59 @@ describe("Periodicals as a feed reader", () => {
     window.localStorage.removeItem("library:playback-rate");
   });
 
+  it("gives the lock screen's controls to the episode that plays, where an entry has two", async () => {
+    const handlers = new Map<string, ((details: { seekOffset?: number }) => void) | null>();
+    const session = {
+      metadata: null as unknown,
+      setActionHandler: (action: string, handler: ((d: { seekOffset?: number }) => void) | null) =>
+        handlers.set(action, handler),
+    };
+    vi.stubGlobal(
+      "MediaMetadata",
+      class {
+        constructor(readonly init: { title: string; artist: string }) {}
+      },
+    );
+    Object.defineProperty(navigator, "mediaSession", { configurable: true, value: session });
+    try {
+      render(
+        <Periodicals
+          at="/periodicals/entries/e1?view=all"
+          api={api({
+            entries: async () => ({ entries: [entry({ readAt: 5 })], next: null }),
+            entryContent: async () =>
+              content({
+                enclosures: [
+                  { url: "https://cdn.example.org/part-1.mp3", type: "audio/mpeg", length: 1000 },
+                  { url: "https://cdn.example.org/part-2.mp3", type: "audio/mpeg", length: 1000 },
+                ],
+              }),
+          })}
+        />,
+      );
+      await waitFor(() => expect(document.querySelectorAll("audio")).toHaveLength(2));
+      const [first, second] = [...document.querySelectorAll("audio")] as HTMLAudioElement[];
+      for (const audio of [first, second]) {
+        Object.defineProperty(audio, "duration", { configurable: true, value: 600 });
+        if (audio) audio.currentTime = 100;
+      }
+      // The member plays the second part: a headphone's "forward" moves that one alone.
+      second?.dispatchEvent(new Event("play"));
+      handlers.get("seekforward")?.({});
+      expect(second?.currentTime).toBe(130);
+      expect(first?.currentTime).toBe(100);
+      // Then the first: the controls follow it.
+      first?.dispatchEvent(new Event("play"));
+      handlers.get("seekbackward")?.({});
+      expect(first?.currentTime).toBe(85);
+      expect(second?.currentTime).toBe(130);
+    } finally {
+      cleanup();
+      Reflect.deleteProperty(navigator, "mediaSession");
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("moves with j and k, toggles read with m, saves with s and switches version with c", async () => {
     const markEntryRead = vi.fn(async (id: string, read: boolean) =>
       entry({

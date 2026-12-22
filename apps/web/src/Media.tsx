@@ -83,6 +83,9 @@ export function isOwnCopy(src: string): boolean {
   }
 }
 
+/** The media element that has the lock screen's controls, if one does. */
+let sessionOwner: HTMLMediaElement | null = null;
+
 /**
  * Back 15 seconds, on 30, and the speed, for a recording or a video file (decision 852), and the
  * same moves from a phone's lock screen and headphones (the Media Session API). It keeps no place:
@@ -118,29 +121,39 @@ export function PlayerControls({
     return () => media.removeEventListener("loadedmetadata", again);
   }, [mediaRef, rate]);
   useEffect(() => {
+    const media = mediaRef.current;
     const session = typeof navigator === "undefined" ? undefined : navigator.mediaSession;
-    if (!session || typeof MediaMetadata === "undefined") return;
-    session.metadata = new MediaMetadata({ title: about.title, artist: about.artist });
-    const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
+    if (!media || !session || typeof MediaMetadata === "undefined") return;
+    const handlers: [MediaSessionAction, MediaSessionActionHandler | null][] = [
       ["seekbackward", (d) => skip(-(d.seekOffset ?? 15))],
       ["seekforward", (d) => skip(d.seekOffset ?? 30)],
     ];
-    for (const [action, handler] of handlers) {
-      try {
-        session.setActionHandler(action, handler);
-      } catch {
-        // A browser that does not know the action.
-      }
-    }
-    return () => {
-      for (const [action] of handlers) {
+    const setHandlers = (to: "set" | "clear") => {
+      for (const [action, handler] of handlers) {
         try {
-          session.setActionHandler(action, null);
-        } catch {}
+          session.setActionHandler(action, to === "set" ? handler : null);
+        } catch {
+          // A browser that does not know the action.
+        }
       }
+    };
+    // The lock screen has one set of controls for the page. An entry can carry several players,
+    // so the one that plays takes them, and gives them back only if it still has them.
+    const claim = () => {
+      sessionOwner = media;
+      session.metadata = new MediaMetadata({ title: about.title, artist: about.artist });
+      setHandlers("set");
+    };
+    media.addEventListener("play", claim);
+    if (!media.paused || sessionOwner === null) claim();
+    return () => {
+      media.removeEventListener("play", claim);
+      if (sessionOwner !== media) return;
+      sessionOwner = null;
+      setHandlers("clear");
       session.metadata = null;
     };
-  }, [about.title, about.artist, skip]);
+  }, [mediaRef, about.title, about.artist, skip]);
   return (
     <div className="player-controls">
       <button type="button" className="small" onClick={() => skip(-15)}>
