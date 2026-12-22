@@ -1,5 +1,6 @@
 /**
- * The extension's connect page (decision 507), also its options page. Its button opens the API's
+ * The extension's connect page (decision 507), opened at install and from the toolbar button's
+ * menu (it is no options page, decision 506). Its button opens the API's
  * sign-in hand-off in a new tab; that page posts a one-time code back to this one, and to no other
  * page, and the service worker exchanges it for the extension's session. Once connected, the page
  * offers to disconnect, which ends the session on the API too (#240).

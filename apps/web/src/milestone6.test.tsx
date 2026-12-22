@@ -406,6 +406,28 @@ describe("video item page", () => {
     expect(requestVisualPass).toHaveBeenCalledWith("item1");
   });
 
+  it("keeps a partial pass's scenes in view while it runs again (#519)", async () => {
+    render(
+      <ItemPage
+        api={videoApi({
+          media: vi.fn(async () => ({
+            ...MEDIA,
+            visual: {
+              status: "pending" as const,
+              scenes: [{ start: 30, end: 75, text: "A slide titled Backpressure." }],
+              partial: true,
+              error: null,
+            },
+          })),
+        })}
+        itemId="item1"
+      />,
+    );
+    expect(await screen.findByText("Watching the video…")).toBeTruthy();
+    expect(screen.getByText("A slide titled Backpressure.")).toBeTruthy();
+    expect(screen.queryByTestId("visual-partial")).toBeNull();
+  });
+
   it("plays an audio file from a passage", async () => {
     const play = vi.fn(async () => {});
     Object.defineProperty(HTMLMediaElement.prototype, "play", { configurable: true, value: play });
