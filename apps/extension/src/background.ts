@@ -192,10 +192,12 @@ const CAPTURE_MENU = "library-capture-image";
 /** The toolbar button's own menu: the connect page, where a connected extension disconnects (#240). */
 const CONNECTION_MENU = "library-connection";
 
-chrome.contextMenus?.onClicked.addListener((info, tab) => {
+function menuClicked(info: chrome.contextMenus.OnClickData, tab?: chrome.tabs.Tab): void {
   if (info.menuItemId === CAPTURE_MENU && tab && info.srcUrl) void captureImage(tab, info.srcUrl);
   if (info.menuItemId === CONNECTION_MENU) void openConnectPage();
-});
+}
+
+chrome.contextMenus?.onClicked.addListener(menuClicked);
 
 async function pageHighlights(url: string): Promise<PageHighlights | null> {
   const itemId = await lookup(url);
@@ -286,5 +288,5 @@ chrome.runtime.onStartup.addListener(() => {
 
 /** For tests, which cannot click the toolbar button: the same code path as a click. */
 Object.assign(globalThis, {
-  library: { saveTab, sync, captureImage, readImageInPage, forgetSession, openConnectPage },
+  library: { saveTab, sync, captureImage, readImageInPage, forgetSession, menuClicked },
 });

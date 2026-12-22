@@ -90,13 +90,24 @@ describe("connecting the extension", () => {
       await first.close();
       expect(api.sessions.size).toBe(1);
 
-      // Opened again from the toolbar button's menu, the page knows it is connected.
+      // The toolbar button's menu has the item (updating an item that is not there fails), and
+      // choosing it opens the page, which knows it is connected. A test cannot open that menu.
+      expect(
+        await session.worker.evaluate(() =>
+          chrome.contextMenus.update("library-connection", {}).then(
+            () => "there",
+            (error: Error) => error.message,
+          ),
+        ),
+      ).toBe("there");
       const [page] = await Promise.all([
         session.context.waitForEvent("page"),
         session.worker.evaluate(() =>
           (
-            globalThis as unknown as { library: { openConnectPage(): Promise<unknown> } }
-          ).library.openConnectPage(),
+            globalThis as unknown as {
+              library: { menuClicked(info: { menuItemId: string }): void };
+            }
+          ).library.menuClicked({ menuItemId: "library-connection" }),
         ),
       ]);
       const disconnect = page.getByRole("button", { name: "Disconnect" });

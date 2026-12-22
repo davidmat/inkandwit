@@ -36,7 +36,7 @@ function showNotConnected(message: string): void {
   status.textContent = message;
 }
 
-// Opened again later (as the extension's options), the page says it is connected already.
+// Opened again later (from the toolbar button's menu), the page says it is connected already.
 void ask<boolean>({ type: "connected" }).then(
   (connected) => {
     if (connected)
