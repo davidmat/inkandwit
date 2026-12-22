@@ -83,7 +83,17 @@ function fileAddress(el: Element): string {
   for (const source of Array.from(el.querySelectorAll("source")))
     found.push({ src: attribute(source, "src", "data-src"), type: attribute(source, "type") });
   const playable = found.filter((file) => file.src && !needsScript(file));
-  return (playable.find((file) => !isPlaylist(file)) ?? playable[0])?.src ?? "";
+  return (playable.find((file) => !isPlaylist(file)) ?? playable[0])?.src ?? wikiFile(el);
+}
+
+/**
+ * MediaWiki's player takes its files out of the page once it runs, so a page saved from a browser
+ * names only the file's own page (`resource=".../File:Horn.ogg"`). The wiki's
+ * `Special:FilePath` leads from there to the file.
+ */
+function wikiFile(el: Element): string {
+  const page = /^(.*\/)[^/:]+:([^/]+)$/.exec(attribute(el, "resource"));
+  return page && el.hasAttribute("data-mw-tmh") ? `${page[1]}Special:FilePath/${page[2]}` : "";
 }
 
 /** Whether an element is there without being shown: a tracker's frame, a preloading player. */
