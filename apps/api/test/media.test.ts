@@ -226,6 +226,20 @@ describe("video and audio", () => {
     const marked = await highlight(cookie, id, "Welcome to a talk about queues");
     expect(marked.time).not.toBeNull();
 
+    // A redo that failed keeps the partial transcript and says why beside it.
+    await env.DB.prepare(
+      "UPDATE jobs SET status = 'failed', error = 'The video could not be read.' WHERE item_id = ? AND stage = 'transcribe'",
+    )
+      .bind(id)
+      .run();
+    media = await json(`/items/${id}/media`, cookie, ItemMedia);
+    expect(media.transcript).toEqual({
+      status: "done",
+      source: "watch",
+      partial: true,
+      error: "The video could not be read.",
+    });
+
     gateway.transcriptBreaks = false;
     const again = await call(`/items/${id}/transcript`, { method: "POST", cookie });
     expect(again.status).toBe(202);

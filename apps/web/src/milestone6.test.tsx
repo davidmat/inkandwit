@@ -480,6 +480,31 @@ describe("video item page", () => {
     expect(requestTranscript).toHaveBeenCalledWith("item1");
   });
 
+  it("says why making a partial transcript again failed, and still offers it (#215)", async () => {
+    render(
+      <ItemPage
+        api={videoApi({
+          media: vi.fn(async () => ({
+            ...MEDIA,
+            transcript: {
+              status: "done" as const,
+              source: "watch" as const,
+              partial: true,
+              error: "The video could not be read.",
+            },
+          })),
+        })}
+        itemId="item1"
+      />,
+    );
+    const status = (await screen.findByTestId("transcript-status")).textContent ?? "";
+    expect(status).toContain(
+      "lines may be missing. Making it again failed: The video could not be read.",
+    );
+    expect(status).not.toContain("..");
+    expect(screen.getByRole("button", { name: "Make it again" })).toBeTruthy();
+  });
+
   it("says why a recording found no room, as the one sentence the API answers with", async () => {
     const line =
       "The library has no room for more files. Deleting some permanently makes room, and links still save as always.";
