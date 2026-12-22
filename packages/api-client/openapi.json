@@ -4224,6 +4224,9 @@
                   "$ref": "#/components/schemas/VisualScene"
                 }
               },
+              "partial": {
+                "type": "boolean"
+              },
               "error": {
                 "type": [
                   "string",
@@ -4234,6 +4237,7 @@
             "required": [
               "status",
               "scenes",
+              "partial",
               "error"
             ],
             "additionalProperties": false

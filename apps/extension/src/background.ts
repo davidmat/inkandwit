@@ -8,7 +8,7 @@ import { MAX_CAPTURE_ALT, MAX_CAPTURE_SOURCE } from "@library/schema/inline";
 import { ApiError, api, pageImage, readImageInPage } from "./api";
 import type { Command, PageHighlights, Reply, Request } from "./messages";
 import { forgetPages, lookup, remember, sync } from "./page-index";
-import { forgetSession } from "./session";
+import { forgetSession, sessionToken } from "./session";
 
 /** How long the confirmation stays when the owner does not touch it. */
 const DISMISS_AFTER_MS = 5000;
@@ -189,9 +189,12 @@ export async function captureImage(tab: chrome.tabs.Tab, src: string): Promise<b
 }
 
 const CAPTURE_MENU = "library-capture-image";
+/** The toolbar button's own menu: the connect page, where a connected extension disconnects (#240). */
+const CONNECTION_MENU = "library-connection";
 
 chrome.contextMenus?.onClicked.addListener((info, tab) => {
   if (info.menuItemId === CAPTURE_MENU && tab && info.srcUrl) void captureImage(tab, info.srcUrl);
+  if (info.menuItemId === CONNECTION_MENU) void openConnectPage();
 });
 
 async function pageHighlights(url: string): Promise<PageHighlights | null> {
@@ -223,6 +226,10 @@ async function handle(request: Request): Promise<unknown> {
       return api.editNote(request.noteId, request.body);
     case "connect":
       return openConnectPage();
+    case "connected":
+      return (await sessionToken()) !== null;
+    case "disconnect":
+      return api.disconnect();
     case "redeem":
       await api.connect(request.code);
       // Another account may have been connected before: its pages are not this one's.
@@ -263,6 +270,11 @@ chrome.runtime.onInstalled.addListener((details) => {
       title: "Capture image to Ink & Wit",
       contexts: ["image"],
     });
+    chrome.contextMenus.create({
+      id: CONNECTION_MENU,
+      title: "Connect or disconnect",
+      contexts: ["action"],
+    });
   });
   sync().catch(() => {});
 });
@@ -274,5 +286,5 @@ chrome.runtime.onStartup.addListener(() => {
 
 /** For tests, which cannot click the toolbar button: the same code path as a click. */
 Object.assign(globalThis, {
-  library: { saveTab, sync, captureImage, readImageInPage, forgetSession },
+  library: { saveTab, sync, captureImage, readImageInPage, forgetSession, openConnectPage },
 });

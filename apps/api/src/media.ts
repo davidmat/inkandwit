@@ -505,9 +505,11 @@ export async function visualPassItem(
   if (!url) throw new StageSkipped("the visual pass needs a YouTube video");
   if (item.doNotProcess) throw new StageSkipped("the item is marked do not process");
   let scenes: VisualScene[];
+  let partial = false;
   try {
     const pass = await visualPass(models, url, requested ? "standard" : "optional");
     scenes = pass.scenes;
+    partial = pass.partial === true;
     // Kept, though scenes may be missing: the video model's JSON broke part way (decision 611).
     if (pass.partial)
       console.warn(
@@ -519,7 +521,8 @@ export async function visualPassItem(
   }
   const at = now();
   const id = `${itemId}:visual`;
-  const data = { scenes };
+  // The reader says when scenes may be missing and offers to run it again (#519).
+  const data = { scenes, partial };
   await db.batch([
     db
       .prepare(
@@ -656,6 +659,8 @@ export async function itemMedia(
   const transcribeJob = job("transcribe");
   const partial = await partialOf(db, library.userId, item.id, transcript, bucket);
   const visualJob = job("visual");
+  // A pass made before #519 has no flag, and nothing else kept it: it reads as whole.
+  const visualPartial = visual?.partial === true;
   return {
     itemId: item.id,
     player,
@@ -674,9 +679,17 @@ export async function itemMedia(
           : null,
     },
     visual: {
-      status: stageStatus(visualJob, visual !== null),
+      // As a partial transcript: pending while it runs again, and why when that failed (#519).
+      status:
+        visualPartial && (visualJob?.status === "queued" || visualJob?.status === "running")
+          ? "pending"
+          : stageStatus(visualJob, visual !== null),
       scenes: (visual?.scenes as VisualScene[] | undefined) ?? [],
-      error: visual ? null : (visualJob?.error ?? null),
+      partial: visualPartial,
+      error:
+        !visual || (visualPartial && visualJob?.status === "failed")
+          ? (visualJob?.error ?? null)
+          : null,
     },
   };
 }

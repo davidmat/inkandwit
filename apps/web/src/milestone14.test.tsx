@@ -237,7 +237,7 @@ const YOUTUBE: ItemMedia = {
   itemId: "item1",
   player: { kind: "youtube", videoId: "q1Talk" },
   transcript: { status: "done", source: "watch", partial: false, error: null },
-  visual: { status: "none", scenes: [], error: null },
+  visual: { status: "none", scenes: [], partial: false, error: null },
 };
 
 describe("capturing a moment in a video", () => {

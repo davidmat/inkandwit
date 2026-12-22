@@ -174,6 +174,13 @@ export class FakeApi {
       this.sessions.add(token);
       return send(res, 201, { token, expiresAt: Date.now() + 3600_000 });
     }
+    if (method === "DELETE" && path === "/extension/sessions") {
+      const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+      if (token) this.sessions.delete(token);
+      res.writeHead(204);
+      res.end();
+      return;
+    }
     if (this.requireSession) {
       const token = req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
       if (!token || !this.sessions.has(token)) return send(res, 401, { error: "sign in first" });

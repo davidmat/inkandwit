@@ -21,7 +21,7 @@ async function connect(session: Session): Promise<Page> {
   const page = await connectPage(session);
   const [handOff] = await Promise.all([
     session.context.waitForEvent("page"),
-    page.getByRole("button", { name: "Connect" }).click(),
+    page.getByRole("button", { name: "Connect", exact: true }).click(),
   ]);
   await expect.poll(() => page.locator("#status").textContent()).toContain("Connected.");
   await handOff.close();
@@ -57,7 +57,9 @@ describe("connecting the extension", () => {
       expect(await waiting.locator("#title").textContent()).toBe("Connect to Ink\u00a0&\u00a0Wit");
       const page = await connect(session);
       expect(await page.locator("#title").textContent()).toBe("Connected to Ink\u00a0&\u00a0Wit");
-      expect(await page.getByRole("button", { name: "Connect" }).isVisible()).toBe(false);
+      expect(await page.getByRole("button", { name: "Connect", exact: true }).isVisible()).toBe(
+        false,
+      );
       // Node's URL gives no origin for this scheme.
       const origin = `chrome-extension://${new URL(page.url()).host}`;
       const handOff = api.requests.find((r) => r.path.startsWith("/extension-sign-in"));
@@ -74,6 +76,47 @@ describe("connecting the extension", () => {
       expect(
         api.requests.some((r) => r.method === "OPTIONS" && r.path.startsWith("/changes")),
       ).toBe(true);
+    } finally {
+      await session.close();
+    }
+  });
+
+  it("disconnects from its connect page, ending the session on the API too (#240)", async () => {
+    const session = await launch({ everySite: false });
+    try {
+      const { api } = session;
+      api.requireSession = true;
+      const first = await connect(session);
+      await first.close();
+      expect(api.sessions.size).toBe(1);
+
+      // Opened again from the toolbar button's menu, the page knows it is connected.
+      const [page] = await Promise.all([
+        session.context.waitForEvent("page"),
+        session.worker.evaluate(() =>
+          (
+            globalThis as unknown as { library: { openConnectPage(): Promise<unknown> } }
+          ).library.openConnectPage(),
+        ),
+      ]);
+      const disconnect = page.getByRole("button", { name: "Disconnect" });
+      await expect.poll(() => disconnect.isVisible()).toBe(true);
+      expect(await page.locator("#title").textContent()).toBe("Connected to Ink\u00a0&\u00a0Wit");
+      expect(await page.getByRole("button", { name: "Connect", exact: true }).isVisible()).toBe(
+        false,
+      );
+
+      await disconnect.click();
+      await expect.poll(() => page.locator("#status").textContent()).toContain("Disconnected.");
+      expect(api.sessions.size).toBe(0);
+      const ended = api.extensionRequests("DELETE", /^\/extension\/sessions$/).at(-1);
+      expect(ended?.authorization).toMatch(/^Bearer token-/);
+      const stored = await session.worker.evaluate(() => chrome.storage.local.get("session"));
+      expect(stored.session).toBeUndefined();
+      expect(await page.getByRole("button", { name: "Connect", exact: true }).isVisible()).toBe(
+        true,
+      );
+      expect(await sync(session)).toBe("sign in first");
     } finally {
       await session.close();
     }
@@ -109,7 +152,7 @@ describe("connecting the extension", () => {
       // Its button opens the connect page, and connecting there makes the save work again.
       const [opened] = await Promise.all([
         session.context.waitForEvent("page"),
-        message.getByRole("button", { name: "Connect" }).click(),
+        message.getByRole("button", { name: "Connect", exact: true }).click(),
       ]);
       expect(opened.url()).toMatch(/\/connect\.html$/);
       await connect(session);

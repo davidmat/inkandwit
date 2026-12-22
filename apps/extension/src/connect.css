@@ -73,3 +73,12 @@ button:focus-visible {
 button[hidden] {
   display: none;
 }
+/* Disconnecting is the quieter choice: not the page's pink call to act. */
+#disconnect {
+  background: var(--raised);
+  color: var(--ink);
+}
+button:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}

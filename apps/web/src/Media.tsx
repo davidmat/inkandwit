@@ -530,7 +530,19 @@ export const MediaPanel = forwardRef<
               ) : (
                 <p>The visual pass found nothing beyond what is said.</p>
               )
-            ) : visual.status === "pending" ? (
+            ) : null}
+            {visual.status === "done" && visual.partial && (
+              <p data-testid="visual-partial">
+                {`Part of what the video shows could not be read: the model's answer broke off, and scenes may be missing.${visual.error ? ` Running it again failed: ${visual.error.replace(/\.$/, "")}.` : ""}`}{" "}
+                <button
+                  type="button"
+                  onClick={() => void ask(() => api.requestVisualPass(item.id))}
+                >
+                  Run it again
+                </button>
+              </p>
+            )}
+            {visual.status === "done" ? null : visual.status === "pending" ? (
               <p>Watching the video…</p>
             ) : (
               <p>
