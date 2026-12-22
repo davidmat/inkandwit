@@ -328,6 +328,47 @@ describe("the connected extensions (#240)", () => {
     expect(screen.getByRole("status").textContent).toContain("asks to be connected again");
   });
 
+  it("reads the list again when a disconnect fails, and says why", async () => {
+    const at = Date.UTC(2026, 11, 20, 12);
+    const gone = { id: "a1b2c3d4e5f60718", connectedAt: at, expiresAt: at + 1 };
+    const extensionConnections = vi
+      .fn()
+      .mockResolvedValueOnce({ connections: [gone] })
+      .mockResolvedValueOnce({ connections: [] });
+    render(
+      <ConnectionsSection
+        api={api({
+          extensionConnections,
+          disconnectExtension: vi.fn(async () => {
+            throw new Error("That extension is no longer connected.");
+          }),
+        })}
+      />,
+    );
+    const button = await screen.findByRole("button", { name: /^Disconnect the extension/ });
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    expect(screen.getByRole("alert").textContent).toBe("That extension is no longer connected.");
+    expect(extensionConnections).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("No extension is connected to your account.")).toBeTruthy();
+  });
+
+  it("says why the list could not be read", async () => {
+    render(
+      <ConnectionsSection
+        api={api({
+          extensionConnections: vi.fn(async () => {
+            throw new Error("The library is away for a moment.");
+          }),
+        })}
+      />,
+    );
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "The library is away for a moment.",
+    );
+  });
+
   it("says when none is connected", async () => {
     render(
       <ConnectionsSection

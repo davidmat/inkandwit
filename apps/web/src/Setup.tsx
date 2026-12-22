@@ -228,9 +228,14 @@ function ConnectedExtensions({ api }: { api: Api }) {
     setError(null);
     try {
       setConnections((await api.disconnectExtension(id)).connections);
-      setSaid("Disconnected. That extension asks to be connected again before it saves.");
+      setSaid("Disconnected. Within a minute that extension asks to be connected again.");
     } catch (e) {
       setError((e as Error).message);
+      // The session may have ended elsewhere (another tab, its end): show the list as it is now.
+      await api.extensionConnections().then(
+        (answer) => setConnections(answer.connections),
+        () => {},
+      );
     } finally {
       setBusy(false);
     }
