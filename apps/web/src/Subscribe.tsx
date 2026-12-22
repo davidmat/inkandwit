@@ -10,7 +10,9 @@ type Found = SourceDiscovery["sources"][number];
  * The Subscribe dialog: a kind of source's form, from the connector's own description, so a new
  * kind needs no change here. Where the connector can look for sources at an address (`finds`), the
  * form's button looks first, and what was found is a list to choose from (decision 1010); an
- * address that is a source itself is subscribed to at once.
+ * address that is a source itself is subscribed to at once. Where nothing was found and the
+ * connector can make a source of a page (`makes`), the form offers that, and what was made is
+ * shown in the same list before it is subscribed to (decision 1012).
  */
 export function SubscribeDialog({
   api,
@@ -26,10 +28,12 @@ export function SubscribeDialog({
 }) {
   const [picked, setPicked] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
-  const [doing, setDoing] = useState<"looking" | "subscribing" | null>(null);
+  const [doing, setDoing] = useState<"looking" | "making" | "subscribing" | null>(null);
   const busy = doing !== null;
   const [error, setError] = useState<string | null>(null);
   const [discovery, setDiscovery] = useState<SourceDiscovery | null>(null);
+  /** Whether the answer shown is of making a source, not of looking for one. */
+  const [asMade, setAsMade] = useState(false);
   /** The found sources ticked, by their place in the list. */
   const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set());
   const connector = connectors.find((c) => c.kind === picked) ?? connectors[0];
@@ -38,6 +42,7 @@ export function SubscribeDialog({
   const change = (next: Record<string, string>) => {
     setValues(next);
     setDiscovery(null);
+    setAsMade(false);
     setError(null);
   };
 
@@ -50,6 +55,14 @@ export function SubscribeDialog({
 
   const found = discovery?.sources ?? [];
   const looking = connector.finds !== undefined && found.length === 0;
+  const place = placeName(values, connector);
+  /** Only a page that was read and names nothing: one that could not be read makes no feed. */
+  const offersMaking =
+    connector.makes !== undefined &&
+    discovery !== null &&
+    !found.length &&
+    !discovery.problem &&
+    !asMade;
 
   /** Subscribes to each in turn; one that is refused stops there, and keeps its place and tick. */
   async function follow(choices: { settings: Record<string, string>; at?: number }[]) {
@@ -76,7 +89,7 @@ export function SubscribeDialog({
     onClose();
   }
 
-  async function run(what: "looking" | "subscribing", action: () => Promise<unknown>) {
+  async function run(what: "looking" | "making" | "subscribing", action: () => Promise<unknown>) {
     setDoing(what);
     setError(null);
     try {
@@ -101,14 +114,36 @@ export function SubscribeDialog({
       const answer = await api.discoverSources(connector.kind, values);
       const itself = answer.sources.find((s) => s.self);
       if (itself) return follow([{ settings: itself.settings }]);
-      // The first one not followed yet is what most people came for; the rest are a tick away.
-      const first = answer.sources.findIndex((s) => s.sourceId === null);
-      setTicked(new Set(first < 0 ? [] : [first]));
-      setDiscovery(answer);
+      show(answer, false);
     });
   }
 
-  const place = placeName(values, connector);
+  function show(answer: SourceDiscovery, wasMade: boolean) {
+    // The first one not followed yet is what most people came for; the rest are a tick away.
+    const first = answer.sources.findIndex((s) => s.sourceId === null);
+    setTicked(new Set(first < 0 ? [] : [first]));
+    setDiscovery(answer);
+    setAsMade(wasMade);
+  }
+
+  function make() {
+    if (!connector) return;
+    void run("making", async () => show(await api.makeSource(connector.kind, values), true));
+  }
+
+  /** What the look or the making came to, in a sentence. */
+  function outcome(): string {
+    if (doing === "looking") return `Looking for ${connector?.finds}…`;
+    if (doing === "making") return `Making a ${connector?.makes} of the page…`;
+    if (!discovery) return "";
+    if (asMade)
+      return found.length
+        ? `A ${connector?.makes} was made of this page.`
+        : (discovery.problem ?? `No ${connector?.makes} could be made.`);
+    if (found.length) return `${found.length} found at ${place}.`;
+    return `No ${connector?.finds} found at ${place}.${discovery.problem ? ` ${discovery.problem}` : ""}`;
+  }
+
   return (
     <Dialog title="Subscribe" onClose={onClose}>
       <form onSubmit={submit} aria-label="Subscribe" className="stack-form">
@@ -149,7 +184,7 @@ export function SubscribeDialog({
         ))}
         {found.length ? (
           <fieldset className="choice-list found-sources" disabled={busy}>
-            <legend>Found at {place}</legend>
+            <legend>{asMade ? `Made from ${place}` : `Found at ${place}`}</legend>
             {found.map((source, at) => (
               <FoundSource
                 key={JSON.stringify(source.settings)}
@@ -169,14 +204,15 @@ export function SubscribeDialog({
         ) : null}
         {/* Always there, so a screen reader hears what the look came to. */}
         <p role="status" className={discovery && !found.length ? undefined : "visually-hidden"}>
-          {doing === "looking"
-            ? `Looking for ${connector.finds}…`
-            : discovery
-              ? found.length
-                ? `${found.length} found at ${place}.`
-                : `No ${connector.finds} found at ${place}.${discovery.problem ? ` ${discovery.problem}` : ""}`
-              : ""}
+          {outcome()}
         </p>
+        {offersMaking ? (
+          <small>
+            A {connector.makes} can be made of a page that lists articles, such as a blog's front
+            page. Everyone who asks for this page gets the same one, and the admin sees the page's
+            address, not who asked.
+          </small>
+        ) : null}
         {error && <p role="alert">{error}</p>}
         <div className="page-actions">
           <button
@@ -192,8 +228,13 @@ export function SubscribeDialog({
                 ? `Subscribe to ${ticked.size}`
                 : "Subscribe"}
           </button>
+          {offersMaking ? (
+            <button type="button" disabled={busy} onClick={make}>
+              {doing === "making" ? "Making…" : `Make a ${connector.makes} from this page`}
+            </button>
+          ) : null}
           {/* A site that is down now may be up at the next check, and a source is checked again. */}
-          {discovery?.problem && !found.length ? (
+          {discovery?.problem && !found.length && !asMade ? (
             <button
               type="button"
               disabled={busy}

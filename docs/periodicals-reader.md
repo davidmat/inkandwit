@@ -213,4 +213,4 @@ Built after the epic ([#153](https://github.com/davidmat/inkandwit/issues/153), 
 
 Search within entries; stars or tags on entries; rules; a diff of updated entries; newsletters by e-mail; a podcast section or playback positions; WebSub or any push from publishers; an image proxy; fetching pages ahead of reading; highlighting an entry without saving it; a new MCP tool; the Apple apps.
 
-The feed generation service ([#154](https://github.com/davidmat/inkandwit/issues/154)) is in the backlog and comes after feed discovery.
+When a site has no feed, Subscribe offers to make one from the page ([#154](https://github.com/davidmat/inkandwit/issues/154), [Generated feeds](generated-feeds.md)).

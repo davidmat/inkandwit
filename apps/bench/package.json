@@ -15,6 +15,7 @@
   "dependencies": {
     "@library/ai": "workspace:*",
     "@library/schema": "workspace:*",
+    "@library/sources": "workspace:*",
     "hono": "^4.13.23",
     "zod": "^4.6.7"
   },

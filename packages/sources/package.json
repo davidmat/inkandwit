@@ -6,6 +6,7 @@
   "description": "Source connector framework and the feed connector.",
   "exports": {
     ".": "./src/index.ts",
+    "./recipe": "./src/recipe/index.ts",
     "./testing": "./src/testing.ts"
   },
   "scripts": {

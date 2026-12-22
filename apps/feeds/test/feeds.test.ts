@@ -1,0 +1,310 @@
+import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
+import type { FeedPageEntry, FeedRecipe } from "@library/schema";
+import { parseFeed } from "@library/sources";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import worker, { FeedsService } from "../src";
+import { useWeb } from "../src/page";
+import { runDue } from "../src/run";
+import { feedById, MAX_INTERVAL_MS, REST_AFTER_MS, UNREAD_LIFETIME_MS } from "../src/store";
+
+const T0 = Date.UTC(2026, 11, 22, 12);
+const HOUR = 3600_000;
+const RECIPE: FeedRecipe = { entry: "li", link: "a", title: null, date: "time", summary: null };
+
+/** The web: what each address answers, and what was asked of it. */
+let site: Record<string, (init?: RequestInit) => Response>;
+let asked: { url: string; headers: Headers }[];
+
+const html = (rows: [path: string, title: string, date?: string][], head = "") =>
+  new Response(
+    `<!doctype html><html><head><title>News</title>${head}</head><body><ul>${rows
+      .map(([p, t, d]) => `<li><a href="${p}">${t}</a>${d ? `<time>${d}</time>` : ""}</li>`)
+      .join("")}</ul></body></html>`,
+    { headers: { "Content-Type": "text/html", ETag: '"v1"' } },
+  );
+
+const service = () => new FeedsService(createExecutionContext(), env);
+
+async function get(path: string, headers: Record<string, string> = {}) {
+  const ctx = createExecutionContext();
+  const answer = await worker.fetch(
+    new Request(`http://localhost:8793${path}`, { headers }),
+    env,
+    ctx,
+  );
+  await waitOnExecutionContext(ctx);
+  return answer;
+}
+
+/** Makes a feed as the API does: the page is opened, and a recipe's entries come with it. */
+async function make(pageUrl: string, entries: FeedPageEntry[]) {
+  const made = await service().make({ pageUrl, title: "News", recipe: RECIPE, entries });
+  if ("problem" in made) throw new Error(made.problem);
+  return made;
+}
+const entry = (url: string, title: string, published: number | null = null): FeedPageEntry => ({
+  url,
+  title,
+  published,
+  summary: null,
+});
+const items = async (id: string) => {
+  const feed = parseFeed(
+    await (await get(`/${id}.atom`)).text(),
+    `http://localhost:8793/${id}.atom`,
+  );
+  if (feed.format === "html") throw new Error("no feed");
+  return feed.items.map((i) => [i.url, i.title, i.published]);
+};
+
+beforeEach(async () => {
+  site = {};
+  asked = [];
+  vi.useFakeTimers({ now: T0, toFake: ["Date"] });
+  await env.DB.batch(["entries", "feeds", "robots"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  useWeb(async (url, init) => {
+    asked.push({ url, headers: new Headers(init?.headers) });
+    return site[url]?.(init) ?? new Response("none", { status: 404 });
+  });
+});
+afterEach(() => {
+  useWeb(null);
+  vi.useRealTimers();
+});
+
+describe("opening a page", () => {
+  it("answers the page, and later the feed made for it, without reading it again", async () => {
+    site["https://a.example/news"] = () => html([["/1", "One"]]);
+    expect(await service().open(" https://a.example/news#top ")).toMatchObject({
+      page: { url: "https://a.example/news", title: "News" },
+    });
+    const made = await make("https://a.example/news", [entry("https://a.example/1", "One", T0)]);
+    asked = [];
+    expect(await service().open("https://a.example/news")).toEqual({ feed: made });
+    expect(asked).toEqual([]);
+    expect(made).toMatchObject({
+      title: "News",
+      address: `http://localhost:8793/${made.id}.atom`,
+      latest: [{ title: "One", publishedAt: T0 }],
+    });
+    // A second maker gets the first one's feed.
+    expect((await make("https://a.example/news", [])).id).toBe(made.id);
+  });
+
+  it.each([
+    ["not an address", "news", "address"],
+    ["a private host", "http://127.0.0.1/", "address"],
+    ["a name and password", "https://me:secret@a.example/", "address"],
+    ["a page that is gone", "https://a.example/none", "gone"],
+    ["a refusal", "https://a.example/refused", "refused"],
+    ["a failing server", "https://a.example/down", "unreachable"],
+    ["something else than a page", "https://a.example/data", "no-page"],
+  ])("says what is wrong with %s", async (_what, address, problem) => {
+    site["https://a.example/refused"] = () => new Response("", { status: 403 });
+    site["https://a.example/down"] = () => new Response("", { status: 502 });
+    site["https://a.example/data"] = () => Response.json({});
+    expect(await service().open(address)).toEqual({ problem });
+  });
+
+  it("honours robots.txt, read once a day, and takes a failing one for a no", async () => {
+    site["https://a.example/robots.txt"] = () => new Response("User-agent: *\nDisallow: /private");
+    site["https://a.example/private"] = () => html([["/1", "One"]]);
+    site["https://a.example/news"] = () => html([["/1", "One"]]);
+    expect(await service().open("https://a.example/private")).toEqual({ problem: "robots" });
+    expect(asked.map((a) => a.url)).toEqual(["https://a.example/robots.txt"]);
+    expect(await service().open("https://a.example/news")).toHaveProperty("page");
+    expect(asked.filter((a) => a.url.endsWith("robots.txt"))).toHaveLength(1);
+    site["https://b.example/robots.txt"] = () => new Response("", { status: 503 });
+    site["https://b.example/news"] = () => html([["/1", "One"]]);
+    expect(await service().open("https://b.example/news")).toEqual({ problem: "unreachable" });
+  });
+
+  it("asks the robots.txt of the site a page moved to", async () => {
+    site["https://a.example/news"] = () => Response.redirect("https://c.example/closed", 301);
+    site["https://c.example/closed"] = () => html([["/1", "One"]]);
+    site["https://c.example/robots.txt"] = () =>
+      new Response("User-agent: LibraryBot\nDisallow: /");
+    expect(await service().open("https://a.example/news")).toEqual({ problem: "robots" });
+  });
+});
+
+describe("a feed", () => {
+  it("reads as Atom and as JSON Feed, unlisted, and answers conditional requests", async () => {
+    const { id } = await make("https://a.example/news", [
+      entry("https://a.example/2", "Two & more", T0 - HOUR),
+      entry("https://a.example/1", "One", T0 - 2 * HOUR),
+    ]);
+    for (const [format, type] of [
+      ["atom", "application/atom+xml"],
+      ["json", "application/feed+json"],
+    ]) {
+      const answer = await get(`/${id}.${format}`);
+      expect(answer.headers.get("Content-Type")).toContain(type);
+      expect(answer.headers.get("X-Robots-Tag")).toBe("noindex");
+      const feed = parseFeed(await answer.text(), "http://localhost:8793/");
+      expect(feed).toMatchObject({
+        title: "News",
+        items: [{ url: "https://a.example/2", title: "Two & more" }, { title: "One" }],
+      });
+      const etag = answer.headers.get("ETag") ?? "";
+      expect((await get(`/${id}.${format}`, { "If-None-Match": `W/${etag}` })).status).toBe(304);
+    }
+    expect((await get(`/${"0".repeat(32)}.atom`)).status).toBe(404);
+    expect((await get("/")).status).toBe(404);
+  });
+
+  it("keeps an entry's identity and date from read to read, also without a date", async () => {
+    const { id } = await make("https://a.example/news", [
+      entry("https://a.example/2", "Two"),
+      entry("https://a.example/1", "One"),
+    ]);
+    const first = await items(id);
+    expect(first.map((i) => i[2])).toEqual([T0, T0 - 1000]);
+    vi.setSystemTime(T0 + 5 * HOUR);
+    site["https://a.example/news"] = () =>
+      html([
+        ["/3", "Three", "December 21, 2026"],
+        ["/2", "Two, corrected", "December 1, 2026"],
+        ["/1", "One"],
+      ]);
+    await service().run(id);
+    expect(await items(id)).toEqual([
+      ["https://a.example/2", "Two, corrected", T0],
+      ["https://a.example/1", "One", T0 - 1000],
+      ["https://a.example/3", "Three", Date.UTC(2026, 11, 21)],
+    ]);
+  });
+});
+
+describe("the scheduled run", () => {
+  const page = "https://a.example/news";
+  const start = async () => {
+    const { id } = await make(page, [entry("https://a.example/1", "One", T0)]);
+    await get(`/${id}.atom`);
+    return id;
+  };
+
+  it("reads what is due, conditionally, and settles on how often", async () => {
+    const id = await start();
+    site[page] = () =>
+      html([
+        ["/1", "One"],
+        ["/2", "Two"],
+      ]);
+    expect(await runDue(env.DB, T0 + HOUR)).toMatchObject({ read: 0 });
+    expect(await runDue(env.DB, T0 + 3 * HOUR)).toMatchObject({ read: 1 });
+    expect(await feedById(env.DB, id)).toMatchObject({ last_found: 2, interval_ms: 1.5 * HOUR });
+    site[page] = (init) => {
+      expect(new Headers(init?.headers).get("If-None-Match")).toBe('"v1"');
+      return new Response(null, { status: 304 });
+    };
+    let at = T0 + 3 * HOUR;
+    for (let i = 0; i < 20; i++) {
+      at = (await feedById(env.DB, id))?.next_run_at ?? 0;
+      await get(`/${id}.atom`);
+      await runDue(env.DB, at);
+    }
+    expect(await feedById(env.DB, id)).toMatchObject({
+      interval_ms: MAX_INTERVAL_MS,
+      last_found: 2,
+      failures: 0,
+      changed_at: T0 + 3 * HOUR,
+    });
+  });
+
+  it("backs off while the page fails, says when its recipe finds nothing, and recovers", async () => {
+    const id = await start();
+    site[page] = () => new Response("", { status: 500 });
+    await runDue(env.DB, T0 + 3 * HOUR);
+    const failed = await feedById(env.DB, id);
+    expect(failed).toMatchObject({ problem: "unreachable", failing_since: T0 + 3 * HOUR });
+    site[page] = () => html([]);
+    await runDue(env.DB, failed?.next_run_at ?? 0);
+    const empty = await feedById(env.DB, id);
+    expect(empty).toMatchObject({
+      problem: "empty",
+      failures: 2,
+      last_found: 0,
+      failing_since: T0 + 3 * HOUR,
+    });
+    expect((empty?.next_run_at ?? 0) - (failed?.next_run_at ?? 0)).toBe(6 * HOUR);
+    // What the feed had stays in it.
+    expect(await items(id)).toHaveLength(1);
+    site[page] = () =>
+      html(
+        [
+          ["/1", "One"],
+          ["/2", "Two"],
+        ],
+        '<link rel="alternate" type="application/rss+xml" href="/feed.xml">',
+      );
+    await runDue(env.DB, empty?.next_run_at ?? 0);
+    expect((await service().list())[0]).toMatchObject({
+      problem: null,
+      failingSince: null,
+      lastFound: 2,
+      ownFeed: "https://a.example/feed.xml",
+    });
+  });
+
+  it("leaves paused and resting feeds alone, and drops previews nobody took", async () => {
+    const id = await start();
+    const { id: unread } = await make("https://a.example/other", [
+      entry("https://a.example/9", "Nine"),
+    ]);
+    site[page] = () =>
+      html([
+        ["/1", "One"],
+        ["/2", "Two"],
+      ]);
+    await service().setPaused(id, true);
+    expect(await runDue(env.DB, T0 + 4 * HOUR)).toEqual({ read: 0, dropped: 0 });
+    await service().setPaused(id, false);
+    const late = T0 + REST_AFTER_MS + HOUR;
+    vi.setSystemTime(late);
+    expect(await runDue(env.DB, late)).toEqual({ read: 0, dropped: 1 });
+    expect(await feedById(env.DB, unread)).toBeNull();
+    expect((await service().list())[0]?.state).toBe("resting");
+    // Read again, it is due again.
+    await get(`/${id}.atom`);
+    expect(await runDue(env.DB, late)).toMatchObject({ read: 1 });
+    expect((await service().list())[0]?.state).toBe("active");
+    expect(UNREAD_LIFETIME_MS).toBeLessThan(REST_AFTER_MS);
+  });
+});
+
+describe("managing a feed", () => {
+  it("previews and changes a recipe, and removes the feed", async () => {
+    const page = "https://a.example/news";
+    const { id } = await make(page, [entry("https://a.example/1", "One", T0)]);
+    site[page] = () =>
+      html([
+        ["/1", "One"],
+        ["/2", "Two"],
+      ]);
+    const api = service();
+    expect(await api.preview(id, RECIPE)).toMatchObject({
+      entries: [{ title: "One" }, { title: "Two" }],
+    });
+    expect(await api.preview(id, { ...RECIPE, entry: ".none" })).toEqual({ problem: "empty" });
+    expect(await api.preview(id, { ...RECIPE, entry: "li[" })).toEqual({ problem: "recipe" });
+    expect(await api.page(id)).toMatchObject({ page: { url: page } });
+    asked = [];
+    expect(await api.change(id, { title: "Renamed", recipe: RECIPE })).toMatchObject({
+      title: "Renamed",
+    });
+    expect(asked).toEqual([]);
+    const changed = await api.change(id, { title: "", recipe: { ...RECIPE, date: null } });
+    expect(changed).toMatchObject({ title: "Renamed", lastFound: 2, recipe: { date: null } });
+    expect(changed?.entries).toHaveLength(2);
+    expect(await api.remove(id)).toBe(true);
+    expect(await api.remove(id)).toBe(false);
+    expect([
+      await api.feed(id),
+      await api.page(id),
+      await api.run(id),
+      await api.preview(id, RECIPE),
+    ]).toEqual([null, null, null, null]);
+    expect((await get(`/${id}.atom`)).status).toBe(404);
+  });
+});

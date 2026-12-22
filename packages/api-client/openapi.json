@@ -377,7 +377,8 @@
                 "transcribe",
                 "watch",
                 "websearch",
-                "describe"
+                "describe",
+                "recipe"
               ]
             },
             "additionalProperties": {
@@ -709,7 +710,8 @@
               "transcribe",
               "watch",
               "websearch",
-              "describe"
+              "describe",
+              "recipe"
             ]
           },
           "kind": {
@@ -2066,6 +2068,9 @@
             "additionalProperties": false
           },
           "finds": {
+            "type": "string"
+          },
+          "makes": {
             "type": "string"
           }
         },
@@ -11997,6 +12002,71 @@
       "post": {
         "operationId": "discoverSources",
         "summary": "The sources an address leads to, to choose from before subscribing",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "settings": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 2000
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "settings"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDiscovery"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sources/make": {
+      "post": {
+        "operationId": "makeSource",
+        "summary": "Makes a source of a page that leads to none, to look at before subscribing",
         "security": [
           {
             "session": []

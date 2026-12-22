@@ -36,8 +36,8 @@ Postgres (PlanetScale, created and billed through Cloudflare, reached with Hyper
 ## Environments
 
 - **Local:** the Workers runtime on the developer machine with local D1, R2 and Queues.
-- **Staging:** `members.stage.inkandwit.app`, `api.stage.inkandwit.app`, `mcp.stage.inkandwit.app`, `bench.stage.inkandwit.app` and `admin.stage.inkandwit.app` (decisions 183, 331, 574 and 762), and the landing page at `stage.inkandwit.app` (decision 591). Deployed automatically on merge to `main`.
-- **Production:** `members.inkandwit.app`, `api.inkandwit.app`, `mcp.inkandwit.app`, `bench.inkandwit.app` and `admin.inkandwit.app`, and the landing page at `inkandwit.app`. Deployed by GitHub Actions on merge to `main`, after the staging deploy and its smoke test pass. The owner's merge is the approval.
+- **Staging:** `members.stage.inkandwit.app`, `api.stage.inkandwit.app`, `mcp.stage.inkandwit.app`, `bench.stage.inkandwit.app` and `admin.stage.inkandwit.app` (decisions 183, 331, 574 and 762), `feeds.stage.inkandwit.app` (decision 1012), and the landing page at `stage.inkandwit.app` (decision 591). Deployed automatically on merge to `main`.
+- **Production:** `members.inkandwit.app`, `api.inkandwit.app`, `mcp.inkandwit.app`, `bench.inkandwit.app`, `admin.inkandwit.app` and `feeds.inkandwit.app`, and the landing page at `inkandwit.app`. Deployed by GitHub Actions on merge to `main`, after the staging deploy and its smoke test pass. The owner's merge is the approval.
 
 Coding agents never hold Cloudflare credentials. Deployment happens only in GitHub Actions. How a merge reaches production, rollbacks and every workflow are in [Deploys and workflows](operations.md).
 
@@ -53,6 +53,7 @@ apps/
   mcp/          MCP server and its OAuth server, for outside assistants (decision 183)
   bench/        Model test bench, its own Worker (decision 331)
   admin/        Admin portal, its own Worker with no data of its own (decision 762)
+  feeds/        Makes and serves feeds for pages that have none, its own Worker (decision 1012)
   web/          Web app
   site/         Landing page at inkandwit.app: static pages; its one form posts to the API (decisions 590, 810)
   extension/    Chrome extension
@@ -65,6 +66,8 @@ packages/
   ai/           Workload definitions, prompts, decision cascade, evaluation sets
   sources/      Source connector framework and the feed connector
 corpus/         Saved pages and expected output for extraction tests
+feed-corpus/    Real feeds for the feed parser's tests
+listing-corpus/ Listing pages with their sites' feeds, for the `recipe` workload
 scripts/        Deploy, provisioning, icon and conformance scripts (TypeScript run by Node)
 skills/         The Agent Skill for the Ink & Wit connector (decision 326)
 docs/           These documents, also published as the docs site (decision 240)
@@ -97,7 +100,7 @@ The same service worker keeps API reads for offline reading (part 3, decision 52
 
 Each stage is idempotent and retryable. A failed stage leaves the item usable with whatever earlier stages produced.
 
-Every fetch of an address someone else chose (a saved page, a file, a caption track, a feed, an entry's page, an image for a capture, a bench case's media) goes through `publicFetch` and `readCapped` in `@library/schema/fetch` (decision 709). They follow redirects by hand and refuse any hop that is not on a public host (`isPublicHost`, which also reads IPv4 addresses carried inside IPv6 ones). They give each fetch a deadline and read a body only up to its limit. Browser Rendering fetches outside the Worker, so a page's host is checked before it is asked. A PDF or EPUB fetched by the server is held to the upload limit, and a media file sent without its size is held to 64 MB. The API, MCP and bench Workers also set `global_fetch_strictly_public`.
+Every fetch of an address someone else chose (a saved page, a file, a caption track, a feed, an entry's page, an image for a capture, a bench case's media) goes through `publicFetch` and `readCapped` in `@library/schema/fetch` (decision 709). They follow redirects by hand and refuse any hop that is not on a public host (`isPublicHost`, which also reads IPv4 addresses carried inside IPv6 ones). They give each fetch a deadline and read a body only up to its limit. Browser Rendering fetches outside the Worker, so a page's host is checked before it is asked. A PDF or EPUB fetched by the server is held to the upload limit, and a media file sent without its size is held to 64 MB. The API, MCP, bench and feeds Workers also set `global_fetch_strictly_public`.
 
 
 ### Media captures (milestone 14)
@@ -192,6 +195,8 @@ A connector may also import and export a list of subscriptions (`importList`, `e
 **The feed reader (epic #152, decisions 431 to 455).** The feed connector keeps each entry's content as HTML and classes it full, excerpt or none (`packages/sources/src/feed/kind.ts`). A check turns that HTML into canonical blocks with `feedBlocks` from `@library/extractor/server` and stores them in `entry_contents`; feed HTML is neither stored nor sent. `GET /entries/{id}/content` serves the feed's version or the entry's page: the page is fetched in the request on first opening (public hosts at every redirect, 15 seconds, 5 MB), extracted with the site, Defuddle and Readability stages and no model or Browser Rendering, and stored; a failure is kept with its reason for an hour (`apps/api/src/entry-content.ts`). A changed entry is updated in place and its stored page is read again at the next opening. The web reader (`apps/web/src/Periodicals.tsx`, `PeriodicalsArticle.tsx`) is one page for every Periodicals address and draws an entry with the reader package's `ReaderView`, as the item page does.
 
 **Feed discovery (decisions 1010 and 1011).** `POST /sources/discover` asks a connector which sources an address leads to, before anything is subscribed to (`discoverSources` in `apps/api/src/link-check.ts`). The feed connector reads the page, the feeds it names or links to, where known sites keep theirs, and at last the usual addresses, and offers only feeds it has read. The reads share a deadline of twenty seconds and nothing is stored.
+
+**Generated feeds (decisions 1012 to 1016, [Generated feeds](generated-feeds.md)).** For a page that has no feed, `POST /sources/make` has one made (`apps/api/src/made-feeds.ts`). The feeds Worker (`apps/feeds`, with its own D1 database and no knowledge of members) reads the page; the API has the `recipe` workload write its CSS selectors, booked to the member, and tries them; the feeds Worker keeps the feed, reads the page again on its own schedule without a model, and serves Atom and JSON Feed at a public, unlisted address that Periodicals subscribes to like any other. The API reaches it through the Service Binding `FEEDS`, the only binding that points away from the API, so the feeds Worker is deployed first.
 
 A Cron Trigger on the API Worker runs every 15 minutes: it queues a check message on the pipeline queue for each source that is due and expires entries older than 30 days. Checks are conditional and back off when a source fails (decisions 147 to 150). The same trigger queues pipeline stages that stalled again: a stage queued or running for 20 minutes without a change, because its consumer died or its message was lost (decision 361). It also starts again a re-embedding run (after the embed model changed) that has not moved for 20 minutes, by sending its next message again (decision 716). An enrichment waiting for its item's transcript is not stalled while the transcript is queued or running, a stage that finished stays finished when an error comes after it, and a delivery that finds extraction done queues the transcript or enrichment nothing queued yet (decision 715).
 
