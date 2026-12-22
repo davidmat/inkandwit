@@ -372,26 +372,46 @@ export interface LinkedMedia {
   contentUrl: string | null;
 }
 
-/** VideoObject and AudioObject entries of the page's JSON-LD, at the top level or in a graph. */
+/** The JSON-LD types of an episode, whose recording is its `audio` or `associatedMedia`. */
+const EPISODES = ["PodcastEpisode", "RadioEpisode", "Episode"];
+
+/**
+ * VideoObject and AudioObject entries of the page's JSON-LD, at the top level or in a graph, and
+ * the recording an episode names as its `audio` or `associatedMedia`: that one seldom has a name
+ * of its own, so it goes by its episode's (#515).
+ */
 function linkedMedia(document: Document): LinkedMedia[] {
   const found: LinkedMedia[] = [];
+  const typeOf = (entry: Record<string, unknown>) => {
+    const types = ([] as unknown[]).concat(entry["@type"] ?? []);
+    return types.includes("VideoObject") ? "video" : types.includes("AudioObject") ? "audio" : null;
+  };
   const visit = (node: unknown) => {
     if (Array.isArray(node)) return node.forEach(visit);
     if (!node || typeof node !== "object") return;
     const entry = node as Record<string, unknown>;
     if (Array.isArray(entry["@graph"])) visit(entry["@graph"]);
-    const types = ([] as unknown[]).concat(entry["@type"] ?? []);
-    const type = types.includes("VideoObject")
-      ? "video"
-      : types.includes("AudioObject")
-        ? "audio"
-        : null;
+    const type = typeOf(entry);
     if (type && typeof entry.name === "string")
       found.push({
         type,
         name: entry.name,
         contentUrl: typeof entry.contentUrl === "string" ? entry.contentUrl : null,
       });
+    const types = ([] as unknown[]).concat(entry["@type"] ?? []);
+    if (typeof entry.name !== "string" || !EPISODES.some((episode) => types.includes(episode)))
+      return;
+    for (const held of ([] as unknown[]).concat(entry.audio ?? [], entry.associatedMedia ?? [])) {
+      if (!held || typeof held !== "object") continue;
+      const recording = held as Record<string, unknown>;
+      // One with its own name is told from the page's by that name, like any other.
+      if (typeOf(recording) !== "audio") continue;
+      found.push({
+        type: "audio",
+        name: typeof recording.name === "string" ? recording.name : entry.name,
+        contentUrl: typeof recording.contentUrl === "string" ? recording.contentUrl : null,
+      });
+    }
   };
   for (const script of Array.from(
     document.querySelectorAll('script[type="application/ld+json"]'),
