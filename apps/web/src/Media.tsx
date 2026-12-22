@@ -85,14 +85,16 @@ export function isOwnCopy(src: string): boolean {
 
 /**
  * Back 15 seconds, on 30, and the speed, for a recording or a video file (decision 852), and the
- * same moves from a phone's lock screen and headphones (the Media Session API).
+ * same moves from a phone's lock screen and headphones (the Media Session API). It keeps no place:
+ * a saved item's player does that, and an entry in Periodicals plays with these alone (decision
+ * 915). `about` names what plays on the lock screen.
  */
-function PlayerControls({
+export function PlayerControls({
   mediaRef,
-  item,
+  about,
 }: {
   mediaRef: React.RefObject<HTMLMediaElement | null>;
-  item: Item;
+  about: { title: string; artist: string };
 }) {
   const [rate, setRate] = useState(keptRate);
   const skip = useCallback(
@@ -118,10 +120,7 @@ function PlayerControls({
   useEffect(() => {
     const session = typeof navigator === "undefined" ? undefined : navigator.mediaSession;
     if (!session || typeof MediaMetadata === "undefined") return;
-    session.metadata = new MediaMetadata({
-      title: item.title ?? item.url,
-      artist: item.author ?? item.site ?? "",
-    });
+    session.metadata = new MediaMetadata({ title: about.title, artist: about.artist });
     const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
       ["seekbackward", (d) => skip(-(d.seekOffset ?? 15))],
       ["seekforward", (d) => skip(d.seekOffset ?? 30)],
@@ -141,7 +140,7 @@ function PlayerControls({
       }
       session.metadata = null;
     };
-  }, [item.title, item.url, item.author, item.site, skip]);
+  }, [about.title, about.artist, skip]);
   return (
     <div className="player-controls">
       <button type="button" className="small" onClick={() => skip(-15)}>
@@ -445,7 +444,10 @@ export const MediaPanel = forwardRef<
           ) : (
             <>
               <FilePlayer player={player} mediaRef={mediaRef} />
-              <PlayerControls mediaRef={mediaRef} item={item} />
+              <PlayerControls
+                mediaRef={mediaRef}
+                about={{ title: item.title ?? item.url, artist: item.author ?? item.site ?? "" }}
+              />
             </>
           )}
           {player.kind !== "audio" && onCaptureMoment ? (

@@ -6068,7 +6068,7 @@ kbd {
    button, a chip or a link keeps the shape it is drawn with, and its hit area grows around it
    (`::after`) into room its own margin or its row's gap keeps free. A link in a sentence stays
    text. The walk in `apps/web/test/walk.ts` presses every control on every screen of the harness. */
-/* Back, on and the speed, under a recording's player (decision 852). */
+/* Back, on and the speed, under a recording's player, saved or in an entry (decisions 852, 915). */
 .player-controls {
   align-items: center;
   display: flex;

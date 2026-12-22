@@ -652,6 +652,37 @@ describe("Periodicals as a feed reader", () => {
     ).toEqual(["slides.pdf"]);
   });
 
+  it("plays an episode in an entry with back, on and the kept speed, as the reader does (decision 915)", async () => {
+    window.localStorage.setItem("library:playback-rate", "1.2");
+    render(
+      <Periodicals
+        at="/periodicals/entries/e1?view=all"
+        api={api({
+          entries: async () => ({ entries: [entry({ readAt: 5 })], next: null }),
+          entryContent: async () =>
+            content({
+              enclosures: [
+                { url: "https://cdn.example.org/show-12.mp3", type: "audio/mpeg", length: 1000 },
+              ],
+            }),
+        })}
+      />,
+    );
+    const audio = (await screen.findByLabelText("Audio player")) as HTMLAudioElement;
+    // The speed chosen in the reader is the entry's too.
+    expect(audio.playbackRate).toBe(1.2);
+    Object.defineProperty(audio, "duration", { configurable: true, value: 600 });
+    audio.currentTime = 100;
+    fireEvent.click(screen.getByRole("button", { name: "Back 15 s" }));
+    expect(audio.currentTime).toBe(85);
+    fireEvent.click(screen.getByRole("button", { name: "On 30 s" }));
+    expect(audio.currentTime).toBe(115);
+    fireEvent.change(screen.getByRole("combobox", { name: "Speed" }), { target: { value: "1.5" } });
+    expect(audio.playbackRate).toBe(1.5);
+    expect(window.localStorage.getItem("library:playback-rate")).toBe("1.5");
+    window.localStorage.removeItem("library:playback-rate");
+  });
+
   it("moves with j and k, toggles read with m, saves with s and switches version with c", async () => {
     const markEntryRead = vi.fn(async (id: string, read: boolean) =>
       entry({
