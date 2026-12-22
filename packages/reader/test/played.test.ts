@@ -115,6 +115,20 @@ describe("the moment of a video in the text", () => {
     expect(get(root, ".reader-moment").nextElementSibling?.tagName).toBe("DETAILS");
   });
 
+  it("stops asking a platform's player once its view is gone", () => {
+    mount([video(YOUTUBE)]);
+    const view = views.at(-1);
+    const set = vi.spyOn(window, "setInterval");
+    expect(view?.playAt(YOUTUBE, 5)).toBe(true);
+    // The asking is the one timer that starts with the player.
+    expect(set).toHaveBeenCalledTimes(1);
+    const asking = set.mock.results[0]?.value;
+    const cleared = vi.spyOn(window, "clearInterval");
+    view?.destroy();
+    // At once, and not a moment later, when its window may be gone too.
+    expect(cleared).toHaveBeenCalledWith(asking);
+  });
+
   it("is played from its second when it is opened, on either platform and in a file", () => {
     const root = mount([video(FILE), video(YOUTUBE), video(VIMEO)]);
     const view = views.at(-1);

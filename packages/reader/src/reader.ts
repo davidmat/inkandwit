@@ -18,7 +18,7 @@ import {
   watchRecordings,
   watchTimes,
 } from "./played";
-import { onePlaysAtATime, playFrom } from "./players";
+import { onePlaysAtATime, playFrom, stopHearing } from "./players";
 import { type RenderOptions, renderBlocks } from "./render";
 import { contentText, describe, type Position, type Selector } from "./text";
 import { drawTranscriptState, TRANSCRIPT_STATE } from "./transcripts";
@@ -278,6 +278,7 @@ export class ReaderView {
   destroy(): void {
     this.root.removeEventListener("click", this.onClick);
     for (const stop of this.stops) stop();
+    stopHearing(this.root);
     this.root.replaceChildren();
     this.shown.clear();
   }
