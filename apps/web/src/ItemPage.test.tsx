@@ -54,6 +54,7 @@ const ITEM: Item = {
   touchedAt: 1,
   resurfaced: false,
   mediaPosition: null,
+  mediaPlaces: [],
   page: null,
   triageScore: null,
   notForPublication: false,
@@ -108,6 +109,7 @@ function fakeApi(over: Partial<Api> = {}): Api {
     signOut: vi.fn(),
     getItem: vi.fn(async () => ITEM),
     getContent: vi.fn(async () => CONTENT),
+    savePlace: vi.fn(async () => {}),
     saveProgress: vi.fn(async (_id, update) => ({
       ...ITEM,
       readingOffset: update.offset,

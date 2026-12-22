@@ -536,6 +536,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/items/{id}/media/place": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Saves where the owner is in a long video or recording of an item's body */
+        put: operations["savePlace"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/items/{id}/opened": {
         parameters: {
             query?: never;
@@ -2877,6 +2894,7 @@ export interface components {
             /** @constant */
             kind: "video_moment";
             at: number;
+            src?: string;
             image?: components["schemas"]["CaptureImage"];
             note?: string;
         };
@@ -3245,6 +3263,8 @@ export interface components {
             readingOffset: number | null;
             readingFraction: number;
             mediaPosition: number | null;
+            /** @default [] */
+            mediaPlaces: components["schemas"]["MediaPlace"][];
             page: number | null;
             triageScore: number | null;
             notForPublication: boolean;
@@ -3476,6 +3496,10 @@ export interface components {
             name: string;
             /** @default false */
             admin: boolean;
+        };
+        MediaPlace: {
+            src: string;
+            at: number;
         };
         MediaPlayer: {
             /** @constant */
@@ -3808,6 +3832,11 @@ export interface components {
         };
         /** @enum {string} */
         PitchState: "checking" | "ready" | "withheld" | "dismissed" | "drafted" | "published";
+        PlaceUpdate: {
+            src: string;
+            at: number;
+            duration?: number;
+        };
         Position: {
             start: number;
             end: number;
@@ -5366,6 +5395,45 @@ export interface operations {
             };
         };
     };
+    savePlace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    src: string;
+                    at: number;
+                    duration?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description OK. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            /** @description The request failed; `error` says why. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     opened: {
         parameters: {
             query?: never;
@@ -5826,6 +5894,7 @@ export interface operations {
                     /** @constant */
                     kind: "video_moment";
                     at: number;
+                    src?: string;
                     image?: {
                         /** @enum {string} */
                         mediaType: "image/png" | "image/jpeg" | "image/webp" | "image/gif" | "image/avif" | "image/svg+xml";

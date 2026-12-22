@@ -293,7 +293,8 @@ export const SCREENS: Screen[] = [
     },
   },
   { name: "reader-video", path: "/items/v1", states: ["ready"] },
-  // An article that holds a video file, a YouTube video, a silent clip, a recording and an embed.
+  // An article that holds a video file, a YouTube video, a silent clip, two recordings (the long
+  // one with the app's moves) and an embed.
   // One of them has a transcript, one is having it made, and one offers to get it.
   { name: "reader-mixed", path: "/items/mm1", states: ["ready"] },
   {
@@ -304,6 +305,23 @@ export const SCREENS: Screen[] = [
     act: async (page) => {
       await page.locator(".reader-transcript summary").click();
       await page.locator(".reader-timed").first().waitFor();
+    },
+  },
+  {
+    // A video in the text that was played offers to capture its moment (decision 1054).
+    name: "reader-mixed-played",
+    path: "/items/mm1",
+    states: ["ready"],
+    act: async (page) => {
+      // No file loads here, so the player says what one that plays would say.
+      await page
+        .locator(".reader-video video")
+        .first()
+        .evaluate((video) => {
+          Object.defineProperty(video, "readyState", { value: 4 });
+          video.dispatchEvent(new Event("timeupdate"));
+        });
+      await page.getByRole("button", { name: /^Capture moment/ }).scrollIntoViewIfNeeded();
     },
   },
   { name: "reader-failed", path: "/items/f1", states: ["ready"] },

@@ -3,6 +3,7 @@
  * (docs/mixed-media.md, step 2). The transcript itself is drawn by render.ts.
  */
 import type { BlockTranscript } from "@library/schema";
+import { nameOf } from "./played";
 
 const STATE = "reader-transcript-state";
 export const TRANSCRIPT_STATE = `.${STATE}`;
@@ -38,7 +39,7 @@ export function drawTranscriptState(
     const button = doc.createElement("button");
     button.type = "button";
     button.textContent = shown.status === "failed" ? "Try again" : "Get the transcript";
-    const name = figure.querySelector(".reader-media-title, figcaption")?.textContent?.trim();
+    const name = nameOf(figure);
     if (name) button.setAttribute("aria-label", `${button.textContent}: ${name}`);
     button.addEventListener("click", () => ask(shown.src));
     line.append(button);

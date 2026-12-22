@@ -3,7 +3,8 @@
  * of a PDF page, or a moment in a video. A capture is a highlight whose media is stored in R2; the
  * connect stage writes its description (the `describe` workload, or the `watch` workload for a
  * YouTube moment, which has no picture: decision 421) before it embeds and links it, so it is found
- * by search. An item marked "do not process" sends nothing to a model provider: its captures keep
+ * by search. A moment of a video in an item's body names that video and never has a picture
+ * (decision 1054). An item marked "do not process" sends nothing to a model provider: its captures keep
  * no description (decision 33).
  */
 import { BudgetRefused, DESCRIBE_INSTRUCTIONS, type Models } from "@library/ai";
@@ -21,6 +22,8 @@ import {
   type TimeRange,
 } from "@library/schema";
 import { FetchError, publicFetch, readCapped } from "@library/schema/fetch";
+import { platformVideo } from "@library/schema/urls";
+import { mediaOf } from "./body-media";
 import { pageLayout } from "./documents";
 import { Highlights } from "./highlights";
 import type { Library } from "./library";
@@ -233,7 +236,7 @@ export function transcriptAround(
 /**
  * Creates a capture on an item. The client's image is stored as it is; an image named only by its
  * address is fetched. A video moment keeps the frame the client drew (a video file); a YouTube
- * moment has none.
+ * moment has none, and neither has a moment of a video in the body, whatever the client sent.
  */
 export async function createCapture(
   env: Pick<Env, "DB" | "SNAPSHOTS" | "INGEST">,
@@ -247,9 +250,11 @@ export async function createCapture(
   const content = await library.getContent(itemId);
   if (!content) throw new CaptureError("the item is still being processed", 409);
   const id = newId();
-  let image: StoredImage | null = request.image
-    ? { bytes: base64Bytes(request.image.data), mediaType: request.image.mediaType }
-    : null;
+  const inBody = request.kind === "video_moment" ? request.src : undefined;
+  let image: StoredImage | null =
+    request.image && inBody === undefined
+      ? { bytes: base64Bytes(request.image.data), mediaType: request.image.mediaType }
+      : null;
   if (image && image.bytes.byteLength > MAX_CAPTURE_BYTES)
     throw new CaptureError("the image is too large", 413);
   if (image && !looksLike(image.bytes, image.mediaType))
@@ -271,9 +276,17 @@ export async function createCapture(
     quote = regionText(contentText(content.blocks), layout, request.rect);
     rects = [request.rect];
   } else {
-    if (item.type !== "video") throw new CaptureError("only a video has moments", 409);
+    let said = content.blocks;
+    if (inBody !== undefined) {
+      const video = mediaOf(content.blocks).find(
+        (block) => block.type === "video" && block.src === inBody,
+      );
+      if (!video) throw new CaptureError("not found", 404);
+      source = inBody;
+      said = video.transcript ?? [];
+    } else if (item.type !== "video") throw new CaptureError("only a video has moments", 409);
     at = Math.round(request.at * 10) / 10;
-    const around = transcriptAround(content.blocks, at);
+    const around = transcriptAround(said, at);
     quote = around.text;
     time = around.time;
   }
@@ -376,6 +389,15 @@ export async function describeCapture(
     .filter(Boolean)
     .join("\n");
 
+  // The video a moment is of: one in the body by its address, otherwise the item's own.
+  const moment = highlight.kind === "video_moment" && capture.at !== null ? capture.at : null;
+  const inBody = moment !== null ? capture.source : null;
+  const watched = inBody
+    ? platformVideo(inBody)?.platform === "youtube"
+      ? inBody
+      : null
+    : youtubeUrl(item);
+
   let description: string | null = null;
   let status: Capture["descriptionStatus"] = "done";
   try {
@@ -386,17 +408,20 @@ export async function describeCapture(
         context,
         "standard",
       );
-    } else if (highlight.kind === "video_moment" && capture.at !== null && youtubeUrl(item)) {
+    } else if (moment !== null && watched) {
       description = (
-        await models.watch(youtubeUrl(item) as string, WATCH_PROMPT, "standard", {
+        await models.watch(watched, WATCH_PROMPT, "standard", {
           maxTokens: 400,
           low: true,
           clip: {
-            start: Math.max(0, capture.at - MOMENT_CLIP_SECONDS),
-            end: capture.at + MOMENT_CLIP_SECONDS,
+            start: Math.max(0, moment - MOMENT_CLIP_SECONDS),
+            end: moment + MOMENT_CLIP_SECONDS,
           },
         })
       ).trim();
+    } else if (inBody) {
+      // Nothing here can see it: the moment is known by what is said around it (decision 1054).
+      status = "skipped";
     } else if (highlight.quote || markup) {
       description = await models.describe(null, DESCRIBE_INSTRUCTIONS, context, "standard");
     } else status = "failed";

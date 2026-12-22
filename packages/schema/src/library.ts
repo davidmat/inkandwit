@@ -45,6 +45,15 @@ export type ItemType = z.infer<typeof ItemType>;
 export const EnrichmentStatus = z.enum(["pending", "running", "done", "skipped", "failed"]);
 export type EnrichmentStatus = z.infer<typeof EnrichmentStatus>;
 
+/** Where the member stopped in one video or recording of the body (decision 1055). */
+export const MediaPlace = z.object({
+  /** The block's address. */
+  src: z.string().min(1).max(8192),
+  /** The second its player starts at. */
+  at: z.number().nonnegative(),
+});
+export type MediaPlace = z.infer<typeof MediaPlace>;
+
 export const Item = z.object({
   id: z.string(),
   type: ItemType,
@@ -76,6 +85,11 @@ export const Item = z.object({
   readingFraction: z.number().min(0).max(1),
   /** In a video or audio item: the playback position, in seconds. */
   mediaPosition: z.number().nonnegative().nullable(),
+  /**
+   * Where the member stopped in the long videos and recordings of the body, the newest last. An
+   * answer a device kept from before there were any has none.
+   */
+  mediaPlaces: z.array(MediaPlace).default([]),
   /** In a PDF: the page the owner was on, from 0. */
   page: z.number().int().nonnegative().nullable(),
   /** How strongly enrichment suggests reading it soon, from 0 to 1; null until enriched. */
@@ -251,6 +265,16 @@ export const ProgressUpdate = z.object({
 export type ProgressUpdate = z.infer<typeof ProgressUpdate>;
 
 /**
+ * Body of `PUT /items/:id/media/place`: where the member is in a video or a recording of the body
+ * that is ten minutes or longer, by its block or by the length its player reports (`duration`). A
+ * place at 0 takes the kept one away. It moves neither the item's progress nor its shelf.
+ */
+export const PlaceUpdate = MediaPlace.extend({
+  duration: z.number().nonnegative().optional(),
+});
+export type PlaceUpdate = z.infer<typeof PlaceUpdate>;
+
+/**
  * Body of `PUT /items/:id/shelf`: the owner moves an item. Done, Archive (to the Stacks), Keep as
  * reference and Back to Reading are all this one move; moving back undoes it.
  */
@@ -365,7 +389,10 @@ export type DescriptionStatus = z.infer<typeof DescriptionStatus>;
  * frame) is stored in R2 and served by `GET /highlights/:id/media`.
  */
 export const Capture = z.object({
-  /** The image's address on the page (or in the book) it was captured from. */
+  /**
+   * What it was captured from: the image's address on the page (or in the book), or for a moment
+   * of a video in the body that block's address. Null for a moment of the item's own video.
+   */
   source: z.string().nullable(),
   /** The media type of the stored image; null while a video frame is still being made. */
   mediaType: z.string().nullable(),
@@ -445,8 +472,8 @@ const captureNote = z.string().trim().min(1).max(50_000).optional();
  * Body of `POST /items/:id/captures` (decision 217). An image is captured by its address in the
  * content or on the live page; the client sends its bytes when it has them, otherwise the server
  * fetches it. A PDF region is a rectangle on one page, drawn by the client. A video moment is a
- * second in the video; the client sends the frame when it can draw it, otherwise the server makes
- * one where it can.
+ * second in the item's video, or in the video of its body that `src` names (the block's address,
+ * decision 1054). The client sends the frame when it can draw it; a video in the body has none.
  */
 export const CreateCapture = z.discriminatedUnion("kind", [
   z.object({
@@ -465,6 +492,7 @@ export const CreateCapture = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("video_moment"),
     at: z.number().nonnegative(),
+    src: z.string().min(1).max(8192).optional(),
     image: CaptureImage.optional(),
     note: captureNote,
   }),
