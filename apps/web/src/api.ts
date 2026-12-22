@@ -42,6 +42,7 @@ import {
   EntryList,
   type EntryQuery,
   EntrySaved,
+  ExportPlan,
   type GoogleStart,
   GoogleStarted,
   Health,
@@ -212,6 +213,10 @@ export interface Api {
     itemId: string,
     capture: CreateCapture,
   ): Promise<{ highlight: Highlight; note: Note | null }>;
+  /** The archives that hold everything the library keeps (decision 965). */
+  exportPlan(): Promise<ExportPlan>;
+  /** Where one of them is downloaded from, for a link. */
+  exportUrl(part: string): string;
   /** Where a capture's stored image is served, for an `<img>`. */
   captureMediaUrl(highlightId: string): string;
   deleteHighlight(id: string): Promise<void>;
@@ -565,6 +570,12 @@ export function createApi(
       return HighlightCreated.parse(
         await unwrap(client.POST("/items/{id}/captures", { ...id(itemId), body: json(capture) })),
       );
+    },
+    async exportPlan() {
+      return ExportPlan.parse(await unwrap(client.GET("/membership/export")));
+    },
+    exportUrl(part) {
+      return `${baseUrl.replace(/\/$/, "")}/membership/export/archive?part=${encodeURIComponent(part)}`;
     },
     captureMediaUrl(highlightId) {
       return `${baseUrl.replace(/\/$/, "")}/highlights/${encodeURIComponent(highlightId)}/media`;

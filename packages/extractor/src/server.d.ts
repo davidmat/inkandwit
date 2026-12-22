@@ -19,6 +19,8 @@ export declare const READABILITY_VERSION: string;
 export declare function feedBlocks(html: string, baseUrl: string): Block[];
 /** Words in a list of blocks. */
 export declare function blockWords(blocks: Block[]): number;
+/** Blocks as Markdown to read; links keep their text and lose their address. */
+export declare function blocksToMarkdown(blocks: Block[]): string;
 export declare const EXTRACTOR_VERSION: string;
 
 /** A run of an X post's text; `href` when it is a link (decision 116). */

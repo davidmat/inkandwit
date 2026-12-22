@@ -114,7 +114,8 @@
     { "name": "REQUEST_LIMIT", "namespace_id": "7087", "simple": { "limit": 3, "period": 60 } },
     { "name": "SAVE_LIMIT", "namespace_id": "7090", "simple": { "limit": 60, "period": 60 } },
     { "name": "RECOVER_LIMIT", "namespace_id": "7093", "simple": { "limit": 5, "period": 60 } },
-    { "name": "CHECK_LIMIT", "namespace_id": "7096", "simple": { "limit": 120, "period": 60 } }
+    { "name": "CHECK_LIMIT", "namespace_id": "7096", "simple": { "limit": 120, "period": 60 } },
+    { "name": "EXPORT_LIMIT", "namespace_id": "7099", "simple": { "limit": 30, "period": 60 } }
   ],
   "queues": {
     "producers": [{ "binding": "INGEST", "queue": "library-local-ingest" }],
@@ -218,7 +219,8 @@
         { "name": "REQUEST_LIMIT", "namespace_id": "7088", "simple": { "limit": 3, "period": 60 } },
         { "name": "SAVE_LIMIT", "namespace_id": "7091", "simple": { "limit": 60, "period": 60 } },
         { "name": "RECOVER_LIMIT", "namespace_id": "7094", "simple": { "limit": 5, "period": 60 } },
-        { "name": "CHECK_LIMIT", "namespace_id": "7097", "simple": { "limit": 120, "period": 60 } }
+        { "name": "CHECK_LIMIT", "namespace_id": "7097", "simple": { "limit": 120, "period": 60 } },
+        { "name": "EXPORT_LIMIT", "namespace_id": "7100", "simple": { "limit": 30, "period": 60 } }
       ],
       "queues": {
         "producers": [{ "binding": "INGEST", "queue": "library-staging-ingest" }],
@@ -327,7 +329,8 @@
         { "name": "REQUEST_LIMIT", "namespace_id": "7089", "simple": { "limit": 3, "period": 60 } },
         { "name": "SAVE_LIMIT", "namespace_id": "7092", "simple": { "limit": 60, "period": 60 } },
         { "name": "RECOVER_LIMIT", "namespace_id": "7095", "simple": { "limit": 5, "period": 60 } },
-        { "name": "CHECK_LIMIT", "namespace_id": "7098", "simple": { "limit": 120, "period": 60 } }
+        { "name": "CHECK_LIMIT", "namespace_id": "7098", "simple": { "limit": 120, "period": 60 } },
+        { "name": "EXPORT_LIMIT", "namespace_id": "7101", "simple": { "limit": 30, "period": 60 } }
       ],
       "queues": {
         "producers": [{ "binding": "INGEST", "queue": "library-production-ingest" }],

@@ -266,6 +266,18 @@ A member deletes their own account in the web app, at the end of **Account** in 
 
 Within the 30 days, signing in with the passkey says on which day the account will be gone and offers **Keep my account**. The passkey is asked for once more, and the account is open again with everything in it. An account that the admin removed cannot be kept this way: its member is told to ask the admin.
 
+## Download everything
+
+**Your data** in Membership lists the archives your library makes, and each is downloaded with its own link (decision 965). They are ZIP files, and they open everywhere:
+
+- **Data**: a README that says what is where, your Encyclopedia pages and your drafts as Markdown, and every other thing that is kept about you as JSON, a file for each kind.
+- **Items**, 500 to an archive: each thing you saved as Markdown to read, with its summary, your highlights and notes, and its text; and as JSON with everything read from it.
+- **Files**, up to 500 files or 500 MB to an archive: the saved copies of pages, your uploads, recordings and captures.
+
+Nothing is prepared or kept for it: an archive is written while it is downloaded. Only the web app's own session can do it, not the extension or a connected assistant.
+
+The README names what is left out and why: secrets such as the keys of a session, copies of what is in the archives already, and what your use cost, which no member is shown (decision 840). For the admin and whoever changes the app: `EXPORT` in `apps/api/src/export.ts` has a rule for every table with a member's rows, and a test fails when one is missing.
+
 ## What deletion removes
 
 The background job **Account removals** (`removals`, every 15 minutes) first deletes the requests for an invitation that waited 90 days, the links back into an account that were made more than a day ago, the unused invites that closed 30 days ago, what was kept for a round trip to Google that did not come back in its 10 minutes, and what was kept of a page shared with Report a problem once its share was stopped or is 30 days old ([Admin portal](admin-portal.md#reports)). It then looks for accounts whose day has passed and deletes, in this order (decision 804):

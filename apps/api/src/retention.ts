@@ -23,7 +23,7 @@ import type { SyncedEntity } from "@library/schema";
 import { xPost } from "@library/schema/urls";
 import { erased, wordsAbout } from "./forget";
 import { addStored } from "./storage";
-import { now } from "./util";
+import { errorText, now } from "./util";
 import { deleteVectors, type VectorKind } from "./vectors";
 
 const DAY_MS = 86_400_000;
@@ -531,17 +531,27 @@ export async function runRetention(
       if (gone.meta.changes < ROWS) break;
     }
   }
+  // One kind that fails keeps no other waiting; the run still ends as failed, with every reason.
+  const failures: unknown[] = [];
   for (const kind of ERASABLE) {
-    for (;;) {
-      if (budget.left <= 0) return counts;
-      if (!(await erase(env, kind, at, budget, counts))) break;
+    try {
+      while (budget.left > 0 && (await erase(env, kind, at, budget, counts)));
+    } catch (error) {
+      failures.push(error);
     }
   }
-  // Whether a post is held takes a reading of every library's addresses, so it is asked once a day.
-  const looked = await env.DB.prepare("SELECT 1 FROM x_captures WHERE looked_at > ? LIMIT 1")
-    .bind(at - DAY_MS)
-    .first();
-  if (!looked) counts.posts = await forgetXPosts(env.DB, at);
+  if (budget.left > 0) {
+    // Whether a post is held takes a reading of every library's addresses, so it is asked once a day.
+    try {
+      const looked = await env.DB.prepare("SELECT 1 FROM x_captures WHERE looked_at > ? LIMIT 1")
+        .bind(at - DAY_MS)
+        .first();
+      if (!looked) counts.posts = await forgetXPosts(env.DB, at);
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length) throw new AggregateError(failures, failures.map(errorText).join("; "));
   return counts;
 }
 

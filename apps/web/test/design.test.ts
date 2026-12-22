@@ -169,6 +169,7 @@ describe("the tab's title (#361)", () => {
     ["/membership?section=runs", "The Librarian's runs · Membership · Ink & Wit"],
     ["/membership?section=invitations", "Invitations · Membership · Ink & Wit"],
     ["/membership?section=connections", "Extension and assistants · Membership · Ink & Wit"],
+    ["/membership?section=data", "Your data · Membership · Ink & Wit"],
     ["/membership?section=account", "Account · Membership · Ink & Wit"],
     ["/membership?section=device", "This device · Membership · Ink & Wit"],
     // Nothing is at the address, and the page says so (decision 906).
@@ -1194,6 +1195,7 @@ describe("Membership saves by itself, a part at a time, and shows the strongest 
           "The Librarian's runs",
           "Invitations",
           "Extension and assistants",
+          "Your data",
           "Account",
           "This device",
         ]);
