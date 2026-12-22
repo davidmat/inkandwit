@@ -33,6 +33,22 @@ describe("Download everything", () => {
     expect(list.textContent).toContain("2 files, 3.0 MB");
   });
 
+  it("says why a download did not start, once", () => {
+    for (const [word, says] of [
+      ["busy", /Wait a minute/],
+      ["gone", /Show your archives again/],
+    ] as const) {
+      window.history.replaceState(null, "", `/membership?section=data&download=${word}`);
+      render(<DownloadSection api={emptyApi()} />);
+      expect(screen.getByRole("alert").textContent).toMatch(says);
+      expect(window.location.search).toBe("?section=data");
+      cleanup();
+    }
+    window.history.replaceState(null, "", "/membership?section=data&download=<b>else</b>");
+    render(<DownloadSection api={emptyApi()} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("says why when the archives cannot be listed, and can be asked again", async () => {
     const exportPlan = vi.fn(async () => {
       throw new Error("Not just now.");

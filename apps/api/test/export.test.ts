@@ -123,6 +123,25 @@ describe("a member's archives", () => {
     expect(got.sort()).toEqual([...left, "new"].sort());
   });
 
+  it("send the browser back to the page with the reason when one is not downloaded", async () => {
+    const dan = await createUser("Dan");
+    const ask = (query: string) =>
+      call(`/membership/export/archive${query}`, { cookie: dan.cookie, redirect: "manual" });
+    const to = (response: Response) => new URL(response.headers.get("Location") as string);
+    const outside = btoa(JSON.stringify({ k: "files", n: 1, folder: -1 }));
+    for (const query of ["", "?part=nonsense", `?part=${outside}`]) {
+      const refused = await ask(query);
+      expect(refused.status).toBe(303);
+      expect(to(refused).origin).toBe(env.WEB_ORIGIN);
+      expect(to(refused).searchParams.get("download")).toBe("gone");
+    }
+    // The limit counts by the minute, which may turn while this asks.
+    const answers: Response[] = [];
+    for (let i = 0; i < 62; i++) answers.push(await ask("?part=nonsense"));
+    expect(answers.every((answer) => answer.status === 303)).toBe(true);
+    expect(answers.some((answer) => to(answer).searchParams.get("download") === "busy")).toBe(true);
+  });
+
   it("hold nothing of another member, also when asked for with that member's parts", async () => {
     const hers = (await (
       await call("/membership/export", { cookie: alice.cookie })
@@ -144,12 +163,9 @@ describe("a member's archives", () => {
     expect([...(await download(bob.cookie)).values()].join("\n")).not.toContain(CANARY);
   });
 
-  it("are the web app's alone, and a part that is none is not found", async () => {
+  it("are for a member who is signed in", async () => {
     expect((await call("/membership/export")).status).toBe(401);
-    for (const part of ["nothing", btoa(JSON.stringify({ k: "files", n: 1, folder: -1 }))])
-      expect(
-        (await call(`/membership/export/archive?part=${part}`, { cookie: bob.cookie })).status,
-      ).toBe(404);
+    expect((await call("/membership/export/archive?part=nothing")).status).toBe(401);
   });
 
   it("split a large library, with each item and each file in one of them", async () => {

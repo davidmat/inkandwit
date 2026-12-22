@@ -3,8 +3,8 @@
  * (decision 965; docs/accounts.md). The API answers the archives the library makes; each is a
  * plain link, so the browser's own download keeps it, however large it is.
  */
-import type { ExportPart } from "@library/schema";
-import { useState } from "react";
+import { DOWNLOAD_REFUSALS, type DownloadRefusal, type ExportPart } from "@library/schema";
+import { useEffect, useState } from "react";
 import type { Api } from "./api";
 import { formatBytes } from "./offline";
 
@@ -27,10 +27,33 @@ export function partLabel(part: ExportPart, parts: ExportPart[]): { name: string
   };
 }
 
+const REFUSED: Record<DownloadRefusal, string> = {
+  busy: "That was too many downloads in a short time. Wait a minute and try again.",
+  gone: "That archive is not there any more. Show your archives again for a new list.",
+};
+
+/**
+ * Why a download did not start. The link leaves the page, so the API sends the browser back here
+ * with one of a fixed list of words in `?download=`.
+ */
+export function downloadRefused(search: string): string | null {
+  const why = new URLSearchParams(search).get("download") as DownloadRefusal | null;
+  return why && DOWNLOAD_REFUSALS.includes(why) ? REFUSED[why] : null;
+}
+
+/** Takes it out of the address once it was read, so that a reload does not say it again. */
+function forgetRefusal() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has("download")) return;
+  url.searchParams.delete("download");
+  window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+}
+
 export function DownloadSection({ api }: { api: Api }) {
   const [parts, setParts] = useState<ExportPart[] | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(() => downloadRefused(window.location.search));
+  useEffect(forgetRefusal, []);
 
   async function prepare() {
     setBusy(true);

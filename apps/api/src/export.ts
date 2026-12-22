@@ -1,5 +1,5 @@
 /**
- * Everything a member keeps here, to take away (milestone 20, criterion 6; decisions 965 and 966;
+ * Everything a member keeps here, to take away (milestone 20, criterion 6; decision 965;
  * docs/accounts.md, "Download everything"): ZIP archives with their items, pages and drafts as
  * Markdown, every row kept about them as JSON, and their files as they were saved.
  *

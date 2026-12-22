@@ -24,6 +24,7 @@ import {
   CreateDraft,
   CreateHighlight,
   CreateNote,
+  type DownloadRefusal,
   type DraftList,
   DraftUpdate,
   type EncyclopediaIndex,
@@ -1551,7 +1552,7 @@ api.post("/membership/leave", async (c) => {
 
 // Everything a member keeps here, to take away (milestone 20, decision 965). Only in the web app:
 // the extension's token reads no whole library. An archive is a plain link's download, so a
-// refusal is what its page shows.
+// refusal sends the browser back to the page with the link, which says why.
 api.get("/membership/export", async (c) => {
   if (!webSession(c)) return c.json({ error: EXPORT_IN_APP }, 403);
   if (!(await withinLimit(c.env, "EXPORT_LIMIT", c.var.userId))) return tooMany(c);
@@ -1560,11 +1561,12 @@ api.get("/membership/export", async (c) => {
 
 api.get("/membership/export/archive", async (c) => {
   if (!webSession(c)) return c.json({ error: EXPORT_IN_APP }, 403);
+  const refuse = (why: DownloadRefusal) =>
+    c.redirect(new URL(`/membership?section=data&download=${why}`, c.env.WEB_ORIGIN).href, 303);
+  if (!(await withinLimit(c.env, "EXPORT_LIMIT", c.var.userId))) return refuse("busy");
   const query = ExportQuery.safeParse(c.req.query());
-  if (!query.success) return c.json({ error: "invalid query", issues: query.error.issues }, 400);
-  if (!(await withinLimit(c.env, "EXPORT_LIMIT", c.var.userId))) return tooMany(c);
-  const archive = exportPart(c.env, c.var.userId, query.data.part);
-  if (!archive) return c.json({ error: "not found" }, 404);
+  const archive = query.success ? exportPart(c.env, c.var.userId, query.data.part) : null;
+  if (!archive) return refuse("gone");
   return c.body(archive.body, 200, {
     "Content-Type": "application/zip",
     "Content-Disposition": `attachment; filename="${archive.filename}"`,

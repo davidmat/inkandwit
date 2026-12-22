@@ -629,6 +629,10 @@ export type ExportPlan = z.infer<typeof ExportPlan>;
 export const ExportQuery = z.object({ part: z.string().min(1).max(1000) });
 export type ExportQuery = z.infer<typeof ExportQuery>;
 
+/** Why an archive was not downloaded, as the address says it that the browser is sent back to. */
+export const DOWNLOAD_REFUSALS = ["busy", "gone"] as const;
+export type DownloadRefusal = (typeof DOWNLOAD_REFUSALS)[number];
+
 /** The one-time code the extension's sign-in hand-off gave it (decision 507). */
 export const ExtensionSignInCode = z.object({ code: z.string().min(20).max(200) });
 export type ExtensionSignInCode = z.infer<typeof ExtensionSignInCode>;
