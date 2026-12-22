@@ -214,6 +214,10 @@ importers:
         version: 4.171.1(@types/node@22.20.7)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(jsdom@31.0.1(@napi-rs/canvas@1.2.1))(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
 
   apps/keeper:
+    dependencies:
+      '@library/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: ^1.10.4

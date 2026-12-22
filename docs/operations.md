@@ -13,6 +13,7 @@ How code gets from a pull request to production, and every GitHub Actions workfl
 | Model test bench | `https://bench.inkandwit.app` | `https://bench.stage.inkandwit.app` |
 | Generated feeds | `https://feeds.inkandwit.app` | `https://feeds.stage.inkandwit.app` |
 | Admin portal | `https://admin.inkandwit.app` | `https://admin.stage.inkandwit.app` |
+| Keeper (backups, errors) | `https://keeper.inkandwit.app/status` | `https://keeper.stage.inkandwit.app/status` |
 | Docs site | `https://docs.inkandwit.app` | none |
 
 Locally, `pnpm dev` runs the API on port 8787 (with its D1 migrated first), the MCP Worker on 8788, the model test bench on 8791, the admin portal on 8792, the feeds Worker on 8793, the web app on 5173, and `pnpm --filter @library/docs dev` the docs on 5174.
@@ -23,7 +24,7 @@ Locally, `pnpm dev` runs the API on port 8787 (with its D1 migrated first), the 
 2. **Claude code review** reviews every pull request with inline comments and one summary. The thread that owns the pull request answers each comment before it merges.
 3. **The owner's merge is the approval** (decision 69). Merging to `main` starts **Deploy**:
    - it runs CI again on `main`;
-   - it deploys staging: creates any missing Cloudflare resources (`scripts/provision.ts`), applies the D1 migrations, deploys the feeds Worker (first, because the API is bound to it), the API, the MCP Worker, the keeper, the bench, the admin portal, the web app and the landing page, then checks in a browser that each one reports this commit, that the admin portal shows no page and takes no form without a session, and that the landing page's request slip posts to this environment's API and its policy allows that (`scripts/check-deploy.ts`);
+   - it deploys staging: creates any missing Cloudflare resources (`scripts/provision.ts`), applies the D1 migrations, deploys the keeper (first, because every other Worker reports to it) and the feeds Worker (before the API, which is bound to both), then the API, the MCP Worker, the bench, the admin portal, the web app and the landing page, then checks in a browser that each one reports this commit, that the admin portal shows no page and takes no form without a session, and that the landing page's request slip posts to this environment's API and its policy allows that (`scripts/check-deploy.ts`);
    - only when staging passed, it deploys production the same way;
    - each environment's run attaches the Chrome extension built for it, as `inkandwit-extension-staging` and `inkandwit-extension-production`.
 4. **Docs** publishes this site to GitHub Pages when a merge touches `docs/` or `skills/`.
@@ -51,9 +52,29 @@ Two deploys never run at once, and a deploy in progress always finishes.
 | Roll back | By hand | One environment back one version (above) |
 | Docs | Merges that touch `docs/` or `skills/`, by hand from `main` | Builds and publishes this site, with the Agent Skill as `library-skill.zip` |
 | Back up or restore | By hand, from `main` | Starts a backup, the restore test or a restore, and waits for it ([Backups and restores](backups.md)) |
+| Watch | Every hour, by hand | Asks whether the app answers and is well, and keeps an issue open for each thing that is wrong ([Alerts](#alerts)) |
 | Create first invite | By hand | The first account of an environment, a passkey for an existing account ([Accounts](accounts.md)), or the staging test account ([Testing on staging](staging-testing.md)) |
 | Chrome Web Store | After production in Deploy, daily, by hand | Builds the extension for the store and uploads and submits it when it changed ([Chrome Web Store](chrome-web-store.md)) |
 | Bench run | By hand, from `main` | Starts a run on the model test bench and reports its comparison ([Model test bench](test-bench.md)) |
+
+## Alerts
+
+When something is wrong there is an open issue with the label [`alert`](https://github.com/davidmat/inkandwit/issues?q=label%3Aalert). The workflow **Watch** looks every hour, at staging and at production, opens one issue for each thing that is wrong and closes it once it is well again (decision 1080). Nothing is sent by e-mail by the app. To hear of an alert at once, watch the repository's issues in the GitHub app.
+
+| It opens for | What it means | Where to look |
+|---|---|---|
+| An address that does not answer | Three tries in a row failed at the API, the web app, the MCP Worker, the portal, the bench, the feeds Worker, the keeper or the landing page | The last deploy; Cloudflare's status page; the Worker's log in the Cloudflare dashboard |
+| The library's database | The keeper could not read it | [Backups and restores](backups.md#which-way-back) |
+| The schedule | No scheduled step has started for 45 minutes; they run every 15 | The API Worker's cron events in the Cloudflare dashboard |
+| A scheduled step | Its last three runs failed | **Background jobs** in the portal |
+| The backup | No good one for 36 hours | **Health** in the portal, then **Back up or restore** with `backup` |
+| The restore test | None passed for nine days | **Health** in the portal, then **Back up or restore** with `test` |
+| Many errors | 25 or more within an hour that nobody caught | **Health** in the portal, which says where |
+| The deploy | The last deploy that ended did not go through | [When a deploy goes wrong](#when-a-deploy-goes-wrong) |
+
+All but the first and the last come from the keeper, which says at `/status` what is wrong, in fixed words that anybody may read. The repository is public too, so an issue is made of fixed words only. When the keeper does not answer, its issues stay as they are.
+
+An issue somebody closes by hand is opened again an hour later while the thing is still wrong. GitHub stops the hourly runs of a public repository in which nothing happened for 60 days; it says so by e-mail, and the workflow is turned on again in the Actions tab.
 
 ## Configuration and secrets
 

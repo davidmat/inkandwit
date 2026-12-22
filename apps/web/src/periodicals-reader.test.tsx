@@ -727,7 +727,8 @@ describe("Periodicals as a feed reader", () => {
     );
     const audio = (await screen.findByLabelText("Audio player")) as HTMLAudioElement;
     // The speed chosen in the reader is the entry's too.
-    expect(audio.playbackRate).toBe(1.2);
+    // Set in an effect, which can run a moment after the player is there.
+    await waitFor(() => expect(audio.playbackRate).toBe(1.2));
     Object.defineProperty(audio, "duration", { configurable: true, value: 600 });
     audio.currentTime = 100;
     fireEvent.click(screen.getByRole("button", { name: "Back 15 s" }));

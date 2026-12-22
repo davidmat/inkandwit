@@ -124,6 +124,25 @@ describe("check with the feeds Worker", () => {
   });
 });
 
+it("fails when the keeper runs another commit", async () => {
+  const others = site("abc", "abc");
+  const none = [undefined, undefined, undefined, undefined, undefined] as const;
+  const run = (commit: string) =>
+    check(
+      "https://api.test",
+      "https://web.test",
+      "abc",
+      (async (input: RequestInfo | URL) =>
+        String(input) === "https://keeper.test/health"
+          ? Response.json({ commit })
+          : others(input)) as typeof fetch,
+      ...none,
+      "https://keeper.test",
+    );
+  await expect(run("abc")).resolves.toBeUndefined();
+  await expect(run("old")).rejects.toThrow(/Keeper reports commit old/);
+});
+
 describe("check with the landing page", () => {
   const urls = ["https://api.test", "https://web.test", "abc"] as const;
   const rest = ["https://mcp.test", "https://bench.test", "https://landing.test"] as const;

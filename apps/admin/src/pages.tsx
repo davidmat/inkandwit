@@ -50,6 +50,7 @@ export type Section =
   | "data-requests"
   | "fair-use"
   | "statistics"
+  | "health"
   | "integrations"
   | "feeds"
   | "models"
@@ -113,6 +114,7 @@ export const Layout: FC<{ title: string; chrome: Chrome; refresh?: number; child
             {nav("/data-requests", "Data requests", "data-requests")}
             {nav("/fair-use", "Fair use", "fair-use")}
             {nav("/statistics", "Statistics", "statistics")}
+            {nav("/app-health", "Health", "health")}
             {nav("/models", "Models", "models")}
             {nav("/integrations", "Integrations", "integrations")}
             {nav("/feeds", "Feeds", "feeds")}

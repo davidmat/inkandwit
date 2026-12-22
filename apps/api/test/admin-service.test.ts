@@ -41,6 +41,7 @@ import {
   setRequestsOpen,
 } from "../src/invite-requests";
 import { setInvitesLeft } from "../src/invites";
+import { useKeeper } from "../src/keeper";
 import { memberLimits, setMemberLimits } from "../src/limits";
 import { useFeeds } from "../src/made-feeds";
 import { changeMember } from "../src/members";
@@ -450,6 +451,7 @@ const CALLS: Record<
   integrations: (api, token) => api.integrations(token),
   // On, as every service is until it is turned off: the test files share one database.
   setIntegration: (api, token) => api.setIntegration(token, "websearch", true),
+  health: (api, token) => api.health(token),
   feeds: (api, token) => api.feeds(token),
   feed: (api, token) => api.feed(token, "no-such-feed"),
   previewFeed: (api, token) => api.previewFeed(token, "no-such-feed", { entry: "li" }),
@@ -681,6 +683,7 @@ describe("the audit log", () => {
       "limits",
       "fairUse",
       "statistics",
+      "health",
       "integrations",
       "feeds",
       "feed",
@@ -741,6 +744,22 @@ describe("the audit log", () => {
       if (READS.includes(name)) expect(added, name).toBe(0);
       else expect(added, name).toBeGreaterThanOrEqual(1);
     }
+  });
+
+  it("hands on what the keeper knows, and says when it does not answer", async () => {
+    const { token } = await signedIn("Watches");
+    const known = { troubles: [], faults: [], backups: [], restores: [] };
+    useKeeper({ health: async () => known });
+    onTestFinished(() => useKeeper(null));
+    expect(await service().health(token)).toEqual(known);
+    useKeeper({
+      health: async () => {
+        throw new Error("no such Worker");
+      },
+    });
+    expect(await service().health(token)).toEqual({
+      error: expect.stringContaining("does not answer"),
+    });
   });
 
   it("makes no change that it cannot record", async () => {

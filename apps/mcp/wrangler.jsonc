@@ -34,6 +34,8 @@
   "env": {
     "staging": {
       "name": "library-mcp-staging",
+      // The keeper counts the errors nobody caught (decision 1079); it is deployed first.
+      "tail_consumers": [{ "service": "library-keeper-staging" }],
       "workers_dev": false,
       "routes": [{ "pattern": "mcp.stage.inkandwit.app", "custom_domain": true }],
       "vars": {
@@ -57,6 +59,7 @@
     },
     "production": {
       "name": "library-mcp-production",
+      "tail_consumers": [{ "service": "library-keeper-production" }],
       "workers_dev": false,
       "routes": [{ "pattern": "mcp.inkandwit.app", "custom_domain": true }],
       "vars": {

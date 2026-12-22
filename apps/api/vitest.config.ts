@@ -13,7 +13,11 @@ export default defineConfig(async () => {
           // `LOAD=<members>x<items>` turns the load rig's test into its report (test/load, issue #438).
           bindings: { TEST_MIGRATIONS: migrations, LOAD: process.env.LOAD ?? "" },
           // Tests put a stand-in in its place (`useFeeds`).
-          serviceBindings: { FEEDS: () => new Response("no feeds Worker", { status: 503 }) },
+          serviceBindings: {
+            FEEDS: () => new Response("no feeds Worker", { status: 503 }),
+            // Likewise (`useKeeper`).
+            KEEPER: () => new Response("no keeper", { status: 503 }),
+          },
           // Empty databases the data-migration tests build up one migration at a time.
           d1Databases: {
             MIGRATION_DB: "migration-test",

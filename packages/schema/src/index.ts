@@ -9,6 +9,7 @@ export * from "./encyclopedia";
 export * from "./feeds";
 export * from "./health";
 export * from "./jobs";
+export * from "./keeper";
 export * from "./knowledge";
 export * from "./librarian";
 export * from "./library";

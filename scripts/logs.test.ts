@@ -43,6 +43,18 @@ describe("the Workers' logs", () => {
     ]);
   });
 
+  it("are not where an error is found: every Worker that runs code reports to the keeper", () => {
+    for (const { app, config } of configs) {
+      if (!config.main || app === "keeper") continue;
+      for (const env of ["staging", "production"]) {
+        const { tail_consumers } = (config.env as Record<string, Record<string, unknown>>)[
+          env
+        ] as Record<string, unknown>;
+        expect(tail_consumers, `${app} (${env})`).toEqual([{ service: `library-keeper-${env}` }]);
+      }
+    }
+  });
+
   it("keep no query string and no trace, in any Worker and any environment", () => {
     const logged: string[] = [];
     for (const { where, settings } of configs.flatMap(places)) {
