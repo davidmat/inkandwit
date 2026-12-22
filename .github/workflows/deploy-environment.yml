@@ -52,6 +52,7 @@ jobs:
           node scripts/provision.ts ${{ inputs.environment }} apps/mcp/wrangler.jsonc
           node scripts/provision.ts ${{ inputs.environment }} apps/bench/wrangler.jsonc
           node scripts/provision.ts ${{ inputs.environment }} apps/feeds/wrangler.jsonc
+          node scripts/provision.ts ${{ inputs.environment }} apps/keeper/wrangler.jsonc
 
       - name: Apply D1 migrations
         working-directory: apps/api
@@ -66,6 +67,11 @@ jobs:
       - name: Apply the feeds Worker's D1 migrations
         working-directory: apps/feeds
         run: pnpm exec wrangler d1 migrations apply DB --env ${{ inputs.environment }} --remote
+
+      # The keeper's list of backups and restores is apart from the library (decision 1071).
+      - name: Apply the keeper's D1 migrations
+        working-directory: apps/keeper
+        run: pnpm exec wrangler d1 migrations apply KEEPER --env ${{ inputs.environment }} --remote
 
       # Deploys go through scripts/retry.ts, which runs a call again only when Cloudflare's
       # API failed with a transient error (code 10013, 5xx, network); any other failure stops here.
@@ -85,6 +91,12 @@ jobs:
         env:
           STORE_ID: ${{ inputs.environment == 'production' && vars.CHROME_WEB_STORE_ITEM_ID || '' }}
         run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --var COMMIT:${COMMIT} ${STORE_ID:+--var "EXTENSION_STORE_ID:${STORE_ID}"}
+
+      # Backs the library up and tests the restore, by its own clock (docs/backups.md). Nothing
+      # calls it and it calls nothing.
+      - name: Deploy the keeper
+        working-directory: apps/keeper
+        run: node ../../scripts/retry.ts pnpm exec wrangler deploy --env ${{ inputs.environment }} --var COMMIT:${COMMIT}
 
       # After a deploy that moved the database (decision 410): warns when the old database took
       # writes between the copy and the new API going live.

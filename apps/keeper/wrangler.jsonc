@@ -1,0 +1,155 @@
+// The keeper Worker (milestone 21, decision 1071; docs/backups.md): copies the library's database
+// and files to a bucket of its own every day, tests the restore every week, and puts back what was
+// lost. No other Worker is bound to that bucket: the API reads the open web and runs an agent, and
+// nothing that goes wrong there may reach the backups. It answers nobody on the internet: it has no
+// address. Bindings are repeated per environment because Wrangler does not inherit them. Staging
+// and production D1 IDs are not committed: scripts/provision.ts writes them in the CI workspace.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "library-keeper",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Logs without what follows the `?` of an address, and no traces (decision 849).
+  "observability": { "enabled": true, "redact_query_string": true },
+  // Packing a few megabytes of rows takes seconds of CPU at most; the default is 30 seconds. A run
+  // copies every new file, with a few calls for each: 10,000 a run is the default, and this the most.
+  "limits": { "cpu_ms": 300000, "subrequests": 10000000 },
+  "vars": { "ENVIRONMENT": "local", "COMMIT": "local" },
+  "d1_databases": [
+    // What this Worker did: its backups and restores. Apart from the library's database, so it is
+    // still there when that one is lost.
+    {
+      "binding": "KEEPER",
+      "database_name": "library-keeper-local",
+      "database_id": "local",
+      "migrations_dir": "migrations"
+    },
+    // An empty database the weekly test restores the newest backup into, and empties again.
+    { "binding": "TRIAL", "database_name": "library-trial-local", "database_id": "trial" },
+    // The library itself, the API's database. Read by a backup, written only by a restore.
+    { "binding": "LIBRARY_DB", "database_name": "library-local", "database_id": "library" }
+  ],
+  "r2_buckets": [
+    { "binding": "FILES", "bucket_name": "library-local-snapshots" },
+    { "binding": "BACKUPS", "bucket_name": "library-local-backups" }
+  ],
+  "workflows": [
+    // Every night at 02:00 UTC.
+    {
+      "binding": "BACKUP",
+      "name": "library-backup",
+      "class_name": "BackupRun",
+      "limits": { "steps": 25000 }
+    },
+    // Without parameters it is the weekly test: Sundays at 04:00 UTC.
+    {
+      "binding": "RESTORE",
+      "name": "library-restore",
+      "class_name": "RestoreRun",
+      "limits": { "steps": 25000 }
+    }
+  ],
+  "env": {
+    "staging": {
+      "name": "library-keeper-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": { "ENVIRONMENT": "staging", "COMMIT": "unknown" },
+      "d1_databases": [
+        // What this Worker did: its backups and restores. Apart from the library's database, so it is
+        // still there when that one is lost.
+        {
+          "binding": "KEEPER",
+          "database_name": "library-keeper-staging",
+          "database_id": "PROVISIONED_IN_CI",
+          "migrations_dir": "migrations"
+        },
+        // An empty database the weekly test restores the newest backup into, and empties again.
+        {
+          "binding": "TRIAL",
+          "database_name": "library-trial-staging",
+          "database_id": "PROVISIONED_IN_CI"
+        },
+        // The library itself, the API's database. Read by a backup, written only by a restore.
+        {
+          "binding": "LIBRARY_DB",
+          "database_name": "library-staging-weur",
+          "database_id": "PROVISIONED_IN_CI"
+        }
+      ],
+      "r2_buckets": [
+        { "binding": "FILES", "bucket_name": "library-staging-snapshots" },
+        { "binding": "BACKUPS", "bucket_name": "library-staging-backups" }
+      ],
+      "workflows": [
+        // Every night at 02:00 UTC.
+        {
+          "binding": "BACKUP",
+          "name": "library-backup-staging",
+          "class_name": "BackupRun",
+          "limits": { "steps": 25000 },
+          "schedules": ["0 2 * * *"]
+        },
+        // Without parameters it is the weekly test: Sundays at 04:00 UTC.
+        {
+          "binding": "RESTORE",
+          "name": "library-restore-staging",
+          "class_name": "RestoreRun",
+          "limits": { "steps": 25000 },
+          "schedules": ["0 4 * * SUN"]
+        }
+      ]
+    },
+    "production": {
+      "name": "library-keeper-production",
+      "workers_dev": false,
+      "preview_urls": false,
+      "vars": { "ENVIRONMENT": "production", "COMMIT": "unknown" },
+      "d1_databases": [
+        // What this Worker did: its backups and restores. Apart from the library's database, so it is
+        // still there when that one is lost.
+        {
+          "binding": "KEEPER",
+          "database_name": "library-keeper-production",
+          "database_id": "PROVISIONED_IN_CI",
+          "migrations_dir": "migrations"
+        },
+        // An empty database the weekly test restores the newest backup into, and empties again.
+        {
+          "binding": "TRIAL",
+          "database_name": "library-trial-production",
+          "database_id": "PROVISIONED_IN_CI"
+        },
+        // The library itself, the API's database. Read by a backup, written only by a restore.
+        {
+          "binding": "LIBRARY_DB",
+          "database_name": "library-production-weur",
+          "database_id": "PROVISIONED_IN_CI"
+        }
+      ],
+      "r2_buckets": [
+        { "binding": "FILES", "bucket_name": "library-production-snapshots" },
+        { "binding": "BACKUPS", "bucket_name": "library-production-backups" }
+      ],
+      "workflows": [
+        // Every night at 02:00 UTC.
+        {
+          "binding": "BACKUP",
+          "name": "library-backup-production",
+          "class_name": "BackupRun",
+          "limits": { "steps": 25000 },
+          "schedules": ["0 2 * * *"]
+        },
+        // Without parameters it is the weekly test: Sundays at 04:00 UTC.
+        {
+          "binding": "RESTORE",
+          "name": "library-restore-production",
+          "class_name": "RestoreRun",
+          "limits": { "steps": 25000 },
+          "schedules": ["0 4 * * SUN"]
+        }
+      ]
+    }
+  }
+}

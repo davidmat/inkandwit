@@ -29,7 +29,7 @@ The record of processing (article 30). How long each kind is kept is on [What is
 | Data requests | Members who ask | What they ask, and the answer | Legal duty (c) | The admin |
 | Safety, faults, cost | Members and visitors | Request log with internet address, limits, figures of use, the admin's audit log | Legitimate interest (f): a service that works and is not misused | Cloudflare |
 
-How it is protected: every connection is encrypted, and Cloudflare encrypts what it stores. Signing in takes a passkey or a Google account, and there is no password to leak. Every statement on a member's table names the member, which tests hold ([Architecture](architecture.md)). The admin portal shows accounts and counts, never a library ([Admin portal](admin-portal.md#what-it-never-shows)). The Workers' logs hold no search words and no titles; the AI Gateway's log does hold the query and the results of the Librarian's web searches (decision 1033). The code is public, reviewed on every change, and scanned for secrets.
+How it is protected: every connection is encrypted, and Cloudflare encrypts what it stores. Signing in takes a passkey or a Google account, and there is no password to leak. Every statement on a member's table names the member, which tests hold ([Architecture](architecture.md)). The admin portal shows accounts and counts, never a library ([Admin portal](admin-portal.md#what-it-never-shows)). A backup is made every night, kept for 28 days, into a bucket that only the backup Worker can reach, and its restore is tested every week ([Backups and restores](backups.md)). The Workers' logs hold no search words and no titles; the AI Gateway's log does hold the query and the results of the Librarian's web searches (decision 1033). The code is public, reviewed on every change, and scanned for secrets.
 
 ## Who else handles the data
 
@@ -123,7 +123,7 @@ The guidelines say that two are in most cases enough. Three apply, so this is th
 A breach is more than a theft: it is also data lost, changed or shown to the wrong person. The clock starts when the owner knows of it with reasonable certainty, and there are **72 hours** to tell the authority (article 33).
 
 1. **Stop it.** Close what leaks: pause the account, turn the service off under **Integrations**, roll the deploy back ([Deploys and workflows](operations.md)), or replace the leaked secret where it was made and in GitHub.
-2. **Keep what shows what happened.** The Workers' logs last seven days, so save the lines that matter first. The audit log stays. The database can be read as it was in the last 30 days.
+2. **Keep what shows what happened.** The Workers' logs last seven days, so save the lines that matter first. The audit log stays. The database can be read as it was in the last 30 days, and data that was lost or changed can be put back ([Backups and restores](backups.md)).
 3. **Write down** when it began, when you knew, what data, how many people, what may follow from it, and what was done. Reading a library to find out is a `security` reading: log it.
 4. **Judge the risk to people.** What somebody reads and notes is personal, so assume a risk unless there is a reason not to (what leaked cannot be read, or nobody can have seen it).
 5. **Tell the authority within 72 hours**, unless a risk is unlikely. Use the form of the authority of the country the owner lives in. Say what is known and send the rest later; after 72 hours, say why it is late.

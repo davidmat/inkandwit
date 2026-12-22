@@ -14,11 +14,21 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { type Api, cloudflareApi } from "./provision.ts";
 
-/** Databases to create by copying another one, by new name. */
-export const MOVES: Record<string, { from: string; location: string }> = {
-  "library-staging-weur": { from: "library-staging", location: "weur" },
-  "library-production-weur": { from: "library-production", location: "weur" },
-};
+export type Moves = Record<string, { from: string; location: string }>;
+
+/**
+ * Databases to create by copying another one, by new name. An entry goes again once its move is
+ * done, as that of 09/12/2026 did (decision 1073): were the library's database ever lost, the next
+ * deploy would otherwise fill the new one with the copy that was left behind that day, where a
+ * restore needs an empty one.
+ */
+export const MOVES: Moves = {};
+
+/**
+ * Where every database and bucket is made (decision 410): near its owner, and where the privacy
+ * policy says that members' data is.
+ */
+export const LOCATION = "weur";
 
 export type SchemaRow = { type: string; name: string; tbl_name: string; sql: string };
 

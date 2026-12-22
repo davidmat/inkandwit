@@ -57,6 +57,7 @@ const sections = [
     text: "Operations",
     items: [
       { text: "Deploys and workflows", link: "/operations" },
+      { text: "Backups and restores", link: "/backups" },
       { text: "What is kept, and for how long", link: "/retention" },
       { text: "Privacy records", link: "/privacy-records" },
       { text: "Claude Code cloud setup", link: "/cloud-setup" },
