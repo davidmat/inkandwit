@@ -7,7 +7,7 @@
  * The scheduler's two jobs (queueing due checks, expiring entries) run across users, as system
  * jobs, and still write each user's change-log rows.
  */
-import { blockWords, feedBlocks } from "@library/extractor/server";
+import { blockWords, feedBlocks, withRoomForDrawings } from "@library/extractor/server";
 import type {
   Block,
   ContentKind,
@@ -1099,11 +1099,14 @@ export function textBlocks(text: string | null): Block[] {
     .map((p): Block => ({ type: "paragraph", content: [{ text: p }] }));
 }
 
-/** Blocks up to `MAX_BLOCKS_CHARS` of JSON, whole blocks only. */
+/**
+ * Blocks up to `MAX_BLOCKS_CHARS` of JSON, whole blocks only. Drawings kept in the text take at
+ * most half of it, so a large one does not cost an entry the words after it.
+ */
 export function capBlocks(blocks: Block[]): Block[] {
   let size = 2;
   const kept: Block[] = [];
-  for (const block of blocks) {
+  for (const block of withRoomForDrawings(blocks, MAX_BLOCKS_CHARS / 2)) {
     size += JSON.stringify(block).length + 1;
     if (size > MAX_BLOCKS_CHARS) break;
     kept.push(block);

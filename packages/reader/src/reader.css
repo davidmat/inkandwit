@@ -213,9 +213,13 @@
   display: flex;
   font-family: system-ui, sans-serif;
   font-size: 0.75rem;
-  justify-content: space-between;
+  gap: 0.5rem;
   padding: 0.25rem 0.5rem 0.25rem 0.75rem;
   user-select: none;
+}
+
+.reader .reader-code-language {
+  margin-right: auto;
 }
 
 .reader .reader-copy {
@@ -243,6 +247,22 @@
   line-height: 1.5;
   padding: 0;
   width: max-content;
+}
+
+/* A drawing kept from the page, and a diagram drawn from its source (decisions 1059 and 1060): made
+   for a light page, so it stands on paper in both themes. */
+.reader .reader-drawing img,
+.reader .reader-diagram img {
+  background: #fff;
+  box-sizing: border-box;
+  color-scheme: light;
+  cursor: default;
+  padding: 0.75rem;
+}
+
+.reader .reader-diagram {
+  background: #fff;
+  border-radius: 0 0 5px 5px;
 }
 
 /* Highlights. One style; a highlight with a note is a shade darker. */
@@ -498,8 +518,8 @@
   position: absolute;
 }
 
-/* An image in the content that the owner captured. */
-.reader .reader-image img {
+/* An image in the content that the owner captured. A drawing is not captured. */
+.reader .reader-image:not(.reader-drawing) img {
   cursor: pointer;
 }
 

@@ -13,7 +13,7 @@ Status: milestones 1 to 17 are built, with the model test bench, the Periodicals
 - **Guides:** `docs/getting-started.md`, `docs/assistants.md` (the Ink & Wit connector and its Agent Skill), `docs/accounts.md` (invites, invitations, requests for one, e-mail addresses, passkeys, signing in with Google, limits on calls, fair use, pausing and deleting an account).
 - **Migration guides:** `docs/inkandwit-move.md`.
 - **Product:** `docs/product-spec.md` (what the product does, vocabulary, scope), `docs/brand.md`, `docs/design-system.md`, `docs/design-review.md`.
-- **Feature specs:** `docs/periodicals-reader.md`, `docs/web-standards.md`.
+- **Feature specs:** `docs/periodicals-reader.md`, `docs/web-standards.md`, `docs/mixed-media.md`.
 - **How it is built:** `docs/architecture.md`, `docs/data-model.md`, `docs/admin-portal.md`.
 - **Testing and models:** `docs/test-corpus.md`, `docs/feed-corpus.md`, `docs/test-bench.md`.
 - **Operations:** `docs/operations.md` (deploys, rollback, workflows, secrets), `docs/cloud-setup.md`.

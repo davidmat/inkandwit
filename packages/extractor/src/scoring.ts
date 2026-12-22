@@ -1,4 +1,5 @@
 import { type Block, inlineText } from "@library/schema";
+import { isDrawingBlock } from "./drawing";
 
 /**
  * Corpus scoring from docs/test-corpus.md. Compares extractor output with the expected blocks.
@@ -287,13 +288,13 @@ export function scorePage(expectedBlocks: Block[], outputBlocks: Block[]): PageS
   };
 }
 
-/** A video, a recording or an embed of a page, as `corpus/<slug>/media.json` lists it. */
-export interface MediaItem {
-  type: "video" | "audio" | "embed";
-  src: string;
-}
+/**
+ * A video, a recording, an embed or a drawing of a page, as `corpus/<slug>/media.json` lists it. A
+ * drawing has no address of its own: only that it was kept, and where, is counted (decision 1062).
+ */
+export type MediaItem = { type: "video" | "audio" | "embed"; src: string } | { type: "diagram" };
 
-/** The videos, recordings and embeds in a page's blocks, in order. */
+/** The videos, recordings, embeds and drawings in a page's blocks, in order. */
 export function mediaIn(blocks: Block[]): MediaItem[] {
   return blocks.flatMap((block): MediaItem[] => {
     switch (block.type) {
@@ -302,6 +303,8 @@ export function mediaIn(blocks: Block[]): MediaItem[] {
         return [{ type: block.type, src: block.src }];
       case "embed":
         return [{ type: "embed", src: block.url }];
+      case "image":
+        return isDrawingBlock(block) ? [{ type: "diagram" }] : [];
       case "list":
         return block.items.flatMap(mediaIn);
       case "quote":
@@ -312,11 +315,13 @@ export function mediaIn(blocks: Block[]): MediaItem[] {
   });
 }
 
-/** The Media measure (decision 1045): exactly the expected media, in order. */
+/** The Media measure (decisions 1045 and 1062): exactly the expected media, in order. */
 export function mediaPasses(expected: MediaItem[], output: MediaItem[]): boolean {
+  const key = (item: MediaItem) =>
+    item.type === "diagram" ? item.type : `${item.type} ${item.src}`;
   return (
     expected.length === output.length &&
-    expected.every((item, i) => item.type === output[i]?.type && item.src === output[i]?.src)
+    expected.every((item, i) => key(item) === key(output[i] as MediaItem))
   );
 }
 

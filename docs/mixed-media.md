@@ -2,7 +2,7 @@
 
 This is the analysis and specification for the epic "Mixed media in one item" ([#496](https://github.com/davidmat/inkandwit/issues/496)). The owner asked for it on 22/12/2026, after saving an X post that holds an Article with a video in it: "is there a way to extend the reading experience to proper native multimodal support - text, video, images, audio (podcasts...), code snippets, diagrams, etc etc and any combination of these in an item?"
 
-Steps 1 to 3 below are **built**. Step 4 is **planned**, and says so. The decisions behind this page are numbers 1040 to 1057 in [decisions](decisions.md).
+All four steps below are **built**. The decisions behind this page are numbers 1040 to 1063 in [decisions](decisions.md).
 
 ## What an item was before this epic
 
@@ -130,12 +130,27 @@ Acceptance:
 6. A long recording in the body has back 15, on 30 and the speed, by keyboard and on a phone, and the walk over every screen passes.
 7. Another member can neither read nor set a place, and the place is in the member's export.
 
-### 4. Diagrams and other embeds (planned)
+### 4. Diagrams and other embeds (built)
 
-- A drawing made in the page (an inline `<svg>` that is a figure, not an icon) is kept as a picture.
-- A code block in a diagram language (Mermaid first) is drawn in the reader, with its source one press away.
-- An embedded post (X, Mastodon, Bluesky) is a quote with its author and a link.
-- An embedded gist is a code block.
+Decisions 1059 to 1063.
+
+- **A drawing made in the page is kept as a picture.** An inline `<svg>` that is a figure becomes an `image` block whose address holds the drawing itself (`data:image/svg+xml`), with its `<title>` or label as the alt text and its `<figcaption>` as the caption. It is a figure when it stands in a `<figure>`, or is at least 200 pixels wide by its `width` or `viewBox` and holds more than one shape or any text. One inside a link, a button, navigation or a menu never is, nor is one without words under 64 pixels wide, even in a `<figure>`; outside a `<figure>`, one the page hides from screen readers or puts in its header or footer is not either. Scripts, event attributes, animations and outside references are taken out of it. A drawing over 300 KB is left out, and so are those past one million characters in one item (half of what an entry in Periodicals may hold); one that is left out leaves its caption. It is shown as a picture (an `<img>`), on paper in both themes, so nothing in it can run. A drawing that needs the page's own stylesheet may lose its colours: that is accepted, and its shapes are drawn as outlines, because without the stylesheet they would be filled black. A kept drawing has no "Capture image".
+- **Diagram source is drawn.** A `code` block whose language is `mermaid` is drawn as its diagram in the reader, with "Source" one press away, and shows the source alone when it cannot be drawn. The drawing is shown as a picture too, on paper in both themes, and is made when it comes near the screen. A page's undrawn Mermaid box is read as its source, and the page's own drawing of a source it also shows is left out, since the reader draws it. The text model is the source, as for any code, so highlights and search do not change. The drawing library is loaded only when a page holds such a block, and draws in its strict mode; it sends nothing and asks no other site for anything. Its files are kept for offline reading at first use, not ahead.
+- **An embedded post is a quote.** A post of X, Bluesky or Mastodon embedded as a `<blockquote>` (the form before the platform's script runs) becomes a `quote` block with its words, its author and a link to the post. One whose words the page never held (Mastodon's present form, a post whose text was left to the script) is a quote with only the link. One that reached the page only as the platform's frame becomes an `embed` card that links to the post.
+- **An embedded gist is code.** A gist the page had already drawn becomes a `code` block for each file, with the language of the file's name. One that is still only its `<script>` becomes an `embed` card that links to the gist.
+
+The corpus counts diagrams in the Media measure: `media.json` lists a kept drawing as `{ "type": "diagram" }`, in order with the videos and recordings. `redblobgames-hexagons` and `mermaid-flowchart` list theirs, and so do three pages that were there before: `sqlite-fts5`, `sqlite-with-clause` and `use-the-index-luke-btree`.
+
+Acceptance:
+
+1. A figure drawn as inline SVG is in the body as a picture, with its caption, and an icon, a logo and a drawing inside a link or a button are not.
+2. Nothing that can run or fetch is left in a kept drawing, and one over the size limit is left out.
+3. A `mermaid` code block is drawn, "Source" shows its text, a source that cannot be drawn shows as code, and a highlight on the source stays on its words.
+4. A page without such a block does not load the drawing library.
+5. An embedded post that is a `<blockquote>` becomes a quote with author and link; one that is a frame becomes a card.
+6. A drawn gist becomes code blocks with their languages; an undrawn one a card.
+7. Every corpus page passes the Media measure with its diagrams listed, and no page that passed before fails.
+8. The new blocks' controls work by keyboard and on a phone, and the walk over every screen passes.
 
 ## What this does not do
 

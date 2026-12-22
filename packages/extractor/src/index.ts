@@ -3,6 +3,7 @@ import { Readability } from "@mozilla/readability";
 import Defuddle from "defuddle";
 import { codeLanguage, codeText, htmlToBlocks } from "./blocks";
 import { parseDocument, parseFragment, prepareForExtraction } from "./dom";
+import { withRoomForDrawings } from "./drawing";
 import { markdownToBlocks } from "./markdown";
 import { assessQuality, pageWords } from "./quality";
 import { siteExtractors } from "./sites";
@@ -10,6 +11,7 @@ import { siteExtractors } from "./sites";
 export { botWall } from "./blocked";
 export { codeLanguage, codeText, htmlToBlocks } from "./blocks";
 export { flattenShadowRoots, parseDocument, parseFragment } from "./dom";
+export { withRoomForDrawings } from "./drawing";
 export { EMBED_HOSTS } from "./embedded";
 export { feedBlocks } from "./feed";
 export { blocksToMarkdown, markdownToBlocks } from "./markdown";
@@ -83,7 +85,7 @@ export async function extract(input: ExtractInput): Promise<Extraction> {
 
   const finish = (candidate: Candidate): Extraction => ({
     blocks: ensureTitle(
-      candidate.blocks,
+      withRoomForDrawings(candidate.blocks),
       // A page without any <h1> shows its title only in <title>; site extractors decide their own.
       meta.heading ??
         (meta.hasH1 || candidate.extractor.name.startsWith("site-") ? null : meta.title),

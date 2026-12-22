@@ -324,6 +324,25 @@ export const SCREENS: Screen[] = [
       await page.getByRole("button", { name: /^Capture moment/ }).scrollIntoViewIfNeeded();
     },
   },
+  {
+    // An article that holds a drawing of the page, a diagram drawn from its source, one that
+    // cannot be drawn, a quoted post and a gist's code (docs/mixed-media.md, step 4).
+    name: "reader-drawn",
+    path: "/items/mm2",
+    states: ["ready"],
+    act: async (page) => {
+      await page.locator(".reader-diagram img").waitFor();
+    },
+  },
+  {
+    // The diagram's source, in its place.
+    name: "reader-drawn-source",
+    path: "/items/mm2",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Source" }).click();
+    },
+  },
   { name: "reader-failed", path: "/items/f1", states: ["ready"] },
   {
     // Report a problem (decision 847): what is shared is said before anything is.

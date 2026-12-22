@@ -94,6 +94,8 @@ class Renderer {
       }
       case "image": {
         const figure = this.el("figure", "reader-image");
+        // A drawing kept from the page (decision 1059): shown on paper, whatever the theme.
+        if (/^data:image\/svg\+xml/i.test(block.src)) figure.classList.add("reader-drawing");
         const img = this.el("img");
         const src = safeImageSrc(block.src);
         if (src) img.src = src;
@@ -241,6 +243,8 @@ class Renderer {
     else code.innerHTML = html;
     pre.appendChild(this.leaf(code, text.length));
     figure.append(bar, pre);
+    // Its diagram is drawn once the text is on the page (diagrams.ts).
+    if (language === "mermaid") figure.dataset.diagram = "source";
     return figure;
   }
 

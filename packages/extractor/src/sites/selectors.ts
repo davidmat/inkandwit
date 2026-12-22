@@ -1,5 +1,6 @@
 import { htmlToBlocks } from "../blocks";
 import { normaliseCodeBlocks } from "../dom";
+import { normaliseEmbeds } from "../embeds";
 import type { SiteExtractor } from "./types";
 
 interface SelectorSite {
@@ -29,6 +30,7 @@ export function selectorSite(site: SelectorSite): SiteExtractor {
       for (const selector of site.remove ?? [])
         for (const el of Array.from(root.querySelectorAll(selector))) el.remove();
       site.clean?.(root, document);
+      normaliseEmbeds(document);
       normaliseCodeBlocks(document);
       const blocks = htmlToBlocks(root, { baseUrl: url.toString() });
       if (title) blocks.unshift({ type: "heading", level: 1, content: [{ text: title }] });
@@ -263,7 +265,6 @@ export const selectorSites: SiteExtractor[] = [
       ".print-endnote",
       ".show-for-touch",
       "script",
-      "svg",
       "figure button",
     ],
     clean: (root) => {
