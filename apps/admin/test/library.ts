@@ -9,6 +9,7 @@ import type {
   AiSettings,
   Answer,
   AuditEntry,
+  DeadLetters,
   Failed,
   FairUseLevel,
   FeedPreview,
@@ -372,6 +373,11 @@ export class Library implements AdminApi {
       },
       active: null,
     },
+  ];
+  /** Work the queue gave up on. */
+  letterList: DeadLetters[] = [
+    { kind: "enrich", count: 12, stuck: 0, oldest: 1_766_390_000_000, newest: 1_766_395_000_000 },
+    { kind: "check", count: 3, stuck: 3, oldest: 1_766_200_000_000, newest: 1_766_210_000_000 },
   ];
   /** What the keeper knows: a day with something of everything on it. */
   keeper: KeeperHealth | Failed = {
@@ -748,6 +754,25 @@ export class Library implements AdminApi {
   }
   async health(token: string) {
     return this.#call(token, "health", [], () => this.keeper);
+  }
+  async letters(token: string) {
+    return this.#call(token, "letters", [], () => this.letterList);
+  }
+  async resendLetters(token: string, kind: string) {
+    return this.#call(token, "resendLetters", [kind], () => this.#answerLetters(kind));
+  }
+  async dropLetters(token: string, kind: string) {
+    return this.#call(token, "dropLetters", [kind], () => {
+      const there = this.letterList.find((letter) => letter.kind === kind);
+      if (!there?.stuck) return { error: "None of that kind waits for you any more." };
+      return this.#answerLetters(kind);
+    });
+  }
+  #answerLetters(kind: string) {
+    const there = this.letterList.find((letter) => letter.kind === kind);
+    if (!there) return { error: "There are no messages of that kind any more." };
+    this.letterList = this.letterList.filter((letter) => letter !== there);
+    return { count: there.count };
   }
   async feeds(token: string) {
     return this.#call(token, "feeds", [], () => this.feedList);

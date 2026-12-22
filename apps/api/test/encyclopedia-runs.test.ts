@@ -3,7 +3,7 @@
  * compile run takes in new material, upkeep checks pages and fills gaps from the web as
  * Acquisitions, and comments are answered, with item moves only on the owner's explicit words.
  */
-import { env, runInDurableObject } from "cloudflare:test";
+import { env, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import {
   AcquisitionList,
@@ -247,6 +247,37 @@ describe("the compile run", () => {
     ]);
     await runtime.run(id, { kind: "compile" }, "compile:cut-off");
     await settleAll(id);
+    expect(await open(id)).toBe(1);
+  });
+
+  it("gives back the material of a run that fails after an eviction, with no other run", async () => {
+    const { id, cookie } = await createUser();
+    await saveAndProcess(cookie, "https://example.com/fails-later", ARCHIVING);
+    let release = () => {};
+    const stuck = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    faux.setResponses([
+      async () => {
+        await stuck;
+        throw new Error("the object was evicted");
+      },
+      fauxAssistantMessage("I will write the page on link r", { stopReason: "length" }),
+    ]);
+    await runtime.run(id, { kind: "compile" }, "compile:fails-later");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(await open(id)).toBe(0);
+    await runInDurableObject(librarian(id), (_instance, state) => {
+      try {
+        state.abort("evicted");
+      } catch {}
+    }).catch(() => {});
+    release();
+    // Nobody waits for the run or starts another: only the object's own alarm wakes it.
+    for (let i = 0; i < 60 && (await open(id)) === 0; i++) {
+      await runDurableObjectAlarm(librarian(id)).catch(() => false);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
     expect(await open(id)).toBe(1);
   });
 

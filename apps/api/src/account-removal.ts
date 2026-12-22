@@ -41,6 +41,7 @@ export const MEMBER_TABLES = [
   "contents",
   "credentials",
   "data_requests",
+  "dead_letters",
   "drafts",
   "email_confirmations",
   "encyclopedia_pending",

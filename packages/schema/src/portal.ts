@@ -389,6 +389,17 @@ export interface AuditPage {
   next: string | null;
 }
 
+/** Messages of one kind that the queue gave up on and the API keeps (decision 1082). */
+export interface DeadLetters {
+  /** The pipeline's stage, or `job` for a background job the admin asked for. */
+  kind: string;
+  count: number;
+  /** Of these, the ones no longer tried again by themselves. */
+  stuck: number;
+  oldest: number;
+  newest: number;
+}
+
 /** A request for an invitation that waits for the admin's answer. */
 export interface InviteRequest {
   id: string;
@@ -578,6 +589,12 @@ export interface AdminApi {
 
   /** What the keeper knows: what is wrong, errors nobody caught, backups and restore tests. */
   health(token: string): Promise<Answer<KeeperHealth | Failed>>;
+  /** Messages the queue gave up on (decision 1082), counted by kind. What is in one is not told. */
+  letters(token: string): Promise<Answer<DeadLetters[]>>;
+  /** Sends those of a kind again, at most a hundred at once. */
+  resendLetters(token: string, kind: string): Promise<Answer<{ count: number } | Failed>>;
+  /** Deletes those of a kind that wait for the admin: their work is not done. */
+  dropLetters(token: string, kind: string): Promise<Answer<{ count: number } | Failed>>;
 
   /** The feeds made from pages (issue #154), failing ones first. None says who asked for it. */
   feeds(token: string): Promise<Answer<ManagedFeed[]>>;
@@ -692,6 +709,9 @@ export const ADMIN_API_METHODS = [
   "setAllowance",
   "statistics",
   "health",
+  "letters",
+  "resendLetters",
+  "dropLetters",
   "integrations",
   "setIntegration",
   "feeds",

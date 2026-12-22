@@ -300,23 +300,32 @@ app.get("/statistics", async (c) => {
   );
 });
 
-// What the keeper knows (decision 1079). `/health` is this Worker's own, for the deploy's check.
-app.get("/app-health", async (c) => {
-  const health = need(await library(c.env).health(c.var.token));
-  return isFailed(health)
-    ? page(
-        c,
-        "Health",
-        "health",
-        <>
-          <h1>Health</h1>
-          <p class="error" role="alert">
-            {health.error}
-          </p>
-        </>,
-        { status: 503 },
-      )
-    : page(c, "Health", "health", <HealthPage health={health} />);
+// What the keeper knows (decision 1079), and the work the queue gave up on (decision 1082).
+// `/health` is this Worker's own, for the deploy's check.
+const healthPage = async (c: Context<PortalEnv>, error?: string) => {
+  const [health, letters] = await Promise.all([
+    library(c.env).health(c.var.token).then(need),
+    library(c.env).letters(c.var.token).then(need),
+  ]);
+  return page(
+    c,
+    "Health",
+    "health",
+    <HealthPage health={health} letters={letters} error={error} />,
+    { status: error ? 404 : isFailed(health) ? 503 : 200 },
+  );
+};
+app.get("/app-health", (c) => healthPage(c));
+
+app.post("/letters/:kind/:answer{resend|drop}", async (c) => {
+  const api = library(c.env);
+  const { kind, answer } = c.req.param();
+  const done = need(
+    answer === "resend"
+      ? await api.resendLetters(c.var.token, kind)
+      : await api.dropLetters(c.var.token, kind),
+  );
+  return isFailed(done) ? healthPage(c, done.error) : c.redirect("/app-health#letters", 303);
 });
 
 // Integrations (decision 844): each outside service with its switch, state and figures.

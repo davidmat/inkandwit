@@ -15,6 +15,7 @@ export const LEFT_OUT: Record<string, string> = {
   admin_sign_ins: "The admin's way into the portal, for minutes",
   email_confirmations: "A link that confirms an address, for a day; asked for again",
   idempotency_keys: "Answers kept so that a repeated change is made once",
+  dead_letters: "Work to be tried again, for days; what it is about is in the backup",
   x_capture_claims: "A read of X under way, for a minute",
   // X's rules want a post gone everywhere soon after it was deleted there, and no copy in a backup
   // can follow that. An item keeps the text it was saved with; the post is read again when needed.

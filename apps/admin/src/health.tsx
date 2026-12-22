@@ -3,7 +3,14 @@
  * the errors nobody caught, and the backups with their restore tests. An error is shown by where
  * it happened and its class: its own words can quote a library, so they are kept nowhere.
  */
-import type { JobName, KeeperHealth, KeptRestore, Trouble } from "@library/schema";
+import type {
+  DeadLetters,
+  Failed,
+  JobName,
+  KeeperHealth,
+  KeptRestore,
+  Trouble,
+} from "@library/schema";
 import type { FC } from "hono/jsx";
 import { size } from "./format";
 import { When } from "./pages";
@@ -17,6 +24,7 @@ const TROUBLES: Record<Trouble["what"], string> = {
   step: "A scheduled step has failed three times in a row",
   backup: "There is no good backup of the last 36 hours.",
   "restore-test": "No restore test has passed in the last nine days.",
+  letters: "Some work failed for a whole day and waits for you, under “Work that failed”.",
   errors: "There were 25 errors or more within the last hour.",
 };
 const RESTORES: Record<KeptRestore["kind"], string> = {
@@ -38,7 +46,119 @@ const Outcome: FC<{ run: { finishedAt: number | null; error: string | null } }> 
     <span class="chip ok">Good</span>
   );
 
-export const HealthPage: FC<{ health: KeeperHealth }> = ({ health }) => (
+/** The queue's messages by what they were to do, as `again.ts` keeps them. */
+const LETTERS: Record<string, string> = {
+  snapshot: "Fetching a page or a file",
+  extract: "Reading a page",
+  transcribe: "Making a transcript",
+  media: "Making a transcript of something in a page",
+  visual: "Looking at a video",
+  picture: "Describing a picture in a page",
+  enrich: "Writing a summary",
+  connect: "Linking a highlight",
+  index: "Making a note findable",
+  ground: "Checking a pitch",
+  check: "Reading a source of Periodicals",
+  reembed: "Making the search index again",
+  job: "A background job you asked for",
+};
+
+const Letters: FC<{ letters: DeadLetters[]; error?: string | undefined }> = ({
+  letters,
+  error,
+}) => (
+  <>
+    <h2 id="letters">Work that failed</h2>
+    {error ? (
+      <p class="error" role="alert">
+        {error}
+      </p>
+    ) : null}
+    {letters.length === 0 ? (
+      <p class="muted">None.</p>
+    ) : (
+      <>
+        <p class="muted">
+          Each is tried again one, six and twenty-four hours after it failed, and then waits for
+          you. Delete takes only what waits. All are deleted after 30 days. Whose they are is not
+          shown.
+        </p>
+        <section class="table-wrap" aria-label="Work that failed" tabindex={0}>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Work</th>
+                <th scope="col" class="num">
+                  Kept
+                </th>
+                <th scope="col" class="num">
+                  Waiting for you
+                </th>
+                <th scope="col">Oldest</th>
+                <th scope="col">What to do</th>
+              </tr>
+            </thead>
+            <tbody>
+              {letters.map((letter) => {
+                const work = LETTERS[letter.kind] ?? letter.kind;
+                const path = `/letters/${encodeURIComponent(letter.kind)}`;
+                return (
+                  <tr>
+                    <td>{work}</td>
+                    <td class="num">{WHOLE.format(letter.count)}</td>
+                    <td class="num">{WHOLE.format(letter.stuck)}</td>
+                    <td>
+                      <When at={letter.oldest} />
+                    </td>
+                    <td>
+                      <div class="actions">
+                        <form method="post" action={`${path}/resend`}>
+                          <button type="submit" aria-label={`Send again: ${work}`}>
+                            Send again
+                          </button>
+                        </form>
+                        {letter.stuck > 0 ? (
+                          <form method="post" action={`${path}/drop`}>
+                            <button type="submit" aria-label={`Delete what waits for you: ${work}`}>
+                              Delete
+                            </button>
+                          </form>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+      </>
+    )}
+  </>
+);
+
+export const HealthPage: FC<{
+  health: KeeperHealth | Failed;
+  letters: DeadLetters[];
+  error?: string | undefined;
+}> = ({ health, letters, error }) =>
+  "error" in health ? (
+    <>
+      <h1>Health</h1>
+      <p class="error" role="alert">
+        {health.error}
+      </p>
+      <Letters letters={letters} error={error} />
+    </>
+  ) : (
+    <Known health={health} letters={letters} error={error} />
+  );
+
+const Known: FC<{
+  health: KeeperHealth;
+  letters: DeadLetters[];
+  error?: string | undefined;
+}> = ({ health, letters, error }) => (
   <>
     <header class="head">
       <div>
@@ -112,6 +232,8 @@ export const HealthPage: FC<{ health: KeeperHealth }> = ({ health }) => (
         </table>
       </section>
     )}
+
+    <Letters letters={letters} error={error} />
 
     <h2>Backups</h2>
     {health.backups.length === 0 ? (

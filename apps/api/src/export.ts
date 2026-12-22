@@ -59,6 +59,7 @@ export const EXPORT: Record<MemberTable, Rule> = {
   contents: WITH_ITEM,
   credentials: { in: "data", without: ["public_key"] },
   data_requests: DATA,
+  dead_letters: { out: "Work on your items that waits to be tried again; the items are here" },
   drafts: DATA,
   email_confirmations: { in: "data", without: ["token_hash"] },
   encyclopedia_pending: DATA,

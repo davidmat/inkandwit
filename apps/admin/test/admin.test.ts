@@ -691,6 +691,18 @@ describe("the pages", () => {
     html = await (await get("/app-health", cookie)).text();
     expect(html).toContain("All is well");
     expect(html).toContain("None has been made yet.");
+    // Work the queue gave up on, by kind, with what the admin can do about it.
+    expect(html).toContain("Writing a summary");
+    const drop = await post("/letters/check/drop", cookie, {});
+    expect(drop.status).toBe(303);
+    expect(drop.headers.get("Location")).toBe("/app-health#letters");
+    expect((await post("/letters/enrich/resend", cookie, {})).status).toBe(303);
+    expect(called("dropLetters")).toEqual([["dropLetters", "check"]]);
+    expect(called("resendLetters")).toEqual([["resendLetters", "enrich"]]);
+    expect(library.letterList).toEqual([]);
+    const gone = await post("/letters/enrich/resend", cookie, {});
+    expect(gone.status).toBe(404);
+    expect(await gone.text()).toContain("no messages of that kind any more");
     // When the keeper itself is what is wrong, the page still opens and says so.
     library.keeper = { error: "The keeper does not answer." };
     const away = await get("/app-health", cookie);

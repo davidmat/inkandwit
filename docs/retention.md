@@ -115,6 +115,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | `portal_settings` | The service's settings | As long as the service runs |
 | `integration_state` | Whether an outside service answers | As long as the service runs |
 | `job_runs` | Runs of the background jobs | 14 days |
+| `dead_letters` | Work that failed and is tried again: the item's number, or the address of a recording in it | 30 days |
 | `stat_days` | Sums over every account together | As long as the service runs |
 | `stat_rolls` | Which days were counted | As long as the service runs |
 | `spend_months` | What everyone spent in a month, in sum | As long as the service runs |

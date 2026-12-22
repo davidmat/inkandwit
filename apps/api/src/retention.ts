@@ -216,6 +216,10 @@ export const KEPT: Record<string, Kept> = {
   portal_settings: { how: SERVICE, what: "The service's settings" },
   integration_state: { how: SERVICE, what: "Whether an outside service answers" },
   job_runs: { how: "14 days", what: "Runs of the background jobs" },
+  dead_letters: {
+    how: "30 days",
+    what: "Work that failed and is tried again: the item's number, or the address of a recording in it",
+  },
   stat_days: { how: SERVICE, what: "Sums over every account together" },
   stat_rolls: { how: SERVICE, what: "Which days were counted" },
   spend_months: { how: SERVICE, what: "What everyone spent in a month, in sum" },
@@ -313,6 +317,7 @@ const BY_AGE: { table: string; column: string; days: number; count: "leftovers" 
   { table: "email_confirmations", column: "created_at", days: 1, count: "leftovers" },
   { table: "idempotency_keys", column: "created_at", days: 7, count: "leftovers" },
   { table: "x_compliance_jobs", column: "created_at", days: 30, count: "leftovers" },
+  { table: "dead_letters", column: "created_at", days: 30, count: "leftovers" },
   { table: "data_requests", column: "answered_at", days: HISTORY_DAYS, count: "history" },
   { table: "events", column: "created_at", days: EVENT_DAYS, count: "history" },
   { table: "usage", column: "created_at", days: LEDGER_DAYS, count: "history" },

@@ -92,6 +92,7 @@ import { highlightQuote, startProcessing } from "./actions";
 import { Activities } from "./activity";
 import { admin } from "./admin";
 import { adminSignIn } from "./admin-service";
+import { keepDeadLetters } from "./again";
 import { AgentBudgetRefused, agentRuntime, DraftNotWritten } from "./agent/runtime";
 import { modelsFor } from "./ai";
 import { assistantSignIn } from "./assistant-service";
@@ -1964,10 +1965,19 @@ async function indexNoteLater(env: Env, userId: string, noteId: string): Promise
 export default {
   fetch: app.fetch,
   // Admins' runs of background jobs share the pipeline's queue, after its messages (decision 370).
-  queue: (batch, env) =>
-    handleQueue((batch as MessageBatch<PipelineMessage | JobMessage>).messages, env, (messages) =>
-      handleBatch({ messages } as unknown as MessageBatch<PipelineMessage>, env),
-    ),
+  // What the queue gave up on comes back through a queue of its own (decision 1082).
+  queue: (batch, env) => {
+    if (batch.queue.endsWith("-dead"))
+      return keepDeadLetters(
+        env.DB,
+        (batch as MessageBatch<PipelineMessage | JobMessage>).messages,
+      );
+    return handleQueue(
+      (batch as MessageBatch<PipelineMessage | JobMessage>).messages,
+      env,
+      (messages) => handleBatch({ messages } as unknown as MessageBatch<PipelineMessage>, env),
+    );
+  },
   // The cron trigger in wrangler.jsonc, every 15 minutes: stalled pipeline stages, Periodicals
   // checks and expiry, the Librarian's, Publicist's and Encyclopedia's schedules, and the
   // Bulletin's housekeeping. Each step is recorded for the admin page (decision 370).

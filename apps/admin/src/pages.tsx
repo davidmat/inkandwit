@@ -169,6 +169,8 @@ const ACTIONS: Record<string, string> = {
   "requests.set": "Opened or closed the request form",
   "ways.google": "Turned signing in with Google on or off",
   "job.run": "Ran a background job",
+  "letters.resend": "Sent failed work again",
+  "letters.drop": "Deleted failed work",
   "member.pause": "Paused a member",
   "member.resume": "Resumed a member",
   "member.remove": "Removed a member",

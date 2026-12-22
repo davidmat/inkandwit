@@ -21,6 +21,7 @@ export const TROUBLES = [
   "backup",
   "restore-test",
   "errors",
+  "letters",
 ] as const;
 export interface Trouble {
   what: (typeof TROUBLES)[number];

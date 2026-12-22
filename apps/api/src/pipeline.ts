@@ -15,6 +15,7 @@ import { findMedia } from "@library/extractor/documents";
 import { botWall, extract, type Repair } from "@library/extractor/server";
 import { itemTypeForUrl, MAX_UPLOAD_BYTES, youtubeVideoId } from "@library/schema";
 import { FetchError, isPublicHost, publicFetch, readTextCapped } from "@library/schema/fetch";
+import { keepDeadLetters } from "./again";
 import { agentRuntime } from "./agent/runtime";
 import { effectiveConfig, gatewayRunner, modelsFor, modelsWith } from "./ai";
 import { describePicture, queueDescriptions } from "./body-pictures";
@@ -54,7 +55,11 @@ import { now, sha256Hex } from "./util";
  * (re)embeds a note for search and has no job row, since an upsert is idempotent; check checks a
  * Periodicals source, which keeps its own state.
  */
-export type PipelineMessage =
+export type PipelineMessage = Work & {
+  /** How often this was tried again after the queue gave it up (`again.ts`); left out at first. */
+  again?: number;
+};
+type Work =
   | { stage: "snapshot" | "extract" | "transcribe" | "enrich"; userId: string; itemId: string }
   | { stage: "visual"; userId: string; itemId: string; requested: boolean }
   /** The transcript of one video or recording in the item's body, named by its address. */
@@ -86,6 +91,9 @@ function jobOf(
 
 /** Must match max_retries of the queue consumer in wrangler.jsonc. */
 export const MAX_ATTEMPTS = 6;
+
+/** A stage tried again after an outage is not tried for as long: the next time is hours away. */
+const ATTEMPTS_AGAIN = 2;
 
 /** Where a client-supplied page waits between the save request and the snapshot stage. */
 export function incomingKey(userId: string, itemId: string): string {
@@ -546,10 +554,9 @@ export async function handleBatch(
         continue;
       }
       // A library with no room for a file will have none on the next try either (decision 870).
+      const lasting = error instanceof StageSkipped || error instanceof NoRoom;
       const final =
-        message.attempts >= MAX_ATTEMPTS ||
-        error instanceof StageSkipped ||
-        error instanceof NoRoom;
+        lasting || message.attempts >= (message.body.again ? ATTEMPTS_AGAIN : MAX_ATTEMPTS);
       const reason = error instanceof Error ? error.message : String(error);
       const body = message.body;
       if (
@@ -558,7 +565,9 @@ export async function handleBatch(
         body.stage === "ground" ||
         body.stage === "reembed"
       ) {
-        if (message.attempts >= MAX_ATTEMPTS) message.ack();
+        // One sent again after an outage has fewer tries than the queue gives: it is kept here.
+        if (final && body.again) await keepDeadLetters(env.DB, [message]);
+        // After its last try the queue moves it to the dead-letter queue, which keeps it.
         else message.retry({ delaySeconds: 10 * 2 ** (message.attempts - 1) });
         continue;
       }
@@ -582,7 +591,7 @@ export async function handleBatch(
         continue;
       }
       if (final) {
-        await library.recordFailure(body.itemId, stage, reason, target);
+        await library.recordFailure(body.itemId, stage, reason, target, !lasting);
         // Without a transcript the item is still enriched from what its page said.
         if (body.stage === "transcribe") await sendEnrich(env, body.userId, body.itemId);
         if (body.stage === "media") await giveUpTranscript(env, library, body.itemId, target);
@@ -605,6 +614,27 @@ async function giveUpTranscript(
 ): Promise<void> {
   await clearPassing(env.SNAPSHOTS, library.userId, itemId, src);
   await enrichWhenHeard(env, library, itemId);
+}
+
+/**
+ * The message for a job that is to run again. The job does not say whether the owner asked for a
+ * visual pass; it exists because something queued it, so it keeps the owner's budget class. A
+ * transcript in a body goes on as optional work, since the job does not say who asked and one
+ * nobody asked for must not be made past 80% of the allowance. So one a member asked for, past
+ * that, is forgotten like the others: its block offers the transcript again, which is the way to ask.
+ */
+export function messageOf(
+  userId: string,
+  itemId: string,
+  stage: Stage,
+  target: string,
+): PipelineMessage {
+  if (stage === "connect") return { stage, userId, itemId, highlightId: target };
+  if (stage === "visual" && target) return { stage: "picture", userId, itemId, picture: target };
+  if (stage === "visual") return { stage, userId, itemId, requested: true };
+  if (stage === "transcribe" && target)
+    return { stage: "media", userId, itemId, src: target, requested: false };
+  return { stage, userId, itemId };
 }
 
 /** A stage's job has stalled when it has been queued or running this long without a change. */
@@ -668,6 +698,7 @@ export async function recoverStalledJobs(
         stage,
         `it did not finish in ${job.attempts} attempts`,
         job.target_id,
+        true,
       );
       // Without a transcript the item is still enriched from what its page said.
       if (stage === "transcribe" && job.target_id)
@@ -677,21 +708,7 @@ export async function recoverStalledJobs(
       failed++;
       continue;
     }
-    // The message does not say whether the owner asked for a visual pass. A stalled job exists
-    // because something queued it, so it keeps the owner's budget class. A transcript in a body
-    // goes on as optional work, since the job does not say who asked and one nobody asked for must
-    // not be made past 80% of the allowance. So a stalled one a member asked for, past that, is
-    // forgotten like the others: its block offers the transcript again, which is the way to ask.
-    const message: PipelineMessage =
-      stage === "connect"
-        ? { stage, userId, itemId, highlightId: job.target_id }
-        : stage === "visual"
-          ? job.target_id
-            ? { stage: "picture", userId, itemId, picture: job.target_id }
-            : { stage, userId, itemId, requested: true }
-          : stage === "transcribe" && job.target_id
-            ? { stage: "media", userId, itemId, src: job.target_id, requested: false }
-            : { stage, userId, itemId };
+    const message = messageOf(userId, itemId, stage, job.target_id);
     try {
       // Counted like a run, so a stage whose message never arrives is given up on as well.
       await library.releaseStalled(itemId, stage, job.target_id, at, counted);

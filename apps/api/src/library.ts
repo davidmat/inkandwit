@@ -162,6 +162,16 @@ function movedOffset(before: string, after: string, offset: number): number {
   return anchor(after, describe(before, passage))?.start ?? offset;
 }
 
+const HOUR_MS = 60 * 60 * 1000;
+/** Waits before the first, second and third time: one, six and twenty-four hours in all. */
+const WAITS_MS = [HOUR_MS, 5 * HOUR_MS, 18 * HOUR_MS];
+
+/** When something that was tried again `times` times is next; null when it was enough. */
+export function nextTry(times: number, at: number): number | null {
+  const wait = WAITS_MS[times];
+  return wait === undefined ? null : at + wait;
+}
+
 export class Library {
   constructor(
     private readonly db: D1Database,
@@ -493,7 +503,7 @@ export class Library {
           `INSERT INTO jobs (id, user_id, item_id, stage, target_id, status, created_at, updated_at)
            SELECT ?, ?, ?, 'snapshot', '', 'queued', ?, ? WHERE ${took.sql}
            ON CONFLICT (item_id, stage, target_id) DO UPDATE SET status = excluded.status,
-             updated_at = excluded.updated_at, attempts = 0, error = NULL`,
+             updated_at = excluded.updated_at, attempts = 0, error = NULL, again = 0, again_at = NULL`,
         )
         .bind(newId(), this.userId, itemId, at, at, ...took.bind),
     ]);
@@ -1100,9 +1110,16 @@ export class Library {
   /**
    * Marks a stage as failed for good. The item stays usable with what earlier stages produced: a
    * failed snapshot or extraction fails the item, a failed enrichment only its enrichment, and a
-   * failed transcript, visual pass or connect stage only its job.
+   * failed transcript, visual pass or connect stage only its job. One that failed for a `passing`
+   * reason is tried again later (`again.ts`).
    */
-  async recordFailure(itemId: string, stage: Stage, error: string, target = ""): Promise<void> {
+  async recordFailure(
+    itemId: string,
+    stage: Stage,
+    error: string,
+    target = "",
+    passing = false,
+  ): Promise<void> {
     // A stage that finished is not failed by an error that came after it (issue #260).
     if ((await this.jobStatus(itemId, stage, target)) === "done") return;
     const at = now();
@@ -1112,7 +1129,48 @@ export class Library {
         : stage === "enrich"
           ? this.itemUpdate(itemId, { enrichment: "failed" }, at)
           : [];
-    await this.db.batch([...item, this.jobUpdate(itemId, stage, "failed", error, at, target)]);
+    const statements = [...item, this.jobUpdate(itemId, stage, "failed", error, at, target)];
+    if (passing) {
+      const times = await this.db
+        .prepare(
+          "SELECT again FROM jobs WHERE user_id = ? AND item_id = ? AND stage = ? AND target_id = ?",
+        )
+        .bind(this.userId, itemId, stage, target)
+        .first<{ again: number }>();
+      statements.push(
+        this.db
+          .prepare(
+            "UPDATE jobs SET again_at = ?, again = again + 1 WHERE user_id = ? AND item_id = ? AND stage = ? AND target_id = ?",
+          )
+          .bind(nextTry(times?.again ?? 0, at), this.userId, itemId, stage, target),
+      );
+    }
+    await this.db.batch(statements);
+  }
+
+  /**
+   * Opens a failed stage for another run, with its item as it was before the stage. False when it
+   * is not failed any more: its member was first, or another run of the step.
+   */
+  async reopenFailed(itemId: string, stage: Stage, target: string, at: number): Promise<boolean> {
+    const claimed = await this.db
+      .prepare(
+        "UPDATE jobs SET status = 'queued', attempts = 0, again_at = NULL, updated_at = ? WHERE user_id = ? AND item_id = ? AND stage = ? AND target_id = ? AND status = 'failed' AND again_at IS NOT NULL",
+      )
+      .bind(at, this.userId, itemId, stage, target)
+      .run();
+    if (claimed.meta.changes !== 1) return false;
+    if (stage === "snapshot" || stage === "extract")
+      await this.db.batch(
+        this.itemUpdate(
+          itemId,
+          { status: stage === "snapshot" ? "queued" : "extracting", error: null },
+          at,
+        ),
+      );
+    if (stage === "enrich")
+      await this.db.batch(this.itemUpdate(itemId, { enrichment: "pending" }, at));
+    return true;
   }
 
   /**
@@ -1124,7 +1182,7 @@ export class Library {
     const at = now();
     const claimed = await this.db
       .prepare(
-        `UPDATE jobs SET status = 'running', attempts = attempts + 1, unrendered_at = NULL, updated_at = ?
+        `UPDATE jobs SET status = 'running', attempts = attempts + 1, unrendered_at = NULL, again_at = NULL, updated_at = ?
          WHERE user_id = ? AND item_id = ? AND stage = ? AND target_id = ?
            AND (status = 'queued' OR (status = 'running' AND updated_at < ?)) RETURNING id`,
       )
@@ -1290,7 +1348,7 @@ export class Library {
       .prepare(
         `INSERT INTO jobs (id, user_id, item_id, stage, target_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (item_id, stage, target_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at,
-           attempts = 0, error = NULL`,
+           attempts = 0, error = NULL, again = 0, again_at = NULL`,
       )
       .bind(newId(), this.userId, itemId, stage, target, status, at, at);
   }
