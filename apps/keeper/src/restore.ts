@@ -185,6 +185,15 @@ async function fill(
   return total;
 }
 
+/** One statement for many rows, each a JSON array of its values: a run may make so many queries. */
+async function updateRows(db: D1Database, sql: string, rows: unknown[][]): Promise<void> {
+  for (let i = 0; i < rows.length; i += 1000)
+    await db
+      .prepare(sql)
+      .bind(JSON.stringify(rows.slice(i, i + 1000)))
+      .run();
+}
+
 /** Fills the columns two tables that point to each other left empty. */
 async function fillLater(
   env: Env,
@@ -199,15 +208,16 @@ async function fillLater(
     if (!from || index < 0) continue;
     for (const [n, chunk] of (manifest.chunks[table] ?? []).entries())
       await steps.do(`fill ${table}.${column} ${n + 1}`, async () => {
-        for (const line of await chunkLines(env, chunk)) {
-          const row = JSON.parse(line) as (string | number | null)[];
-          const value = row[index + 1];
-          if (value === null || value === undefined) continue;
-          await db
-            .prepare(`UPDATE ${quoted(table)} SET ${quoted(column)} = ? WHERE rowid = ?`)
-            .bind(value, row[0] as number)
-            .run();
-        }
+        const values = (await chunkLines(env, chunk))
+          .map((line) => JSON.parse(line) as (string | number | null)[])
+          .map((row) => [row[0], row[index + 1] ?? null])
+          .filter(([, value]) => value !== null);
+        await updateRows(
+          db,
+          `UPDATE ${quoted(table)} SET ${quoted(column)} = j.value ->> 1
+           FROM json_each(?) j WHERE ${quoted(table)}.rowid = j.value ->> 0`,
+          values,
+        );
       });
   }
 }
@@ -410,19 +420,16 @@ async function closeAccounts(env: Env, steps: Steps, newer: Manifest): Promise<v
   const at = (name: string) => users.columns.findIndex((c) => c.name === name) + 1;
   for (const [n, chunk] of (newer.chunks.users ?? []).entries())
     await steps.do(`accounts that are closed ${n + 1}`, async () => {
-      for (const line of await chunkLines(env, chunk)) {
-        const row = JSON.parse(line) as (string | number | null)[];
-        await env.LIBRARY_DB.prepare(
-          "UPDATE users SET paused_at = ?, paused_by = ?, removal_at = ? WHERE id = ?",
-        )
-          .bind(
-            row[at("paused_at")] ?? null,
-            row[at("paused_by")] ?? null,
-            row[at("removal_at")] ?? null,
-            row[at("id")] ?? null,
-          )
-          .run();
-      }
+      const names = ["id", "paused_at", "paused_by", "removal_at"];
+      const rows = (await chunkLines(env, chunk))
+        .map((line) => JSON.parse(line) as (string | number | null)[])
+        .map((row) => names.map((name) => row[at(name)] ?? null));
+      await updateRows(
+        env.LIBRARY_DB,
+        `UPDATE users SET paused_at = j.value ->> 1, paused_by = j.value ->> 2,
+           removal_at = j.value ->> 3 FROM json_each(?) j WHERE users.id = j.value ->> 0`,
+        rows,
+      );
     });
 }
 
@@ -481,9 +488,12 @@ async function member(
     (t) => isMembers(t) && !(t.name in LEFT_OUT) && !NOT_FOR_A_MEMBER.has(t.name),
   );
   if (!request.deleted)
-    await steps.do("what was deleted for good", () =>
-      goneFromLibrary(env.KEEPER, db, target.tables, instance, id),
-    );
+    for (let n = 1, after: string | null = ""; after !== null; n++) {
+      const from: string = after;
+      after = await steps.do(`what was deleted for good ${n}`, () =>
+        goneFromLibrary(env.KEEPER, db, target.tables, instance, id, from),
+      );
+    }
   if (request.replace) {
     await backUpRows(env, steps, { id: `${instance}${BEFORE}`, at: Date.now() }, id);
     // Devices hear that everything they have is gone, and further on what there is instead.

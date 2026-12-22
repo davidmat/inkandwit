@@ -48,13 +48,13 @@ The list of tables left out is `LEFT_OUT` in `apps/keeper/src/schema.ts`. A new 
 
 Every way but the first starts with the same rule: **find out what broke it and stop that first**, for example with **Roll back** ([Deploys and workflows](operations.md#when-a-deploy-goes-wrong)). A restore into a database that is still being damaged is lost as well.
 
-The restores run from GitHub: **Actions**, **Back up or restore**, **Run workflow**, on `main`. The keeper copies inside Cloudflare, and the run shows counts and no word, name or address. For anything but `backup` and `test` it asks for the words `restore staging` or `restore production` under **Confirm**.
+The restores run from GitHub: **Actions**, **Back up or restore**, **Run workflow**, on `main`. The keeper copies inside Cloudflare, and the run shows counts and no word, name or address. For anything but `backup` and `test` it asks for the words `restore staging` or `restore production` under **Confirm**. Everybody can read what a run was asked, so whose library it is goes in a secret instead.
 
 ### One member
 
 1. Find the account's id: in the portal under **Members**, or for a deleted account in the **Audit log**.
 2. Choose the day: the last one on which the library was good.
-3. Run the workflow with **what** `member`, the day under **backup** and the id under **member**.
+3. In the repository, under **Settings**, **Environments**, the environment, put the id in the secret `RESTORE_MEMBER`. Then run the workflow with **what** `member`, the day under **backup**, and under **Confirm** the words with the last four characters of the id behind them, such as `restore production 2a11`: they stop a run with the id of the time before. Delete the secret afterwards.
    - Leave **replace** off to put back only what is missing. What is there now stays as it is.
    - Turn **replace** on when what is there is wrong: the library becomes what it was that day. What was there is set aside first, as a backup named `<run>-before`, so this can be taken back by running it again with that name. The run's id is in its first line. The ledger, the change log and data requests are never replaced.
    - Leave **deleted** off, unless the member asks for what they deleted for good, or that deletion was the damage. A deleted account comes back only with it on.
@@ -67,7 +67,7 @@ A page of the Encyclopedia that comes back as it was that day can still say what
 
 ### Files
 
-Run the workflow with **what** `files`, for everybody or, with an id under **member**, for one. It copies back each file that the library does not hold and an item in the database still needs. A file that is there is never overwritten.
+Run the workflow with **what** `files`, which looks at everybody's. It copies back each file that the library does not hold and an item in the database still needs. A file that is there is never overwritten.
 
 Run it before the next night when you can: a backup that finds files missing moves their copies to `gone/`, where they stay 28 days. From there they come back with a restore of their member.
 

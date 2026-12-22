@@ -21,7 +21,10 @@ describe("what may be started", () => {
     const asked = { environment: "production", what: "member", member, replace: "true" };
     expect(() => startOf(asked)).toThrow("restore production");
     expect(() => startOf({ ...asked, confirm: "restore staging" })).toThrow("restore production");
-    expect(startOf({ ...asked, confirm: "restore production" }).params).toEqual({
+    // The secret with the id may still be that of the time before.
+    for (const confirm of ["restore production", "restore production 0000"])
+      expect(() => startOf({ ...asked, confirm })).toThrow("last four characters");
+    expect(startOf({ ...asked, confirm: "restore production 2a11" }).params).toEqual({
       kind: "member",
       member,
       replace: true,
@@ -37,7 +40,6 @@ describe("what may be started", () => {
     expect(() => startOf({ environment, what: "all" })).toThrow("no");
     expect(() => startOf({ environment, what: "member", confirm })).toThrow("id");
     expect(() => startOf({ environment, what: "member", confirm, member: "a@b.c" })).toThrow("id");
-    expect(() => startOf({ environment, what: "database", confirm, member })).toThrow("not both");
     expect(() => startOf({ environment, what: "files", confirm, replace: true })).toThrow("Only");
     expect(() => startOf({ environment, what: "files", confirm, deleted: true })).toThrow("Only");
     expect(startOf({ environment, what: "database", confirm, deleted: true }).params).toEqual({

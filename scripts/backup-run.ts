@@ -3,8 +3,9 @@
  * "Back up or restore" workflow runs. Nothing of a library passes through here: the keeper copies
  * between the database and its bucket, and answers with counts.
  *
- * Runs only in GitHub Actions. What was asked is read from the event's file and not from the
- * environment, which GitHub prints in the run's log for everybody: an account's id stays out of it.
+ * Runs only in GitHub Actions. What was asked is in the event's file, but for whose library: that is
+ * the secret RESTORE_MEMBER, because a run's inputs are there for everybody to read. A secret stays
+ * until it is changed, so its last four characters are typed with the words that confirm.
  */
 import { readFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
@@ -40,21 +41,24 @@ export function startOf(asked: Asked): Start {
   const deleted = asked.deleted === true || asked.deleted === "true";
   if (member && !/^[0-9A-Za-z-]{8,64}$/.test(member)) throw new Error("That is no account id");
   if (backup && !/^[0-9A-Za-z-]{4,80}$/.test(backup)) throw new Error("That is no backup's name");
-  if (what === "member" && !member) throw new Error("Restoring a member needs the account's id");
-  if (what === "database" && member) throw new Error("Everything or one member, not both");
+  if (what === "member" && !member)
+    throw new Error("Restoring a member needs the account's id in the secret RESTORE_MEMBER");
   if (replace && what !== "member") throw new Error("Only a member's library can be replaced");
   if (deleted && what !== "member" && what !== "database")
     throw new Error("Only a member's library or everything can come back with what was deleted");
   // A test writes to the trial database only. Everything else changes the library itself.
   const words = `restore ${environment}`;
-  if (what !== "test" && asked.confirm?.trim() !== words)
-    throw new Error(`This writes to the library: type "${words}" under Confirm`);
+  const ending = what === "member" ? ` ${member.slice(-4)}` : "";
+  if (what !== "test" && asked.confirm?.trim() !== `${words}${ending}`)
+    throw new Error(
+      `This writes to the library: type "${words}" under Confirm${ending && ", with the last four characters of the account's id behind it"}`,
+    );
   return {
     workflow: `library-restore-${environment}`,
     params: {
       kind: what,
       ...(backup ? { backup } : {}),
-      ...(member ? { member } : {}),
+      ...(what === "member" ? { member } : {}),
       ...(replace ? { replace } : {}),
       ...(deleted ? { deleted } : {}),
     },
@@ -101,12 +105,15 @@ export async function run(
 }
 
 async function main() {
-  const { GITHUB_EVENT_PATH, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID } = process.env;
+  const { GITHUB_EVENT_PATH, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, RESTORE_MEMBER } =
+    process.env;
   if (!GITHUB_EVENT_PATH || !CLOUDFLARE_API_TOKEN || !CLOUDFLARE_ACCOUNT_ID)
     throw new Error("This runs in GitHub Actions, with the Cloudflare secrets");
   const event = JSON.parse(readFileSync(GITHUB_EVENT_PATH, "utf8")) as { inputs?: Asked };
   const api = cloudflareApi(CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID);
-  console.log(`Done: ${await run(api, startOf(event.inputs ?? {}), console.log)}`);
+  console.log(
+    `Done: ${await run(api, startOf({ ...event.inputs, member: RESTORE_MEMBER ?? "" }), console.log)}`,
+  );
 }
 
 if (import.meta.main) await main();

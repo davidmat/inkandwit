@@ -16,6 +16,8 @@ const KEEP_THEMSELVES: Record<string, string[]> = {
 };
 
 const ROWS = 2000;
+/** Tables looked into by one query. */
+const TABLES = 20;
 
 /**
  * The fields of a `delete` line a restore writes for what it takes away to put another day in its
@@ -45,45 +47,49 @@ export async function forgetGone(keeper: D1Database, restore: string): Promise<v
     .run();
 }
 
-/** From the library itself: what its member deleted and is in none of its tables any more. */
+/**
+ * From the library itself: what its member deleted and is in none of its tables any more. Looks at
+ * the things after the id `after`, and answers where the next look begins; null when all were seen.
+ */
 export async function goneFromLibrary(
   keeper: D1Database,
   db: D1Database,
   tables: Table[],
   restore: string,
   member: string,
-): Promise<void> {
-  for (let after = ""; ; ) {
-    // With MAX, SQLite takes the other columns from the row that has it: the last change.
-    const { results } = await db
-      .prepare(
-        `SELECT entity_id AS id, op, fields, MAX(cursor) FROM changes WHERE user_id = ? AND entity_id > ?
-         GROUP BY entity_id ORDER BY entity_id LIMIT ${ROWS}`,
-      )
-      .bind(member, after)
-      .all<{ id: string; op: string; fields: string }>();
-    if (!results.length) return;
-    const deleted = results
-      .filter((r) => r.op === "delete" && r.fields !== REPLACED)
-      .map((r) => r.id);
-    const ids = await notThere(db, tables, deleted);
-    if (ids.length) await add(keeper, restore, ids);
-    after = results.at(-1)?.id ?? "";
-  }
+  after: string,
+  rows = ROWS,
+): Promise<string | null> {
+  // With MAX, SQLite takes the other columns from the row that has it: the last change.
+  const { results } = await db
+    .prepare(
+      `SELECT entity_id AS id, op, fields, MAX(cursor) FROM changes WHERE user_id = ? AND entity_id > ?
+       GROUP BY entity_id ORDER BY entity_id LIMIT ${rows}`,
+    )
+    .bind(member, after)
+    .all<{ id: string; op: string; fields: string }>();
+  const deleted = results
+    .filter((r) => r.op === "delete" && r.fields !== REPLACED)
+    .map((r) => r.id);
+  const ids = await notThere(db, tables, deleted);
+  if (ids.length) await add(keeper, restore, ids);
+  return results.length < rows ? null : (results.at(-1)?.id ?? null);
 }
 
 /** Which of these ids no table has a row for. */
 async function notThere(db: D1Database, tables: Table[], ids: string[]): Promise<string[]> {
   let left = ids;
-  for (const table of tables) {
+  // Many tables in one query: a run may make a limited number of them.
+  for (const some of inParts(tables.filter(hasId), TABLES)) {
     if (!left.length) break;
-    if (!hasId(table)) continue;
-    const there = await db
-      .prepare(`SELECT id FROM ${quoted(table.name)} WHERE id IN (SELECT value FROM json_each(?))`)
+    const nowhere = some.map(
+      (table) => `NOT EXISTS (SELECT 1 FROM ${quoted(table.name)} WHERE id = j.value)`,
+    );
+    const { results } = await db
+      .prepare(`SELECT j.value AS id FROM json_each(?) j WHERE ${nowhere.join(" AND ")}`)
       .bind(JSON.stringify(left))
       .all<{ id: string }>();
-    const found = new Set(there.results.map((r) => r.id));
-    left = left.filter((id) => !found.has(id));
+    left = results.map((r) => r.id);
   }
   return left;
 }

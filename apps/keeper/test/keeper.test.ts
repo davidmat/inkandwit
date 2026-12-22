@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import removal from "../../api/src/account-removal.ts?raw";
 import { backUp, FILE_PLACES, failure, type Manifest, manifestKey } from "../src/backup";
+import { goneFromLibrary, REPLACED } from "../src/gone";
 import { empty, type RestoreRequest, restore } from "../src/restore";
 import { nextRows, pack, writeRows } from "../src/rows";
 import { inOrder, LEFT_OUT, readSchema, type Table } from "../src/schema";
@@ -691,6 +692,37 @@ describe("what was deleted for good since", () => {
     expect(await into({ deleted: true })).toMatchObject({ gone: 1, ben: 1, benItems: 1 });
     await empty(env.TRIAL);
   });
+});
+
+it("looks for what was deleted for good a page at a time", async () => {
+  const member = crypto.randomUUID();
+  const line = (id: string, op: string, fields = "{}") =>
+    env.LIBRARY_DB.prepare(
+      "INSERT INTO changes (user_id, entity, entity_id, op, fields, created_at) VALUES (?, 'items', ?, ?, ?, 1)",
+    ).bind(member, id, op, fields);
+  const invite = crypto.randomUUID();
+  await env.LIBRARY_DB.batch([
+    env.LIBRARY_DB.prepare(
+      "INSERT INTO invites (id, token_hash, email, created_at, expires_at) VALUES (?1, ?1, ?1, 1, 2)",
+    ).bind(invite),
+    env.LIBRARY_DB.prepare(
+      "INSERT INTO users (id, email, name, invite_id, created_at, updated_at) VALUES (?1, ?1, 'M', ?2, 1, 1)",
+    ).bind(member, invite),
+    ...["a", "b", "c", "d", "e"].map((id) => line(id, "upsert")),
+    ...["a", "c", "e"].map((id) => line(id, "delete")),
+    line("d", "delete", REPLACED),
+    // Deleted by its line, and there all the same.
+    line(member, "delete"),
+  ]);
+  const { tables } = await readSchema(env.LIBRARY_DB);
+  const pages: (string | null)[] = [];
+  for (let after: string | null = ""; after !== null; pages.push(after))
+    after = await goneFromLibrary(env.KEEPER, env.LIBRARY_DB, tables, "paged", member, after, 2);
+  expect(pages.length).toBeGreaterThan(2);
+  const { results } = await env.KEEPER.prepare(
+    "SELECT id FROM gone WHERE restore_id = 'paged' ORDER BY id",
+  ).all<{ id: string }>();
+  expect(results.map((r) => r.id)).toEqual(["a", "c", "e"]);
 });
 
 describe("the whole database", () => {

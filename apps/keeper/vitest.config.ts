@@ -16,6 +16,11 @@ export default defineConfig(async () => {
         miniflare: { bindings: { KEEPER_MIGRATIONS: keeper, LIBRARY_MIGRATIONS: library } },
       }),
     ],
-    test: { setupFiles: ["./test/apply-migrations.ts"], isolate: false },
+    test: {
+      setupFiles: ["./test/apply-migrations.ts"],
+      isolate: false,
+      // Each test makes a backup and puts it back, with every table of the library.
+      testTimeout: 30_000,
+    },
   };
 });
