@@ -28,6 +28,7 @@ import type {
   InviteRequests,
   JobRun,
   JobState,
+  KeeperHealth,
   ManagedFeed,
   ManagedFeedDetail,
   MemberChange,
@@ -88,6 +89,7 @@ import {
   waitingRequests,
 } from "./invite-requests";
 import { setInvitesLeft } from "./invites";
+import { keeperHealth } from "./keeper";
 import { memberLimits, OPEN_INVITE, setMemberLimits } from "./limits";
 import { feedsApi } from "./made-feeds";
 import { changeMember, type MemberChanged, stateOf, tellClosed } from "./members";
@@ -400,6 +402,11 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     if (!actor) return REFUSED;
     const set = await setIntegration(this.env, actor, String(id), on === true);
     return isProblem(set) ? failed(set) : set;
+  }
+
+  async health(token: string): Promise<Answer<KeeperHealth | Failed>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return keeperHealth(this.env);
   }
 
   async feeds(token: string): Promise<Answer<ManagedFeed[]>> {

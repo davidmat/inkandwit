@@ -1,0 +1,21 @@
+import { CONTRACT } from "@library/schema/contract";
+
+/**
+ * The words the Workers' routes are made of: the API's from its contract, and those of the other
+ * Workers by hand. `scripts/routes.test.ts` reads the sources and fails when one is not here.
+ */
+export const ROUTE_WORDS: ReadonlySet<string> = new Set([
+  ...CONTRACT.flatMap(({ path }) => path.split("/")).filter((part) => /^[a-z]/.test(part)),
+  // The API's, outside its contract.
+  ..."all compliance tweets".split(" "),
+  // The admin portal's.
+  ...(
+    "allowance answer app-health audit copy delete embed fair-use feeds integrations limits " +
+    "members models open outside pause preview remove repair reports requests reset revoke " +
+    "signed-out statistics"
+  ).split(" "),
+  // The test bench's.
+  ..."c default new stop w workloads".split(" "),
+  // The MCP server's and the keeper's.
+  ..."authorize mcp oauth register status token".split(" "),
+]);

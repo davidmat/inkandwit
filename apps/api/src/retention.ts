@@ -247,6 +247,10 @@ export const STORES: Record<string, Kept> = {
     how: "A day's rows 28 days; a file as long as the library holds it, then 28 days",
     what: "A copy of the database made every night, without sign-ins and kept X posts, and of every file. Read only to put back what was lost",
   },
+  "The keeper's database": {
+    how: "Counts of errors 30 days; the list of backups and restores as long as the service runs",
+    what: "How often what failed, without any words of the error, and each backup and restore. Of a member's restore the account's id",
+  },
   "The Workers' logs": {
     how: "7 days",
     what: "One line a request, with the internet address and without what follows the question mark; the words of an error",

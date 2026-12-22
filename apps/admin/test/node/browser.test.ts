@@ -313,6 +313,7 @@ describe("the portal in a browser", () => {
         "/members",
         "/fair-use",
         "/statistics",
+        "/app-health",
         "/integrations",
         "/feeds",
         "/feeds/feed-2",

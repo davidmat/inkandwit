@@ -12,6 +12,7 @@ import type { FairUse, MemberLimits } from "./account";
 import type { AiSettings, CreatedInvite, Invite, InviteList, WebSearchTrial } from "./admin";
 import type { FeedPreview, FeedRecipe, ManagedFeed, ManagedFeedDetail } from "./feeds";
 import type { JobRun, JobState } from "./jobs";
+import type { KeeperHealth } from "./keeper";
 import type { DataRequest } from "./library";
 
 /** The admin a portal session belongs to. */
@@ -575,6 +576,9 @@ export interface AdminApi {
     on: boolean,
   ): Promise<Answer<PortalIntegration[] | Failed>>;
 
+  /** What the keeper knows: what is wrong, errors nobody caught, backups and restore tests. */
+  health(token: string): Promise<Answer<KeeperHealth | Failed>>;
+
   /** The feeds made from pages (issue #154), failing ones first. None says who asked for it. */
   feeds(token: string): Promise<Answer<ManagedFeed[]>>;
   feed(token: string, id: string): Promise<Answer<ManagedFeedDetail | Failed>>;
@@ -687,6 +691,7 @@ export const ADMIN_API_METHODS = [
   "setFairUse",
   "setAllowance",
   "statistics",
+  "health",
   "integrations",
   "setIntegration",
   "feeds",

@@ -473,6 +473,7 @@ describe("what every answer carries", () => {
       "/statistics?days=90",
       "/models",
       "/integrations",
+      "/app-health",
       "/feeds",
       // A feed's name, its page's address and its entries, each with markup in it.
       "/feeds/feed-2",
@@ -673,6 +674,28 @@ describe("the pages", () => {
     html = await (await get("/integrations", cookie)).text();
     expect(html).toContain('<h2 id="x-name">X <span class="chip">Not set up</span></h2>');
     expect(html).toContain("This environment has no X API token.");
+  });
+
+  it("shows errors, backups and restore tests, and what is wrong now", async () => {
+    const cookie = await signIn();
+    let html = await (await get("/app-health", cookie)).text();
+    expect(called("health")).toEqual([["health"]]);
+    expect(html).toContain('<a href="/app-health" aria-current="page">Health</a>');
+    expect(html).toMatch(/three times in a row: <a href="\/jobs">[A-Z][^<]+<\/a>/);
+    expect(html).toContain("no good backup of the last 36 hours");
+    expect(html).toContain("GET /items/:value");
+    expect(html).toContain("1,204");
+    expect(html).toContain("Restore test");
+    expect(html).toContain("&lt;b&gt;items&lt;/b&gt;");
+    library.keeper = { troubles: [], faults: [], backups: [], restores: [] };
+    html = await (await get("/app-health", cookie)).text();
+    expect(html).toContain("All is well");
+    expect(html).toContain("None has been made yet.");
+    // When the keeper itself is what is wrong, the page still opens and says so.
+    library.keeper = { error: "The keeper does not answer." };
+    const away = await get("/app-health", cookie);
+    expect(away.status).toBe(503);
+    expect(await away.text()).toContain("The keeper does not answer.");
   });
 
   it("lists the feeds made from pages, and what is wrong with one", async () => {

@@ -32,6 +32,8 @@
   "env": {
     "staging": {
       "name": "library-feeds-staging",
+      // The keeper counts the errors nobody caught (decision 1079); it is deployed first.
+      "tail_consumers": [{ "service": "library-keeper-staging" }],
       "workers_dev": false,
       "preview_urls": false,
       "routes": [{ "pattern": "feeds.stage.inkandwit.app", "custom_domain": true }],
@@ -52,6 +54,7 @@
     },
     "production": {
       "name": "library-feeds-production",
+      "tail_consumers": [{ "service": "library-keeper-production" }],
       "workers_dev": false,
       "preview_urls": false,
       "routes": [{ "pattern": "feeds.inkandwit.app", "custom_domain": true }],

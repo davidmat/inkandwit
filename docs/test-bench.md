@@ -156,6 +156,19 @@ Run `61e407a3` (recipe, 152 cases, €0.62 of €3, not judged), the first of `r
 | recipe | @cf/mistralai/mistral-small-3.1-24b-instruct | 0.749 | 2 of 38 | €0.0015 | 1.8 s |
 | recipe | anthropic/claude-haiku-5.5 (in use) | 0.697 | 11 of 38 | €0.0007 | 2.5 s |
 
+Run `589ca80e` (recipe and repair, 224 cases, €2.78 of €5, not judged), after every model got its room to think (decision 1018). It confirms Claude Haiku 5.5 as the default of `recipe` (decision 1019). Staging's repair model was still Inkling 2 Small, so it ran as the baseline:
+
+| Workload | Model | Score | Failed | Cost a case | Time a case |
+| --- | --- | --- | --- | --- | --- |
+| recipe | anthropic/claude-sonnet-5.5 | 0.933 | 0 of 38 | €0.0134 | 2.2 s |
+| recipe | anthropic/claude-haiku-5.5 (in use) | 0.919 | 0 of 38 | €0.0008 | 2.4 s |
+| recipe | @cf/mistralai/mistral-small-3.1-24b-instruct | 0.789 | 1 of 38 | €0.0015 | 1.7 s |
+| repair | anthropic/claude-haiku-5.5 | 0.998 | 0 of 24 | €0.0039 | 9.9 s |
+| repair | anthropic/claude-sonnet-5.5 | 0.987 | 0 of 24 | €0.0752 | 14.7 s |
+| repair | @cf/thinkingmachines/inkling-2-small (in use) | 0.981 | 0 of 24 | €0.0106 | 11.0 s |
+
+Haiku ran twice on `recipe`, once as the model in use and once as a pick (0.930 the second time), because the bench took the setting with a fallback and the one without for two candidates. It no longer does: a candidate is always tried without its fallback. Mistral was not run on `repair` here, so its score on the admin page is still the one of run `ed58e8d9`.
+
 What they showed:
 
 - The judge varies a little between runs: Sonnet 5.5 scored 0.953 and 0.967 in the first run (a bug ran it twice there, fixed since) and 0.963 in the second, and Mistral 0.887 and 0.858. Read differences under about 0.03 as noise.

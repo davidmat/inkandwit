@@ -9,12 +9,14 @@ import type {
   AiSettings,
   Answer,
   AuditEntry,
+  Failed,
   FairUseLevel,
   FeedPreview,
   FeedRecipe,
   Invite,
   InviteRequest,
   JobState,
+  KeeperHealth,
   ManagedFeedDetail,
   MemberChange,
   MemberLimits,
@@ -371,6 +373,57 @@ export class Library implements AdminApi {
       active: null,
     },
   ];
+  /** What the keeper knows: a day with something of everything on it. */
+  keeper: KeeperHealth | Failed = {
+    troubles: [{ what: "step", step: "retention" }, { what: "backup" }],
+    faults: [
+      {
+        worker: "api",
+        place: "GET /items/:value",
+        kind: "TypeError",
+        frame: "Library.getItem (index.js:120)",
+        count: 1204,
+        today: 7,
+        firstAt: 1_766_300_000_000,
+        lastAt: 1_766_400_000_000,
+      },
+    ],
+    backups: [
+      {
+        id: "2025-12-22-b",
+        startedAt: 1_766_368_800_000,
+        finishedAt: 1_766_368_900_000,
+        rows: 0,
+        bytes: 0,
+        files: 0,
+        filesBytes: 0,
+        error: "D1_ERROR: no such table: <b>items</b>",
+      },
+      {
+        id: "2025-12-21-a",
+        startedAt: 1_766_282_400_000,
+        finishedAt: 1_766_282_500_000,
+        rows: 48_213,
+        bytes: 9_400_000,
+        files: 31,
+        filesBytes: 52_000_000,
+        error: null,
+      },
+    ],
+    restores: [
+      {
+        id: "test-1",
+        kind: "test",
+        backup: "2025-12-21-a",
+        startedAt: 1_766_289_600_000,
+        finishedAt: 1_766_289_700_000,
+        rows: 48_213,
+        skipped: 0,
+        files: 200,
+        error: null,
+      },
+    ],
+  };
   /**
    * Feeds made from pages. One works; one fails, its page names a feed of its own now, and its
    * name and entries try the portal's escaping.
@@ -692,6 +745,9 @@ export class Library implements AdminApi {
       service.on = on;
       return this.services;
     });
+  }
+  async health(token: string) {
+    return this.#call(token, "health", [], () => this.keeper);
   }
   async feeds(token: string) {
     return this.#call(token, "feeds", [], () => this.feedList);

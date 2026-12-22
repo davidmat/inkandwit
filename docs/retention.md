@@ -129,6 +129,7 @@ What the Librarian wrote is treated as what it is about. When an item, a highlig
 | The connector's grants (Workers KV) | Which assistant may read the library | Until the assistant is disconnected, or 30 days without use |
 | History of the database (D1 Time Travel) | Cloudflare's copy of every change, to undo a mistake. A deleted row is in it until it ages out | 30 days |
 | Backups (R2, a bucket of its own) | A copy of the database made every night, without sign-ins and kept X posts, and of every file. Read only to put back what was lost | A day's rows 28 days; a file as long as the library holds it, then 28 days |
+| The keeper's database | How often what failed, without any words of the error, and each backup and restore. Of a member's restore the account's id | Counts of errors 30 days; the list of backups and restores as long as the service runs |
 | The Workers' logs | One line a request, with the internet address and without what follows the question mark; the words of an error | 7 days |
 | The AI Gateway's log | Which model was called, when, how much text and what it cost; of a web search also the query and the results | Until the owner deletes it, or its room is full |
 | The model test bench's database | Runs on the project's own test pages. Nothing of a library | As long as the service runs |

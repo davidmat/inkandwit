@@ -96,6 +96,10 @@ If the files are lost too, the same run puts them back.
 
 Its own list of backups and restores is in a small database (`library-keeper-<environment>`). If that is lost, nothing else is: a restore finds the backups in the bucket.
 
+## Whether it works
+
+The portal's **Health** page shows the last seven backups and restores with their outcome ([Admin portal](admin-portal.md#health)). When no good backup was made for 36 hours, or no restore test passed for nine days, it is named in the alert issue ([Alerts](operations.md#alerts)).
+
 ## What a deletion means here
 
 Members are told that what they delete for good is out of every copy within 30 days ([What is kept](retention.md)). So:

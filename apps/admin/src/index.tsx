@@ -35,6 +35,7 @@ import {
 } from "./auth";
 import { DataRequestsPage } from "./data-requests";
 import { FeedPage, FeedsPage, type Trial } from "./feeds";
+import { HealthPage } from "./health";
 import { IntegrationsPage } from "./integrations";
 import { settingFromForm } from "./models";
 import {
@@ -297,6 +298,25 @@ app.get("/statistics", async (c) => {
     "statistics",
     <StatisticsPage statistics={statistics} days={days} />,
   );
+});
+
+// What the keeper knows (decision 1079). `/health` is this Worker's own, for the deploy's check.
+app.get("/app-health", async (c) => {
+  const health = need(await library(c.env).health(c.var.token));
+  return isFailed(health)
+    ? page(
+        c,
+        "Health",
+        "health",
+        <>
+          <h1>Health</h1>
+          <p class="error" role="alert">
+            {health.error}
+          </p>
+        </>,
+        { status: 503 },
+      )
+    : page(c, "Health", "health", <HealthPage health={health} />);
 });
 
 // Integrations (decision 844): each outside service with its switch, state and figures.

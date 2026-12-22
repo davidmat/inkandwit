@@ -54,7 +54,7 @@ apps/
   bench/        Model test bench, its own Worker (decision 331)
   admin/        Admin portal, its own Worker with no data of its own (decision 762)
   feeds/        Makes and serves feeds for pages that have none, its own Worker (decision 1012)
-  keeper/       Backs the library up, tests the restore, puts back what was lost, its own Worker (decision 1071)
+  keeper/       Backs the library up, tests the restore, puts back what was lost, counts errors, its own Worker (decisions 1071, 1079)
   web/          Web app
   site/         Landing page at inkandwit.app: static pages; its one form posts to the API (decisions 590, 810)
   extension/    Chrome extension
@@ -204,7 +204,7 @@ A connector may also import and export a list of subscriptions (`importList`, `e
 
 **Feed discovery (decisions 1010 and 1011).** `POST /sources/discover` asks a connector which sources an address leads to, before anything is subscribed to (`discoverSources` in `apps/api/src/link-check.ts`). The feed connector reads the page, the feeds it names or links to, where known sites keep theirs, and at last the usual addresses, and offers only feeds it has read. The reads share a deadline of twenty seconds and nothing is stored.
 
-**Generated feeds (decisions 1012 to 1016, [Generated feeds](generated-feeds.md)).** For a page that has no feed, `POST /sources/make` has one made (`apps/api/src/made-feeds.ts`). The feeds Worker (`apps/feeds`, with its own D1 database and no knowledge of members) reads the page; the API has the `recipe` workload write its CSS selectors, booked to the member, and tries them; the feeds Worker keeps the feed, reads the page again on its own schedule without a model, and serves Atom and JSON Feed at a public, unlisted address that Periodicals subscribes to like any other. The API reaches it through the Service Binding `FEEDS`, the only binding that points away from the API, so the feeds Worker is deployed first.
+**Generated feeds (decisions 1012 to 1016, [Generated feeds](generated-feeds.md)).** For a page that has no feed, `POST /sources/make` has one made (`apps/api/src/made-feeds.ts`). The feeds Worker (`apps/feeds`, with its own D1 database and no knowledge of members) reads the page; the API has the `recipe` workload write its CSS selectors, booked to the member, and tries them; the feeds Worker keeps the feed, reads the page again on its own schedule without a model, and serves Atom and JSON Feed at a public, unlisted address that Periodicals subscribes to like any other. The API reaches it through the Service Binding `FEEDS`, which like the keeper's points away from the API, so both are deployed before it.
 
 A Cron Trigger on the API Worker runs every 15 minutes: it queues a check message on the pipeline queue for each source that is due and expires entries older than 30 days. Checks are conditional and back off when a source fails (decisions 147 to 150). The same trigger queues pipeline stages that stalled again: a stage queued or running for 20 minutes without a change, because its consumer died or its message was lost (decision 361). It also starts again a re-embedding run (after the embed model changed) that has not moved for 20 minutes, by sending its next message again (decision 716). An enrichment waiting for its item's transcript is not stalled while the transcript is queued or running, a stage that finished stays finished when an error comes after it, and a delivery that finds extraction done queues the transcript or enrichment nothing queued yet (decision 715).
 

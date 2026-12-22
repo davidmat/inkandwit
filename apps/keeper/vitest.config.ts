@@ -19,6 +19,8 @@ export default defineConfig(async () => {
     test: {
       setupFiles: ["./test/apply-migrations.ts"],
       isolate: false,
+      // The files share the databases, and one of them empties the tables of what was run.
+      fileParallelism: false,
       // Each test makes a backup and puts it back, with every table of the library.
       testTimeout: 30_000,
     },
