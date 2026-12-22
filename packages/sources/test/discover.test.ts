@@ -265,6 +265,8 @@ describe("known sites", () => {
     ["https://medium.com/tag/programming", ["https://medium.com/feed/tag/programming"]],
     ["https://someone.medium.com/a-post", ["https://someone.medium.com/feed"]],
     ["https://someone.substack.com/p/a-post", ["https://someone.substack.com/feed"]],
+    ["https://open.substack.com/pub/someone/p/a-post", ["https://someone.substack.com/feed"]],
+    ["https://on.substack.com/abc", []],
     ["https://substack.com/@someone", ["https://someone.substack.com/feed"]],
     ["https://example.com/@", []],
     ["https://example.com/blog", []],

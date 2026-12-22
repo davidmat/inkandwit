@@ -69,6 +69,11 @@ export function hostFeeds(url: URL): HostFeeds {
     const name = /^@([\w-]+)$/.exec(first)?.[1];
     return { feeds: name ? [`https://${name}.substack.com/feed`] : [], known: true };
   }
+  // Its share links: the publication is in the path of one, and behind the redirect of the other.
+  if (host === "open.substack.com" || host === "on.substack.com") {
+    const name = first === "pub" && /^[\w-]+$/.test(second) ? second : null;
+    return { feeds: name ? [`https://${name}.substack.com/feed`] : [], known: true };
+  }
   if (host.endsWith(".substack.com")) return { feeds: [`${url.origin}/feed`], known: true };
 
   // The fediverse has no host of its own: a profile on one of its servers is `/@name`, or `/@name@its.server` when it is
