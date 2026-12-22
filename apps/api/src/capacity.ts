@@ -91,12 +91,14 @@ export async function measureCapacity(
 ): Promise<{ measured: number }> {
   const day = dayStart(at);
   const db = env.DB;
-  const first = tableFigures(CAPACITY_TABLES[0]).rows;
   const [weighed, vectors, backlog] = await Promise.all([
+    // Which tables have their weight for today: each is asked for by itself, so a table that
+    // could not be weighed is tried again at the next run, alone, and the others are not.
     db
-      .prepare("SELECT 1 AS done FROM stat_days WHERE day = ? AND metric = ?")
-      .bind(day, first)
-      .first<{ done: number }>(),
+      .prepare("SELECT metric FROM stat_days WHERE day = ? AND metric LIKE 'capacity.table.%.rows'")
+      .bind(day)
+      .all<{ metric: string }>()
+      .then(({ results }) => new Set(results.map((row) => row.metric))),
     measured("the vectors", () => vectorCount(env.VECTORS)),
     measured("the queue", async () => (await env.INGEST.metrics()).backlogCount),
   ]);
@@ -109,21 +111,19 @@ export async function measureCapacity(
   set(STAT_CAPACITY.backlog, backlog);
   if (backlog !== null)
     writes.push(db.prepare(PEAK_SQL).bind(day, STAT_CAPACITY.backlogPeak, backlog));
-
-  if (!weighed || force) {
-    for (const table of CAPACITY_TABLES) {
-      const sql = table === "search" ? SEARCH_SQL : tableSql(table);
-      let row: { n: number; bytes: number } | null = null;
-      try {
-        row = await db.prepare(sql).first<{ n: number; bytes: number }>();
-      } catch (error) {
-        console.error(`Capacity: the table ${table} was not weighed`, error);
-      }
-      if (!row) continue;
-      const names = tableFigures(table);
-      set(names.rows, Number(row.n) || 0);
-      set(names.bytes, Number(row.bytes) || 0);
+  for (const table of CAPACITY_TABLES) {
+    if (!force && weighed.has(tableFigures(table).rows)) continue;
+    const sql = table === "search" ? SEARCH_SQL : tableSql(table);
+    let row: { n: number; bytes: number } | null = null;
+    try {
+      row = await db.prepare(sql).first<{ n: number; bytes: number }>();
+    } catch (error) {
+      console.error(`Capacity: the table ${table} was not weighed`, error);
     }
+    if (!row) continue;
+    const names = tableFigures(table);
+    set(names.rows, Number(row.n) || 0);
+    set(names.bytes, Number(row.bytes) || 0);
   }
 
   // The file's size last, so that it holds what the step itself has just written before it.

@@ -103,6 +103,47 @@ describe("capacity", () => {
     expect(figures[STAT_CAPACITY.database]).toBeGreaterThan(0);
   });
 
+  it("weighs again only the table that could not be weighed", async () => {
+    const at = Date.UTC(2071, 2, 9, 10);
+    // A database that notes which statements weigh a table, and refuses one of them at first.
+    const weighings: string[] = [];
+    let refuse = true;
+    const noting = new Proxy(env.DB, {
+      get(db, key) {
+        if (key !== "prepare") return Reflect.get(db, key).bind?.(db) ?? Reflect.get(db, key);
+        return (sql: string) => {
+          if (/SUM\(/.test(sql) && /COUNT\(\*\)/.test(sql)) {
+            weighings.push(sql);
+            if (refuse && sql.includes("JOIN pages x")) throw new Error("too long");
+          }
+          return db.prepare(sql);
+        };
+      },
+    });
+    const withDb = { ...testEnv, DB: noting } as unknown as Env;
+    await measureCapacity(withDb, at);
+    expect(weighings).toHaveLength(CAPACITY_TABLES.length);
+    let figures = await figuresOn(at);
+    expect(figures[tableFigures("pages").rows]).toBeUndefined();
+    expect(figures[tableFigures("contents").rows]).toBeGreaterThanOrEqual(0);
+
+    // The next run weighs the one that is missing, and no other.
+    weighings.length = 0;
+    refuse = false;
+    await measureCapacity(withDb, at + 15 * 60_000);
+    expect(weighings).toHaveLength(1);
+    expect(weighings[0]).toContain("JOIN pages x");
+    figures = await figuresOn(at);
+    expect(figures[tableFigures("pages").rows]).toBeGreaterThanOrEqual(0);
+
+    // And once every table has its weight, a run weighs none, unless it is "Run now".
+    weighings.length = 0;
+    await measureCapacity(withDb, at + 30 * 60_000);
+    expect(weighings).toHaveLength(0);
+    await measureCapacity(withDb, at + 45 * 60_000, true);
+    expect(weighings).toHaveLength(CAPACITY_TABLES.length);
+  });
+
   it("is kept when the day is counted again, and when it is closed", async () => {
     const at = Date.UTC(2071, 2, 9, 10);
     await measureCapacity(testEnv, at);
