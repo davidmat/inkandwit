@@ -329,8 +329,12 @@ export async function provision(
   };
 }
 
-/** Days a day's backup is kept, and a file the library no longer has (docs/backups.md). */
-export const BACKUP_DAYS = 30;
+/**
+ * Days a day's backup is kept, and a file the library no longer has (docs/backups.md). Members are
+ * told that a deleted thing is out of every copy 30 days later: the night's backup finds a file
+ * gone up to a day late, and R2 deletes within a day of a rule's time.
+ */
+export const BACKUP_DAYS = 28;
 const DAY_SECONDS = 86_400;
 
 /**

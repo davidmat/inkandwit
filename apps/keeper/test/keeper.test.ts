@@ -366,7 +366,11 @@ describe("one member", () => {
     await backup();
     expect(await everythingOf(ann.id)).toEqual({});
 
-    const done = await put({ kind: "member", member: ann.id, backup: first });
+    const back = { kind: "member", member: ann.id, backup: first } as const;
+    // Its member was told that it is gone.
+    expect(await refused(back)).toContain("only when its member asks");
+    expect(await everythingOf(ann.id)).toEqual({});
+    const done = await put({ ...back, deleted: true });
     expect(done).toMatchObject({ error: null, skipped: 0, files: 1 });
     expect(await everythingOf(ann.id)).toEqual(before);
     expect(await everythingOf(ben.id)).toEqual(benBefore);
@@ -389,7 +393,7 @@ describe("one member", () => {
     ).toEqual({ model: "", finished_at: null });
 
     // A second time changes nothing.
-    expect(await put({ kind: "member", member: ann.id, backup: first })).toMatchObject({
+    expect(await put(back)).toMatchObject({
       files: 0,
     });
     expect(await everythingOf(ann.id)).toEqual(before);
@@ -467,6 +471,140 @@ const backupsNewest = async (n: number) =>
       .bind(n)
       .all<{ id: string }>()
   ).results[n - 1] as { id: string };
+
+describe("what was deleted for good since", () => {
+  /** Another item, with a highlight. */
+  async function another(ann: Member) {
+    const at = Date.now();
+    const own = { user_id: ann.id, created_at: at, updated_at: at };
+    const [item, highlight] = [id(), id()];
+    await insert("items", {
+      ...own,
+      id: item,
+      url: "https://example.test/private",
+      title: "Private",
+      status: "ready",
+    });
+    await insert("highlights", {
+      ...own,
+      id: highlight,
+      item_id: item,
+      quote: "secret",
+      prefix: "",
+      suffix: "",
+    });
+    await insert("search_index", {
+      title: "Private",
+      body: "secret",
+      user_id: ann.id,
+      kind: "item",
+      target_id: item,
+      item_id: item,
+    });
+    return { item, highlight };
+  }
+  const logged = (ann: Member, entity: string, entityId: string, op: string) =>
+    insert("changes", {
+      user_id: ann.id,
+      entity,
+      entity_id: entityId,
+      op,
+      fields: "{}",
+      created_at: Date.now(),
+    });
+  /** As the API does it: marked, logged, and then the rows go (`deletion.ts`). */
+  async function purge(ann: Member, own: Awaited<ReturnType<typeof another>>) {
+    await logged(ann, "highlight", own.highlight, "delete");
+    await logged(ann, "item", own.item, "delete");
+    await db.prepare("DELETE FROM highlights WHERE id = ?").bind(own.highlight).run();
+    await db.prepare("DELETE FROM search_index WHERE target_id = ?").bind(own.item).run();
+    await db.prepare("DELETE FROM items WHERE id = ?").bind(own.item).run();
+  }
+
+  it.each([false, true])("does not come back with a member (replace: %s)", async (replace) => {
+    const ann = await aMember("Ann");
+    const own = await another(ann);
+    // This one only waits in Deleted: it is not gone.
+    const waits = await another(ann);
+    const manifest = await backup();
+    await purge(ann, own);
+    await logged(ann, "item", waits.item, "delete");
+    await db.prepare("UPDATE items SET deleted_at = 1 WHERE id = ?").bind(waits.item).run();
+    await db.prepare("DELETE FROM snapshots WHERE user_id = ?").bind(ann.id).run();
+
+    const asked = { kind: "member", member: ann.id, backup: manifest.id, replace } as const;
+    expect(await put(asked)).toMatchObject({ error: null });
+    const now = await everythingOf(ann.id);
+    expect(now.snapshots).toHaveLength(1);
+    expect(now.items).toHaveLength(2);
+    expect(now.highlights).toHaveLength(1);
+    expect(now.search_index).toHaveLength(2);
+    expect(JSON.stringify({ ...now, changes: [] })).not.toContain(own.item);
+    expect(JSON.stringify(now)).toContain(waits.item);
+    // Its ids are not kept with the keeper either.
+    expect(await env.KEEPER.prepare("SELECT COUNT(*) AS n FROM gone").first()).toEqual({ n: 0 });
+
+    // Unless its member asks.
+    await put({ ...asked, deleted: true });
+    expect((await everythingOf(ann.id)).items).toHaveLength(3);
+  });
+
+  it("does not come back with everything, from a day before it", async () => {
+    const ann = await aMember("Ann");
+    const own = await another(ann);
+    const waits = await another(ann);
+    const ben = await aMember("Ben");
+    const carl = await aMember("Carl");
+    const manifest = await backup();
+    await purge(ann, own);
+    await logged(ann, "item", waits.item, "delete");
+    await forget(ben);
+    // Asked for after that backup: the account must not open again.
+    await db
+      .prepare("UPDATE users SET paused_at = 5, paused_by = 'member', removal_at = 9 WHERE id = ?")
+      .bind(carl.id)
+      .run();
+    // The next backup knows all of it. An id begins with its second, and the newest is the last.
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    await backup();
+
+    const into = async (request: Partial<RestoreRequest>) => {
+      await empty(env.TRIAL);
+      await env.TRIAL.batch(manifest.schema.sql.map((sql) => env.TRIAL.prepare(sql)));
+      const instance = id();
+      await restore({ ...env, LIBRARY_DB: env.TRIAL }, atOnce, instance, {
+        kind: "database",
+        backup: manifest.id,
+        ...request,
+      });
+      expect(await outcome(instance)).toMatchObject({ error: null });
+      const count = async (table: string, column: string, value: string) =>
+        (
+          await env.TRIAL.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${column} = ?`)
+            .bind(value)
+            .first<{ n: number }>()
+        )?.n;
+      return {
+        gone: await count("items", "id", own.item),
+        waits: await count("items", "id", waits.item),
+        ben: (await count("users", "id", ben.id)) ?? 0,
+        benItems: await count("items", "user_id", ben.id),
+        carl: await env.TRIAL.prepare("SELECT paused_at, removal_at FROM users WHERE id = ?")
+          .bind(carl.id)
+          .first(),
+      };
+    };
+    expect(await into({})).toEqual({
+      gone: 0,
+      waits: 1,
+      ben: 0,
+      benItems: 0,
+      carl: { paused_at: 5, removal_at: 9 },
+    });
+    expect(await into({ deleted: true })).toMatchObject({ gone: 1, ben: 1, benItems: 1 });
+    await empty(env.TRIAL);
+  });
+});
 
 describe("the whole database", () => {
   it("is refused while anybody is in it, and fills an empty one", async () => {

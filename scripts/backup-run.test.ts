@@ -39,6 +39,11 @@ describe("what may be started", () => {
     expect(() => startOf({ environment, what: "member", confirm, member: "a@b.c" })).toThrow("id");
     expect(() => startOf({ environment, what: "database", confirm, member })).toThrow("not both");
     expect(() => startOf({ environment, what: "files", confirm, replace: true })).toThrow("Only");
+    expect(() => startOf({ environment, what: "files", confirm, deleted: true })).toThrow("Only");
+    expect(startOf({ environment, what: "database", confirm, deleted: true }).params).toEqual({
+      kind: "database",
+      deleted: true,
+    });
   });
 });
 

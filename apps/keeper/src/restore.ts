@@ -18,6 +18,14 @@ import {
   type Manifest,
   manifestKey,
 } from "./backup";
+import {
+  accountsGone,
+  forgetGone,
+  goneFromChanges,
+  goneFromLibrary,
+  stillThere,
+  withoutGone,
+} from "./gone";
 import { hashOf, rowsBetween, unpack, type Write, writeRows } from "./rows";
 import { LEFT_OUT, quoted, readSchema, type Schema, type Table } from "./schema";
 import type { Steps } from "./steps";
@@ -33,6 +41,11 @@ export interface RestoreRequest {
    * of adding what is missing. What is there now is backed up first.
    */
   replace?: boolean;
+  /**
+   * For `member` and `database`: also what was deleted for good since that backup, an account
+   * included. Only when the member it belonged to asks, or when the deletion was the damage.
+   */
+  deleted?: boolean;
 }
 
 /** Of a member and never replaced: what was spent, what was asked, and what devices follow. */
@@ -76,7 +89,7 @@ export async function restore(
     const manifest = await readManifest(env, id);
     let done: Outcome;
     if (kind === "test") done = await test(env, steps, manifest);
-    else if (kind === "database") done = await database(env, steps, manifest);
+    else if (kind === "database") done = await database(env, steps, manifest, instance, request);
     else if (kind === "member") done = await member(env, steps, manifest, instance, request);
     else done = { rows: 0, skipped: 0, files: await files(env, steps, request.member, false) };
     await steps.do("end", async () => {
@@ -85,6 +98,7 @@ export async function restore(
       )
         .bind(Date.now(), done.rows, done.skipped, done.files, instance)
         .run();
+      await forgetGone(env.KEEPER, instance);
     });
     return done;
   } catch (error) {
@@ -92,6 +106,7 @@ export async function restore(
       await env.KEEPER.prepare("UPDATE restores SET finished_at = ?, error = ? WHERE id = ?")
         .bind(Date.now(), failure(error), instance)
         .run();
+      await forgetGone(env.KEEPER, instance);
     });
     throw error;
   }
@@ -297,7 +312,13 @@ export async function empty(db: D1Database): Promise<void> {
 // ---------------------------------------------------------------------------------------------
 // Everything
 
-async function database(env: Env, steps: Steps, manifest: Manifest): Promise<Outcome> {
+async function database(
+  env: Env,
+  steps: Steps,
+  manifest: Manifest,
+  instance: string,
+  request: RestoreRequest,
+): Promise<Outcome> {
   const db = env.LIBRARY_DB;
   if (manifest.member) throw new Refused("this backup holds one member only");
   const target = await steps.do("look at the database", async () => {
@@ -305,24 +326,101 @@ async function database(env: Env, steps: Steps, manifest: Manifest): Promise<Out
     if (members?.n) throw new Refused("the library's database is not empty");
     return readSchema(db);
   });
+  const newest = await steps.do("the newest backup", () => whichBackup(env));
+  const newer =
+    request.deleted || newest === manifest.id
+      ? null
+      : await deletedSince(env, steps, manifest, await readManifest(env, newest), instance);
   const total = { rows: 0, skipped: 0, files: 0 };
   for (const table of target.tables) {
     // Which migrations ran is the new database's own to say.
     if (table.name in LEFT_OUT || table.name === "d1_migrations") continue;
-    const done = await fill(env, steps, db, manifest, target, table, {
-      existing: "replace",
-      numbered: true,
-    });
+    const done = await fill(
+      env,
+      steps,
+      db,
+      manifest,
+      target,
+      table,
+      { existing: "replace", numbered: true },
+      newer ? (lines, from) => withoutGone(env.KEEPER, instance, from, lines) : undefined,
+    );
     total.rows += done.written;
     total.skipped += done.skipped;
   }
   await fillLater(env, steps, db, manifest, target);
+  if (newer) await closeAccounts(env, steps, newer);
   await steps.do("set the counters", () => setSequences(db, manifest.schema));
   await steps.do("ask for the vectors", async () => {
     const { results } = await db.prepare("SELECT id FROM users").all<{ id: string }>();
     for (const { id } of results) await askForVectors(db, id);
   });
   return { ...total, files: await files(env, steps, undefined, false) };
+}
+
+/** Finds what was deleted for good between the backup and a newer one, and answers the newer. */
+async function deletedSince(
+  env: Env,
+  steps: Steps,
+  manifest: Manifest,
+  newer: Manifest,
+  instance: string,
+): Promise<Manifest> {
+  const tableOf = (of: Manifest, name: string) =>
+    of.schema.tables.find((t) => t.name === name) as Table;
+  for (const [n, chunk] of (newer.chunks.changes ?? []).entries())
+    await steps.do(`deleted since ${n + 1}`, async () =>
+      goneFromChanges(
+        env.KEEPER,
+        instance,
+        tableOf(newer, "changes"),
+        await chunkLines(env, chunk),
+      ),
+    );
+  for (const [name, chunks] of Object.entries(newer.chunks))
+    for (const [n, chunk] of chunks.entries())
+      await steps.do(`still there ${name} ${n + 1}`, async () =>
+        stillThere(env.KEEPER, instance, tableOf(newer, name), await chunkLines(env, chunk)),
+      );
+  await steps.do("accounts that went", async () => {
+    const there = new Set<string>();
+    const users = tableOf(newer, "users");
+    const id = users.columns.findIndex((c) => c.name === "id") + 1;
+    for (const chunk of newer.chunks.users ?? [])
+      for (const line of await chunkLines(env, chunk))
+        there.add((JSON.parse(line) as string[])[id] as string);
+    for (const chunk of manifest.chunks.users ?? [])
+      await accountsGone(
+        env.KEEPER,
+        instance,
+        tableOf(manifest, "users"),
+        await chunkLines(env, chunk),
+        there,
+      );
+  });
+  return newer;
+}
+
+/** An account that was paused, or was to be deleted, in the newer backup is so again. */
+async function closeAccounts(env: Env, steps: Steps, newer: Manifest): Promise<void> {
+  const users = newer.schema.tables.find((t) => t.name === "users") as Table;
+  const at = (name: string) => users.columns.findIndex((c) => c.name === name) + 1;
+  for (const [n, chunk] of (newer.chunks.users ?? []).entries())
+    await steps.do(`accounts that are closed ${n + 1}`, async () => {
+      for (const line of await chunkLines(env, chunk)) {
+        const row = JSON.parse(line) as (string | number | null)[];
+        await env.LIBRARY_DB.prepare(
+          "UPDATE users SET paused_at = ?, paused_by = ?, removal_at = ? WHERE id = ?",
+        )
+          .bind(
+            row[at("paused_at")] ?? null,
+            row[at("paused_by")] ?? null,
+            row[at("removal_at")] ?? null,
+            row[at("id")] ?? null,
+          )
+          .run();
+      }
+    });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -358,6 +456,12 @@ async function member(
     throw new Refused("this member is not in that backup");
   });
 
+  if (!request.deleted)
+    await steps.do("look whether the account was deleted", async () => {
+      if (!(await db.prepare("SELECT 1 FROM users WHERE id = ?").bind(id).first()))
+        throw new Refused("this account was deleted: it comes back only when its member asks");
+    });
+
   // Closed first, so that nobody and nothing writes to the library meanwhile. It stays paused, and
   // a removal that was asked for is off: the admin resumes the account once they have looked.
   const paused = { paused_at: Date.now(), paused_by: "admin", removal_at: null };
@@ -375,6 +479,10 @@ async function member(
   const tables = target.tables.filter(
     (t) => isMembers(t) && !(t.name in LEFT_OUT) && !NOT_FOR_A_MEMBER.has(t.name),
   );
+  if (!request.deleted)
+    await steps.do("what was deleted for good", () =>
+      goneFromLibrary(env.KEEPER, db, target.tables, instance, id),
+    );
   if (request.replace) {
     await backUpRows(env, steps, { id: `${instance}${BEFORE}`, at: Date.now() }, id);
     for (const table of [...tables].reverse()) {
@@ -431,7 +539,8 @@ async function member(
   for (const table of tables)
     add(
       await fill(env, steps, db, manifest, target, table, write, async (lines, from) => {
-        const own = rowsOf("user_id", id)(lines, from);
+        const all = rowsOf("user_id", id)(lines, from);
+        const own = request.deleted ? all : await withoutGone(env.KEEPER, instance, from, all);
         return table.name === "search_index" ? notIndexed(db, id, from, own) : own;
       }),
     );

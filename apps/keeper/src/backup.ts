@@ -7,7 +7,7 @@
  * backup unless it was deleted for good in those minutes.
  *
  * Files are copied once and again only when they change. One the library no longer has moves to
- * `gone/`. Nothing here deletes a backup: the bucket's own rules do, 30 days after a day's rows
+ * `gone/`. Nothing here deletes a backup: the bucket's own rules do, 28 days after a day's rows
  * were written and after a file moved (`scripts/provision.ts`), and until then they refuse to have
  * the rows overwritten or deleted, by this Worker too.
  */

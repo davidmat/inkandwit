@@ -30,6 +30,10 @@ on:
         description: For member, put that day's library in the place of what is there now, which is set aside first
         type: boolean
         default: false
+      deleted:
+        description: For member and database, also bring back what was deleted for good since, a deleted account included. Only when its member asks, or when that deletion was the damage
+        type: boolean
+        default: false
       confirm:
         description: For member, files and database, type "restore staging" or "restore production"
         type: string

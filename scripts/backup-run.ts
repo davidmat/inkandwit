@@ -16,6 +16,7 @@ export interface Asked {
   backup?: string;
   member?: string;
   replace?: string | boolean;
+  deleted?: string | boolean;
   confirm?: string;
 }
 
@@ -36,11 +37,14 @@ export function startOf(asked: Asked): Start {
   const member = asked.member?.trim() ?? "";
   const backup = asked.backup?.trim() ?? "";
   const replace = asked.replace === true || asked.replace === "true";
+  const deleted = asked.deleted === true || asked.deleted === "true";
   if (member && !/^[0-9A-Za-z-]{8,64}$/.test(member)) throw new Error("That is no account id");
   if (backup && !/^[0-9A-Za-z-]{4,80}$/.test(backup)) throw new Error("That is no backup's name");
   if (what === "member" && !member) throw new Error("Restoring a member needs the account's id");
   if (what === "database" && member) throw new Error("Everything or one member, not both");
   if (replace && what !== "member") throw new Error("Only a member's library can be replaced");
+  if (deleted && what !== "member" && what !== "database")
+    throw new Error("Only a member's library or everything can come back with what was deleted");
   // A test writes to the trial database only. Everything else changes the library itself.
   const words = `restore ${environment}`;
   if (what !== "test" && asked.confirm?.trim() !== words)
@@ -52,6 +56,7 @@ export function startOf(asked: Asked): Start {
       ...(backup ? { backup } : {}),
       ...(member ? { member } : {}),
       ...(replace ? { replace } : {}),
+      ...(deleted ? { deleted } : {}),
     },
   };
 }

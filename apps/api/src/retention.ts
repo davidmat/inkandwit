@@ -244,7 +244,7 @@ export const STORES: Record<string, Kept> = {
     what: "Cloudflare's copy of every change, to undo a mistake. A deleted row is in it until it ages out",
   },
   "Backups (R2, a bucket of its own)": {
-    how: "A day's rows 30 days; a file as long as the library holds it, then 30 days",
+    how: "A day's rows 28 days; a file as long as the library holds it, then 28 days",
     what: "A copy of the database made every night, without sign-ins and kept X posts, and of every file. Read only to put back what was lost",
   },
   "The Workers' logs": {

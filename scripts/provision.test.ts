@@ -473,6 +473,8 @@ describe("the keeper's resources (docs/backups.md)", () => {
     expect(lock.rules[0]?.prefix).toBe("db/");
     expect(lock.rules[0]?.condition.maxAgeSeconds).toBeLessThan(BACKUP_DAYS * 86_400);
     const ends = lifecycle.rules.filter((r) => r.deleteObjectsTransition);
+    // With a day for the backup to notice and a day for R2 to delete, within what members are told.
+    expect(BACKUP_DAYS + 2).toBeLessThanOrEqual(30);
     expect(ends.map((r) => r.conditions.prefix)).toEqual(["db/", "gone/"]);
   });
 });

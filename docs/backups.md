@@ -1,6 +1,6 @@
 # Backups and restores
 
-What is kept in case something is lost, and the steps to put it back (milestone 21, decisions 1070 to 1077). This page is for the owner on the day it is needed. Threads try the steps on staging only, and never on production ([Testing on staging](staging-testing.md)).
+What is kept in case something is lost, and the steps to put it back (milestone 21, decisions 1070 to 1078). This page is for the owner on the day it is needed. Threads try the steps on staging only, and never on production ([Testing on staging](staging-testing.md)).
 
 ## What there is
 
@@ -11,13 +11,13 @@ A Worker of its own, the **keeper** (`apps/keeper`), works by its own clock, in 
 | Every night at 02:00 | **A backup.** Every row of the library's database, and every file that is new or changed since the day before |
 | Sundays at 04:00 | **The restore test.** The newest backup is put into an empty trial database, compared with what was backed up, and the trial database is emptied again |
 
-A backup goes to a bucket of its own (`library-<environment>-backups`). Only the keeper is bound to it: the API, which reads the open web and runs the Librarian, cannot reach it. The bucket itself refuses to have a day's rows overwritten or deleted for 29 days, also by the keeper, and deletes them after 30.
+A backup goes to a bucket of its own (`library-<environment>-backups`). Only the keeper is bound to it: the API, which reads the open web and runs the Librarian, cannot reach it. The bucket itself refuses to have a day's rows overwritten or deleted for 27 days, also by the keeper, and deletes them after 28.
 
 | In the bucket | What it is | How long |
 |---|---|---|
-| `db/<backup>/` | One day's rows, as packed text in parts of a few megabytes, and `manifest.json`: the database's tables and the hash of each part. It is written last, so a backup without one is not finished | 30 days |
+| `db/<backup>/` | One day's rows, as packed text in parts of a few megabytes, and `manifest.json`: the database's tables and the hash of each part. It is written last, so a backup without one is not finished | 28 days |
 | `files/` | A copy of each file the library holds now | As long as the library holds it |
-| `gone/` | A file the library no longer holds | 30 days after the first backup that missed it |
+| `gone/` | A file the library no longer holds | 28 days after the first backup that missed it |
 
 A backup's name begins with its day and time: `2026-12-22-02-00-04-1f0c93ab`.
 
@@ -55,20 +55,21 @@ The restores run from GitHub: **Actions**, **Back up or restore**, **Run workflo
 1. Find the account's id: in the portal under **Members**, or for a deleted account in the **Audit log**.
 2. Choose the day: the last one on which the library was good.
 3. Run the workflow with **what** `member`, the day under **backup** and the id under **member**.
-   - Leave **replace** off to put back only what is missing. What is there now stays as it is. This is the way for a deleted account.
+   - Leave **replace** off to put back only what is missing. What is there now stays as it is.
    - Turn **replace** on when what is there is wrong: the library becomes what it was that day. What was there is set aside first, as a backup named `<run>-before`, so this can be taken back by running it again with that name. The run's id is in its first line. The ledger, the change log and data requests are never replaced.
+   - Leave **deleted** off, unless the member asks for what they deleted for good, or that deletion was the damage. A deleted account comes back only with it on.
 4. The account is **paused**, and a removal that was under way is off. Look at it in the portal, then press **Resume**. The member is signed out; their passkeys work.
 5. Search by meaning comes back by itself: within half an hour the job **Stalled saves** starts to make the vectors again. **Run now** on it does it sooner.
 
 No other member's rows are touched. When somebody else has the account's e-mail address by now, the account cannot be put back, and the run says so.
 
-A member who deleted their account asked for it to be gone. Put it back only when they ask, and see [Requests from people](privacy-records.md#requests-from-people).
+A page of the Encyclopedia that comes back as it was that day can still say what a since deleted item said, until the Librarian next revises it. With **replace**, look at the pages about such an item.
 
 ### Files
 
 Run the workflow with **what** `files`, for everybody or, with an id under **member**, for one. It copies back each file that the library does not hold and an item in the database still needs. A file that is there is never overwritten.
 
-Run it before the next night when you can: a backup that finds files missing moves their copies to `gone/`, where they stay 30 days. From there they come back with a restore of their member.
+Run it before the next night when you can: a backup that finds files missing moves their copies to `gone/`, where they stay 28 days. From there they come back with a restore of their member.
 
 ### The database as it was at a moment
 
@@ -85,9 +86,9 @@ Everything written since is lost, for every member: tell them, with the moment. 
 
 1. **Within 7 days of its deletion**, ask Cloudflare to bring it back first: `wrangler d1 undelete`, or their support. Then nothing below is needed.
 2. Otherwise start **Deploy** by hand. It makes an empty database with every table (decision 1073).
-3. Run **Back up or restore** with **what** `database`. It refuses a database that already has an account, and takes the newest finished backup when no day is named.
+3. Run **Back up or restore** with **what** `database`. It refuses a database that already has an account, and takes the newest finished backup when no day is named. From an older day it leaves out what the newest backup shows was deleted for good since, and closes the accounts that were closed since.
 4. In the portal, run **Account removals**, then **Retention**.
-5. Tell the members: what was saved since the backup is lost, everybody signs in again, and something they had deleted for good that day can be in Deleted again.
+5. Tell the members: what was saved since the backup is lost, everybody signs in again, and something they deleted for good, or an account they closed, after the last backup is there again. Ask them to do it once more.
 
 If the files are lost too, the same run puts them back.
 
@@ -97,7 +98,14 @@ Its own list of backups and restores is in a small database (`library-keeper-<en
 
 ## What a deletion means here
 
-What a member deletes for good stays in the backups made before that day, for up to 30 days, and nobody reads it there ([What is kept](retention.md)). The lock is why it cannot be taken out sooner. A restore of everything brings such things back for as long as it takes to do step 4 above.
+Members are told that what they delete for good is out of every copy within 30 days ([What is kept](retention.md)). So:
+
+- A backup is kept for 28 days. A night's backup notices a file is gone up to a day late, and Cloudflare deletes within a day of a rule's time, which makes 30. The lock is why nothing can be taken out sooner.
+- **A restore leaves out what was deleted for good since the backup.** The change log keeps the id of each such thing, and the restore skips the thing and every row about it. An account that is gone is refused. What only waits in Deleted comes back as it was.
+- An account that was to be deleted has that mark in every backup that is left by the time it goes, because it waits 30 days and a backup lives 28. Put back with everything else, it is deleted again by **Account removals**.
+- **deleted** turns this off, for the member who asks or when the deletion was the damage. Write down who asked and when.
+
+What nothing can know after a loss of the whole database is what was deleted between the last backup and the loss. Tell the members, as step 5 above says.
 
 ## How it is tested
 
