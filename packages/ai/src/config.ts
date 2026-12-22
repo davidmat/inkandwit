@@ -203,6 +203,18 @@ export function costMicroEur(
  */
 export const NO_TEXT_KEPT = { "cf-aig-collect-log-payload": "false" } as const;
 
+/**
+ * The binding's web search with the headers it takes beside the request (#418, decision 1032).
+ * The Workers runtime has the second argument (`AiWebSearchParams` in workerd); the published
+ * types do not name it yet.
+ */
+export interface WebSearchWithHeaders {
+  websearch(
+    request: { gatewayId: string; query: string; provider?: string; limit?: number },
+    params: { extraHeaders: Record<string, string> },
+  ): Promise<Response>;
+}
+
 /** A rough token count for text a provider did not count for us (about four characters a token). */
 export function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);

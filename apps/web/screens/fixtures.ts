@@ -39,6 +39,7 @@ import type {
   Setup,
   SignInWays,
   Source,
+  SourceDiscovery,
 } from "@library/schema";
 import { WEBMCP_AGENT_NAME } from "@library/schema";
 
@@ -2168,7 +2169,8 @@ export const CONNECTORS: ConnectorInfo[] = [
   {
     kind: "feed",
     label: "Feed",
-    description: "An RSS, Atom or JSON Feed address, or a site that links to one.",
+    description:
+      "An RSS, Atom or JSON Feed subscription. A site's address works too: a home page, an article, a YouTube channel, a GitHub repository.",
     fields: [
       {
         name: "url",
@@ -2179,8 +2181,48 @@ export const CONNECTORS: ConnectorInfo[] = [
       },
     ],
     listFormat: { name: "OPML", accept: ".opml,.xml,text/x-opml" },
+    finds: "feeds",
   },
 ];
+
+/** What a look for feeds at a site found, in the Subscribe dialog (decision 1010). */
+export const DISCOVERY: SourceDiscovery = {
+  problem: null,
+  sources: [
+    {
+      settings: { url: "https://fieldnotes.example.org/feed/" },
+      title: "Field Notes on Software",
+      detail: "RSS",
+      latest: [
+        { title: "Why queues beat cron jobs", publishedAt: NOW - 2 * 3600_000 },
+        {
+          title:
+            "What a year of keeping every deploy log taught us about the deploys we never look at",
+          publishedAt: NOW - 3 * 86_400_000,
+        },
+        { title: "Small tools, sharp edges", publishedAt: NOW - 12 * 86_400_000 },
+      ],
+      self: false,
+      sourceId: null,
+    },
+    {
+      settings: { url: "https://fieldnotes.example.org/links/atom.xml" },
+      title: "Field Notes: links",
+      detail: "Atom",
+      latest: [{ title: "SQLite as a document format", publishedAt: NOW - 86_400_000 }],
+      self: false,
+      sourceId: "src1",
+    },
+    {
+      settings: { url: "https://fieldnotes.example.org/comments/feed/" },
+      title: "Comments for Field Notes on Software",
+      detail: "RSS",
+      latest: [],
+      self: false,
+      sourceId: null,
+    },
+  ],
+};
 
 /** The member's own address and invitations, in Membership. */
 export const ACCOUNT_EMAIL: AccountEmail = {

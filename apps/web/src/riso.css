@@ -4870,6 +4870,50 @@ button.quiet-action {
   display: block;
 }
 
+/* The sources found at an address (decision 1010): a tick beside each one's name, where it is and
+   its newest entries, one line each. A long list scrolls in its place, so the button stays near. */
+.found-sources {
+  grid-template-columns: minmax(0, 1fr);
+  max-height: 45vh;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.found-sources label:has(> input[type="checkbox"]) {
+  align-items: baseline;
+  font-weight: 400;
+  gap: 10px;
+}
+
+.found-sources input[type="checkbox"] {
+  flex: none;
+  margin: 0;
+}
+
+.found-source {
+  flex: 1;
+  min-width: 0;
+}
+
+.found-address {
+  overflow-wrap: anywhere;
+}
+
+.found-sources .found-entry {
+  display: flex;
+  gap: 8px;
+}
+
+.found-entry > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.found-entry > time {
+  flex: none;
+}
+
 /* One pane at a time: the list, or the open entry with Back, each a screen of its own. The page
    scrolls, not the pane. */
 .periodicals[data-panes="1"] .feed-panes {
