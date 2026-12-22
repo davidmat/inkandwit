@@ -45,7 +45,8 @@ export const FILE_PLACES = ["captures", "media", "renditions", "snapshots"] as c
 const FILES_A_STEP = 200;
 const BYTES_A_STEP = 1024 * 1024 * 1024;
 
-const isoId = (at: number) => new Date(at).toISOString().slice(0, 19).replaceAll(":", "-");
+/** To the millisecond: the newest backup is the last of the ids in order. */
+const isoId = (at: number) => new Date(at).toISOString().slice(0, 23).replace(/[:.]/g, "-");
 
 export interface BackedUp {
   id: string;
