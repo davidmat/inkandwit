@@ -142,7 +142,15 @@ describe.skipIf(LOAD)("growth with the library", () => {
     await measureReads(user, library);
     const small = await measureReads(user, library);
     await fill(env.DB, user.id, `n${user.id.slice(0, 8)}`, MORE);
-    const large = await measureReads(user, library);
+    // What each statement of a read cost, for the message when one thing reads too much.
+    const statements = new Map<string, string[]>();
+    const large = await measureReads(user, library, (read, sql, rowsRead) => {
+      if (rowsRead > 3)
+        statements.set(read, [
+          ...(statements.get(read) ?? []),
+          `${rowsRead}: ${sql.replace(/\s+/g, " ").slice(0, 160)}`,
+        ]);
+    });
 
     const { grew, settled } = compare(small, large, OWN_GROWS);
     expect(
@@ -155,7 +163,10 @@ describe.skipIf(LOAD)("growth with the library", () => {
     expect(shelves.rowsRead).toBeLessThan(SMALL + MORE + 50);
     // One thing is a handful of rows (the two the issue names first).
     for (const name of ["GET /items/{id}/enrichment", "GET /pages/{id}"])
-      expect((large.find((cost) => cost.name === name) as Cost).rowsRead, name).toBeLessThan(60);
+      expect(
+        (large.find((cost) => cost.name === name) as Cost).rowsRead,
+        `${name}:\n${(statements.get(name) ?? []).join("\n")}`,
+      ).toBeLessThan(60);
   }, 240_000);
 
   it("a step of the schedule with nothing due reads the same however large the libraries are", async () => {

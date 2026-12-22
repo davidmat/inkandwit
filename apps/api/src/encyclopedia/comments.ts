@@ -69,9 +69,11 @@ export class Comments {
     if (!results.length) return [];
     const { results: messages } = await this.db
       .prepare(
-        `SELECT m.id, m.comment_id, m.author, m.body, m.revision, m.created_at FROM page_comment_messages m
-         JOIN page_comments c ON c.id = m.comment_id
-         WHERE m.user_id = ? AND c.page_id = ? ORDER BY m.created_at, m.id`,
+        // From the page's comments to their messages: written the other way round, the planner
+        // read every member's messages to find this page's (the load rig, decision 993).
+        `SELECT m.id, m.comment_id, m.author, m.body, m.revision, m.created_at FROM page_comments c
+         CROSS JOIN page_comment_messages m ON m.comment_id = c.id
+         WHERE c.user_id = ?1 AND c.page_id = ?2 AND m.user_id = ?1 ORDER BY m.created_at, m.id`,
       )
       .bind(this.userId, pageId)
       .all<{
