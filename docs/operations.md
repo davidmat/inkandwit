@@ -48,7 +48,7 @@ Two deploys never run at once, and a deploy in progress always finishes.
 | Deploy one environment | Called by Deploy | The steps for one environment |
 | Roll back | By hand | One environment back one version (above) |
 | Docs | Merges that touch `docs/` or `skills/`, by hand from `main` | Builds and publishes this site, with the Agent Skill as `library-skill.zip` |
-| Create first invite | By hand | The first account of an environment, or a passkey for an existing account ([Accounts](accounts.md)) |
+| Create first invite | By hand | The first account of an environment, a passkey for an existing account ([Accounts](accounts.md)), or the staging test account ([Testing on staging](staging-testing.md)) |
 | Chrome Web Store | After production in Deploy, daily, by hand | Builds the extension for the store and uploads and submits it when it changed ([Chrome Web Store](chrome-web-store.md)) |
 | Bench run | By hand, from `main` | Starts a run on the model test bench and reports its comparison ([Model test bench](test-bench.md)) |
 

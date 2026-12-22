@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   firstInviteSql,
   isTokenHash,
+  memberInviteSql,
   newToken,
   passkeyInviteSql,
   webOrigin,
@@ -55,5 +56,24 @@ describe("passkey link", () => {
     const sql = passkeyInviteSql("a".repeat(64), 0, " O'Brien'); DROP TABLE users; -- ");
     expect(sql).toContain("u.name = 'O''Brien''); DROP TABLE users; --'");
     expect(() => passkeyInviteSql("nope", 0)).toThrow();
+  });
+});
+
+describe("member invite (the staging test account)", () => {
+  it("is made for staging only, never makes an admin, and once per open account of the name", () => {
+    const { token, tokenHash } = newToken("https://x");
+    const sql = memberInviteSql("staging", tokenHash, 1_000, "Claude (test)");
+    expect(sql).toContain(tokenHash);
+    expect(sql).not.toContain(token);
+    expect(sql).not.toContain("user_id");
+    expect(sql).toContain("WHERE EXISTS (SELECT 1 FROM users WHERE admin = 1)");
+    expect(sql).toContain(
+      "NOT EXISTS (SELECT 1 FROM users WHERE name = 'Claude (test)' AND paused_at IS NULL)",
+    );
+    expect(() => memberInviteSql("production", tokenHash, 0, "Claude (test)")).toThrow(
+      /staging only/,
+    );
+    expect(() => memberInviteSql("staging", tokenHash, 0, " ")).toThrow();
+    expect(() => memberInviteSql("staging", "nope", 0, "Claude (test)")).toThrow();
   });
 });
