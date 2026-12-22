@@ -248,8 +248,15 @@
             their API terms.
           </p>
           <p>
-            Pictures, videos and recordings inside a page you read are not copied: your browser
-            asks the site they were published on for them, which sees your internet address as it
+            What is said in a video or a recording you saved, or in one inside a page you saved, can
+            be written down as its transcript. The service then fetches the file and sends its
+            sound to Cloudflare Workers AI; one inside a page is deleted as soon as that is done.
+            For a video on YouTube, its address is sent to Google, which watches it. In a page this
+            happens by itself for at most the first three, and for any other when you ask.
+          </p>
+          <p>
+            Pictures, videos and recordings inside a page you read are otherwise not copied: your
+            browser asks the site they were published on for them, which sees your internet address as it
             would if you visited it. A video or a recording is asked for only when you press play.
             A YouTube or Vimeo video then opens that platform&rsquo;s own player, which follows the
             platform&rsquo;s own privacy policy; before that only its still picture is loaded, for

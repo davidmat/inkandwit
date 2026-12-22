@@ -28,11 +28,11 @@ An item's content and an entry's are a list of blocks (`Block` in `packages/sche
 | `code`, `math` | `text` and `language`; `latex` | The code, the LaTeX |
 | `list`, `quote`, `table` | `items`, `ordered`, `start`; `blocks`; `rows` | What they hold |
 | `image` | `src`, `alt`, `caption` | The caption |
-| `video` | `src` (a file, or the canonical page of a YouTube or Vimeo video), `poster`, `caption`, `duration` in seconds, `loop` for a silent repeating clip | The caption |
-| `audio` | `src`, `title`, `caption`, `duration` | The caption |
+| `video` | `src` (a file, or the canonical page of a YouTube or Vimeo video), `poster`, `caption`, `duration` in seconds, `loop` for a silent repeating clip, `captions` (the page's own captions files: `src`, `language`), `transcript` (paragraphs with a `time`) | The caption, then the transcript |
+| `audio` | `src`, `title`, `caption`, `duration`, `captions`, `transcript` | The caption, then the transcript |
 | `embed` | `url`, `title` | None |
 
-Of the last three only `src` and `url` are always there (decision 1041). No file of theirs is kept: they play from where their author published them (decision 1042). A block of a kind a reader does not know draws nothing and adds no text.
+Of the last three only `src` and `url` are always there (decision 1041). No file of theirs is kept: they play from where their author published them (decision 1042). A transcript is part of its block (decision 1049): when it arrives, the item's content is written again and its highlights are found again, and content that is written again keeps the transcript of a block whose address it still holds (`keepTranscripts` in `apps/api/src/body-media.ts`). A block of a kind a reader does not know draws nothing and adds no text.
 
 ## Organisation
 
@@ -93,7 +93,7 @@ As built in milestone 13 (migration 0017, decisions 268 to 278): cards are the t
 |---|---|---|
 | Event | Behaviour signal | kind (saved, opened, progress, highlighted, done, archived, aged, returned to Reading, accepted, declined); target; time |
 | Change | Sync change log | per-user cursor, entity, field-level change |
-| Job | Pipeline stage state | item, stage, status, attempts, error |
+| Job | Pipeline stage state | item, stage, target (what of the item the stage is about: a highlight for `connect`, the address of a video or a recording in the text for `transcribe`; empty for the item itself), status, attempts, error |
 | Usage | The ledger of what a member used: one row for each model call, one for each read of posts from X (workload `x`, units: the posts X returned; the row is written before X is asked, holding posts of the member's day at no cost, and takes what X returned after the read), and one for each save (workload `save`, no cost), from which a day's saves are counted, so a save still counts when its item is deleted | user, workload alias, tokens or units, cost, time |
 | Spend month | What everyone spent in a calendar month, in sum: read for the ceiling on fair use, added to with every ledger row, and kept when an account is removed (decision 840) | month, amount |
 | AI setting | The model behind a workload alias, set in the admin portal or on the app's admin page; applies to every account | workload alias, model and request options, price, changed by, time |
