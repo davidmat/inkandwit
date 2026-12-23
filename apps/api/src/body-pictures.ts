@@ -3,7 +3,7 @@
  * figure in an item's body shows, put into its block. Its job is a `visual` job whose target is
  * the picture; the item's own visual pass has none.
  */
-import { admits, BudgetRefused, DESCRIBE_INSTRUCTIONS, type Models } from "@library/ai";
+import { admits, BudgetRefused, DESCRIBE_FIGURE_INSTRUCTIONS, type Models } from "@library/ai";
 import { inlinesText } from "@library/reader/text";
 import type { ImageBlock, Item } from "@library/schema";
 import { drawingMarkup, isFigure, picturesOf } from "./body-media";
@@ -74,7 +74,7 @@ async function pictureAt(
 function contextOf(item: Item, block: ImageBlock, markup: string | null): string {
   const caption = inlinesText(block.caption ?? []).trim();
   return [
-    `Captured from: ${item.title ?? item.url}`,
+    `A figure in: ${item.title ?? item.url}`,
     markup ? drawingContext(markup) : null,
     caption ? `Its caption:\n${caption.slice(0, 2000)}` : null,
     block.alt.trim() ? `Its alt text: ${block.alt.trim()}` : null,
@@ -123,7 +123,7 @@ export async function describePicture(
   try {
     description = await models.describe(
       picture.image,
-      DESCRIBE_INSTRUCTIONS,
+      DESCRIBE_FIGURE_INSTRUCTIONS,
       contextOf(item, block, picture.markup),
       "optional",
     );
