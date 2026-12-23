@@ -157,6 +157,9 @@ describe("what a figure in the body shows", () => {
     const sent = JSON.stringify(asking?.body);
     expect(sent).toContain(btoa(String.fromCharCode(...PNG)));
     for (const words of ["Figure 3", "a chart", "A count"]) expect(sent).toContain(words);
+    // It is a figure of the page, which nobody captured (#546).
+    expect(sent).toContain("A figure in: A count");
+    expect(sent).not.toMatch(/captur/i);
 
     // One summary, which knows what the picture shows.
     expect(gateway.callsFor("summarise")).toHaveLength(1);

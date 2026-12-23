@@ -2,7 +2,7 @@
 
 This is the analysis and specification for the epic "Mixed media in one item" ([#496](https://github.com/davidmat/inkandwit/issues/496)). The owner asked for it on 22/12/2026, after saving an X post that holds an Article with a video in it: "is there a way to extend the reading experience to proper native multimodal support - text, video, images, audio (podcasts...), code snippets, diagrams, etc etc and any combination of these in an item?"
 
-The five steps below are **built**. The decisions behind this page are numbers 1040 to 1068 in [decisions](decisions.md).
+The five steps below are **built**. The decisions behind this page are numbers 1040 to 1069 in [decisions](decisions.md).
 
 ## What an item was before this epic
 
@@ -154,13 +154,13 @@ Acceptance:
 
 ### 5. What a picture shows (built)
 
-Decisions 1064 to 1068. A picture in a body has only its caption and its alt text, so a chart whose caption is "Figure 3" was closed to search, the summary and the Librarian. A capture already got a description (the `describe` workload); this gives one to the pictures that are worth it ([#518](https://github.com/davidmat/inkandwit/issues/518)).
+Decisions 1064 to 1069. A picture in a body has only its caption and its alt text, so a chart whose caption is "Figure 3" was closed to search, the summary and the Librarian. A capture already got a description (the `describe` workload); this gives one to the pictures that are worth it ([#518](https://github.com/davidmat/inkandwit/issues/518)).
 
 - **Which pictures.** A picture is worth a description when it is a figure: it has a caption, or it is a drawing kept from the page (step 4). It is not when its author already described it (an alt text of 80 characters or more), when it is a `data:` picture that is no drawing, or when its address is one this item described before. Of those, the first four in an item are described by themselves, in the order of the text.
 - **When.** Only for an item on the Reading shelf, as optional work that waits from 80% of the allowance (decision 840), and never for an item marked "do not process". Any other picture gets its description the way it does today: the member captures it.
-- **How.** A raster picture is fetched from its host for the call, 8 MB at most, as a capture, and only PNG, JPEG, GIF or WebP, and nothing of it is kept (decision 1042). A drawing is described from its markup, without a fetch. The call is the `describe` workload with the picture's caption, its alt text and the item's title beside it, booked to the member.
+- **How.** A raster picture is fetched from its host for the call, 8 MB at most, as a capture, and only PNG, JPEG, GIF or WebP, and nothing of it is kept (decision 1042). A drawing is described from its markup, without a fetch. The call is the `describe` workload with the picture's caption, its alt text and the item's title beside it, booked to the member. It is asked about a figure in something saved, not about a capture, so an answer does not speak of capturing (decision 1069).
 - **Where it is kept.** In the block: an `image` block gains `description`. It is not part of the text model, so no highlight moves when it arrives. It stays when the content is written again and the picture is still there, as a transcript does.
-- **What knows it.** The item's search entry, the text the summary and the Librarian read (`read_item` too), and the export. In the reader it is what a screen reader hears for a picture whose alt text is empty, and it is shown to nobody else: a sighted reader has the picture.
+- **What knows it.** The item's search entry, the text the summary and the Librarian read (`read_item` too), and the export. In the reader it is what a screen reader hears for a picture whose alt text is empty, and the reader shows it to nobody else: a sighted reader has the picture. A search result's excerpt may be a sentence of it, since that sentence is why the item was found (decision 1069).
 - **Enrichment waits for it** as it waits for the transcripts that are made by themselves, and no longer than they do.
 
 As built:
