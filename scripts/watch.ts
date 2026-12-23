@@ -1,5 +1,5 @@
 /**
- * The watch (docs/operations.md, "Alerts"; decision 1080): asks every hour whether each part of
+ * The watch (docs/operations.md, "Alerts"; decision 1080): asks several times a day whether each part of
  * the app answers, whether the keeper finds something wrong, and whether the last deploy went
  * through. What is wrong stands in one issue with the label `alert`, always the same one: it is
  * opened when something goes wrong, edited while that changes, and closed after a day of being well.
@@ -171,7 +171,7 @@ export const WELL_FOR_MS = 24 * 60 * 60 * 1000;
 const TITLE = "Alerts: what is wrong now";
 const MARK = "<!-- the watch's issue -->";
 const FOOTER =
-  "---\n_Written by the Watch workflow, which edits this every hour and closes it after a day of being well._";
+  "---\n_Written by the Watch workflow, which edits this and closes it after a day of being well._";
 
 /** One thing that is wrong, as it stands in the issue: its key and since when, then its words. */
 const entry = ({ key, title, body }: Alert, since: string) =>
