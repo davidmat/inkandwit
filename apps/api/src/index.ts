@@ -5,6 +5,7 @@ import {
   AcquisitionState,
   ActivityQuery,
   AddToCollection,
+  AskDataRequest,
   CardAct,
   CardQuery,
   type CardsMarkedSeen,
@@ -24,12 +25,15 @@ import {
   CreateDraft,
   CreateHighlight,
   CreateNote,
+  type DataRequestList,
+  type DownloadRefusal,
   type DraftList,
   DraftUpdate,
   type EncyclopediaIndex,
   EntryContentQuery,
   EntryQuery,
   type EntrySaved,
+  ExportQuery,
   type Health,
   type HighlightCreated,
   InterestCorrection,
@@ -55,14 +59,17 @@ import {
   type PageKindList,
   PageListQuery,
   type PitchList,
+  PlaceUpdate,
   ProgressUpdate,
   PublishDraft,
   ReportProblem,
+  RequestBlockTranscript,
   SaveRequest,
   type SaveResponse,
   SearchQuery,
   type ShelfCounts,
   ShelfMove,
+  type SourceDiscovery,
   type SourceImport,
   type SourceList,
   SourceListQuery,
@@ -84,6 +91,7 @@ import { acceptAcquisition, saveEntry } from "./acquire";
 import { highlightQuote, startProcessing } from "./actions";
 import { Activities } from "./activity";
 import { adminSignIn } from "./admin-service";
+import { keepDeadLetters } from "./again";
 import { AgentBudgetRefused, agentRuntime, DraftNotWritten } from "./agent/runtime";
 import { modelsFor } from "./ai";
 import { assistantSignIn } from "./assistant-service";
@@ -98,11 +106,14 @@ import {
   sameOrigin,
 } from "./auth";
 import { benchSignIn } from "./bench-service";
+import { canHaveTranscript, mediaOf } from "./body-media";
+import { blockTranscripts, queueBlockTranscript } from "./body-transcripts";
 import { Acquisitions } from "./bulletin";
 import { Cards } from "./cards";
 import { changesSince } from "./changes";
 import { Chat } from "./chat";
 import { Collections } from "./collections";
+import { askDataRequest, myDataRequests } from "./data-requests";
 import { Deletion } from "./deletion";
 import {
   fileSnapshotKey,
@@ -120,7 +131,14 @@ import { withdrawMark } from "./encyclopedia/lifecycle";
 import { Encyclopedia } from "./encyclopedia/pages";
 import { itemEnrichment } from "./enrichment";
 import { entryContent } from "./entry-content";
-import { endExtensionSession, extensionSession, extensionSignIn } from "./extension-sign-in";
+import { exportPart, exportPlan } from "./export";
+import {
+  disconnectExtension,
+  endExtensionSession,
+  extensionConnections,
+  extensionSession,
+  extensionSignIn,
+} from "./extension-sign-in";
 import { DayFull, restingNow } from "./fair-use";
 import { Highlights } from "./highlights";
 import { idempotency } from "./idempotency";
@@ -132,6 +150,7 @@ import { Knowledge } from "./knowledge";
 import { Ledger } from "./ledger";
 import { Library, uploadUrl } from "./library";
 import { checkLinks } from "./link-check";
+import { makeSource } from "./made-feeds";
 import { fileKey, itemMedia, visualPassAutomatic, youtubeUrl } from "./media";
 import { ASSET_PATH, assetKey, CaptureError, createCapture } from "./media-captures";
 import { leave, tellClosed, tellWays } from "./members";
@@ -142,13 +161,24 @@ import {
   handleBatch,
   incomingKey,
   type PipelineMessage,
+  queueBodyWork,
   queueVisualPass,
   sendTranscribe,
 } from "./pipeline";
 import { WritingDesk } from "./publicist";
 import { push } from "./push";
 import { type R2Part, servedRange } from "./ranges";
-import { checksWithin, dayFull, refuseSave, savingRefused, tooMany } from "./rate-limits";
+import {
+  COSTLY,
+  checksWithin,
+  dayFull,
+  limitByAddress,
+  limitByMember,
+  refuseSave,
+  savingRefused,
+  tooMany,
+  withinLimit,
+} from "./rate-limits";
 import { endItemReport, itemReport, reportItem } from "./reports";
 import { resurfaceRelated, upNext } from "./review";
 import { librarianRuns } from "./run-scores";
@@ -179,6 +209,22 @@ app.onError((error, c) => {
   if (error instanceof HTTPException) return error.getResponse();
   console.error(error);
   return c.text("Internal Server Error", 500);
+});
+
+/**
+ * What every answer carries (decision 1085). An answer of the API is data, never a page: nothing
+ * in it may load, run or be framed, and no browser guesses its type. A route that answers with a
+ * page or a file sets a policy of its own, which stays.
+ */
+app.use("*", async (c, next) => {
+  await next();
+  const set = (name: string, value: string) => {
+    if (!c.res.headers.has(name)) c.res.headers.set(name, value);
+  };
+  set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+  set("X-Content-Type-Options", "nosniff");
+  set("Referrer-Policy", "no-referrer");
+  set("Strict-Transport-Security", "max-age=31536000");
 });
 
 // The landing page's form for asking for an invitation (decision 810). Before the checks below,
@@ -216,6 +262,16 @@ app.get("/openapi.json", (c) => {
   return c.json(openApi);
 });
 
+// The doors that hand a session on, for anybody to knock at: each looks in the database first.
+for (const path of [
+  "/assistant-sign-in",
+  "/extension-sign-in",
+  "/extension/sessions",
+  "/bench-sign-in",
+  "/admin-sign-in",
+])
+  app.use(path, limitByAddress("DOOR_LIMIT"));
+
 /** The sign-in hand-off for an assistant connecting through the MCP Worker (decision 183). */
 app.get("/assistant-sign-in", assistantSignIn);
 /** The Chrome extension's sign-in: the hand-off page, and its code for a session (decision 507). */
@@ -248,6 +304,7 @@ const STREAM_POLL_MS = 500;
 
 const api = new Hono<AppEnv>();
 api.use("*", requireUser);
+for (const [method, path] of COSTLY) api.on(method, path, limitByMember);
 api.use("*", idempotency);
 
 api.get("/me", async (c) => {
@@ -479,6 +536,14 @@ api.put("/items/:id/shelf", async (c) => {
   // A video put on Reading gets its visual pass, as videos saved to Reading do (decision 16).
   if (item.shelf === "reading" && visualPassAutomatic(item) && item.enrichment === "done")
     await queueVisualPass(c.env, library, item.id, false).catch(() => {});
+  // What plays in its body gets its transcripts too, and its figures their descriptions, once
+  // extraction is past.
+  if (item.shelf === "reading" && before.shelf !== "reading" && item.status === "ready")
+    c.executionCtx.waitUntil(
+      queueBodyWork(c.env, library, item.id).catch((error) =>
+        console.error("the work on a body could not be queued", error),
+      ),
+    );
   return c.json(item);
 });
 
@@ -585,13 +650,40 @@ api.get("/items/:id/layout", async (c) => {
   return layout ? c.json(layout) : c.json({ error: "the item has no page layout" }, 404);
 });
 
-/** The player, transcript state and visual pass of a video or audio item. */
+/**
+ * The player, transcript state and visual pass of a video or audio item, and how the transcripts
+ * of what plays in any item's body stand.
+ */
 api.get("/items/:id/media", async (c) => {
   const library = new Library(c.env.DB, c.var.userId);
   const item = await library.getItem(c.req.param("id"));
   if (!item) return c.json({ error: "not found" }, 404);
   const fileUrl = new URL(`/items/${item.id}/file`, c.req.url).href;
-  return c.json(await itemMedia(c.env.DB, library, item, fileUrl, c.env.SNAPSHOTS));
+  const body = await blockTranscripts(c.env.DB, library, item);
+  return c.json(await itemMedia(c.env.DB, library, item, fileUrl, body, c.env.SNAPSHOTS));
+});
+
+/**
+ * Makes the transcript of one video or recording in an item's body, on the member's request
+ * (decision 1050). It costs a fetch and a model call, so it counts in the minute's limit.
+ */
+api.post("/items/:id/media/transcript", async (c) => {
+  const body = RequestBlockTranscript.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  const library = new Library(c.env.DB, c.var.userId);
+  const item = await library.getItem(c.req.param("id"));
+  if (!item) return c.json({ error: "not found" }, 404);
+  const content = await library.getContent(item.id);
+  const block = mediaOf(content?.blocks ?? []).find((media) => media.src === body.data.src);
+  if (!block) return c.json({ error: "not found" }, 404);
+  if (block.transcript) return c.body(null, 202);
+  if (item.status !== "ready") return c.json({ error: "the item is still being processed" }, 409);
+  if (!canHaveTranscript(block, item.doNotProcess))
+    return c.json({ error: "no transcript of this can be made" }, 409);
+  const refusal = await savingRefused(c.env, c.var.userId);
+  if (refusal) return refuseSave(c, refusal);
+  await queueBlockTranscript(c.env, library, item.id, block.src, true);
+  return c.body(null, 202);
 });
 
 /** Makes (or makes again) the transcript of a video or audio item, then enrichment. */
@@ -628,6 +720,17 @@ api.put("/items/:id/progress", async (c) => {
   if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
   const item = await new Library(c.env.DB, c.var.userId).saveProgress(c.req.param("id"), body.data);
   return item ? c.json(item) : c.json({ error: "not found" }, 404);
+});
+
+/** Saves where the member is in a long video or recording of the item's body (decision 1055). */
+api.put("/items/:id/media/place", async (c) => {
+  const body = PlaceUpdate.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  const saved = await new Library(c.env.DB, c.var.userId).savePlace(c.req.param("id"), body.data);
+  if (saved === "absent") return c.json({ error: "not found" }, 404);
+  if (saved === "short")
+    return c.json({ error: "only what is ten minutes or longer keeps its place" }, 409);
+  return c.json(saved);
 });
 
 /**
@@ -1089,6 +1192,44 @@ api.post("/sources", async (c) => {
   return c.json(result.source, result.created ? 201 : 200);
 });
 
+/**
+ * How many of the minute's link checks one look for a site's sources counts as. A look reads 24
+ * addresses at most (`MAX_READS` in the feed connector) and most read under ten.
+ */
+const DISCOVERY_CHECKS = 12;
+
+/**
+ * The sources an address leads to (decision 1010), for the owner to choose from before
+ * subscribing. Reads public pages and keeps nothing.
+ */
+api.post("/sources/discover", async (c) => {
+  const body = Subscribe.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  if (!(await checksWithin(c.env, c.var.userId, DISCOVERY_CHECKS))) return tooMany(c);
+  const result = await new Periodicals(c.env.DB, c.var.userId).discover(
+    body.data.kind,
+    body.data.settings,
+  );
+  if ("error" in result) return c.json({ error: result.error }, 422);
+  return c.json(result satisfies SourceDiscovery);
+});
+
+/** How many of the minute's link checks making a source of a page counts as. */
+const MAKING_CHECKS = 24;
+
+/**
+ * Makes a source of a page that leads to none (decision 1012), for the owner to look at before
+ * subscribing with `POST /sources`.
+ */
+api.post("/sources/make", async (c) => {
+  const body = Subscribe.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  if (!(await checksWithin(c.env, c.var.userId, MAKING_CHECKS))) return tooMany(c);
+  const result = await makeSource(c.env, c.var.userId, body.data.kind, body.data.settings);
+  if ("error" in result) return c.json({ error: result.error }, result.status);
+  return c.json(result satisfies SourceDiscovery);
+});
+
 /** At most this much of a list file is read. */
 const MAX_LIST_FILE_BYTES = 2_000_000;
 
@@ -1247,6 +1388,8 @@ api.post("/activity/:id/undo", async (c) => {
   if (result === "already") return c.json({ error: "already undone" }, 409);
   if (result === "restore")
     return c.json({ error: "restore the deleted item from Deleted to put these pages back" }, 409);
+  if (result === "gone")
+    return c.json({ error: "What this would bring back was deleted for good." }, 409);
   return c.json(result);
 });
 
@@ -1514,6 +1657,49 @@ api.post("/membership/leave", async (c) => {
   return c.json(left);
 });
 
+// Everything a member keeps here, to take away (milestone 20, decision 965). Only in the web app:
+// the extension's token reads no whole library. An archive is a plain link's download, so a
+// refusal sends the browser back to the page with the link, which says why.
+api.get("/membership/export", async (c) => {
+  if (!webSession(c)) return c.json({ error: EXPORT_IN_APP }, 403);
+  if (!(await withinLimit(c.env, "EXPORT_LIMIT", c.var.userId))) return tooMany(c);
+  return c.json(await exportPlan(c.env, c.var.userId));
+});
+
+api.get("/membership/export/archive", async (c) => {
+  if (!webSession(c)) return c.json({ error: EXPORT_IN_APP }, 403);
+  const refuse = (why: DownloadRefusal) =>
+    c.redirect(new URL(`/membership?section=data&download=${why}`, c.env.WEB_ORIGIN).href, 303);
+  if (!(await withinLimit(c.env, "EXPORT_LIMIT", c.var.userId))) return refuse("busy");
+  const query = ExportQuery.safeParse(c.req.query());
+  const archive = query.success ? exportPart(c.env, c.var.userId, query.data.part) : null;
+  if (!archive) return refuse("gone");
+  return c.body(archive.body, 200, {
+    "Content-Type": "application/zip",
+    "Content-Disposition": `attachment; filename="${archive.filename}"`,
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+  });
+});
+
+// What a member asks about their data (milestone 20, decision 966), answered in the portal.
+api.get("/membership/data-requests", async (c) =>
+  c.json({ requests: await myDataRequests(c.env.DB, c.var.userId) } satisfies DataRequestList),
+);
+
+api.post("/membership/data-requests", async (c) => {
+  // As the account's other affairs: in the web app, not by the extension's token.
+  if (!webSession(c))
+    return c.json({ error: "Ask in the web app, under Your data in Membership." }, 403);
+  const body = AskDataRequest.safeParse(await c.req.json().catch(() => null));
+  if (!body.success) return c.json({ error: "invalid request", issues: body.error.issues }, 400);
+  const asked = await askDataRequest(c.env.DB, c.var.userId, body.data);
+  if ("error" in asked) return c.json({ error: asked.error }, asked.status);
+  return c.json(asked, 201);
+});
+
+const EXPORT_IN_APP = "Download your library in the web app, under Membership.";
+
 /** The web app's own session token: the cookie, and never the extension's bearer token. */
 const webSession = (c: Context<AppEnv>) =>
   bearer(c.req.header("Authorization")) ? undefined : getCookie(c, SESSION_COOKIE);
@@ -1534,6 +1720,22 @@ api.post("/membership/email", async (c) => {
   // 403: no such check in the last ten minutes, and the web app asks for the passkey again.
   if ("error" in asked) return c.json({ error: asked.error }, asked.status);
   return c.json(asked, 202);
+});
+
+// The Chrome extensions connected to the account, each of which can be disconnected (#240). Only
+// the web app's own session sees them: an extension's session cannot list or end the others.
+const EXTENSIONS_IN_APP = "See your connected extensions in the web app, under Membership.";
+
+api.get("/membership/extensions", async (c) => {
+  if (!webSession(c)) return c.json({ error: EXTENSIONS_IN_APP }, 403);
+  return c.json(await extensionConnections(c.env.DB, c.var.userId));
+});
+
+api.delete("/membership/extensions/:id", async (c) => {
+  if (!webSession(c)) return c.json({ error: EXTENSIONS_IN_APP }, 403);
+  if (!(await disconnectExtension(c.env.DB, c.var.userId, c.req.param("id"))))
+    return c.json({ error: "not found" }, 404);
+  return c.json(await extensionConnections(c.env.DB, c.var.userId));
 });
 
 // The ways to sign in (milestone 19, criterion 9; decisions 814, 816 and 817). A change is asked
@@ -1791,10 +1993,19 @@ async function indexNoteLater(env: Env, userId: string, noteId: string): Promise
 export default {
   fetch: app.fetch,
   // Admins' runs of background jobs share the pipeline's queue, after its messages (decision 370).
-  queue: (batch, env) =>
-    handleQueue((batch as MessageBatch<PipelineMessage | JobMessage>).messages, env, (messages) =>
-      handleBatch({ messages } as unknown as MessageBatch<PipelineMessage>, env),
-    ),
+  // What the queue gave up on comes back through a queue of its own (decision 1082).
+  queue: (batch, env) => {
+    if (batch.queue.endsWith("-dead"))
+      return keepDeadLetters(
+        env.DB,
+        (batch as MessageBatch<PipelineMessage | JobMessage>).messages,
+      );
+    return handleQueue(
+      (batch as MessageBatch<PipelineMessage | JobMessage>).messages,
+      env,
+      (messages) => handleBatch({ messages } as unknown as MessageBatch<PipelineMessage>, env),
+    );
+  },
   // The cron trigger in wrangler.jsonc, every 15 minutes: stalled pipeline stages, Periodicals
   // checks and expiry, the Librarian's, Publicist's and Encyclopedia's schedules, and the
   // Bulletin's housekeeping. Each step is recorded for the admin portal (decision 370).

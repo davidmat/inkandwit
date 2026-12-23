@@ -19,7 +19,7 @@ Its own Worker, `apps/bench` (`library-bench`), with its own small web front end
 
 | Binding | What it is |
 |---|---|
-| `AI` | Workers AI, called through AI Gateway `library` like the API Worker, with metadata `{ bench: <run id> }` so the gateway's logs tell bench calls apart. Like the API's calls they leave their figures there and none of their text (decision 842). A run's searches, transcriptions and video passes are made on this binding and not through the app's integrations gateway, so the switches on the portal's Integrations page do not stop a run: a provider that fails can be switched off for the app and still be compared with another here (decision 844) |
+| `AI` | Workers AI, called through AI Gateway `library` like the API Worker, with metadata `{ bench: <run id> }` so the gateway's logs tell bench calls apart. Like the API's calls they leave their figures there and none of their text (decision 842); a search asks for the same and the gateway does not follow it, so its query and results are kept (decision 1033). A run's searches, transcriptions and video passes are made on this binding and not through the app's integrations gateway, so the switches on the portal's Integrations page do not stop a run: a provider that fails can be switched off for the app and still be compared with another here (decision 844) |
 | `DB` | Its own D1 database, `library-bench-<env>`: runs, results, sessions, monthly spend. The app's database holds none of it |
 | `MEDIA` | Its own R2 bucket, `library-bench-<env>-media`: audio read aloud for `transcribe` and images for `describe`, made once and kept, so a dataset version never changes under a run |
 | `ASSETS` | Static assets: the site's stylesheet and the datasets, built from the repository at deploy |
@@ -69,6 +69,7 @@ The build reads only the repository, so it runs offline and spends nothing. Mate
 | `transcribe` | 20 corpus paragraphs read aloud, and the 2 public-domain recordings of the old set | Paragraphs of `expected.md`, read by the `BENCH` voices the first time a run needs them and kept in `MEDIA`, paid from that run's budget (the hold includes it); the recordings have no reference text and are scored on phrases they say, like `watch` |
 | `describe` | 20 figures with captions from corpus pages | The image's address in the page, its caption and alt text; the image is fetched by the bench Worker the first time a run needs it (with a User-Agent of its own, which Wikimedia requires) and kept in `MEDIA` |
 | `websearch` | 20 questions a corpus page answers | The page's title and subject; the page's address is the expected result |
+| `recipe` | 38 listing pages of sites that also have a feed | `listing-corpus/<site>/`: the page's outline as the app sends it, the page to run the recipe on, and the feed's entries that the page links to ([Generated feeds](generated-feeds.md#the-listing-corpus)) |
 | `agent` | 20 questions over a shelf of 12 short items | Hand-written questions with the items to cite and phrases the answer needs (`apps/bench/data/agent.json`) |
 
 The old sets of `packages/ai/eval/` that the bench still draws on are in `apps/bench/data/sets/`.
@@ -88,6 +89,7 @@ Every case scores from 0 to 1. Where the answer can be checked, it is checked; w
 | `websearch` | 1 when the expected page is among the results, 0.5 when a page of its site is, else 0 |
 | `summarise` | Half checks (valid reply, the item's language recorded, written in English, 3 to 5 key points, within the word limits, addressed to the owner), half judge (faithful, covers the main points, says why it matters, concise; decision 554) |
 | `describe` | Half the caption's key words found, half judge (accurate, specific, nothing invented) |
+| `recipe` | The feed's entries the recipe finds on the page (0.5), their titles right (0.3), nothing else found among them (0.2). Whether dates are right is reported and not scored |
 | `agent` | Citations right (0.4), required phrases (0.3), judge (0.3: answers the question, only from the shelf) |
 
 The judge is one model, pinned in the `BENCH` variable with its price, and its prompt is fixed in code with the rubric for each workload: it answers in JSON, a mark from 0 to 4 per criterion and one sentence of reason. Scores from different judges are not comparable, so for the judged workloads the dataset version is a hash of the cases, the rubric and the judge's version in code, and a run also records the judge's model; history and "make default" compare a judged workload only within the same dataset version and judge model. Judge calls are part of the run's cost but not of the model's.
@@ -145,6 +147,27 @@ Run `ed58e8d9` (agent, repair and describe, 196 cases, €2.78 of €8), for the
 | repair | @cf/thinkingmachines/inkling-2-small (in use) | 0.855 | 1 of 24 | €0.0087 | 12.6 s |
 
 `describe` measured nothing: 16 of its 20 figures could not be fetched by the bench Worker and count as unavailable, and both Claude models scored 0.25 on the other four. A first attempt at this run never started, because its request left out `typed`; the plan step now takes a request without it.
+
+Run `61e407a3` (recipe, 152 cases, €0.62 of €3, not judged), the first of `recipe`, with replies limited to 500 tokens. Every failure of the two Claude models is a reply that ended at that limit, so the run measured the limit more than the models, and since then a model has 4,000 tokens to think in on top of a reply (decisions 1017 and 1018):
+
+| Workload | Model | Score | Failed | Cost a case | Time a case |
+| --- | --- | --- | --- | --- | --- |
+| recipe | anthropic/claude-sonnet-5.5 | 0.915 | 1 of 38 | €0.0133 | 1.6 s |
+| recipe | @cf/mistralai/mistral-small-3.1-24b-instruct | 0.749 | 2 of 38 | €0.0015 | 1.8 s |
+| recipe | anthropic/claude-haiku-5.5 (in use) | 0.697 | 11 of 38 | €0.0007 | 2.5 s |
+
+Run `589ca80e` (recipe and repair, 224 cases, €2.78 of €5, not judged), after every model got its room to think (decision 1018). It confirms Claude Haiku 5.5 as the default of `recipe` (decision 1019). Staging's repair model was still Inkling 2 Small, so it ran as the baseline:
+
+| Workload | Model | Score | Failed | Cost a case | Time a case |
+| --- | --- | --- | --- | --- | --- |
+| recipe | anthropic/claude-sonnet-5.5 | 0.933 | 0 of 38 | €0.0134 | 2.2 s |
+| recipe | anthropic/claude-haiku-5.5 (in use) | 0.919 | 0 of 38 | €0.0008 | 2.4 s |
+| recipe | @cf/mistralai/mistral-small-3.1-24b-instruct | 0.789 | 1 of 38 | €0.0015 | 1.7 s |
+| repair | anthropic/claude-haiku-5.5 | 0.998 | 0 of 24 | €0.0039 | 9.9 s |
+| repair | anthropic/claude-sonnet-5.5 | 0.987 | 0 of 24 | €0.0752 | 14.7 s |
+| repair | @cf/thinkingmachines/inkling-2-small (in use) | 0.981 | 0 of 24 | €0.0106 | 11.0 s |
+
+Haiku ran twice on `recipe`, once as the model in use and once as a pick (0.930 the second time), because the bench took the setting with a fallback and the one without for two candidates. It no longer does: a candidate is always tried without its fallback. Mistral was not run on `repair` here, so its score on the admin page is still the one of run `ed58e8d9`.
 
 What they showed:
 

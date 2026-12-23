@@ -9,6 +9,7 @@ import {
   Activity,
   ActivityList,
   type ActivityQuery,
+  type AskDataRequest,
   Card,
   CardActed,
   CardList,
@@ -27,6 +28,8 @@ import {
   type CreateDraft,
   type CreateHighlight,
   type CreateNote,
+  DataRequest,
+  DataRequestList,
   Draft,
   DraftList,
   type DraftUpdate,
@@ -37,6 +40,8 @@ import {
   EntryList,
   type EntryQuery,
   EntrySaved,
+  ExportPlan,
+  ExtensionConnections,
   type GoogleStart,
   GoogleStarted,
   Health,
@@ -84,6 +89,7 @@ import {
   PdfLayout,
   Pitch,
   PitchList,
+  type PlaceUpdate,
   type ProgressUpdate,
   PushDevice,
   PushDeviceList,
@@ -98,6 +104,7 @@ import {
   SignInOffer,
   SignInWays,
   Source,
+  SourceDiscovery,
   SourceImport,
   SourceList,
   type SourceUpdate,
@@ -148,6 +155,8 @@ export interface Api {
   media(id: string): Promise<ItemMedia>;
   /** Asks for an item's transcript (again). */
   requestTranscript(id: string): Promise<void>;
+  /** Asks for the transcript of a video or a recording in an item's text, by its address. */
+  requestBlockTranscript(id: string, src: string): Promise<void>;
   /** Asks for the visual pass over a video. */
   requestVisualPass(id: string): Promise<void>;
   /** Where a PDF's text is on its pages. */
@@ -188,6 +197,8 @@ export interface Api {
   getContent(id: string): Promise<ItemContent>;
   /** `keepalive` lets the request finish while the page unloads. */
   saveProgress(id: string, update: ProgressUpdate, keepalive?: boolean): Promise<Item>;
+  /** Where the member is in a long video or recording of the item's body (decision 1055). */
+  savePlace(id: string, place: PlaceUpdate): Promise<void>;
   /** Records the opening; a resurfaced Stacks item comes back to Reading. */
   opened(id: string): Promise<Item>;
   listHighlights(itemId: string): Promise<ItemHighlights>;
@@ -200,6 +211,13 @@ export interface Api {
     itemId: string,
     capture: CreateCapture,
   ): Promise<{ highlight: Highlight; note: Note | null }>;
+  /** What the member asked about their data, with the answers (decision 966). */
+  dataRequests(): Promise<DataRequestList>;
+  askDataRequest(asked: AskDataRequest): Promise<DataRequest>;
+  /** The archives that hold everything the library keeps (decision 965). */
+  exportPlan(): Promise<ExportPlan>;
+  /** Where one of them is downloaded from, for a link. */
+  exportUrl(part: string): string;
   /** Where a capture's stored image is served, for an `<img>`. */
   captureMediaUrl(highlightId: string): string;
   deleteHighlight(id: string): Promise<void>;
@@ -256,6 +274,10 @@ export interface Api {
   subscribe(kind: string, settings: Record<string, string>): Promise<Source>;
   /** What each pasted link is, before Add saves it (decision 851). */
   checkLinks(urls: string[]): Promise<LinkChecks>;
+  /** The sources an address leads to, to choose from before subscribing (decision 1010). */
+  discoverSources(kind: string, settings: Record<string, string>): Promise<SourceDiscovery>;
+  /** Makes a source of a page that leads to none, to look at before subscribing (decision 1012). */
+  makeSource(kind: string, settings: Record<string, string>): Promise<SourceDiscovery>;
   unsubscribe(id: string): Promise<void>;
   checkSource(id: string): Promise<void>;
   entries(query?: Partial<EntryQuery>): Promise<EntryList>;
@@ -329,6 +351,10 @@ export interface Api {
   removePasskey(id: string): Promise<SignInWays>;
   /** Removes the Google account that signs in to the account, while a passkey remains. */
   removeGoogle(): Promise<SignInWays>;
+  /** The Chrome extensions connected to the account, newest first (#240). */
+  extensionConnections(): Promise<ExtensionConnections>;
+  /** Disconnects one of them: its session ends. Answers the ones left. */
+  disconnectExtension(id: string): Promise<ExtensionConnections>;
   /** The invitations the member sent, and how many more they can send. */
   myInvites(): Promise<MyInvites>;
   sendInvite(email: string): Promise<MyInvites>;
@@ -470,6 +496,9 @@ export function createApi(
     async requestTranscript(itemId) {
       await unwrap(client.POST("/items/{id}/transcript", id(itemId)));
     },
+    async requestBlockTranscript(itemId, src) {
+      await unwrap(client.POST("/items/{id}/media/transcript", { ...id(itemId), body: { src } }));
+    },
     async requestVisualPass(itemId) {
       await unwrap(client.POST("/items/{id}/visual-pass", id(itemId)));
     },
@@ -520,6 +549,9 @@ export function createApi(
         ),
       );
     },
+    async savePlace(itemId, place) {
+      await unwrap(client.PUT("/items/{id}/media/place", { ...id(itemId), body: json(place) }));
+    },
     async opened(itemId) {
       return Item.parse(await unwrap(client.POST("/items/{id}/opened", id(itemId))));
     },
@@ -537,6 +569,20 @@ export function createApi(
       return HighlightCreated.parse(
         await unwrap(client.POST("/items/{id}/captures", { ...id(itemId), body: json(capture) })),
       );
+    },
+    async dataRequests() {
+      return DataRequestList.parse(await unwrap(client.GET("/membership/data-requests")));
+    },
+    async askDataRequest(asked) {
+      return DataRequest.parse(
+        await unwrap(client.POST("/membership/data-requests", { body: json(asked) })),
+      );
+    },
+    async exportPlan() {
+      return ExportPlan.parse(await unwrap(client.GET("/membership/export")));
+    },
+    exportUrl(part) {
+      return `${baseUrl.replace(/\/$/, "")}/membership/export/archive?part=${encodeURIComponent(part)}`;
     },
     captureMediaUrl(highlightId) {
       return `${baseUrl.replace(/\/$/, "")}/highlights/${encodeURIComponent(highlightId)}/media`;
@@ -750,6 +796,16 @@ export function createApi(
     },
     async checkLinks(urls) {
       return LinkChecks.parse(await unwrap(client.POST("/links/check", { body: { urls } })));
+    },
+    async discoverSources(kind, settings) {
+      return SourceDiscovery.parse(
+        await unwrap(client.POST("/sources/discover", { body: { kind, settings } })),
+      );
+    },
+    async makeSource(kind, settings) {
+      return SourceDiscovery.parse(
+        await unwrap(client.POST("/sources/make", { body: { kind, settings } })),
+      );
     },
     async unsubscribe(sourceId) {
       await unwrap(client.DELETE("/sources/{id}", id(sourceId)));
@@ -967,6 +1023,14 @@ export function createApi(
     },
     async removeGoogle() {
       return SignInWays.parse(await unwrap(client.DELETE("/membership/google")));
+    },
+    async extensionConnections() {
+      return ExtensionConnections.parse(await unwrap(client.GET("/membership/extensions")));
+    },
+    async disconnectExtension(connectionId) {
+      return ExtensionConnections.parse(
+        await unwrap(client.DELETE("/membership/extensions/{id}", id(connectionId))),
+      );
     },
     async myInvites() {
       return MyInvites.parse(await unwrap(client.GET("/invites")));

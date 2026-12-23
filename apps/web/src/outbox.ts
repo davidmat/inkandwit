@@ -19,7 +19,7 @@ export interface Change {
   body: unknown;
   /** What it was, for the notice when the API refuses it: `Highlight “…”`. */
   label: string;
-  kind: "save" | "highlight" | "note" | "note-edit" | "delete" | "progress" | "shelf";
+  kind: "save" | "highlight" | "note" | "note-edit" | "delete" | "progress" | "place" | "shelf";
   /** The item, note or highlight it is on, to replace an older change of the same kind. */
   subject: string;
   temp?: string;

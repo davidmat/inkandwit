@@ -4,13 +4,22 @@
  * attempt the item is marked failed and keeps whatever earlier stages produced.
  */
 
-import { BudgetRefused, type Models, REPAIR_PROMPT, type Runner } from "@library/ai";
+import {
+  BudgetRefused,
+  type Models,
+  REPAIR_MAX_TOKENS,
+  REPAIR_PROMPT,
+  type Runner,
+} from "@library/ai";
 import { findMedia } from "@library/extractor/documents";
 import { botWall, extract, type Repair } from "@library/extractor/server";
 import { itemTypeForUrl, MAX_UPLOAD_BYTES, youtubeVideoId } from "@library/schema";
 import { FetchError, isPublicHost, publicFetch, readTextCapped } from "@library/schema/fetch";
+import { keepDeadLetters } from "./again";
 import { agentRuntime } from "./agent/runtime";
 import { effectiveConfig, gatewayRunner, modelsFor, modelsWith } from "./ai";
+import { describePicture, queueDescriptions } from "./body-pictures";
+import { clearPassing, queueAutomaticTranscripts, transcribeBlock } from "./body-transcripts";
 import { saveThreadArticles } from "./captures";
 import { connectHighlight, indexNote } from "./connect";
 import { extractFile, fileItemType, fileSnapshotKey, hashObject } from "./documents";
@@ -22,7 +31,7 @@ import { Highlights } from "./highlights";
 import { IntegrationOff, integrationOn } from "./integrations/gateway";
 import { podcastCapture } from "./integrations/podcasts";
 import { renderPage } from "./integrations/rendering";
-import { type XApi, xApiFor, xCapture } from "./integrations/x-api";
+import { type XApi, XPostUnavailable, xApiFor, xCapture } from "./integrations/x-api";
 import { xReader } from "./integrations/x-booking";
 import { Ledger } from "./ledger";
 import { Library, STAGE_LEASE_MS, type Stage } from "./library";
@@ -46,9 +55,17 @@ import { now, sha256Hex } from "./util";
  * (re)embeds a note for search and has no job row, since an upsert is idempotent; check checks a
  * Periodicals source, which keeps its own state.
  */
-export type PipelineMessage =
+export type PipelineMessage = Work & {
+  /** How often this was tried again after the queue gave it up (`again.ts`); left out at first. */
+  again?: number;
+};
+type Work =
   | { stage: "snapshot" | "extract" | "transcribe" | "enrich"; userId: string; itemId: string }
   | { stage: "visual"; userId: string; itemId: string; requested: boolean }
+  /** The transcript of one video or recording in the item's body, named by its address. */
+  | { stage: "media"; userId: string; itemId: string; src: string; requested: boolean }
+  /** What one figure in the item's body shows; `picture` names it (`pictureTarget`). */
+  | { stage: "picture"; userId: string; itemId: string; picture: string }
   | { stage: "connect"; userId: string; itemId: string; highlightId: string }
   | { stage: "index"; userId: string; noteId: string }
   /** The Librarian's grounding check of a new pitch (decision 45); `check` counts the tries. */
@@ -57,8 +74,26 @@ export type PipelineMessage =
   | ReembedMessage
   | CheckMessage;
 
+/** The job of a message about an item (`Stage` in library.ts). */
+function jobOf(
+  message: Extract<PipelineMessage, { itemId: string; stage: Stage | "media" | "picture" }>,
+): {
+  stage: Stage;
+  target: string;
+} {
+  if (message.stage === "media") return { stage: "transcribe", target: message.src };
+  if (message.stage === "picture") return { stage: "visual", target: message.picture };
+  return {
+    stage: message.stage,
+    target: message.stage === "connect" ? message.highlightId : "",
+  };
+}
+
 /** Must match max_retries of the queue consumer in wrangler.jsonc. */
 export const MAX_ATTEMPTS = 6;
+
+/** A stage tried again after an outage is not tried for as long: the next time is hours away. */
+const ATTEMPTS_AGAIN = 2;
 
 /** Where a client-supplied page waits between the save request and the snapshot stage. */
 export function incomingKey(userId: string, itemId: string): string {
@@ -70,11 +105,14 @@ export function snapshotKey(userId: string, itemId: string, hash: string): strin
 }
 
 /** Visible text shorter than this means a plain fetch probably got a script shell or a block page. */
-const MIN_FETCHED_TEXT = 500;
+export const MIN_FETCHED_TEXT = 500;
 
 export interface StageDeps {
-  /** Fetches a page from the internet (only when the client sent no content). */
-  fetchPage: (url: string) => Promise<string>;
+  /**
+   * Fetches a page from the internet (only when the client sent no content). `unrendered` is
+   * called when the page needed a browser and page rendering is switched off.
+   */
+  fetchPage: (url: string, unrendered?: () => Promise<void>) => Promise<string>;
   /** Fetches a file: a PDF, EPUB, audio or video address, captions, or a page's media. */
   fetchFile?: (url: string) => Promise<Response>;
   repair?: Repair;
@@ -90,7 +128,7 @@ export interface StageDeps {
 
 export function defaultDeps(env: Env): StageDeps {
   return {
-    fetchPage: (url) => fetchPage(env, url),
+    fetchPage: (url, unrendered) => fetchPage(env, url, fetch, unrendered),
     fetchFile,
     xApi: xApiFor(env),
     runner: (userId) => gatewayRunner(env, userId),
@@ -202,8 +240,8 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
     (await fairUseLevel(env.DB, message.userId)) === "resting";
   if (resting && message.stage === "enrich") return;
 
-  const target = message.stage === "connect" ? message.highlightId : "";
-  const claim = await library.claim(item.id, message.stage, target);
+  const job = jobOf(message);
+  const claim = await library.claim(item.id, job.stage, job.target);
   if (claim === "busy") throw new StageBusy(`${message.stage} is already running for ${item.id}`);
 
   if (message.stage === "enrich") {
@@ -229,7 +267,30 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
       transcriptsOff: async () => !(await integrationOn(env.DB, "transcripts")),
       keepFile: (response, store) => keepWithRoom(env.DB, library.userId, response, store),
     });
-    if (enrich) await sendEnrich(env, library.userId, item.id);
+    if (enrich) await enrichWhenHeard(env, library, item.id);
+    return;
+  }
+  if (message.stage === "media") {
+    if (claim === "claimed")
+      await transcribeBlock(env, library, models, item, message.src, message.requested, {
+        fetchFile: deps.fetchFile ?? fetchFile,
+        transcriptsOff: async () => !(await integrationOn(env.DB, "transcripts")),
+      });
+    // The last of the item's transcripts sends the enrichment that waited for them all.
+    await enrichWhenHeard(env, library, item.id);
+    return;
+  }
+  if (message.stage === "picture") {
+    if (claim === "claimed")
+      await describePicture(
+        env,
+        library,
+        models,
+        item,
+        message.picture,
+        deps.fetchFile ?? fetchFile,
+      );
+    await enrichWhenHeard(env, library, item.id);
     return;
   }
   if (message.stage === "visual") {
@@ -256,15 +317,18 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
       // An episode on Apple Podcasts is looked up in Apple's directory, whatever the client sent:
       // its page plays nothing a save can find (decision 852).
       const episode = await podcastCapture(env.DB, item.url, deps.fetchDirectory);
-      const captureMethod = incoming && !episode ? "client" : "server";
+      // The schedule leaves a page here too, one it read itself (`unrendered.ts`).
+      const captureMethod =
+        incoming && !episode && incoming.customMetadata?.captureMethod !== "server"
+          ? "client"
+          : "server";
       // A link to an X post is read through the X API, once for every member (decision 667).
       const html =
         episode ??
         (incoming
           ? await incoming.text()
-          : ((await xCapture(env.DB, deps.xApi ?? null, item.url, {
-              reader: xReader(env, library.userId),
-            })) ?? (await deps.fetchPage(item.url))));
+          : ((await xPostCapture(env, deps.xApi ?? null, item.url, library.userId)) ??
+            (await deps.fetchPage(item.url, () => library.markUnrendered(item.id, now())))));
       const bytes = new TextEncoder().encode(html);
       const hash = await sha256Hex(bytes);
       const key = snapshotKey(library.userId, item.id, hash);
@@ -303,7 +367,10 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
   const file = await extractFile(env, library, item.id, item.url, snapshot);
   if (file) {
     if (file.type === "audio" || file.type === "video") await sendTranscribe(env, library, item.id);
-    else if (file.enrich) await sendEnrich(env, library.userId, item.id);
+    else {
+      await queueDescriptions(env, library, item.id);
+      if (file.enrich) await enrichWhenHeard(env, library, item.id);
+    }
     return;
   }
   const object = await env.SNAPSHOTS.get(snapshot.key);
@@ -335,7 +402,8 @@ export async function runStage(env: Env, message: PipelineMessage, deps: StageDe
   // A thread's linked articles become items of their own (decision 14).
   if (final === "tweet") await saveThreadArticles(env, library, item.id, result.blocks);
   if (final === "video" || final === "audio") await sendTranscribe(env, library, item.id);
-  else if (enrich) await sendEnrich(env, library.userId, item.id);
+  await queueBodyWork(env, library, item.id);
+  if (enrich) await enrichWhenHeard(env, library, item.id);
 }
 
 /**
@@ -350,10 +418,39 @@ async function afterExtract(env: Env, library: Library, itemId: string): Promise
   if (item.type === "video" || item.type === "audio") {
     if ((await library.jobStatus(itemId, "transcribe")) === null)
       await sendTranscribe(env, library, itemId);
+    await queueBodyWork(env, library, itemId);
     return;
   }
-  if ((await library.jobStatus(itemId, "enrich")) === "queued")
-    await sendEnrich(env, library.userId, itemId);
+  await queueBodyWork(env, library, itemId);
+  await enrichWhenHeard(env, library, itemId);
+}
+
+/**
+ * Queues what is made of an item's body without being asked for: the transcripts of what it plays
+ * and the descriptions of its figures.
+ */
+export async function queueBodyWork(
+  env: Pick<Env, "DB" | "INGEST">,
+  library: Library,
+  itemId: string,
+): Promise<void> {
+  await queueAutomaticTranscripts(env, library, itemId);
+  await queueDescriptions(env, library, itemId);
+}
+
+/**
+ * Sends an item's enrichment if it waits, once every transcript of the item and every description
+ * of a figure is made or given up on, so one summary knows them all. One whose transcripts take longer than a stalled job may
+ * (`recoverStalledJobs`) is enriched without them, and again when they are there.
+ */
+async function enrichWhenHeard(
+  env: Pick<Env, "INGEST">,
+  library: Library,
+  itemId: string,
+): Promise<void> {
+  if ((await library.jobStatus(itemId, "enrich")) !== "queued") return;
+  if (await library.wordsUnderWay(itemId)) return;
+  await sendEnrich(env, library.userId, itemId);
 }
 
 async function sendEnrich(env: Pick<Env, "INGEST">, userId: string, itemId: string): Promise<void> {
@@ -457,10 +554,9 @@ export async function handleBatch(
         continue;
       }
       // A library with no room for a file will have none on the next try either (decision 870).
+      const lasting = error instanceof StageSkipped || error instanceof NoRoom;
       const final =
-        message.attempts >= MAX_ATTEMPTS ||
-        error instanceof StageSkipped ||
-        error instanceof NoRoom;
+        lasting || message.attempts >= (message.body.again ? ATTEMPTS_AGAIN : MAX_ATTEMPTS);
       const reason = error instanceof Error ? error.message : String(error);
       const body = message.body;
       if (
@@ -469,32 +565,76 @@ export async function handleBatch(
         body.stage === "ground" ||
         body.stage === "reembed"
       ) {
-        if (message.attempts >= MAX_ATTEMPTS) message.ack();
+        // One sent again after an outage has fewer tries than the queue gives: it is kept here.
+        if (final && body.again) await keepDeadLetters(env.DB, [message]);
+        // After its last try the queue moves it to the dead-letter queue, which keeps it.
         else message.retry({ delaySeconds: 10 * 2 ** (message.attempts - 1) });
         continue;
       }
       const library = new Library(env.DB, messageUser(body));
-      const target = body.stage === "connect" ? body.highlightId : "";
+      const { stage, target } = jobOf(body);
       if (error instanceof BudgetRefused) {
         // The account came to rest while the stage ran (a transcript's model call, or the
         // allowance reached between the look and the call), or the admin has the service the
         // call belongs to switched off (decision 844). The stage waits as a resting account's
         // summary does: queued, with this try not counted.
-        await library.releaseWaiting(body.itemId, body.stage, target);
+        await library.releaseWaiting(body.itemId, stage, target);
+        // A summary does not wait for that long: it is written now, and again with the transcript.
+        // A video's or an episode's still waits for its own.
+        if (body.stage === "media") {
+          const own = await library.jobStatus(body.itemId, "transcribe");
+          const waits = own === "queued" || own === "running";
+          if (!waits && (await library.jobStatus(body.itemId, "enrich")) === "queued")
+            await sendEnrich(env, body.userId, body.itemId);
+        }
         message.ack();
         continue;
       }
       if (final) {
-        await library.recordFailure(body.itemId, body.stage, reason, target);
+        await library.recordFailure(body.itemId, stage, reason, target, !lasting);
         // Without a transcript the item is still enriched from what its page said.
         if (body.stage === "transcribe") await sendEnrich(env, body.userId, body.itemId);
+        if (body.stage === "media") await giveUpTranscript(env, library, body.itemId, target);
+        if (body.stage === "picture") await enrichWhenHeard(env, library, body.itemId);
         message.ack();
       } else {
-        await library.releaseAfterError(body.itemId, body.stage, reason, target);
+        await library.releaseAfterError(body.itemId, stage, reason, target);
         message.retry({ delaySeconds: 10 * 2 ** (message.attempts - 1) });
       }
     }
   }
+}
+
+/** What follows a transcript in a body that failed for good. */
+async function giveUpTranscript(
+  env: Pick<Env, "INGEST" | "SNAPSHOTS">,
+  library: Library,
+  itemId: string,
+  src: string,
+): Promise<void> {
+  await clearPassing(env.SNAPSHOTS, library.userId, itemId, src);
+  await enrichWhenHeard(env, library, itemId);
+}
+
+/**
+ * The message for a job that is to run again. The job does not say whether the owner asked for a
+ * visual pass; it exists because something queued it, so it keeps the owner's budget class. A
+ * transcript in a body goes on as optional work, since the job does not say who asked and one
+ * nobody asked for must not be made past 80% of the allowance. So one a member asked for, past
+ * that, is forgotten like the others: its block offers the transcript again, which is the way to ask.
+ */
+export function messageOf(
+  userId: string,
+  itemId: string,
+  stage: Stage,
+  target: string,
+): PipelineMessage {
+  if (stage === "connect") return { stage, userId, itemId, highlightId: target };
+  if (stage === "visual" && target) return { stage: "picture", userId, itemId, picture: target };
+  if (stage === "visual") return { stage, userId, itemId, requested: true };
+  if (stage === "transcribe" && target)
+    return { stage: "media", userId, itemId, src: target, requested: false };
+  return { stage, userId, itemId };
 }
 
 /** A stage's job has stalled when it has been queued or running this long without a change. */
@@ -510,16 +650,18 @@ const STALLED_LIMIT = 50;
  * trigger; a second message for a stage that is in fact running finds it busy and waits.
  */
 export async function recoverStalledJobs(
-  env: Pick<Env, "DB" | "INGEST">,
+  env: Pick<Env, "DB" | "INGEST" | "SNAPSHOTS" | "WORKLOADS">,
   at = Date.now(),
 ): Promise<{ requeued: number; failed: number; reembeds: number }> {
   // A video's or an episode's enrichment waits for its transcript, however long that takes: it is
-  // not stalled while the transcript is still queued or running (issue #260).
+  // not stalled while the transcript is still queued or running (issue #260). A transcript of
+  // something in a body holds it back only this long: the summary is written again with it.
   const { results } = await env.DB.prepare(
     `SELECT user_id, item_id, stage, target_id, attempts FROM jobs j
      WHERE status IN ('queued', 'running') AND updated_at < ? AND ${accountOpenSql("j.user_id")}
        AND NOT (stage = 'enrich' AND EXISTS (SELECT 1 FROM jobs t WHERE t.user_id = j.user_id
-         AND t.item_id = j.item_id AND t.stage = 'transcribe' AND t.status IN ('queued', 'running')))
+         AND t.item_id = j.item_id AND t.stage = 'transcribe' AND t.target_id = ''
+         AND t.status IN ('queued', 'running')))
      ORDER BY updated_at LIMIT ?`,
   )
     .bind(at - STALLED_AFTER_MS, STALLED_LIMIT)
@@ -556,20 +698,17 @@ export async function recoverStalledJobs(
         stage,
         `it did not finish in ${job.attempts} attempts`,
         job.target_id,
+        true,
       );
       // Without a transcript the item is still enriched from what its page said.
-      if (stage === "transcribe") await sendEnrich(env, userId, itemId);
+      if (stage === "transcribe" && job.target_id)
+        await giveUpTranscript(env, library, itemId, job.target_id);
+      else if (stage === "transcribe") await sendEnrich(env, userId, itemId);
+      else if (stage === "visual" && job.target_id) await enrichWhenHeard(env, library, itemId);
       failed++;
       continue;
     }
-    // The message does not say whether the owner asked for a visual pass. A stalled job exists
-    // because something queued it, so it keeps the owner's budget class.
-    const message: PipelineMessage =
-      stage === "connect"
-        ? { stage, userId, itemId, highlightId: job.target_id }
-        : stage === "visual"
-          ? { stage, userId, itemId, requested: true }
-          : { stage, userId, itemId };
+    const message = messageOf(userId, itemId, stage, job.target_id);
     try {
       // Counted like a run, so a stage whose message never arrives is given up on as well.
       await library.releaseStalled(itemId, stage, job.target_id, at, counted);
@@ -585,6 +724,28 @@ export async function recoverStalledJobs(
   return { requeued, failed, reembeds };
 }
 
+/** What an X post X does not show says, in the item's failure (#278). */
+export const X_POST_UNAVAILABLE =
+  "X does not show this post: it was deleted, its account is protected, or X withholds it. If you can see it on X, save it with the Chrome extension.";
+
+/**
+ * An X post's capture from the API, or null to read the address as a page. A post X answered it
+ * does not have fails the save: its page is only X's error page (#278).
+ */
+async function xPostCapture(
+  env: Env,
+  api: XApi | null,
+  url: string,
+  userId: string,
+): Promise<string | null> {
+  try {
+    return await xCapture(env.DB, api, url, { reader: xReader(env, userId) });
+  } catch (error) {
+    if (error instanceof XPostUnavailable) throw new StageSkipped(X_POST_UNAVAILABLE);
+    throw error;
+  }
+}
+
 /** What a blocked item says: who blocked it, and how the owner can still save it. */
 export function blockedMessage(url: string, vendor: string, from: "client" | "server"): string {
   const site = new URL(url).hostname.replace(/^www\./, "");
@@ -595,12 +756,16 @@ export function blockedMessage(url: string, vendor: string, from: "client" | "se
 
 /**
  * Plain fetch first; Browser Rendering when the plain response is an error, nearly empty or a bot
- * wall. A wall from both is refused rather than saved as the item (decision 466).
+ * wall. A wall from both is refused rather than saved as the item (decision 466). `unrendered` is
+ * called when a browser was needed and page rendering is switched off, whether the page is then
+ * kept as the plain fetch got it or fails, so it can be tried again once the switch is on
+ * (decision 1031).
  */
 export async function fetchPage(
   env: Pick<Env, "BROWSER" | "DB">,
   url: string,
   fetchImpl = fetch,
+  unrendered?: () => Promise<void>,
 ): Promise<string> {
   // Browser Rendering runs outside this Worker's public-only fetch, so the host is checked first.
   let host: string;
@@ -659,6 +824,7 @@ export async function fetchPage(
     if (!html && wall && !transient) throw new StageSkipped(blockedMessage(url, wall, "server"));
   } catch (error) {
     if (error instanceof StageSkipped) throw error;
+    if (error instanceof IntegrationOff) await unrendered?.();
     // Switched off, no browser will open the page however often the stage runs: a wall from the
     // plain fetch is final at once, as it is when rendering answered that it could not load the
     // page. The item never waits for the switch instead (decision 844): a save from the
@@ -699,6 +865,7 @@ export function meteredRepair(models: Models): Repair {
           { role: "user", content: `URL: ${url}\n\n${html}` },
         ],
         "essential",
+        { maxTokens: REPAIR_MAX_TOKENS },
       ),
     );
 }

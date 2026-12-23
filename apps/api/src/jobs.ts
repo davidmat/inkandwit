@@ -9,8 +9,10 @@
 import { JOB_NAMES, type JobName, type JobRun, type JobState } from "@library/schema";
 import { runRemovals } from "./account-removal";
 import type { Condition } from "./admin-audit";
+import { tryAgain } from "./again";
 import { encyclopediaSchedule, librarianSchedule, publicistSchedule } from "./agent/schedule";
 import { modelsFor } from "./ai";
+import { measureCapacity } from "./capacity";
 import { fadeCards, reportChanges, usersWithUnreported } from "./cards";
 import { pruneChat } from "./chat";
 import { rewriteOldSummaries } from "./enrichment";
@@ -26,9 +28,11 @@ import { recoverStalledJobs } from "./pipeline";
 import { sendDuePushes } from "./push";
 import { forgetRecoveryLinks } from "./recovery";
 import { endExpiredReports } from "./reports";
+import { runRetention } from "./retention";
 import { rollUp } from "./statistics";
 import { measureStorage } from "./storage";
-import { newId, now } from "./util";
+import { retryUnrendered } from "./unrendered";
+import { errorText, newId, now } from "./util";
 
 /** The queue message for an admin's run. */
 export type JobMessage = { stage: "job"; job: JobName; runId: string };
@@ -43,8 +47,24 @@ type Counts = Record<string, number>;
 export async function runJob(env: Env, job: JobName, force: boolean): Promise<Counts> {
   const at = now();
   switch (job) {
-    case "stalled":
-      return recoverStalledJobs(env, at);
+    case "stalled": {
+      const counts = await recoverStalledJobs(env, at);
+      // Then, best effort, what was captured while page rendering was off (decision 1031).
+      let unrendered: Counts = {};
+      try {
+        unrendered = await retryUnrendered(env);
+      } catch (error) {
+        console.error("Trying again what was captured without a browser failed", error);
+      }
+      // And, likewise, what failed while a service was away (decision 1081).
+      let again: Counts = {};
+      try {
+        again = await tryAgain(env, at);
+      } catch (error) {
+        console.error("Trying again what failed for a passing reason failed", error);
+      }
+      return { ...counts, ...unrendered, ...again };
+    }
     case "periodicals":
       return runSchedule(env, at, { force });
     case "librarian":
@@ -98,7 +118,12 @@ export async function runJob(env: Env, job: JobName, force: boolean): Promise<Co
       return measureStorage(env, at, force);
     case "statistics":
       // Counts the day so far and closes the days that are over (criterion 18, decision 843).
-      return rollUp(env.DB, at, force);
+      // Then measures how far the app is from its platform's limits (decision 991).
+      return { ...(await rollUp(env.DB, at, force)), ...(await measureCapacity(env, at, force)) };
+    case "retention":
+      // Deletes what is past its period (milestone 20, docs/retention.md). "Run now" deletes
+      // nothing sooner: the time is each row's own.
+      return runRetention(env, at);
     case "removals": {
       // Deletes what is past its day: requests for an invitation that waited 90 days (criterion
       // 8), invites nobody used 30 days after they closed (decision 812), links back into an
@@ -130,10 +155,6 @@ const live = (since: string) =>
   `((status = 'queued' AND queued_at > ${since}) OR (status = 'running' AND COALESCE(started_at, queued_at) > ${since}))`;
 /** Runs are kept this long. */
 const KEEP_RUNS_MS = 14 * 86_400_000;
-
-function errorText(error: unknown): string {
-  return (error instanceof Error ? error.message : String(error)).slice(0, 500);
-}
 
 async function finish(db: D1Database, id: string, result: Counts | null, error: string | null) {
   await db

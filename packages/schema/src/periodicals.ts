@@ -31,6 +31,16 @@ export const ConnectorInfo = z.object({
    * name for the buttons and the file types a file picker accepts.
    */
   listFormat: z.object({ name: z.string(), accept: z.string() }).optional(),
+  /**
+   * What the connector can find at an address before subscribing, in the plural ("feeds"), when it
+   * can: the form then asks `POST /sources/discover` and offers a choice (decision 1010).
+   */
+  finds: z.string().optional(),
+  /**
+   * What can be made of a page where nothing was found, in the singular ("feed"), when it can:
+   * the form then offers `POST /sources/make` (decision 1012).
+   */
+  makes: z.string().optional(),
 });
 export type ConnectorInfo = z.infer<typeof ConnectorInfo>;
 
@@ -44,6 +54,33 @@ export const Subscribe = z.object({
   settings: boundedRecord(z.string().max(2000)),
 });
 export type Subscribe = z.infer<typeof Subscribe>;
+
+/**
+ * Sources an address leads to (decision 1010), best first, each read a moment ago. `settings`
+ * subscribe to it as they are; `self` is the address given being the source itself; `sourceId` is
+ * the subscription, when there is one already.
+ */
+export const DiscoveredSource = z.object({
+  settings: boundedRecord(z.string().max(2000)),
+  title: z.string().nullable(),
+  /** What sort of source it is (a feed's format). */
+  detail: z.string().nullable(),
+  /** Its newest entries, newest first. */
+  latest: z.array(z.object({ title: z.string(), publishedAt: z.number().nullable() })),
+  self: z.boolean(),
+  sourceId: z.string().nullable(),
+});
+export type DiscoveredSource = z.infer<typeof DiscoveredSource>;
+
+/**
+ * Body of `POST /sources/discover`; `problem` says why the address itself could not be read. Also
+ * of `POST /sources/make`: the one source that was made of the page, or why none could be.
+ */
+export const SourceDiscovery = z.object({
+  sources: z.array(DiscoveredSource),
+  problem: z.string().nullable(),
+});
+export type SourceDiscovery = z.infer<typeof SourceDiscovery>;
 
 /** Most links one look in the Add dialog checks: a pasted list beyond it is saved as links. */
 export const MAX_LINK_CHECKS = 20;

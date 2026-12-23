@@ -33,7 +33,7 @@ it.runIf(process.env.CORPUS_REPORT !== undefined)(
       results.push(result);
       const f = (n: number) => n.toFixed(3);
       log(
-        `${result.passed ? "pass" : "FAIL"}  ${slug.padEnd(38)} recall ${f(result.recall)}  leak ${f(result.leakage)}  code ${f(result.codeFidelity)}  struct ${f(result.structure)}  ${result.extractor}`,
+        `${result.passed ? "pass" : "FAIL"}  ${slug.padEnd(38)} recall ${f(result.recall)}  leak ${f(result.leakage)}  code ${f(result.codeFidelity)}  struct ${f(result.structure)}  media ${result.media.passed ? "ok " : "BAD"}  ${result.extractor}`,
       );
       if (verbose?.split(",").includes(slug)) {
         log(
@@ -45,6 +45,7 @@ it.runIf(process.env.CORPUS_REPORT !== undefined)(
           result.leaked.map((t) => t.slice(0, 120)),
         );
         log("  code:", result.codeMismatches);
+        log("  media expected:", result.media.expected, "found:", result.media.found);
       }
     }
     const pending = new Set(readPending());

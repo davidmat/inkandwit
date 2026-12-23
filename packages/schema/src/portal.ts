@@ -10,7 +10,10 @@
  */
 import type { FairUse, MemberLimits } from "./account";
 import type { AiSettings, CreatedInvite, Invite, InviteList, WebSearchTrial } from "./admin";
+import type { FeedPreview, FeedRecipe, ManagedFeed, ManagedFeedDetail } from "./feeds";
 import type { JobRun, JobState } from "./jobs";
+import type { KeeperHealth } from "./keeper";
+import type { DataRequest } from "./library";
 
 /** The admin a portal session belongs to. */
 export interface PortalAdmin {
@@ -112,6 +115,18 @@ export interface FairUseMember {
   full: boolean;
 }
 
+/** The most accounts one answer of the members page lists. The portal pages through the rest. */
+export const MEMBERS_PAGE = 500;
+
+/** A page of the accounts, oldest first (#422). */
+export interface PortalMembers {
+  /** How many accounts there are, on every page together. */
+  total: number;
+  /** How many accounts come before the first one listed here. */
+  from: number;
+  members: PortalMember[];
+}
+
 /** The most accounts one answer of fair use lists. The portal pages through the rest. */
 export const FAIR_USE_PAGE = 500;
 
@@ -183,6 +198,74 @@ export const STAT_UPKEEP = {
   posts: "upkeep.x.posts",
   spend: "upkeep.x.spend",
 } as const;
+
+/**
+ * How far the app is from the limits of what it runs on (docs/scaling.md, decision 991): figures
+ * that are measured, not counted from rows, and written as they are measured. Each is one number
+ * for everyone together: the size of the database's file, the vectors in the one index, and the
+ * messages that wait in the queue (as last measured, and the most a measurement of the day found).
+ */
+export const STAT_CAPACITY = {
+  database: "capacity.database.bytes",
+  vectors: "capacity.vectors",
+  backlog: "capacity.queue.backlog",
+  backlogPeak: "capacity.queue.peak",
+} as const;
+
+/**
+ * The tables whose weight is measured once a day: the ones that grow with every item, entry, page
+ * or run, and the record of the schedule's runs, which grows with time alone. A table's figures are its rows and the bytes of what its rows hold, without the indexes
+ * and the pages' own overhead, which only the file's size shows.
+ */
+export const CAPACITY_TABLES = [
+  "contents",
+  "search",
+  "changes",
+  "pages",
+  "page_revisions",
+  "entries",
+  "entry_contents",
+  "activities",
+  "chat_messages",
+  "events",
+  "usage",
+  "job_runs",
+] as const;
+export type CapacityTable = (typeof CAPACITY_TABLES)[number];
+/**
+ * A table's figures. `weighed` is 1 on a day the table was weighed and is what tells that day
+ * apart: a table that was emptied has rows and bytes of 0, and so does a day nothing was
+ * written for, since an answer carries a number for every day.
+ */
+export function tableFigures(table: CapacityTable): {
+  rows: string;
+  bytes: string;
+  weighed: string;
+} {
+  return {
+    rows: `capacity.table.${table}.rows`,
+    bytes: `capacity.table.${table}.bytes`,
+    weighed: `capacity.table.${table}.weighed`,
+  };
+}
+
+/**
+ * What the platform allows, as its documentation said on 20 December 2026: a D1 database holds
+ * 10 GB and is not made larger, one Vectorize index holds 20 million vectors and 50,000
+ * namespaces, and every member's vectors are one namespace.
+ */
+export const CAPACITY_LIMITS = {
+  databaseBytes: 10_000_000_000,
+  vectors: 20_000_000,
+  members: 50_000,
+} as const;
+/** The share of a limit from which the portal says so. */
+export const CAPACITY_NEAR = 0.7;
+/**
+ * The database is said earlier: where a library lives has to be decided before half of it is
+ * used, and built before it is at `CAPACITY_NEAR` (docs/scaling.md, issue 449).
+ */
+export const CAPACITY_DECIDE = 0.5;
 
 /**
  * The outside services the app calls through its integrations gateway (criterion 16, decision
@@ -261,6 +344,11 @@ export interface PortalStatistics {
   rolledAt: number | null;
   /** One value a day for every figure counted in the period. A figure never counted is absent. */
   figures: Record<string, number[]>;
+  /**
+   * What this calendar month has cost so far and the ceiling the admin set for a month, both in
+   * millionths of a euro, for everyone together.
+   */
+  month: { spentMicroEur: number; ceilingMicroEur: number };
 }
 
 /**
@@ -304,6 +392,17 @@ export interface AuditPage {
   next: string | null;
 }
 
+/** Messages of one kind that the queue gave up on and the API keeps (decision 1082). */
+export interface DeadLetters {
+  /** The pipeline's stage, or `job` for a background job the admin asked for. */
+  kind: string;
+  count: number;
+  /** Of these, the ones no longer tried again by themselves. */
+  stuck: number;
+  oldest: number;
+  newest: number;
+}
+
 /** A request for an invitation that waits for the admin's answer. */
 export interface InviteRequest {
   id: string;
@@ -325,6 +424,16 @@ export interface InviteRequests {
   waiting: InviteRequest[];
   /** The most that can wait at once: at this number the form takes none. */
   max: number;
+}
+
+/**
+ * What a member asked about the data kept about them (decision 966). Its words were written to
+ * the admin, so the portal shows them.
+ */
+export interface PortalDataRequest extends DataRequest {
+  member: { id: string; name: string };
+  /** It waits and its day has passed. */
+  overdue: boolean;
 }
 
 /**
@@ -414,6 +523,8 @@ export interface PortalOverview {
   waitingRequests: number;
   /** Pages members shared with the admin that are still shared. */
   openReports: number;
+  /** What members asked about their data and nobody answered yet, and how many are past their day. */
+  dataRequests: { waiting: number; overdue: number };
   /** Background jobs whose latest run failed. */
   failedJobs: number;
   /** Whether every library is being re-embedded. */
@@ -433,7 +544,8 @@ export interface AdminApi {
   signOut(token: string): Promise<void>;
 
   overview(token: string): Promise<Answer<PortalOverview>>;
-  members(token: string): Promise<Answer<PortalMember[]>>;
+  /** The accounts from the one at `from` on, a page of them at a time, oldest first. */
+  members(token: string, from?: number): Promise<Answer<PortalMembers>>;
   /**
    * Pauses, resumes, removes or restores a member's account. Removing pauses it at once and
    * deletes it after 30 days, until which restoring undoes it. Never an admin's account.
@@ -477,6 +589,36 @@ export interface AdminApi {
     id: string,
     on: boolean,
   ): Promise<Answer<PortalIntegration[] | Failed>>;
+
+  /** What the keeper knows: what is wrong, errors nobody caught, backups and restore tests. */
+  health(token: string): Promise<Answer<KeeperHealth | Failed>>;
+  /** Messages the queue gave up on (decision 1082), counted by kind. What is in one is not told. */
+  letters(token: string): Promise<Answer<DeadLetters[]>>;
+  /** Sends those of a kind again, at most a hundred at once. */
+  resendLetters(token: string, kind: string): Promise<Answer<{ count: number } | Failed>>;
+  /** Deletes those of a kind that wait for the admin: their work is not done. */
+  dropLetters(token: string, kind: string): Promise<Answer<{ count: number } | Failed>>;
+
+  /** The feeds made from pages (issue #154), failing ones first. None says who asked for it. */
+  feeds(token: string): Promise<Answer<ManagedFeed[]>>;
+  feed(token: string, id: string): Promise<Answer<ManagedFeedDetail | Failed>>;
+  /** What a recipe finds on the feed's page as it is now. Changes nothing. */
+  previewFeed(token: string, id: string, recipe: unknown): Promise<Answer<FeedPreview | Failed>>;
+  /** Changes a feed's name or recipe. The input is `{ title, recipe }`. */
+  changeFeed(
+    token: string,
+    id: string,
+    input: unknown,
+  ): Promise<Answer<ManagedFeedDetail | Failed>>;
+  /** Has a model write a new recipe for the page as it is now. It is shown, not saved. */
+  repairFeed(
+    token: string,
+    id: string,
+  ): Promise<Answer<{ recipe: FeedRecipe; preview: FeedPreview } | Failed>>;
+  setFeedPaused(token: string, id: string, paused: boolean): Promise<Answer<ManagedFeed | Failed>>;
+  /** Reads the feed's page now. */
+  runFeed(token: string, id: string): Promise<Answer<ManagedFeed | Failed>>;
+  removeFeed(token: string, id: string): Promise<Answer<{ ok: true } | Failed>>;
 
   models(token: string): Promise<Answer<AiSettings>>;
   /** Sets a workload's model. The setting is an `AiSetting` of the workload's kind. */
@@ -532,6 +674,15 @@ export interface AdminApi {
   /** One shared page's saved copy. Recorded in the audit log, by the report's id. */
   reportCopy(token: string, id: string): Promise<Answer<ReportCopy | Failed>>;
 
+  /** What members asked about their data: those that wait, the first due first, then the answered. */
+  dataRequests(token: string): Promise<Answer<PortalDataRequest[]>>;
+  /** Answers one, once. The answer is shown to its member and is not in the audit log. */
+  answerDataRequest(
+    token: string,
+    id: string,
+    answer: string,
+  ): Promise<Answer<{ ok: true } | Failed>>;
+
   /** The audit log, newest first, 50 records a page. */
   audit(token: string, before?: string): Promise<Answer<AuditPage>>;
   /**
@@ -560,8 +711,20 @@ export const ADMIN_API_METHODS = [
   "setFairUse",
   "setAllowance",
   "statistics",
+  "health",
+  "letters",
+  "resendLetters",
+  "dropLetters",
   "integrations",
   "setIntegration",
+  "feeds",
+  "feed",
+  "previewFeed",
+  "changeFeed",
+  "repairFeed",
+  "setFeedPaused",
+  "runFeed",
+  "removeFeed",
   "models",
   "setModel",
   "resetModel",
@@ -581,6 +744,8 @@ export const ADMIN_API_METHODS = [
   "reports",
   "report",
   "reportCopy",
+  "dataRequests",
+  "answerDataRequest",
   "audit",
   "recordOutsideRead",
 ] as const satisfies readonly (keyof AdminApi)[];

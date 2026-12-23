@@ -9,6 +9,7 @@
     "typegen": "wrangler types",
     "typecheck": "tsc -p .",
     "test": "vitest run",
+    "load": "vitest run test/load/load.test.ts --disable-console-intercept",
     "db:migrate:local": "wrangler d1 migrations apply DB --local"
   },
   "dependencies": {
@@ -23,7 +24,7 @@
     "@library/sources": "workspace:*",
     "@simplewebauthn/server": "^14.1.0",
     "agents": "0.35.0",
-    "hono": "^4.13.23",
+    "hono": "^4.13.26",
     "zod": "^4.6.7"
   },
   "devDependencies": {

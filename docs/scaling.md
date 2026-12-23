@@ -29,7 +29,101 @@ Production on 20/12/2026: one member, thirteen days of real use.
 
 Average cost of one Librarian run: upkeep 0.48 euros, compile 0.30, discovery 0.18, insights 0.13, a Chat answer 0.11, a Periodicals reading 0.05.
 
-The 245 KB an item includes fixed overhead and a young library's churn, so it will fall somewhat as a library grows; which tables hold it is not yet measured ([#436](https://github.com/davidmat/inkandwit/issues/436)). The sums below use 150 KB an item as a hopeful figure, 2 vectors an item, and two kinds of member: typical (1,000 items) and full (10,000, the size milestone 22 names).
+The 245 KB an item includes fixed overhead and a young library's churn, so it will fall somewhat as a library grows. Which tables hold it is measured by the app itself since decision 991 ([What the tables weigh](#what-the-tables-weigh)). The sums below use 150 KB an item as a hopeful figure, 2 vectors an item, and two kinds of member: typical (1,000 items) and full (10,000, the size milestone 22 names).
+
+### What the tables weigh
+
+Since decision 991 the app measures this itself: the **Statistics** step weighs the tables that grow once a day, and the portal's Statistics page shows them under **Capacity**, with the database, the vectors, the members and the month's spend against their limits and the queue's backlog ([Admin portal](admin-portal.md#statistics)). So the figures for production are on that page, from the first count after the deploy, and they stay current, which a table in this document cannot.
+
+A weighing reads every row of its table in one statement, once a day, and once a week from the day the database's file is over a gigabyte (issue [#503](https://github.com/davidmat/inkandwit/issues/503)): by then it reads the whole database, and a table's weight a week old says the same. That is nothing now and will not stay so: the rows it reads are billed, and somewhere in stage 100 a table grows past what one statement may read in its time. A table that could not be weighed shows no figure for the day and is tried again once an hour, and the fix then is to weigh a sample of it, or to keep its weight as rows are written.
+
+The same statements on staging on 22/12/2026, read through Cloudflare's API as sums only. Staging is the test library: 2 accounts, 7 items, 11 Encyclopedia pages, 33 Periodicals entries, a file of 5.65 MB. It is far too small to multiply, and it shows where the weight sits.
+
+| Table | Rows | Its rows hold | For each item (or as said) |
+|---|---|---|---|
+| The schedule's record of its runs (`job_runs`) | 11,198 | 1.25 MB | none: about 850 rows a day whatever the library, kept 14 days |
+| The search index (its copy of the text, and the index) | 20 | 504 KB | 72 KB |
+| The text of saved items (`contents`) | 7 | 444 KB | 63 KB |
+| The full text of entries (`entry_contents`) | 32 | 198 KB | 6 KB an entry |
+| The record of changes (`changes`) | 744 | 192 KB | 27 KB, 106 rows |
+| Entries of Periodicals (`entries`) | 33 | 170 KB | 5 KB an entry |
+| Earlier revisions of pages (`page_revisions`) | 45 | 110 KB | 10 KB a page, 4 revisions |
+| The activity logs (`activities`) | 53 | 109 KB | 16 KB |
+| Encyclopedia pages (`pages`) | 11 | 15 KB | 1.4 KB a page |
+| The ledger of calls (`usage`) | 233 | 14 KB | 2 KB |
+| Together | | 3.0 MB | |
+| The file | | 5.65 MB | |
+
+What this says:
+
+- **The rows explain half the file.** The other 2.6 MB is 180 indexes, the pages of 87 tables that are mostly empty, and room SQLite keeps free. It is a fixed cost of some megabytes and does not grow with members in that proportion; on a database of gigabytes it is the indexes that remain, which the portal shows as the gap between the file and the tables.
+- **The search index weighs more than the text it indexes**, because it keeps its own copy of the text beside the index. The figure above counted its title and body and the index, and left out the four columns it stores beside them for each row (the account, the kind and two ids): for staging's 20 rows that is a few kilobytes, but a row of a short highlight or note is mostly those, so the app's own weighing counts them (a row of no text grew the figure by 7 bytes before, and by what its ids hold now). Moving long text out of D1 ([#439](https://github.com/davidmat/inkandwit/issues/439)) therefore saves under half of an item's weight unless the index stops keeping its copy as well ([#447](https://github.com/davidmat/inkandwit/issues/447)).
+- **An item's own text and index are about 135 KB here**, with the change log, the activity log and the ledger adding 45 KB. That is in line with the 150 KB the sums below use, and it is seven items: production's page is the figure to plan with.
+- **The schedule's record is the largest table of a small database** and is no risk: it is already pruned after 14 days, so it stays near 12,000 rows.
+- **Files in R2** were 3.1 MB for the 7 items, about 440 KB an item, nearly all of it the saved copies of pages. **Vectors** were 13, about 2 an item, as on production.
+
+### What the load rig measured
+
+The largest library that exists holds 48 items, so nothing had been timed at size. The load rig (`apps/api/test/load`, decision 992) fills libraries in bulk with no model call, calls every read of the API contract as one member and every step of the schedule through a database that counts, and reports what D1 itself says each one read. `LOAD=10x10000 pnpm --filter @library/api load` prints the full report for ten members of 10,000 items; it fills a database of more than a gigabyte, so it takes minutes on a laptop.
+
+Run on 22/12/2026 in the local Workers runtime, at 100,000 items both ways. The synthetic items are short (2 KB of text, a tenth of a real one; the database was 1.6 GB), so the row counts are the finding and the milliseconds are a local machine's, not D1's.
+
+Reads, as one member. The other 46 reads the rig calls read 501 rows or fewer at both sizes, most of them under 10.
+
+| Read | Rows read, 10 members of 10,000 | Rows read, 100 members of 1,000 | In the database, ms |
+|---|---|---|---|
+| `GET /search` | 160,043 | 106,045 | 166 and 153 |
+| `GET /items/{id}/enrichment` | 20,023 | 2,023 | 6 and 1 |
+| `GET /membership` | 20,009 | 2,011 | 3 and 0 |
+| `GET /shelves` | 20,003 | 2,003 | 5 and 0 |
+| `GET /membership/card` | 15,021 | 1,611 | 6 and 0 |
+| `GET /encyclopedia` | 11,183 | 1,283 | 10 and 2 |
+| `GET /pages/{id}` | 10,015 | 1,014 | 2 and 0 |
+| `GET /up-next` | 10,007 | 1,007 | 12 and 1 |
+| `GET /sources` | 5,065 | 565 | 2 and 1 |
+
+Steps of the schedule, on the first tick over a full database with nothing due for anyone. On that tick the statistics step counts 31 days at once; every later tick counts one day or none.
+
+| Step | Rows read, 10 of 10,000 | Rows read, 100 of 1,000 | In the database, ms |
+|---|---|---|---|
+| `statistics`, counting 31 days | 39,376,546 | 39,435,477 | 2,543 and 3,138 |
+| `stalled` | 400,005 | 400,005 | 23 |
+| `bulletin` | 101,022 | 110,022 | 14 and 25 |
+| `librarian` | 83,373 | 83,703 | 12 and 21 |
+| `encyclopedia` | 10,829 | 11,009 | 3 |
+| `periodicals` | 214 | 2,014 | 1 |
+| the other six | under 230 | under 230 | under 1 |
+
+What this says:
+
+- **One read crosses libraries: keyword search.** It reads every member's matches in the one index and then keeps the asker's ([#447](https://github.com/davidmat/inkandwit/issues/447)). Every other read costs the same however many members there are, and a test now keeps it so: it measures each read alone and among five members and fails when one grows (`apps/api/test/load/load.test.ts`).
+- **Eight reads scan the member's own library to answer something small**: one item's enrichment reads 20,000 rows in a library of 10,000 items. No wall, but D1 bills rows read and these are the pages opened most ([#505](https://github.com/davidmat/inkandwit/issues/505)).
+- **The statistics step is the heaviest thing the app does**: the 39 million rows are 31 days counted at once, about 1.3 million rows for each count of one day at this size. After that it counts the open day again once an hour, so 24 counts and about 30 million rows a day in steady state, and ten times that at a million items ([#503](https://github.com/davidmat/inkandwit/issues/503)).
+- **The stalled-stages step reads every pipeline job every 15 minutes**, 38 million rows a day at this size to find nothing ([#504](https://github.com/davidmat/inkandwit/issues/504)). A partial index ends it, and it is the cheapest fix on this list.
+- **The Bulletin and Librarian steps read with the size of the libraries, not the number of members** ([#506](https://github.com/davidmat/inkandwit/issues/506)). On the tick where a daily review was due, the Librarian's step took 18 seconds for 100 idle members, one Durable Object after another inside one invocation, which is the measurement behind [#441](https://github.com/davidmat/inkandwit/issues/441).
+- **Not measured**: account removal, the pipeline under a burst of saves, and anything with a model in it. The rig fills D1 only; R2, Vectorize and the Durable Objects' own storage hold nothing for the synthetic members.
+
+At D1's price of a dollar for a billion rows read these are cents a day at 100 members. They are in the order of work because they grow with every item, and the first two steps are paid by an empty tick.
+
+What was fixed since, and measured again the same day at 10 members of 10,000 items (migration 0063, decision 993):
+
+| Read or step | Rows read before | After | How |
+|---|---|---|---|
+| `stalled` step | 400,005 | 4 | An index of the jobs still queued or running ([#504](https://github.com/davidmat/inkandwit/issues/504)) |
+| `bulletin` step | 101,022 | 35 | An index of the housekeeping no card has reported ([#506](https://github.com/davidmat/inkandwit/issues/506)) |
+| `librarian` step | 83,373 | 40 | It asks the accounts who is here, then one look for an unread entry each ([#506](https://github.com/davidmat/inkandwit/issues/506)) |
+| `GET /items/{id}/enrichment` | 20,023 | 23 | An index of an item's tags |
+| `GET /pages/{id}` | 10,015 | 13 | An index of what the Librarian did for a comment |
+| `GET /shelves` | 20,003 | 10,002 | Counted from an index in its own order: one row an item, not two |
+| `GET /search` | 160,043 | 140,100 | The items it withholds are looked up by id; the rest is [#447](https://github.com/davidmat/inkandwit/issues/447) |
+| `statistics` step, a month of days in which the rows were made | 33,986,741 | 6,552,076 | It goes from each account to its rows of the day ([#503](https://github.com/davidmat/inkandwit/issues/503), decision 994) |
+| `statistics` step, a month of days in which nothing was | 31,936,456 | 321,807 | The same: what is left is the count of what there is, a row for each item and page |
+
+One read went unseen because the rig's libraries held nothing of its kind: a page's comments read the messages of every member's comments, and the rig made no comments. It makes them now, and the statement goes from the page's comments to their messages (found when the test failed in CI on what other tests had left in the shared database).
+
+The load rig's test now holds these: it runs every read at two sizes of the member's own library and every step at two sizes of everyone's, and fails on one that grows without being listed with its reason. Still reading with the size of a library, and still open in [#505](https://github.com/davidmat/inkandwit/issues/505): `GET /membership` and every search sum the month's ledger rows (20,009), the membership card counts (15,021), Up next chooses from the whole Reading shelf (10,007), the Encyclopedia's front page (9,183) and the sources' unread counts (5,065). The export's first page lists every item to cut the archive into parts (60,030, a read added since the first run). The Encyclopedia step ran a backfill that finished long ago and looked through every item at every tick (10,829 rows); it now looks once a day ([#531](https://github.com/davidmat/inkandwit/issues/531), decision 995).
+
+The statistics step now counts a day from that day's rows, and what there is at its end (members, items, pages) as one row each: about 110,000 rows for a count at this size where it was 1.1 million, so 2.6 million rows a day in steady state where it was 30 million. That count is left a count on purpose (decision 994). The weighing of the tables, which reads the whole database, is weekly once the file is over a gigabyte.
 
 ## The limits that matter
 
@@ -63,15 +157,28 @@ The allowance of 10 euros (decision 840) holds this, in steps and not as one cap
 | 100,000 | 1,000,000 | 10,000 |
 | 1,000,000 | 10,000,000 | 100,000 |
 
+### What an idle day costs now
+
+Since decision 990 (22/12/2026, [#437](https://github.com/davidmat/inkandwit/issues/437)) a scheduled run starts only when it has something to do. The sums below are from the average cost of each kind of run above, not from a month of measurement, and leave out what a save itself costs (about 2 cents) and compiles, which only follow saves.
+
+| Member | Before, a day | After, a day |
+|---|---|---|
+| Away for more than three days, with pages and feeds that bring entries six hours a day | upkeep 0.48, insights 0.13, six readings 0.30, a seventh of discovery 0.03: 0.94 euros | nothing |
+| Here twice a week, adding something each time | 0.94: every run started every day, whoever came | seen on six days of seven, so readings and discovery on those (0.26 and 0.03), upkeep and insights on the two days after something new (0.61 × 2/7 = 0.17): about 0.46 |
+| Here every day, adding something every day | 0.94 | 0.94: everything has something to do |
+| Here every day, reading and adding nothing for a week | 0.94 | readings 0.30, a seventh of discovery and of the weekly upkeep: about 0.40 |
+
+So an account nobody opens went from 19 to 28 euros a month to nothing. A member who comes by twice a week costs about half of what they did, some 14 euros a month instead of 28, and more than half of that is the reading of new Periodicals entries on the days they count as here: that is still above a new member's allowance of 10 euros, and the next lever for it is [#445](https://github.com/davidmat/inkandwit/issues/445). The last row leaves out a recall question, which starts insights for a member who is here on a day a highlight is due.
+
 So each stage is also a question of what a member's month may cost and who pays it. The levers, in the order they pay back: run nothing when nothing changed ([#437](https://github.com/davidmat/inkandwit/issues/437)); cheaper models, prompt caching and batch calls for runs nobody waits for ([#445](https://github.com/davidmat/inkandwit/issues/445)); doing the same work once for a page many members saved (stage 1,000); and from there a price for membership, which is the owner's decision and not this document's. A target worth holding from stage 100: under 3 euros a month for a daily member.
 
 ## Stage 10: friends
 
 **The architecture stays exactly as it is.** Milestone 19 is this stage. Ten typical members are 1.5 GB of database and 100 euros a month. What can go wrong is one full library (a seventh of the database by itself) and not seeing a limit coming.
 
-- See the limits: bytes per item by table, and the database, vectors, queue and spend against their limits in the portal ([#436](https://github.com/davidmat/inkandwit/issues/436)).
-- Stop paying for idle accounts ([#437](https://github.com/davidmat/inkandwit/issues/437)).
-- A load rig with synthetic members, because the largest library that exists holds 48 items ([#438](https://github.com/davidmat/inkandwit/issues/438)).
+- See the limits: bytes per item by table, and the database, vectors, queue and spend against their limits in the portal ([#436](https://github.com/davidmat/inkandwit/issues/436)). Built on 22/12/2026 (decision 991): see [What the tables weigh](#what-the-tables-weigh).
+- Stop paying for idle accounts ([#437](https://github.com/davidmat/inkandwit/issues/437)). Built on 22/12/2026 (decision 990): see [What an idle day costs now](#what-an-idle-day-costs-now).
+- A load rig with synthetic members, because the largest library that exists holds 48 items ([#438](https://github.com/davidmat/inkandwit/issues/438)). Built on 22/12/2026 (decision 992): see [What the load rig measured](#what-the-load-rig-measured). What it found that belongs to this stage, the stalled-stages step ([#504](https://github.com/davidmat/inkandwit/issues/504)), was fixed the same day.
 - Built: the limit on what a member stores (decision 870, [Accounts](accounts.md#room-for-files)).
 - Already filed and needed here: backups with a tested restore ([#65](https://github.com/davidmat/inkandwit/issues/65)), alerts ([#63](https://github.com/davidmat/inkandwit/issues/63)).
 - The owner's: raise the ceiling on spend with the number of members, or everyone's Librarian rests when fifteen have used their allowance.

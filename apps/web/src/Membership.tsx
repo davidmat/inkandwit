@@ -26,6 +26,7 @@ import { EmailSection } from "./AccountEmail";
 import { AppearanceSetting } from "./Appearance";
 import type { Api } from "./api";
 import { type Autosave, useAutosave } from "./autosave";
+import { DataRequestsSection } from "./DataRequests";
 import { DeleteAccountSection } from "./DeleteAccount";
 import { Icon } from "./Icon";
 import { InvitationsSection } from "./Invitations";
@@ -40,6 +41,7 @@ import { ThisDeviceSection } from "./ThisDevice";
 import { usePageTitle } from "./title";
 import { NO_HOVER, useMedia } from "./use-media";
 import { isoDay, Time } from "./when";
+import { DownloadSection } from "./YourData";
 
 const lines = (text: string) =>
   text
@@ -704,6 +706,11 @@ export const PARTS = [
     about: "Save from Chrome, and let an assistant use your library.",
   },
   {
+    id: "data",
+    label: "Your data",
+    about: "Download everything your library keeps, and ask about it.",
+  },
+  {
     id: "account",
     label: "Account",
     about: "Your e-mail address, your ways to sign in, and deleting your account.",
@@ -1134,6 +1141,12 @@ export function MembershipPage({
       </>
     ),
     connections: <ConnectionsSection api={api} />,
+    data: (
+      <>
+        <DownloadSection api={api} />
+        <DataRequestsSection api={api} />
+      </>
+    ),
     device: (
       <>
         <ThisDeviceSection api={api} pushOn={push} />

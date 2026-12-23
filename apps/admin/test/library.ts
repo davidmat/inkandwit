@@ -9,19 +9,27 @@ import type {
   AiSettings,
   Answer,
   AuditEntry,
+  DeadLetters,
+  Failed,
   FairUseLevel,
+  FeedPreview,
+  FeedRecipe,
   Invite,
   InviteRequest,
   JobState,
+  KeeperHealth,
+  ManagedFeedDetail,
   MemberChange,
   MemberLimits,
   MemberState,
   OutsideReason,
   OutsideStore,
   PortalAdmin,
+  PortalDataRequest,
   PortalFairUse,
   PortalIntegration,
   PortalMember,
+  PortalMembers,
   PortalReportDetail,
   PortalStatistics,
   PortalWays,
@@ -30,6 +38,7 @@ import { FairUse, OUTSIDE_REASONS, OUTSIDE_STORES, REMOVAL_GRACE_DAYS } from "@l
 import { demoStatistics } from "./statistics-demo";
 
 const REFUSED = { refused: true } as const;
+const NO_FEED = { error: "There is no such feed, or no longer." };
 export const T0 = Date.UTC(2026, 11, 19, 9, 30);
 
 const chat = (model: string, input: number, output: number): AiSetting => ({
@@ -90,6 +99,8 @@ export class Library implements AdminApi {
   };
   /** How many accounts one answer of fair use lists: 500 when deployed. */
   fairUsePage = 500;
+  /** How many accounts one answer of the members page lists. */
+  membersPage = 500;
   /** What each account keeps in files, in bytes, and when that was measured: by member id. */
   stored: Record<string, { storedBytes: number; measuredAt: number }> = {
     owner: { storedBytes: 3_420_000_000, measuredAt: Date.UTC(2026, 11, 20, 3) },
@@ -182,6 +193,43 @@ export class Library implements AdminApi {
       today: { calls: 0, failed: 0, ms: 0 },
       week: { calls: 5, failed: 0, ms: 5 * 51_800 },
       quota: null,
+    },
+  ];
+  /** What members asked about their data: one past its day, one that waits, one answered. */
+  dataRequestList: PortalDataRequest[] = [
+    {
+      id: "data-1",
+      kind: "erasure",
+      // A member typed this: the page shows it as text.
+      words: "Please delete <b>what the logs hold</b> about me.",
+      createdAt: T0 - 40 * 86_400_000,
+      dueAt: T0 - 10 * 86_400_000,
+      answer: null,
+      answeredAt: null,
+      member: { id: "m2", name: "Grace" },
+      overdue: true,
+    },
+    {
+      id: "data-2",
+      kind: "access",
+      words: "",
+      createdAt: T0,
+      dueAt: T0 + 31 * 86_400_000,
+      answer: null,
+      answeredAt: null,
+      member: { id: "m2", name: "Grace" },
+      overdue: false,
+    },
+    {
+      id: "data-3",
+      kind: "correction",
+      words: "My name has one l.",
+      createdAt: T0 - 60 * 86_400_000,
+      dueAt: T0 - 30 * 86_400_000,
+      answer: "It has one now.",
+      answeredAt: T0 - 50 * 86_400_000,
+      member: { id: "m2", name: "Grace" },
+      overdue: false,
     },
   ];
   requestList: InviteRequest[] = [
@@ -326,6 +374,127 @@ export class Library implements AdminApi {
       active: null,
     },
   ];
+  /** Work the queue gave up on. */
+  letterList: DeadLetters[] = [
+    { kind: "enrich", count: 12, stuck: 0, oldest: 1_766_390_000_000, newest: 1_766_395_000_000 },
+    { kind: "check", count: 3, stuck: 3, oldest: 1_766_200_000_000, newest: 1_766_210_000_000 },
+  ];
+  /** What the keeper knows: a day with something of everything on it. */
+  keeper: KeeperHealth | Failed = {
+    troubles: [{ what: "step", step: "retention" }, { what: "backup" }],
+    faults: [
+      {
+        worker: "api",
+        place: "GET /items/:value",
+        kind: "TypeError",
+        frame: "Library.getItem (index.js:120)",
+        count: 1204,
+        today: 7,
+        firstAt: 1_766_300_000_000,
+        lastAt: 1_766_400_000_000,
+      },
+    ],
+    backups: [
+      {
+        id: "2025-12-22-b",
+        startedAt: 1_766_368_800_000,
+        finishedAt: 1_766_368_900_000,
+        rows: 0,
+        bytes: 0,
+        files: 0,
+        filesBytes: 0,
+        error: "D1_ERROR: no such table: <b>items</b>",
+      },
+      {
+        id: "2025-12-21-a",
+        startedAt: 1_766_282_400_000,
+        finishedAt: 1_766_282_500_000,
+        rows: 48_213,
+        bytes: 9_400_000,
+        files: 31,
+        filesBytes: 52_000_000,
+        error: null,
+      },
+    ],
+    restores: [
+      {
+        id: "test-1",
+        kind: "test",
+        backup: "2025-12-21-a",
+        startedAt: 1_766_289_600_000,
+        finishedAt: 1_766_289_700_000,
+        rows: 48_213,
+        skipped: 0,
+        files: 200,
+        error: null,
+      },
+    ],
+  };
+  /**
+   * Feeds made from pages. One works; one fails, its page names a feed of its own now, and its
+   * name and entries try the portal's escaping.
+   */
+  feedList: ManagedFeedDetail[] = [
+    {
+      id: "feed-1",
+      address: "https://feeds.example/0a1b.atom",
+      title: "Engineering notes",
+      pageUrl: "https://notes.example/blog",
+      state: "active",
+      createdAt: T0,
+      lastRunAt: T0 + 3600_000,
+      nextRunAt: T0 + 4 * 3600_000,
+      lastFound: 12,
+      failingSince: null,
+      problem: null,
+      ownFeed: null,
+      lastReadAt: T0 + 2 * 3600_000,
+      recipe: { entry: "article.post", link: "h2 a", title: null, date: "time", summary: null },
+      entries: [
+        {
+          url: "https://notes.example/blog/queues",
+          title: "How we moved a queue",
+          published: T0 - 86_400_000,
+          summary: "In four steps.",
+        },
+      ],
+    },
+    {
+      id: "feed-2",
+      address: "https://feeds.example/2c3d.atom",
+      title: '<script>alert("feed")</script>',
+      pageUrl: "https://moved.example/news?tag=<b>",
+      state: "active",
+      createdAt: T0,
+      lastRunAt: T0 + 3600_000,
+      nextRunAt: T0 + 7 * 3600_000,
+      lastFound: 0,
+      failingSince: T0,
+      problem: "empty",
+      ownFeed: "https://moved.example/feed.xml",
+      lastReadAt: null,
+      recipe: { entry: 'li[class="a"]', link: null, title: "h3", date: null, summary: "p" },
+      entries: [
+        {
+          url: "https://moved.example/1",
+          title: "<img src=x>",
+          published: T0,
+          summary: null,
+        },
+      ],
+    },
+  ];
+  /** What a recipe finds, as the service answers it. */
+  preview: FeedPreview = {
+    entries: [
+      {
+        url: "https://notes.example/blog/found",
+        title: "Found <b>now</b>",
+        published: null,
+        summary: null,
+      },
+    ],
+  };
   log: AuditEntry[] = [
     {
       id: "a1",
@@ -447,11 +616,24 @@ export class Library implements AdminApi {
       reembedding: false,
       waitingRequests: this.requestList.length,
       openReports: this.reportList.length,
+      dataRequests: {
+        waiting: this.dataRequestList.filter((r) => r.answeredAt === null).length,
+        overdue: this.dataRequestList.filter((r) => r.overdue).length,
+      },
       latest: this.log,
     }));
   }
-  async members(token: string) {
-    return this.#call(token, "members", [], () => this.membersList);
+  async members(token: string, from = 0) {
+    return this.#call(
+      token,
+      "members",
+      [from],
+      (): PortalMembers => ({
+        total: this.membersList.length,
+        from,
+        members: this.membersList.slice(from, from + this.membersPage),
+      }),
+    );
   }
   /** As the service does: each change only from the state it applies to, never to an admin. */
   async changeMember(token: string, change: MemberChange, id: string) {
@@ -549,7 +731,13 @@ export class Library implements AdminApi {
       "statistics",
       [days],
       (): PortalStatistics =>
-        this.figures?.(days) ?? { days: [], closed: [], rolledAt: null, figures: {} },
+        this.figures?.(days) ?? {
+          days: [],
+          closed: [],
+          rolledAt: null,
+          figures: {},
+          month: { spentMicroEur: 0, ceilingMicroEur: 0 },
+        },
     );
   }
   async integrations(token: string) {
@@ -562,6 +750,75 @@ export class Library implements AdminApi {
       if (!service) return { error: "no such service" };
       service.on = on;
       return this.services;
+    });
+  }
+  async health(token: string) {
+    return this.#call(token, "health", [], () => this.keeper);
+  }
+  async letters(token: string) {
+    return this.#call(token, "letters", [], () => this.letterList);
+  }
+  async resendLetters(token: string, kind: string) {
+    return this.#call(token, "resendLetters", [kind], () => this.#answerLetters(kind));
+  }
+  async dropLetters(token: string, kind: string) {
+    return this.#call(token, "dropLetters", [kind], () => {
+      const there = this.letterList.find((letter) => letter.kind === kind);
+      if (!there?.stuck) return { error: "None of that kind waits for you any more." };
+      return this.#answerLetters(kind);
+    });
+  }
+  #answerLetters(kind: string) {
+    const there = this.letterList.find((letter) => letter.kind === kind);
+    if (!there) return { error: "There are no messages of that kind any more." };
+    this.letterList = this.letterList.filter((letter) => letter !== there);
+    return { count: there.count };
+  }
+  async feeds(token: string) {
+    return this.#call(token, "feeds", [], () => this.feedList);
+  }
+  #feed(id: string) {
+    return this.feedList.find((feed) => feed.id === id);
+  }
+  async feed(token: string, id: string) {
+    return this.#call(token, "feed", [id], () => this.#feed(id) ?? NO_FEED);
+  }
+  async previewFeed(token: string, id: string, recipe: unknown) {
+    return this.#call(token, "previewFeed", [id, recipe], () => {
+      if (!this.#feed(id)) return NO_FEED;
+      return (recipe as FeedRecipe).entry ? this.preview : { error: "A recipe needs an entry." };
+    });
+  }
+  async changeFeed(token: string, id: string, input: { title: string; recipe: unknown }) {
+    return this.#call(token, "changeFeed", [id, input], () => {
+      const feed = this.#feed(id);
+      if (!feed) return NO_FEED;
+      const recipe = input.recipe as FeedRecipe;
+      if (!recipe.entry) return { error: "A recipe needs an entry." };
+      return Object.assign(feed, { title: input.title, recipe });
+    });
+  }
+  async repairFeed(token: string, id: string) {
+    return this.#call(token, "repairFeed", [id], () => {
+      const feed = this.#feed(id);
+      if (!feed) return NO_FEED;
+      return { recipe: { ...feed.recipe, entry: "div.repaired" }, preview: this.preview };
+    });
+  }
+  async setFeedPaused(token: string, id: string, paused: boolean) {
+    return this.#call(token, "setFeedPaused", [id, paused], () => {
+      const feed = this.#feed(id);
+      return feed ? Object.assign(feed, { state: paused ? "paused" : "active" }) : NO_FEED;
+    });
+  }
+  async runFeed(token: string, id: string) {
+    return this.#call(token, "runFeed", [id], () => this.#feed(id) ?? NO_FEED);
+  }
+  async removeFeed(token: string, id: string) {
+    return this.#call(token, "removeFeed", [id], () => {
+      if (!this.#feed(id)) return NO_FEED;
+      this.feedList = this.feedList.filter((feed) => feed.id !== id);
+      return { ok: true } as const;
     });
   }
   async models(token: string) {
@@ -700,6 +957,18 @@ export class Library implements AdminApi {
   }
   async jobs(token: string) {
     return this.#call(token, "jobs", [], () => this.jobList);
+  }
+  async dataRequests(token: string) {
+    return this.#call(token, "dataRequests", [], () => this.dataRequestList);
+  }
+  async answerDataRequest(token: string, id: string, answer: string) {
+    return this.#call(token, "answerDataRequest", [id, answer], () => {
+      const request = this.dataRequestList.find((r) => r.id === id && r.answeredAt === null);
+      if (!answer.trim()) return { error: "Write an answer of at most 4000 characters." };
+      if (!request) return { error: "This request is gone or was answered already." };
+      Object.assign(request, { answer, answeredAt: Date.now(), overdue: false });
+      return { ok: true } as const;
+    });
   }
   async reports(token: string) {
     return this.#call(token, "reports", [], () =>

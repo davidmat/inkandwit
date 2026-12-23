@@ -1,4 +1,5 @@
 import { type Block, inlineText } from "@library/schema";
+import { isDrawingBlock } from "./drawing";
 
 /**
  * Corpus scoring from docs/test-corpus.md. Compares extractor output with the expected blocks.
@@ -67,8 +68,10 @@ export function units(blocks: Block[]): Unit[] {
             add("row", row.cells.map((cell) => inlineText(cell.content)).join(" | "));
           break;
         case "image":
+        case "video":
+        case "audio":
           // A caption is text the reader sees, so it can supply expected text. It is part of its
-          // picture, never boilerplate, so it does not count towards leakage.
+          // picture (or its video or recording), never boilerplate, so it does not count towards leakage.
           if (block.caption) add("caption", inlineText(block.caption));
           break;
       }
@@ -283,6 +286,43 @@ export function scorePage(expectedBlocks: Block[], outputBlocks: Block[]): PageS
     leaked,
     codeMismatches,
   };
+}
+
+/**
+ * A video, a recording, an embed or a drawing of a page, as `corpus/<slug>/media.json` lists it. A
+ * drawing has no address of its own: only that it was kept, and where, is counted (decision 1062).
+ */
+export type MediaItem = { type: "video" | "audio" | "embed"; src: string } | { type: "diagram" };
+
+/** The videos, recordings, embeds and drawings in a page's blocks, in order. */
+export function mediaIn(blocks: Block[]): MediaItem[] {
+  return blocks.flatMap((block): MediaItem[] => {
+    switch (block.type) {
+      case "video":
+      case "audio":
+        return [{ type: block.type, src: block.src }];
+      case "embed":
+        return [{ type: "embed", src: block.url }];
+      case "image":
+        return isDrawingBlock(block) ? [{ type: "diagram" }] : [];
+      case "list":
+        return block.items.flatMap(mediaIn);
+      case "quote":
+        return mediaIn(block.blocks);
+      default:
+        return [];
+    }
+  });
+}
+
+/** The Media measure (decisions 1045 and 1062): exactly the expected media, in order. */
+export function mediaPasses(expected: MediaItem[], output: MediaItem[]): boolean {
+  const key = (item: MediaItem) =>
+    item.type === "diagram" ? item.type : `${item.type} ${item.src}`;
+  return (
+    expected.length === output.length &&
+    expected.every((item, i) => key(item) === key(output[i] as MediaItem))
+  );
 }
 
 export function passes(score: PageScore): boolean {

@@ -236,8 +236,9 @@ const TRANSCRIPT: Block[] = [
 const YOUTUBE: ItemMedia = {
   itemId: "item1",
   player: { kind: "youtube", videoId: "q1Talk" },
-  transcript: { status: "done", source: "watch", error: null },
-  visual: { status: "none", scenes: [], error: null },
+  transcript: { status: "done", source: "watch", partial: false, error: null },
+  visual: { status: "none", scenes: [], partial: false, error: null },
+  body: [],
 };
 
 describe("capturing a moment in a video", () => {
@@ -305,6 +306,71 @@ describe("capturing a moment in a video", () => {
         image: { mediaType: "image/png", data: "RlJBTUU=" },
       }),
     );
+  });
+});
+
+describe("a video or a recording that was left part way (#533)", () => {
+  const left = (over: Partial<Item>) =>
+    makeItem({
+      id: "item1",
+      type: "video",
+      url: "https://www.youtube.com/watch?v=q1Talk",
+      progress: "in_progress",
+      ...over,
+    });
+  const shown = async (item: Item, startAt?: number) => {
+    const api = page(item, TRANSCRIPT, { media: vi.fn(async () => YOUTUBE) });
+    render(<ItemPage api={api} itemId="item1" {...(startAt === undefined ? {} : { startAt })} />);
+    return ((await screen.findByTitle("Video player")) as HTMLIFrameElement).src;
+  };
+
+  it("starts where it was left", async () => {
+    expect(await shown(left({ mediaPosition: 312.4, readingFraction: 0.4 }))).toContain(
+      "&start=312",
+    );
+  });
+
+  it("starts at its beginning when it was never played, or was played to its end", async () => {
+    expect(await shown(left({ mediaPosition: null, readingFraction: 0 }))).not.toContain("&start=");
+    cleanup();
+    expect(await shown(left({ mediaPosition: 590, readingFraction: 0.99 }))).not.toContain(
+      "&start=",
+    );
+  });
+
+  it("starts at the second a link asks for, not where it was left", async () => {
+    expect(await shown(left({ mediaPosition: 312, readingFraction: 0.4 }), 45)).toContain(
+      "&start=45",
+    );
+  });
+
+  it("is where a file starts too, and a place saved while it plays does not move it", async () => {
+    const item = left({ url: "upload:talk.mp4", mediaPosition: 120, readingFraction: 0.3 });
+    const saveProgress = vi.fn(async () => ({ ...item, mediaPosition: 126 }));
+    const api = page(item, TRANSCRIPT, {
+      saveProgress,
+      media: vi.fn(async () => ({
+        ...YOUTUBE,
+        player: { kind: "video" as const, src: "https://api.test/items/item1/file" },
+      })),
+    });
+    const { container } = render(<ItemPage api={api} itemId="item1" />);
+    const video = await waitFor(() => {
+      const element = container.querySelector("video");
+      if (!element) throw new Error("no player yet");
+      return element;
+    });
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(120);
+
+    // It plays on: the place is saved, the item comes back with it, and the player is left alone.
+    Object.defineProperty(video, "duration", { value: 400, configurable: true });
+    video.currentTime = 126;
+    fireEvent.timeUpdate(video);
+    await waitFor(() => expect(saveProgress).toHaveBeenCalled());
+    video.currentTime = 131;
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(131);
   });
 });
 

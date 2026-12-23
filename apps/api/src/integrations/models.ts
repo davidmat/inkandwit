@@ -11,7 +11,13 @@
  * `Models` reaches a model only through `serviceRunner`, which `modelsFor` wraps every runner
  * in, the tests' recorded ones too.
  */
-import { BudgetRefused, type Runner, type Workload } from "@library/ai";
+import {
+  BudgetRefused,
+  NO_TEXT_KEPT,
+  type Runner,
+  type WebSearchWithHeaders,
+  type Workload,
+} from "@library/ai";
 import type { Integration } from "@library/schema";
 import { through } from "./gateway";
 
@@ -50,8 +56,9 @@ export function serviceRunner(env: Pick<Env, "DB">, runner: Runner): Runner {
 
 /**
  * One web search through AI Gateway's Web Search API. The provider's key is the one stored in
- * the gateway under the alias `default`, or else gateway credits pay. The binding has no switch
- * for what the gateway's log keeps: a search's query and results are in it (#418).
+ * the gateway under the alias `default`, or else gateway credits pay. Like a model call it tells
+ * the gateway to keep no text, since a query is written from a member's Topics; the gateway does
+ * not follow that for a search yet, so its log still has it (#418, decisions 1032 and 1033).
  */
 export async function searchWeb(
   env: Pick<Env, "AI" | "AI_GATEWAY_ID">,
@@ -59,12 +66,10 @@ export async function searchWeb(
   body: unknown,
 ): Promise<unknown> {
   const { query, limit } = body as { query: string; limit?: number };
-  const response = await env.AI.websearch({
-    gatewayId: env.AI_GATEWAY_ID,
-    provider,
-    query,
-    ...(limit ? { limit } : {}),
-  });
+  const response = await (env.AI as WebSearchWithHeaders).websearch(
+    { gatewayId: env.AI_GATEWAY_ID, provider, query, ...(limit ? { limit } : {}) },
+    { extraHeaders: { ...NO_TEXT_KEPT } },
+  );
   if (!response.ok)
     // The status goes with the error: the gateway names the failure's kind from it, never from
     // the provider's own words in the message, which can say anything.

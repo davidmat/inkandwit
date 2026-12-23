@@ -70,8 +70,33 @@ export function passkeyInviteSql(
   return `INSERT INTO invites (id, token_hash, note, created_at, expires_at, user_id) SELECT '${id}', '${tokenHash}', 'Passkey link', ${now}, ${expiresAt}, u.id ${live} AND (SELECT COUNT(*) ${live}) = 1;`;
 }
 
+/**
+ * The statement that stores an invite for a new ordinary member of staging: the staging test
+ * account's (decision 940). It is made for staging only and never makes an admin, since staging
+ * has its admin already. It adds nothing while any account carries the name (paused or leaving too), or while an invite
+ * made by it for that name can still be used. The name it guards is the one the account is then
+ * registered with (`scripts/staging-account.ts register --name`, "Claude (test)" by default).
+ */
+export function memberInviteSql(
+  environment: string,
+  tokenHash: string,
+  now: number,
+  account: string,
+  days = FIRST_INVITE_DAYS,
+): string {
+  if (environment !== "staging") throw new Error("A member invite is made for staging only");
+  if (!isTokenHash(tokenHash)) throw new Error("Not a SHA-256 hash (64 lowercase hex characters)");
+  if (!account.trim()) throw new Error("A member invite names the account it is for");
+  const id = randomUUID();
+  const expiresAt = now + days * 86_400_000;
+  const note = quoted(`Staging test account: ${account.trim()}`);
+  // Not while any account has the name (a paused or leaving one may come back; a removed one has
+  // no row), nor while an invite made for it can still be used.
+  return `INSERT INTO invites (id, token_hash, note, created_at, expires_at) SELECT '${id}', '${tokenHash}', ${note}, ${now}, ${expiresAt} WHERE EXISTS (SELECT 1 FROM users WHERE admin = 1) AND NOT EXISTS (SELECT 1 FROM users WHERE name = ${quoted(account.trim())}) AND NOT EXISTS (SELECT 1 FROM invites WHERE note = ${note} AND used_at IS NULL AND revoked_at IS NULL AND expires_at > ${now});`;
+}
+
 const USAGE =
-  "Usage: node scripts/create-invite.ts token <staging|production> | insert <staging|production> <wrangler.jsonc> <hash> [passkey [account]]";
+  "Usage: node scripts/create-invite.ts token <staging|production> | insert <staging|production> <wrangler.jsonc> <hash> [first | passkey [account] | member <account>]";
 
 function main() {
   const [mode, environment, ...rest] = process.argv.slice(2);
@@ -85,8 +110,14 @@ function main() {
   }
   const [configPath, tokenHash, purpose = "first", account] = rest;
   if (mode !== "insert" || !configPath || !tokenHash) throw new Error(USAGE);
-  if (purpose !== "first" && purpose !== "passkey") throw new Error(USAGE);
+  if (purpose !== "first" && purpose !== "passkey" && purpose !== "member") throw new Error(USAGE);
   const passkey = purpose === "passkey";
+  const member = purpose === "member";
+  const statement = member
+    ? memberInviteSql(environment, tokenHash, Date.now(), account ?? "")
+    : passkey
+      ? passkeyInviteSql(tokenHash, Date.now(), account)
+      : firstInviteSql(tokenHash, Date.now());
   const output = execFileSync(
     "pnpm",
     [
@@ -102,21 +133,21 @@ function main() {
       configPath,
       "--json",
       "--command",
-      passkey
-        ? passkeyInviteSql(tokenHash, Date.now(), account)
-        : firstInviteSql(tokenHash, Date.now()),
+      statement,
     ],
     { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
   );
   const changes = (JSON.parse(output) as { meta?: { changes?: number } }[])[0]?.meta?.changes ?? 0;
   if (changes !== 1)
     throw new Error(
-      passkey
-        ? `${environment} has no single account ${account ? "of that name" : "with admin rights"}.`
-        : `${environment} already has an account: make invites in its admin portal instead.`,
+      member
+        ? `${environment} has no admin yet, or an open account named ${account} exists already.`
+        : passkey
+          ? `${environment} has no single account ${account ? "of that name" : "with admin rights"}.`
+          : `${environment} already has an account: make invites in its admin portal instead.`,
     );
   console.log(
-    `Stored a ${passkey ? "passkey link" : "first invite"} for ${environment}, valid for one day.`,
+    `Stored a ${member ? "member invite" : passkey ? "passkey link" : "first invite"} for ${environment}, valid for one day.`,
   );
 }
 

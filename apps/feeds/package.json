@@ -1,0 +1,25 @@
+{
+  "name": "@library/feeds",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Makes feeds for pages that have none (docs/generated-feeds.md).",
+  "scripts": {
+    "dev": "wrangler d1 migrations apply DB --local && wrangler dev --port 8793",
+    "build": "wrangler deploy --dry-run --outdir dist",
+    "typegen": "wrangler types",
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@library/schema": "workspace:*",
+    "@library/sources": "workspace:*",
+    "hono": "^4.13.26"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.4",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.1"
+  }
+}

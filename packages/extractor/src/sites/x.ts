@@ -28,6 +28,20 @@ export interface XMedia {
   /** The image, or the video's poster frame. */
   src: string;
   alt: string;
+  /**
+   * The video's file, when the X API named one (decision 1044). A page on x.com plays from a
+   * `blob:` address, which plays nowhere else, so a post read from the page has the poster alone.
+   */
+  file?: string;
+  /** The video's length in seconds. */
+  duration?: number;
+  /** A silent clip that repeats: what X calls a GIF. */
+  loop?: boolean;
+  /**
+   * Set on a video the X API was asked the file of (decision 1058), whether it named one or not.
+   * A kept video without it was read before files were asked for, and is read again.
+   */
+  asked?: 1;
 }
 
 export interface XPostData {
@@ -55,7 +69,7 @@ export interface XArticle {
   title: string | null;
   cover: string | null;
   html: string;
-  /** How the X API reader laid the Article out; 2 since its pictures and headings (#346). */
+  /** How the X API reader laid the Article out; 3 since its videos play (decision 1044). */
   layout?: number;
 }
 
@@ -436,6 +450,26 @@ function escapeHtml(text: string): string {
     .replace(/"/g, "&quot;");
 }
 
+/**
+ * A video's file as the element the extractor turns into a `video` block: its poster, its length
+ * (as MediaWiki writes it) and whether it is a silent clip that repeats.
+ */
+export function xVideoHtml(video: {
+  file: string;
+  src: string;
+  duration?: number;
+  loop?: boolean;
+}): string {
+  const attributes = [
+    `src="${escapeHtml(video.file)}"`,
+    `poster="${escapeHtml(video.src)}"`,
+    video.duration ? `data-durationhint="${video.duration}"` : "",
+    video.loop ? "loop muted" : "controls",
+    'preload="none"',
+  ].filter(Boolean);
+  return `<video ${attributes.join(" ")}></video>`;
+}
+
 function runsHtml(runs: XRun[]): string {
   return runs
     .map((run) => {
@@ -457,7 +491,11 @@ function postHtml(post: Omit<XPostData, "quoted">): string {
   const media = post.media
     .map(
       (m) =>
-        `<figure data-kind="${m.kind}"><img src="${escapeHtml(m.src)}" alt="${escapeHtml(m.alt)}"></figure>`,
+        `<figure data-kind="${m.kind}">${
+          m.file
+            ? xVideoHtml({ ...m, file: m.file })
+            : `<img src="${escapeHtml(m.src)}" alt="${escapeHtml(m.alt)}">`
+        }</figure>`,
     )
     .join("");
   const card = post.card
@@ -516,14 +554,22 @@ function postBlocks(post: Omit<XPostData, "quoted">, doc?: Document): Block[] {
   const blocks: Block[] = post.text.map((runs) => ({ type: "paragraph", content: inlines(runs) }));
   for (const item of post.media)
     blocks.push(
-      item.kind === "video"
+      item.file
         ? {
-            type: "image",
-            src: item.src,
-            alt: item.alt,
-            caption: [{ text: "Video", href: post.url || ORIGIN }],
+            type: "video",
+            src: item.file,
+            poster: item.src,
+            ...(item.duration ? { duration: item.duration } : {}),
+            ...(item.loop ? { loop: true } : {}),
           }
-        : { type: "image", src: item.src, alt: item.alt },
+        : item.kind === "video"
+          ? {
+              type: "image",
+              src: item.src,
+              alt: item.alt,
+              caption: [{ text: "Video", href: post.url || ORIGIN }],
+            }
+          : { type: "image", src: item.src, alt: item.alt },
     );
   if (post.card)
     blocks.push({

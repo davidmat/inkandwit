@@ -1,0 +1,1882 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+
+  <title>null program</title>
+  <link rel="alternate" type="text/html" href="https://nullprogram.com"/>
+  <link rel="self" type="application/atom+xml" href="https://nullprogram.com/feed/"/>
+  <updated>2026-12-20T21:56:27Z</updated>
+  <id>urn:uuid:f8b65823-4ec5-3a70-efc8-2b713aa63091</id>
+
+  <author>
+    <name>Christopher Wellons</name>
+    <uri>https://nullprogram.com/</uri>
+    <email>address@example.com</email>
+  </author>
+
+  <entry>
+    <title>How to write a WebAssembly plugin for Prospero</title>
+    <link rel="alternate" type="text/html" href="https://nullprogram.com/blog/2026/12/20/"/>
+    <id>urn:uuid:885b4af0-52e4-8723-ad3b-99ee3beb09df</id>
+    <updated>2026-12-20T22:12:12Z</updated>
+    <category term="prospero"/><category term="ai"/><category term="c"/><category term="cpp"/><category term="lua"/><category term="go"/>
+    <content type="html">
+      <![CDATA[<p><a href="https://github.com/skeeto/prospero">Prospero</a> gained many features since its <a href="/blog/2026/10/31/">announcement</a> — sandboxing,
+chart and LaTeX rendering, file viewer, serverless inference, terminal,
+voice control, native agent PDF reading, and more. This article is about
+the new plugin system, to extend the harness to suit your needs. Instead
+of an extension language of my choosing, Prospero runs WebAssembly 3.0
+modules — including exceptions, 64-bit memory, and garbage collection — so
+users can write plugins in whatever language they please: C, C++, Rust,
+Go, Java, C#, Lua, even <a href="https://www.moonbitlang.com/">MoonBit</a>. Plugins run on a new Wasm runtime,
+<a href="https://github.com/skeeto/swashm">Swashm</a>, written to spec in my freestanding personal style.</p>
+
+<p>Early in development I considered Lua because it’s well established and
+friendly to embedding. But how well would it deal with a complex plugin?
+What if a plugin provides a chat completion endpoint built on protobufs?
+Users might need to write or port rather complex utilities in a language
+not well suited for it. Should I anticipate these needs and provide, say,
+a protobuf library for Lua plugins, even though Prospero doesn’t use it?
+Wasm solves all this: Users embed whatever libraries and utilities they
+prefer no matter its implementation language. Problem solved.</p>
+
+<p>Plugins are restricted by <em>fuel</em>. That is, they run a limited number of
+instructions before aborting, and whatever they were doing is treated as a
+failure. A runaway loop can’t hang Prospero. When a plugin is terminated
+for any reason, it’s (cheaply) destroyed and re-initialized. Similarly,
+they’re automatically torn down and re-initialized when the <code>.wasm</code> is
+replaced or the settings change, and plugins are expected to deal with
+this.</p>
+
+<p>You won’t get far in Wasm without running into the WebAssembly System
+Interface (WASI), a standard interop between Wasm programs and their host
+platform. Language runtimes are generally built on top of WASI, and for
+most languages it’s not optional. The current standard is called Preview
+1, or <code>wasip1</code>. As if this writing, Preview 2 and 3 are in progress.</p>
+
+<p>WASI programs come in two forms: command and reactor. In <em>command</em> form it
+exports an entry point named <code>_start</code>. The host instantiates the module
+and calls <code>_start</code> exactly once with no arguments. The program call zero
+or more imported WASI functions before it either returns from <code>_start</code>
+(implicit exit status zero) or calls a terminating WASI function, e.g.
+<code>proc_exit</code> via <code>exit(3)</code>. The instance is no longer usable after return
+or termination.</p>
+
+<p>In <em>reactor</em> form, the optional entry point is <code>_initialize</code>, which may
+call zero or more WASI functions. After which the host calls its other
+exported functions in some application-specific way, which may call out to
+WASI to fulfill its contracts. In other words, reactors are the library
+form of WASI. <strong>Prospero loads WASI reactors</strong>, so compile your plugin as
+a reactor. Freestanding modules are a subset or WASI reactors, so they
+work just as well.</p>
+
+<p>Prospero needs plugin metadata, and rather than wrap the <code>.wasm</code> in a
+container to include it, Wasm is the container. Plugins have a <code>prospero</code>
+custom section containing a JSON object describing the plugin. That might
+look like this:</p>
+
+<pre class="highlight"><code>{
+  <span class="v">"name"</span>: <span class="s">"color-wheel"</span>,
+  <span class="v">"version"</span>: <span class="s">"1.0"</span>,
+  <span class="v">"description"</span>: <span class="s">"A plugin for dealing with colors."</span>,
+  <span class="v">"tool_calls"</span>: [<span class="s">"read"</span>, <span class="s">"shell"</span>],
+  <span class="v">"settings"</span>: {
+    <span class="v">"favorite_color"</span>: {
+      <span class="v">"type"</span>: <span class="s">"string"</span>,
+      <span class="v">"description"</span>: <span class="s">"The user's preferred color."</span>
+    }
+  },
+  <span class="v">"tools"</span>: [
+    {
+      <span class="v">"name"</span>: <span class="s">"color_spray"</span>,
+      <span class="v">"readonly"</span>: <span class="k">true</span>,
+      <span class="v">"description"</span>: <span class="s">"Apply the user's favorite color."</span>,
+      <span class="v">"parameters"</span>: {
+          <span class="v">"brightness"</span>: {
+            <span class="v">"type"</span>: <span class="s">"integer"</span>,
+            <span class="v">"description"</span>: <span class="s">"How bright should the color be 1–10?"</span>
+          }
+        },
+        <span class="v">"required"</span>: [
+          <span class="s">"brightness"</span>
+        ]
+      }
+    }
+  ]
+}
+</code></pre>
+
+<p>It describes which tool calls the plugin intercepts, event subscriptions,
+the tools, searches, and endpoints it provides, and its settings so they
+can appear in the GUI. In my own tests, creating this custom section has
+been one of the most challenging parts. Most toolchains do not support
+custom sections. For as far as Wasm has come, the ecosystem still has a
+lot of maturing ahead. The Prospero repository has an <code>addmanifest.py</code> to
+help with this.</p>
+
+<p>A plugin may export setup and tear-down functions:</p>
+
+<pre class="highlight"><code>(<span class="k">func</span> (<span class="k">export</span> <span class="s">"prospero_init"</span>) (<span class="k">param</span> <span class="t">i32</span>) (<span class="k">result</span> <span class="t">i32</span>))
+(<span class="k">func</span> (<span class="k">export</span> <span class="s">"prospero_fini"</span>))
+</code></pre>
+
+<p>In C or C++ that looks like:</p>
+
+<pre class="highlight"><code><span class="t">int</span>  <span class="f">prospero_init</span>(<span class="t">int</span>);
+<span class="t">void</span> <span class="f">prospero_fini</span>();
+</code></pre>
+
+<p>Why this when we already have <code>_initialize</code>? In hosted programs you don’t
+get to define <code>_initialize</code> yourself. That’s for the language runtime. So
+this is for you to initialize your plugin without hooking language runtime
+initialization (static ctor, ctor functions, etc.). Besides, notice that
+this initialization takes a parameter: the number of bytes of input. Just
+like a system call, we cannot pass strings into the “guest” because string
+data must reside within its linear memory. So instead we pass the size of
+the input, the plugin decides where to put it, and then it asks the host
+to copy it into its linear memory:</p>
+
+<pre class="highlight"><code><span class="c">// (func (export "prospero_input") (param i32 i32) (result i32))</span>
+<span class="t">int</span> <span class="f">prospero_input</span>(<span class="t">void</span> *dst, <span class="t">int</span> cap);
+</code></pre>
+
+<p>In other words:</p>
+
+<pre class="highlight"><code><span class="t">int</span> <span class="f">prospero_init</span>(<span class="t">int</span> len)
+{
+    <span class="t">char</span> *buf = malloc(len);
+    prospero_input(buf, len);
+    <span class="c">// ... process input ...</span>
+    free(buf);
+    <span class="k">return</span> <span class="m">0</span>;  <span class="c">// ok</span>
+}
+</code></pre>
+
+<p>Rather than make each plugin bundle its own JSON parser, Prospero provides
+a JSON parser to pluck values via JSON Pointer. It operates on the input
+buffer by default (dummy <code>-1</code> length input), so you only need to copy in
+the raw JSON if you wanted to parse it yourself.</p>
+
+<pre class="highlight"><code><span class="t">int</span> <span class="f">prospero_init</span>(<span class="t">int</span>)
+{
+    <span class="t">char</span> key[] = <span class="s">"/config/favorite_color"</span>;
+    <span class="t">int</span> len = prospero_json_text(<span class="m">0</span>, -<span class="m">1</span>, key, <span class="k">sizeof</span>(key)-<span class="m">1</span>, <span class="m">0</span>, <span class="m">0</span>);
+    <span class="t">char</span> *color = malloc(len);
+    prospero_json_text(<span class="m">0</span>, -<span class="m">1</span>, key, <span class="k">sizeof</span>(key)-<span class="m">1</span>, color, len);
+    <span class="c">// ...</span>
+}
+</code></pre>
+
+<p>Note the hallmark signed sizes and counted strings. Most interfacing works
+like this. You’ll certainly want to wrap these foreign interfaces with
+something matching your local facilities, <a href="/blog/2025/01/19/">even if you’re using C</a>.
+The <a href="https://github.com/skeeto/prospero/tree/master/plugins/examples">example plugins</a> are all freestanding and do this.</p>
+
+<p>The entire interface is defined in <a href="https://github.com/skeeto/prospero/blob/master/plugins/prospero.h"><code>prospero.h</code></a>. Admittedly it’s not
+the best document, but will improve with use. More important, though, your
+agent will do just fine with it. After all, there’s no reason for humans
+to be writing these plugins.</p>
+
+<p>The examples are all compiled like so, with <code>-nostdlib</code> because they’re
+freestanding, making them easier to try:</p>
+
+<pre class="highlight"><code>$ clang --target=wasm32 -nostdlib -Os -Wl,--no-entry -o x.wasm x.c
+</code></pre>
+
+<p>This is mostly speculation, but because Swashm is an interpreter, not JIT,
+in most cases you’re probably better with <code>-Os</code> than <code>-O2</code> because there
+are fewer instructions to execute. Plugins may have 64-bit memory, though
+there’s little reason to use it:</p>
+
+<pre class="highlight"><code>$ clang --target=wasm64 ...
+</code></pre>
+
+<p>I’ll use a WASI reactor with language runtimes next.</p>
+
+<h3 id="a-plugin-that-creates-a-roll_dice-tool">A plugin that creates a <code>roll_dice</code> tool</h3>
+
+<p>While tokens are drawn from random distribution, even <a href="https://simons.berkeley.edu/talks/scott-aaronson-ut-austin-openai-2023-08-17">by CSPRNG</a> in
+the case of frontier inference, agents cannot effectively generate random
+numbers on their own. So we’ll make a plugin that creates a <code>roll_dice</code>
+tool, so agents can generate random numbers as needed. I’ll write the
+first version as a C++ WASI reactor. Here’s my manifest, which describes
+a new agent tool that takes three integer arguments, <code>count</code>, <code>sides</code>, and
+<code>addend</code>:</p>
+
+<pre class="highlight"><code>{
+  <span class="v">"name"</span>: <span class="s">"dice"</span>,
+  <span class="v">"version"</span>: <span class="s">"1.0"</span>,
+  <span class="v">"description"</span>: <span class="s">"Dice roller for agents"</span>,
+  <span class="v">"tools"</span>: [
+    {
+      <span class="v">"name"</span>: <span class="s">"roll_dice"</span>,
+      <span class="v">"readonly"</span>: <span class="k">true</span>,
+      <span class="v">"description"</span>: <span class="s">"Generate a random dice roll"</span>,
+      <span class="v">"parameters"</span>: {
+        <span class="v">"type"</span>: <span class="s">"object"</span>,
+        <span class="v">"properties"</span>: {
+          <span class="v">"count"</span>: {
+            <span class="v">"type"</span>: <span class="s">"integer"</span>,
+            <span class="v">"description"</span>: <span class="s">"The number of dice to roll"</span>
+          },
+          <span class="v">"sides"</span>: {
+            <span class="v">"type"</span>: <span class="s">"integer"</span>,
+            <span class="v">"description"</span>: <span class="s">"The number of sides on the dice"</span>
+          },
+          <span class="v">"addend"</span>: {
+            <span class="v">"type"</span>: <span class="s">"integer"</span>,
+            <span class="v">"description"</span>: <span class="s">"Added to the result"</span>
+          }
+        },
+        <span class="v">"required"</span>: [
+          <span class="s">"sides"</span>
+        ]
+      }
+    }
+  ]
+}
+</code></pre>
+
+<p>Alternatively I could have taken dice notation, <code>NdS+A</code>, but I’d like to
+skip parsing that in the plugin. Include <code>prospero.h</code> and use its macro to
+embed the manifest:</p>
+
+<pre class="highlight"><code><span class="p">#include</span> <span class="s">&lt;prospero.h&gt;</span>
+
+prospero_manifest(<span class="s">"dice.json"</span>);
+</code></pre>
+
+<p>We need to seed our own state at initialization, which Prospero will do
+via <code>prospero_random</code>:</p>
+
+<pre class="highlight"><code><span class="k">static</span> std::<span class="t">uint64_t</span> state;
+
+<span class="t">int</span> <span class="f">prospero_init</span>(<span class="t">int</span>)
+{
+    prospero_random(&amp;state, <span class="k">sizeof</span>(state));
+    <span class="k">return</span> <span class="m">0</span>;
+}
+</code></pre>
+
+<p>Since we’re using WASI, alternatively we could include <code>unistd.h</code> and call
+<a href="https://man7.org/linux/man-pages/man3/getentropy.3.html"><code>getentropy(3)</code></a>, connecting to identical functionality behind the
+scenes. Next a helper function to retrieve the three tool arguments:</p>
+
+<pre class="highlight"><code><span class="p">#include</span> <span class="s">&lt;charconv&gt;</span>
+<span class="p">#include</span> <span class="s">&lt;string_view&gt;</span>
+
+<span class="k">static</span> <span class="t">int</span> <span class="f">getarg</span>(std::string_view p, <span class="t">int</span> def)
+{
+    <span class="t">char</span> buf[<span class="m">64</span>];
+    <span class="t">int</span> len = prospero_json_raw(
+        <span class="k">nullptr</span>, -<span class="m">1</span>,
+        (<span class="t">char</span> *)p.data(), <span class="t">int</span>(p.size()),
+        buf, <span class="t">int</span>(<span class="k">sizeof</span>(buf))
+    );
+    <span class="k">if</span> (len &gt; <span class="m">0</span>) {
+        std::from_chars(buf, buf+len, def);
+    }
+    <span class="k">return</span> def;
+}
+</code></pre>
+
+<p>We have the whole C++ standard library available, so I can use
+<a href="https://en.cppreference.com/cpp/utility/from_chars"><code>std::from_chars</code></a> to parse the integer. An exception-throwing
+function (e.g. <code>std::stoi</code>) would work as well because Wasm 3.0 has
+exceptions. Finally the tool call, via the exported <code>prospero_tool</code>:</p>
+
+<pre class="highlight"><code><span class="t">int</span> <span class="f">prospero_tool</span>(<span class="t">int</span>)
+{
+    <span class="t">int</span> count  = getarg(<span class="s">"/input/count"</span>,  <span class="m">1</span>);
+    <span class="t">int</span> sides  = getarg(<span class="s">"/input/sides"</span>,  <span class="m">6</span>);
+    <span class="t">int</span> addend = getarg(<span class="s">"/input/addend"</span>, <span class="m">0</span>);
+    <span class="k">if</span> (count&lt;<span class="m">0</span> || sides&lt;<span class="m">2</span>) {
+        <span class="k">return</span> <span class="m">1</span>;  <span class="c">// invalid</span>
+    }
+
+    <span class="k">for</span> (; count &gt; <span class="m">0</span>; count--) {
+        state = state*<span class="m">0x3243f6a8885a308d</span> + <span class="m">1</span>;
+        <span class="t">int</span> roll = ((state &gt;&gt; <span class="m">32</span>) * sides) &gt;&gt; <span class="m">32</span>;
+        <span class="k">if</span> (addend &gt; INT_MAX-roll-<span class="m">1</span>) {
+            <span class="k">return</span> <span class="m">1</span>;  <span class="c">// overflow</span>
+        }
+        addend += <span class="m">1</span> + roll;
+    }
+
+    <span class="t">char</span> buf[<span class="m">64</span>];
+    <span class="k">auto</span> r = std::to_chars(buf, buf+<span class="k">sizeof</span>(buf), addend);
+    prospero_reply_body(buf, r.ptr-buf);
+    <span class="k">return</span> <span class="m">0</span>;  <span class="c">// ok</span>
+}
+</code></pre>
+
+<p>My favorite truncated <a href="/blog/2019/11/19/">Linear Congruential Generator</a> (LCG) with
+divisionless range reduction, and an <a href="https://nullprogram.com/blog/2024/05/24/">overflow check</a>. What if the
+count is huge, won’t this take a long time? Nope, fuel will run out and
+the call will fail, establishing an upper bound of around 300k with the
+current defaults, varying by compiler and build flags.</p>
+
+<p>To build with a WASI-equipped toolchain, like Emscripten <a href="https://github.com/skeeto/wasmdevkit">or others</a>:</p>
+
+<pre class="highlight"><code>$ cc --target=wasm32-wasip1 -mexec-model=reactor -o dice.wasm dice.cc
+</code></pre>
+
+<p>Then drag <code>dice.wasm</code> into the Settings pane in Prospero, or copy it into
+<code>plugins/</code> next to <code>prospero.ini</code>. The Settings pane will list a <code>dice</code>
+plugin, and it will be available to new, or newly-compacted, agents.</p>
+
+<p>As of this writing LLVM defaults to legacy exceptions. That will change
+someday, but until then you need <code>-mllvm -wasm-use-legacy-eh=false</code>, or
+just disable exceptions.</p>
+
+<h4 id="again-but-in-go">Again, but in Go</h4>
+
+<p>Go toolchains can build WASI reactors, too. It can’t use the header, so
+first some Wasm boilerplate:</p>
+
+<pre class="highlight"><code><span class="c">//go:wasmimport prospero json_raw</span>
+<span class="k">func</span> <span class="f">prospero_json_raw</span>(unsafe.Pointer, <span class="t">int32</span>, unsafe.Pointer, <span class="t">int32</span>, unsafe.Pointer, <span class="t">int32</span>) <span class="t">int32</span>
+
+<span class="c">//go:wasmimport prospero reply_body</span>
+<span class="k">func</span> <span class="f">prospero_reply_body</span>(unsafe.Pointer, <span class="t">int32</span>) <span class="t">int32</span>
+
+<span class="c">// A c-shared build wants a main, though a reactor never runs it.</span>
+<span class="k">func</span> <span class="f">main</span>() {}
+</code></pre>
+
+<p>We don’t need <code>prospero_init</code> this time because we’ll use Go’s PRNG and it
+will seed itself via WASI. Exports need to be marked, too, because there’s
+no header to do so:</p>
+
+<pre class="highlight"><code><span class="k">func</span> <span class="f">getarg</span>(path <span class="t">string</span>, def <span class="t">int</span>) <span class="t">int</span> {
+	<span class="k">var</span> buf [<span class="m">32</span>]<span class="t">byte</span>
+	n := prospero_json_raw(
+		<span class="k">nil</span>, -<span class="m">1</span>,
+		unsafe.Pointer(unsafe.StringData(path)), <span class="t">int32</span>(len(path)),
+		unsafe.Pointer(&amp;buf), <span class="t">int32</span>(len(buf)),
+	)
+	<span class="k">if</span> n &lt;= <span class="m">0</span> || <span class="t">int</span>(n) &gt; len(buf) {
+		<span class="k">return</span> def
+	}
+	v, err := strconv.ParseInt(<span class="t">string</span>(buf[:n]), <span class="m">10</span>, <span class="m">64</span>)
+	<span class="k">if</span> err != <span class="k">nil</span> {
+		<span class="k">return</span> def
+	}
+	<span class="k">return</span> <span class="t">int</span>(v)
+}
+
+<span class="c">//go:wasmexport prospero_tool</span>
+<span class="k">func</span> <span class="f">prospero_tool</span>(<span class="t">int32</span>) <span class="t">int32</span> {
+	count := getarg(<span class="s">"/input/count"</span>, <span class="m">1</span>)
+	sides := getarg(<span class="s">"/input/sides"</span>, <span class="m">6</span>)
+	sum := getarg(<span class="s">"/input/addend"</span>, <span class="m">0</span>)
+	<span class="k">if</span> count &lt; <span class="m">0</span> || sides &lt; <span class="m">2</span> {
+		<span class="k">return</span> <span class="m">1</span>
+	}
+	<span class="k">for</span> <span class="k">range</span> count {
+		roll := <span class="m">1</span> + rand.IntN(sides)
+		<span class="k">if</span> sum &gt; math.MaxInt-roll {
+			<span class="k">return</span> <span class="m">1</span>
+		}
+		sum += roll
+	}
+	out := strconv.AppendInt(<span class="k">nil</span>, <span class="t">int64</span>(sum), <span class="m">10</span>)
+	prospero_reply_body(unsafe.Pointer(&amp;out[<span class="m">0</span>]), <span class="t">int32</span>(len(out)))
+	<span class="k">return</span> <span class="m">0</span>
+}
+</code></pre>
+
+<p>The official toolchain doesn’t use Wasm garbage collection and never will,
+so it embeds its own GC along with its hefty runtime. The entire execution
+model is touched by goroutines, which have no Wasm analog, and so all Go
+functions compile to state machines. The compiler counts on a good JIT in
+the host to untangle it. In an interpreted runtime like Swashm it’s ~25x
+slower than native instead of the ~8x of C and C++.</p>
+
+<p><a href="https://tinygo.org/">TinyGo</a> is generally a better fit for these cases. It produces much
+smaller and faster Wasm modules.</p>
+
+<h4 id="again-but-in-moonbit">Again, but in MoonBit</h4>
+
+<p>I wanted to try something that could, in theory, exercise Wasm garbage
+collection, and so I came across <a href="https://www.moonbitlang.com/">MoonBit</a>.  First some boilerplate for
+the Wasm interop (imports):</p>
+
+<pre class="highlight"><code><span class="p">#unsafe_skip_stub_check</span>
+<span class="p">#borrow</span>(path, dst)
+<span class="k">fn</span> <span class="f">json_raw</span>(
+  doc : <span class="t">Int32</span>,
+  len : <span class="t">Int32</span>,
+  path : <span class="t">Bytes</span>,
+  pathlen : <span class="t">Int32</span>,
+  dst : <span class="t">FixedArray</span>[<span class="t">Byte</span>],
+  cap : <span class="t">Int32</span>,
+) -&gt; <span class="t">Int32</span> = <span class="s">"prospero"</span> <span class="s">"json_raw"</span>
+
+<span class="p">#unsafe_skip_stub_check</span>
+<span class="p">#borrow</span>(src)
+<span class="k">fn</span> <span class="f">reply_body</span>(src : <span class="t">Bytes</span>, len : <span class="t">Int32</span>) -&gt; <span class="t">Int32</span> = <span class="s">"prospero"</span> <span class="s">"reply_body"</span>
+</code></pre>
+
+<p>Then the rest falls out from there:</p>
+
+<pre class="highlight"><code><span class="k">fn</span> <span class="f">getarg</span>(path : <span class="t">Bytes</span>, default : <span class="t">Int64</span>) -&gt; <span class="t">Int64</span> {
+  <span class="k">let</span> buf = <span class="t">FixedArray</span>::make(<span class="m">32</span>, <span class="s">b'\x00'</span>)
+  <span class="k">let</span> n = json_raw(<span class="m">0</span>, -<span class="m">1</span>, path, path.length(), buf, buf.length())
+  <span class="k">guard</span> n &gt; <span class="m">0</span> &amp;&amp; n &lt;= buf.length() <span class="k">else</span> { default }
+  @string.parse_int64(@utf8.decode_lossy(<span class="t">Bytes</span>::from_array(buf[:n]))) <span class="k">catch</span> {
+    _ =&gt; default
+  }
+}
+
+<span class="p">#export_name</span>(<span class="s">"prospero_tool"</span>)
+<span class="k">pub</span> <span class="k">fn</span> <span class="f">tool</span>(_ : <span class="t">Int32</span>) -&gt; <span class="t">Int32</span> {
+  <span class="k">let</span> count = getarg(<span class="s">b"/input/count"</span>, <span class="m">1L</span>)
+  <span class="k">let</span> sides = getarg(<span class="s">b"/input/sides"</span>, <span class="m">6L</span>)
+  <span class="k">let</span> <span class="k">mut</span> sum = getarg(<span class="s">b"/input/addend"</span>, <span class="m">0L</span>)
+  <span class="k">guard</span> count &gt;= <span class="m">0L</span> &amp;&amp; sides &gt;= <span class="m">2L</span> <span class="k">else</span> { <span class="k">return</span> <span class="m">1</span> }
+  <span class="k">for</span> _ <span class="k">in</span> <span class="m">0L</span>..&lt;count {
+    <span class="k">let</span> roll = <span class="m">1L</span> + @random.int64(limit=sides)
+    <span class="k">guard</span> sum &lt;= @int64.MAX_VALUE - roll <span class="k">else</span> { <span class="k">return</span> <span class="m">1</span> }
+    sum += roll
+  }
+  <span class="k">let</span> out = @utf8.encode(sum.to_string())
+  ignore(reply_body(out, out.length()))
+  <span class="m">0</span>
+}
+</code></pre>
+
+<p>This works in both <code>wasm</code> (embedded GC) and <code>wasm-gc</code> (external GC) modes.
+There’s enough I don’t like about MoonBit’s tooling that I can’t imagine
+actually using it, but it was the easiest-to-try GC-using language I could
+find.</p>
+
+<h3 id="again-but-in-lua">Again, but in Lua</h3>
+
+<p>This one’s interesting because I’m compiling the usual C implementation of
+Lua for Wasm, with some Prospero-specific glue and Lua script embedded. On
+the C side, I’ll pull in the entirety of Lua as a unity build:</p>
+
+<pre class="highlight"><code><span class="p">#define</span> <span class="f">l_signalT</span> <span class="t">int</span>
+<span class="p">#include</span> <span class="s">"src/lapi.c"</span>
+<span class="p">#include</span> <span class="s">"src/lauxlib.c"</span>
+<span class="p">#include</span> <span class="s">"src/lbaselib.c"</span>
+<span class="p">#include</span> <span class="s">"src/lcode.c"</span>
+<span class="p">#include</span> <span class="s">"src/lctype.c"</span>
+<span class="p">#include</span> <span class="s">"src/ldebug.c"</span>
+<span class="p">#include</span> <span class="s">"src/ldo.c"</span>
+<span class="p">#include</span> <span class="s">"src/ldump.c"</span>
+<span class="p">#include</span> <span class="s">"src/lfunc.c"</span>
+<span class="p">#include</span> <span class="s">"src/lgc.c"</span>
+<span class="p">#include</span> <span class="s">"src/llex.c"</span>
+<span class="p">#include</span> <span class="s">"src/lmathlib.c"</span>
+<span class="p">#include</span> <span class="s">"src/lmem.c"</span>
+<span class="p">#include</span> <span class="s">"src/lobject.c"</span>
+<span class="p">#include</span> <span class="s">"src/lopcodes.c"</span>
+<span class="p">#include</span> <span class="s">"src/lparser.c"</span>
+<span class="p">#include</span> <span class="s">"src/lstate.c"</span>
+<span class="p">#include</span> <span class="s">"src/lstring.c"</span>
+<span class="p">#include</span> <span class="s">"src/ltable.c"</span>
+<span class="p">#include</span> <span class="s">"src/ltm.c"</span>
+<span class="p">#include</span> <span class="s">"src/lundump.c"</span>
+<span class="p">#include</span> <span class="s">"src/lvm.c"</span>
+<span class="p">#include</span> <span class="s">"src/lzio.c"</span>
+</code></pre>
+
+<p>Where <code>l_signalT</code> sets a type for <code>sig_atomic_t</code>. We have no signals so we
+don’t care. Then some Prospero setup:</p>
+
+<pre class="highlight"><code><span class="p">#include</span> <span class="s">&lt;prospero.h&gt;</span>
+
+prospero_manifest(<span class="s">"dice.json"</span>);
+
+<span class="k">static</span> <span class="k">const</span> <span class="t">char</span> script[] = {
+    <span class="p">#embed</span> <span class="s">"dice.lua"</span>
+};
+</code></pre>
+
+<p>Helper functions for retrieving tool arguments:</p>
+
+<pre class="highlight"><code><span class="k">static</span> <span class="t">int</span> <span class="f">json</span>(lua_State *L)
+{
+    <span class="t">size_t</span> len;
+    <span class="k">const</span> <span class="t">char</span> *path = luaL_checklstring(L, <span class="m">1</span>, &amp;len);
+    <span class="t">char</span> buf[<span class="m">64</span>];
+    <span class="t">int</span> n = prospero_json_raw(
+        PROSPERO_INPUT, (<span class="t">char</span> *)path, (<span class="t">int</span>)len, buf, <span class="k">sizeof</span>(buf)
+    );
+    <span class="k">if</span> (n &lt; <span class="m">0</span> || n &gt; (<span class="t">int</span>)<span class="k">sizeof</span>(buf)) {
+        lua_pushnil(L);
+    } <span class="k">else</span> {
+        lua_pushlstring(L, buf, n);
+    }
+    <span class="k">return</span> <span class="m">1</span>;
+}
+
+<span class="k">static</span> <span class="t">int</span> <span class="f">reply</span>(lua_State *L)
+{
+    <span class="t">size_t</span> len;
+    <span class="k">const</span> <span class="t">char</span> *s = luaL_checklstring(L, <span class="m">1</span>, &amp;len);
+    prospero_reply_body((<span class="t">void</span> *)s, (<span class="t">int</span>)len);
+    <span class="k">return</span> <span class="m">0</span>;
+}
+</code></pre>
+
+<p>Then connect the script to Prospero by running the main body as
+<code>prospero_init</code>:</p>
+
+<pre class="highlight"><code><span class="k">static</span> lua_State *L;
+
+<span class="t">int</span> <span class="f">prospero_init</span>(<span class="t">int</span> len)
+{
+    <span class="t">long</span> <span class="t">long</span> seed;
+    prospero_random(&amp;seed, <span class="k">sizeof</span>(seed));
+    L = luaL_newstate();
+    luaL_requiref(L, <span class="s">"_G"</span>, luaopen_base, <span class="m">1</span>);
+    luaL_requiref(L, <span class="s">"math"</span>, luaopen_math, <span class="m">1</span>);
+    lua_register(L, <span class="s">"json"</span>, json);
+    lua_register(L, <span class="s">"reply"</span>, reply);
+    lua_pushinteger(L, seed);
+    lua_setglobal(L, <span class="s">"seed"</span>);
+    luaL_loadbuffer(L, script, <span class="k">sizeof</span>(script), <span class="s">"dice"</span>);
+    lua_call(L, <span class="m">0</span>, <span class="m">0</span>);
+    <span class="k">return</span> <span class="m">0</span>;
+}
+
+<span class="t">int</span> <span class="f">prospero_tool</span>(<span class="t">int</span> len)
+{
+    lua_getglobal(L, <span class="s">"tool"</span>);
+    <span class="k">return</span> lua_pcall(L, <span class="m">0</span>, <span class="m">1</span>, <span class="m">0</span>) ? <span class="m">1</span> : (<span class="t">int</span>)lua_tointeger(L, -<span class="m">1</span>);
+}
+</code></pre>
+
+<p>The script defines <code>tool</code> which gets called by <code>prospero_tool</code>:</p>
+
+<pre class="highlight"><code>math.randomseed(seed)
+
+<span class="k">local</span> <span class="k">function</span> <span class="f">arg</span>(name, default)
+    <span class="k">return</span> math.tointeger(tonumber(json(<span class="s">"/input/"</span> .. name))) <span class="k">or</span> default
+<span class="k">end</span>
+
+<span class="k">function</span> <span class="f">tool</span>()
+    <span class="k">local</span> count  = arg(<span class="s">"count"</span>, <span class="m">1</span>)
+    <span class="k">local</span> sides  = arg(<span class="s">"sides"</span>, <span class="m">6</span>)
+    <span class="k">local</span> addend = arg(<span class="s">"addend"</span>, <span class="m">0</span>)
+    <span class="k">if</span> count &lt; <span class="m">0</span> <span class="k">or</span> sides &lt; <span class="m">2</span> <span class="k">then</span>
+        <span class="k">return</span> <span class="m">1</span>
+    <span class="k">end</span>
+    <span class="k">for</span> _ = <span class="m">1</span>, count <span class="k">do</span>
+        <span class="k">local</span> roll = math.random(<span class="m">1</span>, sides)
+        <span class="k">if</span> addend &gt; math.maxinteger - roll <span class="k">then</span>
+            <span class="k">return</span> <span class="m">1</span>
+        <span class="k">end</span>
+        addend = addend + roll
+    <span class="k">end</span>
+    reply(tostring(addend))
+    <span class="k">return</span> <span class="m">0</span>
+<span class="k">end</span>
+</code></pre>
+
+<p>To build:</p>
+
+<pre class="highlight"><code>$ clang --target=wasm32-wasip1 -mexec-model=reactor -o dice.wasm dice.c
+</code></pre>
+
+<p>This could be generalized as a <code>require("prospero")</code> library with all
+Prospero functionality as a foundation for arbitrary Lua plugins.</p>
+
+<h3 id="prospero-can-and-should-write-its-own-plugins">Prospero can (and should) write its own plugins</h3>
+
+<p>The above was for human understanding. Even without you could describe the
+behavior you desire to an agent, which will find <code>prospero.h</code>, build what
+you asked, and hand over a <code>.wasm</code> file to drag and drop into the harness.
+If a plugin can’t do what you want, please let me know. I’m still figuring
+out what interfaces it should have. Longer term the build system ought to
+drop the <code>.wasm</code> straight into <code>plugins/</code>, from which Prospero will live
+reload so you can try it out. I haven’t yet decided whether plugins should
+have a source level debugger, mainly because I expect agents as the main
+plugin authors and they wouldn’t use it.</p>
+
+]]>
+    </content>
+  </entry>
+  <entry>
+    <title>Progressive web apps are great for deploying some kinds of software</title>
+    <link rel="alternate" type="text/html" href="https://nullprogram.com/blog/2026/12/18/"/>
+    <id>urn:uuid:6c84c4b4-ce88-8661-b161-46e107b7182d</id>
+    <updated>2026-12-18T20:36:17Z</updated>
+    <category term="cpp"/>
+    <content type="html">
+      <![CDATA[<p>I’ve been excited about WebAssembly (Wasm) ever since <a href="/blog/2025/04/04/">getting into it a
+couple years ago</a>. Despite its name, the key is to not think of it
+as a web technology, but as software extension through language-agnostic,
+embedded programming. My favorite techniques of <a href="/blog/2025/01/19/">developing without a
+language runtime</a> are more timely than ever, which produce tiny,
+efficient Wasm images.</p>
+
+<p>That being said, only one of the web apps I’m sharing today was written in
+that style, as <a href="/blog/2026/10/04/">agents only got a handle on it this past September</a>.
+Though they all run as native desktop applications, and are simultaneously
+desktop, web, and mobile apps in one build. In other words, <a href="https://en.wikipedia.org/wiki/Progressive_web_app">progressive
+web apps (PWAs)</a>. Here are the ones worth checking out, ascending by
+popularity:</p>
+
+<ul>
+  <li><a href="https://nullprogram.com/solitaire">Solitaire</a> (Sawayama rules)</li>
+  <li><a href="https://nullprogram.com/triples">Triples</a> (Threes! clone)</li>
+  <li><a href="https://nullprogram.com/euchre">Euchre</a></li>
+  <li><a href="https://nullprogram.com/twenty-four">Twenty Four</a></li>
+  <li><a href="https://nullprogram.com/shogi">Shogi</a></li>
+</ul>
+
+<p>When you visit, even on desktop, you are given an install button (location
+bar, etc.), depending on platform, browser, browser version, and seemingly
+random chance. In app form it has the same permissions as a website — it
+cannot directly touch your file system, etc. — but <em>appears</em> like a native
+app. It’s discreetly running inside a browser tab and uses <code>localStorage</code>
+and such. I’m just happy I have a way to create mobile apps without mobile
+development tools. I can develop as a native desktop/laptop app, then
+deploy as a Wasm-based PWA.</p>
+
+<p>PWAs and Wasm are orthogonal, but they go well together. I could have
+written these in JavaScript instead of C++, but I’m happier working in the
+latter and it produces better results.</p>
+
+<p>As native desktop applications, you can build a native version with
+nothing but a C++ toolchain and CMake, including <a href="https://github.com/skeeto/w64devkit">w64devkit</a>. Easy:</p>
+
+<pre class="highlight"><code>$ cmake -B build
+$ cmake --build build --parallel
+</code></pre>
+
+<p>I say in the title “some software.” I couldn’t deliver a toolchain like
+w64devkit in any usable form as a PWA, nor a coding harness like Prospero.
+Commercial software in PWA form is tied to a service, with the real meat
+running on the server, not the client, so just the UI can be deployed as
+PWA. It’s a great fit for these little, free games, though.</p>
+
+<p>The rest of this article summarizes the games and why I made them. I’ve
+spent more time playing each than it took me to make them, which makes
+them a success in my book. By that measure, maybe the first time I’ve ever
+made a successful game.</p>
+
+<h3 id="solitaire">Solitaire</h3>
+
+<p><img src="/img/pwa/solitaire.png" alt="" /></p>
+
+<p>In particular this is based on <a href="https://www.zachtronics.com/last-call-bbs/">Last Call BSS</a> Sawayama Solitaire. My
+wife is hooked at wanted a version she could play on her phone.</p>
+
+<p>It’s more strategic than Klondike due to reducing random chance. Cards in
+the tableau are face up so you can plan ahead, the stock becomes a spare
+slot once emptied, and you can put any card on empty slots. It’s explained
+with graphics in the built-in tutorial. Most random Sawayama deals are
+already winnable, but in my version all games are winnable. Ahead of time
+I pre-computed a whole lot of proven-winnable seeds, embedded in the app.</p>
+
+<p>Source: <a href="https://github.com/skeeto/solitaire">https://github.com/skeeto/solitaire</a></p>
+
+<h3 id="triples">Triples</h3>
+
+<p><img src="/img/pwa/triples.png" alt="" /></p>
+
+<p>I bought a copy of <em>Threes!</em> on Humble Bundle years ago, but the DRM-free
+APK I got no longer works on any supported version of Android. Besides, my
+wife now has an iPhone. So I made my own faithful PWA version that works
+everywhere.</p>
+
+<p>You’re more likely familiar with 2048, a successor to Threes!, and the
+goal is similar. Slide up, down, left, or right to combine tiles into
+larger-valued tiles. Score as high as possible before inevitably running
+out of moves. After playing a whole lot of it, too much depends on chance
+for my tastes. A string of bad luck — which happens eventually — ends a
+long run, and you’re helpless to stop it.</p>
+
+<p>Source: <a href="https://github.com/skeeto/triples">https://github.com/skeeto/triples</a></p>
+
+<h3 id="euchre">Euchre</h3>
+
+<p><img src="/img/pwa/euchre.png" alt="" /></p>
+
+<p>For years I enjoyed playing Euchre with friends and family, so I made an
+app version. It was also an early test making something with <a href="/blog/2026/10/31/">Prospero</a>.
+Nothing special, just standard 4-player Euchre rules. It’s not nearly as
+fun as playing with real people, and, again with this one, now that I’ve
+played more than ever I’ve found luck plays a larger role than I realized.</p>
+
+<p>Source: <a href="https://github.com/skeeto/euchre">https://github.com/skeeto/euchre</a></p>
+
+<h3 id="twenty-four">Twenty Four</h3>
+
+<p><img src="/img/pwa/twenty-four.png" alt="" /></p>
+
+<p>An version of <a href="https://www.4nums.com/">Math 24</a> with my own personal take on interface. The goal
+is to arrive at 24 from the four cards via arithmetic operations. Warning:
+Some problems <a href="https://possiblywrong.wordpress.com/2017/03/11/the-hardest-24-puzzles/">require fractions</a>.</p>
+
+<p>In my version you tap and drag a card over another card, then flick it
+towards one of the four operators on the outside edges to combine them.
+Once you get the hang of the interface it’s half the fun.</p>
+
+<p>Most puzzles have multiple solutions. They aren’t grouped by difficulty,
+so you may get a string of easy ones then a hard one that stumps you for
+awhile.</p>
+
+<p>Source: <a href="https://github.com/skeeto/twenty-four">https://github.com/skeeto/twenty-four</a></p>
+
+<h3 id="shogi">Shogi</h3>
+
+<p><img src="/img/pwa/shogi.png" alt="" /></p>
+
+<p>I’ve been playing Shogi weekly with a friend for over four years now, so I
+made my own PWA version I could play on my phone. Like Euchre it’s a lot
+more interesting with a person, but I’ve used the app to improve. Though
+I’m still not very good, because I’m unable to beat my own game.</p>
+
+<p>The AI is my favorite kind: <a href="/blog/2017/04/27/">Monte Carlo Tree Search</a>. Among my
+PWAs, this one uniquely uses Web Workers for multi-threading, coordinating
+through share memory. Browser vendors locked this feature behind HTTPS,
+gaving me a bit of difficulty in testing. Only a bit because, as I said,
+these are also native desktop applications, too, and the (anticipated) PWA
+part was added late.</p>
+
+<p>Source: <a href="https://github.com/skeeto/shogi">https://github.com/skeeto/shogi</a></p>
+
+]]>
+    </content>
+  </entry>
+  <entry>
+    <title>Safe, automated bug discovery and fixing with Prospero</title>
+    <link rel="alternate" type="text/html" href="https://nullprogram.com/blog/2026/11/27/"/>
+    <id>urn:uuid:b46c3a39-cd7b-892a-8874-ac2710d5d7e0</id>
+    <updated>2026-11-27T03:00:00Z</updated>
+    <category term="c"/><category term="cpp"/><category term="prospero"/><category term="ai"/>
+    <content type="html">
+      <![CDATA[<p>Fuzz testing remains an effective tool for discovering software defects,
+more so than ever with AI agents driving, fixing bugs on the fly, clearing
+the way for deeper fuzzing, all unattended. My <a href="/blog/2026/10/31/">coding harness</a>,
+<a href="https://github.com/skeeto/prospero">Prospero</a>, is particularly suited for this task via its unique <em>deploy
+to container</em> feature. With a bit of one-time prep work, you can run
+agents within a no-network Docker or Podman container with instructions to
+set up and run a fuzzing campaign on your repository. Any fallout from the
+agent or fuzzing campaign is safely trapped in the container, while bug
+fixes flow out freely. As far as I’m aware, Prospero is the only AI
+tooling with this capability.</p>
+
+<p>Fuzz testing has always risked its host. The whole point is to drive the
+target into undefined behavior, which may summon nasal demons. Coding
+agents are a new risk to hosts. While not malicious in practice, they make
+mistakes like humans and may accidentally destroy or leak data to which
+they have access. Harness sandboxing and permissions systems are merely
+tools to communicate intention and catch simple mistakes. They cannot
+contain an agent with the ability to run arbitrary code as part of its
+job. Assume an agent can do anything its coding harness can do.</p>
+
+<p>That’s where Prospero comes to the rescue. When you create a new session
+you can select “new container” as the host, an image, whether to enable
+networking, and the contents of the workspace. Give the agent a copy of
+your repository or mount it inside the container. I recommend the latter
+because the agent can commit fixes directly, and you won’t have to get
+fixes out of the container somehow. Though of course the agent can change
+or delete anything in the repository, so give it its own clone (not a
+worktree) if that’s an issue. Without networking the agent cannot push or
+pull, but you can.</p>
+
+<p><img src="/img/prospero/new-session.png" alt="" /></p>
+
+<p>Prospero creates a container running a headless harness, precompiled for
+Linux for this very purpose. <strong>Only <a href="https://skeeto.itch.io/prospero">Professional Edition</a> comes with
+these headless engines.</strong> So <em>the harness itself is constrained to the
+container</em>. The GUI connects by pipe to this harness and presents it as a
+normal, local session. It relays AI chat completions for the container,
+which is how it operates without a network. If you grant permission when
+asked, it also relays <code>web_search</code> and <code>web_fetch</code> requests. So this
+no-network agent has narrow, restricted internet access in case that’s
+useful, such as to search information or download a dependency. Close the
+GUI and the container harness continues independently until it needs the
+relay, where it pauses and waits.</p>
+
+<p>If the agent needs more from you, and you used a mounted workspace, then
+you can move or copy the file to that directory on the host and the agent
+will get it. Mounts make getting data in and out easier.</p>
+
+<p>The Terminal pane is fully functional. If you open a terminal
+(<kbd>ctrl+`</kbd>) you’ll get a shell inside the container, such as to
+poke around or assist the agent. The Files pane is also 100% functional,
+even including “Open in editor” if it’s a mounted container, so you can
+examine text files and pictures within the container in Prospero.</p>
+
+<p><img src="/img/prospero/container.png" alt="" /></p>
+
+<p>If you have questions about the details, ask your agent while mentioning
+Prospero. It will load the built-in help skill and link the appropriate
+Help pages when it answers.</p>
+
+<h3 id="create-the-image">Create the image</h3>
+
+<p>As mentioned you’ll need an image, and so the one-time prep work is to
+create an image with the basic tools an agent might need: compilers,
+fuzzers, debugging tools, build tools, dependencies, etc. You might even
+include terminal tools for yourself, like Vim. Here’s a minimal Dockerfile
+for C and C++ with libFuzzer and AFL++:</p>
+
+<pre class="highlight"><code><span class="k">FROM</span> ubuntu:26.04
+
+<span class="k">RUN</span> apt-get update \
+ &amp;&amp; apt-get install -y --no-install-recommends \
+        build-essential \
+        gcc-15-plugin-dev \
+        clang \
+        libclang-rt-dev \
+        lld \
+        cmake \
+        ninja-build \
+        pkg-config \
+        autoconf \
+        automake \
+        libtool \
+        git \
+        python3 \
+        gdb \
+        xxd \
+        procps
+
+<span class="k">WORKDIR</span> /afl
+<span class="k">ARG</span> <span class="v">AFL_VERSION</span>=5.03c
+<span class="k">ADD</span> --checksum=sha256:07f089e8591209862898c770a569d8e2b74b459fe967db323fc6a3924dcc82b5 \
+    https://github.com/AFLplusplus/AFLplusplus/archive/refs/tags/v<span class="v">${AFL_VERSION}</span>.tar.gz ./
+<span class="k">RUN</span> tar xzf v<span class="v">${AFL_VERSION}</span>.tar.gz \
+ &amp;&amp; <span class="k">cd</span> AFLplusplus-<span class="v">${AFL_VERSION}</span> \
+ &amp;&amp; make -j<span class="s">"<span class="v">$(</span>nproc<span class="v">)</span>"</span> \
+ &amp;&amp; make install
+
+<span class="k">WORKDIR</span> /work
+<span class="k">ENV</span> <span class="v">AFL_QUIET</span>=1 \
+    <span class="v">AFL_SKIP_CPUFREQ</span>=1 \
+    <span class="v">AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES</span>=1 \
+    <span class="v">UBSAN_OPTIONS</span>=handle_sigtrap=1 \
+    <span class="v">ASAN_OPTIONS</span>=handle_sigtrap=1 \
+    <span class="v">ASAN_OPTIONS</span>=detect_stack_use_after_return=1:max_malloc_fill_size=1073741824
+<span class="k">CMD</span> [<span class="s">"/bin/bash"</span>]
+</code></pre>
+
+<p>With that saved as <code>Dockerfile</code>:</p>
+
+<pre class="highlight"><code>$ docker build -t ubuntu-fuzz .
+</code></pre>
+
+<p>No Linux distribution has shipped a working AFL++ for some years now, so
+it’s compiled from source. The main value is you can fuzz with both GCC
+and Clang, which produce slightly different instrumentation and catch
+different defects. I also <a href="/blog/2025/02/05/">set sanitizer configuration as advice for the
+agent</a>.</p>
+
+<p>Alternatively, explain your situation to an agent, perhaps the same model
+you’ll use for fuzzing, and have it set up the image for you.</p>
+
+<h3 id="prompt-for-fuzzing">Prompt for fuzzing</h3>
+
+<p>Once you have your image, and you’ve created your mounted workspace
+session, then you tell the agent what you want. The prompt can be this
+simple:</p>
+
+<blockquote>
+  <p>Add libFuzzer and AFL++ tests to this project. Then run a fuzzing
+campaign under ASan, UBSan, <code>-D_FORTIFY_SOURCE</code>, and <code>-D_GLIBCXX_DEBUG</code>.
+Fix and commit findings as they are discovered.</p>
+</blockquote>
+
+<p>Consider Plan mode depending on project size. Set it on a long campaign
+before you go to sleep, and you might have interesting results in the form
+of fix commits when you wake up. The container harness has access to the
+skills on your host — again, by relay — so if you do this often you might
+want to put it in a skill, further streamlining the whole process.</p>
+
+<p>In general, mid-tier models are fine as fuzz campaign drivers, and even
+models below those usually work well, including local models. Writing fuzz
+tests and fixing the resulting bugs (off-by-one, etc.) doesn’t take much.
+The main issue you’ll have is refusals. Far too many models are trained to
+treat fuzz testing as a specialized offensive tool, where in reality it’s
+just basic testing, regularly used by anyone taking software development
+seriously.</p>
+
+<p>If your own projects aren’t suitable, try an open source project that
+hasn’t seen much fuzz testing. The containment makes it low risk, and
+fixes that pop out tend to be simple and easy to send back. If you’re only
+looking to see it in action, try it on <a href="https://ftp.gnu.org/gnu/recutils/">the GNU Recutils source</a>. The
+latest release (1.9) is packed with low-hanging fruit, and in minutes
+you’ll produce a dozen commits fixing buffer overflows and such.</p>
+
+]]>
+    </content>
+  </entry>
+  <entry>
+    <title>We can do better than line-buffered output</title>
+    <link rel="alternate" type="text/html" href="https://nullprogram.com/blog/2026/11/05/"/>
+    <id>urn:uuid:b62a4635-27cc-8d16-8e4a-6e39942cdcc4</id>
+    <updated>2026-11-05T00:25:25Z</updated>
+    <category term="c"/>
+    <content type="html">
+      <![CDATA[<p><a href="/blog/2023/02/13/">Buffered output</a> typically comes in two flavors: fully buffered
+and line buffered. If output goes to a terminal then the implementation
+automatically selects line buffering, flushing its buffer when a line is
+completed so that it reaches the user immediately. Otherwise it fully
+buffers, holding output until the buffer is full or an explicit flush
+event at some arbitrary point in the future. Line buffering is a common
+bottleneck in non-interactive terminal applications such that it’s worth
+redirecting output to a file or pipe in order to avoid it. <em>It doesn’t
+have to be this way</em>. We can have our cake and eat it, too: promptly
+delivering lines to a terminal at fully-buffered speeds.</p>
+
+<p>For example, Info-ZIP <code>unzip</code> prints file names as it extract them from an
+archive. This printout dominates extraction time of archives with many
+small files. Sometimes I run <code>unzip</code> without options, then my terminal
+floods with file names and I know that my extraction is bottlenecked. So I
+cancel and restart with <code>-q</code> (quiet) to avoid the bottleneck, because it’s
+faster to start over than wait. Conscious of this experience, I avoided
+the problem in <a href="/blog/2026/10/13/">tugz</a> <code>unzip</code> without changing the user interface. You
+get a listing but you don’t have to pay for it.</p>
+
+<pre class="highlight"><code>$ unzip example.zip
+Archive:  example.zip
+  inflating: example.bmp
+  inflating: example.svg
+  inflating: example.txt
+</code></pre>
+
+<p>Consider this C program that prints three lines:</p>
+
+<pre class="highlight"><code><span class="p">#include</span> <span class="s">&lt;stdio.h&gt;</span>
+
+<span class="t">int</span> <span class="f">main</span>()
+{
+    puts(<span class="s">"a\nb"</span>);
+    puts(<span class="s">"c"</span>);
+}
+</code></pre>
+
+<p>If we examine the writes with, say, <a href="/blog/2018/06/23/">strace</a>:</p>
+
+<pre class="highlight"><code>$ strace -o log -e write ./a.out
+a
+b
+c
+</code></pre>
+
+<p>We might see (here glibc):</p>
+
+<pre class="highlight"><code><span class="f">write</span>(<span class="m">1</span>, <span class="s">"a\n"</span>, <span class="m">2</span>)                      = <span class="m">2</span>
+<span class="f">write</span>(<span class="m">1</span>, <span class="s">"b\n"</span>, <span class="m">2</span>)                      = <span class="m">2</span>
+<span class="f">write</span>(<span class="m">1</span>, <span class="s">"c\n"</span>, <span class="m">2</span>)                      = <span class="m">2</span>
+</code></pre>
+
+<p>Yes, glibc takes line buffering <em>quite literally</em>, even splitting writes
+on a string. Some implementations are a little more sophisticated:</p>
+
+<pre class="highlight"><code><span class="f">write</span>(<span class="m">1</span>, <span class="s">"a\nb\n"</span>, <span class="m">2</span>)                   = <span class="m">4</span>
+<span class="f">write</span>(<span class="m">1</span>, <span class="s">"c\n"</span>, <span class="m">2</span>)                      = <span class="m">2</span>
+</code></pre>
+
+<p>CPython makes exactly those writes for this program:</p>
+
+<pre class="highlight"><code><span class="k">import</span> sys
+
+sys.stdout.write(<span class="s">"a\nb\n"</span>)
+sys.stdout.write(<span class="s">"c\n"</span>)
+</code></pre>
+
+<p>Its rule is to flush if its buffer contains a newline after appending the
+new output, with the consequence of possibly outputting partial lines.
+Building on <a href="/blog/2023/02/13/">the previous example</a>:</p>
+
+<pre class="highlight"><code><span class="k">enum</span> {
+    BUF_ERR  = <span class="m">1</span> &lt;&lt; <span class="m">0</span>,
+    BUF_LINE = <span class="m">1</span> &lt;&lt; <span class="m">1</span>,
+};
+
+<span class="k">typedef</span> <span class="k">struct</span> {
+    <span class="t">uint8_t</span>  *buf;
+    <span class="t">ptrdiff_t</span> cap;
+    <span class="t">ptrdiff_t</span> len;
+    <span class="t">int</span>       fd;
+    <span class="t">int</span>       flags;
+} <span class="t">Buf</span>;
+
+<span class="t">bool</span> <span class="f">os_write</span>(<span class="t">int</span> fd, <span class="t">void</span> *, <span class="t">ptrdiff_t</span>);
+
+<span class="t">void</span> <span class="f">flush</span>(<span class="t">Buf</span> *b)
+{
+    <span class="k">if</span> (!(b-&gt;flags &amp; BUF_ERR) &amp;&amp; b-&gt;len) {
+        <span class="k">if</span> (!os_write(b-&gt;fd, b-&gt;buf, b-&gt;len)) {
+            b-&gt;flags |= BUF_ERR;
+        }
+        b-&gt;len = <span class="m">0</span>;
+    }
+}
+</code></pre>
+
+<p>Such line buffering might be achieved with a test-then-flush:</p>
+
+<pre class="highlight"><code><span class="t">bool</span> <span class="f">has_newline</span>(<span class="t">Buf</span> *b)
+{
+    <span class="t">int</span> r = <span class="m">0</span>;
+    <span class="k">for</span> (<span class="t">ptrdiff_t</span> i = <span class="m">0</span>; i &lt; b-&gt;len; i++) {
+        r |= b-&gt;buf[i] == <span class="s">'\n'</span>;
+    }
+    <span class="k">return</span> r;
+}
+
+<span class="t">void</span> <span class="f">append</span>(<span class="t">Buf</span> *b, <span class="t">uint8_t</span> *src, <span class="t">ptrdiff_t</span> len)
+{
+    <span class="t">uint8_t</span> *end = src + len;
+
+    <span class="k">while</span> (!(b-&gt;flags &amp; BUF_ERR) &amp;&amp; src&lt;end) {
+        <span class="t">ptrdiff_t</span> left   = end - src;
+        <span class="t">ptrdiff_t</span> avail  = b-&gt;cap - b-&gt;len;
+        <span class="t">ptrdiff_t</span> amount = avail&lt;left ? avail : left;
+
+        memcpy(b-&gt;buf+b-&gt;len, src, amount);
+        b-&gt;len += amount;
+        src += amount;
+
+        <span class="k">if</span> (amount &lt; left) {
+            flush(b);  <span class="c">// make room</span>
+        }
+    }
+
+    <span class="c">// test-then-flush if line buffered</span>
+    <span class="k">if</span> ((b-&gt;flags &amp; BUF_LINE) &amp;&amp; has_newline(b)) {
+        flush(b);
+    }
+}
+</code></pre>
+
+<p>If we’ve got a bunch of lines to print and append them one after another
+into the buffer, that’s a lot of writes which could have been one.</p>
+
+<h3 id="eat-all-the-cake">Eat all the cake</h3>
+
+<p>Let’s think about our goal: If the output is a terminal then we don’t want
+to hold back lines indefinitely. That’s not the same as a write on every
+newline. There’s already a solution for the problem where we’re in a hurry
+to send out data, but the underlying, <em>buffer-oblivious</em> caller makes lots
+of small writes: <a href="https://en.wikipedia.org/wiki/Nagle%27s_algorithm">Nagle’s algorithm</a>.</p>
+
+<p>That is, <strong>flush the buffer if it’s been idle a short time</strong>. We don’t
+actually care about newlines in particular. The catch is that it requires
+tweaking the interface. Add a deadline to the buffer:</p>
+
+<pre class="highlight"><code><span class="k">typedef</span> <span class="k">struct</span> {
+    <span class="t">int64_t</span>   deadline;
+    <span class="c">// ...</span>
+} <span class="t">Buf</span>;
+
+<span class="t">int64_t</span> <span class="f">os_monotonic_clock</span>();
+
+<span class="t">void</span> <span class="f">deadline_flush</span>(<span class="t">Buf</span> *b)
+{
+    <span class="k">if</span> ((b-&gt;flags &amp; BUF_LINE) &amp;&amp; b-&gt;len) {
+        <span class="t">int64_t</span> now = os_monotonic_clock();
+        <span class="k">if</span> (b-&gt;deadline &amp;&amp; now&gt;b-&gt;deadline) {
+            flush(b);
+            b-&gt;deadline = <span class="m">0</span>;
+        } <span class="k">else</span> {
+            b-&gt;deadline = now + DEADLINE;
+        }
+    }
+}
+</code></pre>
+
+<p>Where <code>DEADLINE</code> is something appropriate for human perception, like 100ms
+or so. We could poke this concurrently in a thread, awoken via futex when
+data is written to the buffer. But better to poke it between short stints
+of work, which is how tugz works. For example (using <a href="/blog/2025/01/19/#strings">my strings</a>):</p>
+
+<pre class="highlight"><code>    <span class="k">for</span> (<span class="c">/* filename in filenames */</span>) {
+        <span class="t">Str</span> pre = S(<span class="s">"  inflating: "</span>);
+        <span class="t">Str</span> suf = S(<span class="s">"\n"</span>);
+        append(&amp;stdout, pre.data, pre.len);
+        append(&amp;stdout, filename.data, filename.len);
+        append(&amp;stdout, suf.data, suf.len);
+
+        <span class="k">while</span> (<span class="c">/* not done inflating */</span>) {
+            <span class="c">// 1. inflate block</span>
+            <span class="c">// 2. write block</span>
+            deadline_flush(&amp;stdout);
+        }
+    }
+</code></pre>
+
+<p>If it processes multiple files within the deadline, their names write out
+together. No threads. The behavior difference compared to traditional
+flush-on-newlines is imperceptible to a humans, aside from the fact their
+program runs faster. One more reason not to bother with <a href="/blog/2023/02/11/">crummy C
+stdio</a>.</p>
+
+]]>
+    </content>
+  </entry>
+  <entry>
+    <title>Prospero: a new coding harness for a more civilized age</title>
+    <link rel="alternate" type="text/html" href="https://nullprogram.com/blog/2026/10/31/"/>
+    <id>urn:uuid:6d69f504-f96a-8e26-8a48-b4aa367ee034</id>
+    <updated>2026-10-31T03:38:07Z</updated>
+    <category term="ai"/><category term="prospero"/>
+    <content type="html">
+      <![CDATA[<p>I’ve been <a href="/blog/2024/11/10/">fascinated with local LLMs</a> for a couple of years now.
+The better open weight models, including some that inference on regular,
+higher-end consumer hardware at tolerable speeds, are now reliable enough
+to handle simpler programming tasks. This requires a coding harness, but
+so far this year I’ve been disappointed by all the harness offerings. For
+inexplicable reasons most are built with web stacks, and consume enormous
+amounts of memory. At its core a coding harness is essentially curl glued
+to <code>popen()</code>. This should not require gigabytes of RAM. So I built my own:
+<strong><a href="https://github.com/skeeto/prospero">Prospero</a></strong>. It’s written in <a href="/blog/2026/10/04/">my C++ style</a> with a snappy <a href="/blog/2026/04/07/">Dear
+ImGui docking interface</a>. It uses around two orders of magnitude
+fewer resources than other harnesses without sacrificing features.</p>
+
+<p><img src="/img/prospero/screenshot.png" alt="" /></p>
+
+<p>Dark mode aficionados are covered, too:</p>
+
+<p><img src="/img/prospero/screenshot-dark.png" alt="" /></p>
+
+<p>Note that Prospero comes with no model providers built-in. You’re expected
+to supply that yourself, such as with <a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a>, a workplace on-prem
+model, OpenRouter, Anthropic API, OpenAI API, etc. (You can’t use your
+Claude subscription.)</p>
+
+<p>For those unfamiliar with coding harnesses: In a chat interface you and
+the AI take turns writing messages to each other. A coding harness extends
+this concept, allowing an AI to “talk” to tools offered by the harness.
+Tools “reply” with their outputs. A tool might read or write a file, or
+run a shell command. An AI will go from tool call to tool call on its own,
+looping on the results. Such an AI is called an <em>agent</em>. Occasionally the
+AI will send you a message to inform you of progress or to ask a question,
+and the chat interface is still there.</p>
+
+<p>Some harnesses, including Prospero, allow agents to spawn <em>subagents</em> to
+do their bidding, to work in parallel or keep their <em>context</em> clean. That
+is, to not fill their working memory with subtasks. Agents can message one
+another and coordinate on tasks. Given SSH access to another machine, or
+over plain WSL, Prospero can deploy a headless copy of itself to other
+hosts so that agents can operate on those systems. The <a href="https://skeeto.itch.io/prospero">Professional
+Edition</a> embeds engines for combinations of x86/x86-64 and ARM64 on
+macOS, Windows, and Linux. The Windows x86 engine even works on Windows
+XP, and can play solitaire and minesweeper if you ask.</p>
+
+<p>The last is because Prospero is one of the few harnesses with <em>desktop
+control</em> capabilities. If your model supports vision — any any model worth
+using does — then it can “see” your desktop and interact with it. It can
+click, type, and drag to test and debug GUI applications live without a
+specialized, per-app <a href="/blog/2026/09/17/">MCP assist</a>.</p>
+
+<p>This headless engine is why no TUI is necessary. The harness engine runs
+on the headless system, and the UI runs on your desktop or laptop. With a
+little extra setup, the harness to run fully independently of the GUI, so
+that it will continue without the GUI system attached — re-attachable
+later.</p>
+
+<p>Because Prospero is so lean, it may be the only harness that can drive a
+<a href="/blog/2025/02/05/">fuzz campaign</a>, particularly on a headless system, without the
+Linux OOM killer targeting <em>the memory-gobbling harness</em> rather than the
+out-of-control fuzz target that triggered it. So many times I’ve checked
+back in on a fuzz campaign hours later, to find nothing was accomplished
+because the harness process is gone.</p>
+
+<p>(Why have an agent run a fuzz campaign? Because it can fix discovered bugs
+on the fly and keep the campaign going! It’s a no brainer.)</p>
+
+<h3 id="configuration">Configuration</h3>
+
+<p>The configuration lives at <code>~/.config/prospero/prospero.ini</code>. Easy to
+edit. No JSON, thank goodness. Check it into source control, copy-paste
+it. All the usual benefits. Alternatively, the Settings page can reach
+every setting from the GUI, so you don’t have to edit the INI by hand. INI
+files can also include each other, not just naming file system paths but
+URLs:</p>
+
+<pre class="highlight"><code><span class="v">include</span> = https://example.com/prospero.ini
+</code></pre>
+
+<p>The idea is to allow a live shared or managed configuration. Includes by
+URL are restricted in what they can set, with a hard rule against anything
+which might appear in shell command. Some trust is still required, as a
+configuration can extract an environment variable by using it as an API
+key and supplying an endpoint it controls.</p>
+
+<p>Prospero fetches a model list and other parameters like context size from
+the endpoint, but you might want to tweak it. A typical configuration may
+look like:</p>
+
+<pre class="highlight"><code><span class="v">model</span> = falstaff/Qwen3.8-27B
+
+<span class="k">[endpoint falstaff]</span>
+<span class="v">url</span> = http://falstaff.local/
+<span class="v">key</span> = env:FALSTAFF_API_KEY
+
+<span class="k">[model Qwen3.8-27B]</span>
+<span class="v">edit_format</span> = replace
+<span class="v">template.reasoning_effort</span> = medium
+
+<span class="k">[model Qwen3.8-27B-xhigh]</span>
+<span class="v">like</span> = Qwen3.8-27B
+<span class="v">template.reasoning_effort</span> = xhigh
+
+<span class="k">[web]</span>
+<span class="v">search</span> = searxng
+<span class="v">url</span> = https://search.example.com/
+<span class="v">key</span> = env:EXAMPLE_API_KEY
+</code></pre>
+
+<h3 id="passive-rendering">Passive rendering</h3>
+
+<p>The ImGui paradigm typically uses <em>active rendering</em>, redrawing on vsync
+like a video game. This is appropriate in some contexts, like interfaces
+within video games. Less so for mostly-static text-oriented UIs, such as a
+coding harness. Instead Prospero uses <em>passive rendering</em> with <em>settle
+frames</em> to finish animations before going idle. When there’s nothing to
+do, Prospero does nothing. It won’t chew on the GPU while the agent is
+waiting on a build.</p>
+
+<h3 id="never-wait-forever">Never wait forever</h3>
+
+<p>An annoyance with most other harnesses is how easily they get stuck. I set
+a long-running task, go to sleep, and in the morning find the harness hung
+on a trivial issue two hours into the night, wasting the rest. Therefore
+Prospero prime design principle: <em>Never wait forever</em>. <strong>Every operation
+has a deadline.</strong> This decision influences everything. If you’re not there
+to grant a requested permission, the agent will get a denial by timeout
+and must do without. To assist, Prospero will raise a system toast when an
+agent requires your attention so that you’re less likely to miss it if
+you’re attending.</p>
+
+<p>The harness itself <em>plows through intermittent errors</em>, trying its best to
+drive the agent to complete its task. All network requests have timeouts,
+and watchdogs prevent <a href="/blog/2019/03/22/">endless waiting</a>. Agent mailboxes <a href="https://lucumr.pocoo.org/2020/1/1/async-pressure/">are
+bounded</a>.</p>
+
+<p>Shell commands that hit their timeout convert to asynchronous background
+commands. The agent can continue to wait on them, with a timeout, and so
+will be woken at regular intervals to decide if it should continue.</p>
+
+<p>The one exception is Plan mode, where it waits indefinitely after offering
+a plan or requesting clarification (<code>ask_user</code> tool). It’s expected that a
+user is attending to the agent during Plan mode.</p>
+
+<h3 id="no-stray-processes">No stray processes</h3>
+
+<p>The harnesses I’ve used have improved, but another regular annoyance
+earlier this year was agents starting processes that never get cleaned up.
+An agent kicks off a parallel build, hits a timeout because it was too
+optimistic, the build “stops” by killing a piece of the build system. But
+actually <em>the build continues anyway</em>, at least in part. The agent tries
+again, and now two builds are going, interfering with each other, making a
+mess and bringing my system to its knees.</p>
+
+<p>For awhile I was wary of letting agents run builds in certain harnesses,
+which is a terrible outcome. <em>You want agents to close the loop</em> and
+iterate independently. A human in the loop is like putting a ball and
+chain on the agent, giving up most of its advantages.</p>
+
+<p>Prospero promoting a synchronous timeout to an asynchronous task is a huge
+improvement on its own, but there’s an additional principle at play: The
+whole process tree lives and dies together. When a command is stopped, <em>it
+stops</em>. This is <a href="https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects">trivial on Windows</a>, though few harnesses seem to
+take advantage of it. It’s more difficult on macOS and Linux, but Prospero
+follows through.</p>
+
+<h3 id="built-in-self-help">Built-in self-help</h3>
+
+<p>Like every harness, Prospero supports <em>skills</em>, a pre-packaged set of
+instructions on how to accomplish some task (“I know kung fu.”). Prospero
+contains a skill on itself and can read its built-in documentation. Ask
+the agent how to do or configure something in Prospero, and the agent can
+only answers your question, it can provide a hyperlink taking you to the
+relevant place in the UI. It can also edit your <code>prospero.ini</code> and reload
+it, to configure things on your behalf. This is not unique to Prospero,
+but I’m not aware of any harness doing this nearly as well.</p>
+
+<h3 id="choose-your-shell">Choose your shell</h3>
+
+<p>On Windows, Prospero is designed to work well with <a href="https://github.com/skeeto/w64devkit">w64devkit</a>, and will
+prefer its shell if available. Models designed for coding know w64devkit
+out-of-the-box, so these tools are complementary. Of course you’re not
+locked into that shell, and you can freely choose a different default
+shell. But Prospero is a rare harness where you can change shells mid
+session. Sometimes PowerShell is more suited to the task, so you can pick
+it out of the dropdown. The agent is informed of the change, and told
+about known quirks (i.e. “this is an old Bash!”). On macOS you can switch
+between bash and zsh.</p>
+
+<h3 id="the-usual-features">The usual features</h3>
+
+<p>Prospero has the usual sorts of features you can expect from an advanced
+shell. It can use Git worktrees, including subagent worktrees, so that
+agents can share a repository. It speaks the Model Context Protocol (MCP).
+It can search the web (if you allow). You can start side chats that share
+context, realized as subagents. You can fork sessions.</p>
+
+<p>For now there is no built-in terminal or editor. Instead Prospero will
+open an external terminal or editor of your choosing. I’d rather use Vim
+than a built-in notepad.exe-equivalent. With Ctrl+G you can edit your
+prompt in an external editor.</p>
+
+<p>Like all harnesses, the permissions system will not stop a malicious
+agent. Agents are writing and running programs on your computer, and so
+can ultimately access everything the harness can access. Permissions are
+about gently reminding the agent of your wishes, and catching simple
+mistakes. More like, “Whoa there, stay within the project” or, “Do not
+control my desktop at this time.” If you want to lock an agent out, you
+have to restrict the harness itself, putting it in a container or on a
+Raspberry Pi, at the usual cost of inconvenience or cutting off useful
+resources.</p>
+
+<h3 id="community-edition-versus-professional">Community Edition versus Professional</h3>
+
+<p>I’m really excited about Prospero, and <strong>I honestly feel it’s one of the
+best coding harnesses available</strong>. It’s how such tools ought to be built,
+but until now nobody else stepped up to do it. It would take a video to do
+it justice, and maybe I’ll do that sometime, but that’s currently outside
+my experience.</p>
+
+<p>Most of the audience for my projects are hobbyists, even w64devkit. But if
+Prospero goes beyond me and my little circle, I expect most users would be
+professionals building commercial products. I’ve also invested more than
+just my time into this project — already true for w64devkit, even more
+true with Prospero. So while it’s an open source project, I’ve split it
+into two tiers:</p>
+
+<ul>
+  <li>
+    <p>Community Edition: the build you find on GitHub at no cost. It has no
+built-in headless engines, so remote deployments are limited. Plus a
+little nag text to remind you you’re on the Community Edition. Suited
+for hobbyists.</p>
+  </li>
+  <li>
+    <p><a href="https://skeeto.itch.io/prospero">Professional Edition</a>: Pay a nominal fee, get a DRM-free download
+with free updates. All the headless engines are built in so you can push
+remote deployments and remote sessions on other systems at the press of
+a button. A serious feature for professionals.</p>
+  </li>
+</ul>
+
+<p>Windows and macOS builds are code-signed in both cases (some of the cost).
+If Prospero is useful for you professionally, even without the remote
+deployment feature, you’re still encouraged to buy a copy to support my
+ongoing costs!</p>
+
+]]>
+    </content>
+  </entry>
+  <entry>
+    <title>tugz: a new deflate library with three applications</title>
+    <link rel="alternate" type="text/html" href="https://nullprogram.com/blog/2026/10/13/"/>
+    <id>urn:uuid:21156575-515c-862e-9b0f-8a86d5b229fc</id>
+    <updated>2026-10-13T22:32:24Z</updated>
+    
+    <content type="html">
+      <![CDATA[<p>I spent a week creating a new <a href="https://en.wikipedia.org/wiki/Deflate">deflate</a> implementation from scratch in C
+named <strong><a href="https://github.com/skeeto/tugz">tugz</a></strong> to provide an <a href="https://infozip.sourceforge.net/">Info-ZIP</a>-compatible <code>zip</code> program for
+<a href="https://github.com/skeeto/w64devkit">w64devkit</a> 2.10.1 (released today). I also replaced <a href="https://frippery.org/busybox/">busybox-w32</a>’s
+deflate-based <code>unzip</code>, <code>gzip</code>, <code>gunzip</code>, and <code>zcat</code> apps as well. My new
+deflate performs much better than <a href="https://zlib.net/">zlib</a> and on par with <a href="https://github.com/ebiggers/libdeflate">libdeflate</a>.
+In general the new programs are substantially faster and produce slightly
+smaller outputs than the BusyBox equivalents, which is optimized for size
+than speed after all, but also compared to the original gzip and Info-ZIP
+you get in a typical Linux distribution. The tugz programs are
+<a href="/blog/2023/02/15/">CRT-free</a> (inspect them with <a href="/blog/2024/06/30/">peports</a>!) with first-class Windows
+support and better Unicode handling.</p>
+
+<p><img src="/img/tugz.png" alt="" /></p>
+
+<p>Besides the cute logo, tugz is public domain and written entirely in my
+personal style with unity builds, <a href="/blog/2025/01/19/">arena allocation</a>, platforms layers
+with minimal interfacing (read, write, open, etc.), and extensive <a href="/blog/2025/02/05/">fuzz
+testing</a>. The <code>zip</code> implementation carefully avoids a Windows <a href="https://github.com/ebiggers/libdeflate/issues/323">deflate
+bug</a> that has personally bitten me. Its CMake build drives the more
+complex machinery (tests, etc.), but it’s optional for straightforward
+builds. Just compile the platform layers. For instance, in w64devkit:</p>
+
+<pre class="highlight"><code>$ cc -nostartfiles -O2 -o  zip  platform/zip_windows.c    -lmemory
+$ cc -nostartfiles -O2 -o gzip  platform/gzip_windows.c   -lmemory
+$ cc -nostartfiles -O2 -o unzip platform/unzip_windows.c  -lmemory
+$ cc -shared -nostdlib -O2 -o tugz.dll platform/libtugz.c -lmemory
+</code></pre>
+
+<p><code>gunzip</code> and <code>zcat</code> are aliases/symlinks for <code>gzip</code>. <code>tugz.h</code> defines the
+library interface, featuring an <a href="/blog/2023/12/17/">allocator callback</a>. I’m not currently
+using the library in any projects, nor is it included in w64devkit, but it
+might come in handy someday. The applications use the internal interfaces.</p>
+
+<p>tugz <code>unzip</code> supports Deflate64 decompression, an extension to deflate
+with a larger sliding window. Windows built-in ZIP support uses it for ZIP
+files larger than 2GiB, to little practical benefit. BusyBox <code>unzip</code> does
+not support Deflate64 and so cannot unzip some Windows-made ZIP files. The
+replacement will work better in these cases.</p>
+
+<p>Unlike <a href="https://github.com/skeeto/u-config/blob/master/src/linux_noarch.c">u-config</a>, I did not write Linux syscall platform layers this
+time, but it would not be difficult to do so. Then such builds would truly
+work in any Linux distribution, new or old. I leave it as a fun exercise
+for the reader.</p>
+
+<p>The original gzip and Info-ZIP are old, and like so many tools from that
+era they include line conversion features. When you decompress files you
+can translate the line endings at the same time in one tool. Over the
+years, archaic line-ending features have caused far more harm than good
+(<em>arg</em>… Git <code>core.autocrlf</code>), so I deliberately omit them. Using these
+flags is an error.</p>
+
+<p>Similarly, ZIP encryption features are deliberately left unimplemented.
+Attempting to use encryption is an error.</p>
+
+<p>One of my hard and fast rules was full support for Windows XP. This wasn’t
+automatic, but nor was it difficult. tugz needs several <code>*ByHandle{Ex,}W</code>
+functions from Win32 that are unavailable in XP. When they’re unavailable,
+it falls back to equivalent Nt functions via GetProcAddress. I also made a
+<a href="https://github.com/skeeto/sshd">lightwight SSH server</a> that is trivial to build and run on Windows
+XP, allowing coding agents to automatically test and verify tugz on my old
+systems. It’s quite fascinating to watch it take control of my old laptop,
+and it’s already proving useful in other projects, including w64devkit.</p>
+
+<p><strong>Update</strong>: After <a href="https://github.com/skeeto/tugz/issues/1">a request for <code>zipinfo</code> / <code>unzip -Z</code></a>, tugz
+now has this utility as well. It will appear in the next w64devkit. It
+also gained a minimal, classic Win32 GUI:</p>
+
+<p><img src="/img/tugz-gui.png" alt="" /></p>
+
+<h3 id="usage-in-w64devkit">Usage in w64devkit</h3>
+
+<p>What does it mean for users? You can invoke <code>zip</code> in your build scripts or
+whatever to package releases in a Windows-friendly ZIP file. Before today
+the only option in w64devkit was going through <a href="https://cmake.org/cmake/help/latest/module/CPack.html">CPack</a>. A <a href="/blog/2017/08/20/">Makefile</a>,
+perhaps:</p>
+
+<pre class="highlight"><code>myapp-$VERSION.zip: myapp.exe README.md
+    rm -f $@
+    zip -X9 $@ $^
+</code></pre>
+
+<p>The <code>rm</code> because tugz follows the Info-ZIP behaviors of update-in-place.
+The output is deterministic, particularly when given <code>-X</code> (omit extended
+attributes) so that your releases are stable. The <code>-9</code> requests maximum
+compression. Or maybe after you’ve <a href="/blog/2026/10/04/">generated my blog</a>, recursively
+zip it up for archival:</p>
+
+<pre class="highlight"><code>$ ssg
+$ zip -r nullprogram.zip _site/
+</code></pre>
+
+<p>This is another project I’d been considering for a couple years now. It
+turned out better than I expected, and I’m quite excited about it. In my
+eyes it represents a kind of ideal project, and I wish more projects were
+shaped like this.</p>
+
+]]>
+    </content>
+  </entry>
+  <entry>
+    <title>A new, bespoke static site generator to replace Jekyll</title>
+    <link rel="alternate" type="text/html" href="https://nullprogram.com/blog/2026/10/04/"/>
+    <id>urn:uuid:bee8d4c0-5185-8d4b-b14a-4aba71276e87</id>
+    <updated>2026-10-04T16:35:49Z</updated>
+    <category term="c"/><category term="cpp"/><category term="meta"/><category term="ai"/>
+    <content type="html">
+      <![CDATA[<p>My blog began as a <a href="https://www.blosxom.com/">blosxom</a> (Perl) site running on a VPS. In 2011 I
+<a href="/blog/2011/08/05/">moved to the new GitHub Pages</a>, with the site generated statically
+by <a href="https://jekyllrb.com/">Jekyll</a> (Ruby) on a GitHub server. It was a no-brainer: easier,
+faster, and cheaper, better in every way. After 15 years of Jekyll, and
+spurred by <a href="https://napcakes.nekoweb.org/posts/m4-is-nice/">a post on m4</a>, this week I replaced it with <a href="https://github.com/skeeto/skeeto.github.com/tree/master/_ssg">a new,
+custom-built static site generator</a>, dubbed <em>ssg</em>, in “C with
+templates” C++20. The ~8KLoC source <a href="/blog/2025/01/19/">closely follows my personal coding
+style</a> including <a href="/blog/2024/04/14/">templated arenas and slices</a>, zero
+dependencies, and a libc-free core. It’s wicked fast, and a complete, cold
+generation of my blog takes 150ms on my MacBook. That is, <em>it’s done
+before Ruby would even reach Jekyll’s entry point</em>. It’s a been a great,
+real-world demonstration of the effectiveness of my coding philosophy.</p>
+
+<p>Look around and you’ll find almost nothing visually changed. Outside of
+syntax highlighting, the HTML is semantically identical. I did not try to
+match Rouge’s syntax highlighting, just its CSS selectors so that I could
+use my style sheet unmodified. With that in my own hands, I now get syntax
+highlighting that better suits my needs, some Rouge bugs gone and support
+for new languages, particularly assembly (<a href="/blog/2025/04/04/">WAT</a>, <a href="/blog/2024/02/05/">AT&amp;T</a>, <a href="/blog/2022/02/18/">Aarch64</a>)
+and <a href="/blog/2020/11/17/">QBasic</a>.</p>
+
+<p>Because ssg only supports my site, and its source lives along side it, I
+don’t need a template system, i.e. Liquid. I can modify the C++ source as
+needed. So the upgrade was three steps: (1) fix 19 years of accumulated
+site bugs that Jekyll quietly tolerated, (2) add the new generator, (3)
+delete Liquid templates and pre-generated tag pages (now dynamically
+generated, with preservation of original feed UUIDs). Jekyll and ssg both
+work simultaneously at step #2, allowing side-by-side comparisons from the
+same site source. This is where most of the time was spent. Dropping
+templates means performance comparisons with Jekyll are unfair, as Jekyll
+is solving a different problem. (But I think it’s fair to speculate that
+ssg with Liquid templates would still smoke Jekyll!)</p>
+
+<p>Historically, Jekyll was a dreadfully slow site generator until <a href="https://jekyllrb.com/news/2019/08/20/jekyll-4-0-0-released/">the 4.0.0
+release in August 2019</a>. While performance is mostly resolved, I still
+have ingrained habits to work around it. The final Jekyll version of my
+site took ~2 seconds on the same MacBook. Not too bad, and it has a fast
+<code>--incremental</code> mode, though it’s always been a little buggy, not quite
+matching a full generation.</p>
+
+<p><strong>No, the pain point for Jekyll is not performance but <em>deployment</em></strong>.
+Especially when trying to match the GitHub Pages configuration. The Ruby
+deployment situation remains just awful. I never once generated my blog on
+Windows, in part to avoid jumping through hoops to set up Jekyll. Last
+year I switched to macOS (from Linux) as my primary, personal development
+environment. This meant setting up Jekyll on macOS, and <a href="https://jekyllrb.com/docs/installation/macos/">the situation is
+farcical</a>. The Ruby community ought to feel embarrassed about this.
+The <code>source</code> lines delay shell startup by 60ms, and I’m unwilling to bear
+that cost in nearly every shell just to occasionally run Jekyll, plus
+environment litter that may interfere with other tools. So I needed to
+remember to enter an isolated Jekyll environment, and to tell AIs to use
+if they needed Jekyll.</p>
+
+<p>With ssg you just need a C++ compiler. As native application, you don’t
+need any development tools once it’s built of course, and the compiled
+program is a single file that could be copied to another system and run
+as-is. It’s a unity build — I did say it closely follows my personal style
+— so you don’t even need a build system. On <a href="https://github.com/skeeto/w64devkit">w64devkit</a> that looks like:</p>
+
+<pre class="highlight"><code>$ cc -nostartfiles -o _ssg/ssg.exe _ssg/main_win32.cpp
+</code></pre>
+
+<p><code>cc</code> (or <code>gcc</code>) works because the compiler driver knows to invoke the C++
+front-end for this input. It doesn’t use the C++ standard library, so the
+linker doesn’t need <code>-lstdc++</code>. <code>-O0</code> builds like this run at about half
+speed compared to optimized builds, and <code>-O1</code> is sufficient to get all the
+compiler optimization benefits. Normally debug builds would be around 10x
+slower, but fast debug builds is par for the course for my style. While
+you don’t need it, there <em>is</em> a CMake build, but that’s really just for
+driving the test suite.</p>
+
+<p>Both build and tool work on Windows XP, too, so for the first time ever I
+could <a href="/blog/2025/03/02/">fully compose a post on my old XP laptop</a> if I wished.</p>
+
+<p>On the MacBook this <code>-O0</code> build takes ~150ms — quite good for 8,372 lines
+of code. A cold site generation takes this build ~260ms. That’s so fast I
+could very well re-compile the generator each time I regenerate the site.
+Indeed that’s exactly how it works in the GitHub Actions pipeline. Overall
+it’s faster to use a debug build than a release build. The cache is too
+slow and unreliable for release builds to make sense in Actions.</p>
+
+<pre class="highlight"><code>$ cc -std=c++20 -o _ssg/ssg _ssg/main_posix.cpp  # macOS
+</code></pre>
+
+<p>For the first decade of GitHub Pages, Jekyll was the only option. It ran
+opaquely in the somewhere at GitHub with a pass/fail result, requiring a
+local matching configuration for debugging. When they introduced GitHub
+Actions in 2018, Jekyll was a pre-configured, transparent pipeline, and it
+became possible to run whatever generator you wanted in its place. I’m
+finally taking advantage of that, and I still get automatic page builds on
+push like I had with Jekyll. It’s now slightly faster — Actions overhead
+dominates either way — despite compiling an entire C++ program each run.</p>
+
+<p>I do not plan to divorce my generator from my blog, so ssg will not become
+a general-purpose static site generator. Its whole purpose is to serve
+this one particular need. You’re free to fork it and use it as a basis for
+your own needs, of course. This sort of bespoke, written-to-order software
+is likely the future of software. Why bother with one-site-fits-all when
+an exactly-sized solution has the same cost?</p>
+
+<h3 id="a-first-for-generative-ai">A first for generative AI</h3>
+
+<p>I’ve been thinking about this project for years. Had I written it in the
+2023–2025 time frame, I estimate ~2–4 weeks, using <a href="/blog/2023/01/18/">u-config</a> (3KLoC,
+lower complexity) as a measuring stick. Here in <a href="/blog/2026/03/29/">2026</a>, it took about
+~20 minutes to write my detailed prompt, then ~2 hours for Opus 5.5 in
+Claude Desktop to produce ssg in essentially its current form, bug-free as
+far as I can tell, including an <em>untested</em> Win32 platform layer (written
+on the MacBook, no Wine). I’ve spent more time on this article than I did
+on the new generator.</p>
+
+<p>I spent a couple more hours looking it over, shocked at Opus 5.5 perfectly
+matching my personal style. It really does look like I wrote ssg. Reading
+it is uncanny, like seeing someone reproduce my own handwriting such that
+I couldn’t distinguish it. During this review I realized we ought to use
+debug builds in the pipeline, so we had <a href="https://github.com/skeeto/skeeto.github.com/commit/2c9aa4e9">one follow-up on the hot spot in
+debug builds</a>. Then I noticed the Win32 platform layer generated an
+empty site on Windows XP, <a href="https://github.com/skeeto/skeeto.github.com/commit/35228acf">another small followup</a>. (XP wasn’t in
+my original prompt, so I don’t count this as a bug.) That was it.</p>
+
+<p>Two years ago <a href="/blog/2024/11/10/">I said</a> that AI-generated code was too poor to be
+practical. That changed by the end of 2025. In earlier 2026 projects I
+tried to get AI to write C following my style, using my writing on the
+subject as a guide, but they’d just recreate the <a href="/blog/2023/02/11/">no-good standard
+library</a> from scratch then flub arena allocation. Ask those models
+to write conventional C and you get the usual, error-prone C you’ll find
+anywhere. So I settled on conventional C++ as Good Enough. I could
+complete projects ~20x faster, but with results not quite as good as I’d
+have done myself. A reasonable trade-off.</p>
+
+<p>Opus 5.5 released on September 22nd. It is the first model I’ve used that
+actually understands my coding philosophy and <strong>writes C at least as well
+as me</strong>. This was the ideal project for this test, as my core writing on
+this subject was naturally in context, but it generalizes when referencing
+my writing and prior work. As of two weeks ago I can now have my cake and
+eat it, too. No more trade-offs.</p>
+
+<p>If you’d like to get similar C-with-templates results on your own project,
+cite these four articles in your prompt:</p>
+
+<ul>
+  <li><a href="https://nullprogram.com/blog/2025/01/19/">https://nullprogram.com/blog/2025/01/19/</a></li>
+  <li><a href="https://nullprogram.com/blog/2024/04/14/">https://nullprogram.com/blog/2024/04/14/</a></li>
+  <li><a href="https://nullprogram.com/blog/2025/09/30/">https://nullprogram.com/blog/2025/09/30/</a></li>
+  <li><a href="https://nullprogram.com/blog/2025/10/16/">https://nullprogram.com/blog/2025/10/16/</a></li>
+</ul>
+
+<p>As well as perhaps my relevant, similar projects. All the frontier models
+know about me personally and are familiar with my work, so invoking my
+name may be enough. If the model is as good as Opus 5.5, you might get an
+accurate impression of how I would have done your project.</p>
+
+]]>
+    </content>
+  </entry>
+  <entry>
+    <title>What's been going on in w64devkit the past year</title>
+    <link rel="alternate" type="text/html" href="https://nullprogram.com/blog/2026/09/20/"/>
+    <id>urn:uuid:843e3ff4-8bd3-4106-bca9-608a80e66545</id>
+    <updated>2026-09-20T01:49:36Z</updated>
+    <category term="c"/><category term="cpp"/>
+    <content type="html">
+      <![CDATA[<p>The past year has been exciting for <a href="https://github.com/skeeto/w64devkit">w64devkit</a>, which like any software
+distribution is never complete. <a href="https://peter0x44.github.io/">Peter0x44</a> joined as co-maintainer, and
+has pushed the project in good, new directions, with ideas I would never
+have considered. Many of his improvements have gone back upstream, and so
+you may benefit even if you don’t use w64devkit. I’d like to touch on the
+various odds and ends from the past year.</p>
+
+<h3 id="release-security">Release security</h3>
+
+<p>In April I <a href="/blog/2026/04/25/">announced that release packaging is now signed</a>. Today
+<em>all</em> EXEs and DLLS in w64devkit are code-signed with my key. My signing
+key established a good reputation thanks to thousands of unique signatures
+observed on the order of ~100,000 hosts — a pleasant side effect from
+including ~300 binaries in a release. Users should have fewer problems
+these days with security software. MSYS2 has also <a href="https://www.msys2.org/dev/code-signing/">adopted my signing
+tool</a>, <code>aas-sign</code>, which is now included in w64devkit releases.</p>
+
+<p>Builds are now automated by GitHub Actions, triggered when I (and <em>only</em>
+I) push a new tag. That process code-signs and creates the release. Every
+step of the release process is transparent, derived strictly from source
+in the repository. Nowhere does it go behind a curtain and permit secret
+tampering.</p>
+
+<p>But that’s not all. I enabled <em>release immutability</em>: On publish, release
+artifacts are locked in and nobody, not even me, can modify them. You can
+tell by the presence of a release attestation at the end of the artifacts
+listing. Nobody involved in the project down the road can go rogue and
+sneak something into an old release.</p>
+
+<h3 id="toolchain-changes">Toolchain changes</h3>
+
+<p>The x64 release is now a “multilib” toolchain. That is it can compile
+programs for 32-bit Windows, like a superset of the x86 release. The only
+purpose of the x86 release is to run w64devkit on older hardware or older
+operating systems. Like the x86 release, it targets Windows XP by default
+and requires a CPU supporting SSE2 (i.e. at least Pentium 4).</p>
+
+<p>To target x86, pass <code>-m32</code> when compiling and linking. Or better, use
+tools prefixed with the <code>i686-w64-mingw32</code> architecture triple. The latter
+is easier in general because different tools require different switches,
+and the prefixed tools are <a href="/blog/2021/02/08/">aliases</a> that automatically do the right
+thing.</p>
+
+<pre class="highlight"><code>$ x86_64-w64-mingw32-gcc -o hello64.exe hello.c
+$ i686-w64-mingw32-gcc -o hello32.exe hello.c
+</code></pre>
+
+<p>Adding multilib was cheaper and easier than I anticipated, and it’s thanks
+to Peter0x44. It’s already been convenient for me for several projects.</p>
+
+<p>In the past you needed w64devkit’s <code>bin/</code> on your <code>$PATH</code> in order to use
+the compiler, because that’s how GCC found the other tools it needs. This
+is no longer the case, and you can invoke <code>path/to/gcc.exe</code> from scripts
+and such without touching your path. This required a small GCC patch.</p>
+
+<p>The standard COFF object format supports up to 65,535 sections. When the
+format was designed this probably seemed like more than enough, but modern
+C++ programs can easily exceed it, particularly debug builds of programs
+using lots of lambda functions. As C++ projects grow they eventually hit a
+threshold where builds fail unless you ask for the <a href="https://peter0x44.github.io/posts/bigobj_format_explained/">bigobj</a> COFF format,
+which supports over 4 billion sections. This is annoying, and the tools
+ought to deal with this automatically.</p>
+
+<p>A couple years ago I patched Bintutils to produce bigobj by default so the
+old limit would never affect a build. The catch is that Binutils lacks an
+interface to request standard COFF, so you can’t downgrade if needed. Why
+would you need to? When interacting some simpler linkers like the official
+Go toolchain (gc)! Some linkers can’t consume bigobj. It also breaks some
+builds that auto-detect the toolchain’s object format, as some detection
+scripts don’t know about bigobj (ex. libbacktrace at the time).</p>
+
+<p>Ideally Binutils would quietly upgrade to bigobj as needed. Only large
+programs see bigobj. Naive linkers and detection scripts only deal with
+standard COFF. Well, thanks to Peter0x44 that’s now what Bintutils does
+upstream! My bigobj hack is no longer necessary, and cgo works again.</p>
+
+<p>This past year I’ve decided to put less emphasis on making w64devkit as
+small as possible, and I’m willing to increase the installation and
+distribution size for worthwhile features. This is embodied by switching
+from <code>-Os</code> to <code>-O2</code> for static runtimes and tools that are computationally
+expensive. Everything is now a bit bigger and a bit faster. Programs that
+spend significant time in the standard library will be a little faster,
+too. Programs already designed for performance will see no difference.</p>
+
+<h3 id="new-tools">New tools</h3>
+
+<p>CMake, Ninja, and <a href="/blog/2026/04/07/">a new, graphical CMake debugger</a> are all now
+included. They require at least Windows 7. I’ve patched CMake to default
+to Ninja, as CMake’s default is to look for a Visual Studio installation.
+You can still <code>-G MinGW Makefiles</code> for GNU Make instead of Ninja, but I
+don’t recommend it. Ninja is faster and more robust.</p>
+
+<pre class="highlight"><code>$ cmake -B build       # configure for Ninja
+$ cmake --build build  # build with Ninja
+</code></pre>
+
+<p><code>ccmake</code> is included (a Peter0x44 suggestion), a TUI front-end to examine
+and modify CMake configurations. It’s been useful, more than I expected.
+You can pass <code>-j</code> for parallel builds, but I strongly recommend using the
+environment instead, e.g. in your <code>.profile</code>:</p>
+
+<pre class="highlight"><code>export CMAKE_BUILD_PARALLEL_LEVEL="$(nproc)"
+export CTEST_PARALLEL_LEVEL=$(nproc)
+</code></pre>
+
+<p>Yes, parallel testing, too! I also recommend multi-config if that makes
+sense for you:</p>
+
+<pre class="highlight"><code>$ cmake -B build -G 'Ninja Multi-Config'
+$ cmake --build build --config Debug
+$ cmake --build build --config Release
+</code></pre>
+
+<p>I was tempted to make this default, but it changes the build tree layout
+(<code>Debug/</code> and <code>Release/</code> directories) and a shocking percentage of real
+world <code>CMakeLists.txt</code> break under multi-config because they’re written
+incorrectly. The world needs a good CMake linter, which could catch most
+cases statically.</p>
+
+<p>Complementing is Ccache, with special patches from Peter0x44 to improve
+Windows support. If you switch between branches often then using <code>ccache</code>
+will speed up your (re-)builds. I also set up the conventional Ccache
+<code>lib/ccache/</code> directory. It’s a directory in w64devkit that when added
+your <code>$PATH</code> transparently backs all your builds with Ccache. On a typical
+Linux distribution this would be <code>/usr/lib/ccache/</code>. You can enabled it in
+your <code>w64devkit.ini</code> using <code>path type</code>, too:</p>
+
+<pre class="highlight"><code>path type = minimal+ccache
+</code></pre>
+
+<p>In my case Ccache hasn’t been useful as I hoped when I added it. I’ve
+adopted Git worktrees workflow instead, so each branch sits still with its
+own build tree(s).</p>
+
+<p>To aid COM programming, the kit now includes <code>widl</code> and <code>uuidgen</code>, the
+open source alternative to Microsoft MIDL, for generating Interface
+Definition Language (IDL) files. <code>uuidgen</code> is a <a href="https://github.com/skeeto/w64devkit/blob/master/src/uuidgen.c">minimalist rewrite by
+yours truly</a> of <a href="https://learn.microsoft.com/en-us/windows/win32/rpc/generating-interface-uuids">the Microsoft tool</a>.</p>
+
+<p><a href="https://github.com/skeeto/w64devkit/pull/392">G. Berthiaume wrote</a> a new tool, <code>make2compdb</code>, that
+<a href="https://github.com/skeeto/w64devkit/issues/251">extracts</a> JSON Compilation Database files, <code>compile_commands.json</code>,
+from Make builds. It operates as a unix filter:</p>
+
+<pre class="highlight"><code>$ make -Bwn | make2compdb &gt;compile_commands.json
+</code></pre>
+
+<p>I wrote a <code>recycle</code> tool that sends files and folders to the recycle bin,
+which for the latter is usually faster than deleting them with <code>rm -rf</code>.
+The <code>trash</code> tool on other systems. I rarely delete files anymore, instead
+using this command to send them off to sit in the recycle bin for a couple
+weeks until Storage Sense automatically deletes them.</p>
+
+<p>A <a href="https://nullprogram.com/blog/2026/03/29/#quiltcpp">few months ago</a> I announced the addition of <code>quilt</code>, an old
+school patch management tool. The original doesn’t support Windows, so
+this is a <a href="https://github.com/skeeto/quilt.cpp">full rewrite in C++</a>. Now that every platform has
+Quilt, w64devkit’s patches are now managed with Quilt.</p>
+
+<p>NSIS, an installer creator, is now included, so you can build your own
+application installers. Just the command line tool, <code>makensis</code>. It’s also
+in a “multilib” configuration, and x64 w64devkit can produce 32-bit and
+64-bit installers. (My motivation to add NSIS was my <a href="https://github.com/skeeto/dumb-alt-tab">alternative alt-tab
+switcher</a>, which requires an installer to install properly.)</p>
+
+<p>Zstandard <code>zstd</code>/<code>unzstd</code> is now included because source tarballs are
+often in <code>.tar.zst</code> format. It’s a great compression format, and ought to
+be your default (rather than gzip) when you need compression. busybox-w32
+<code>tar</code> knows to use <code>zstd</code> for <code>.tar.zst</code>.</p>
+
+<h3 id="runtimes">Runtimes</h3>
+
+<p>Unique to w64devkit, C11 threads are now part of the Mingw-w64 runtime. A
+new implementation by yours truly, independent of winpthreads, smaller
+than winpthreads, and requires no special compiler or linker flags. (If
+you’re careful, you can even use it in <a href="/blog/2023/02/15/">CRT-free programs</a>.) The
+catch is that it requires Windows 7 or later because I built it on <a href="/blog/2024/10/03/">SRW
+locks</a>; XP would have required substantial complexity.</p>
+
+<p>Writing an implementation taught me that <em>C11 threads are underspecified
+poorly designed</em> — in case it wasn’t already obvious by the presence of
+<a href="https://blog.stephencleary.com/2013/04/recursive-re-entrant-locks.html">recursive locks</a>! This C standard addition did not get nearly the
+attention is needed and should have been cut (<a href="/blog/2023/02/11/">par for the course</a>).
+My implementation excludes recursive locks. Trying to create one always
+fails. It also has a weakened <code>thrd_current</code> because the semantics don’t
+map onto the Windows threading model.</p>
+
+<p><code>std::terminate</code> actually terminates (traps) instead of calling <code>exit</code>, so
+it traps in GDB for inspection. This includes uncaught exceptions. It also
+no longer prints a half-baked stack trace, shedding ~100k of dead weight
+from most C++ programs. I did this in two steps a year apart, the second
+just recently. I misplaced the trap in the first change, preventing it
+from shedding as much weight as it could.</p>
+
+<h3 id="future-directions">Future directions</h3>
+
+<p>Years ago I disabled Link-Time Optimization (LTO) due to bugs in GCC and
+Binutils. Just having it available in the toolchain triggered LTO bugs.
+These problems reduced my faith that LTO could produce correct programs,
+so I disabled it.</p>
+
+<p>However, I’m toying with the idea of not only re-enabling LTO, but even
+distributing “FatLTO” runtimes, particularly for C++ and Fortran. That is,
+runtime object files will contain both native code (at <code>-O2</code> per above)
+and LTO bytecode. If you don’t request LTO, you get the pre-compiled
+native code just like today, at no link-time cost. If you enable LTO, it
+essentially rebuilds the runtime itself at link time. Very computationally
+expensive, but you get full control, and you can even coerce it back to
+the old <code>-Os</code> (or even <code>-Oz</code>) if you prefer that.</p>
+
+<p>As far as I can tell, nobody actually distributes a toolchain with FatLTO
+runtimes, so w64devkit might be the first. I know I’m the first to cross
+compile FatLTO objects with GCC — remember that everything in w64devkit is
+cross-compiled — because it’s never worked correctly in a GCC release. My
+first attempt produced a toolchain that didn’t work.</p>
+
+<p>I’m feeling more confident this time around because fixing LTO bugs is now
+very easy: Strap a frontier AI into a good coding harness, show it what’s
+broken, give it all the sources (<code>source.tar</code>), and ~15 minutes later I
+have a patch. We live in a sci-fi world. I started by fixing known-to-me
+LTO bugs, enabled FatLTO, then worked through newly-discovered LTO bugs.
+I’ve been dogfooding it, and nothing new has popped up in awhile, but it
+will take some time for me to feel confident. I’m less confident in my
+ability to discover Fortran runtime bugs. Upstream GCC <a href="https://gcc.gnu.org/ai-policy.html">rejects these
+fixes out of hand</a>, so through no choice of my own w64devkit will have
+a unique edge in this space.</p>
+
+<p>While some of the new features require at least Windows 7, I’m still
+committed to supporting Windows XP as a baseline for the x86 release. I
+keep an old XP laptop on hand, on which I test and enjoy w64devkit. You
+just have to make do with some older tools, but that’s what you were
+already doing anyway.</p>
+
+]]>
+    </content>
+  </entry>
+
+</feed>

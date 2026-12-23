@@ -98,6 +98,13 @@ export function oauthServers(env: Env): Servers {
               { status: 401 },
             );
           }
+          // A member's assistants together, a minute: fair use holds what the models cost, this
+          // what a loop could ask (decision 1086).
+          if (!(await env.CALL_LIMIT.limit({ key: ctx.props.userId })).success)
+            return Response.json(
+              { error: "too_many_requests", error_description: "Too many calls. Try later." },
+              { status: 429, headers: { "Retry-After": "60" } },
+            );
           return mcpHandler(env)(request, env, ctx);
         },
       },

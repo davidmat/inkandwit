@@ -1,0 +1,38 @@
+name: Watch
+
+# Asks several times a day whether the app answers and whether the keeper finds something wrong, and keeps
+# one issue with the label "alert" open while something is (docs/operations.md, "Alerts"; decision
+# 1080). It stands outside Cloudflare on purpose: what is down cannot say so itself.
+on:
+  schedule:
+    # GitHub starts scheduled runs late and leaves many out: one an hour came once in the first
+    # eight hours (decision 1090). So it is asked four times an hour, away from the full hour.
+    - cron: "8,23,38,53 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+concurrency:
+  group: watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: Look at staging and production
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          # It would look for pnpm, which package.json names and nothing here needs.
+          package-manager-cache: false
+      # The script needs no package, so nothing is installed.
+      - run: node scripts/watch.ts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

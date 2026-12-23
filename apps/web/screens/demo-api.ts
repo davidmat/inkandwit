@@ -12,6 +12,7 @@
  */
 import {
   ACTIVITY_TARGETS,
+  type BlockTranscript,
   type Card,
   type Item,
   type ItemReport,
@@ -81,6 +82,13 @@ const ok = <T>(value: T) => Promise.resolve(value);
 /** The pages shared with the admin (Report a problem): one from the start, and what is reported. */
 const shares = new Map<string, ItemReport>([[F.SHARED_ITEM, F.REPORT]]);
 
+/** The players whose transcript was asked for: each is being made from then on. */
+const asked = new Set<string>();
+const bodyTranscripts = (id: string): BlockTranscript[] =>
+  id === "mm1"
+    ? F.MIXED_TRANSCRIPTS.map((t) => (asked.has(t.src) ? { ...t, status: "pending" } : t))
+    : [];
+
 /** The cards the board reported as seen: the next reading of the Bulletin has them seen. */
 const seenCards = new Set<string>();
 const boardCards = (): Card[] =>
@@ -120,7 +128,7 @@ export const demoApi: Api = {
       {
         itemId: id,
         player: { kind: "youtube", videoId: "durable-vid1" },
-        transcript: { status: "done", source: "captions", error: null },
+        transcript: { status: "done", source: "captions", partial: false, error: null },
         visual: {
           status: "done",
           scenes: [
@@ -128,17 +136,24 @@ export const demoApi: Api = {
             { start: 20, end: 60, text: "Slide: a diagram of an agent, its log and its tools" },
             { start: 60, end: 80, text: "Code on screen: a tool call wrapped in a step" },
           ],
+          partial: false,
           error: null,
         },
+        body: bodyTranscripts(id),
       },
       {
         itemId: id,
         player: null,
-        transcript: { status: "pending", source: null, error: null },
-        visual: { status: "none", scenes: [], error: null },
+        transcript: { status: "pending", source: null, partial: false, error: null },
+        visual: { status: "none", scenes: [], partial: false, error: null },
+        body: [],
       },
     ),
   requestTranscript: () => ok(undefined),
+  requestBlockTranscript: (_, src) => {
+    asked.add(src);
+    return ok(undefined);
+  },
   requestVisualPass: () => ok(undefined),
   layout: () => ok({ pages: [] }),
   file: () => fail(),
@@ -206,11 +221,12 @@ export const demoApi: Api = {
   getContent: (id) =>
     ok({
       itemId: id,
-      blocks: id === "v1" ? F.VIDEO : F.ARTICLE,
+      blocks: id === "v1" ? F.VIDEO : id === "mm1" ? F.MIXED : id === "mm2" ? F.DRAWN : F.ARTICLE,
       extractor: { name: "defuddle", version: "1" },
       quality: 0.9,
     }),
   saveProgress: async (id) => found(id),
+  savePlace: () => ok(undefined),
   opened: async (id) => found(id),
   listHighlights: (id) =>
     ok(
@@ -237,6 +253,10 @@ export const demoApi: Api = {
       note: null,
     }),
   createCapture: () => fail(),
+  dataRequests: () => ok({ requests: state === "empty" ? [] : F.DATA_REQUESTS }),
+  askDataRequest: () => ok(F.DATA_REQUESTS[0] as (typeof F.DATA_REQUESTS)[number]),
+  exportPlan: () => ok(F.EXPORT_PLAN),
+  exportUrl: (part) => `/screens-media/${part}.zip`,
   captureMediaUrl: (id) => `/screens-media/${id}.png`,
   deleteHighlight: () => ok(undefined),
   addNote: () => fail(),
@@ -325,6 +345,11 @@ export const demoApi: Api = {
   connectors: () => ok({ connectors: F.CONNECTORS }),
   sources: () => data({ sources: F.SOURCES }, { sources: [] }),
   subscribe: () => fail(),
+  // A site with a feed of posts, one of links that is followed already, and one of comments.
+  discoverSources: (_kind, settings) =>
+    ok(settings.url?.includes("no-feed") ? { problem: null, sources: [] } : F.DISCOVERY),
+  // A site with no feed, and the one made of its page.
+  makeSource: () => ok(F.MADE),
   // A feed's own address, and a site's front page that names one (decision 851).
   checkLinks: (urls) =>
     ok({
@@ -490,6 +515,9 @@ export const demoApi: Api = {
         )
       : fail(),
   removePasskey: () => fail(),
+  // Two extensions connected, the newest first; none for a new member.
+  extensionConnections: () => ok({ connections: state === "empty" ? [] : F.EXTENSION_CONNECTIONS }),
+  disconnectExtension: () => ok({ connections: F.EXTENSION_CONNECTIONS.slice(1) }),
   removeGoogle: () => fail(),
   myInvites: () => ok(state === "empty" ? { invites: [], left: 3 } : F.MY_INVITES),
   sendInvite: () => fail(),

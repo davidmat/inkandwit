@@ -153,8 +153,9 @@ export class Models {
    * The reply's text. A reply with none (filtered, or empty) was still paid for: its tokens are
    * counted before it fails, so a fallback's answer is not the only one on the bill (#265).
    */
-  private async textOrCount(reply: unknown, workload: Workload, priority: Priority) {
+  private async textOrCount(reply: unknown, workload: Workload, priority: Priority, whole = false) {
     try {
+      if (whole && cutOff(reply)) throw new Error(CUT_OFF);
       return replyText(reply);
     } catch (error) {
       const usage = replyUsage(reply);
@@ -174,20 +175,25 @@ export class Models {
     return this.gate.admit(workload, priority);
   }
 
-  /** A chat workload (`repair`, `summarise`, `relate`, `agent`): returns the reply's text. */
+  /**
+   * A chat workload (`repair`, `summarise`, `relate`, `agent`): returns the reply's text.
+   * `maxTokens` is how long the answer itself may be; room to think comes on top. `whole` is for
+   * an answer that is worth nothing when it was cut off, such as JSON: it fails then, and the
+   * fallback is asked.
+   */
   chat(
     workload: Workload,
     messages: ChatMessage[],
     priority: Priority,
-    options: { maxTokens?: number } = {},
+    options: { maxTokens: number; whole?: boolean },
   ): Promise<string> {
     return this.call(workload, priority, async () => {
       const configured = chatModel(this.config, workload as ChatWorkload);
       const override = this.chatModels[workload];
-      const body = { messages, ...(options.maxTokens ? { max_tokens: options.maxTokens } : {}) };
+      const body = { messages, max_tokens: options.maxTokens + THINKING_ROOM };
       const ask = async (model: string) => {
         const reply = await this.run(model, providerBody(model, body), workload);
-        return { reply, text: await this.textOrCount(reply, workload, priority) };
+        return { reply, text: await this.textOrCount(reply, workload, priority, options.whole) };
       };
       let answer: { reply: unknown; text: string };
       try {
@@ -214,10 +220,13 @@ export class Models {
     workload: Workload,
     messages: ChatMessage[],
     priority: Priority,
-    options: { maxTokens?: number; lists?: readonly string[] } = {},
+    options: { maxTokens: number; lists?: readonly string[] },
   ): Promise<unknown> {
-    const { lists, ...chat } = options;
-    return parseJsonReply(await this.chat(workload, messages, priority, chat), { lists });
+    const { lists, maxTokens } = options;
+    return parseJsonReply(
+      await this.chat(workload, messages, priority, { maxTokens, whole: true }),
+      { lists },
+    );
   }
 
   /**
@@ -237,7 +246,13 @@ export class Models {
       const ask = async (model: string) => {
         const reply = await this.run(
           model,
-          imageChatBody(model, image, instructions, prompt, options.maxTokens ?? 400),
+          imageChatBody(
+            model,
+            image,
+            instructions,
+            prompt,
+            (options.maxTokens ?? DESCRIBE_MAX_TOKENS) + THINKING_ROOM,
+          ),
           "describe",
         );
         return { reply, text: await this.textOrCount(reply, "describe", priority) };
@@ -291,6 +306,8 @@ export class Models {
   /**
    * The `watch` workload: asks the video model about a public YouTube video and returns the
    * reply's text. `low` asks for low media resolution (enough for speech, cheaper per second).
+   * A reply cut off at its limit is returned as it is: there is no fallback to ask, and
+   * `readTimedReply` keeps its whole pieces and says that it is partial.
    */
   watch(
     videoUrl: string,
@@ -321,7 +338,7 @@ export class Models {
         contents: [{ role: "user", parts: [video, { text: prompt }] }],
         generationConfig: {
           ...(options.json ? { responseMimeType: "application/json" } : {}),
-          ...(options.maxTokens ? { maxOutputTokens: options.maxTokens } : {}),
+          ...(options.maxTokens ? { maxOutputTokens: options.maxTokens + THINKING_ROOM } : {}),
           ...(options.low ? { mediaResolution: "MEDIA_RESOLUTION_LOW" } : {}),
         },
       };
@@ -438,6 +455,17 @@ export class Models {
     });
   }
 }
+
+/**
+ * Tokens a reply may take on top of its answer. Many models think before they answer, and their
+ * thinking counts against the limit: with room for the answer alone it is the answer that is cut
+ * off, or never comes (decision 1018).
+ */
+export const THINKING_ROOM = 4_000;
+/** Tokens the description of a picture may take. */
+export const DESCRIBE_MAX_TOKENS = 400;
+/** Tokens a repaired article may take: about twelve thousand words. */
+export const REPAIR_MAX_TOKENS = 16_000;
 
 /**
  * A chat request in the shape its model takes. Workers AI models and gateway routes take the
@@ -611,8 +639,25 @@ export function replyText(reply: unknown): string {
         .join("")
     : undefined;
   const text = r?.choices?.[0]?.message?.content ?? r?.response ?? anthropic ?? gemini;
-  if (typeof text !== "string" || !text.trim()) throw new Error("the model returned no text");
+  if (typeof text !== "string" || !text.trim())
+    throw new Error(cutOff(reply) ? CUT_OFF : "the model returned no text");
   return text;
+}
+
+const CUT_OFF = "the model's reply was cut off at its limit";
+
+/** Whether a reply ended because it reached its limit, in each provider's words. */
+export function cutOff(reply: unknown): boolean {
+  const r = reply as {
+    choices?: { finish_reason?: unknown }[];
+    stop_reason?: unknown;
+    candidates?: { finishReason?: unknown }[];
+  };
+  return (
+    r?.choices?.[0]?.finish_reason === "length" ||
+    r?.stop_reason === "max_tokens" ||
+    r?.candidates?.[0]?.finishReason === "MAX_TOKENS"
+  );
 }
 
 function replyUsage(reply: unknown): Usage | null {

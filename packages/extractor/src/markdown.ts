@@ -176,8 +176,17 @@ function blockToMarkdown(block: Block): string {
             .replace(/\n\s+\n/g, "\n\n")}`;
         })
         .join(block.items.some((item) => item.length > 1) ? "\n\n" : "\n");
-    case "image":
-      // Expected files hold an image's caption as a paragraph (decision 187).
+    case "image": {
+      // Expected files hold an image's caption as a paragraph (decision 187). What a model says it
+      // shows is only in an item that was read (decision 1065), never in an extractor's output.
+      const caption = block.caption ? inlineMarkdown(block.caption) : "";
+      const shows = block.description
+        ? inlineMarkdown([{ text: `Picture: ${block.description}`, marks: ["italic"] }])
+        : "";
+      return [caption, shows].filter(Boolean).join("\n\n");
+    }
+    case "video":
+    case "audio":
       return block.caption ? inlineMarkdown(block.caption) : "";
     case "table": {
       if (!block.rows.length) return "";
@@ -194,6 +203,8 @@ function blockToMarkdown(block: Block): string {
       const [head, ...rest] = rows;
       return [head, `|${"---|".repeat(width)}`, ...rest].join("\n");
     }
+    case "embed":
+      return "";
   }
 }
 

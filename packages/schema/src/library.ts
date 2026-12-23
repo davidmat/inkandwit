@@ -45,6 +45,15 @@ export type ItemType = z.infer<typeof ItemType>;
 export const EnrichmentStatus = z.enum(["pending", "running", "done", "skipped", "failed"]);
 export type EnrichmentStatus = z.infer<typeof EnrichmentStatus>;
 
+/** Where the member stopped in one video or recording of the body (decision 1055). */
+export const MediaPlace = z.object({
+  /** The block's address. */
+  src: z.string().min(1).max(8192),
+  /** The second its player starts at. */
+  at: z.number().nonnegative(),
+});
+export type MediaPlace = z.infer<typeof MediaPlace>;
+
 export const Item = z.object({
   id: z.string(),
   type: ItemType,
@@ -76,6 +85,11 @@ export const Item = z.object({
   readingFraction: z.number().min(0).max(1),
   /** In a video or audio item: the playback position, in seconds. */
   mediaPosition: z.number().nonnegative().nullable(),
+  /**
+   * Where the member stopped in the long videos and recordings of the body, the newest last. An
+   * answer a device kept from before there were any has none.
+   */
+  mediaPlaces: z.array(MediaPlace).default([]),
   /** In a PDF: the page the owner was on, from 0. */
   page: z.number().int().nonnegative().nullable(),
   /** How strongly enrichment suggests reading it soon, from 0 to 1; null until enriched. */
@@ -146,7 +160,25 @@ export const VisualScene = z.object({
 });
 export type VisualScene = z.infer<typeof VisualScene>;
 
-/** Body of `GET /items/:id/media`: the player, the transcript's state and the visual pass. */
+/**
+ * The transcript of one video or recording in an item's body (decision 1050), named by its
+ * block's address. `none` is one nobody asked for: the reader offers it.
+ */
+export const BlockTranscript = z.object({
+  src: z.string(),
+  status: MediaStageStatus,
+  error: z.string().nullable(),
+});
+export type BlockTranscript = z.infer<typeof BlockTranscript>;
+
+/** Body of `POST /items/:id/media/transcript`: the address of the block it is for. */
+export const RequestBlockTranscript = z.object({ src: z.string().min(1).max(8192) });
+export type RequestBlockTranscript = z.infer<typeof RequestBlockTranscript>;
+
+/**
+ * Body of `GET /items/:id/media`: the player, the transcript's state and the visual pass of a
+ * video or audio item, and the transcripts of what plays in any item's body.
+ */
 export const ItemMedia = z.object({
   itemId: z.string(),
   player: MediaPlayer.nullable(),
@@ -157,13 +189,25 @@ export const ItemMedia = z.object({
      * edited transcript published as the page's text, without timings; decision 470).
      */
     source: z.enum(["captions", "transcribe", "watch", "page"]).nullable(),
+    /**
+     * Lines may be missing: the video model's answer broke part way and what came before was kept
+     * (decision 611). The reader says so and offers to make it again (#215).
+     */
+    partial: z.boolean(),
     error: z.string().nullable(),
   }),
   visual: z.object({
     status: MediaStageStatus,
     scenes: z.array(VisualScene),
+    /** Scenes may be missing: the model's answer broke part way (decision 611, #519). */
+    partial: z.boolean(),
     error: z.string().nullable(),
   }),
+  /**
+   * The videos and recordings of the body that have a transcript or can get one, in order, each
+   * address once. One that is not here has none and offers none (a Vimeo video, a silent clip).
+   */
+  body: z.array(BlockTranscript),
 });
 export type ItemMedia = z.infer<typeof ItemMedia>;
 
@@ -219,6 +263,16 @@ export const ProgressUpdate = z.object({
   progress: Progress.optional(),
 });
 export type ProgressUpdate = z.infer<typeof ProgressUpdate>;
+
+/**
+ * Body of `PUT /items/:id/media/place`: where the member is in a video or a recording of the body
+ * that is ten minutes or longer, by its block or by the length its player reports (`duration`). A
+ * place at 0 takes the kept one away. It moves neither the item's progress nor its shelf.
+ */
+export const PlaceUpdate = MediaPlace.extend({
+  duration: z.number().nonnegative().optional(),
+});
+export type PlaceUpdate = z.infer<typeof PlaceUpdate>;
 
 /**
  * Body of `PUT /items/:id/shelf`: the owner moves an item. Done, Archive (to the Stacks), Keep as
@@ -335,7 +389,10 @@ export type DescriptionStatus = z.infer<typeof DescriptionStatus>;
  * frame) is stored in R2 and served by `GET /highlights/:id/media`.
  */
 export const Capture = z.object({
-  /** The image's address on the page (or in the book) it was captured from. */
+  /**
+   * What it was captured from: the image's address on the page (or in the book), or for a moment
+   * of a video in the body that block's address. Null for a moment of the item's own video.
+   */
   source: z.string().nullable(),
   /** The media type of the stored image; null while a video frame is still being made. */
   mediaType: z.string().nullable(),
@@ -415,8 +472,8 @@ const captureNote = z.string().trim().min(1).max(50_000).optional();
  * Body of `POST /items/:id/captures` (decision 217). An image is captured by its address in the
  * content or on the live page; the client sends its bytes when it has them, otherwise the server
  * fetches it. A PDF region is a rectangle on one page, drawn by the client. A video moment is a
- * second in the video; the client sends the frame when it can draw it, otherwise the server makes
- * one where it can.
+ * second in the item's video, or in the video of its body that `src` names (the block's address,
+ * decision 1054). The client sends the frame when it can draw it; a video in the body has none.
  */
 export const CreateCapture = z.discriminatedUnion("kind", [
   z.object({
@@ -435,6 +492,7 @@ export const CreateCapture = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("video_moment"),
     at: z.number().nonnegative(),
+    src: z.string().min(1).max(8192).optional(),
     image: CaptureImage.optional(),
     note: captureNote,
   }),
@@ -610,6 +668,68 @@ export const Setup = z.object({
 });
 export type Setup = z.infer<typeof Setup>;
 
+/**
+ * One archive of a member's library to download (decision 965): everything kept about them, some
+ * of their items, or some of their files.
+ */
+export const ExportPart = z.object({
+  /** What to ask `GET /membership/export/archive` for. */
+  id: z.string(),
+  kind: z.enum(["data", "items", "files"]),
+  /** How many items or files are in it; 0 for `data`. */
+  count: z.number().int(),
+  /** The files' size together; null where it is not known before it is written. */
+  bytes: z.number().int().nullable(),
+});
+export type ExportPart = z.infer<typeof ExportPart>;
+export const ExportPlan = z.object({ parts: z.array(ExportPart) });
+export type ExportPlan = z.infer<typeof ExportPlan>;
+export const ExportQuery = z.object({ part: z.string().min(1).max(1000) });
+export type ExportQuery = z.infer<typeof ExportQuery>;
+
+/** Why an archive was not downloaded, as the address says it that the browser is sent back to. */
+export const DOWNLOAD_REFUSALS = ["busy", "gone"] as const;
+export type DownloadRefusal = (typeof DOWNLOAD_REFUSALS)[number];
+
+/**
+ * What a member may ask about the data kept about them (decision 966), for what the app does not
+ * let them do by themselves.
+ */
+export const DATA_REQUEST_KINDS = [
+  "access",
+  "correction",
+  "erasure",
+  "restriction",
+  "objection",
+] as const;
+export const DataRequestKind = z.enum(DATA_REQUEST_KINDS);
+export type DataRequestKind = z.infer<typeof DataRequestKind>;
+/** Requests of one member that may wait at once. */
+export const DATA_REQUESTS_OPEN_MAX = 5;
+export const DATA_WORDS_MAX = 4000;
+
+export const AskDataRequest = z.object({
+  kind: DataRequestKind,
+  /** What it is about; may be empty only when asking what is kept. */
+  words: z.string().trim().max(DATA_WORDS_MAX).default(""),
+});
+export type AskDataRequest = z.infer<typeof AskDataRequest>;
+
+export const DataRequest = z.object({
+  id: z.string(),
+  kind: DataRequestKind,
+  words: z.string(),
+  createdAt: z.number().int(),
+  /** The day it is answered by at the latest: a month after it was asked. */
+  dueAt: z.number().int(),
+  /** The admin's words; null while it waits. */
+  answer: z.string().nullable(),
+  answeredAt: z.number().int().nullable(),
+});
+export type DataRequest = z.infer<typeof DataRequest>;
+export const DataRequestList = z.object({ requests: z.array(DataRequest) });
+export type DataRequestList = z.infer<typeof DataRequestList>;
+
 /** The one-time code the extension's sign-in hand-off gave it (decision 507). */
 export const ExtensionSignInCode = z.object({ code: z.string().min(20).max(200) });
 export type ExtensionSignInCode = z.infer<typeof ExtensionSignInCode>;
@@ -617,3 +737,17 @@ export type ExtensionSignInCode = z.infer<typeof ExtensionSignInCode>;
 /** The extension's own session: a bearer token, shown once (decision 507). */
 export const ExtensionSession = z.object({ token: z.string(), expiresAt: z.number().int() });
 export type ExtensionSession = z.infer<typeof ExtensionSession>;
+
+/** A Chrome extension connected to the account (#240): its own session, never its token. */
+export const ExtensionConnection = z.object({
+  /** Names the connection to disconnect it; it is not the session's token, nor enough to make one. */
+  id: z.string(),
+  connectedAt: z.number().int(),
+  /** When the extension's session ends by itself, and it asks to be connected again. */
+  expiresAt: z.number().int(),
+});
+export type ExtensionConnection = z.infer<typeof ExtensionConnection>;
+
+/** Body of `GET /membership/extensions`: the connected extensions, newest first. */
+export const ExtensionConnections = z.object({ connections: z.array(ExtensionConnection) });
+export type ExtensionConnections = z.infer<typeof ExtensionConnections>;

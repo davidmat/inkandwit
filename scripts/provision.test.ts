@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   type Api,
+  BACKUP_DAYS,
   copySecrets,
   ensureSecrets,
   GENERATED_SECRETS,
@@ -10,10 +11,16 @@ import {
   resourcesFor,
   withDatabaseId,
   withKvIds,
+  withMoreIds,
 } from "./provision.ts";
 
 const config = readFileSync(new URL("../apps/api/wrangler.jsonc", import.meta.url), "utf8");
 const mcpConfig = readFileSync(new URL("../apps/mcp/wrangler.jsonc", import.meta.url), "utf8");
+
+const keeperConfig = readFileSync(
+  new URL("../apps/keeper/wrangler.jsonc", import.meta.url),
+  "utf8",
+);
 
 describe("resourcesFor", () => {
   it.each(["staging", "production"])("reads the %s resources from the API config", (env) => {
@@ -21,7 +28,7 @@ describe("resourcesFor", () => {
       worker: `library-api-${env}`,
       d1: `library-${env}-weur`,
       r2: [`library-${env}-snapshots`],
-      queues: [`library-${env}-ingest`],
+      queues: [`library-${env}-ingest`, `library-${env}-dead`],
       vectorize: [`library-${env}-items`],
       kv: [],
     });
@@ -84,7 +91,9 @@ function fakeAccount(existing: {
     if (path.startsWith("/queues"))
       return {
         status: 200,
-        result: existing.queue ? [{ queue_name: "library-staging-ingest" }] : [],
+        result: existing.queue
+          ? [{ queue_name: "library-staging-ingest" }, { queue_name: "library-staging-dead" }]
+          : [],
       };
     if (path.startsWith("/vectorize/")) return { status: existing.index ? 200 : 404, result: null };
     if (path.startsWith("/storage/kv/namespaces"))
@@ -97,6 +106,18 @@ function fakeAccount(existing: {
   return { api, calls };
 }
 
+/** Provisioning while the library's database is to be moved, as on 09/12/2026. */
+const moving = (
+  api: Api,
+  wanted: ReturnType<typeof resourcesFor>,
+  log: () => void,
+  copy?: Parameters<typeof provision>[3],
+  written?: Parameters<typeof provision>[4],
+) =>
+  provision(api, wanted, log, copy, written, {
+    "library-staging-weur": { from: "library-staging", location: "weur" },
+  });
+
 describe("provision", () => {
   const resources = {
     ...resourcesFor(config, "staging"),
@@ -105,9 +126,26 @@ describe("provision", () => {
 
   const noCopy = async () => ({});
 
+  it("makes a lost library's database empty, and not from the copy an old move left", async () => {
+    const { api, calls } = fakeAccount({
+      oldD1: true,
+      r2: true,
+      queue: true,
+      index: true,
+      kv: true,
+    });
+    expect(await provision(api, resources, () => {}, noCopyEver)).toEqual({
+      databaseId: "new-id",
+      kvIds: { OAUTH_KV: "old-kv" },
+    });
+    expect(calls.filter((c) => c.startsWith("POST"))).toEqual([
+      'POST /d1/database {"name":"library-staging-weur","primary_location_hint":"weur"}',
+    ]);
+  });
+
   it("creates every missing resource, with a 1024-dimension cosine index", async () => {
     const { api, calls } = fakeAccount({ oldD1: true });
-    expect(await provision(api, resources, () => {}, noCopy)).toEqual({
+    expect(await moving(api, resources, () => {}, noCopy)).toEqual({
       databaseId: "new-id",
       kvIds: { OAUTH_KV: "new-kv" },
       moved: {
@@ -119,8 +157,9 @@ describe("provision", () => {
     });
     expect(calls.filter((c) => c.startsWith("POST"))).toEqual([
       'POST /d1/database {"name":"library-staging-weur","primary_location_hint":"weur"}',
-      'POST /r2/buckets {"name":"library-staging-snapshots"}',
+      'POST /r2/buckets {"name":"library-staging-snapshots","locationHint":"weur"}',
       'POST /queues {"queue_name":"library-staging-ingest"}',
+      'POST /queues {"queue_name":"library-staging-dead"}',
       'POST /vectorize/v2/indexes {"name":"library-staging-items","config":{"dimensions":1024,"metric":"cosine"}}',
       'POST /storage/kv/namespaces {"title":"library-staging-oauth-kv"}',
     ]);
@@ -128,7 +167,7 @@ describe("provision", () => {
 
   it("creates nothing when everything exists, and returns the existing database ID", async () => {
     const { api, calls } = fakeAccount({ d1: true, r2: true, queue: true, index: true, kv: true });
-    expect(await provision(api, resources, () => {})).toEqual({
+    expect(await moving(api, resources, () => {})).toEqual({
       databaseId: "old-id",
       kvIds: { OAUTH_KV: "old-kv" },
     });
@@ -155,7 +194,7 @@ describe("provision, moving the database (decision 410)", () => {
       copies.push(`${from} -> ${to}`);
       return {};
     };
-    expect((await provision(api, resources, () => {}, copy)).databaseId).toBe("new-id");
+    expect((await moving(api, resources, () => {}, copy)).databaseId).toBe("new-id");
     expect(copies).toEqual(["west-id -> new-id"]);
   });
 
@@ -171,7 +210,7 @@ describe("provision, moving the database (decision 410)", () => {
     const copy = async () => {
       throw new Error("copied again");
     };
-    expect((await provision(api, resources, () => {}, copy)).databaseId).toBe("old-id");
+    expect((await moving(api, resources, () => {}, copy)).databaseId).toBe("old-id");
   });
 
   const live = { d1: true, oldD1: true, live: "west-id", r2: true, queue: true, index: true };
@@ -185,7 +224,7 @@ describe("provision, moving the database (decision 410)", () => {
       copies.push(`${from} -> ${to}`);
       return {};
     };
-    expect((await provision(api, resources, () => {}, copy, untouched)).databaseId).toBe("new-id");
+    expect((await moving(api, resources, () => {}, copy, untouched)).databaseId).toBe("new-id");
     expect(calls).toContain("DELETE /d1/database/old-id");
     expect(copies).toEqual(["west-id -> new-id"]);
   });
@@ -202,9 +241,7 @@ describe("provision, moving the database (decision 410)", () => {
       [live, async () => null, /does not say what it was copied from/],
     ] as const) {
       const { api, calls } = fakeAccount(state);
-      await expect(provision(api, resources, () => {}, noCopyEver, written)).rejects.toThrow(
-        message,
-      );
+      await expect(moving(api, resources, () => {}, noCopyEver, written)).rejects.toThrow(message);
       expect(calls.some((c) => c.startsWith("DELETE"))).toBe(false);
     }
   });
@@ -216,14 +253,14 @@ describe("provision, moving the database (decision 410)", () => {
       if (++tries < 3) throw new Error("Copy is incomplete: job_runs (5 rows, copied 4)");
       return {};
     };
-    expect((await provision(api, resources, () => {}, copy)).databaseId).toBe("new-id");
+    expect((await moving(api, resources, () => {}, copy)).databaseId).toBe("new-id");
     expect(tries).toBe(3);
     expect(calls.filter((c) => c.startsWith("DELETE"))).toHaveLength(2);
   });
 
   it("stops when it cannot tell which database the live Worker uses", async () => {
     const { api } = fakeAccount({ d1: true, oldD1: true, live: 403 });
-    await expect(provision(api, resources, () => {}, noCopyEver)).rejects.toThrow(/bindings/);
+    await expect(moving(api, resources, () => {}, noCopyEver)).rejects.toThrow(/bindings/);
   });
 
   it("deletes a half-made copy, so the next deploy starts again", async () => {
@@ -231,15 +268,13 @@ describe("provision, moving the database (decision 410)", () => {
     const copy = async () => {
       throw new Error("Copy is incomplete: items (9 rows, copied 8)");
     };
-    await expect(provision(api, resources, () => {}, copy)).rejects.toThrow(/incomplete/);
+    await expect(moving(api, resources, () => {}, copy)).rejects.toThrow(/incomplete/);
     expect(calls).toContain("DELETE /d1/database/new-id");
   });
 
   it("refuses to start an empty database when there is nothing to copy", async () => {
     const { api, calls } = fakeAccount({});
-    await expect(provision(api, resources, () => {}, noCopyEver)).rejects.toThrow(
-      /library-staging/,
-    );
+    await expect(moving(api, resources, () => {}, noCopyEver)).rejects.toThrow(/library-staging/);
     expect(calls.filter((c) => !c.startsWith("GET"))).toEqual([]);
   });
 });
@@ -349,5 +384,107 @@ describe("ensureSecrets (decision 489)", () => {
       await copySecrets(other.api, worker, () => {}, client);
       expect(other.calls, worker).toEqual([]);
     }
+  });
+});
+
+describe("the keeper's resources (docs/backups.md)", () => {
+  /** An account that holds these databases and buckets, and records what is made. */
+  function account(databases: string[], buckets: string[] = []) {
+    const writes: { call: string; body: unknown }[] = [];
+    const api: Api = async (method, path, body) => {
+      if (method !== "GET") writes.push({ call: `${method} ${path}`, body });
+      if (method === "POST" && path === "/d1/database")
+        return { status: 200, result: { uuid: `id of ${(body as { name: string }).name}` } };
+      if (path.startsWith("/d1/database?name="))
+        return {
+          status: 200,
+          result: databases
+            .filter((name) => path.endsWith(`=${name}`))
+            .map((name) => ({ name, uuid: `id of ${name}` })),
+        };
+      if (method === "GET" && path.startsWith("/r2/buckets/"))
+        return { status: buckets.includes(path.split("/")[3] ?? "") ? 200 : 404, result: null };
+      return { status: 200, result: {} };
+    };
+    return { api, writes };
+  }
+
+  it.each(["staging", "production"])("are the API's own database and bucket in %s", (env) => {
+    const keeper = resourcesFor(keeperConfig, env);
+    const api = resourcesFor(config, env);
+    expect(keeper.borrowedD1).toEqual([{ binding: "LIBRARY_DB", name: api.d1 }]);
+    expect(keeper.r2).toEqual([...api.r2, `library-${env}-backups`]);
+    expect(keeper.d1).toBe(`library-keeper-${env}`);
+    expect(keeper.moreD1).toEqual([{ binding: "TRIAL", name: `library-trial-${env}` }]);
+  });
+
+  it("are out of every other Worker's reach", () => {
+    for (const app of ["admin", "api", "bench", "feeds", "mcp"]) {
+      const text = readFileSync(new URL(`../apps/${app}/wrangler.jsonc`, import.meta.url), "utf8");
+      expect(text, app).not.toMatch(/-backups"/);
+    }
+  });
+
+  it("are made, except the library's database, which is only looked up", async () => {
+    const { api, writes } = account(["library-staging-weur", "library-staging"]);
+    const ids = await provision(api, resourcesFor(keeperConfig, "staging"), () => {});
+    expect(ids).toMatchObject({
+      databaseId: "id of library-keeper-staging",
+      moreIds: { TRIAL: "id of library-trial-staging", LIBRARY_DB: "id of library-staging-weur" },
+    });
+    expect(ids.moved).toBeUndefined();
+    expect(writes.map((w) => w.body)).not.toContainEqual(
+      expect.objectContaining({ name: "library-staging-weur" }),
+    );
+    expect(writes.some((w) => w.call.startsWith("DELETE"))).toBe(false);
+    // Each of them holds members' data for a while: in Western Europe, as the privacy policy says.
+    const made = writes.filter((w) => w.call.startsWith("POST"));
+    expect(made).toHaveLength(4);
+    for (const { call, body } of made)
+      expect(body, call).toMatchObject(
+        call.includes("/d1/") ? { primary_location_hint: "weur" } : { locationHint: "weur" },
+      );
+    const text = withMoreIds(
+      withDatabaseId(keeperConfig, "staging", ids.databaseId as string),
+      "staging",
+      ids.moreIds ?? {},
+    );
+    expect(text.match(/"database_id": "id of [^"]*"/g)).toEqual([
+      '"database_id": "id of library-keeper-staging"',
+      '"database_id": "id of library-trial-staging"',
+      '"database_id": "id of library-staging-weur"',
+    ]);
+  });
+
+  it("are refused while the library has no database", async () => {
+    const { api } = account(["library-staging"]);
+    await expect(provision(api, resourcesFor(keeperConfig, "staging"), () => {})).rejects.toThrow(
+      "library-staging-weur does not exist",
+    );
+  });
+
+  it("lock each day's backup and end it, and touch no rule of the library's own bucket", async () => {
+    const { api, writes } = account(
+      ["library-staging-weur"],
+      ["library-staging-snapshots", "library-staging-backups"],
+    );
+    await provision(api, resourcesFor(keeperConfig, "staging"), () => {});
+    const rules = writes.filter((w) => w.call.startsWith("PUT /r2/"));
+    expect(rules.map((w) => w.call)).toEqual([
+      "PUT /r2/buckets/library-staging-backups/lock",
+      "PUT /r2/buckets/library-staging-backups/lifecycle",
+    ]);
+    const [lock, lifecycle] = rules.map((w) => w.body) as [
+      { rules: { prefix: string; condition: { maxAgeSeconds: number } }[] },
+      { rules: { conditions: { prefix: string }; deleteObjectsTransition?: unknown }[] },
+    ];
+    // Only what is written once is locked: copies of files follow the library.
+    expect(lock.rules).toHaveLength(1);
+    expect(lock.rules[0]?.prefix).toBe("db/");
+    expect(lock.rules[0]?.condition.maxAgeSeconds).toBeLessThan(BACKUP_DAYS * 86_400);
+    const ends = lifecycle.rules.filter((r) => r.deleteObjectsTransition);
+    // With a day for the backup to notice and a day for R2 to delete, within what members are told.
+    expect(BACKUP_DAYS + 2).toBeLessThanOrEqual(30);
+    expect(ends.map((r) => r.conditions.prefix)).toEqual(["db/", "gone/"]);
   });
 });

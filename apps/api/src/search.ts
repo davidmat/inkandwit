@@ -6,6 +6,7 @@
  */
 import { BudgetRefused, type Models } from "@library/ai";
 import type { ItemType, SearchKind, SearchResponse, SearchResult } from "@library/schema";
+import { plainWords } from "./encyclopedia/text";
 import { reembedding } from "./reembed";
 import { queryVectors, type VectorKind } from "./vectors";
 
@@ -192,7 +193,9 @@ export async function search(
   if (itemIds.length && !filters.skipWithheld) {
     const { results: marked } = await db
       .prepare(
-        "SELECT id FROM items WHERE user_id = ? AND do_not_process = 1 AND id IN (SELECT value FROM json_each(?))",
+        // From the ids to the items, in that order (`CROSS JOIN`): asked as "id IN (...)", the
+        // member's whole library is read to find them (issue #505).
+        "SELECT i.id FROM json_each(?2) j CROSS JOIN items i ON i.id = j.value WHERE i.user_id = ?1 AND i.do_not_process = 1",
       )
       .bind(userId, JSON.stringify(itemIds))
       .all<{ id: string }>();
@@ -273,10 +276,7 @@ async function describeHit(
       itemId: row.item_id,
       title: row.title,
       pageKind: row.kind,
-      snippet: snippet(
-        `${row.summary}\n${row.body}`.replace(/\[(?:item|highlight|note):[A-Za-z0-9-]+\]/g, ""),
-        q,
-      ),
+      snippet: pageSnippet(`${row.summary}\n${row.body}`, q),
     };
   }
 
@@ -370,13 +370,41 @@ async function describeHit(
       fallback = summaryText || (hit.body ?? "");
     }
   }
+  const title = item.title ?? item.url;
   return {
     kind: hit.kind,
     id: hit.id,
     itemId,
-    title: item.title ?? item.url,
-    snippet: snippet(text, q, fallback),
+    title,
+    snippet:
+      hit.kind === "item"
+        ? snippet(withoutTitle(text, title), q, withoutTitle(fallback, title))
+        : snippet(text, q, fallback),
   };
+}
+
+/** An item's text without the title it opens with, which its result already shows (#499). */
+export function withoutTitle(text: string, title: string): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  const name = title.replace(/\s+/g, " ").trim();
+  if (!name || !clean.toLowerCase().startsWith(name.toLowerCase())) return text;
+  const rest = clean.slice(name.length);
+  // Only a whole title, followed by a space, the end or a separator and a space: "Risograph" is
+  // not taken off "Risographs are …", "C" off "C++ is …", nor "Node" off "Node.js".
+  return /^(?:\s|$|[:.\-–—](?:\s|$))/.test(rest) ? rest.replace(/^[\s:.\-–—]+/, "") : text;
+}
+
+/**
+ * A page's excerpt in plain words (#499): from its text without headings, or, when the query's
+ * words are only in a heading, from its text with them.
+ */
+export function pageSnippet(body: string, q: string): string {
+  const prose = plainWords(body, false);
+  const words = (q.match(/[\p{L}\p{N}]+/gu) ?? []).map((w) => w.toLowerCase());
+  const lower = prose.toLowerCase();
+  return words.some((w) => lower.includes(w))
+    ? snippet(prose, q)
+    : snippet(plainWords(body), q, prose.replace(/\s+/g, " ").trim());
 }
 
 /** About 200 characters of `text` around the first query word found, else its start or `fallback`. */

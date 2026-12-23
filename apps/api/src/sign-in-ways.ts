@@ -44,6 +44,11 @@ type Refused = { error: string; status: 400 | 403 | 404 | 409 };
 export interface WayCheck {
   check: "passkey" | "google";
   at: number | null;
+  /**
+   * Until when the passkey this session began with changes nothing of who can get in, because it
+   * was made with a link asked for by e-mail (decision 1084); null when it is not held.
+   */
+  heldUntil: number | null;
 }
 
 /**
@@ -60,7 +65,9 @@ export async function wayCheck(
     .prepare(
       `SELECT (SELECT COUNT(*) FROM credentials WHERE user_id = ?1) AS passkeys,
               (SELECT COUNT(*) FROM identities WHERE user_id = ?1) AS google,
-              s.passkey_at, s.google_at
+              s.passkey_at, s.google_at,
+              (SELECT held_until FROM credentials
+               WHERE id = s.credential_id AND user_id = ?1 AND held_until > ?3) AS held_until
        FROM (SELECT 1) one LEFT JOIN sessions s
          ON s.token_hash = ?2 AND s.user_id = ?1 AND s.client = 'web' AND s.expires_at > ?3`,
     )
@@ -70,9 +77,14 @@ export async function wayCheck(
       google: number;
       passkey_at: number | null;
       google_at: number | null;
+      held_until: number | null;
     }>();
   const check = row && row.passkeys === 0 && row.google > 0 ? "google" : "passkey";
-  return { check, at: (check === "passkey" ? row?.passkey_at : row?.google_at) ?? null };
+  return {
+    check,
+    at: (check === "passkey" ? row?.passkey_at : row?.google_at) ?? null,
+    heldUntil: row?.held_until ?? null,
+  };
 }
 
 /** Whether that check was given in the last `within` milliseconds. */
@@ -83,6 +95,16 @@ const again = (checked: WayCheck): Refused => ({
   error: checked.check === "passkey" ? PASSKEY_AGAIN : GOOGLE_AGAIN,
   status: 403,
 });
+
+/**
+ * The refusal while the passkey is held. Not 403: asking for the passkey again changes nothing.
+ * `what` ends the sentence's first half.
+ */
+export const heldBack = (until: number, what: string) => ({
+  error: `You got back in with a link by e-mail, so this passkey ${what} until ${DAY.format(until)}. A passkey you had before still can.`,
+  status: 409 as const,
+});
+const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
 
 type Row = {
   id: string;
@@ -204,8 +226,8 @@ export async function addPasskey(
   try {
     // The most an account holds is counted in the statement that adds one.
     const added = await env.DB.prepare(
-      `INSERT INTO credentials (id, user_id, public_key, counter, transports, device_type, backed_up, created_at)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?
+      `INSERT INTO credentials (id, user_id, public_key, counter, transports, device_type, backed_up, created_at, held_until)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
        WHERE (SELECT COUNT(*) FROM credentials WHERE user_id = ?) < ?`,
     )
       .bind(
@@ -217,6 +239,8 @@ export async function addPasskey(
         credentialDeviceType,
         credentialBackedUp ? 1 : 0,
         at,
+        // One more made by a passkey that is held is held as long.
+        checked.heldUntil,
         userId,
         PASSKEYS_MAX,
       )
@@ -247,6 +271,8 @@ export async function removePasskey(
 ): Promise<SignInWays | Refused> {
   const at = now();
   if (!fresh(checked, at)) return again(checked);
+  if (checked.heldUntil !== null)
+    return heldBack(checked.heldUntil, "cannot remove a way to sign in");
   const mine = () =>
     env.DB.prepare("SELECT 1 AS mine FROM credentials WHERE id = ? AND user_id = ?")
       .bind(id, userId)
@@ -287,6 +313,8 @@ export async function removeGoogle(
 ): Promise<SignInWays | Refused> {
   const at = now();
   if (!fresh(checked, at)) return again(checked);
+  if (checked.heldUntil !== null)
+    return heldBack(checked.heldUntil, "cannot remove a way to sign in");
   const mine = () =>
     env.DB.prepare("SELECT 1 AS mine FROM identities WHERE user_id = ? AND provider = 'google'")
       .bind(userId)

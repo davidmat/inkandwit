@@ -51,8 +51,12 @@ export const FEATURES: Record<AiWorkload, { name: string; does: string }> = {
     does: "Searches the web on your Topics for the Librarian, which suggests what it finds as Acquisitions.",
   },
   describe: {
-    name: "Describing captures",
-    does: "Describes the images, PDF regions and video frames you capture, so they can be found by search. Needs a model that reads images.",
+    name: "Describing pictures",
+    does: "Describes the images, PDF regions and video frames you capture, and the first figures of an article, so they can be found by search. Needs a model that reads images.",
+  },
+  recipe: {
+    name: "Feeds from pages",
+    does: "Writes the recipe that reads a page's list of articles, once, when somebody asks for a feed of a page that has none, and again when you ask for a repair. The checks afterwards use no model.",
   },
 };
 
@@ -63,11 +67,13 @@ export const JOBS: Record<
 > = {
   stalled: {
     name: "Stalled saves",
-    does: "Queues again the steps of a save (snapshot, transcript, summary…) that have stopped moving for 20 minutes, gives up on one that has failed six times, and starts again a re-embedding of the library that has stopped moving. A summary or a transcript that waits because its account is past twice its allowance is left waiting, and queued once it may be made.",
+    does: "Queues again the steps of a save (snapshot, transcript, summary…) that have stopped moving for 20 minutes, gives up on one that has failed six times, and starts again a re-embedding of the library that has stopped moving. A summary or a transcript that waits because its account is past twice its allowance is left waiting, and queued once it may be made. Once page rendering is on again, tries the pages saved while it was off, a few a run.",
     counts: {
       requeued: ["step queued again", "steps queued again"],
       failed: ["step given up", "steps given up"],
       reembeds: ["re-embedding started again", "re-embeddings started again"],
+      retried: ["failed page tried again", "failed pages tried again"],
+      reread: ["page read again in a browser", "pages read again in a browser"],
     },
   },
   periodicals: {
@@ -156,6 +162,20 @@ export const JOBS: Record<
       closed: ["day closed", "days closed"],
     },
   },
+  retention: {
+    name: "Retention",
+    does: "Deletes what is past the time it is kept: what a member deleted 30 days ago, with its words in every log, its file and its vector; expired sessions and sign-ins; behaviour events after 180 days; activity, closed cards and earlier versions of a page after a year; the ledger after 400 days; and X posts no library holds any more. A lot to delete takes more than one run. Run now deletes nothing sooner.",
+    counts: {
+      leftovers: [
+        "leftover of signing in or syncing deleted",
+        "leftovers of signing in or syncing deleted",
+      ],
+      history: ["old record deleted", "old records deleted"],
+      erased: ["deleted thing erased", "deleted things erased"],
+      files: ["file deleted", "files deleted"],
+      posts: ["kept X post deleted", "kept X posts deleted"],
+    },
+  },
   removals: {
     name: "Account removals",
     does: "Deletes what is past its day: the accounts whose 30 days to undo have passed (every row, stored file, vector and the Librarian's own state), requests for an invitation that waited 90 days, invites nobody used, 30 days after they expired or were withdrawn, links back into an account, a day after they were made, round trips to Google that were given up, and reports of a problem whose page is no longer shared (stopped by its member, or 30 days old). A large library takes more than one run. Run now deletes nothing sooner.",
@@ -181,7 +201,10 @@ export const STAGES: Record<StatStage, { name: string; does: string }> = {
   transcribe: { name: "Transcript", does: "Writes down what is said in audio and video." },
   enrich: { name: "Summary and Topics", does: "Writes the summary and suggests tags and Topics." },
   connect: { name: "Links", does: "Embeds the text and links related highlights." },
-  visual: { name: "Visual pass", does: "Watches a video for slides, code and diagrams." },
+  visual: {
+    name: "Visual pass",
+    does: "Watches a video for slides, code and diagrams, and describes the figures of an article.",
+  },
 };
 
 /** Why a stage failed, as the Statistics page says it: a kind, never the error's own words. */

@@ -53,7 +53,7 @@ Only the address, the line and the time are kept: not where a request came from.
 
 ## A new member's first screen
 
-The page an invitation opens names the [terms of use](https://inkandwit.app/terms) and the [privacy policy](https://inkandwit.app/privacy) under its buttons: making the account means agreeing to the terms. Both stay linked under **Account** in Membership.
+The page an invitation opens names the [terms of use](https://inkandwit.app/terms) and the [privacy policy](https://inkandwit.app/privacy) under its buttons: making the account means agreeing to the terms, and being 18 or older (decision 968). Both stay linked under **Account** in Membership.
 
 The new library is empty, and Reading, the section the app opens on, says so with a welcome in place of the empty shelf's line (decision 848): three ways to fill it, each with the one thing to press.
 
@@ -87,9 +87,12 @@ The API refuses a caller who asks too often, with status 429 and `Retry-After: 6
 | Signing in, with a passkey or with Google, and confirming an e-mail address | 20 calls a minute | the caller's connection |
 | Making an account from an invite | 10 calls a minute | the caller's connection |
 | The request slip on the landing page | 3 a minute | the caller's connection |
+| Going on to an assistant, the extension, the test bench or the portal with the app's session, and signing out | 60 calls a minute | the caller's connection |
+| What costs money or work elsewhere: Search, Chat, a comment, a highlight, a note, a capture, a subscription, a transcript, a mail (decision 1086) | 240 calls a minute, all together | the member |
+| A connected assistant's calls | 240 a minute, all of a member's assistants together | the member |
 | Asking for a link back into an account | 5 calls a minute | the caller's connection |
 | Saving: a link, a page from the extension, an upload, an entry, an accepted suggestion, by a member or by their connected assistant | 60 a minute | the member |
-| Links Add checks before saving (whether each is a feed) | 120 links a minute | the member |
+| Links Add checks before saving (whether each is a feed), and looks for a site's feeds in Subscribe, each of which counts as twelve (a look reads 24 addresses at most, most under ten) | 120 links a minute | the member |
 
 The sign-in card first asks whether Google is offered, which is one call. A sign-in is then two more, with a passkey or with Google (the way there and the way back). Making an account is three calls (the page first asks what its link is for); made with Google it is two of those and a sign-in. So the first two limits allow fewer attempts than calls. The web app keeps a save that was refused and sends it again by itself, as it does for a save made offline; the extension shows the message. The counts are Cloudflare's (the Workers Rate Limiting binding): they are kept for a minute at the place the call arrived, they are approximate, and the address they are counted by is not stored by the app. They stop a caller who hammers a door. How much a member may use over a day and a month is a separate matter: [Fair use](#fair-use).
 
@@ -114,8 +117,8 @@ What happens as a member's spend in the month grows:
 | Spent | What waits | What goes on |
 |---|---|---|
 | Under 80% of the allowance | Nothing | Everything |
-| From 80% | The Librarian's own initiatives: discovery, insights, upkeep of pages, links between highlights, pitches | Summaries, page writing, Chat, answers to comments, drafts the member asks for |
-| From 100% | Work on request too: Chat, page writing, answers to comments, drafts, search by meaning | The summary and the transcript of a new save. Search goes by keyword |
+| From 80% | The Librarian's own initiatives: discovery, insights, upkeep of pages, links between highlights, pitches, and the transcripts of videos and recordings inside an article that nobody asked for | Summaries, page writing, Chat, answers to comments, drafts the member asks for |
+| From 100% | Work on request too: Chat, page writing, answers to comments, drafts, search by meaning, the transcript of a video or a recording inside an article | The summary and the transcript of a new save. Search goes by keyword |
 | From 200% | The summary and the transcript of a new save too, and X posts are read as pages | Saving, reading, highlights, notes, search by keyword, Periodicals |
 
 Saving, reading and search always go on. A summary or a transcript that waited is made once the month has turned, or as soon as the admin raises the allowance: the background job **Stalled pipeline stages** queues it. Nothing is lost and nothing counts as failed.
@@ -134,7 +137,7 @@ At the limit four things find no room:
 
 - a PDF or EPUB the member uploads;
 - the file behind a saved link: a PDF, an EPUB, a recording;
-- the recording a transcript is made from;
+- the recording an episode's or a video's transcript is made from (one inside an article is held only while it is listened to, and needs no room: decision 1051);
 - the picture of a capture.
 
 Each is answered with the same line, which names no amount: "The library has no room for more files. Deleting some permanently makes room, and links still save as always."
@@ -213,7 +216,7 @@ A member who has no passkey left gets back in through the account's confirmed e-
 2. The message that arrives has a link that works once, for an hour. Open it on the device you want to use.
 3. The page names the account and asks for nothing else: choose **Create passkey**. You are signed in, with the library as it was.
 
-The link adds a passkey and removes none: afterwards, remove the lost one under [Ways to sign in](#ways-to-sign-in), which also signs out the device that held it. A link adds a passkey to an account that already holds 20, up to 25; past that it is refused and stays good, and a passkey has to be removed first.
+The link adds a passkey and removes none. It signs out every other device and browser, the lost one too. For seven days the new passkey cannot remove another way to sign in, add a Google account or change the account's address (decision 1084); after that, remove the lost passkey under [Ways to sign in](#ways-to-sign-in). A link adds a passkey to an account that already holds 20, up to 25; past that it is refused and stays good, and a passkey has to be removed first.
 
 What to know:
 
@@ -224,7 +227,7 @@ What to know:
 - A link goes to the address the account has confirmed, and stops working the moment the account confirms another: a mailbox the member moved away from opens nothing. The new address can ask for a link at once.
 - An account without a confirmed address cannot be reached this way. Membership says so under Ways to sign in, so confirm an address while you can sign in. Otherwise the admin can make a link by hand (below).
 - The admin's account is never sent a link: it opens the admin portal, and a mailbox alone must not. The admin keeps a second passkey, and falls back on the workflow below.
-- Whoever reads the mailbox of a member's confirmed address can get into that account this way, as with any service that sends a link by e-mail. A notice goes to the address each time a passkey is added, and the admin can pause an account at once.
+- Whoever reads the mailbox of a member's confirmed address can get into that account this way, as with any service that sends a link by e-mail. They cannot take it over at once: for seven days the passkey they made, and any they add with it, removes no other, adds no Google account and leaves the address as it is, while a passkey the member still has can remove theirs. A notice goes to the address each time a passkey is added, and the admin can pause an account at once.
 
 ## The first account of an environment
 
@@ -244,6 +247,8 @@ A member adds a passkey under [Ways to sign in](#ways-to-sign-in), and one who l
 
 Delete the old passkey in Passwords (macOS) or your password manager afterwards, so it is not offered again.
 
+The same workflow has a third purpose, **member**, for staging only: an invite for a new ordinary member, which is how the staging test account is made without anyone's passkey ([Testing on staging](staging-testing.md), decision 940).
+
 ## Pause or remove a member
 
 In the [admin portal](admin-portal.md), under Members, every account that is not an admin's has two actions.
@@ -262,13 +267,33 @@ A member deletes their own account in the web app, at the end of **Account** in 
 
 Within the 30 days, signing in with the passkey says on which day the account will be gone and offers **Keep my account**. The passkey is asked for once more, and the account is open again with everything in it. An account that the admin removed cannot be kept this way: its member is told to ask the admin.
 
+## Download everything
+
+**Your data** in Membership lists the archives your library makes, and each is downloaded with its own link (decision 965). They are ZIP files, and they open everywhere:
+
+- **Data**: a README that says what is where, your Encyclopedia pages and your drafts as Markdown, and every other thing that is kept about you as JSON, a file for each kind.
+- **Items**, 500 to an archive: each thing you saved as Markdown to read, with its summary, your highlights and notes, and its text; and as JSON with everything read from it.
+- **Files**, up to 500 files or 500 MB to an archive: the saved copies of pages, your uploads, recordings and captures.
+
+Nothing is prepared or kept for it: an archive is written while it is downloaded. Only the web app's own session can do it, not the extension or a connected assistant.
+
+The README names what is left out and why: secrets such as the keys of a session, copies of what is in the archives already, and what your use cost, which no member is shown (decision 840). For the admin and whoever changes the app: `EXPORT` in `apps/api/src/export.ts` has a rule for every table with a member's rows, and a test fails when one is missing.
+
+## Ask about your data
+
+What a member cannot do by themselves they ask for under **Your data** in Membership, below the archives (decision 966): what is kept about them, a correction, a deletion, that something is no longer used, or an objection to a use of it. They choose which and say in words what it is about; only a question about what is kept needs no words. Five requests can wait for an answer at once.
+
+The admin finds the request in the portal under [Data requests](admin-portal.md#data-requests), with the day it is due: a month after it was asked, which is what the regulation gives. The answer is words too, and it is read where the request was made. A message to the account's confirmed address says only that there is an answer. Answering changes nothing by itself: what was asked for is done by hand, before it is answered.
+
+An answered request is deleted a year after its answer, and every request goes with the account.
+
 ## What deletion removes
 
 The background job **Account removals** (`removals`, every 15 minutes) first deletes the requests for an invitation that waited 90 days, the links back into an account that were made more than a day ago, the unused invites that closed 30 days ago, what was kept for a round trip to Google that did not come back in its 10 minutes, and what was kept of a page shared with Report a problem once its share was stopped or is 30 days old ([Admin portal](admin-portal.md#reports)). It then looks for accounts whose day has passed and deletes, in this order (decision 804):
 
 1. what the Librarian keeps for the account in its Durable Object: its conversations and its schedule;
 2. the account's files: snapshots, renditions and EPUB pictures, media, captures, and uploads still waiting;
-3. its vectors in the search index and its rows in every table that belongs to a member, 61 of them, the Google account that opened it among them;
+3. its vectors in the search index and its rows in every table that belongs to a member, 62 of them, the Google account that opened it among them;
 4. the account itself with its e-mail address, its admin portal sessions if it ever had any, and the invite that created it. Invitations it sent that were never used are deleted too, open or not, with the addresses they were for.
 
 A large library takes more than one run. The job keeps no place: each run deletes from the start until nothing is left, so a run that failed is simply followed by the next, and **Run now** does no harm. An account that cannot be deleted does not hold back the ones behind it: the run goes on with the next account, then is recorded as failed with what it deleted, and the account is tried again on the next run.
@@ -280,7 +305,12 @@ What is left afterwards (decision 805):
 - The portal's statistics keep their totals: the counts of every day that was over when the account was deleted stay as they were (decision 843). They are sums over every account and hold no id and no name. What everyone spent in a month stays in the same way.
 - A connected assistant's grant is kept by the connector's own Worker. It is revoked the next time the assistant uses it, and it expires by itself after 30 days without use. It opens nothing in the meantime, because every call checks the account.
 - Cloudflare keeps 30 days of history of the database so that a mistake can be undone (D1 Time Travel). Deleted rows are in that history until it ages out. Nothing reads them unless the whole database is restored to an earlier moment.
+- The nightly backups made before the deletion hold the account until each of them runs out, within 30 days ([Backups and restores](backups.md)). They are read only to put back what was lost, and a restore leaves a deleted account out unless its member asks for it.
+
+What goes while an account is open, and after how long, is on a page of its own: [What is kept, and for how long](retention.md).
 
 ## Signing out
 
 Sessions are kept in the database and checked on every request (an API instance trusts a session for at most 30 seconds, decision 412), so signing out in the app ends that session at once. Signing out also removes the offline copies kept on that device.
+
+Each Chrome extension connected to the account is listed in Membership, under **Extension and assistants**, with the day it connected and the day its session ends (half a year later). **Disconnect** deletes that session, and the extension is refused within 30 seconds and asks to be connected again (decision 916). Only the web app's own session can see or end them. The extension can also end its own session: "Connect or disconnect" in its toolbar button's menu opens its connect page, which says it is connected and offers **Disconnect** (decision 918).

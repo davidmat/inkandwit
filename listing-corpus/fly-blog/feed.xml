@@ -1,0 +1,612 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+  <title>The Fly Blog</title>
+  <subtitle>News, tips, and tricks from the team at Fly</subtitle>
+  <id>https://fly.io/blog/</id>
+  <link href="https://fly.io/blog/"/>
+  <link href="https://fly.io/blog/" rel="self"/>
+  <updated>2026-12-16T00:00:00+00:00</updated>
+  <author>
+    <name>Fly</name>
+  </author>
+  <entry>
+    <title>Raising Agents With Nous Research</title>
+    <link rel="alternate" href="https://fly.io/blog/raising-agents-with-nous-research/"/>
+    <id>https://fly.io/blog/raising-agents-with-nous-research/</id>
+    <published>2026-12-16T00:00:00+00:00</published>
+    <updated>2026-12-16T15:56:03+00:00</updated>
+    <media:thumbnail url="https://fly.io/blog/raising-agents-with-nous-research/assets/girl-with-headphones-riding-a-giant-bird-2566.webp"/>
+    <content type="html">&lt;div class="lead"&gt;&lt;p&gt;&lt;a href="https://fly.io/blog/sprites-2/" title=""&gt;Sprites 2.0&lt;/a&gt; is the latest update to our computers-for-agents platform. That platform now gives every agent a Sprite, a fast, forkable computer of its own, alongside Fly Machines for services that need to run around the clock and Managed Postgres for the data agents share. We figured the best way to show how this whole thing hooks together would be to look at a customer who’s already using it to build an agentic product for &lt;em&gt;their&lt;/em&gt; customers.&lt;/p&gt;
+&lt;/div&gt;
+&lt;p&gt;Nous Research, the team behind the wildly popular Hermes Agent, is that customer. Their managed service, Hermes Cloud, gives every user their own agent on their own computer, and today it runs on Fly Machines. Nous also joined our Sprites 2.0 design partner program, so we got to test the new release against a real agent product while we were still building it.&lt;/p&gt;
+
+&lt;p&gt;We asked Ben Barclay, head of engineering at Nous, what they&amp;rsquo;d do differently if they started again tomorrow. He said, &amp;ldquo;With Sprites 2 out, we&amp;rsquo;d build on top of Sprites instead of Fly Machines.&amp;rdquo; This answer made our week. It also raises a fair question about why anyone would rethink a product that already works.&lt;/p&gt;
+&lt;h2 id='laptop-narcolepsy' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#laptop-narcolepsy' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Laptop Narcolepsy&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;&lt;a href='https://nousresearch.com/' title=''&gt;Nous Research&lt;/a&gt; started out as an open source AI lab, known for the Hermes series of models. These days they&amp;rsquo;re at least as well known for &lt;a href='https://hermesagent.com/' title=''&gt;Hermes Agent&lt;/a&gt;, the MIT-licensed personal agent with well over 260,000 stars on GitHub.&lt;/p&gt;
+
+&lt;p&gt;Hermes is not a chat window. You install it on a machine and it lives there. You message it from Telegram, Discord or Slack, it runs jobs on a schedule, and it gets better over time at the things you ask it to do. That is mostly thanks to skills Hermes writes and refines for itself. It keeps those, its memory and every past session on its own disk.&lt;/p&gt;
+
+&lt;p&gt;At least, that&amp;rsquo;s how it works as long as the machine stays on. Ben spoke to us about what happened when a user&amp;rsquo;s laptop took a nap:&lt;/p&gt;
+
+&lt;p&gt;&amp;ldquo;We had a lot of feedback from our users that they could get Hermes running on their local computer without issue, but as soon as they turned it off then everything stopped working. Running Hermes Agent on a server is the solution to that, but most people don&amp;rsquo;t want to run a server at home, nor should we be asking everyone to learn enough about network security to make it safe to do so.&amp;rdquo;&lt;/p&gt;
+
+&lt;p&gt;This problem is what inspired &lt;a href='https://hermesagent.com/cloud' title=''&gt;Hermes Cloud&lt;/a&gt;, a managed service in which Nous runs your agent around the clock for you. Here&amp;rsquo;s Ben on who it&amp;rsquo;s for:&lt;/p&gt;
+
+&lt;p&gt;&amp;ldquo;In many ways, we see ourselves as our ideal customer. If Hermes Cloud means that everyone here doesn&amp;rsquo;t need a big development machine, and our engineers aren&amp;rsquo;t dedicating their entire home servers to running their Hermes, then we can be pretty sure that it&amp;rsquo;ll hold up under nearly any situation that our users will come up with.&amp;rdquo;&lt;/p&gt;
+&lt;h2 id='everyone-gets-a-machine' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#everyone-gets-a-machine' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Everyone Gets a Machine&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;When Nous architected Hermes Cloud, there were two requirements for the infrastructure:&lt;/p&gt;
+
+&lt;ol&gt;
+&lt;li&gt;Cost effectiveness.
+&lt;/li&gt;&lt;li&gt;A safe, isolated space for each agent to run in.
+&lt;/li&gt;&lt;/ol&gt;
+
+&lt;p&gt;As Ben put it:&lt;/p&gt;
+
+&lt;p&gt;&amp;ldquo;We picked Fly.io because it gave us both of those for very little work out of the box.&amp;rdquo;&lt;/p&gt;
+
+&lt;p&gt;Nous&amp;rsquo;s architecture is simple by design. Every customer gets a Fly Machine running the same Docker image anyone can pull, with a persistent volume attached. Each agent is alone in its own VM, with no credentials to the control plane or to any other agent, and it sleeps when it has nothing to do. Both requirements, met.&lt;/p&gt;
+
+&lt;p&gt;&lt;img loading="lazy" decoding="async" alt="Diagram of Hermes Cloud today: the Nous Portal control plane creates one Fly Machine per user through the Fly API and rolls out new Docker images across the fleet. Each Machine runs the public Hermes Agent image and keeps user data on its own persistent volume" width="1600" height="900" src="/blog/raising-agents-with-nous-research/assets/hermes-cloud-today.png" /&gt;&lt;/p&gt;
+
+&lt;p&gt;It&amp;rsquo;s an architecture that does exactly what it needs to, and it&amp;rsquo;s a good example of the platform doing its job. Machines were the right primitive for Hermes Cloud when Nous built it. They were designed to keep apps running, though, and an agent that lives on a computer of its own gets more out of a primitive designed around that idea. Sprites 2.0 is that primitive, and it&amp;rsquo;s why Ben would start there if he were building from scratch.&lt;/p&gt;
+&lt;h2 id='the-doorbell-conundrum' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#the-doorbell-conundrum' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;The Doorbell Conundrum&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;At home, the Hermes gateway is a process on your machine that holds the connections to your chat platforms. Put the machine to sleep and no one is around to receive your Telegram message. This is problematic, since a sleeping agent can&amp;rsquo;t &lt;em&gt;be&lt;/em&gt; the doorbell and listen for it at the same time.&lt;/p&gt;
+
+&lt;p&gt;So Nous built a night porter:&lt;/p&gt;
+
+&lt;p&gt;&amp;ldquo;We have a service that sits in front of all the Hermes Agent instances that I&amp;rsquo;m absolutely not allowed to tell you is called gateway-gateway. When an agent is awake it establishes a websocket connection to GG, which lets GG know that messages are able to be delivered. If there&amp;rsquo;s no websocket connection open, GG will do a handshake to the network interface of the agent, waking it and allowing it to establish the websocket.&amp;rdquo;&lt;/p&gt;
+
+&lt;p&gt;It was the hardest part of the project:&lt;/p&gt;
+
+&lt;p&gt;&amp;ldquo;Gateway-gateway turned out to be… annoying to develop. It was an essential tool to allow us to take advantage of instances going to sleep, but it presented a few interesting challenges as the first multi-tenant service in the Hermes Agent ecosystem and also with just integrating with the chat platforms we currently support. Turns out most chat providers don&amp;rsquo;t like you sending 10k requests while integration testing all the possible combinations of ways that users can send/receive messages.&amp;rdquo;&lt;/p&gt;
+
+&lt;p&gt;Sprites 2.0 doesn&amp;rsquo;t erase the need for services like gateway-gateway. Knowing that a particular person&amp;rsquo;s Telegram message belongs to a particular sleeping computer will always be Nous&amp;rsquo;s job. How a platform sleeps and wakes, however, should inform where you build.&lt;/p&gt;
+
+&lt;p&gt;Every agent product that wants its agents to sleep when they&amp;rsquo;re not working relies heavily on the wake. Each original Sprite had a Fly Machine under it, and a Machine lives on one server. If a user came back after months, that server might not have had the resources to run that Sprite, and the whole disk had to move before anything could start. A 2.0 Sprite is a nomad by design. It starts wherever there is capacity and its disk comes to it.&lt;/p&gt;
+
+&lt;p&gt;Like any agent worth its salt, Hermes also runs jobs on a schedule, and a sleeping agent has to wake for those too. Sprites now have cron. Problem solved.&lt;/p&gt;
+&lt;h2 id='computer-mitosis' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#computer-mitosis' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Computer Mitosis&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;Here is what happens when you click create on Hermes Cloud. Sanity checks, about a second. Database records so the agent can&amp;rsquo;t be forgotten, half a second. Creating the Machine, about five seconds. Then one to two minutes waiting for everything inside it to be ready. Ben does not love that last number:&lt;/p&gt;
+
+&lt;p&gt;&amp;ldquo;Up there with Hermes Cloud being zero maintenance, scaling infinitely, and costing zero, our biggest aspiration is getting to instant-on agents. A user shouldn&amp;rsquo;t need to spend a minute waiting for a VM to provision and be configured. We have plenty of ideas on how to get there, from using pre-warmed Machines, or allowing Hermes Agent to support a multi-tenanted always-on deployment topology.&amp;rdquo;&lt;/p&gt;
+
+&lt;p&gt;A much simpler fix, and one Nous investigated as a design partner, is forking, now available in Sprites 2.0. Forking would allow Nous to set up one Sprite with Hermes installed and ready, and then checkpoint it. Each new customer would then get a fork of that checkpoint: their own independent Sprite, with Hermes already configured on its disk. The setup happens once, on Nous&amp;rsquo;s time, and not once per customer while that customer waits.&lt;/p&gt;
+&lt;h2 id='growing-agents' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#growing-agents' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Growing Agents&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;On Hermes Cloud today, the commands an agent runs execute on the same Machine as the agent. Ben is even-handed about that choice. It&amp;rsquo;s simple, there are no network hops, and it doesn&amp;rsquo;t widen the security posture. It also means an agent&amp;rsquo;s work is capped by the memory of the Machine it lives on, sized for an agent that mostly waits.&lt;/p&gt;
+
+&lt;p&gt;Hermes already supports Sprites as a place to run commands, and Nous is looking at turning it on by default &amp;ldquo;for our power users who want access to more RAM.&amp;rdquo; A Sprite in 2.0 goes up to 32 GB of memory. Up to 16 GB, a running Sprite is billed for the memory it actually uses, not the memory it reserved.&lt;/p&gt;
+&lt;h2 id='the-terrors-of-the-open-internet' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#the-terrors-of-the-open-internet' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;The Terrors of the Open Internet&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;We asked Ben what lives on each agent&amp;rsquo;s disk and what lives in a shared database, wondering if they had managed to draw a clean line yet.&lt;/p&gt;
+
+&lt;p&gt;&amp;ldquo;At the moment, everything is 100% on the agent&amp;rsquo;s own disk,&amp;rdquo; he said. &amp;ldquo;We&amp;rsquo;re working on a secure shared database, but haven&amp;rsquo;t shipped anything there yet. We&amp;rsquo;ll likely need to spend a lot of time thinking about what to store centrally very carefully, as Hermes Agent stores lots of user data in its SQLite database.&amp;rdquo;&lt;/p&gt;
+
+&lt;p&gt;Nous keeps its agents off its private network on purpose. An agent reads text written by strangers and runs code it wrote itself, so you definitely don&amp;rsquo;t want to put any credentials to the control plane or to any other agent in its hands. At least, that&amp;rsquo;s the safe choice when joining a private network means seeing everything on it. The cost is that anything an agent needs to share has to be reachable from the public internet first, and that makes a shared database a hard thing to build.&lt;/p&gt;
+
+&lt;p&gt;A Sprite on 1.0 couldn&amp;rsquo;t privately reach anything else you had on Fly.io. Sprites 2.0 fixes this with a Fly connector that joins a Sprite to your private network. It is scoped: you choose which Sprites get it and what each can reach, down to a single database. The keys that make the connection live outside the VM, so the agent gets the connection without ever holding the means to widen it.&lt;/p&gt;
+&lt;h2 id='one-computer-each' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#one-computer-each' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;One Computer Each&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;Running one environment per customer isn&amp;rsquo;t a principle for Nous. It&amp;rsquo;s a function of where Hermes came from:&lt;/p&gt;
+
+&lt;p&gt;&amp;ldquo;Hermes Cloud&amp;rsquo;s current architecture is largely defined by our history. Hermes Agent was first developed as a local desktop application. It was only later that we put a lot of work into making it safe and easy to run in the cloud. I&amp;rsquo;d love to get to the point where we have a multi-tenanted deployment mode that has a giant shared agent doing work in a Sprite per user. Lots of design work to get there though.&amp;rdquo;&lt;/p&gt;
+
+&lt;p&gt;That &amp;ldquo;Sprite per user&amp;rdquo; future is a use case Sprites 2.0 was designed for: every user keeps a computer of their own, holding their files and running the code their agent writes for them.&lt;/p&gt;
+
+&lt;p&gt;That&amp;rsquo;s the picture we draw now when someone asks what an agent product looks like on Fly.io&amp;rsquo;s computers-for-agents platform. Every customer&amp;rsquo;s agent gets its own Sprite, forked from the one you tuned. When the agent builds something that needs to be up 24/7, run it on Machines. Shared data lives in Managed Postgres, reachable privately by the Sprites and Machines you allow.&lt;/p&gt;
+
+&lt;p&gt;&lt;img loading="lazy" decoding="async" alt="Diagram of Hermes Cloud on Sprites 2.0: the Nous Portal control plane wakes each user&amp;#39;s Sprite by name. Each user has one Hermes Sprite that sleeps when idle, and the agent forks per-session Sprites from it. User data lives on the Sprite&amp;#39;s persistent filesystem, and connector credentials never reach the Sprite" width="1600" height="900" src="/blog/raising-agents-with-nous-research/assets/hermes-cloud-on-sprites-2.png" /&gt;&lt;/p&gt;
+
+&lt;p&gt;Nous built most of that picture on Fly.io before we&amp;rsquo;d shipped the newest parts of it. But if you&amp;rsquo;re starting now, you might as well skip ahead and start where Ben says he would.&lt;/p&gt;
+</content>
+  </entry>
+  <entry>
+    <title>Sprites 2.0</title>
+    <link rel="alternate" href="https://fly.io/blog/sprites-2/"/>
+    <id>https://fly.io/blog/sprites-2/</id>
+    <published>2026-12-15T00:00:00+00:00</published>
+    <updated>2026-12-18T11:03:41+00:00</updated>
+    <media:thumbnail url="https://fly.io/blog/sprites-2/assets/bird-in-a-hat-under-floating-domed-cities.webp"/>
+    <content type="html">&lt;div class="lead"&gt;&lt;p&gt;In just a few days, it will be a year since we revealed our computers-for-agents ambitions with the launch of Sprites. We were already firm in our belief that agents were going to need more than sandboxes. What we didn’t know is that you were all about to show us exactly how &lt;em&gt;much&lt;/em&gt; more.&lt;/p&gt;
+&lt;/div&gt;
+&lt;p&gt;Sprites enthusiasm cut both ways. We became more excited with every brilliant new application people found for them, but with each one, a list of features that people needed to build real products was growing. And so was our doubt that Sprites, as they were, could support the speed of iteration needed to keep you building with them.&lt;/p&gt;
+
+&lt;p&gt;Agents do need a computer, but it turns out they also often need all the power and conveniences of a modern cloud. So, that&amp;rsquo;s exactly what we built with Sprites 2.0.&lt;/p&gt;
+
+&lt;p&gt;Sprites 2.0 is generally available (checks notes) &lt;strong class='font-semibold text-navy-950'&gt;today!&lt;/strong&gt;&lt;/p&gt;
+
+&lt;p&gt;What does this mean for you? Well, better performance and reliability, for starters. Forking is here. So are custom images. Sprites can find each other and talk privately. And for the first time a Sprite can reach your Fly Machines and your Managed Postgres over your private network. (We realize this is turning into a laundry list, but we&amp;rsquo;re stoked.)&lt;/p&gt;
+&lt;h2 id='why-we-started-over' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#why-we-started-over' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Why We Started Over&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;Sprites 1.0 was built on top of Fly Machines, the very Firecracker VMs we&amp;rsquo;ve run at scale for years. When agents started needing somewhere to run code, it made sense to build on what we knew, especially because Machines come with a bunch of things you want for sandboxes.&lt;/p&gt;
+
+&lt;p&gt;The thing is, at their core, Machines were built for an entirely different problem: how do you run many copies of an app and keep them all up? (That snazzy &amp;ldquo;if one copy dies, another takes over&amp;rdquo; kinda behavior.) Even when it was a skunkworks project, a Sprite&amp;rsquo;s purpose was completely different. It was one particular computer, with its own disk and everything your agent left on it. That exact Sprite had to be there when you came back, whether that was in ten seconds or three months.&lt;/p&gt;
+
+&lt;p&gt;That &amp;ldquo;three months&amp;rdquo; thing is where it gets tricky. With Sprites 1.0, every Sprite was backed by its own Machine, and a Machine lived on a particular server. When you came back to that Sprite after a long sleep, it was possible that the server had no memory to spare. Then the whole disk had to move to another server before anything could start. That was a problem in itself, and it was also getting in the way of developing features you were asking for.&lt;/p&gt;
+
+&lt;p&gt;So we donned our best plumber outfits and rebuilt the two layers underneath.&lt;/p&gt;
+
+&lt;p&gt;The first is a new orchestrator. A Sprite is no longer parked on a server waiting for you. When you call it, it starts wherever there is capacity and its disk comes to it (we&amp;rsquo;re envisioning a well-trained puppy here, but choose your own metaphor). That freedom came with a new risk. If a Sprite can start anywhere, the orchestrator has to guarantee it never starts in two places at once, because two computers writing to the same disk will corrupt it. Ensuring this doesn&amp;rsquo;t happen is a core competency of the orchestrator.&lt;/p&gt;
+
+&lt;p&gt;Starting anywhere also means the disk can&amp;rsquo;t live on a server. Hence the second layer: storage.&lt;/p&gt;
+
+&lt;p&gt;We load tested every network-backed storage system we could find, and none of them fit. Each was designed to be a good disk for one computer. We needed one designed for a computer that might be checkpointed or forked at any moment, so we wrote our own.&lt;/p&gt;
+
+&lt;p&gt;We weren&amp;rsquo;t the only ones looking. &lt;a href='https://storrito.ai' title=''&gt;Storrito.ai&lt;/a&gt; gives its customers an AI agent that cuts their videos, writes the captions and posts them, and each of those agents needs a computer of its own. Here&amp;rsquo;s Max Weber, who builds it:&lt;/p&gt;
+
+&lt;blockquote&gt;
+&lt;p&gt;&amp;ldquo;Agents want a real Linux computer. We tried nearly every vendor for this new cloud primitive: a MicroVM + a disk backed by an object store. Fly.io delivered: Sprites 2.0. Now each of our Storrito.ai agents runs on a Sprite.&amp;rdquo;&lt;/p&gt;
+&lt;/blockquote&gt;
+
+&lt;p&gt;The new storage is also why Sprites are so cheap. A sleeping Sprite is only its disk in cold storage. For a running Sprite, you pay for the CPU it uses and, up to 16 GB, the memory it actually touches. Above 16 GB, you pay for the memory you reserve.&lt;/p&gt;
+&lt;h2 id='forking-finally' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#forking-finally' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Forking Finally&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;Hands up if this has happened to you with Sprites 1.0: you build something on a Sprite, it works, you&amp;rsquo;re excited. &lt;em&gt;OMG,&lt;/em&gt; you exclaim, &lt;em&gt;I can just replicate this Sprite in this state and give one to everyone I know!&lt;/em&gt; And then you heard us go: &lt;em&gt;Eh, not quite&lt;/em&gt;.&lt;/p&gt;
+
+&lt;p&gt;You never need to suffer that particular blow again. Forking, the most requested Sprites feature by a substantial margin, means you can now set a Sprite up the way you want it, checkpoint it, and fork as many independent Sprites from it as you need. Each one gets the disk and the settings and sets out on its own journey.&lt;/p&gt;
+
+&lt;p&gt;If you&amp;rsquo;re building something that gives every customer an agent, this is your golden image. You build it once and start thousands of Sprites from it. If you are one developer, it&amp;rsquo;s a preview environment for every branch, and each one is a copy of the real thing.&lt;/p&gt;
+
+&lt;p&gt;Mijo from VYONDIT said:&lt;/p&gt;
+
+&lt;blockquote&gt;
+&lt;p&gt;&amp;ldquo;At VYONDIT, we are exploring how AI agents can help architects move from theoretical architecture decisions to experimentally validated solutions.&lt;/p&gt;
+
+&lt;p&gt;Rather than asking an AI agent to recommend an architecture based solely on its knowledge, we want agents to independently implement, test, and evaluate competing approaches under comparable conditions.&lt;/p&gt;
+
+&lt;p&gt;The ability to branch complete working environments with Sprites 2 is particularly relevant to this vision. It opens up new possibilities for making architectural decisions based on practical evidence rather than assumptions alone.&amp;rdquo;&lt;/p&gt;
+&lt;/blockquote&gt;
+
+&lt;p&gt;You can also start a Sprite from a custom image now. You know more about what you need in a starting image than we ever can, so now you have the power to configure your own.&lt;/p&gt;
+
+&lt;p&gt;Many of you rely on workflows that use Sprites as disposable boxes. Ephemeral disks make this much simpler and more intuitive. If you&amp;rsquo;re setting up a Sprite just to run a build or a test suite, now you can give it an ephemeral disk; a fast scratch space that resets on every cold start. Your throwaway work stays cheap and disposal couldn&amp;rsquo;t be simpler.&lt;/p&gt;
+&lt;h2 id='a-computer-that-acts-like-one' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#a-computer-that-acts-like-one' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;A Computer That Acts Like One&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;We&amp;rsquo;ll admit that it became a little embarrassing talking so much about how agents need computers, while at the same time discovering how many ordinary computer things a Sprite couldn&amp;rsquo;t do. Sprites 2.0 fixes most of the obvious ones, like being able to reach a Sprite over plain SSH. You don&amp;rsquo;t have to install a CLI, and scp, rsync and Git just work normally. Run &lt;code&gt;ssh address@example.com&lt;/code&gt; and you&amp;rsquo;re in.&lt;/p&gt;
+
+&lt;p&gt;Also, if waking a Sprite to do a scheduled job felt stupidly complicated, that&amp;rsquo;s because it was. Cron is here now. Give your Sprite a schedule and it&amp;rsquo;ll wake up at the appointed time, run its job and go back to sleep (try not to be jealous of that part). You&amp;rsquo;ll only pay for the time it was awake, out in the world doing what you asked it to.&lt;/p&gt;
+
+&lt;p&gt;Finally, Sprites also run full systemd now. Services you install will start/restart the way they would on any Linux server (including Docker).&lt;/p&gt;
+&lt;h2 id='sprites-that-find-each-other' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#sprites-that-find-each-other' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Sprites That Find Each Other&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;Sprites 1.0 was one agent on one computer. This was a lonely existence that made it harder for you to give it powerful friends. A key design decision for Sprites 2.0 was that a Sprite would no longer be alone.&lt;/p&gt;
+
+&lt;p&gt;Now, any TCP service on a Sprite can have a name, whether it&amp;rsquo;s a web server, a database or a thing your agent just wrote. You decide which other Sprites can reach it with a service grant. An agent can then ask what it has been granted, so it can discover the computers around it and work out what to do with them. Chris McCord calls this &amp;ldquo;self-assembling infrastructure.&amp;rdquo;&lt;/p&gt;
+
+&lt;p&gt;What does this look like in the real world? A customer wanted to share one Sprite&amp;rsquo;s files with their other Sprites. A totally reasonable thing to want, and most sandbox platforms answer it with a dedicated shared-volume feature. Instead of building that, we built … nothing. rclone, an ordinary open source tool, already shares files over TCP. So an agent starts rclone on one Sprite and grants the others read-only access to it, and that is the shared drive. Because a Sprite wakes on an incoming connection, the one holding the files sleeps until another Sprite opens one.&lt;/p&gt;
+
+&lt;p&gt;Nobody on our team wrote a line of code for that, which is exactly the direction we&amp;rsquo;re working in. We would much prefer to give your agent a few small primitives that are easy to combine than guess at every feature it will ever need.&lt;/p&gt;
+
+&lt;p&gt;Pierre from Delos said:&lt;/p&gt;
+
+&lt;blockquote&gt;
+&lt;p&gt;&amp;ldquo;Sprites v2 is much more modular than v1 and really easy to pick up for our AI Workers as they scale. We especially appreciate how well the machines scale with our needs.&amp;rdquo;&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;figure class="post-cta"&gt;
+  &lt;figcaption&gt;
+    &lt;h2&gt;Sprites 2.0 is out&lt;/h2&gt;
+    &lt;p&gt;Create one. Fork it. Conquer.&lt;/p&gt;
+      &lt;a class="btn btn-lg" href="https://docs.fly.io/sprites/sprites-2/overview"&gt;
+        Read the Sprites 2.0 docs &amp;nbsp;&lt;span class='opacity-50'&gt;&amp;rarr;&lt;/span&gt;
+      &lt;/a&gt;
+  &lt;/figcaption&gt;
+  &lt;div class="image-container"&gt;
+    &lt;img loading="lazy" decoding="async" src="/static/images/cta-cat.webp" srcset="/static/images/cta-cat@2x.webp 2x" alt=""&gt;
+  &lt;/div&gt;
+&lt;/figure&gt;
+
+&lt;h2 id='your-agent-on-your-fly-network' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#your-agent-on-your-fly-network' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Your Agent on Your Fly Network&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;Internally, the biggest reason for side-eyes directed at Sprites 1.0 was that they ran on Fly.io but couldn&amp;rsquo;t privately reach anything else you had here. We don&amp;rsquo;t want your Sprite to have to reach out to your database across the public internet.&lt;/p&gt;
+
+&lt;p&gt;Sprites 2.0 has a really clever Fly connector. It joins a Sprite to your organization&amp;rsquo;s private network over WireGuard, so your agent can reach your Machines and your Managed Postgres clusters at their private addresses.&lt;/p&gt;
+
+&lt;p&gt;Until now, anything that joined your private network could see everything on it. We spoke to our security experts, who confirmed that is &lt;em&gt;not&lt;/em&gt; what you want to hand an agent. So, the connector is scoped. You choose which Sprites get it and exactly what they can reach, down to a single app or a single database.&lt;/p&gt;
+
+&lt;p&gt;This works because of a rule deep in the Sprites 2.0 DNA: we don&amp;rsquo;t trust what happens inside the VM. Network policy is enforced on the host, where nothing the agent does can change it. You can allow or block by host, by path and by HTTP method, and every blocked attempt is logged. Connectors follow the same rule. Your Slack and GitHub tokens never enter the Sprite, and the agent calls those APIs through a gateway that adds the credentials on the way out. The Fly connector works the same way. The WireGuard keys and peers that join a Sprite to your private network live outside the VM, so your agent gets the connection without ever seeing how it&amp;rsquo;s made.&lt;/p&gt;
+
+&lt;p&gt;This is a big deal for Paul Hernandez, founder of &lt;a href='https://basicmemory.com' title=''&gt;Basic Memory&lt;/a&gt;:&lt;/p&gt;
+
+&lt;blockquote&gt;
+&lt;p&gt;&amp;ldquo;We run our coding agents on Sprites 2, with one Sprite per task, each forked from a golden checkpoint. I love the connector setup because it keeps secrets out of the environment, and it&amp;rsquo;s been working great.&amp;rdquo;&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;h2 id='machines-get-to-be-machines-again' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#machines-get-to-be-machines-again' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Machines Get to Be Machines Again&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;A Sprite can serve web traffic, and in Sprites 2.0 it can be a big computer, with up to 32 GB of memory. So, it&amp;rsquo;s fair to ask whether you still need Machines.&lt;/p&gt;
+
+&lt;p&gt;TL;DR: you do. A Sprite is one named computer doing one job. When you want the same app running in several places, and traffic that keeps flowing when one copy fails, you want Machines, which were built for exactly that.&lt;/p&gt;
+
+&lt;p&gt;That&amp;rsquo;s what we&amp;rsquo;re envisioning as the exemplar of building an agent product on Fly.io. The app the agent builds runs on Machines. Your data lives in Managed Postgres. Every customer&amp;rsquo;s agent gets its own Sprite, forked from the one you tuned exactly how you wanted it. All of it is on one private network, and the agent that built your app on a Sprite can talk to every moving part securely.&lt;/p&gt;
+
+&lt;p&gt;Donald from Epiphany Lab said:&lt;/p&gt;
+
+&lt;blockquote&gt;
+&lt;p&gt;&amp;ldquo;famula is built so that every person gets their own partner AI agent. Sprites 2 gives each one a real machine for real work that automatically sleeps when idle and wakes when needed, which is the perfect shape for our needs. The Fly team has treated our feedback as input to the product, not as a support queue, rapidly fixing bugs and adding features.&amp;rdquo;&lt;/p&gt;
+&lt;/blockquote&gt;
+
+&lt;p&gt;So, that&amp;rsquo;s Sprites 2.0! Your agent now has a computer it can copy a zillion times, better plumbing, a private line to everything else you run on Fly.io, and…well, if you got this far, you know the rest. Please go use it in anger; &lt;a href='https://docs.fly.io/sprites/sprites-2/overview' title=''&gt;the docs&lt;/a&gt; will get you started. We can&amp;rsquo;t wait to see what you make.&lt;/p&gt;
+</content>
+  </entry>
+  <entry>
+    <title>Blue Collar Security in the Quantum Age</title>
+    <link rel="alternate" href="https://fly.io/blog/post-quantum-blue-collar-security/"/>
+    <id>https://fly.io/blog/post-quantum-blue-collar-security/</id>
+    <published>2026-12-10T00:00:00+00:00</published>
+    <updated>2026-12-10T14:25:37+00:00</updated>
+    <media:thumbnail url="https://fly.io/blog/post-quantum-blue-collar-security/assets/quantum-computer-invaders-looming-over-fleeing-birds-3822.webp"/>
+    <content type="html">&lt;div class="lead"&gt;&lt;p&gt;After the year we’ve all had, post-quantum fear is a fairly fitting theme for December 2026. It’s a hot enough topic that people are turning up in our community forum to tell us they’re going to have to move their workloads off Fly.io because we’re not fully prepared for the quantum threat.&lt;/p&gt;
+&lt;/div&gt;
+&lt;p&gt;A few of them pointed at &lt;a href='https://ismywebsitepostquantum.vercel.app/fly.io' title=''&gt;Vercel&amp;rsquo;s scanner&lt;/a&gt;, which grades websites on post-quantum readiness. When we started writing this, our score was an F, which made us sad, even if it was a fair grade by the scanner&amp;rsquo;s criteria.&lt;/p&gt;
+
+&lt;p&gt;Obviously we fixed it, but we did that in the full acceptance that it was nowhere near the most pressing security problem we had that week. The post-quantum threat is real and we&amp;rsquo;re taking it seriously, but preparing for it is one job on a long list of other things which are being attacked right now.&lt;/p&gt;
+&lt;h2 id='schrodingers-packet-capture' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#schrodingers-packet-capture' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Schrödinger&amp;rsquo;s Packet Capture&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;Should you panic? I mean, if that feels like a constructive response. There are easily as many legitimate factors driving high emotions as there are inflated ones.&lt;/p&gt;
+
+&lt;p&gt;One that rides the line is &amp;ldquo;harvest now, decrypt later.&amp;rdquo; When a browser connects to a server, the two sides swap some public numbers and each derives the same secret key from them. So unless your browser is using a newfangled post-quantum algorithm, a large enough quantum computer could work that key out from the public numbers alone.&lt;/p&gt;
+
+&lt;p&gt;No such machine exists today. But anyone on the network path can record your connection today, public numbers included, and keep the recording until one does. So traffic that is secret now may not stay secret, and you won&amp;rsquo;t know until it&amp;rsquo;s too late to do anything about it. The fix is to run a post-quantum key exchange, ML-KEM, alongside the classical one, so that the recording is useless even to a quantum computer.&lt;/p&gt;
+
+&lt;p&gt;The usual objection is that an attacker would have to guess, years ahead, which traffic will be worth decrypting. That&amp;rsquo;s not how this works. The idea is bulk recording, then deciding later. If you have access to undersea cables and major interconnects, you&amp;rsquo;ve got a leg up here. Add that to the fact that you need, you know, a quantum computer, and large states start looking like the most likely first attacker profile.&lt;/p&gt;
+
+&lt;p&gt;Whether that matters depends on what&amp;rsquo;s in the recording. Record as many session tokens that expire in a few days as you like. Who cares. But then there are medical records, legal documents, credentials that never rotate. Those will be just as valuable in ten years to those with nefarious intentions. So an easy way for us to decide how much we should care about a threat is to assume that every one of our customers is working with data that sensitive.&lt;/p&gt;
+
+&lt;p&gt;The tricky thing about this threat is that you can&amp;rsquo;t respond to it after the fact. Most attacks you can deal with once they start. You cannot un-record traffic.&lt;/p&gt;
+
+&lt;p&gt;So the fix has to be in place before the recording is made. On December 7 we turned on post-quantum key exchange in two places: TLS at our edge, where connections from the internet arrive, and the traffic our proxies pass to each other between regions. A connection from any browser or client that supports it is now useless to someone recording it, however long they keep the tape.&lt;/p&gt;
+&lt;h2 id='a-key-in-superposition' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#a-key-in-superposition' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;A Key In Superposition&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;Honestly, post-quantum was not on our security to-do list for 2026. Then NIST issued a statement on December 3, which boiled down to a less-than-gentle suggestion to &amp;ldquo;accelerate what you already planned.&amp;rdquo; So we did, and we had shipped the changes by December 7.&lt;/p&gt;
+
+&lt;p&gt;Granted, we did have help. Go turned hybrid key exchange on by default, and we hadn&amp;rsquo;t overridden the defaults, so everything we write in Go picked it up through routine upgrades: &lt;code&gt;flyctl&lt;/code&gt;, our API clients, our internal Go services, WireGuard-over-WebSockets, &lt;code&gt;fly ssh&lt;/code&gt;.&lt;/p&gt;
+
+&lt;p&gt;Then there was our proxy. It&amp;rsquo;s written in Rust, and the crypto backend behind its TLS library had no ML-KEM. We added a second backend for that one algorithm.&lt;/p&gt;
+
+&lt;p&gt;That means we&amp;rsquo;re now using hybrid key exchange. &amp;ldquo;Hybrid&amp;rdquo; just means the session key is derived from both exchanges, the classical one and the post-quantum one. Breaking one gets you nowhere, because you need both. Whether the classical half is worth keeping is a live argument among people who know far more about this than we do.&lt;/p&gt;
+
+&lt;p&gt;The case for it is that ML-KEM is newer math and has spent less time under attack. In 2022 a post-quantum candidate called SIKE, built on a different kind of math from ML-KEM, was broken on a laptop in about an hour after years of NIST review. And on November 30, Anthropic published four papers describing a quantum attack on the lattice math that ML-KEM relies on. Nobody who has assessed it thinks it is practical against the real algorithm today. It might lead to faster attacks on lattices, or it might not.&lt;/p&gt;
+
+&lt;p&gt;It&amp;rsquo;s not totally costless. The key share goes from 32 bytes to about 1,200 each way, so the opening message of a connection no longer fits in one packet. Between our proxies that means one extra round trip on a new connection. Anything long-lived or pooled, which is most HTTP, won&amp;rsquo;t notice. Workloads that open lots of short connections will feel it the most. Some old middleboxes on the public internet also mishandle a split opening message. Chrome ran into that in its rollout; we have seen nothing so far.&lt;/p&gt;
+
+&lt;p&gt;Right now, ML-KEM math has not been broken. But you know what will break? The code that implements the math. It has already happened to this very algorithm. In 2023, we met KyberSlash, a bug that had several libraries leaking the secret key through tiny differences in how long they took to run.&lt;/p&gt;
+
+&lt;p&gt;It&amp;rsquo;s almost like the idea of ML-KEM math being broken is a more effective hype machine than vulnerabilities that actually exist right here, right now. End foreshadowing.&lt;/p&gt;
+&lt;h2 id='it-depends-where-you-measure' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#it-depends-where-you-measure' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;It Depends Where You Measure&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;Ask whether we&amp;rsquo;re post-quantum and the answer depends on where you take the measurement. It&amp;rsquo;s hip to have a post-quantum website, but we&amp;rsquo;re much more concerned about protecting the network that our customers&amp;rsquo; workloads run on.&lt;/p&gt;
+
+&lt;p&gt;So here&amp;rsquo;s where things stand right now:&lt;/p&gt;
+
+&lt;ul&gt;
+&lt;li&gt;&lt;strong class='font-semibold text-navy-950'&gt;&lt;code&gt;flyctl&lt;/code&gt; to our API&lt;/strong&gt; is post-quantum as of December 7.
+&lt;/li&gt;&lt;li&gt;&lt;strong class='font-semibold text-navy-950'&gt;Traffic our proxy routes between regions&lt;/strong&gt; is post-quantum as of December 7.
+&lt;/li&gt;&lt;li&gt;&lt;strong class='font-semibold text-navy-950'&gt;Managed Postgres&lt;/strong&gt; client connections terminate at the proxy, so they&amp;rsquo;re covered. One internal hop behind that relies on our WireGuard mesh.
+&lt;/li&gt;&lt;li&gt;&lt;strong class='font-semibold text-navy-950'&gt;The WireGuard mesh&lt;/strong&gt;, which carries direct private-network traffic between hosts, is not there yet. WireGuard has no post-quantum handshake by design. Its own answer is an optional pre-shared key, and that&amp;rsquo;s what we plan to use.
+&lt;/li&gt;&lt;li&gt;&lt;strong class='font-semibold text-navy-950'&gt;Customer WireGuard tunnels&lt;/strong&gt; that &lt;code&gt;flyctl&lt;/code&gt; manages (&lt;code&gt;fly ssh&lt;/code&gt;, &lt;code&gt;fly proxy&lt;/code&gt;) can get the pre-shared key from us. A config you exported by hand into your own WireGuard client will need recreating.
+&lt;/li&gt;&lt;li&gt;&lt;strong class='font-semibold text-navy-950'&gt;Auth tokens&lt;/strong&gt; have nothing to migrate. Macaroons do not use public-key encryption, so they don&amp;rsquo;t need the post-quantum encryption treatment.
+&lt;/li&gt;&lt;/ul&gt;
+&lt;h2 id='meanwhile-in-classical-mechanics' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#meanwhile-in-classical-mechanics' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Meanwhile, In Classical Mechanics&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;As you read this, countless AI-powered attack harnesses are knocking on every door they can reach. Abominations like ARTEX are disgustingly good at finding gaps in the security we rely on right now.&lt;/p&gt;
+
+&lt;p&gt;So yes, we&amp;rsquo;ll show up for measured responses to future threats, but not at the cost of what Matt Braun, our head of security, calls &amp;ldquo;blue collar security.&amp;rdquo; Meaning: updating dependencies, scanning for vulnerabilities, changing a config file. Knowing what&amp;rsquo;s on your network. Those jobs don&amp;rsquo;t drive social media engagement metrics, but nothing about their status as the foundations of security changes with the discovery of a horrific new threat.&lt;/p&gt;
+
+&lt;p&gt;You don&amp;rsquo;t need a quantum computer to break open an unpatched box.&lt;/p&gt;
+&lt;h2 id='entangled-with-everything-else' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#entangled-with-everything-else' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Entangled With Everything Else&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;Of course, none of this is either/or. If you&amp;rsquo;re under pressure to go post-quantum, do it. Also remember that times like these are a boon for the snake oil industry. For most of us this is hybrid algorithms and certificate chains, and those are mostly configuration.&lt;/p&gt;
+
+&lt;p&gt;December&amp;rsquo;s post-quantum alarm was set off by AI-assisted cryptanalysis, and the attackers at the gate are AI-assisted too. The message we take from it should be less that quantum is coming and more that weaknesses of every kind are being found faster than they have ever been. The response is the same either way: know what you run, keep it current, be able to swap parts quickly.&lt;/p&gt;
+</content>
+  </entry>
+  <entry>
+    <title>Holding the Door for Agents</title>
+    <link rel="alternate" href="https://fly.io/blog/holding-the-door-for-agents/"/>
+    <id>https://fly.io/blog/holding-the-door-for-agents/</id>
+    <published>2026-11-23T00:00:00+00:00</published>
+    <updated>2026-12-10T07:07:32+00:00</updated>
+    <media:thumbnail url="https://fly.io/blog/holding-the-door-for-agents/assets/bird-bouncer-checking-invitations-at-a-party-door-fc60.webp"/>
+    <content type="html">&lt;div class="lead"&gt;&lt;p&gt;The agents, man. They’re everywhere.&lt;/p&gt;
+&lt;/div&gt;
+&lt;p&gt;At least 55% of deployments to Fly.io are now performed by agents. &lt;a href='https://www.nbcnews.com/tech/tech-news/bot-web-traffic-overtaken-human-web-traffic-data-shows-rcna348522' title=''&gt;Bots passed humans in web traffic&lt;/a&gt; for the first time this year, mostly driven by the surge in agent use. Just a year ago, Cursor had 2.5x as many autocomplete users as they did agent users. In February, &lt;a href='https://cursor.com/blog/third-era' title=''&gt;they reported&lt;/a&gt; that the ratio had flipped, with agent users now outnumbering autocomplete by 2x. We&amp;rsquo;re watching agent use transform our customer base in real time.&lt;/p&gt;
+
+&lt;p&gt;This isn&amp;rsquo;t a &amp;ldquo;trend.&amp;rdquo; Agents aren&amp;rsquo;t going to dramatically wane in popularity in a few years like sourdough starters. This is the new frontier, and companies are going to live or die based on how friendly they are to the idea that humans are increasingly one step removed from making product decisions.&lt;/p&gt;
+
+&lt;p&gt;We have to keep up here, for two reasons. One is that we have to stay in step with the market (we are, despite all this whimsical bird stuff, a business).&lt;/p&gt;
+
+&lt;p&gt;But the more important reason is that we just want to help you ship cool stuff; we try pretty hard not to have preconceived notions about how you do that, because being prescriptive is bossy and uncool. With my CEO hat on, I call it &amp;ldquo;meeting developers where they are.&amp;rdquo; So if we&amp;rsquo;re paying attention to the data, it&amp;rsquo;s telling us that (many) users want to work through agents &lt;em&gt;completely&lt;/em&gt;, and that they do not want to be pulled out of a flow state to go be a human body and click some buttons.&lt;/p&gt;
+
+&lt;p&gt;Roger that. So, we shipped a couple things to try and meet that need.&lt;/p&gt;
+&lt;h2 id='making-the-front-door-agent-sized' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#making-the-front-door-agent-sized' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Making the front door agent-sized&lt;/span&gt;&lt;/h2&gt;&lt;h3 id='agents-can-sign-up-for-a-fly-io-account-now' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#agents-can-sign-up-for-a-fly-io-account-now' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Agents can sign up for a Fly.io account now&lt;/span&gt;&lt;/h3&gt;
+&lt;p&gt;Filling out sign-up forms is for people with time to burn. We now support auth.md, an open spec for agent signup. It&amp;rsquo;s a simple thing really, just a Markdown file that tells agents how to register. Ours is at &lt;a href='https://fly.io/auth.md' title=''&gt;fly.io/auth.md&lt;/a&gt;.&lt;/p&gt;
+
+&lt;ol&gt;
+&lt;li&gt;Your agent asks you which email address to use, then registers with it.
+&lt;/li&gt;&lt;li&gt;It sends you a link and a code. You open the link, confirm the address with GitHub, Google or an emailed link, and type the code. If you don&amp;rsquo;t have an account yet, you name it and it&amp;rsquo;s created right there.
+&lt;/li&gt;&lt;li&gt;Your agent collects its own credentials for Fly.io and Sprites, and goes back to work.
+&lt;/li&gt;&lt;/ol&gt;
+
+&lt;p&gt;The agent&amp;rsquo;s credentials are only valid for 24 hours, and it can renew them itself. They cover the apps, Machines, volumes, secrets, deploys and Sprites in your personal organization, but not your org&amp;rsquo;s members or billing. It shows up on your tokens page as &amp;ldquo;Agent (auth.md)&amp;rdquo;, and revoking any one of its tokens cuts off its Fly.io access immediately (Sprites access ends within 24 hours).&lt;/p&gt;
+&lt;h3 id='agents-can-pay' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#agents-can-pay' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Agents can pay&lt;/span&gt;&lt;/h3&gt;
+&lt;p&gt;When all you want is for your agent to get a job done, it&amp;rsquo;s really annoying when it brings its whole operation to a halt just to ask you to log in somewhere and pay $1 for something. Now there are two ways your agent can pay for things it needs, safely and under suitable human supervision.&lt;/p&gt;
+&lt;h4 id='fly-io-account-top-up' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#fly-io-account-top-up' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Fly.io account top up&lt;/span&gt;&lt;/h4&gt;
+&lt;p&gt;Firstly, &lt;a href='https://fly.io/changelog/agents-can-buy-fly-credits-with-mpp/' title=''&gt;your agent can top up&lt;/a&gt; your Fly.io account now. When your org needs more credit, your agent can buy it over the &lt;a href='https://mpp.dev/' title=''&gt;Machine Payments Protocol&lt;/a&gt; (MPP) without anyone opening the dashboard:&lt;/p&gt;
+
+&lt;ol&gt;
+&lt;li&gt;The agent asks the credits endpoint for, say, $25 of credit for your org.
+&lt;/li&gt;&lt;li&gt;Fly.io answers 402 Payment Required with a payment challenge for that amount. HTTP has kept that status code &amp;ldquo;reserved for future use&amp;rdquo; since the 90&amp;rsquo;s. Well, the future is here and it&amp;rsquo;s an agent with a wallet.
+&lt;/li&gt;&lt;li&gt;The agent pays the challenge with Stripe&amp;rsquo;s link-cli, which turns it into a spend request. You get a notification in the Link app and approve it.
+&lt;/li&gt;&lt;li&gt;Fly.io adds the credit to your balance, and it works exactly like credit bought from the dashboard.
+&lt;/li&gt;&lt;/ol&gt;
+
+&lt;p&gt;The agent also has to say why it&amp;rsquo;s spending: the request carries a human language reason that you really should read before you approve. Amounts are fixed at $5, $10, $25, $50 or $100, and the agent authenticates with a Fly.io token that can be made to expire in an hour.&lt;/p&gt;
+&lt;h4 id='spend-from-a-sprite' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#spend-from-a-sprite' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Spend from a Sprite&lt;/span&gt;&lt;/h4&gt;
+&lt;p&gt;For everything that isn&amp;rsquo;t Fly.io, your agent can reach for the &lt;a href='https://fly.io/changelog/link-agent-wallet/' title=''&gt;Link connector&lt;/a&gt;. A domain, an API plan, whatever you want your agent to just buy instead of ask for. It&amp;rsquo;s easy to use. Your agent in a Sprite asks for a specific amount to spend at a specific merchant and says why. You approve it in the Link app, and your agent gets a single-use virtual card capped at the approved amount. That card stops working after 12 hours. The Sprites gateway lets through only the calls needed to request and collect a payment, so the agent can&amp;rsquo;t approve its own requests.&lt;/p&gt;
+&lt;h3 id='a-unified-mcp-server-and-agent-friendly-docs' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#a-unified-mcp-server-and-agent-friendly-docs' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;A unified MCP server and agent-friendly docs&lt;/span&gt;&lt;/h3&gt;
+&lt;p&gt;&lt;a href='https://mcp.fly.io/' title=''&gt;One MCP server&lt;/a&gt; gives your agent Sprites, your apps, Machines, volumes, secrets and Managed Postgres. You decide what it can touch in a browser, with no token to paste. Also, the whole of fly.io is indexed and optimized specifically for agents, so they can read the docs themselves (let them brag about how much faster they are at it, it&amp;rsquo;s all they have).&lt;/p&gt;
+&lt;h3 id='the-sprites-ecosystem-is-all-grown-up' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#the-sprites-ecosystem-is-all-grown-up' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;The Sprites ecosystem is all grown up&lt;/span&gt;&lt;/h3&gt;
+&lt;p&gt;What started as a few Sprites Connectors for the most popular agents has become a serious toolkit for agents working in Sprites. Give Claude Code, Codex, Cursor, OpenCode, Hermes and more a real computer that you don&amp;rsquo;t have to be precious about. There are SDKs for 8 languages and frameworks and 61 connectors, which let a Sprite call the services you want your agent to use, securely. Whatever your agent runs on, and whichever toys it likes to play with, they are probably on &lt;a href='/sprites/ecosystem/' title=''&gt;the list&lt;/a&gt;.&lt;/p&gt;
+&lt;h2 id='were-still-a-tool-for-devs' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#were-still-a-tool-for-devs' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;We&amp;rsquo;re still a tool for devs&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;So we&amp;rsquo;re building all these agent doorways, trying to make it as easy as possible for people who want to realize the dream of never interacting with a UI again. (You&amp;rsquo;re missing out on a lot of cool purple buttons, but hey, it&amp;rsquo;s your journey.) Which: fun. Obviously we like building new whizbang stuff.&lt;/p&gt;
+
+&lt;p&gt;We&amp;rsquo;re also wondering (like everyone else) what it means for The Industry that we&amp;rsquo;re paving the way for agents to run so much of the research → analysis → selection → payment → deployment loop. What will happen as a result of everything going through an agentic bouncer before it reaches the devs we&amp;rsquo;re used to building for?&lt;/p&gt;
+&lt;h2 id='two-ideas' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#two-ideas' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Two ideas&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;First of all: who knows, we&amp;rsquo;re no more clairvoyant than you are.&lt;/p&gt;
+
+&lt;p&gt;But we are, as a group, pretty optimistic, and we&amp;rsquo;re seeing some positive stuff: a closed agentic loop that lets people on either end of the technical capability spectrum effectively gain super powers.&lt;/p&gt;
+
+&lt;p&gt;We&amp;rsquo;re getting pretty close to people with zero technical background being able to build with actual autonomy. There&amp;rsquo;s been a lot of talk about this in the past year, but if you actually watched a non-engineer friend try to build their own product, there&amp;rsquo;s always a moment when the agent has to break the fourth wall and ask for an API key or something, and the whole thing grinds to a halt. That&amp;rsquo;s pretty swiftly becoming a thing of the past; if you can keep the entire process in natural language, you&amp;rsquo;re going to have people who can build cool things with no idea how it is getting done. We like this. We are pro people having competencies in other areas (like…healthcare, maybe? Or clean energy?) and not having to go through someone else in order to make their thing exist.&lt;/p&gt;
+
+&lt;p&gt;And obviously, experienced engineers are now able to punch orders of magnitude above their weight class. We had a call with a customer last week, a speed-scaling insurance agency for wealthy households, working on redefining what that looks like in an agentic world. Engineering team? Two people.&lt;/p&gt;
+
+&lt;p&gt;It&amp;rsquo;s the same story in our own workshops and pretty much every agentic tool we build for ourselves is happening in Sprites these days. Why wouldn&amp;rsquo;t we reach for a hardware-isolated, purpose-built computer for agents?&lt;/p&gt;
+
+&lt;p&gt;One of our favourite projects is our software factory. You give it a job (&amp;ldquo;fix this bug&amp;rdquo;, &amp;ldquo;tell me what this error means&amp;rdquo;) from its web UI, a Slack mention, or an alert from Sentry, and it sends the work down a line of agents. One researches the request and finds the cause, one makes the change, one uses the running product to confirm the change worked, one reviews it independently.&lt;/p&gt;
+
+&lt;p&gt;Each agent is just Claude Code on its own Sprite. The work order lives in code, so an agent can&amp;rsquo;t talk its way past a gate, and the whole flow ends in a draft pull request. Obviously the agents can&amp;rsquo;t merge or touch anything related to authentication, billing or production without a human thumbs-up.&lt;/p&gt;
+
+&lt;p&gt;The cool part (if you ask us) is the second loop. When a job finishes, a separate agent called the Scorer reads back through every step and grades the run against five criteria that live in a markdown file. The same things you&amp;rsquo;d nag any engineer about. Is every claim in the report backed by a command it actually ran? Would the new tests fail without the change? Did it do what was asked and nothing else? Did it burn steps rerunning the same failing command? Those pile up, and when the same criterion fails three times in two weeks, another agent goes looking for the cause and opens a draft pull request against the agents&amp;rsquo; own prompts. That pull request goes down the same line as any other change, and a human decides whether it merges. Self iteration FTW.&lt;/p&gt;
+&lt;h2 id='okay-fine-everybody-in' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#okay-fine-everybody-in' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Okay, Fine, Everybody In&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;Not to be cavalier/kumbaya about the whole thing, but our real job here is the same as it always has been: get out of the way and make it easy for you to build. It looks like that now means giving agents whatever they need in order to act as proxies while you spin a bunch of plates at once. Great! Climb on in, agents. There&amp;rsquo;s enough hot air balloon for everyone.&lt;/p&gt;
+</content>
+  </entry>
+  <entry>
+    <title>Petsem: Sometimes Dead Is Better</title>
+    <link rel="alternate" href="https://fly.io/blog/petsem/"/>
+    <id>https://fly.io/blog/petsem/</id>
+    <published>2026-11-20T00:00:00+00:00</published>
+    <updated>2026-12-10T07:07:32+00:00</updated>
+    <media:thumbnail url="https://fly.io/blog/petsem/assets/figure-carrying-a-cat-through-a-graveyard-f95b.webp"/>
+    <content type="html">&lt;div class="lead"&gt;&lt;p&gt;It’s a hard time to be in infosec. Not that it was ever easy, mind you, but nowadays it seems particularly bad, what with the speed at which LLM-powered attackers can explore, iterate, and exploit their victims. The balance of power has tipped in favor of attackers, and while as defenders we may be on the back foot, we can take some steps to try and mitigate risks.&lt;/p&gt;
+&lt;/div&gt;
+&lt;p&gt;The risks, they are legion, but the first-and-foremost risk for any neocloud is an attacker hoovering up every cred and API key they can get their hands on. This isn’t a new risk, though it does have an interesting modern-day twist: it used to be that attackers were looking for keys to, say, payment systems or other crown jewels. Now keys for AI inference providers are of particular interest.&lt;/p&gt;
+&lt;div class="right-sidenote"&gt;&lt;p&gt;We offer these on Sprites via &lt;a href="https://docs.fly.io/sprites/concepts/connectors"&gt;Connectors&lt;/a&gt; and for Machines via &lt;a href="/blog/tokenized-tokens/"&gt;Tokenizer/SSOkenizer&lt;/a&gt;.&lt;/p&gt;
+&lt;/div&gt;
+&lt;p&gt;So, protecting keys: the best case is to not have a key to protect in the first place (think: ambient identity or API gateways). But, if that’s not an option, generally folks know not to hardcode keys in source or write them to config files (right?) and instead pull sensitive values from an external source and park them as environment variables. Of course, that shifts the responsibility elsewhere, but that’s a fair tradeoff: one centralized authority that hosts can pull secrets from vs. having to manage pushing the secrets to N running hosts. And so we have API-driven secrets managers like CyberArk, Delinea (née Thycotic) Secret Server, and HashiCorp’s Vault. Sure, attackers still can pull creds from a running or suspended system, that much is unchanged, but now operators can roll creds quickly, log access, and not have to deal with deployment headaches.&lt;/p&gt;
+&lt;h2 id='outgrowing-hashistack' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#outgrowing-hashistack' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Outgrowing Hashistack&lt;/span&gt;&lt;/h2&gt;&lt;div class="right-sidenote"&gt;&lt;p&gt;We wrote about replacing Consul in &lt;a href="/blog/a-foolish-consistency/"&gt;A Foolish Consistency&lt;/a&gt; and &lt;a href="/blog/corrosion/"&gt;Corrosion&lt;/a&gt;, and about replacing Nomad with flyd in &lt;a href="/blog/carving-the-scheduler-out-of-our-orchestrator/"&gt;Carving The Scheduler Out Of Our Orchestrator&lt;/a&gt;.&lt;/p&gt;
+&lt;/div&gt;
+&lt;p&gt;We like Hashistack. It’s good, battle-hardened software. Fly.io was built on Consul for service discovery, Nomad for fleet orchestration, and Vault for secrets storage. But, as we scaled, we hit the edges of what those services could do for us and we had to start building out our own partial-or-full replacements: first Consul in 2022, then Nomad in 2023, and finally Vault in 2025.&lt;/p&gt;
+
+&lt;p&gt;A bit about how Vault works. Picture, if you will, a simple disk-backed key-value store running on a single node. Give the store an API with auth, split the single node into a cluster and make the cluster consistent and fault-tolerant, perhaps using a storage backend that uses Raft for consensus. That’s Vault, more or less. Park the cluster in a single region, since Raft needs low latency between the members for consensus and propagation, and now you can point your global fleet of readers at the cluster’s active read replica to pull down their values (i.e. secrets).&lt;/p&gt;
+&lt;h2 id='ten-seconds-on-the-boot-path' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#ten-seconds-on-the-boot-path' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Ten seconds on the boot path&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;But, alas, nothing comes for free, and in order for Raft to work well, the cluster nodes need to be “close” to one another. We were seeing a p99 of 10 seconds for apps to load secrets when booting, not to mention that app boot had a hard dependency on IAD being available (and never mind adding in latency for apps reading from the other side of the globe). You put a 10s+ secrets read phase and a single-region dependency on the boot path for apps and you’re talking a huge performance and reliability challenge at scale.&lt;/p&gt;
+&lt;h2 id='finding-ok' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#finding-ok' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Finding OK&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;We’re not running a bank here: in the context of secrets storage it’s fine-ish if a read returns an out-of-date value and we’re OK with giving up hard consistency guarantees to get back performance. We could deploy a multi-region Vault under an enterprise agreement backed by enterprise Consul, but that would run us roughly the amount of a fully loaded engineer’s salary per year. And that was the main impetus behind Petsem(atary), our home-grown Vault replacement (all the other cool crypt/coffin/vault/sepulcher names were taken). While there is still a write master in IAD, we now have read replicas scattered across regions and we dropped p99 from 10s to 300ms, solving both our availability and latency problems in one go.&lt;/p&gt;
+&lt;h2 id='a-use-case-for-macaroons' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#a-use-case-for-macaroons' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;A use case for macaroons&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;Something else about Petsem is it’s tailored to us. Vault provided no easy way to guarantee, given a read request for app secrets from a worker, that the worker is hosting that app and has the rights to read those secrets. Given a fleet of thousands of worker servers, where only a handful of them are running instances of a particular app (roughly 80% of apps on Fly.io live on a single worker), only those few servers should be able to request the app’s secrets and pass them to the app.&lt;/p&gt;
+
+&lt;p&gt;Sure, Vault supports client policies to lock down secrets to particular clients, but the challenge of keeping that list accurate meant an orchestrator would need to update the list for every app placement or migration (and timing issues made this fragile as policy updates could arrive after Machines were placed on a worker). But this is a use case for &lt;a href='/blog/operationalizing-macaroons/' title=''&gt;macaroons&lt;/a&gt;: a worker requesting access to a secret can’t just present its credentials; it also needs a third-party discharge token from a separate service that says “this caller has been granted access to this particular app.” The worker can request the discharge token by presenting the app’s service token, which the worker receives from the orchestrator when the app is placed on the worker. Only if the worker’s credential AND the 3p discharge are valid does the read go through.&lt;/p&gt;
+&lt;h2 id='vault-is-not-gone' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#vault-is-not-gone' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Vault is not gone&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;We began the migration in March of 2024. The platform started writing new secrets to both stores, and shortly thereafter we backfilled existing secrets into Petsem. By May, we were running Petsem and Vault side by side (Vault as authority, Petsem as fallback). We let the system run for some time to season, and we flipped the final cutover switch in July 2025 to make Petsem the source for flyd secrets reads. But Vault is not gone: we still use it in various places in our infrastructure; it’s just no longer load-bearing for customer secret reads.&lt;/p&gt;
+&lt;h2 id='a-speed-bump-not-a-roadblock' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#a-speed-bump-not-a-roadblock' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;A speed bump, not a roadblock&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;Let’s be clear here: Petsem is a speed bump, not a roadblock. If someone compromises a worker host, they have access to guest memory and can nab whatever’s in there. What Petsem does protect against is a smash-and-grab of all secrets at once. An attacker who compromises a worker is scoped down to only secrets corresponding to apps that have been deployed on that worker (because of the discharge check). They’ll have to engineer a lateral move to other workers or attract new deployments to the worker they’re on in order to grab more secrets, and denied reads are logged and trigger alerts in our observability pipeline.&lt;/p&gt;
+&lt;h2 id='the-secret-your-app-never-holds' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#the-secret-your-app-never-holds' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;The secret your app never holds&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;Remember how I said it’s ideal to not have secrets in the app in the first place? If what you need is the output of an operation using a secret, as opposed to the secret itself (e.g. computing a signature over a hash), we built a nifty feature on top of Petsem: &lt;a href='https://community.fly.io/t/fly-kms/21825' title=''&gt;Fly KMS&lt;/a&gt;. You can write a secret to Petsem and it exposes encrypt, decrypt, sign, and verify operations that use that secret, authenticated using the same mechanisms as other Petsem read requests (except not supporting read operations). No Fly KMS secret leaves Petsem or lives in your app where it can be leaked or stolen. It’s one of our nifty-and-yet-not-widely-known features and more folks should check it out.&lt;/p&gt;
+</content>
+  </entry>
+  <entry>
+    <title>Throwing Out The Phonebook</title>
+    <link rel="alternate" href="https://fly.io/blog/throwing-out-the-phonebook/"/>
+    <id>https://fly.io/blog/throwing-out-the-phonebook/</id>
+    <published>2026-11-13T00:00:00+00:00</published>
+    <updated>2026-12-10T07:07:32+00:00</updated>
+    <media:thumbnail url="https://fly.io/blog/throwing-out-the-phonebook/assets/frankie-on-the-phone-with-servers-c20b.webp"/>
+    <content type="html">&lt;div class="lead"&gt;&lt;p&gt;There’s really only one hard problem in software engineering: synchronization. OK, maybe two: cache invalidation and synchronization. Synchronization is the harder one though, especially when the thing on the other side is eventually consistent. This year we rebuilt 6PN, the private network between your Fly Machines, and we did it by avoiding the hard thing.&lt;/p&gt;
+&lt;/div&gt;
+&lt;p&gt;To start, here&amp;rsquo;s the status quo: every Fly Machine gets a private IPv6 address, and every other Machine in your organization can reach it. We call that network 6PN. It&amp;rsquo;s what &lt;code&gt;my-db.internal&lt;/code&gt; points at, and it&amp;rsquo;s how your app server talks to your database without either of them touching the public internet.&lt;/p&gt;
+
+&lt;p&gt;Until this year, every host in our fleet carried a phonebook: a map of every Fly Machine that had ever moved, and where it lives now. Hundreds of thousands of entries, on every host, kept up to date in real time. Phonebooks are supposed to fit inside your house, and this was getting, uh…unwieldy. So we changed it! The new design keeps, in total, somewhere between 100 and 200 records. There&amp;rsquo;s no clever memorization mechanics and when a Machine calls a number it doesn&amp;rsquo;t know, the host looks it up, writes it down, and moves on.&lt;/p&gt;
+
+&lt;p&gt;Here&amp;rsquo;s the story of how we got into the phonebook business, and how we got out by the skin of our teeth. (It wasn&amp;rsquo;t that dramatic, but this design does work better.)&lt;/p&gt;
+&lt;h2 id='the-address-is-the-route' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#the-address-is-the-route' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;The address is the route&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;A 6PN address isn&amp;rsquo;t random. It carries its own routing information:&lt;/p&gt;
+&lt;div class="highlight-wrapper group relative "&gt;
+  &lt;button 
+    type="button"
+    class="bubble-wrap z-20 absolute right-9 -mr-0.5 top-1.5 text-transparent group-hover:text-gray-400 group-hover:hocus:text-white focus:text-white bg-transparent group-hover:bg-gray-900 group-hover:hocus:bg-gray-700 focus:bg-gray-700 transition-colors grid place-items-center w-7 h-7 rounded-lg outline-none focus:outline-none"
+    data-wrap-target="#code-nmk10ofl"
+  &gt;
+    &lt;svg class="w-4 h-4 pointer-events-none" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"&gt;&lt;g buffered-rendering="static"&gt;&lt;path d="M9.912 8.037h2.732c1.277 0 2.315-.962 2.315-2.237a2.325 2.325 0 00-2.315-2.31H2.959m10.228 9.01H2.959M6.802 8H2.959" /&gt;&lt;path d="M11.081 6.466L9.533 8.037l1.548 1.571" /&gt;&lt;/g&gt;&lt;/svg&gt;
+    &lt;span class="bubble-sm bubble-tl [--offset-l:-9px] tail text-navy-950"&gt;
+      Wrap text
+    &lt;/span&gt;
+  &lt;/button&gt;
+  &lt;button 
+    type="button"
+    class="bubble-wrap z-20 absolute right-1.5 top-1.5 text-transparent group-hover:text-gray-400 group-hover:hocus:text-white focus:text-white bg-transparent group-hover:bg-gray-900 group-hover:hocus:bg-gray-700 focus:bg-gray-700 transition-colors grid place-items-center w-7 h-7 rounded-lg outline-none focus:outline-none"
+    data-copy-target="sibling"
+  &gt;
+    &lt;svg class="w-4 h-4 pointer-events-none" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"&gt;&lt;g buffered-rendering="static"&gt;&lt;path d="M10.576 7.239c0-.995-.82-1.815-1.815-1.815H3.315c-.995 0-1.815.82-1.815 1.815v5.446c0 .995.82 1.815 1.815 1.815h5.446c.995 0 1.815-.82 1.815-1.815V7.239z" /&gt;&lt;path d="M10.576 10.577h2.109A1.825 1.825 0 0014.5 8.761V3.315A1.826 1.826 0 0012.685 1.5H7.239c-.996 0-1.815.819-1.816 1.815v1.617" /&gt;&lt;/g&gt;&lt;/svg&gt;
+    &lt;span class="bubble-sm bubble-tl [--offset-l:-6px] tail [--tail-x:calc(100%-30px)] text-navy-950"&gt;
+      Copy to clipboard
+    &lt;/span&gt;
+  &lt;/button&gt;
+  &lt;div class='highlight relative group' tabindex="0"&gt;
+    &lt;pre class='highlight '&gt;&lt;code id="code-nmk10ofl"&gt;fdaa:netid:netid:hostid:hostid:mach:mach:2
+&lt;/code&gt;&lt;/pre&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+&lt;p&gt;&lt;code&gt;netid&lt;/code&gt; is your organization&amp;rsquo;s private network. &lt;code&gt;hostid&lt;/code&gt; is the physical server the Machine was born on. &lt;code&gt;mach&lt;/code&gt; is the Machine. Our servers talk to each other over a &lt;a href='/blog/corrosion/' title=''&gt;fully connected WireGuard mesh&lt;/a&gt;, and each host owns a &lt;code&gt;/48&lt;/code&gt; on it: &lt;code&gt;fdaa:hostid:hostid::/48&lt;/code&gt;.&lt;/p&gt;
+
+&lt;p&gt;You&amp;rsquo;ll notice the host ID sits in the wrong place for that. So &lt;code&gt;udp-xdp&lt;/code&gt;, an eBPF program hooked onto every Machine&amp;rsquo;s network interface, shuffled the bytes on the way out:&lt;/p&gt;
+&lt;div class="highlight-wrapper group relative "&gt;
+  &lt;button 
+    type="button"
+    class="bubble-wrap z-20 absolute right-9 -mr-0.5 top-1.5 text-transparent group-hover:text-gray-400 group-hover:hocus:text-white focus:text-white bg-transparent group-hover:bg-gray-900 group-hover:hocus:bg-gray-700 focus:bg-gray-700 transition-colors grid place-items-center w-7 h-7 rounded-lg outline-none focus:outline-none"
+    data-wrap-target="#code-27h3ygn8"
+  &gt;
+    &lt;svg class="w-4 h-4 pointer-events-none" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"&gt;&lt;g buffered-rendering="static"&gt;&lt;path d="M9.912 8.037h2.732c1.277 0 2.315-.962 2.315-2.237a2.325 2.325 0 00-2.315-2.31H2.959m10.228 9.01H2.959M6.802 8H2.959" /&gt;&lt;path d="M11.081 6.466L9.533 8.037l1.548 1.571" /&gt;&lt;/g&gt;&lt;/svg&gt;
+    &lt;span class="bubble-sm bubble-tl [--offset-l:-9px] tail text-navy-950"&gt;
+      Wrap text
+    &lt;/span&gt;
+  &lt;/button&gt;
+  &lt;button 
+    type="button"
+    class="bubble-wrap z-20 absolute right-1.5 top-1.5 text-transparent group-hover:text-gray-400 group-hover:hocus:text-white focus:text-white bg-transparent group-hover:bg-gray-900 group-hover:hocus:bg-gray-700 focus:bg-gray-700 transition-colors grid place-items-center w-7 h-7 rounded-lg outline-none focus:outline-none"
+    data-copy-target="sibling"
+  &gt;
+    &lt;svg class="w-4 h-4 pointer-events-none" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"&gt;&lt;g buffered-rendering="static"&gt;&lt;path d="M10.576 7.239c0-.995-.82-1.815-1.815-1.815H3.315c-.995 0-1.815.82-1.815 1.815v5.446c0 .995.82 1.815 1.815 1.815h5.446c.995 0 1.815-.82 1.815-1.815V7.239z" /&gt;&lt;path d="M10.576 10.577h2.109A1.825 1.825 0 0014.5 8.761V3.315A1.826 1.826 0 0012.685 1.5H7.239c-.996 0-1.815.819-1.816 1.815v1.617" /&gt;&lt;/g&gt;&lt;/svg&gt;
+    &lt;span class="bubble-sm bubble-tl [--offset-l:-6px] tail [--tail-x:calc(100%-30px)] text-navy-950"&gt;
+      Copy to clipboard
+    &lt;/span&gt;
+  &lt;/button&gt;
+  &lt;div class='highlight relative group' tabindex="0"&gt;
+    &lt;pre class='highlight '&gt;&lt;code id="code-27h3ygn8"&gt;fdaa:netid:netid:hostid:hostid:mach:mach:2   # what the Machine sees
+fdaa:hostid:hostid:netid:netid:mach:mach:2   # what goes over the wire
+&lt;/code&gt;&lt;/pre&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+&lt;p&gt;Now the packet matches a kernel route for the destination host, WireGuard carries it there, and the far side swaps it back. There aren&amp;rsquo;t any lookups (or state, or databases). The address is the route.&lt;/p&gt;
+
+&lt;p&gt;A truly elegant design! Until a Machine moves.&lt;/p&gt;
+&lt;h2 id='machines-learn-to-move' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#machines-learn-to-move' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Machines learn to move&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;For a long list of reasons, sometimes we need to migrate Machines between hosts. A Machine that moves to a new host still has the old host&amp;rsquo;s ID baked into its address, which meant that it was pointing in the wrong direction.&lt;/p&gt;
+
+&lt;p&gt;Our first fix was &lt;code&gt;dnat6pn&lt;/code&gt;: remember every address a Machine has ever had, and rewrite traffic aimed at an old one to the new one. That table grew faster than a 12th century rat population, and it was equally tricky to manage. The address a Machine saw on its own interface wasn&amp;rsquo;t the address other Machines used to reach it. Move an app to a different organization and it fell apart entirely. It even ended up breaking our own apps. It was strapped on top of the swapping design rather than built into it. Mistakes had, indeed, been made.&lt;/p&gt;
+
+&lt;p&gt;So we flipped it around. A Machine&amp;rsquo;s canonical address became its &lt;em&gt;original&lt;/em&gt; address, forever, no matter where it lives. &lt;code&gt;udp-xdp&lt;/code&gt; took on translating every 6PN address into a &amp;ldquo;routable&amp;rdquo; one, with the host ID replaced by whichever host the Machine is on &lt;em&gt;right now&lt;/em&gt;.&lt;/p&gt;
+
+&lt;p&gt;Which means &lt;code&gt;udp-xdp&lt;/code&gt;, on every host, needed to know where every migrated Machine in the fleet currently lives.&lt;/p&gt;
+
+&lt;p&gt;That&amp;rsquo;s the phonebook. A BPF map on every host, fed by &lt;a href='/blog/corrosion/' title=''&gt;Corrosion&lt;/a&gt;, our gossip-replicated SQLite, through a subscription to every Machine update across the whole fleet.&lt;/p&gt;
+&lt;h2 id='a-phonebook-in-elvish' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#a-phonebook-in-elvish' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;A phonebook in Elvish&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;All this worked…mostly.&lt;/p&gt;
+
+&lt;p&gt;&lt;strong class='font-semibold text-navy-950'&gt;Life in a perpetual growth spurt.&lt;/strong&gt; eBPF can&amp;rsquo;t call out to userspace to fetch an entry when it needs one, so every entry has to be loaded ahead of time. The map grew steadily with no sign of slowing down. When we last looked, we were within the same order of magnitude as the cap we&amp;rsquo;d set on it.&lt;/p&gt;
+
+&lt;p&gt;&lt;strong class='font-semibold text-navy-950'&gt;Every host had a different phonebook.&lt;/strong&gt; Every host was supposed to hold the same map. They held vastly different numbers of entries. There&amp;rsquo;s only one way to read that: synchronization wasn&amp;rsquo;t working, and we couldn&amp;rsquo;t tell you where.&lt;/p&gt;
+
+&lt;p&gt;&lt;strong class='font-semibold text-navy-950'&gt;We couldn&amp;rsquo;t see it.&lt;/strong&gt; We had incidents where syncing Corrosion into the map broke. But we had no good way to monitor the map itself, so if it caused problems we didn&amp;rsquo;t hear about directly, we wouldn&amp;rsquo;t have known. And when we did go looking, the rewriting made debugging miserable: the address on the sending end and the address on the receiving end were different, so nothing lined up.&lt;/p&gt;
+
+&lt;p&gt;&lt;strong class='font-semibold text-navy-950'&gt;It couldn&amp;rsquo;t route around anything.&lt;/strong&gt; Traffic over the WireGuard mesh went to the host in the address, full stop. Teaching it to take a detour around a bad link meant more logic in &lt;code&gt;udp-xdp&lt;/code&gt;, the component we already couldn&amp;rsquo;t debug.&lt;/p&gt;
+
+&lt;p&gt;Sadly, you can&amp;rsquo;t fix a fundamental design flaw with a patch. Holding a real-time copy of an eventually consistent database, on every host in the fleet, inside the kernel; that&amp;rsquo;s the hardest kind of problem, and we were kind of sick of holding it.&lt;/p&gt;
+&lt;h2 id='the-network-already-asks' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#the-network-already-asks' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;The network already asks&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;For unrelated reasons (Egress IPs), we&amp;rsquo;d ended up running a Layer 2 network, VXLAN, on top of the WireGuard mesh.&lt;/p&gt;
+
+&lt;p&gt;VXLAN gives you an Ethernet segment over any IP network; all it needs is a UDP port. On a real Ethernet segment, a machine that doesn&amp;rsquo;t know where an address lives shouts for it with ARP or Neighbor Discovery, and someone answers. VXLAN can&amp;rsquo;t shout across an IP network. You either tell it about every peer in advance, or you fake the answer.&lt;/p&gt;
+
+&lt;p&gt;If we have to tell it about every peer in advance, we&amp;rsquo;re back in the phonebook industry. So we fake it. When VXLAN sees an address it can&amp;rsquo;t map to a peer, it emits a netlink event, and &lt;code&gt;drift-agent&lt;/code&gt; listens for those and configures the peer on the spot.&lt;/p&gt;
+&lt;div class="callout"&gt;&lt;p&gt;Drift is another clever internal tool. Look out for an upcoming post that will tell you all about it.&lt;/p&gt;
+&lt;/div&gt;
+&lt;p&gt;Here&amp;rsquo;s the part that matters. That &amp;ldquo;I don&amp;rsquo;t know this address&amp;rdquo; event fires for &lt;em&gt;any&lt;/em&gt; unknown address VXLAN sees. Not just VXLAN peers. Anything. We&amp;rsquo;d built a mechanism that tells us, lazily and precisely, the moment a host needs to know something it doesn&amp;rsquo;t.&lt;/p&gt;
+
+&lt;p&gt;That hefty phonebook is now smart directory assistance.&lt;/p&gt;
+&lt;h2 id='ask-write-it-down-move-on' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#ask-write-it-down-move-on' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Ask, write it down, move on&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;&lt;code&gt;s6pnforwarderd&lt;/code&gt; is the daemon that used to load every migrated Machine into &lt;code&gt;udp-xdp&lt;/code&gt;&amp;lsquo;s map. Now it does almost nothing until someone asks.&lt;/p&gt;
+
+&lt;p&gt;All machine 6PN traffic goes to its own routing table, &lt;code&gt;0xfdaa&lt;/code&gt;, which starts out with one rule:&lt;/p&gt;
+&lt;div class="highlight-wrapper group relative "&gt;
+  &lt;button 
+    type="button"
+    class="bubble-wrap z-20 absolute right-9 -mr-0.5 top-1.5 text-transparent group-hover:text-gray-400 group-hover:hocus:text-white focus:text-white bg-transparent group-hover:bg-gray-900 group-hover:hocus:bg-gray-700 focus:bg-gray-700 transition-colors grid place-items-center w-7 h-7 rounded-lg outline-none focus:outline-none"
+    data-wrap-target="#code-2p7y6i0s"
+  &gt;
+    &lt;svg class="w-4 h-4 pointer-events-none" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"&gt;&lt;g buffered-rendering="static"&gt;&lt;path d="M9.912 8.037h2.732c1.277 0 2.315-.962 2.315-2.237a2.325 2.325 0 00-2.315-2.31H2.959m10.228 9.01H2.959M6.802 8H2.959" /&gt;&lt;path d="M11.081 6.466L9.533 8.037l1.548 1.571" /&gt;&lt;/g&gt;&lt;/svg&gt;
+    &lt;span class="bubble-sm bubble-tl [--offset-l:-9px] tail text-navy-950"&gt;
+      Wrap text
+    &lt;/span&gt;
+  &lt;/button&gt;
+  &lt;button 
+    type="button"
+    class="bubble-wrap z-20 absolute right-1.5 top-1.5 text-transparent group-hover:text-gray-400 group-hover:hocus:text-white focus:text-white bg-transparent group-hover:bg-gray-900 group-hover:hocus:bg-gray-700 focus:bg-gray-700 transition-colors grid place-items-center w-7 h-7 rounded-lg outline-none focus:outline-none"
+    data-copy-target="sibling"
+  &gt;
+    &lt;svg class="w-4 h-4 pointer-events-none" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"&gt;&lt;g buffered-rendering="static"&gt;&lt;path d="M10.576 7.239c0-.995-.82-1.815-1.815-1.815H3.315c-.995 0-1.815.82-1.815 1.815v5.446c0 .995.82 1.815 1.815 1.815h5.446c.995 0 1.815-.82 1.815-1.815V7.239z" /&gt;&lt;path d="M10.576 10.577h2.109A1.825 1.825 0 0014.5 8.761V3.315A1.826 1.826 0 0012.685 1.5H7.239c-.996 0-1.815.819-1.816 1.815v1.617" /&gt;&lt;/g&gt;&lt;/svg&gt;
+    &lt;span class="bubble-sm bubble-tl [--offset-l:-6px] tail [--tail-x:calc(100%-30px)] text-navy-950"&gt;
+      Copy to clipboard
+    &lt;/span&gt;
+  &lt;/button&gt;
+  &lt;div class='highlight relative group' tabindex="0"&gt;
+    &lt;pre class='highlight '&gt;&lt;code id="code-2p7y6i0s"&gt;fdaa::/16 dev vxlan0
+&lt;/code&gt;&lt;/pre&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+&lt;p&gt;When a Machine sends a packet to another Machine&amp;rsquo;s 6PN address, &lt;code&gt;vxlan0&lt;/code&gt; has no idea where that is. It only knows about hosts. So it raises the &amp;ldquo;who is this?&amp;rdquo; event. &lt;code&gt;drift-agent&lt;/code&gt; handles host peers itself and passes everything else on over an HTTP SSE stream. &lt;code&gt;s6pnforwarderd&lt;/code&gt; is subscribed to that stream. It asks Corrosion&amp;rsquo;s local SQLite two questions: does this 6PN address exist, and which host is that Machine on right now? Then it writes one route:&lt;/p&gt;
+&lt;div class="highlight-wrapper group relative "&gt;
+  &lt;button 
+    type="button"
+    class="bubble-wrap z-20 absolute right-9 -mr-0.5 top-1.5 text-transparent group-hover:text-gray-400 group-hover:hocus:text-white focus:text-white bg-transparent group-hover:bg-gray-900 group-hover:hocus:bg-gray-700 focus:bg-gray-700 transition-colors grid place-items-center w-7 h-7 rounded-lg outline-none focus:outline-none"
+    data-wrap-target="#code-o1r54t94"
+  &gt;
+    &lt;svg class="w-4 h-4 pointer-events-none" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"&gt;&lt;g buffered-rendering="static"&gt;&lt;path d="M9.912 8.037h2.732c1.277 0 2.315-.962 2.315-2.237a2.325 2.325 0 00-2.315-2.31H2.959m10.228 9.01H2.959M6.802 8H2.959" /&gt;&lt;path d="M11.081 6.466L9.533 8.037l1.548 1.571" /&gt;&lt;/g&gt;&lt;/svg&gt;
+    &lt;span class="bubble-sm bubble-tl [--offset-l:-9px] tail text-navy-950"&gt;
+      Wrap text
+    &lt;/span&gt;
+  &lt;/button&gt;
+  &lt;button 
+    type="button"
+    class="bubble-wrap z-20 absolute right-1.5 top-1.5 text-transparent group-hover:text-gray-400 group-hover:hocus:text-white focus:text-white bg-transparent group-hover:bg-gray-900 group-hover:hocus:bg-gray-700 focus:bg-gray-700 transition-colors grid place-items-center w-7 h-7 rounded-lg outline-none focus:outline-none"
+    data-copy-target="sibling"
+  &gt;
+    &lt;svg class="w-4 h-4 pointer-events-none" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"&gt;&lt;g buffered-rendering="static"&gt;&lt;path d="M10.576 7.239c0-.995-.82-1.815-1.815-1.815H3.315c-.995 0-1.815.82-1.815 1.815v5.446c0 .995.82 1.815 1.815 1.815h5.446c.995 0 1.815-.82 1.815-1.815V7.239z" /&gt;&lt;path d="M10.576 10.577h2.109A1.825 1.825 0 0014.5 8.761V3.315A1.826 1.826 0 0012.685 1.5H7.239c-.996 0-1.815.819-1.816 1.815v1.617" /&gt;&lt;/g&gt;&lt;/svg&gt;
+    &lt;span class="bubble-sm bubble-tl [--offset-l:-6px] tail [--tail-x:calc(100%-30px)] text-navy-950"&gt;
+      Copy to clipboard
+    &lt;/span&gt;
+  &lt;/button&gt;
+  &lt;div class='highlight relative group' tabindex="0"&gt;
+    &lt;pre class='highlight '&gt;&lt;code id="code-o1r54t94"&gt;fdaa:netid:netid:hostid:hostid:mach:mach:2 via fdaf:newhostid:newhostid:: dev vxlan0
+&lt;/code&gt;&lt;/pre&gt;
+  &lt;/div&gt;
+&lt;/div&gt;
+&lt;p&gt;Every packet after that goes straight through. Every so often, &lt;code&gt;s6pnforwarderd&lt;/code&gt; re-checks the routes it has loaded in case a Machine has moved, and it uses Corrosion&amp;rsquo;s lightweight per-row update notifications to notice sooner. That part&amp;rsquo;s optional; the periodic check covers it.&lt;/p&gt;
+
+&lt;p&gt;No translation needs to happen either. The address the Machine sees on its interface is the address on the wire is the address at the other end. When something goes wrong, both sides finally agree on what they&amp;rsquo;re looking at.&lt;/p&gt;
+&lt;h2 id='what-changed' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#what-changed' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;What changed&lt;/span&gt;&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong class='font-semibold text-navy-950'&gt;The table is tiny.&lt;/strong&gt; On most hosts, &lt;code&gt;0xfdaa&lt;/code&gt; holds somewhere between 100 and 200 routes. The old map held hundreds of thousands.
+&lt;/li&gt;&lt;li&gt;&lt;strong class='font-semibold text-navy-950'&gt;There&amp;rsquo;s no fleet-wide subscription.&lt;/strong&gt; A host learns about the Machines its Machines actually talk to, and nothing else.
+&lt;/li&gt;&lt;li&gt;&lt;strong class='font-semibold text-navy-950'&gt;Nothing is permanently fatal.&lt;/strong&gt; Corrosion propagation is slow? A SQL query fails? The route gets re-checked on the next loop. And if a lookup fails outright, the sending Machine will try again anyway (TCP retransmits, that&amp;rsquo;s its whole personality), which fires another event, which triggers another lookup.
+&lt;/li&gt;&lt;li&gt;&lt;strong class='font-semibold text-navy-950'&gt;We can finally see it.&lt;/strong&gt; We&amp;rsquo;ve put real work into monitoring for when this goes wrong, because we&amp;rsquo;ve essentially scoped down what each host cares about. Much more of this logic now uses standard kernel components and an observable userspace control plane. We had nothing equivalent for the old map.
+&lt;/li&gt;&lt;/ul&gt;
+&lt;div class="callout"&gt;&lt;p&gt;The &lt;code&gt;via&lt;/code&gt; host doesn’t have to be the host running the Machine. With forwarding on, a host that gets traffic for a Machine it no longer has can pass it to the host that does. Instead of breaking the connection, a stale route just needs an extra hop and voila. It also means we can send traffic around a bad link on purpose.&lt;/p&gt;
+&lt;/div&gt;&lt;h2 id='safer-too' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#safer-too' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Safer too&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;We didn&amp;rsquo;t delete &lt;code&gt;udp-xdp&lt;/code&gt;. We let it keep doing its one job, since it&amp;rsquo;s fairly good at it: checking that the source and destination 6PN addresses belong to the same network. Your Machines can reach your Machines and nobody else&amp;rsquo;s.&lt;/p&gt;
+
+&lt;p&gt;When &lt;code&gt;udp-xdp&lt;/code&gt; validates a packet, it stamps it with a &lt;code&gt;0xfdaa&lt;/code&gt; fwmark, and only stamped packets get routed through the &lt;code&gt;0xfdaa&lt;/code&gt; table to &lt;code&gt;vxlan0&lt;/code&gt;. That order is the important bit. If &lt;code&gt;udp-xdp&lt;/code&gt; fails to load, nothing gets stamped, and nothing crosses. The network fails closed. If you do it the other way around (route everything, then have a filter drop the bad stuff), then a filter that fails to load means that everything crosses.&lt;/p&gt;
+
+&lt;p&gt;This check also doesn&amp;rsquo;t fit well in &lt;code&gt;nftables&lt;/code&gt;, because it compares fields from the packet against each other. In &lt;code&gt;udp-xdp&lt;/code&gt; it&amp;rsquo;s a few lines of code that depend on no external data at all. That&amp;rsquo;s the kind of thing that belongs in eBPF. Complex logic and a synchronized copy of the fleet don&amp;rsquo;t, and longer term we&amp;rsquo;d like to move UDP encapsulation out of there too.&lt;/p&gt;
+&lt;h2 id='what-it-costs' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#what-it-costs' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;What it costs&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;Lazy lookups have a price. In this case, it&amp;rsquo;s the first packet that&amp;rsquo;s forking over the toll.&lt;/p&gt;
+
+&lt;p&gt;The lookup itself is fast, usually under 100ms on our side, mostly database I/O. But the first packet to a Machine that your Machine has never talked to arrives at a host that doesn&amp;rsquo;t have a route yet. With TCP, the retry is up to your Machine&amp;rsquo;s kernel, and Linux&amp;rsquo;s default retransmission timeout is one second. So the first connection between two Machines that have never spoken can take about a second. Every connection after that goes straight through.&lt;/p&gt;
+
+&lt;p&gt;We&amp;rsquo;re going to fix that, most likely by holding the first few packets (up to a cap) while the lookup runs, instead of letting them fall on the floor.&lt;/p&gt;
+
+&lt;p&gt;The other cost: if &lt;code&gt;drift-agent&lt;/code&gt; or &lt;code&gt;s6pnforwarderd&lt;/code&gt; crashes, routes that already exist keep working. What breaks is new conversations: Machines that have never talked to each other, and Machines that just migrated. The second one isn&amp;rsquo;t new; a freshly moved Machine was a failure mode under the old design too. The first one is new, but compared to loading every route in the fleet onto every host, all the time, well…this is the lesser evil we&amp;rsquo;ve chosen.&lt;/p&gt;
+&lt;h2 id='changing-the-engine-at-cruising-altitude' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#changing-the-engine-at-cruising-altitude' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Changing the engine at cruising altitude&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;You don&amp;rsquo;t get to schedule a maintenance window for every private network on the platform. So we didn&amp;rsquo;t swap one system for the other. We ran both, and let each host opt in.&lt;/p&gt;
+
+&lt;p&gt;The new VXLAN path only touches packets carrying the &lt;code&gt;0xfdaa&lt;/code&gt; fwmark, and &lt;code&gt;udp-xdp&lt;/code&gt; only sets that mark when all of these are true:&lt;/p&gt;
+
+&lt;ol&gt;
+&lt;li&gt;The new &lt;code&gt;s6pnforwarderd&lt;/code&gt; and &lt;code&gt;drift-agent&lt;/code&gt; are running on the host.
+&lt;/li&gt;&lt;li&gt;&lt;code&gt;s6pnforwarderd&lt;/code&gt; has flipped a feature flag in &lt;code&gt;udp-xdp&lt;/code&gt;.
+&lt;/li&gt;&lt;li&gt;The packet is outgoing 6PN traffic headed for another host, or it&amp;rsquo;s incoming traffic that arrived on &lt;code&gt;vxlan0&lt;/code&gt;, and specifically &lt;em&gt;not&lt;/em&gt; on &lt;code&gt;wg0&lt;/code&gt;.
+&lt;/li&gt;&lt;/ol&gt;
+
+&lt;p&gt;That last condition is what made it safe. A host on the new system sends over VXLAN. If the destination host hasn&amp;rsquo;t been upgraded yet, it sends its replies the old way over &lt;code&gt;wg0&lt;/code&gt;, where the swapping code still applies and nothing gives the packet the new mark. We kept the old map up to date the whole time, so old-style hosts kept working.&lt;/p&gt;
+
+&lt;p&gt;The route is asymmetric for a while: out over VXLAN, back over WireGuard. That&amp;rsquo;s fine. We told the kernel to accept it.&lt;/p&gt;
+
+&lt;p&gt;Then we turned it on, host by host, across the fleet. The rollout wasn&amp;rsquo;t noticeable in most regions; during the trial we had some temporary Flycast trouble in &lt;code&gt;yyz&lt;/code&gt;. Once every host was on the new path, we deleted the old one. As of last month, the swapping-based 6PN code is gone.&lt;/p&gt;
+&lt;h2 id='rerouting-on-purpose' class='group flex items-start whitespace-pre-wrap relative mt-14 sm:mt-16 mb-4 text-navy-950 font-heading'&gt;&lt;a class='inline-block align-text-top relative top-[.15em] w-6 h-6 -ml-6 after:hash opacity-0 group-hover:opacity-100 transition-all' href='#rerouting-on-purpose' aria-label='Anchor'&gt;&lt;/a&gt;&lt;span class='plain-code'&gt;Rerouting, on purpose&lt;/span&gt;&lt;/h2&gt;
+&lt;p&gt;Because a route is just &amp;ldquo;send this to that host over VXLAN&amp;rdquo;, the next host doesn&amp;rsquo;t have to be the final one. That means we can send traffic around a degraded link, and build highly available gateways that don&amp;rsquo;t each need a full copy of the fleet.&lt;/p&gt;
+
+&lt;p&gt;If you&amp;rsquo;ve been on Fly.io a while, rerouting might sound familiar. &lt;code&gt;fly-proxy&lt;/code&gt;, our load balancer, has done it for years. But it only ever covered traffic coming in through Anycast and Flycast, and it took what felt like a thousand state machines in the load balancer to pull off.&lt;/p&gt;
+
+&lt;p&gt;Rerouting in the network itself works for basically everything, and it&amp;rsquo;s a lot simpler. So the &lt;code&gt;fly-proxy&lt;/code&gt; version is going to be put out to pasture soon. It was rerouting at the wrong layer.&lt;/p&gt;
+
+&lt;p&gt;The old design knew where everything was, all the time, but it still couldn&amp;rsquo;t tell us when it was wrong. The new one knows almost nothing, and it&amp;rsquo;s the first version of 6PN we can trust to tell us when it breaks.&lt;/p&gt;
+
+&lt;p&gt;Good riddance to the phonebook! Turns out you can just call the operator and ask.&lt;/p&gt;
+</content>
+  </entry>
+</feed>

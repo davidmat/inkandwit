@@ -65,6 +65,7 @@ import { cardTools, instructionOf } from "./cards";
 import { encyclopediaTools } from "./encyclopedia";
 import { oneAtATime, questionOnly } from "./gate";
 import { agentHost } from "./host";
+import { newMaterialSince, seenLately } from "./idle";
 import { withOutputLimit } from "./output-limit";
 import { contextSections, LIBRARIAN_INSTRUCTIONS, OWNER_INSTRUCTIONS } from "./prompts";
 import {
@@ -136,6 +137,9 @@ const TAKING = "compile:taking";
 export const KEEP_RUNS_DAYS = 90;
 /** How long the record of a day's review is kept, so a repeated cron call does not review again. */
 export const KEEP_REVIEWS_DAYS = 30;
+/** When the last insights run began: the next one needs material newer than this. */
+const INSIGHTS_AT = "insights:at";
+
 /** The record of a daily review, under `review:<operation id>`. */
 interface ReviewRecord {
   runId: string;
@@ -293,6 +297,8 @@ export class Librarian extends DurableObject<Env> {
       migrateRuns(ctx.storage.sql);
       migrateRunNotes(ctx.storage.sql);
     });
+    // After the constructor, when the harness can be asked.
+    ctx.waitUntil(Promise.resolve().then(() => this.watchUnfinished()));
   }
 
   /** The bindings to use: the object's own, or a test's replacements. */
@@ -742,6 +748,32 @@ export class Librarian extends DurableObject<Env> {
     return scored;
   }
 
+  /**
+   * Waits again for the runs whose wait was lost when this object was evicted. Pi goes on with
+   * such a run by itself; without this nobody would see it end until the member's next run starts,
+   * and a compile run that failed would keep its material, or a Chat answer stay unwritten, until
+   * then (decision 1083).
+   */
+  private async watchUnfinished(): Promise<void> {
+    const rows = this.ctx.storage.sql
+      .exec<{ id: string; session: string; operation_id: string }>(
+        "SELECT id, session, operation_id FROM librarian_runs WHERE scored_at IS NULL AND created_at < ? ORDER BY created_at DESC LIMIT 20",
+        this.wokeAt,
+      )
+      .toArray();
+    await Promise.all(
+      rows.map(async (row) => {
+        try {
+          const end = await this.harness.session(row.session).wait(row.operation_id);
+          await this.finishRun(row.id, end.status, end.reason, end.text);
+        } catch (error) {
+          // Left for `scoreFinished`, which also gives up on a run that cannot be read.
+          console.warn("could not see a run end", row.id, error);
+        }
+      }),
+    );
+  }
+
   private async scoreRun(runId: string, status: string, reason?: string): Promise<void> {
     const row = this.ctx.storage.sql
       .exec<{
@@ -963,7 +995,7 @@ export class Librarian extends DurableObject<Env> {
   private runTask(task: AgentTask, opId: string): Promise<RunReceipt> {
     switch (task.kind) {
       case "review":
-        return this.review(opId);
+        return this.review(opId, task.always === true);
       case "periodicals":
         return this.readPeriodicals(opId);
       case "discover":
@@ -1095,7 +1127,7 @@ export class Librarian extends DurableObject<Env> {
   }
 
   /** The daily review needs no model; the insights run after it is optional. */
-  private async review(operationId: string): Promise<RunReceipt> {
+  private async review(operationId: string, always = false): Promise<RunReceipt> {
     const env = this.hostEnv();
     const done = this.ctx.storage.kv.get<ReviewRecord | string>(`review:${operationId}`);
     if (done)
@@ -1107,8 +1139,19 @@ export class Librarian extends DurableObject<Env> {
     const runId = newId();
     const result = await dailyReview(env.DB, this.userId(), { runId });
     this.ctx.storage.kv.put(`review:${operationId}`, { runId, at: now() } satisfies ReviewRecord);
+    // The insights run is for new material: with none since the last one it waits, unless the
+    // member is here and a highlight is due for a recall question (decision 990).
+    const userId = this.userId();
+    const last = this.ctx.storage.kv.get<number>(INSIGHTS_AT) ?? 0;
+    if (
+      !always &&
+      !(await newMaterialSince(env.DB, userId, last)) &&
+      !((await seenLately(env.DB, userId)) && (await dueForRecall(env.DB, userId)).length > 0)
+    )
+      return { runId, status: "done", reason: "nothing new to look at" };
     if (!(await this.admits("insights")))
       return { runId, status: "done", reason: "fair use: insights wait" };
+    const startedAt = now();
     const moved = result.moved.map((m) => `- [item:${m.itemId}] ${m.title}`).join("\n");
     const evidence = await libraryEvidence(
       env.DB,
@@ -1116,13 +1159,16 @@ export class Librarian extends DurableObject<Env> {
       await avoidedSubjects(env.DB, this.userId()),
     );
     const recall = recallPrompt(await dueForRecall(env.DB, this.userId()));
-    await this.submit(
+    const receipt = await this.submit(
       "insights",
       `insights:${operationId}`,
       `Daily upkeep.${
         moved ? ` These Reading items moved to the Stacks after 30 days untouched:\n${moved}` : ""
       }\n\n${evidence}\n\nLook at what the owner saved and highlighted recently (above, and search the library for more). Tidy tags and Topics where they are clearly wrong or duplicated. Check find_duplicates and merge items that are truly the same thing saved twice into the older one. Check link_catalogue: if the recent links keep describing one relationship that no type names, add it with add_relation_type (rarely: only for a clear, recurring pattern). Post at most two cards (post_card) with insights or connections worth the owner's attention, each with an honest notability. A card is about particular things above: cite them in refs (two for a connection) and say in the body what in them you mean, quoting a highlight where it helps (“the passage you highlighted in X says Y; Z argues the opposite”). Something that would be true of anyone's library on these Topics is not an insight. Do not recommend what to read next: Up next does that. If nothing is worth saying, say nothing.${recall}`,
     );
+    // Only a run that was handed to the model has looked: anything else leaves the material new.
+    if (receipt.status !== "submitted") return receipt;
+    this.ctx.storage.kv.put(INSIGHTS_AT, startedAt);
     return { runId, status: "submitted" };
   }
 

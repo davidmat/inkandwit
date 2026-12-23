@@ -20,6 +20,7 @@ corpus/
     source.html      The page as captured
     meta.json        URL, capture date, capture method, page category
     expected.md      The content a careful human would want from this page
+    media.json       Only for a page with media: its videos, recordings, embeds and drawings, in order
     notes.md         Optional: what makes this page hard
 ```
 
@@ -44,8 +45,9 @@ For each page compare the extractor's output with `expected.md`. The targets are
 - **Boilerplate leakage:** share of output blocks that are not in the expected content. Target 0.03 or lower. Image captions count towards recall but not towards leakage (decision 187).
 - **Code fidelity:** every expected code block present with identical text, line breaks and indentation, and a language label where the source had one. Target: all of them. Spaces at the end of a code line are not compared (decision 188).
 - **Structure:** headings, lists and tables preserved in order. Target 0.95 or higher (decision 93).
+- **Media:** the videos, recordings, embeds and drawings (inline SVG kept as a picture) of the page, exactly those in `media.json` and in that order. A page without the file expects none. Target: every page (decisions 1045 and 1062).
 
-CI fails when the corpus-wide average for any measure falls below its target, or when any page that previously passed now fails. Pages listed in `corpus/pending.json` are scored and reported but left out of the averages until the extractor passes them; CI fails if a listed page passes, so the list only shrinks (decision 136).
+CI fails when the corpus-wide average for any measure falls below its target, when a page fails the Media measure, or when any page that previously passed now fails. Pages listed in `corpus/pending.json` are scored and reported but left out of the averages until the extractor passes them; CI fails if a listed page passes, so the list only shrinks (decision 136).
 
 The suite is `packages/extractor/test/corpus.test.ts`. Pages that pass on every measure are listed in `corpus/baseline.json`. To see every page's scores, run `pnpm --filter @library/extractor corpus:report`; add `CORPUS_ARGS="--verbose <slug>"` to list what was missed or leaked, or `CORPUS_ARGS=--write-baseline` to record the pages that pass now. Write the baseline only when the list grows.
 
@@ -53,7 +55,8 @@ The suite is `packages/extractor/test/corpus.test.ts`. Pages that pass on every 
 
 1. Capture the page the way a client would (rendered content from a browser): in the owner's Chrome, or by listing it in `corpus/capture.txt` and adding the `capture` label to the pull request, which captures it with headless Chromium in GitHub Actions (decision 135). Pages that block automated browsers are skipped, not worked around. The workflow removes the per-visit tokens GitHub embeds in signed-out pages (`csrf_tokens`, `uploadToken`, the empty `user-login` meta) so that no page carries session data.
 2. Write `expected.md` by hand from the page, not from extractor output.
-3. Run the suite. If the page fails, fix the extractor or add a site-specific extractor; keep the page either way.
+3. If a careful reader would want a video, a recording, an embed or a drawing made in the page (inline SVG) from the page, list them in `media.json`, by hand from the source: `[{ "type": "video", "src": "https://www.youtube.com/watch?v=<id>" }]`. `type` is `video`, `audio` or `embed`; `src` is the whole address of the file or the embed's frame, and for YouTube and Vimeo the video's page (`https://vimeo.com/<id>`), for a post in a platform's frame or an undrawn gist its own page. A drawing is `{ "type": "diagram" }`, with no address; a picture file is not listed. Leave out the main player of a page that is itself a video or an episode: it is the item's own.
+4. Run the suite. If the page fails, fix the extractor or add a site-specific extractor; keep the page either way.
 
 ## What `expected.md` holds
 

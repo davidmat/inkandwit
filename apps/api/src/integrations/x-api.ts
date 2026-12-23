@@ -7,7 +7,13 @@
  * the shared `x_captures` table by post id, for every member (decision 667). The API's answer is
  * turned into the same `XPostData` the extension sends, so the `site-x` extractor reads both.
  */
-import { renderXCapture, type XMedia, type XPostData, type XRun } from "@library/extractor/server";
+import {
+  renderXCapture,
+  type XMedia,
+  type XPostData,
+  type XRun,
+  xVideoHtml,
+} from "@library/extractor/server";
 import type { IntegrationFailure } from "@library/schema";
 import { xPost } from "@library/schema/urls";
 import { failureOfStatus, integrationOn, recordCall } from "./gateway";
@@ -18,7 +24,7 @@ const TWEET_FIELDS =
   "created_at,conversation_id,author_id,entities,note_tweet,referenced_tweets,attachments,in_reply_to_user_id";
 const EXPANSIONS =
   "author_id,attachments.media_keys,referenced_tweets.id,referenced_tweets.id.author_id,referenced_tweets.id.attachments.media_keys";
-const MEDIA_FIELDS = "url,preview_image_url,alt_text,type";
+const MEDIA_FIELDS = "url,preview_image_url,alt_text,type,variants,duration_ms";
 const USER_FIELDS = "name,username";
 
 /** Most posts a thread search reads (two pages of 100): a cap on one save's cost. */
@@ -71,6 +77,33 @@ interface ApiMedia {
   url?: string;
   preview_image_url?: string;
   alt_text?: string;
+  duration_ms?: number;
+  /** A video's files: MP4s with their bit rate, and an HLS playlist without one. */
+  variants?: { bit_rate?: number; content_type?: string; url?: string }[];
+}
+
+/** 720p on X: enough for a column of text, and light on a phone (decision 1044). */
+export const MAX_VIDEO_BIT_RATE = 2_500_000;
+
+/**
+ * What a video's block needs beside its poster: the MP4 with the highest bit rate up to 2.5
+ * Mbit/s (the lowest when all are above), its length, and whether it is a GIF. Empty for a
+ * picture, and for a video X gives no MP4 of, which keeps its poster alone.
+ */
+export function videoFile(item: ApiMedia): Pick<XMedia, "file" | "duration" | "loop"> {
+  if (item.type === "photo") return {};
+  const files = (item.variants ?? [])
+    .flatMap(({ content_type, url, bit_rate }) =>
+      content_type === "video/mp4" && url ? [{ url, rate: bit_rate ?? 0 }] : [],
+    )
+    .sort((a, b) => a.rate - b.rate);
+  const file = files.filter(({ rate }) => rate <= MAX_VIDEO_BIT_RATE).at(-1) ?? files[0];
+  if (!file) return {};
+  return {
+    file: file.url,
+    ...(item.duration_ms ? { duration: item.duration_ms / 1000 } : {}),
+    ...(item.type === "animated_gif" ? { loop: true } : {}),
+  };
 }
 
 interface ApiUser {
@@ -83,7 +116,7 @@ export interface ApiAnswer {
   // biome-ignore lint/suspicious/noExplicitAny: compliance answers share the envelope
   data?: ApiPost | ApiPost[] | any;
   includes?: { users?: ApiUser[]; media?: ApiMedia[]; tweets?: ApiPost[] };
-  errors?: { title?: string; detail?: string; resource_id?: string }[];
+  errors?: { title?: string; type?: string; detail?: string; resource_id?: string }[];
   meta?: { next_token?: string; result_count?: number };
 }
 
@@ -137,6 +170,25 @@ async function reach(
 /** A post's id as X's API takes it (`PostId` in its reference): one to nineteen digits. */
 const POST_ID = /^\d{1,19}$/;
 
+/**
+ * X answered the read and has no such post to show: deleted, from a protected account, or
+ * withheld. The page holds nothing either (X answers it with an error), so the save fails with
+ * that reason and keeps nothing (#278).
+ */
+export class XPostUnavailable extends Error {}
+
+/** X's own kinds of error for a post that is not there, or not shown to this key. */
+const UNAVAILABLE =
+  /resource-not-found|not-authorized-for-resource|Not Found Error|Authorization Error/;
+
+/** Whether X answered that the post `id` is gone, protected or withheld. */
+function unavailable(answer: ApiAnswer, id: string): boolean {
+  return (answer.errors ?? []).some(
+    (error) =>
+      error.resource_id === id && UNAVAILABLE.test(`${error.type ?? ""} ${error.title ?? ""}`),
+  );
+}
+
 /** Another save is still reading this post from X: the stage is retried, and finds its capture. */
 export class XReadInProgress extends Error {}
 
@@ -162,6 +214,20 @@ export class XApi {
     readonly dailyPostLimit = DEFAULT_DAILY_POST_LIMIT,
     private readonly observe?: XObserver,
   ) {}
+
+  /**
+   * The headers for a compliance job's file. X answers the job with addresses on its own API now,
+   * which take the same bearer token as the job (a PUT without it was refused with 401, #396); an
+   * address anywhere else (a signed storage address, as X once gave) is sent no token.
+   */
+  fileHeaders(address: string): Record<string, string> {
+    try {
+      const { protocol, hostname } = new URL(address);
+      if (protocol === "https:" && (hostname === "api.x.com" || hostname === "api.twitter.com"))
+        return { Authorization: `Bearer ${this.token}` };
+    } catch {}
+    return {};
+  }
 
   async get(path: string, params: Record<string, string>): Promise<ApiAnswer> {
     const url = new URL(`${API}${path}`);
@@ -370,8 +436,8 @@ export function hasArticleText(article: ApiPost["article"]): boolean {
   return Boolean(article?.plain_text && articleHtml(article.plain_text, article.entities));
 }
 
-/** A picture in an Article's body. */
-export interface ArticleMedia {
+/** A picture or a video in an Article's body; `src` is a video's poster. */
+export interface ArticleMedia extends Pick<XMedia, "file" | "duration" | "loop"> {
   src: string;
   alt: string;
   video: boolean;
@@ -437,6 +503,8 @@ function runsHtml(runs: XRun[]): string {
 }
 
 function figureHtml(picture: ArticleMedia): string {
+  const { file } = picture;
+  if (file) return `<figure>${xVideoHtml({ ...picture, file })}</figure>`;
   const caption = picture.video ? "<figcaption>Video</figcaption>" : "";
   const alt = picture.video ? "Video" : picture.alt;
   return `<figure><img src="${escapeHtml(picture.src)}" alt="${escapeHtml(alt)}">${caption}</figure>`;
@@ -497,6 +565,8 @@ export class Mapper {
           kind: item.type === "photo" ? "image" : "video",
           src,
           alt: item.alt_text ?? "",
+          ...videoFile(item),
+          ...(item.type === "photo" ? {} : { asked: 1 as const }),
         });
     }
     const link = (entities?.urls ?? []).find((u) => {
@@ -573,7 +643,9 @@ export class Mapper {
       if (item && item.media_key === coverKey) continue;
       const src = item ? (item.type === "photo" ? item.url : item.preview_image_url) : undefined;
       out.push(
-        item && src ? { src, alt: item.alt_text ?? "", video: item.type !== "photo" } : null,
+        item && src
+          ? { src, alt: item.alt_text ?? "", video: item.type !== "photo", ...videoFile(item) }
+          : null,
       );
     }
     return out;
@@ -672,7 +744,12 @@ export async function readThread(
   const answer = await api.lookup(saved);
   mapper.add(answer);
   const focal = newest ? await newestVersion(api, mapper, answer, saved) : mapper.post(saved);
-  if (!focal) return null; // deleted, private or never existed
+  if (!focal) {
+    // X says the post is not there for anyone, or not for this key: deleted, never made, from a
+    // protected account or withheld. Any other answer without it is read as a page (#278).
+    if (unavailable(answer, saved)) throw new XPostUnavailable(`X does not show post ${saved}`);
+    return null;
+  }
   const id = focal.id;
   let complete = true;
   let thread = [focal];
@@ -760,8 +837,11 @@ interface CaptureRow {
   thread: string;
 }
 
-/** The layout an Article read through the API is kept in: 2 keeps its pictures and headings (#346). */
-export const ARTICLE_LAYOUT = 2;
+/**
+ * The layout an Article read through the API is kept in: 2 keeps its pictures and headings (#346),
+ * 3 its videos' files (decision 1044).
+ */
+export const ARTICLE_LAYOUT = 3;
 
 /**
  * Who a read is made for (milestone 19, criterion 14): a member whose save caused it, or the
@@ -909,11 +989,20 @@ async function keptThread(db: D1Database, postId: string): Promise<XPostData[] |
     .first<CaptureRow>();
   if (!row) return null;
   const thread = JSON.parse(row.thread) as XPostData[];
-  // A capture kept before #346 with an Article X gave no text for, or with an Article read before
-  // its pictures and headings were kept, is read again, not reused.
+  // A capture kept before #346 with an Article X gave no text for, or with an Article read in an
+  // older layout, is read again, not reused.
   if (thread.some((post) => post.article && !post.article.html)) return null;
   if (thread.some((post) => post.article && post.article.layout !== ARTICLE_LAYOUT)) return null;
+  // So is one whose video was kept before X was asked for its file (decision 1058).
+  if (videoNotAsked(thread)) return null;
   return thread;
+}
+
+/** Whether a kept thread holds a video, its own or a quoted post's, read before files were asked for. */
+function videoNotAsked(thread: XPostData[]): boolean {
+  const unasked = (post: { media: XPostData["media"] }) =>
+    post.media.some((media) => media.kind === "video" && !media.asked);
+  return thread.some((post) => unasked(post) || (post.quoted ? unasked(post.quoted) : false));
 }
 
 /**
@@ -934,9 +1023,13 @@ export async function xArticleLacksText(db: D1Database, url: string): Promise<bo
     .bind(target.id)
     .first<CaptureRow>();
   if (!row) return false;
-  // An Article kept in an older layout (before its pictures and headings, #346) counts too.
-  return (JSON.parse(row.thread) as XPostData[]).some(
-    (post) => post.article && (!post.article.html || post.article.layout !== ARTICLE_LAYOUT),
+  // An Article kept in an older layout (`ARTICLE_LAYOUT`) counts too, and so does a video kept
+  // before its file was asked for (decision 1058): a read brings what the kept copy lacks.
+  const thread = JSON.parse(row.thread) as XPostData[];
+  return (
+    thread.some(
+      (post) => post.article && (!post.article.html || post.article.layout !== ARTICLE_LAYOUT),
+    ) || videoNotAsked(thread)
   );
 }
 
@@ -994,7 +1087,8 @@ async function readAndKeep(
     read = await readThread(api, postId, { newest: edited });
   } catch (error) {
     // A rate limit or an outage: the stage is retried, since the page is an empty shell for X.
-    if (transientXError(error)) throw error;
+    // A post X does not show fails the save.
+    if (transientXError(error) || error instanceof XPostUnavailable) throw error;
     console.error("X API refused the read; falling back to the page", error);
     return null;
   }

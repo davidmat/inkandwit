@@ -5,7 +5,9 @@
  * vectors. Agent roles and MCP clients never reach this module (decisions 35 and 44).
  */
 import type { Item, SyncedEntity } from "@library/schema";
+import { passingPrefix } from "./account-removal";
 import { changeRow } from "./changes";
+import { wordsAbout } from "./forget";
 import { ITEM_COLUMNS, type ItemRow, toItem } from "./library";
 import { addStored } from "./storage";
 import { newId, now } from "./util";
@@ -234,6 +236,11 @@ export class Deletion {
         )
         .bind(u, itemId, at, stamp);
     const statements: D1PreparedStatement[] = [
+      // What the activity log and the cards say about it, its highlights and its notes: each
+      // quotes a title or a passage (milestone 20, criterion 3).
+      ...wordsAbout(`SELECT ?2 UNION ${highlights} UNION ${notesOf}`, "?3").map((sql) =>
+        this.db.prepare(`${sql} AND ${stillDeleted}`).bind(u, itemId, at, stamp),
+      ),
       scrub("item", "SELECT ?2"),
       scrub("highlight", highlights),
       scrub("note", notesOf),
@@ -322,7 +329,9 @@ export class Deletion {
     // What the files held is taken off what the account stores as they go, so deleting makes
     // room at once and not at the next measurement (decision 870).
     let freed = 0;
-    for (const prefix of objectPrefixes(u, itemId)) {
+    // A file that was being listened to never took any of that room.
+    const passing = passingPrefix(u, itemId);
+    for (const prefix of [...objectPrefixes(u, itemId), passing]) {
       if (!prefix.endsWith("/")) {
         freed += (await env.SNAPSHOTS.head(prefix))?.size ?? 0;
         await env.SNAPSHOTS.delete(prefix);
@@ -332,7 +341,7 @@ export class Deletion {
       do {
         const listed = await env.SNAPSHOTS.list(cursor ? { prefix, cursor } : { prefix });
         if (listed.objects.length) await env.SNAPSHOTS.delete(listed.objects.map((o) => o.key));
-        for (const object of listed.objects) freed += object.size;
+        if (prefix !== passing) for (const object of listed.objects) freed += object.size;
         cursor = listed.truncated ? listed.cursor : undefined;
       } while (cursor);
     }

@@ -1,0 +1,77 @@
+// The feeds Worker (issue #154, decision 1012; docs/generated-feeds.md): makes feeds for pages that
+// have none, and serves them at public, unlisted addresses. It has its own D1 database and holds
+// nothing of a library or a member: the API Worker reaches its FeedsService entrypoint through a
+// Service Binding, so this Worker is deployed before the API. Bindings are repeated per environment
+// because Wrangler does not inherit them. Staging and production D1 IDs are not committed:
+// scripts/provision.ts writes them into this file in the CI workspace only.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "library-feeds",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // Logs without what follows the `?` of an address, and no traces (decision 849): a trace would
+  // name the pages feeds are made from.
+  "observability": { "enabled": true, "redact_query_string": true },
+  // Every 15 minutes: the feeds whose page is due (src/run.ts).
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "vars": {
+    "ENVIRONMENT": "local",
+    "COMMIT": "local",
+    // This Worker's own origin, in every feed's address.
+    "FEEDS_ORIGIN": "http://localhost:8793"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "library-feeds-local",
+      "database_id": "local",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "env": {
+    "staging": {
+      "name": "library-feeds-staging",
+      // The keeper counts the errors nobody caught (decision 1079); it is deployed first.
+      "tail_consumers": [{ "service": "library-keeper-staging" }],
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "feeds.stage.inkandwit.app", "custom_domain": true }],
+      "triggers": { "crons": ["*/15 * * * *"] },
+      "vars": {
+        "ENVIRONMENT": "staging",
+        "COMMIT": "unknown",
+        "FEEDS_ORIGIN": "https://feeds.stage.inkandwit.app"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "library-feeds-staging",
+          "database_id": "PROVISIONED_IN_CI",
+          "migrations_dir": "migrations"
+        }
+      ]
+    },
+    "production": {
+      "name": "library-feeds-production",
+      "tail_consumers": [{ "service": "library-keeper-production" }],
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "feeds.inkandwit.app", "custom_domain": true }],
+      "triggers": { "crons": ["*/15 * * * *"] },
+      "vars": {
+        "ENVIRONMENT": "production",
+        "COMMIT": "unknown",
+        "FEEDS_ORIGIN": "https://feeds.inkandwit.app"
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "library-feeds-production",
+          "database_id": "PROVISIONED_IN_CI",
+          "migrations_dir": "migrations"
+        }
+      ]
+    }
+  }
+}

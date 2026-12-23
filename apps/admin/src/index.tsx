@@ -9,6 +9,7 @@ import {
   type AiWorkload,
   type Answer,
   type CreatedInvite,
+  type FeedRecipe,
   isFailed,
   isRefused,
   MEMBER_CHANGES,
@@ -32,6 +33,9 @@ import {
   startSignIn,
   toSignIn,
 } from "./auth";
+import { DataRequestsPage } from "./data-requests";
+import { FeedPage, FeedsPage, type Trial } from "./feeds";
+import { HealthPage } from "./health";
 import { IntegrationsPage } from "./integrations";
 import { settingFromForm } from "./models";
 import {
@@ -148,15 +152,16 @@ app.get("/", async (c) => {
   return page(c, "Overview", "overview", <OverviewPage overview={overview} />);
 });
 
-/** The members page with what it needs, and whatever the last form answered. */
+/** The members page from the account at `from` on, and whatever the last form answered. */
 async function membersPage(
   c: Context<PortalEnv>,
+  from: number,
   /** What a form was refused with, and the status for it: 404 when it named no member. */
   refused?: { error: string; member?: string; status: 400 | 409 },
 ) {
-  const members = need(await library(c.env).members(c.var.token));
+  const members = need(await library(c.env).members(c.var.token, from));
   const ways = need(await library(c.env).ways(c.var.token));
-  const known = !refused?.member || members.some((m) => m.id === refused.member);
+  const known = !refused?.member || members.members.some((m) => m.id === refused.member);
   return page(
     c,
     "Members",
@@ -171,46 +176,57 @@ async function membersPage(
   );
 }
 
-app.get("/members", (c) => membersPage(c));
+app.get("/members", (c) => membersPage(c, start(c.req.query("from"))));
 
 // How members sign in beside a passkey (decision 818).
 app.post("/ways/google", async (c) => {
   const form = await c.req.parseBody();
+  const from = start(form.from);
+  const back = `${membersAt(from)}#ways`;
   // Only the form's own two values change anything.
-  if (form.on !== "1" && form.on !== "0") return c.redirect("/members#ways", 303);
+  if (form.on !== "1" && form.on !== "0") return c.redirect(back, 303);
   const set = need(await library(c.env).setGoogle(c.var.token, form.on === "1"));
-  if (!isFailed(set)) return c.redirect("/members#ways", 303);
-  return membersPage(c, { error: set.error, status: 409 });
+  if (!isFailed(set)) return c.redirect(back, 303);
+  return membersPage(c, from, { error: set.error, status: 409 });
 });
 
 // The step before a removal: a page of its own, since the portal runs no script to ask with.
+// The link says which page of accounts it was on, where the account is looked for.
 app.get("/members/:id/remove", async (c) => {
-  const members = need(await library(c.env).members(c.var.token));
-  const member = members.find((m) => m.id === c.req.param("id"));
+  const from = start(c.req.query("from"));
+  const members = need(await library(c.env).members(c.var.token, from));
+  const member = members.members.find((m) => m.id === c.req.param("id"));
   if (!member || member.admin || member.state === "leaving") return c.notFound();
   return page(
     c,
     `Remove ${member.name}?`,
     "members",
-    <RemoveMemberPage member={member} removalAt={Date.now() + REMOVAL_GRACE_DAYS * 86_400_000} />,
+    <RemoveMemberPage
+      member={member}
+      from={from}
+      removalAt={Date.now() + REMOVAL_GRACE_DAYS * 86_400_000}
+    />,
   );
 });
 
+// Each form says which page of accounts it was on, so the answer comes back to that page.
 app.post("/members/:id/invites", async (c) => {
   const form = await c.req.parseBody();
+  const from = start(form.from);
   const set = need(
     await library(c.env).setInvites(c.var.token, c.req.param("id"), Number(form.left)),
   );
-  if (!isFailed(set)) return c.redirect("/members", 303);
-  return membersPage(c, { error: set.error, member: c.req.param("id"), status: 400 });
+  if (!isFailed(set)) return c.redirect(membersAt(from), 303);
+  return membersPage(c, from, { error: set.error, member: c.req.param("id"), status: 400 });
 });
 
 app.post("/members/:id/:change", async (c) => {
   const change = c.req.param("change") as MemberChange;
   if (!MEMBER_CHANGES.includes(change)) return c.notFound();
+  const from = start((await c.req.parseBody()).from);
   const done = need(await library(c.env).changeMember(c.var.token, change, c.req.param("id")));
-  if (!isFailed(done)) return c.redirect("/members", 303);
-  return membersPage(c, { error: done.error, member: c.req.param("id"), status: 409 });
+  if (!isFailed(done)) return c.redirect(membersAt(from), 303);
+  return membersPage(c, from, { error: done.error, member: c.req.param("id"), status: 409 });
 });
 
 /** A number box's value. An empty box is no number: `Number("")` would read it as zero. */
@@ -223,6 +239,7 @@ const start = (value: unknown): number => {
   return Number.isSafeInteger(from) ? from : 0;
 };
 const fairUseAt = (from: number) => (from ? `/fair-use?from=${from}` : "/fair-use");
+const membersAt = (from: number) => (from ? `/members?from=${from}` : "/members");
 
 /** The fair-use page from the account at `from` on, and whatever the last form answered. */
 async function fairUsePage(
@@ -283,6 +300,34 @@ app.get("/statistics", async (c) => {
   );
 });
 
+// What the keeper knows (decision 1079), and the work the queue gave up on (decision 1082).
+// `/health` is this Worker's own, for the deploy's check.
+const healthPage = async (c: Context<PortalEnv>, error?: string) => {
+  const [health, letters] = await Promise.all([
+    library(c.env).health(c.var.token).then(need),
+    library(c.env).letters(c.var.token).then(need),
+  ]);
+  return page(
+    c,
+    "Health",
+    "health",
+    <HealthPage health={health} letters={letters} error={error} />,
+    { status: error ? 404 : isFailed(health) ? 503 : 200 },
+  );
+};
+app.get("/app-health", (c) => healthPage(c));
+
+app.post("/letters/:kind/:answer{resend|drop}", async (c) => {
+  const api = library(c.env);
+  const { kind, answer } = c.req.param();
+  const done = need(
+    answer === "resend"
+      ? await api.resendLetters(c.var.token, kind)
+      : await api.dropLetters(c.var.token, kind),
+  );
+  return isFailed(done) ? healthPage(c, done.error) : c.redirect("/app-health#letters", 303);
+});
+
 // Integrations (decision 844): each outside service with its switch, state and figures.
 app.get("/integrations", async (c) => {
   const integrations = need(await library(c.env).integrations(c.var.token));
@@ -339,6 +384,32 @@ app.post("/reports/:id/copy", async (c) => {
     "Content-Type": "application/octet-stream",
     "Content-Disposition": `attachment; filename="${copyName(id, copy.contentType)}"`,
   });
+});
+
+// What members asked about their data (decision 966), and the answer to one.
+app.get("/data-requests", async (c) => {
+  const requests = need(await library(c.env).dataRequests(c.var.token));
+  return page(c, "Data requests", "data-requests", <DataRequestsPage requests={requests} />);
+});
+
+app.post("/data-requests/:id/answer", async (c) => {
+  const { answer } = await c.req.parseBody();
+  const done = need(
+    await library(c.env).answerDataRequest(
+      c.var.token,
+      c.req.param("id"),
+      typeof answer === "string" ? answer : "",
+    ),
+  );
+  if (!isFailed(done)) return c.redirect("/data-requests", 303);
+  const requests = need(await library(c.env).dataRequests(c.var.token));
+  return page(
+    c,
+    "Data requests",
+    "data-requests",
+    <DataRequestsPage requests={requests} error={done.error} />,
+    { status: 409 },
+  );
 });
 
 /** The invites page with what it needs, and whatever the last form answered. */
@@ -440,6 +511,111 @@ app.post("/requests/:id/:answer", async (c) => {
   // A link that was not e-mailed exists in this answer only, so it is shown here and not after a
   // redirect.
   return isFailed(created) ? refused(created.error) : requestsPage(c, { created });
+});
+
+// Feeds made from pages that have none (issue #154, decision 1012).
+app.get("/feeds", async (c) =>
+  page(c, "Feeds", "feeds", <FeedsPage feeds={need(await library(c.env).feeds(c.var.token))} />),
+);
+
+/** One feed's page, with what was tried on it; the list, with a word, when it is gone. */
+async function feedPage(c: Context<PortalEnv>, trial?: Trial) {
+  const feed = need(await library(c.env).feed(c.var.token, c.req.param("id") ?? ""));
+  if (isFailed(feed))
+    return page(
+      c,
+      "Feeds",
+      "feeds",
+      <>
+        <p class="notice">{feed.error}</p>
+        <p>
+          <a href="/feeds">All feeds</a>
+        </p>
+      </>,
+      { status: 404 },
+    );
+  return page(
+    c,
+    feed.title,
+    "feeds",
+    <FeedPage feed={feed} {...(trial ? { trial } : {})} />,
+    trial?.error ? { status: 400 } : {},
+  );
+}
+
+/** The recipe form's values. An empty field is a part the page does not have. */
+function recipeForm(form: Record<string, unknown>): { title: string; recipe: FeedRecipe } {
+  const field = (name: string) => (typeof form[name] === "string" ? form[name].trim() : "");
+  return {
+    title: field("title"),
+    recipe: {
+      entry: field("entry"),
+      link: field("link") || null,
+      title: field("title-selector") || null,
+      date: field("date") || null,
+      summary: field("summary") || null,
+    },
+  };
+}
+
+app.get("/feeds/:id", (c) => feedPage(c));
+
+app.post("/feeds/:id/preview", async (c) => {
+  const tried = recipeForm(await c.req.parseBody());
+  const preview = need(
+    await library(c.env).previewFeed(c.var.token, c.req.param("id"), tried.recipe),
+  );
+  return feedPage(c, {
+    ...tried,
+    ...(isFailed(preview) ? { error: preview.error } : { preview }),
+  });
+});
+
+app.post("/feeds/:id/repair", async (c) => {
+  const id = c.req.param("id");
+  const feed = need(await library(c.env).feed(c.var.token, id));
+  if (isFailed(feed)) return feedPage(c);
+  const repaired = need(await library(c.env).repairFeed(c.var.token, id));
+  return feedPage(c, {
+    title: feed.title,
+    ...(isFailed(repaired)
+      ? { recipe: feed.recipe, error: repaired.error }
+      : { ...repaired, repaired: true }),
+  });
+});
+
+app.post("/feeds/:id/run", async (c) => {
+  const id = c.req.param("id");
+  const done = need(await library(c.env).runFeed(c.var.token, id));
+  return isFailed(done) ? feedPage(c) : c.redirect(`/feeds/${encodeURIComponent(id)}`, 303);
+});
+
+app.post("/feeds/:id/pause", async (c) => {
+  const id = c.req.param("id");
+  const form = await c.req.parseBody();
+  // Only the form's own two values change anything.
+  if (form.paused === "1" || form.paused === "0") {
+    const done = need(await library(c.env).setFeedPaused(c.var.token, id, form.paused === "1"));
+    if (isFailed(done)) return feedPage(c);
+  }
+  return c.redirect(`/feeds/${encodeURIComponent(id)}`, 303);
+});
+
+app.post("/feeds/:id/delete", async (c) => {
+  const id = c.req.param("id");
+  if ((await c.req.parseBody()).sure !== "1")
+    return c.redirect(`/feeds/${encodeURIComponent(id)}`, 303);
+  const done = need(await library(c.env).removeFeed(c.var.token, id));
+  return isFailed(done) ? feedPage(c) : c.redirect("/feeds", 303);
+});
+
+app.post("/feeds/:id", async (c) => {
+  const id = c.req.param("id");
+  const wanted = recipeForm(await c.req.parseBody());
+  const done = need(await library(c.env).changeFeed(c.var.token, id, wanted));
+  return isFailed(done)
+    ? feedPage(c, { ...wanted, error: done.error })
+    : c.redirect(`/feeds/${encodeURIComponent(id)}`, 303);
 });
 
 const isWorkload = (name: string): name is AiWorkload =>

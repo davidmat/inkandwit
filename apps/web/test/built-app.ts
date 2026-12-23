@@ -109,6 +109,21 @@ async function buildApp(env: Record<string, string>) {
   return dir;
 }
 
+/** What the build's `_headers` file puts on every answer. */
+export function headersOf(dir: string): Record<string, string> {
+  const lines = readFileSync(join(dir, "_headers"), "utf8").split("\n").slice(1);
+  return Object.fromEntries(
+    lines
+      .filter((line) => line.trim())
+      .map((line) =>
+        line
+          .trim()
+          .split(/: (.*)/s)
+          .slice(0, 2),
+      ),
+  );
+}
+
 /**
  * Starts the servers, builds each named variant (environment variables for `vite build`) and
  * launches Chromium.
@@ -138,6 +153,8 @@ export async function startBuiltApp(
     }
     if (!exists) return void response.writeHead(404).end();
     response.writeHead(200, {
+      // The headers the build wrote, so every browser test runs under the app's own policy.
+      ...headersOf(dir),
       "content-type": TYPES[extname(file)] ?? "application/octet-stream",
       "cache-control": "max-age=0, must-revalidate",
     });

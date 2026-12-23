@@ -216,7 +216,11 @@ const pathOf = (pattern: string) =>
           ? "req-1"
           : pattern.startsWith("/reports/")
             ? "rep-2"
-            : "inv-open",
+            : pattern.startsWith("/data-requests/")
+              ? "data-1"
+              : pattern.startsWith("/feeds/")
+                ? "feed-1"
+                : "inv-open",
     );
 const OPEN = new Set(["/health", "/sign-in", "/auth", "/signed-out"]);
 const routes = () =>
@@ -469,10 +473,15 @@ describe("what every answer carries", () => {
       "/statistics?days=90",
       "/models",
       "/integrations",
+      "/app-health",
+      "/feeds",
+      // A feed's name, its page's address and its entries, each with markup in it.
+      "/feeds/feed-2",
       "/reports",
       // A member's words, a page's address and its text, each with markup in it.
       "/reports/rep-1",
       "/reports/rep-2",
+      "/data-requests",
       "/jobs",
       "/audit",
       "/signed-out",
@@ -530,6 +539,45 @@ describe("the pages", () => {
     expect(html).toContain('<span class="chip">Admin</span>');
     expect(html).toContain("No session now");
     expect(called("members").length).toBe(1);
+  });
+
+  it("pages through the members when one answer does not hold them all (#422)", async () => {
+    const cookie = await signIn();
+    const whole = await (await get("/members", cookie)).text();
+    expect(whole).not.toContain("The next accounts");
+    expect(whole).not.toContain('name="from"');
+    library.membersPage = 1;
+    const first = await (await get("/members", cookie)).text();
+    expect(first).toContain("Accounts 1 to 1 of 2, oldest first.");
+    expect(first).toContain('<a href="/members?from=1">The next accounts</a>');
+    expect(first).not.toContain('action="/members/m2/pause"');
+    const second = await (await get("/members?from=1", cookie)).text();
+    expect(second).toContain("Accounts 2 to 2 of 2, oldest first.");
+    expect(second).toContain('<a href="/members">The first accounts</a>');
+    expect(second).toContain('href="/members/m2/remove?from=1"');
+    // A change on a later page comes back to that page, taken or refused.
+    expect(second).toMatch(/action="\/members\/m2\/pause"[\s\S]*?name="from" value="1"/);
+    const paused = await post("/members/m2/pause", cookie, { from: "1" });
+    expect(paused.status).toBe(303);
+    expect(paused.headers.get("Location")).toBe("/members?from=1");
+    const again = await post("/members/m2/pause", cookie, { from: "1" });
+    expect(again.status).toBe(409);
+    expect(await again.text()).toContain("Accounts 2 to 2 of 2");
+    const invites = await post("/members/m2/invites", cookie, { left: "2", from: "1" });
+    expect(invites.headers.get("Location")).toBe("/members?from=1");
+    // Ways to sign in sit on every page, and come back to the one they were set on.
+    expect(second).toMatch(
+      /action="\/ways\/google" id="ways">\s*<input type="hidden" name="from" value="1"/,
+    );
+    const google = await post("/ways/google", cookie, { on: "1", from: "1" });
+    expect(google.headers.get("Location")).toBe("/members?from=1#ways");
+    // The removal's own page finds the account on the page it was linked from.
+    const remove = await (await get("/members/m2/remove?from=1", cookie)).text();
+    expect(remove).toContain("Remove ");
+    expect(remove).toContain('href="/members?from=1"');
+    expect(await (await get("/members?from=7", cookie)).text()).toContain(
+      "No account from here on: there are 2.",
+    );
   });
 
   it("shows who signs in with Google, and turns it on and off where there is a client", async () => {
@@ -626,6 +674,143 @@ describe("the pages", () => {
     html = await (await get("/integrations", cookie)).text();
     expect(html).toContain('<h2 id="x-name">X <span class="chip">Not set up</span></h2>');
     expect(html).toContain("This environment has no X API token.");
+  });
+
+  it("shows errors, backups and restore tests, and what is wrong now", async () => {
+    const cookie = await signIn();
+    let html = await (await get("/app-health", cookie)).text();
+    expect(called("health")).toEqual([["health"]]);
+    expect(html).toContain('<a href="/app-health" aria-current="page">Health</a>');
+    expect(html).toMatch(/three times in a row: <a href="\/jobs">[A-Z][^<]+<\/a>/);
+    expect(html).toContain("no good backup of the last 36 hours");
+    expect(html).toContain("GET /items/:value");
+    expect(html).toContain("1,204");
+    expect(html).toContain("Restore test");
+    expect(html).toContain("&lt;b&gt;items&lt;/b&gt;");
+    library.keeper = { troubles: [], faults: [], backups: [], restores: [] };
+    html = await (await get("/app-health", cookie)).text();
+    expect(html).toContain("All is well");
+    expect(html).toContain("None has been made yet.");
+    // Work the queue gave up on, by kind, with what the admin can do about it.
+    expect(html).toContain("Writing a summary");
+    const drop = await post("/letters/check/drop", cookie, {});
+    expect(drop.status).toBe(303);
+    expect(drop.headers.get("Location")).toBe("/app-health#letters");
+    expect((await post("/letters/enrich/resend", cookie, {})).status).toBe(303);
+    expect(called("dropLetters")).toEqual([["dropLetters", "check"]]);
+    expect(called("resendLetters")).toEqual([["resendLetters", "enrich"]]);
+    expect(library.letterList).toEqual([]);
+    const gone = await post("/letters/enrich/resend", cookie, {});
+    expect(gone.status).toBe(404);
+    expect(await gone.text()).toContain("no messages of that kind any more");
+    // When the keeper itself is what is wrong, the page still opens and says so.
+    library.keeper = { error: "The keeper does not answer." };
+    const away = await get("/app-health", cookie);
+    expect(away.status).toBe(503);
+    expect(await away.text()).toContain("The keeper does not answer.");
+  });
+
+  it("lists the feeds made from pages, and what is wrong with one", async () => {
+    const cookie = await signIn();
+    const html = await (await get("/feeds", cookie)).text();
+    expect(called("feeds")).toEqual([["feeds"]]);
+    expect(html).toContain('<a href="/feeds" aria-current="page">Feeds</a>');
+    expect(html).toContain('<a href="/feeds/feed-1">Engineering notes</a>');
+    expect(html).toContain("notes.example");
+    expect(html).toContain('<span class="chip ok">Working</span>');
+    expect(html).toContain('<span class="chip failed">Failing</span>');
+    expect(html).toContain("the recipe finds nothing on the page, which may have changed");
+    expect(html).toContain("Has a feed of its own now");
+    library.feedList = [];
+    expect(await (await get("/feeds", cookie)).text()).toContain("No feed has been made yet.");
+  });
+
+  it("shows a feed with its recipe, and what a page says stays text", async () => {
+    const cookie = await signIn();
+    let html = await (await get("/feeds/feed-1", cookie)).text();
+    expect(html).toMatch(/name="entry" value="article\.post"/);
+    expect(html).toMatch(/name="link" value="h2 a"/);
+    expect(html).toMatch(/name="title-selector" value=""/);
+    expect(html).toContain("How we moved a queue");
+    const [, odd] = library.feedList;
+    if (!odd) throw new Error("no feed");
+    odd.ownFeed = "javascript:alert(2)";
+    html = await (await get("/feeds/feed-2", cookie)).text();
+    expect(html).not.toContain("<script>");
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain('href="javascript:');
+    expect(html).toContain('<span class="address">javascript:alert(2)</span>');
+    const gone = await get("/feeds/no-such-feed", cookie);
+    expect(gone.status).toBe(404);
+    expect(await gone.text()).toContain("There is no such feed, or no longer.");
+  });
+
+  it("tries a recipe before it is saved, and saves what was tried", async () => {
+    const cookie = await signIn();
+    const form = {
+      title: "Notes",
+      entry: " li.post ",
+      link: "a",
+      "title-selector": "h3",
+      date: "",
+      summary: "",
+    };
+    const recipe = { entry: "li.post", link: "a", title: "h3", date: null, summary: null };
+    const tried = await post("/feeds/feed-1/preview", cookie, form);
+    expect(tried.status).toBe(200);
+    expect(called("previewFeed")).toEqual([["previewFeed", "feed-1", recipe]]);
+    expect(called("changeFeed")).toEqual([]);
+    let html = await tried.text();
+    expect(html).toContain("1 entry on the page as it is now. The recipe is not saved yet.");
+    expect(html).toContain("Found &lt;b&gt;now&lt;/b&gt;");
+    // The form holds what was tried, so Save keeps it.
+    expect(html).toMatch(/name="entry" value="li\.post"/);
+    expect(html).toMatch(/name="title" value="Notes"/);
+    library.preview = { problem: "refused" };
+    html = await (await post("/feeds/feed-1/preview", cookie, form)).text();
+    expect(html).toContain("Nothing: the site refused to show the page.");
+
+    const saved = await post("/feeds/feed-1", cookie, form);
+    expect(saved.status).toBe(303);
+    expect(saved.headers.get("Location")).toBe("/feeds/feed-1");
+    expect(called("changeFeed")).toEqual([["changeFeed", "feed-1", { title: "Notes", recipe }]]);
+    // One that cannot be saved says so, and loses nothing that was typed.
+    const refused = await post("/feeds/feed-1", cookie, { ...form, entry: "", date: "time.at" });
+    expect(refused.status).toBe(400);
+    html = await refused.text();
+    expect(html).toContain("A recipe needs an entry.");
+    expect(html).toMatch(/name="date" value="time\.at"/);
+  });
+
+  it("has a model write a recipe again, and saves nothing by itself", async () => {
+    const cookie = await signIn();
+    const html = await (await post("/feeds/feed-1/repair", cookie)).text();
+    expect(called("repairFeed")).toEqual([["repairFeed", "feed-1"]]);
+    expect(html).toContain("What the model&#39;s recipe finds");
+    expect(html).toMatch(/name="entry" value="div\.repaired"/);
+    expect(called("changeFeed")).toEqual([]);
+  });
+
+  it("reads, pauses and deletes a feed, a deletion only when it was ticked", async () => {
+    const cookie = await signIn();
+    expect((await post("/feeds/feed-1/run", cookie)).status).toBe(303);
+    expect(called("runFeed")).toEqual([["runFeed", "feed-1"]]);
+    await post("/feeds/feed-1/pause", cookie, { paused: "1" });
+    expect(await (await get("/feeds/feed-1", cookie)).text()).toMatch(
+      /name="paused" value="0"[\s\S]*?Resume/,
+    );
+    await post("/feeds/feed-1/pause", cookie, { paused: "0" });
+    await post("/feeds/feed-1/pause", cookie, { paused: "yes" });
+    expect(called("setFeedPaused")).toEqual([
+      ["setFeedPaused", "feed-1", true],
+      ["setFeedPaused", "feed-1", false],
+    ]);
+    await post("/feeds/feed-1/delete", cookie);
+    expect(called("removeFeed")).toEqual([]);
+    const removed = await post("/feeds/feed-1/delete", cookie, { sure: "1" });
+    expect(removed.headers.get("Location")).toBe("/feeds");
+    expect(called("removeFeed")).toEqual([["removeFeed", "feed-1"]]);
+    expect((await post("/feeds/feed-1/run", cookie)).status).toBe(404);
   });
 
   it("lists the pages members shared, and counts them on the overview", async () => {
@@ -1051,7 +1236,11 @@ describe("the pages", () => {
 
   /** A week of figures ending on the stand-in's day, as the roll-up would answer them. */
   const week =
-    (figures: Record<string, number[]>, counted = 7) =>
+    (
+      figures: Record<string, number[]>,
+      counted = 7,
+      month = { spentMicroEur: 0, ceilingMicroEur: 150_000_000 },
+    ) =>
     () => {
       const today = T0 - (T0 % 86_400_000);
       return {
@@ -1063,6 +1252,7 @@ describe("the pages", () => {
           members: Array.from({ length: 7 }, (_, i) => (i >= 7 - counted ? 4 : 0)),
           ...figures,
         },
+        month,
       };
     };
 
@@ -1180,6 +1370,121 @@ describe("the pages", () => {
     expect(html.indexOf("19 Dec</time>")).toBeLessThan(html.indexOf("18 Dec</time>"));
   });
 
+  it("shows how far each limit is, and what the tables weigh", async () => {
+    const cookie = await signIn();
+    const last = (value: number) => [0, 0, 0, 0, 0, 0, value];
+    library.figures = week(
+      {
+        items: last(100),
+        "capacity.database.bytes": last(2_450_000_000),
+        "capacity.vectors": last(210),
+        "capacity.queue.backlog": [0, 0, 0, 0, 0, 9, 0],
+        "capacity.queue.peak": [0, 0, 3, 41, 0, 9, 2],
+        "capacity.table.contents.rows": last(100),
+        "capacity.table.contents.bytes": last(2_000_000),
+        "capacity.table.contents.weighed": last(1),
+        "capacity.table.changes.rows": last(6_800),
+        "capacity.table.changes.bytes": last(9_000_000),
+        "capacity.table.changes.weighed": last(1),
+        // Emptied since: today's weighing found nothing, and that is what the page says.
+        "capacity.table.usage.rows": [0, 0, 0, 0, 0, 5_000, 0],
+        "capacity.table.usage.bytes": [0, 0, 0, 0, 0, 400_000, 0],
+        "capacity.table.usage.weighed": [0, 0, 0, 0, 0, 1, 1],
+        // Not weighed today (its statement failed, or is still to come): yesterday's stands.
+        "capacity.table.pages.rows": [0, 0, 0, 0, 0, 1_200, 0],
+        "capacity.table.pages.bytes": [0, 0, 0, 0, 0, 3_000_000, 0],
+        "capacity.table.pages.weighed": [0, 0, 0, 0, 0, 1, 0],
+        // And `events` was never weighed in these days.
+      },
+      7,
+      { spentMicroEur: 12_500_000, ceilingMicroEur: 150_000_000 },
+    );
+    const html = await (await get("/statistics?days=7", cookie)).text();
+    const row = (name: string, ...cells: string[]) =>
+      `<th scope="row">${name}</th>${cells.map((cell) => `<td class="num">${cell}</td>`).join("")}`;
+    expect(html).toContain(row("The database", "2.5 GB", "10.0 GB", "24.5%"));
+    expect(html).toContain(row("Vectors in the search index", "210", "20,000,000", "under 0.1%"));
+    expect(html).toContain(
+      row("Members, each a namespace of the index", "4", "50,000", "under 0.1%"),
+    );
+    expect(html).toContain(row("Spent this month, of the ceiling", "€12.50", "€150.00", "8.3%"));
+    // The queue now is today's measurement, and zero is a measurement.
+    expect(html).toContain(row("Now", "0"));
+    expect(html).toContain(row("The most a count found, in these 7 days", "41"));
+    // The heaviest table first, with what it is for each item kept.
+    expect(html).toContain(
+      row("The record of changes, for the apps to follow", "6,800", "9.0 MB", "90.0 kB"),
+    );
+    expect(html.indexOf("The record of changes")).toBeLessThan(
+      html.indexOf("The text of saved items"),
+    );
+    expect(html).not.toContain("5,000");
+    expect(html).toContain(row("The ledger of calls", "0", "0 bytes", "–"));
+    expect(html).toContain(row("Encyclopedia pages", "1,200", "3.0 MB", "30.0 kB"));
+    expect(html).toContain(row("What members did, for the Librarian to learn from", "–", "–", "–"));
+    // A table with no weight comes after those that have one, an emptied one included.
+    expect(html.indexOf("The ledger of calls")).toBeLessThan(
+      html.indexOf("What members did, for the Librarian to learn from"),
+    );
+    expect(html).toContain("2.5 GB now, which is 24.5 MB for each item");
+    // Nothing is near its limit, so no line says so.
+    expect(html).not.toContain('role="status"');
+    // The database is said from half, where the vectors at the same share are not yet.
+    library.figures = week(
+      {
+        items: last(100),
+        "capacity.database.bytes": last(5_500_000_000),
+        "capacity.vectors": last(11_000_000),
+      },
+      7,
+      { spentMicroEur: 0, ceilingMicroEur: 150_000_000 },
+    );
+    const half = await (await get("/statistics?days=7", cookie)).text();
+    expect(half.match(/role="status"/g)).toHaveLength(1);
+    expect(half).toContain("<b>The database</b>: 5.5 GB of 10.0 GB, 55%.");
+    expect(half).toContain("where a library lives has to be decided by now");
+
+    // A day with the file's size and no weighing yet (the first hour after a deploy): the day
+    // before answers, and where no day was weighed a table shows no weight, not none.
+    library.figures = week(
+      {
+        items: last(100),
+        "capacity.database.bytes": [0, 0, 0, 0, 0, 2_000_000, 2_450_000_000],
+        "capacity.table.changes.rows": [0, 0, 0, 0, 0, 6_800, 0],
+        "capacity.table.changes.bytes": [0, 0, 0, 0, 0, 9_000_000, 0],
+        "capacity.table.changes.weighed": [0, 0, 0, 0, 0, 1, 0],
+      },
+      7,
+      { spentMicroEur: 0, ceilingMicroEur: 150_000_000 },
+    );
+    const before = await (await get("/statistics?days=7", cookie)).text();
+    expect(before).toContain(
+      row("The record of changes, for the apps to follow", "6,800", "9.0 MB", "90.0 kB"),
+    );
+    library.figures = week(
+      { items: last(100), "capacity.database.bytes": last(2_450_000_000) },
+      7,
+      { spentMicroEur: 0, ceilingMicroEur: 150_000_000 },
+    );
+    const never = await (await get("/statistics?days=7", cookie)).text();
+    expect(never).toContain(row("The record of changes, for the apps to follow", "–", "–", "–"));
+  });
+
+  it("says so at the top when a limit is past seventy percent", async () => {
+    const cookie = await signIn();
+    library.figures = week({ "capacity.database.bytes": [0, 0, 0, 0, 0, 0, 7_100_000_000] }, 7, {
+      spentMicroEur: 149_000_000,
+      ceilingMicroEur: 150_000_000,
+    });
+    const html = await (await get("/statistics", cookie)).text();
+    expect(html).toContain(
+      '<p class="notice" role="status"><b>The database</b>: 7.1 GB of 10.0 GB, 71%. A database cannot be made larger',
+    );
+    expect(html).toContain("<b>Spent this month, of the ceiling</b>: €149.00 of €150.00, 99.3%.");
+    expect(html.match(/role="status"/g)).toHaveLength(2);
+    expect(html.indexOf('role="status"')).toBeLessThan(html.indexOf('<div class="grid tiles">'));
+  });
+
   it("offers three periods, and reads thirty days when none of them is asked for", async () => {
     const cookie = await signIn();
     const html = await (await get("/statistics", cookie)).text();
@@ -1237,6 +1542,32 @@ describe("the pages", () => {
     const used = await post("/invites/inv-used/revoke", cookie);
     expect(used.status).toBe(409);
     expect(await used.text()).toContain("already been used");
+  });
+
+  it("lists what members asked about their data, the overdue one marked, and answers one once", async () => {
+    const cookie = await signIn();
+    const overview = await (await get("/", cookie)).text();
+    expect(overview).toContain("<b>2</b>requests about personal data to answer");
+    expect(overview).toContain('<span class="chip failed">1 overdue</span>');
+    let html = await (await get("/data-requests", cookie)).text();
+    expect(html.match(/chip failed">Overdue/g)).toHaveLength(1);
+    expect(html).toContain("Please delete &lt;b&gt;what the logs hold&lt;/b&gt; about me.");
+    expect(html).toContain("It has one now.");
+    expect(html).not.toContain('action="/data-requests/data-3/answer"');
+
+    const sent = await post("/data-requests/data-1/answer", cookie, { answer: "They are gone." });
+    expect(sent.status).toBe(303);
+    expect(sent.headers.get("Location")).toBe("/data-requests");
+    expect(called("answerDataRequest")).toEqual([
+      ["answerDataRequest", "data-1", "They are gone."],
+    ]);
+    html = await (await get("/data-requests", cookie)).text();
+    expect(html).not.toContain("chip failed");
+    expect(html).toContain("They are gone.");
+    const again = await post("/data-requests/data-1/answer", cookie, { answer: "Again." });
+    expect(again.status).toBe(409);
+    expect(await again.text()).toContain("This request is gone or was answered already.");
+    expect((await post("/data-requests/data-2/answer", cookie)).status).toBe(409);
   });
 
   it("lists the requests for an invitation, oldest first, with what is known of each address", async () => {

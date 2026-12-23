@@ -10,6 +10,7 @@ import { inflateSync, strFromU8 } from "fflate";
 import { DOMParser } from "linkedom";
 import { htmlToBlocks } from "./blocks";
 import { parseDocument } from "./dom";
+import { isDrawingBlock, withRoomForDrawings } from "./drawing";
 
 export const EPUB_EXTRACTOR = { name: "epub", version: "2" } as const;
 
@@ -118,6 +119,8 @@ function clean(blocks: Block[], image: (src: string) => string | null): Block[] 
   return blocks.flatMap((block): Block[] => {
     switch (block.type) {
       case "image": {
+        if (isDrawingBlock(block))
+          return [{ ...block, ...(block.caption ? { caption: inlines(block.caption) } : {}) }];
         const src = block.src.startsWith(BOOK)
           ? image(bookPath(block.src))
           : /^https?:/i.test(block.src)
@@ -127,6 +130,23 @@ function clean(blocks: Block[], image: (src: string) => string | null): Block[] 
         return block.caption?.length
           ? [{ type: "paragraph", content: inlines(block.caption) }]
           : [];
+      }
+      // A book's own video and sound files are not kept, so only one on the web can play; the
+      // caption of one that cannot stays, as a picture's does.
+      case "video":
+      case "audio": {
+        const { caption, captions, ...media } = block;
+        const web = captions?.filter((track) => !track.src.startsWith(BOOK)) ?? [];
+        if (block.src.startsWith(BOOK))
+          return caption?.length ? [{ type: "paragraph", content: inlines(caption) }] : [];
+        if (media.type === "video" && media.poster?.startsWith(BOOK)) delete media.poster;
+        return [
+          {
+            ...media,
+            ...(web.length ? { captions: web } : {}),
+            ...(caption ? { caption: inlines(caption) } : {}),
+          },
+        ];
       }
       case "paragraph":
       case "heading":
@@ -389,7 +409,7 @@ export function extractEpub(data: Uint8Array, limits: EpubLimits = EPUB_LIMITS):
     blocks.push(...clean(htmlToBlocks(document.body, { baseUrl: BOOK + entry.href }), imageAt));
   }
   return {
-    blocks,
+    blocks: withRoomForDrawings(blocks),
     images: [...images.values()],
     chaptersLeftOut,
     imagesLeftOut: imagesPast.size,

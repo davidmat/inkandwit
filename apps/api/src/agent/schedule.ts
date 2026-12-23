@@ -7,12 +7,12 @@
  * 370) treats every account as due, with no limit on how many; the operation ids still allow one review a day, one discovery
  * a week and one reading an hour.
  */
-import { backfillPending, SETTLE_MS } from "../encyclopedia/pending";
+import { backfillDaily, SETTLE_MS } from "../encyclopedia/pending";
 import { backfillSourcePages } from "../encyclopedia/sources";
-import { accountOpenSql } from "../members";
 import type { PipelineMessage } from "../pipeline";
 import { countCheck, MAX_CHECKS, stalledChecks, withholdUnchecked } from "../publicist";
 import { now } from "../util";
+import { SEEN_WITHIN_MS, SLICE_EVERY_MS, seenSql } from "./idle";
 import { type AgentRuntime, agentRuntime } from "./runtime";
 
 /** Users handled per scheduler call, for each kind of run. */
@@ -24,35 +24,50 @@ export async function librarianSchedule(
   env: Env,
   runtime: AgentRuntime = agentRuntime(env),
   at = now(),
-  { force = false }: { force?: boolean } = {},
+  { force = false, limit = USERS_PER_RUN }: { force?: boolean; limit?: number } = {},
 ): Promise<{ reviews: number; readings: number }> {
   const day = new Date(at).toISOString().slice(0, 10);
   const week = isoWeek(at);
   const hour = new Date(at).toISOString().slice(0, 13);
+  // "Run now" asks for every account's runs, whether or not its member has been here.
+  const seenAfter = force ? -1 : at - SEEN_WITHIN_MS;
   const [due, reading] = await Promise.all([
     env.DB.prepare(
-      `SELECT id FROM users WHERE paused_at IS NULL AND (librarian_review_at IS NULL OR librarian_review_at <= ?)
-       ORDER BY librarian_review_at LIMIT ?`,
+      `SELECT u.id, ${seenSql("u")} AS seen FROM users u
+       WHERE u.paused_at IS NULL AND (u.librarian_review_at IS NULL OR u.librarian_review_at <= ?)
+       ORDER BY u.librarian_review_at LIMIT ?`,
     )
-      .bind(force ? Number.MAX_SAFE_INTEGER : at, force ? EVERY_USER : USERS_PER_RUN)
-      .all<{ id: string }>(),
+      .bind(seenAfter, force ? Number.MAX_SAFE_INTEGER : at, force ? EVERY_USER : limit)
+      .all<{ id: string; seen: number }>(),
+    // Entries are read ahead only for a member who has been here lately (decision 990): the
+    // others' stay unread, and are read once their member is back, unless they expired by then.
     env.DB.prepare(
-      `SELECT DISTINCT user_id AS id FROM entries WHERE state = 'unread' AND deleted_at IS NULL AND expires_at > ?
-         AND ${accountOpenSql("entries.user_id")}
+      // Asked of the accounts, not of the entries: with nobody here it reads no entry at all, and
+      // for a member who is here one look in `entries_waiting` answers it (issue #506).
+      `SELECT u.id FROM users u WHERE u.paused_at IS NULL AND ${seenSql("u")}
+         AND EXISTS (SELECT 1 FROM entries e WHERE e.user_id = u.id AND e.state = 'unread'
+           AND e.deleted_at IS NULL AND e.expires_at > ?)
        LIMIT ?`,
     )
-      .bind(at, USERS_PER_RUN)
+      .bind(seenAfter, at, limit)
       .all<{ id: string }>(),
   ]);
   let reviews = 0;
   let readings = 0;
   // One user's failure never holds up the others; the next scheduler call tries again.
+  // "Run now" has an operation of its own: the day's review may be done already, with nothing
+  // new to look at, and its record would answer for this one too.
   for (const { id } of due.results)
     await runtime
-      .run(id, { kind: "review" }, `review:${day}`)
+      .run(
+        id,
+        force ? { kind: "review", always: true } : { kind: "review" },
+        force ? `review:${day}:now` : `review:${day}`,
+      )
       .then(() => reviews++)
       .catch((error) => console.error("Librarian review failed", id, error));
-  for (const { id } of due.results)
+  // Discovery looks for new things to read: only for a member who is here to read them.
+  for (const { id } of due.results.filter((user) => user.seen))
     await runtime
       .run(id, { kind: "discover" }, `discover:${week}`)
       .catch((error) => console.error("Librarian discovery failed", id, error));
@@ -153,25 +168,38 @@ export async function encyclopediaSchedule(
   env: Env,
   runtime: AgentRuntime = agentRuntime(env),
   at = now(),
-  { force = false }: { force?: boolean } = {},
+  { force = false, limit = USERS_PER_RUN }: { force?: boolean; limit?: number } = {},
 ): Promise<{ sources: number; compiles: number; upkeeps: number }> {
   const sources = await backfillSourcePages(env.DB).catch((error) => {
     console.error("Source page backfill failed", error);
     return 0;
   });
-  await backfillPending(env.DB, at).catch((error) =>
+  await backfillDaily(env.DB, at, force).catch((error) =>
     console.error("Pending backfill failed", error),
   );
   const slot = new Date(at).toISOString().slice(0, 16);
   const day = new Date(at).toISOString().slice(0, 10);
   const [settled, upkeep] = await Promise.all([
-    force ? dueForCompile(env.DB, at + SETTLE_MS, EVERY_USER) : dueForCompile(env.DB, at),
+    force ? dueForCompile(env.DB, at + SETTLE_MS, EVERY_USER) : dueForCompile(env.DB, at, limit),
     env.DB.prepare(
-      `SELECT u.id FROM users u WHERE u.paused_at IS NULL AND COALESCE(u.encyclopedia_upkeep_at, 0) <= ?
+      // Upkeep is daily while new material keeps arriving. With none since the last upkeep, its
+      // rotating slice is looked at once a week, and only for a member who has been here lately
+      // (decision 990): the filter is in the statement, so an account that waits never takes a
+      // place among the hundred of a tick.
+      `SELECT u.id FROM users u WHERE u.paused_at IS NULL AND COALESCE(u.encyclopedia_upkeep_at, 0) <= ?1
          AND EXISTS (SELECT 1 FROM pages p WHERE p.user_id = u.id AND p.kind <> 'source' AND p.status = 'active' AND p.deleted_at IS NULL)
-       ORDER BY u.encyclopedia_upkeep_at LIMIT ?`,
+         AND (?2 = 1
+           OR COALESCE(u.encyclopedia_activity_at, 0) > COALESCE(u.encyclopedia_upkeep_at, 0)
+           OR (COALESCE(u.encyclopedia_upkeep_at, 0) <= ?3 AND COALESCE(u.seen_at, 0) > ?4))
+       ORDER BY u.encyclopedia_upkeep_at LIMIT ?5`,
     )
-      .bind(force ? Number.MAX_SAFE_INTEGER : at - DAY_MS, force ? EVERY_USER : USERS_PER_RUN)
+      .bind(
+        force ? Number.MAX_SAFE_INTEGER : at - DAY_MS,
+        force ? 1 : 0,
+        at - SLICE_EVERY_MS,
+        at - SEEN_WITHIN_MS,
+        force ? EVERY_USER : limit,
+      )
       .all<{ id: string }>(),
   ]);
   let compiles = 0;

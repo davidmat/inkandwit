@@ -29,11 +29,14 @@
   "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "library-local-oauth" }],
   // Client registrations per address (decision 707). Namespace ids are account-wide integers.
   "ratelimits": [
-    { "name": "REGISTER_LIMIT", "namespace_id": "7071", "simple": { "limit": 10, "period": 60 } }
+    { "name": "REGISTER_LIMIT", "namespace_id": "7071", "simple": { "limit": 10, "period": 60 } },
+    { "name": "CALL_LIMIT", "namespace_id": "7074", "simple": { "limit": 240, "period": 60 } }
   ],
   "env": {
     "staging": {
       "name": "library-mcp-staging",
+      // The keeper counts the errors nobody caught (decision 1079); it is deployed first.
+      "tail_consumers": [{ "service": "library-keeper-staging" }],
       "workers_dev": false,
       "routes": [{ "pattern": "mcp.stage.inkandwit.app", "custom_domain": true }],
       "vars": {
@@ -52,11 +55,13 @@
           "name": "REGISTER_LIMIT",
           "namespace_id": "7072",
           "simple": { "limit": 10, "period": 60 }
-        }
+        },
+        { "name": "CALL_LIMIT", "namespace_id": "7075", "simple": { "limit": 240, "period": 60 } }
       ]
     },
     "production": {
       "name": "library-mcp-production",
+      "tail_consumers": [{ "service": "library-keeper-production" }],
       "workers_dev": false,
       "routes": [{ "pattern": "mcp.inkandwit.app", "custom_domain": true }],
       "vars": {
@@ -79,7 +84,8 @@
           "name": "REGISTER_LIMIT",
           "namespace_id": "7073",
           "simple": { "limit": 10, "period": 60 }
-        }
+        },
+        { "name": "CALL_LIMIT", "namespace_id": "7076", "simple": { "limit": 240, "period": 60 } }
       ]
     }
   }

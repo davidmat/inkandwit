@@ -5,8 +5,11 @@
  * The text model is the content as one string. Positions in it are what highlights and reading
  * progress store. Rules (the renderer in render.ts produces exactly this text, in order):
  * - inline text as written, inline math as its LaTeX source;
- * - a code block's text exactly, a math block's LaTeX, an image's caption (an image without one
- *   adds nothing);
+ * - a code block's text exactly, a math block's LaTeX, the caption of an image, a video or a
+ *   recording (one without a caption adds nothing); an embed adds nothing;
+ * - the description of an image is not in it (decision 1065; `describedText` is the text with it);
+ * - the transcript of a video or a recording after its caption, as blocks of their own: "\n"
+ *   between the two where there is a caption (decision 1049);
  * - "\n" between blocks, between list items and between the blocks inside a list item or quote;
  * - "\t" between table cells and "\n" between table rows.
  */
@@ -29,6 +32,12 @@ export function blockText(block: Block): string {
       return block.latex;
     case "image":
       return block.caption ? inlinesText(block.caption) : "";
+    case "video":
+    case "audio": {
+      const caption = block.caption ? inlinesText(block.caption) : "";
+      const transcript = contentText(block.transcript ?? []);
+      return caption && transcript ? `${caption}\n${transcript}` : caption || transcript;
+    }
     case "list":
       return block.items.map((item) => contentText(item)).join("\n");
     case "quote":
@@ -37,12 +46,36 @@ export function blockText(block: Block): string {
       return block.rows
         .map((row) => row.cells.map((cell) => inlinesText(cell.content)).join("\t"))
         .join("\n");
+    default:
+      // An embed adds no text, nor does a kind of block this version does not know.
+      return "";
   }
 }
 
 /** The text model of a list of blocks. */
 export function contentText(blocks: Block[]): string {
   return blocks.map(blockText).join("\n");
+}
+
+/** The blocks with each picture's description written after its caption, as words of the text. */
+function spelledOut(blocks: Block[]): Block[] {
+  return blocks.map((block): Block => {
+    if (block.type === "quote") return { ...block, blocks: spelledOut(block.blocks) };
+    if (block.type === "list") return { ...block, items: block.items.map(spelledOut) };
+    if (block.type !== "image" || !block.description) return block;
+    const caption = block.caption ?? [];
+    const text = `${inlinesText(caption) ? "\n" : ""}[Picture: ${block.description}]`;
+    return { ...block, caption: [...caption, { text }] };
+  });
+}
+
+/**
+ * The content as search, the summary, the Librarian and an assistant read it: the text model, with
+ * what each described picture shows in square brackets after its caption (decision 1065). Positions
+ * in it are not positions in the text model, so nothing is anchored to it.
+ */
+export function describedText(blocks: Block[]): string {
+  return contentText(spelledOut(blocks));
 }
 
 /** A span of the text model, end exclusive. */
@@ -262,29 +295,57 @@ export function anchorIgnoringWhitespace(
 /**
  * The part of the media a span of a transcript is spoken in: from the transcript passages
  * (paragraphs with a time) it overlaps, interpolating by characters inside a passage. Null when
- * the span touches no timed passage.
+ * the span touches no timed passage. The passages are the item's own, or those of a video or a
+ * recording in its body: a span over two transcripts takes the first one's time.
  */
 export function timeAt(blocks: Block[], position: Position): TimeRange | null {
-  let offset = 0;
-  let start: number | null = null;
-  let end: number | null = null;
-  blocks.forEach((block, i) => {
+  const spoken = timeIn(blocks, position, 0);
+  if (!spoken) return null;
+  const round = (n: number) => Math.round(n * 10) / 10;
+  return { start: round(spoken.start), end: round(Math.max(spoken.start, spoken.end)) };
+}
+
+/** `timeAt` for blocks whose text begins at `from`, not rounded. */
+function timeIn(blocks: Block[], position: Position, from: number): TimeRange | null {
+  let offset = from;
+  /** Set by this list's own passages, which are one transcript. */
+  let own = null as TimeRange | null;
+  for (const [i, block] of blocks.entries()) {
     if (i > 0) offset += 1;
     const length = blockText(block).length;
-    const from = offset;
+    const start = offset;
     offset += length;
-    if (block.type !== "paragraph" || !block.time) return;
-    if (position.end <= from || position.start >= from + length) return;
-    const span = block.time.end - block.time.start;
-    const at = (o: number) =>
-      block.time
-        ? block.time.start +
-          (length ? (span * Math.min(length, Math.max(0, o - from))) / length : 0)
-        : 0;
-    if (start === null) start = at(position.start);
-    end = at(position.end);
-  });
-  if (start === null || end === null) return null;
-  const round = (n: number) => Math.round(n * 10) / 10;
-  return { start: round(start), end: round(Math.max(start, end)) };
+    if (position.end <= start || position.start >= start + length) continue;
+    if (block.type === "paragraph") {
+      const { time } = block;
+      if (!time) continue;
+      const at = (o: number) =>
+        time.start +
+        (length
+          ? ((time.end - time.start) * Math.min(length, Math.max(0, o - start))) / length
+          : 0);
+      own = { start: own?.start ?? at(position.start), end: at(position.end) };
+      continue;
+    }
+    const inside = own ? null : timeInside(block, position, start);
+    if (inside) return inside;
+  }
+  return own;
+}
+
+/** The time of a span inside a block that holds other blocks. */
+function timeInside(block: Block, position: Position, from: number): TimeRange | null {
+  if (block.type === "quote") return timeIn(block.blocks, position, from);
+  if ((block.type === "video" || block.type === "audio") && block.transcript) {
+    const before = blockText(block).length - contentText(block.transcript).length;
+    return timeIn(block.transcript, position, from + before);
+  }
+  if (block.type !== "list") return null;
+  let offset = from;
+  for (const item of block.items) {
+    const found = timeIn(item, position, offset);
+    if (found) return found;
+    offset += contentText(item).length + 1;
+  }
+  return null;
 }

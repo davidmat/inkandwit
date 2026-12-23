@@ -35,10 +35,24 @@ describe("the Workers' logs", () => {
       "admin",
       "api",
       "bench",
+      "feeds",
+      "keeper",
       "mcp",
       "site",
       "web",
     ]);
+  });
+
+  it("are not where an error is found: every Worker that runs code reports to the keeper", () => {
+    for (const { app, config } of configs) {
+      if (!config.main || app === "keeper") continue;
+      for (const env of ["staging", "production"]) {
+        const { tail_consumers } = (config.env as Record<string, Record<string, unknown>>)[
+          env
+        ] as Record<string, unknown>;
+        expect(tail_consumers, `${app} (${env})`).toEqual([{ service: `library-keeper-${env}` }]);
+      }
+    }
   });
 
   it("keep no query string and no trace, in any Worker and any environment", () => {
@@ -52,8 +66,8 @@ describe("the Workers' logs", () => {
       expect(observability.redact_query_string, where).toBe(true);
       expect(observability.traces?.enabled ?? false, where).toBe(false);
     }
-    // The four Workers that run code say so once, at the top, and no environment says otherwise.
+    // The six Workers that run code say so once, at the top, and no environment says otherwise.
     // The web app and the landing page are files only: nothing of theirs is logged.
-    expect(logged.sort()).toEqual(["admin", "api", "bench", "mcp"]);
+    expect(logged.sort()).toEqual(["admin", "api", "bench", "feeds", "keeper", "mcp"]);
   });
 });

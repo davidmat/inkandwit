@@ -1,4 +1,5 @@
 import type { Block, Inline, Mark, TableRow } from "@library/schema";
+import { EMBEDDED, embeddedBlock, isEmbedded } from "./embedded";
 import { mathmlToLatex } from "./mathml";
 
 /**
@@ -408,7 +409,7 @@ export function htmlToBlocks(root: Element, options: ConvertOptions = {}): Block
 class Converter {
   blocks: Block[] = [];
   private inline = new InlineBuilder();
-  private trailingImages: Block[] = [];
+  private trailingMedia: Block[] = [];
 
   constructor(private readonly baseUrl: string | undefined) {}
 
@@ -416,8 +417,8 @@ class Converter {
     for (const content of splitOnBlankLines(this.inline.finish()))
       if (hasText(content)) this.blocks.push({ type: "paragraph", content });
     this.inline = new InlineBuilder();
-    this.blocks.push(...this.trailingImages);
-    this.trailingImages = [];
+    this.blocks.push(...this.trailingMedia);
+    this.trailingMedia = [];
   }
 
   children(el: Element) {
@@ -432,6 +433,13 @@ class Converter {
     if (node.nodeType !== ELEMENT_NODE) return;
     const el = node as Element;
     const name = tag(el);
+    if (isEmbedded(el)) {
+      // It stands after the words around it, as a picture does; a frame of no known site, and what
+      // a player shows a browser that cannot play it, leave nothing.
+      const block = embeddedBlock(el, this.baseUrl);
+      if (block) this.trailingMedia.push(block);
+      return;
+    }
     if (SKIP.has(name)) return;
     if (el.getAttribute("hidden") !== null || el.getAttribute("aria-hidden") === "true") {
       if (name !== "math" && !el.querySelector("math")) return;
@@ -453,7 +461,7 @@ class Converter {
     }
     if (name === "img") {
       const image = this.image(el);
-      if (image) this.trailingImages.push(image);
+      if (image) this.trailingMedia.push(image);
       return;
     }
     if (name === "picture") {
@@ -544,6 +552,7 @@ class Converter {
         return;
       }
       case "figure": {
+        if (this.playerFigure(el)) return;
         const img = el.querySelector("img");
         const hasOther = el.querySelector("pre, table, math, p, ul, ol, blockquote");
         if (img && !hasOther) {
@@ -591,6 +600,41 @@ class Converter {
         this.children(el);
         this.flush();
     }
+  }
+
+  /**
+   * A figure of players or drawings: their blocks, the last with the figure's caption. False for a figure
+   * without one, or with more than players, pictures and a caption in it.
+   */
+  private playerFigure(el: Element): boolean {
+    const caption = el.querySelector("figcaption");
+    const parts = Array.from(el.querySelectorAll(`img, svg, ${EMBEDDED}`)).filter(
+      // What is inside a player is for a browser that cannot play it.
+      (part) =>
+        !part.parentElement?.closest(`svg, ${EMBEDDED}`) &&
+        !caption?.contains(part) &&
+        (tag(part) !== "svg" || isEmbedded(part)),
+    );
+    if (!parts.some(isEmbedded)) return false;
+    const other = Array.from(el.querySelectorAll("pre, table, math, p, ul, ol, blockquote")).some(
+      (part) => !part.closest(`svg, ${EMBEDDED}`) && !caption?.contains(part),
+    );
+    if (other) return false;
+    const blocks = parts.flatMap(
+      (part) => (isEmbedded(part) ? embeddedBlock(part, this.baseUrl) : this.image(part)) ?? [],
+    );
+    const last = blocks.at(-1);
+    // A drawing too large to keep leaves its figure's words.
+    if (!last && parts.some((part) => tag(part) === "svg")) return false;
+    const content = caption ? inlineContent(caption, this.baseUrl) : [];
+    if (hasText(content)) {
+      if (last?.type === "video" || last?.type === "audio" || last?.type === "image")
+        last.caption = content;
+      // A frame that leaves nothing, or a card that has no caption of its own.
+      else if (last) blocks.push({ type: "paragraph", content });
+    }
+    this.blocks.push(...blocks);
+    return true;
   }
 
   private image(el: Element): Block | null {

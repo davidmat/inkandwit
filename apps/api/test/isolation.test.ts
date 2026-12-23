@@ -10,9 +10,10 @@
  * means a body that points at Alice's things (`BODIES`).
  */
 import { ExtensionSession, Me, SaveResponse } from "@library/schema";
-import { CONTRACT, type Operation } from "@library/schema/contract";
-import { beforeAll, describe, expect, it } from "vitest";
+import { CONTRACT } from "@library/schema/contract";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { AssistantService } from "../src/assistant-service";
+import { useLinkWeb } from "../src/link-check";
 import type { PipelineMessage } from "../src/pipeline";
 import { newVapidKey } from "../src/web-push";
 import {
@@ -25,37 +26,7 @@ import {
   testEnv,
 } from "./helpers";
 import { addressOf, CANARY, everythingOf, type Library, PAGE, seed } from "./isolation-seed";
-
-/**
- * Which of Alice's things a route's parameters name, by the start of its path. A new route with a
- * parameter needs a line here, and Alice a thing of that kind in `seed`.
- */
-const OWNED: [prefix: string, params: Record<string, keyof Library | "literal">][] = [
-  ["/items/{id}/assets/{name}", { id: "item", name: "literal" }],
-  ["/collections/{id}/items/{itemId}", { id: "collection", itemId: "item" }],
-  ["/webmcp/items/{id}", { id: "item" }],
-  ["/webmcp/pages/{id}", { id: "page" }],
-  ["/items/{id}", { id: "item" }],
-  ["/invites/{id}", { id: "invite" }],
-  ["/highlights/{id}", { id: "highlight" }],
-  ["/notes/{id}", { id: "note" }],
-  ["/collections/{id}", { id: "collection" }],
-  ["/links/{id}", { id: "link" }],
-  ["/topics/{id}", { id: "topic" }],
-  ["/pages/{id}", { id: "page" }],
-  ["/comments/{id}", { id: "comment" }],
-  ["/sources/{id}", { id: "source" }],
-  ["/entries/{id}", { id: "entry" }],
-  ["/activity/{id}", { id: "activity" }],
-  ["/cards/{id}", { id: "card" }],
-  ["/chat/{id}", { id: "chat" }],
-  ["/acquisitions/{id}", { id: "acquisition" }],
-  ["/memories/{id}", { id: "memory" }],
-  ["/pitches/{id}", { id: "pitch" }],
-  ["/drafts/{id}", { id: "draft" }],
-  ["/push/devices/{id}", { id: "device" }],
-  ["/membership/passkeys/{id}", { id: "passkey" }],
-];
+import { OWNED, pathFor } from "./owned";
 
 /** How Bob's call must end. */
 type Outcome =
@@ -71,8 +42,18 @@ type Outcome =
 const BODIES: Record<string, (a: Library) => { body: unknown; outcome?: Outcome; query?: string }> =
   {
     save: () => ({ body: { url: "https://example.com/bobs-own" } }),
+    askDataRequest: () => ({ body: { kind: "access", words: "" } }),
     // Reads the links and keeps nothing: there is nothing of Alice's to point at.
     checkLinks: () => ({ body: { urls: ["https://example.com/bobs-own"] } }),
+    // Reads a site and keeps nothing: there is nothing of Alice's to point at. That a feed she
+    // follows is not called followed to Bob is in link-check.test.ts.
+    discoverSources: () => ({
+      body: { kind: "feed", settings: { address: "https://example.com/bobs-own" } },
+    }),
+    // Makes a feed of a public page, by a Worker that is never told who asked.
+    makeSource: () => ({
+      body: { kind: "feed", settings: { address: "https://example.com/bobs-own" } },
+    }),
     upload: () => ({ body: null }),
     updateItem: () => ({ body: { doNotProcess: true } }),
     moveToShelf: () => ({ body: { shelf: "reference" } }),
@@ -81,6 +62,10 @@ const BODIES: Record<string, (a: Library) => { body: unknown; outcome?: Outcome;
     saveProgress: () => ({ body: { fraction: 0.5 } }),
     createHighlight: () => ({ body: { quote: "Paragraph 1", prefix: "", suffix: "" } }),
     createCapture: () => ({ body: { kind: "image", source: "https://example.com/picture.png" } }),
+    requestBlockTranscript: () => ({ body: { src: `https://media.example/${CANARY}.mp3` } }),
+    savePlace: () => ({
+      body: { src: `https://media.example/${CANARY}.mp3`, at: 60, duration: 3600 },
+    }),
     addNote: (a) => ({
       body: { targetType: "item", targetId: a.item, body: "Bob's note" },
       outcome: "not found",
@@ -143,17 +128,6 @@ const QUERIES: Record<string, (a: Library) => string> = {
   entryContent: () => "?fetch=false",
 };
 
-function pathFor(o: Operation, library: Library): string | null {
-  if (!o.path.includes("{")) return o.path;
-  const owned = OWNED.find(([prefix]) => o.path.startsWith(prefix));
-  if (!owned) return null;
-  return o.path.replace(/\{(\w+)\}/g, (_all, name: string) => {
-    const kind = owned[1][name];
-    if (!kind) throw new Error(`${o.path}: OWNED has no "${name}"`);
-    return kind === "literal" ? "picture.png" : library[kind];
-  });
-}
-
 /**
  * Personal tables whose rows hold no words of their owner: sign-in and session records, an
  * address waiting to be confirmed or shown by Google, ties between two things, counters and the
@@ -167,6 +141,7 @@ const NO_TEXT = [
   "collection_items",
   "concept_page_highlights",
   "credentials",
+  "dead_letters",
   "email_confirmations",
   "extension_sign_ins",
   "idempotency_keys",
@@ -217,7 +192,10 @@ describe("every library stays private", () => {
   let library: Library;
   const personal = CONTRACT.filter((o) => o.auth !== false);
 
+  // The two routes that read a member's links find nothing there, and no test asks the network.
+  afterAll(() => useLinkWeb(null));
   beforeAll(async () => {
+    useLinkWeb(async () => new Response("not found", { status: 404 }));
     alice = await createUser("Alice");
     bob = await createUser("Bob");
     // Bob's passkey checked who he is a moment ago, so that no route refuses him for that.
@@ -318,7 +296,8 @@ describe("every library stays private", () => {
 
   /**
    * What only the web app's own session may do (`webSession` in index.ts): change the account's
-   * address or its ways to sign in, close it, or send an invitation. The extension's session is
+   * address or its ways to sign in, close it, send an invitation, download the whole library, or
+   * see and end its extensions' sessions. The extension's session is
    * answered 403 there before anything is looked up, for its own account too, so that answer says
    * nothing about anyone's things.
    */
@@ -330,6 +309,11 @@ describe("every library stays private", () => {
     "removePasskey",
     "removeGoogle",
     "sendInvite",
+    "exportPlan",
+    "exportArchive",
+    "askDataRequest",
+    "extensionConnections",
+    "disconnectExtension",
   ];
 
   // Criterion 20: a second member's extension reaches only their own library. The extension has
@@ -470,6 +454,16 @@ describe("every library stays private", () => {
     transcribe: (userId, a) => [{ stage: "transcribe", userId, itemId: a.item }],
     enrich: (userId, a) => [{ stage: "enrich", userId, itemId: a.item }],
     visual: (userId, a) => [{ stage: "visual", userId, itemId: a.item, requested: true }],
+    media: (userId, a) => [
+      {
+        stage: "media",
+        userId,
+        itemId: a.item,
+        src: `https://media.example/${CANARY}.mp3`,
+        requested: true,
+      },
+    ],
+    picture: (userId, a) => [{ stage: "picture", userId, itemId: a.item, picture: "a".repeat(64) }],
     connect: (userId, a) => [
       { stage: "connect", userId, itemId: a.item, highlightId: a.highlight },
     ],

@@ -138,6 +138,14 @@ describe("sign-in", () => {
 
   it("answers /health without a session and sends everything else to sign in", async () => {
     expect((await request("/health")).status).toBe(200);
+    // Every answer has the headers, a redirect and a refusal too (decision 1085).
+    for (const path of ["/health", "/", "/signed-out", "/auth"]) {
+      const { headers } = await request(path);
+      expect(headers.get("Content-Security-Policy"), path).toContain("default-src 'none'");
+      expect(headers.get("Content-Security-Policy"), path).toContain("frame-ancestors 'none'");
+      expect(headers.get("X-Content-Type-Options"), path).toBe("nosniff");
+      expect(headers.get("Strict-Transport-Security"), path).toBeTruthy();
+    }
     const page = await request("/");
     expect(page.status).toBe(302);
     expect(page.headers.get("Location")).toBe("/sign-in");

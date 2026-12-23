@@ -95,6 +95,8 @@ export const WorkloadConfig = z.object({
   agent: ChatModel.optional(),
   /** Describes captured images (decision 280): a chat model that reads images. */
   describe: ChatModel.optional(),
+  /** Writes the recipe of a feed made from a page (decision 1013). */
+  recipe: ChatModel.optional(),
 });
 export type WorkloadConfig = z.infer<typeof WorkloadConfig>;
 
@@ -117,7 +119,7 @@ export function chatRoute(workload: Workload): string {
   return `dynamic/${workload}`;
 }
 
-export type ChatWorkload = "repair" | "summarise" | "relate" | "agent" | "describe";
+export type ChatWorkload = "repair" | "summarise" | "relate" | "agent" | "describe" | "recipe";
 
 /** The model a chat alias calls, and its fallback if one is set. */
 export function chatModel(
@@ -202,6 +204,19 @@ export function costMicroEur(
  * metadata the caller tags it with) and stores no text of its request or its answer.
  */
 export const NO_TEXT_KEPT = { "cf-aig-collect-log-payload": "false" } as const;
+
+/**
+ * The binding's web search with the headers it takes beside the request (#418, decision 1032).
+ * The Workers runtime has the second argument (`AiWebSearchParams` in workerd); the published
+ * types do not name it yet. The gateway did not follow the header for a search when its log was
+ * read on 22/12/2026 (decision 1033): send it, and count a search's text as kept.
+ */
+export interface WebSearchWithHeaders {
+  websearch(
+    request: { gatewayId: string; query: string; provider?: string; limit?: number },
+    params: { extraHeaders: Record<string, string> },
+  ): Promise<Response>;
+}
 
 /** A rough token count for text a provider did not count for us (about four characters a token). */
 export function estimateTokens(text: string): number {

@@ -24,6 +24,9 @@ const LIMITS = {
   RECOVER_LIMIT: 5,
   SAVE_LIMIT: 60,
   CHECK_LIMIT: 120,
+  EXPORT_LIMIT: 30,
+  DOOR_LIMIT: 60,
+  WORK_LIMIT: 240,
 };
 
 /** An address no other test calls from (documentation range, RFC 5737 and 3849). */
@@ -423,6 +426,13 @@ describe("the check of links before a save", () => {
     const response = await pastLimit("CHECK_LIMIT", member.id, check, (r) => r.status === 429);
     await tooMany(response);
     expect((await env.SAVE_LIMIT.limit({ key: member.id })).success).toBe(true);
+    // A look for a site's sources reads pages too, on the same allowance (decision 1010).
+    const look = await call("/sources/discover", {
+      method: "POST",
+      body: JSON.stringify({ kind: "feed", settings: { address: "http://127.0.0.1/" } }),
+      cookie: member.cookie,
+    });
+    await tooMany(look);
   });
 });
 

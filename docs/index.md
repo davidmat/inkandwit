@@ -41,7 +41,9 @@ The analysis and specification of an epic, written before it was built, with an 
 | Page | What it holds |
 |---|---|
 | [Periodicals as a feed reader](periodicals-reader.md) | Periodicals rebuilt on Feedbin's model: reading whole articles in the app (built, epic #152) |
+| [Generated feeds](generated-feeds.md) | Feeds made from pages that have none: the recipe, the Worker that keeps them, and the listing corpus (built, #154) |
 | [Modern web standards](web-standards.md) | Installing the app, offline reading, sharing and push, standard by standard (built, epic #131) |
+| [Mixed media in one item](mixed-media.md) | Video, audio, embeds, diagrams and what pictures show, inside any item's body (all five steps built, epic #496) |
 
 ### How it is built
 
@@ -66,6 +68,10 @@ The analysis and specification of an epic, written before it was built, with an 
 | Page | What it holds |
 |---|---|
 | [Deploys and workflows](operations.md) | The environments, how a merge reaches production, rolling back, every workflow, and where configuration and secrets live |
+| [Backups and restores](backups.md) | What is backed up and what is not, and the way back for each kind of loss |
+| [Security](security.md) | Who could attack the app, what stops them and the test that shows it, every tool an agent has, and what only the owner can do |
+| [What is kept, and for how long](retention.md) | The period of every kind of data, how a deleted thing goes for good, and the copies outside the database |
+| [Privacy records](privacy-records.md) | What the law asks the owner to have on paper: what is done with personal data and on what ground, the companies that handle it, cookies, the rule for reading stored data, the assessment of the AI, and what to do when data leaks |
 | [Claude Code cloud setup](cloud-setup.md) | The cloud environment that builds the app, and the prompts that start a session |
 | [Chrome Web Store](chrome-web-store.md) | The extension's store listing, why it asks for each permission, and how it is published |
 
@@ -80,4 +86,4 @@ The analysis and specification of an epic, written before it was built, with an 
 
 Milestones 1 to 17 are built: saving, the reader and highlights, the Chrome extension, enrichment and search, media and documents, Periodicals, the Librarian, the Publicist, the MCP server, the Library shelves with the generated API client, the Encyclopedia, Chat with Bulletin cards, media captures, the redesign of every screen, the first acceptance round, and the AI optimisation round with WebMCP. So are the model test bench, Periodicals as a feed reader, the landing page at [inkandwit.app](https://inkandwit.app), and the modern web standards epic (installing, offline, sharing and push), which stays open for one check of push on the owner's iPhone.
 
-Milestone 19, multi-user, is current: the web app was accepted for one user on 19/12/2026, and the app is now being opened to invited members. GDPR compliance (20), hardening (21) and scaling (22) follow; the iOS and macOS apps are in the backlog. The [roadmap](roadmap.md) has the order, and each milestone's scope and acceptance criteria are in its [GitHub issue](https://github.com/davidmat/inkandwit/issues?q=label%3Aroadmap).
+Milestone 19, multi-user, is current: the web app was accepted for one user on 19/12/2026, and the app is now being opened to invited members. GDPR compliance (20) is being built beside its last steps. Hardening (21) and scaling (22) follow; the iOS and macOS apps are in the backlog. The [roadmap](roadmap.md) has the order, and each milestone's scope and acceptance criteria are in its [GitHub issue](https://github.com/davidmat/inkandwit/issues?q=label%3Aroadmap).

@@ -1224,6 +1224,110 @@ html:active-view-transition-type(screen) .content {
   padding: 0 12px;
 }
 
+.content .reader .reader-source[aria-pressed="true"] {
+  background: var(--action);
+  border-color: var(--action);
+  color: var(--on-action);
+}
+
+/* A drawing made in the page, on paper with the app's own line around it (decision 1059). */
+.content .reader .reader-drawing img {
+  border: 2px solid var(--ink-line);
+  border-radius: 12px;
+}
+
+.content .reader .reader-diagram {
+  border-radius: 0 0 10px 10px;
+}
+
+/* Videos, recordings and embeds in the text (decision 1041): the app's own line around each, and
+   a button of its own over a platform's poster. */
+.content .reader :is(.reader-video video, .reader-platform, .reader-not-played > *, .reader-embed) {
+  border: 2px solid var(--ink-line);
+  border-radius: 12px;
+}
+
+.content .reader .reader-media-title,
+.content .reader .reader-not-played p,
+.content .reader .reader-embed {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: var(--text-label);
+}
+
+.content .reader .reader-not-played img + p {
+  margin-top: 8px;
+}
+
+.content .reader .reader-embed {
+  background: var(--paper-raised);
+}
+
+.content .reader .reader-embed a {
+  font-weight: 700;
+}
+
+/* A player's own buttons are out of the page's reach: the ring is around the player they are in. */
+.content .reader :is(video, audio):focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* The transcript folded under a player, and what is said while there is none (decision 1049). */
+.content .reader .reader-transcript summary,
+.content .reader .reader-transcript-state {
+  color: var(--ink-muted);
+  font: 700 var(--text-small) / 1.4 var(--font-display);
+}
+
+.content .reader .reader-transcript summary:hover,
+.content .reader .reader-transcript[open] > summary {
+  color: var(--ink);
+}
+
+.content .reader .reader-transcript-state {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.content .reader :is(.reader-transcript-state, .reader-moment) button {
+  font-size: var(--text-meta);
+  min-height: 30px;
+  padding: 0 10px;
+}
+
+/* The app's moves under a long recording speak as the app does, not as the text (decision 1056). */
+.content .reader .reader-moves {
+  font-family: var(--font-display);
+  line-height: 1.4;
+}
+
+.content .reader .reader-play,
+.content .reader .reader-play:hover {
+  background: none;
+  border: 0;
+  border-radius: 10px;
+  box-shadow: none;
+  transform: none;
+}
+
+.content .reader .reader-play:focus-visible {
+  outline-offset: -5px;
+}
+
+.content .reader .reader-play span {
+  background: var(--action);
+  border: 2px solid var(--paper-raised);
+  color: var(--on-action);
+  font: 700 var(--text-label) / 1 var(--font-display);
+}
+
+.content .reader .reader-play:hover span {
+  background: var(--action-hover);
+}
+
 /* Floating panels: the selection toolbar and the highlight sheet. */
 
 .floating {
@@ -4870,6 +4974,50 @@ button.quiet-action {
   display: block;
 }
 
+/* The sources found at an address (decision 1010): a tick beside each one's name, where it is and
+   its newest entries, one line each. A long list scrolls in its place, so the button stays near. */
+.found-sources {
+  grid-template-columns: minmax(0, 1fr);
+  max-height: 45vh;
+  min-width: 0;
+  overflow-y: auto;
+}
+
+.found-sources label:has(> input[type="checkbox"]) {
+  align-items: baseline;
+  font-weight: 400;
+  gap: 10px;
+}
+
+.found-sources input[type="checkbox"] {
+  flex: none;
+  margin: 0;
+}
+
+.found-source {
+  flex: 1;
+  min-width: 0;
+}
+
+.found-address {
+  overflow-wrap: anywhere;
+}
+
+.found-sources .found-entry {
+  display: flex;
+  gap: 8px;
+}
+
+.found-entry > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.found-entry > time {
+  flex: none;
+}
+
 /* One pane at a time: the list, or the open entry with Back, each a screen of its own. The page
    scrolls, not the pane. */
 .periodicals[data-panes="1"] .feed-panes {
@@ -5309,6 +5457,16 @@ button.small {
 .invitation-row .grow {
   flex: 1;
   min-width: 0;
+}
+
+.data-words {
+  display: block;
+  margin-top: 6px;
+  white-space: pre-line;
+}
+
+.invitation-rows + p {
+  margin-top: 12px;
 }
 
 /* What the Librarian knows about you, and the Librarian's runs (decision 510): a label column, the
@@ -6257,6 +6415,27 @@ kbd {
   .cite a {
     margin: -8px;
     padding: 8px;
+  }
+
+  /* An embed's link answers over all of its card. */
+  .content .reader .reader-embed {
+    min-height: 44px;
+    position: relative;
+  }
+
+  .content .reader .reader-embed a::after {
+    content: "";
+    inset: 0;
+    position: absolute;
+  }
+
+  /* What a player in the text folds away or offers. */
+  .content .reader .reader-transcript summary {
+    line-height: 44px;
+  }
+
+  .content .reader :is(.reader-transcript-state, .reader-moment) button {
+    min-height: 44px;
   }
 
   /* The player's moves (decision 852): a finger's height each. */

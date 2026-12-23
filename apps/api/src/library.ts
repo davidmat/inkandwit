@@ -2,7 +2,7 @@
  * Data access for one user's library. Every query filters on the user, so a caller holding one
  * user's Library cannot reach another user's rows (docs/data-model.md, "Scoping").
  */
-import { contentText } from "@library/reader/text";
+import { anchor, contentText, describe, describedText } from "@library/reader/text";
 import {
   type Block,
   type EnrichmentStatus,
@@ -13,19 +13,31 @@ import {
   type ItemType,
   type ItemUpdate,
   itemTypeForUrl,
+  LONG_MEDIA_SECONDS,
+  type MediaPlace,
   type PdfLayout,
+  type PlaceUpdate,
   type Progress,
   type ProgressUpdate,
   pageKey,
   type Shelf,
   type ShelfCounts,
   type ShelfMover,
+  withPlace,
 } from "@library/schema";
+import {
+  keepDescriptions,
+  keepTranscripts,
+  mediaOf,
+  picturesOf,
+  withDescription,
+  withTranscript,
+} from "./body-media";
 import { changeRow } from "./changes";
 import { pendingStatements, sourcePageInsert } from "./encyclopedia/pending";
 import { DayFull, saveBooking, withinDailySaves } from "./fair-use";
 import { Highlights } from "./highlights";
-import { indexStatements } from "./search";
+import { appendToItemIndex, indexStatements } from "./search";
 import { touchStatements } from "./touch";
 import { newId, now } from "./util";
 
@@ -51,6 +63,8 @@ export interface ItemRow {
   reading_offset: number | null;
   reading_fraction: number;
   media_position: number | null;
+  /** JSON: the places kept in the videos and recordings of the body, the newest last. */
+  media_places: string;
   page: number | null;
   triage_score: number | null;
   not_for_publication: number;
@@ -60,14 +74,19 @@ export interface ItemRow {
   updated_at: number;
 }
 
-/** Pipeline stages with a job row (docs/architecture.md, "Capture and ingestion flow"). */
+/**
+ * Pipeline stages with a job row (docs/architecture.md, "Capture and ingestion flow"). The stage
+ * `media` has none of its own: its job is a `transcribe` job whose target is the address of the
+ * video or recording in the body (decision 1053). Nor has the stage `picture`: its job is a `visual`
+ * job whose target is the picture (`pictureTarget` in body-pictures.ts).
+ */
 export type Stage = "snapshot" | "extract" | "transcribe" | "enrich" | "connect" | "visual";
 
 /** A running stage older than this is presumed dead (Queue consumers stop after 15 minutes). */
 export const STAGE_LEASE_MS = 16 * 60 * 1000;
 
 export const ITEM_COLUMNS =
-  "id, type, url, title, author, published_on, site, language, status, error, shelf, shelf_changed_at, shelf_changed_by, touched_at, resurfaced_at, progress, reading_offset, reading_fraction, media_position, page, triage_score, not_for_publication, do_not_process, enrichment, created_at, updated_at";
+  "id, type, url, title, author, published_on, site, language, status, error, shelf, shelf_changed_at, shelf_changed_by, touched_at, resurfaced_at, progress, reading_offset, reading_fraction, media_position, media_places, page, triage_score, not_for_publication, do_not_process, enrichment, created_at, updated_at";
 
 /** Reading this share of an item or more counts as reaching its end ("Finished?"). */
 export const FINISHED_FRACTION = 0.97;
@@ -99,6 +118,7 @@ export function toItem(row: ItemRow): Item {
     readingOffset: row.reading_offset,
     readingFraction: row.reading_fraction,
     mediaPosition: row.media_position,
+    mediaPlaces: JSON.parse(row.media_places) as MediaPlace[],
     page: row.page,
     triageScore: row.triage_score,
     notForPublication: row.not_for_publication === 1,
@@ -122,6 +142,34 @@ export interface SnapshotRecord {
   contentHash: string;
   contentType: string;
   size: number;
+}
+
+/** What an item's content row holds, and the moment it was written: the mark of its version. */
+interface StoredContent {
+  blocks: Block[];
+  extractor: ExtractorInfo;
+  quality: number;
+  trace: string | null;
+  updatedAt: number;
+}
+
+/** Writes of an item's content that found it changed since they read it, before one gives up. */
+const CONTENT_TRIES = 5;
+
+/** Where a reading position is once the text around it changed; as it was when that is gone. */
+function movedOffset(before: string, after: string, offset: number): number {
+  const passage = { start: offset, end: Math.min(before.length, offset + 80) };
+  return anchor(after, describe(before, passage))?.start ?? offset;
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+/** Waits before the first, second and third time: one, six and twenty-four hours in all. */
+const WAITS_MS = [HOUR_MS, 5 * HOUR_MS, 18 * HOUR_MS];
+
+/** When something that was tried again `times` times is next; null when it was enough. */
+export function nextTry(times: number, at: number): number | null {
+  const wait = WAITS_MS[times];
+  return wait === undefined ? null : at + wait;
 }
 
 export class Library {
@@ -171,15 +219,16 @@ export class Library {
   /**
    * How many items each Library view holds, and how many wait in Deleted. Those are in no view,
    * but a library whose items are all there is not one that holds nothing (decision 848). One
-   * statement, over the rows the count of the shelves read already.
+   * statement, answered from the index `items_shelf_counts` in its own order: grouped by anything
+   * the index does not sort by, every row is read a second time to be sorted (issue #505).
    */
   async shelfCounts(): Promise<ShelfCounts> {
     const { results } = await this.db
       .prepare(
-        "SELECT shelf, deleted_at IS NOT NULL AS gone, COUNT(*) AS n FROM items WHERE user_id = ? GROUP BY shelf, gone",
+        "SELECT shelf, COUNT(*) AS n, COUNT(deleted_at) AS gone FROM items WHERE user_id = ? GROUP BY shelf",
       )
       .bind(this.userId)
-      .all<{ shelf: Shelf; gone: number; n: number }>();
+      .all<{ shelf: Shelf; n: number; gone: number }>();
     const counts: ShelfCounts = {
       reading: 0,
       reference: 0,
@@ -189,12 +238,9 @@ export class Library {
       deleted: 0,
     };
     for (const row of results) {
-      if (row.gone) {
-        counts.deleted += row.n;
-      } else {
-        counts[row.shelf] = row.n;
-        counts.all += row.n;
-      }
+      counts.deleted += row.gone;
+      counts[row.shelf] = row.n - row.gone;
+      counts.all += row.n - row.gone;
     }
     return counts;
   }
@@ -314,6 +360,7 @@ export class Library {
       readingOffset: null,
       readingFraction: 0,
       mediaPosition: null,
+      mediaPlaces: [],
       page: null,
       triageScore: null,
       notForPublication: false,
@@ -456,7 +503,7 @@ export class Library {
           `INSERT INTO jobs (id, user_id, item_id, stage, target_id, status, created_at, updated_at)
            SELECT ?, ?, ?, 'snapshot', '', 'queued', ?, ? WHERE ${took.sql}
            ON CONFLICT (item_id, stage, target_id) DO UPDATE SET status = excluded.status,
-             updated_at = excluded.updated_at, attempts = 0, error = NULL`,
+             updated_at = excluded.updated_at, attempts = 0, error = NULL, again = 0, again_at = NULL`,
         )
         .bind(newId(), this.userId, itemId, at, at, ...took.bind),
     ]);
@@ -545,7 +592,227 @@ export class Library {
     ]);
   }
 
-  /** Stores the canonical content (replacing any earlier extraction) and marks the item ready. */
+  /** The content row as it is stored, of an item in Deleted too. */
+  private async storedContent(itemId: string): Promise<StoredContent | null> {
+    const row = await this.db
+      .prepare(
+        "SELECT blocks, extractor_name, extractor_version, quality, trace, updated_at FROM contents WHERE user_id = ? AND item_id = ?",
+      )
+      .bind(this.userId, itemId)
+      .first<{
+        blocks: string;
+        extractor_name: string;
+        extractor_version: string;
+        quality: number;
+        trace: string | null;
+        updated_at: number;
+      }>();
+    return (
+      row && {
+        blocks: JSON.parse(row.blocks) as Block[],
+        extractor: { name: row.extractor_name, version: row.extractor_version },
+        quality: row.quality,
+        trace: row.trace,
+        updatedAt: row.updated_at,
+      }
+    );
+  }
+
+  /**
+   * Writes content that was made from the content there was. Transcripts of one body are made side
+   * by side, and beside a new extraction, so a batch that finds the row changed since it was read
+   * fails whole (`contentUnchanged`), and is made again from what is there now.
+   */
+  private async fromStored<T>(
+    itemId: string,
+    write: (stored: StoredContent | null) => Promise<T>,
+  ): Promise<T> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await write(await this.storedContent(itemId));
+      } catch (error) {
+        const changed = /NOT NULL constraint failed: (contents\.blocks|items\.url)/.test(
+          String(error),
+        );
+        if (!changed || attempt >= CONTENT_TRIES) throw error;
+      }
+    }
+  }
+
+  /** The first statement of such a batch: it breaks the batch when the row is another by now. */
+  private contentUnchanged(itemId: string, stored: StoredContent | null): D1PreparedStatement {
+    return this.db
+      .prepare(
+        "UPDATE contents SET blocks = NULL WHERE user_id = ? AND item_id = ? AND updated_at IS NOT ?",
+      )
+      .bind(this.userId, itemId, stored?.updatedAt ?? null);
+  }
+
+  /** The same for the item's kept places: two players can save theirs at once. */
+  private placesUnchanged(itemId: string, stored: MediaPlace[]): D1PreparedStatement {
+    return this.db
+      .prepare("UPDATE items SET url = NULL WHERE user_id = ? AND id = ? AND media_places <> ?")
+      .bind(this.userId, itemId, JSON.stringify(stored));
+  }
+
+  /**
+   * Puts the transcript of the videos and recordings at `src` in the item's content, ends its job
+   * in the same batch, and has the item enriched (again), so its summary knows what is said. The
+   * item's status is left alone: its page may be on its way through the pipeline once more.
+   */
+  async recordTranscript(itemId: string, src: string, transcript: Block[]): Promise<void> {
+    await this.fromStored(itemId, async (stored) => {
+      const at = Math.max(now(), (stored?.updatedAt ?? 0) + 1);
+      const item = await this.db
+        .prepare(
+          "SELECT enrichment, do_not_process, reading_offset FROM items WHERE user_id = ? AND id = ? AND deleted_at IS NULL",
+        )
+        .bind(this.userId, itemId)
+        .first<{
+          enrichment: EnrichmentStatus;
+          do_not_process: number;
+          reading_offset: number | null;
+        }>();
+      // The item, or the block, went while the transcript was made.
+      if (!item || !stored || !mediaOf(stored.blocks).some((block) => block.src === src)) {
+        await this.jobDone(itemId, "transcribe", at, src).run();
+        return;
+      }
+      const blocks = withTranscript(stored.blocks, src, transcript);
+      const text = contentText(blocks);
+      const enrich = item.do_not_process !== 1 && item.enrichment !== "skipped";
+      const place = item.reading_offset
+        ? movedOffset(contentText(stored.blocks), text, item.reading_offset)
+        : item.reading_offset;
+      const fields = {
+        ...(enrich ? { enrichment: "pending" as const } : {}),
+        ...(place !== item.reading_offset ? { readingOffset: place } : {}),
+      };
+      await this.db.batch([
+        this.contentUnchanged(itemId, stored),
+        // Added to what is indexed, which holds the item's summary and tags too.
+        appendToItemIndex(this.db, this.userId, itemId, contentText(transcript)),
+        ...(enrich ? [this.jobRow(itemId, "enrich", "queued", at)] : []),
+        ...this.contentWrite(itemId, { ...stored, blocks }, at),
+        ...(Object.keys(fields).length ? this.itemUpdate(itemId, fields, at) : []),
+        this.jobDone(itemId, "transcribe", at, src),
+        ...(await new Highlights(this.db, this.userId).reanchorStatements(
+          itemId,
+          text,
+          at,
+          blocks,
+        )),
+      ]);
+    });
+  }
+
+  /**
+   * Puts the description of the pictures at `src` in the item's content (decision 1065), ends its
+   * job in the same batch, and has the item enriched (again), so its summary knows what they show.
+   * The text model is as it was, so no highlight and no reading place moves.
+   */
+  async recordDescription(
+    itemId: string,
+    src: string,
+    target: string,
+    description: string,
+  ): Promise<void> {
+    await this.fromStored(itemId, async (stored) => {
+      const at = Math.max(now(), (stored?.updatedAt ?? 0) + 1);
+      const item = await this.getItem(itemId);
+      // The item, or the picture, went while the description was made.
+      if (!item || !stored || !picturesOf(stored.blocks).some((block) => block.src === src)) {
+        await this.jobDone(itemId, "visual", at, target).run();
+        return;
+      }
+      const enrich = !item.doNotProcess && item.enrichment !== "skipped";
+      await this.db.batch([
+        this.contentUnchanged(itemId, stored),
+        appendToItemIndex(this.db, this.userId, itemId, description),
+        ...(enrich
+          ? [
+              this.jobRow(itemId, "enrich", "queued", at),
+              ...this.itemUpdate(itemId, { enrichment: "pending" }, at),
+            ]
+          : []),
+        ...this.contentWrite(
+          itemId,
+          { ...stored, blocks: withDescription(stored.blocks, src, description) },
+          at,
+        ),
+        this.jobDone(itemId, "visual", at, target),
+      ]);
+    });
+  }
+
+  /**
+   * Whether words the item's summary should know wait or are being made: a transcript of the item
+   * or of something in its body, or the description of a picture in it. An item's own visual pass
+   * comes after its summary, and is not one of them.
+   */
+  async wordsUnderWay(itemId: string): Promise<boolean> {
+    const row = await this.db
+      .prepare(
+        "SELECT 1 FROM jobs WHERE user_id = ? AND item_id = ? AND (stage = 'transcribe' OR (stage = 'visual' AND target_id <> '')) AND status IN ('queued', 'running') LIMIT 1",
+      )
+      .bind(this.userId, itemId)
+      .first();
+    return row !== null;
+  }
+
+  /** Takes a claimed stage's job away, as if it had never been queued. */
+  async forgetJob(itemId: string, stage: Stage, target: string): Promise<void> {
+    await this.db
+      .prepare("DELETE FROM jobs WHERE user_id = ? AND item_id = ? AND stage = ? AND target_id = ?")
+      .bind(this.userId, itemId, stage, target)
+      .run();
+  }
+
+  /** Statements that store content, with its change row. */
+  private contentWrite(
+    itemId: string,
+    content: Omit<StoredContent, "updatedAt">,
+    at: number,
+  ): D1PreparedStatement[] {
+    return [
+      this.db
+        .prepare(
+          `INSERT INTO contents (id, user_id, item_id, blocks, extractor_name, extractor_version, quality, trace, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (item_id) DO UPDATE SET blocks = excluded.blocks, extractor_name = excluded.extractor_name,
+             extractor_version = excluded.extractor_version, quality = excluded.quality, trace = excluded.trace,
+             updated_at = excluded.updated_at, deleted_at = NULL`,
+        )
+        .bind(
+          // One content row per item, so the content's identifier is the item's: concurrent
+          // writers can never log an identifier other than the stored one.
+          itemId,
+          this.userId,
+          itemId,
+          JSON.stringify(content.blocks),
+          content.extractor.name,
+          content.extractor.version,
+          content.quality,
+          content.trace,
+          at,
+          at,
+        ),
+      // Bodies download on demand (docs/architecture.md, "Sync"), so the change carries metadata only.
+      changeRow(this.db, this.userId, "content", itemId, {
+        itemId,
+        extractor: content.extractor,
+        quality: content.quality,
+        updatedAt: at,
+      }),
+    ];
+  }
+
+  /**
+   * Stores the canonical content (replacing any earlier extraction) and marks the item ready. A
+   * video or a recording in it keeps the transcript it had (decision 1049), and a picture its
+   * description (decision 1065): this is the one place where that is seen to, whoever writes the
+   * content.
+   */
   async recordContent(
     itemId: string,
     content: {
@@ -564,10 +831,22 @@ export class Library {
       layout?: PdfLayout | null;
     },
   ): Promise<{ enrich: boolean }> {
-    const at = now();
+    return this.fromStored(itemId, (stored) => {
+      const before = stored?.blocks ?? [];
+      const blocks = keepDescriptions(keepTranscripts(content.blocks, before), before);
+      return this.replaceContent(itemId, { ...content, blocks }, stored);
+    });
+  }
+
+  private async replaceContent(
+    itemId: string,
+    content: Parameters<Library["recordContent"]>[1],
+    stored: StoredContent | null,
+  ): Promise<{ enrich: boolean }> {
+    const at = Math.max(now(), (stored?.updatedAt ?? 0) + 1);
     const state = await this.db
       .prepare(
-        "SELECT shelf, shelf_changed_by, do_not_process, enrichment FROM items WHERE user_id = ? AND id = ?",
+        "SELECT shelf, shelf_changed_by, do_not_process, enrichment, media_places FROM items WHERE user_id = ? AND id = ?",
       )
       .bind(this.userId, itemId)
       .first<{
@@ -575,8 +854,13 @@ export class Library {
         shelf_changed_by: ShelfMover;
         do_not_process: number;
         enrichment: EnrichmentStatus;
+        media_places: string;
       }>();
     const text = contentText(content.blocks);
+    // A place in a video or a recording the content no longer holds goes (decision 1055).
+    const places = JSON.parse(state?.media_places ?? "[]") as MediaPlace[];
+    const addresses = new Set(mediaOf(content.blocks).map((block) => block.src));
+    const held = places.filter((place) => addresses.has(place.src));
     // Enrichment runs once per item; an item marked "do not process" is never sent to a model.
     const enrichment: EnrichmentStatus | null =
       state?.do_not_process === 1
@@ -591,9 +875,6 @@ export class Library {
             .bind(this.userId, itemId),
         ]
       : [];
-    // One content row per item, so the content's identifier is the item's: concurrent writers can
-    // never log an identifier other than the stored one.
-    const id = itemId;
     // Highlights made on earlier content move to the same passage in the new content.
     const reanchored = await new Highlights(this.db, this.userId).reanchorStatements(
       itemId,
@@ -603,36 +884,20 @@ export class Library {
       content.layout ?? null,
     );
     await this.db.batch([
+      this.contentUnchanged(itemId, stored),
+      this.placesUnchanged(itemId, places),
       ...settled,
-      ...indexStatements(this.db, this.userId, "item", itemId, itemId, content.title ?? "", text),
-      ...(enrichment === "pending" ? [this.jobRow(itemId, "enrich", "queued", at)] : []),
-      this.db
-        .prepare(
-          `INSERT INTO contents (id, user_id, item_id, blocks, extractor_name, extractor_version, quality, trace, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT (item_id) DO UPDATE SET blocks = excluded.blocks, extractor_name = excluded.extractor_name,
-             extractor_version = excluded.extractor_version, quality = excluded.quality, trace = excluded.trace,
-             updated_at = excluded.updated_at, deleted_at = NULL`,
-        )
-        .bind(
-          id,
-          this.userId,
-          itemId,
-          JSON.stringify(content.blocks),
-          content.extractor.name,
-          content.extractor.version,
-          content.quality,
-          JSON.stringify(content.trace),
-          at,
-          at,
-        ),
-      // Bodies download on demand (docs/architecture.md, "Sync"), so the change carries metadata only.
-      changeRow(this.db, this.userId, "content", id, {
+      ...indexStatements(
+        this.db,
+        this.userId,
+        "item",
         itemId,
-        extractor: content.extractor,
-        quality: content.quality,
-        updatedAt: at,
-      }),
+        itemId,
+        content.title ?? "",
+        describedText(content.blocks),
+      ),
+      ...(enrichment === "pending" ? [this.jobRow(itemId, "enrich", "queued", at)] : []),
+      ...this.contentWrite(itemId, { ...content, trace: JSON.stringify(content.trace) }, at),
       ...this.itemUpdate(
         itemId,
         {
@@ -644,6 +909,7 @@ export class Library {
           language: content.language,
           ...(content.type ? { type: content.type } : {}),
           ...(enrichment ? { enrichment } : {}),
+          ...(held.length < places.length ? { mediaPlaces: held } : {}),
         },
         at,
       ),
@@ -748,6 +1014,33 @@ export class Library {
   }
 
   /**
+   * Saves where the member is in a video or a recording of the body that is ten minutes or longer
+   * (decision 1055). "absent" when the item, or a block at that address in it, is not there, and
+   * "short" for one that keeps no place. Listening on touches the item, as reading further does,
+   * and moves neither its progress nor its shelf.
+   */
+  async savePlace(itemId: string, update: PlaceUpdate): Promise<Item | "absent" | "short"> {
+    return this.fromStored(itemId, async (stored) => {
+      const item = await this.getItem(itemId);
+      const block = mediaOf(stored?.blocks ?? []).find((media) => media.src === update.src);
+      if (!item || !block) return "absent";
+      if (Math.max(block.duration ?? 0, update.duration ?? 0) < LONG_MEDIA_SECONDS) return "short";
+      const at = now();
+      const mediaPlaces = withPlace(item.mediaPlaces, {
+        src: update.src,
+        at: Math.round(update.at * 10) / 10,
+      });
+      await this.db.batch([
+        this.contentUnchanged(itemId, stored),
+        this.placesUnchanged(itemId, item.mediaPlaces),
+        ...this.itemUpdate(itemId, { mediaPlaces }, at),
+        ...this.touchStatements(itemId, at),
+      ]);
+      return { ...item, mediaPlaces, touchedAt: at, updatedAt: at };
+    });
+  }
+
+  /**
    * Records that the owner opened an item, which touches it. Opening a Stacks item the Librarian
    * resurfaced returns it to Reading (decision 207).
    */
@@ -817,9 +1110,16 @@ export class Library {
   /**
    * Marks a stage as failed for good. The item stays usable with what earlier stages produced: a
    * failed snapshot or extraction fails the item, a failed enrichment only its enrichment, and a
-   * failed transcript, visual pass or connect stage only its job.
+   * failed transcript, visual pass or connect stage only its job. One that failed for a `passing`
+   * reason is tried again later (`again.ts`).
    */
-  async recordFailure(itemId: string, stage: Stage, error: string, target = ""): Promise<void> {
+  async recordFailure(
+    itemId: string,
+    stage: Stage,
+    error: string,
+    target = "",
+    passing = false,
+  ): Promise<void> {
     // A stage that finished is not failed by an error that came after it (issue #260).
     if ((await this.jobStatus(itemId, stage, target)) === "done") return;
     const at = now();
@@ -829,7 +1129,48 @@ export class Library {
         : stage === "enrich"
           ? this.itemUpdate(itemId, { enrichment: "failed" }, at)
           : [];
-    await this.db.batch([...item, this.jobUpdate(itemId, stage, "failed", error, at, target)]);
+    const statements = [...item, this.jobUpdate(itemId, stage, "failed", error, at, target)];
+    if (passing) {
+      const times = await this.db
+        .prepare(
+          "SELECT again FROM jobs WHERE user_id = ? AND item_id = ? AND stage = ? AND target_id = ?",
+        )
+        .bind(this.userId, itemId, stage, target)
+        .first<{ again: number }>();
+      statements.push(
+        this.db
+          .prepare(
+            "UPDATE jobs SET again_at = ?, again = again + 1 WHERE user_id = ? AND item_id = ? AND stage = ? AND target_id = ?",
+          )
+          .bind(nextTry(times?.again ?? 0, at), this.userId, itemId, stage, target),
+      );
+    }
+    await this.db.batch(statements);
+  }
+
+  /**
+   * Opens a failed stage for another run, with its item as it was before the stage. False when it
+   * is not failed any more: its member was first, or another run of the step.
+   */
+  async reopenFailed(itemId: string, stage: Stage, target: string, at: number): Promise<boolean> {
+    const claimed = await this.db
+      .prepare(
+        "UPDATE jobs SET status = 'queued', attempts = 0, again_at = NULL, updated_at = ? WHERE user_id = ? AND item_id = ? AND stage = ? AND target_id = ? AND status = 'failed' AND again_at IS NOT NULL",
+      )
+      .bind(at, this.userId, itemId, stage, target)
+      .run();
+    if (claimed.meta.changes !== 1) return false;
+    if (stage === "snapshot" || stage === "extract")
+      await this.db.batch(
+        this.itemUpdate(
+          itemId,
+          { status: stage === "snapshot" ? "queued" : "extracting", error: null },
+          at,
+        ),
+      );
+    if (stage === "enrich")
+      await this.db.batch(this.itemUpdate(itemId, { enrichment: "pending" }, at));
+    return true;
   }
 
   /**
@@ -841,7 +1182,7 @@ export class Library {
     const at = now();
     const claimed = await this.db
       .prepare(
-        `UPDATE jobs SET status = 'running', attempts = attempts + 1, updated_at = ?
+        `UPDATE jobs SET status = 'running', attempts = attempts + 1, unrendered_at = NULL, again_at = NULL, updated_at = ?
          WHERE user_id = ? AND item_id = ? AND stage = ? AND target_id = ?
            AND (status = 'queued' OR (status = 'running' AND updated_at < ?)) RETURNING id`,
       )
@@ -850,6 +1191,27 @@ export class Library {
     if (claimed) return "claimed";
     const job = await this.jobStatus(itemId, stage, target);
     return job === "done" || job === "failed" || job === null ? "done" : "busy";
+  }
+
+  /** Marks a capture that needed a browser while page rendering was off (`unrendered.ts`). */
+  async markUnrendered(itemId: string, at: number): Promise<void> {
+    await this.db
+      .prepare(
+        "UPDATE jobs SET unrendered_at = ? WHERE user_id = ? AND item_id = ? AND stage = 'snapshot'",
+      )
+      .bind(at, this.userId, itemId)
+      .run();
+  }
+
+  /** Takes the mark off, for the one run that tries the item again. False when it was gone. */
+  async takeUnrendered(itemId: string, markedAt: number): Promise<boolean> {
+    const taken = await this.db
+      .prepare(
+        "UPDATE jobs SET unrendered_at = NULL WHERE user_id = ? AND item_id = ? AND stage = 'snapshot' AND unrendered_at = ?",
+      )
+      .bind(this.userId, itemId, markedAt)
+      .run();
+    return taken.meta.changes === 1;
   }
 
   async jobStatus(itemId: string, stage: Stage, target = ""): Promise<string | null> {
@@ -942,6 +1304,7 @@ export class Library {
         | "readingOffset"
         | "readingFraction"
         | "mediaPosition"
+        | "mediaPlaces"
         | "page"
         | "triageScore"
         | "notForPublication"
@@ -962,7 +1325,9 @@ export class Library {
           ? value
             ? 1
             : 0
-          : value,
+          : Array.isArray(value)
+            ? JSON.stringify(value)
+            : value,
     );
     return [
       this.db
@@ -983,7 +1348,7 @@ export class Library {
       .prepare(
         `INSERT INTO jobs (id, user_id, item_id, stage, target_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (item_id, stage, target_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at,
-           attempts = 0, error = NULL`,
+           attempts = 0, error = NULL, again = 0, again_at = NULL`,
       )
       .bind(newId(), this.userId, itemId, stage, target, status, at, at);
   }

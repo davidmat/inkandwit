@@ -6,15 +6,19 @@ import type {
   AccountEmail,
   Activity,
   Block,
+  BlockTranscript,
   Card,
   ChatMessage,
   ChatSent,
   Collection,
   ConnectorInfo,
+  DataRequest,
   Draft,
   EncyclopediaIndex,
   Entry,
   EntryContent,
+  ExportPlan,
+  ExtensionConnection,
   Highlight,
   Interest,
   Item,
@@ -36,6 +40,7 @@ import type {
   Setup,
   SignInWays,
   Source,
+  SourceDiscovery,
 } from "@library/schema";
 import { WEBMCP_AGENT_NAME } from "@library/schema";
 
@@ -63,6 +68,7 @@ function item(over: Partial<Item> & Pick<Item, "id" | "title">): Item {
     readingOffset: null,
     readingFraction: 0,
     mediaPosition: null,
+    mediaPlaces: [],
     page: null,
     triageScore: 0.6,
     notForPublication: false,
@@ -220,6 +226,39 @@ export const ITEMS: Item[] = [
 
 /** A page its member shared with the admin two days ago (Report a problem), opened since. */
 export const SHARED_ITEM = "a2";
+/** What was asked about the data that is kept: one that waits and one answered (decision 966). */
+export const DATA_REQUESTS: DataRequest[] = [
+  {
+    id: "dr2",
+    kind: "access",
+    words: "Which of my searches are kept?",
+    createdAt: NOW - 2 * DAY,
+    dueAt: NOW + 29 * DAY,
+    answer: null,
+    answeredAt: null,
+  },
+  {
+    id: "dr1",
+    kind: "correction",
+    words: "My name is spelled with one l.",
+    createdAt: NOW - 40 * DAY,
+    dueAt: NOW - 9 * DAY,
+    answer: "It is spelled with one now, also on your card.",
+    answeredAt: NOW - 38 * DAY,
+  },
+];
+
+/** A library that comes in several archives (decision 965). */
+export const EXPORT_PLAN: ExportPlan = {
+  parts: [
+    { id: "data", kind: "data", count: 0, bytes: null },
+    { id: "items-1", kind: "items", count: 500, bytes: null },
+    { id: "items-2", kind: "items", count: 318, bytes: null },
+    { id: "files-1", kind: "files", count: 412, bytes: 498_000_000 },
+    { id: "files-2", kind: "files", count: 77, bytes: 143_000_000 },
+  ],
+};
+
 /** Where the extension and the connector are found, as production answers (decision 848). */
 export const SETUP: Setup = {
   extensionStore: "https://chromewebstore.google.com/detail/abcdefghijklmnopabcdefghijklmnop",
@@ -244,7 +283,29 @@ export const DELETED: Item[] = [
   }),
 ];
 
-export const itemById = (id: string) => [...ITEMS, ...DELETED].find((i) => i.id === id);
+/** An article with everything a body can play (docs/mixed-media.md); in no list, only by address. */
+const MIXED_ITEM = item({
+  id: "mm1",
+  title: "How a riso print is made",
+  author: "Ines Prado",
+  site: "print.example.org",
+  url: "https://print.example.org/riso",
+  mediaPlaces: [{ src: "https://media.example.org/shop-talk.mp3", at: 2472 }],
+  createdAt: NOW - 3 * HOUR,
+});
+
+/** An article with drawings, diagram source, an embedded post and a gist (step 4 of that page). */
+const DRAWN_ITEM = item({
+  id: "mm2",
+  title: "How a page reaches the press",
+  author: "Ines Prado",
+  site: "print.example.org",
+  url: "https://print.example.org/pipeline",
+  createdAt: NOW - 4 * HOUR,
+});
+
+export const itemById = (id: string) =>
+  [...ITEMS, ...DELETED, MIXED_ITEM, DRAWN_ITEM].find((i) => i.id === id);
 
 const p = (text: string): Block => ({ type: "paragraph", content: [{ text }] });
 
@@ -253,6 +314,129 @@ const said = (start: number, text: string): Block => ({
   content: [{ text }],
   time: { start, end: start + 20 },
 });
+
+/** A poster drawn here, so a test asks no site for a picture. */
+const poster = (words: string) =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="#2f5ae0"/><circle cx="930" cy="330" r="210" fill="#ff7fb6"/><text x="70" y="640" font-family="sans-serif" font-size="76" font-weight="800" fill="#fff">${words}</text></svg>`,
+  )}`;
+
+export const MIXED: Block[] = [
+  p(
+    "A riso press prints one colour at a time, through a stencil it cuts itself. Two passes that do not quite meet give the print its look, and no two sheets are the same.",
+  ),
+  {
+    type: "video",
+    src: "https://media.example.org/drum.mp4",
+    poster: poster("The drum"),
+    caption: [{ text: "The drum turns once for every sheet." }],
+    duration: 48,
+    transcript: [
+      said(0, "This is the drum, with the stencil already around it."),
+      said(
+        14,
+        "Every sheet touches it once, so the speed of the drum is the speed of the press, and ninety a minute is about as fast as thin paper will go.",
+      ),
+      said(36, "When the colour changes, the whole drum comes out."),
+    ],
+  },
+  { type: "heading", level: 2, content: [{ text: "Cutting the stencil" }] },
+  p("The talk below shows the whole process, from the scan to the first sheet."),
+  {
+    type: "video",
+    src: "https://www.youtube.com/watch?v=riso-print1",
+    poster: poster("The talk"),
+  },
+  p("Watch the second colour land beside the first:"),
+  {
+    type: "video",
+    src: "https://media.example.org/overprint.mp4",
+    poster: poster("Overprint"),
+    loop: true,
+  },
+  { type: "heading", level: 2, content: [{ text: "What it sounds like" }] },
+  {
+    type: "audio",
+    src: "https://media.example.org/press.mp3",
+    title: "The press at ninety sheets a minute",
+    caption: [{ text: "Recorded in the shop, with the lid open." }],
+  },
+  p("The printer tells the rest herself, over an hour and a pot of coffee:"),
+  // Long enough for the app's moves, and with a place kept in it (docs/mixed-media.md, step 3).
+  {
+    type: "audio",
+    src: "https://media.example.org/shop-talk.mp3",
+    title: "An afternoon in the print shop",
+    duration: 4920,
+  },
+  p("The playlist the printers work to:"),
+  { type: "embed", url: "https://open.spotify.com/embed/playlist/1", title: "Press day" },
+  p("Then the sheets dry overnight, because the ink never quite does."),
+];
+
+/** A drawing as the extractor keeps it from a page. */
+const DRAWING = `data:image/svg+xml;base64,${btoa(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 200" width="520" height="200" font-family="sans-serif" font-size="16"><g fill="none" stroke="#22306e" stroke-width="2"><rect x="20" y="50" width="120" height="90"/><circle cx="260" cy="95" r="60"/><rect x="380" y="50" width="120" height="90" fill="#ffd9ea"/><path d="M140 95H200M320 95H380"/></g><g text-anchor="middle" fill="#22306e"><text x="80" y="100">Paper</text><text x="260" y="100">Drum</text><text x="440" y="100">Print</text></g></svg>`,
+)}`;
+
+export const DRAWN: Block[] = [
+  p(
+    "A page is scanned once for each colour. Every scan cuts one stencil, and the stencil goes around the drum.",
+  ),
+  {
+    type: "image",
+    src: DRAWING,
+    alt: "Paper goes under the drum and comes out printed",
+    caption: [{ text: "The way of one sheet through the press." }],
+  },
+  { type: "heading", level: 2, content: [{ text: "One colour or two" }] },
+  p("What happens to a page depends on its colours:"),
+  {
+    type: "code",
+    language: "mermaid",
+    text: "flowchart LR\n    scan[Scan the page] --> colours{Two colours?}\n    colours -->|Yes| two[Cut two stencils]\n    colours -->|No| one[Cut one stencil]\n    two --> print[Print]\n    one --> print",
+  },
+  p("A diagram whose source is broken stays what its author wrote:"),
+  { type: "code", language: "mermaid", text: "flowchart LR\n    scan[Scan the page" },
+  { type: "heading", level: 2, content: [{ text: "What printers say" }] },
+  {
+    type: "quote",
+    blocks: [
+      p("Nobody has ever lined up two drums on the first try. The second try is where the fun is."),
+      {
+        type: "paragraph",
+        content: [
+          { text: "— Ines Prado (@inesprints) " },
+          { text: "October 30, 2026", href: "https://x.com/inesprints/status/2116291909228634498" },
+        ],
+      },
+    ],
+  },
+  {
+    type: "embed",
+    url: "https://bsky.app/profile/did:plc:abc/post/3kx",
+    title: "Post on Bluesky",
+  },
+  { type: "heading", level: 2, content: [{ text: "The script that queues it" }] },
+  {
+    type: "code",
+    language: "python",
+    text: "def queue(page):\n    for colour in page.colours:\n        press.cut(page.scan(colour))\n    return press.print(page)",
+  },
+  {
+    type: "embed",
+    url: "https://gist.github.com/inesprado/ce8615e96a5002fbaf401678064c0ab8",
+    title: "Gist by inesprado",
+  },
+];
+
+/** One of its players has a transcript, one is having it made, and one offers the button. */
+export const MIXED_TRANSCRIPTS: BlockTranscript[] = [
+  { src: "https://media.example.org/drum.mp4", status: "done", error: null },
+  { src: "https://www.youtube.com/watch?v=riso-print1", status: "pending", error: null },
+  { src: "https://media.example.org/press.mp3", status: "none", error: null },
+  { src: "https://media.example.org/shop-talk.mp3", status: "none", error: null },
+];
 
 /** A saved YouTube page as the extractor leaves it, with its transcript. */
 export const VIDEO: Block[] = [
@@ -2165,7 +2349,8 @@ export const CONNECTORS: ConnectorInfo[] = [
   {
     kind: "feed",
     label: "Feed",
-    description: "An RSS, Atom or JSON Feed address, or a site that links to one.",
+    description:
+      "An RSS, Atom or JSON Feed subscription. A site's address works too: a home page, an article, a YouTube channel, a GitHub repository.",
     fields: [
       {
         name: "url",
@@ -2176,8 +2361,68 @@ export const CONNECTORS: ConnectorInfo[] = [
       },
     ],
     listFormat: { name: "OPML", accept: ".opml,.xml,text/x-opml" },
+    finds: "feeds",
+    makes: "feed",
   },
 ];
+
+/** What a look for feeds at a site found, in the Subscribe dialog (decision 1010). */
+export const DISCOVERY: SourceDiscovery = {
+  problem: null,
+  sources: [
+    {
+      settings: { url: "https://fieldnotes.example.org/feed/" },
+      title: "Field Notes on Software",
+      detail: "RSS",
+      latest: [
+        { title: "Why queues beat cron jobs", publishedAt: NOW - 2 * 3600_000 },
+        {
+          title:
+            "What a year of keeping every deploy log taught us about the deploys we never look at",
+          publishedAt: NOW - 3 * 86_400_000,
+        },
+        { title: "Small tools, sharp edges", publishedAt: NOW - 12 * 86_400_000 },
+      ],
+      self: false,
+      sourceId: null,
+    },
+    {
+      settings: { url: "https://fieldnotes.example.org/links/atom.xml" },
+      title: "Field Notes: links",
+      detail: "Atom",
+      latest: [{ title: "SQLite as a document format", publishedAt: NOW - 86_400_000 }],
+      self: false,
+      sourceId: "src1",
+    },
+    {
+      settings: { url: "https://fieldnotes.example.org/comments/feed/" },
+      title: "Comments for Field Notes on Software",
+      detail: "RSS",
+      latest: [],
+      self: false,
+      sourceId: null,
+    },
+  ],
+};
+
+/** A feed made of a page that has none (decision 1012). */
+export const MADE: SourceDiscovery = {
+  problem: null,
+  sources: [
+    {
+      settings: { url: "https://feeds.example.org/3f2a.atom" },
+      title: "Notes from the engineering team",
+      detail: "Made from no-feed.example.org",
+      latest: [
+        { title: "How we moved a queue without stopping it", publishedAt: NOW - 86_400_000 },
+        { title: "Reading a flame graph", publishedAt: NOW - 9 * 86_400_000 },
+        { title: "The year in incidents", publishedAt: NOW - 20 * 86_400_000 },
+      ],
+      self: false,
+      sourceId: null,
+    },
+  ],
+};
 
 /** The member's own address and invitations, in Membership. */
 export const ACCOUNT_EMAIL: AccountEmail = {
@@ -2198,6 +2443,11 @@ export const SIGN_IN_WAYS: SignInWays = {
   googleOffered: false,
   check: "passkey",
 };
+/** Two Chrome extensions connected to the account, the newest first (#240). */
+export const EXTENSION_CONNECTIONS: ExtensionConnection[] = [
+  { id: "a1b2c3d4e5f60718", connectedAt: NOW - 2 * DAY, expiresAt: NOW + 178 * DAY },
+  { id: "0f1e2d3c4b5a6978", connectedAt: NOW - 40 * DAY, expiresAt: NOW + 140 * DAY },
+];
 /** The Google account that signs in to a member's account, as Membership lists it. */
 export const GOOGLE_WAY: NonNullable<SignInWays["google"]> = {
   label: "david.reads@example.com",

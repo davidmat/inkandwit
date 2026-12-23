@@ -239,10 +239,36 @@ const REASONS = {
   sender:
     "an invitation is its sender's: `invites.user_id` names the account a passkey link is for, so a member's invitations are found by `created_by`",
   ceiling: "a count over every account and open invitation, for the ceiling on members",
+  letters:
+    "messages the queue gave up on (decision 1082), kept and sent again whoever's they are: an admin is told their number by kind, and each goes to the queue as it was, for its own person",
   over: "the schedule's sweep of what is over by its own dates, whoever's it was: it reads nothing and hands nothing out",
+  asked: "what a member asked of the admin, read through the admin's own door",
+  held: "whether any library still holds a kept X post: it answers about posts, and names no member",
 } as const;
 
 const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
+  "again.ts: DELETE FROM dead_letters WHERE id = ? #24f56d00": "letters",
+  "again.ts: SELECT id, message FROM dead_letters d WHERE again_at IS NOT NULL AND again_at <= ? AND ${ #7a870d5c":
+    "letters",
+  "again.ts: SELECT kind, COUNT(*) AS count, SUM(again_at IS NULL) AS stuck, MIN(created_at) AS oldest, #2b68820d":
+    "letters",
+  "again.ts: (SELECT COUNT(*) FROM dead_letters WHERE kind = ?) #bec7d465": "letters",
+  "again.ts: (SELECT COUNT(*) FROM dead_letters WHERE kind = ? AND again_at IS NULL) #46a8d527":
+    "letters",
+  "again.ts: DELETE FROM dead_letters WHERE kind = ? AND again_at IS NULL #1f56583b": "letters",
+  "again.ts: SELECT id, message FROM dead_letters d WHERE kind = ? AND (d.user_id IS NULL OR ${accountO #b4ffffbd":
+    "letters",
+  // Accounts whose vectors a restore asks to be made again: each is then counted by its own id.
+  "reembed.ts: SELECT user_id FROM reembeds WHERE model = '' AND finished_at IS NULL LIMIT 100 #6ac3af16":
+    "everyone",
+  // What members asked the admin about their data (decision 966): counted for the portal, and
+  // found by its id for the answer, which is then written with its member's id.
+  "data-requests.ts: SELECT COUNT(*) AS waiting, COALESCE(SUM(due_at <= ?), 0) AS overdue FROM data_requests WH #9ad3dfe6":
+    "asked",
+  "data-requests.ts: SELECT user_id FROM data_requests WHERE id = ? AND answered_at IS NULL #74763f7e":
+    "asked",
+  "data-requests.ts: EXISTS (SELECT 1 FROM data_requests WHERE id = ? AND answered_at IS NULL) #4c34c9e7":
+    "asked",
   "account-email.ts: DELETE FROM email_confirmations WHERE created_at <= ? #942a12ce": "secret",
   "account-removal.ts: DELETE FROM invites WHERE created_by = ?1 AND used_at IS NULL AND EXISTS (SELECT 1 FROM us #35d58080":
     "removal",
@@ -275,7 +301,7 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "sender",
   "invites.ts: SELECT used_at FROM invites WHERE id = ? AND created_by = ? AND from_supply = 1 #8a888b10":
     "sender",
-  "invites.ts: SELECT u.invites_granted - (SELECT COUNT(*) FROM invites WHERE created_by = ? AND from_sup #0153c882":
+  "invites.ts: (SELECT json_object('left', MAX(0, u.invites_granted - (SELECT COUNT(*) FROM invites WHERE #00f177b6":
     "admin",
   "invites.ts: UPDATE users SET invites_granted = (SELECT COUNT(*) FROM invites WHERE created_by = ? AND  #31c0479f":
     "admin",
@@ -303,8 +329,6 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "admin",
   "admin.ts: UPDATE invites SET revoked_at = ? WHERE id = ? AND recovery = 0 AND used_at IS NULL AND re #76338d80":
     "admin",
-  "agent/schedule.ts: SELECT DISTINCT user_id AS id FROM entries WHERE state = 'unread' AND deleted_at IS NULL A #a1c7f1f6":
-    "everyone",
   "assistant-service.ts: DELETE FROM assistant_sign_ins WHERE expires_at < ? #081fdcbf": "secret",
   "assistant-service.ts: UPDATE assistant_sign_ins SET used_at = ? WHERE ticket_hash = ? AND used_at IS NULL #a7f3e499":
     "secret",
@@ -361,8 +385,6 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "secret",
   "extension-sign-in.ts: DELETE FROM sessions WHERE token_hash = ? AND client = 'extension' #5852307c":
     "secret",
-  "periodicals.ts: (SELECT COUNT(*) FROM entries e WHERE e.source_id = sources.id AND e.deleted_at IS NULL AN #155f9ed0":
-    "part",
   "periodicals.ts: SELECT e.id, e.source_id, e.url, e.title, e.author, e.published_at, e.summary, e.state, e. #88e61996":
     "built",
   'periodicals.ts: SELECT e.id FROM entries e WHERE ${conditions.join(" AND ")} #72d8897f': "built",
@@ -398,6 +420,11 @@ const EXCEPTIONS: Record<string, keyof typeof REASONS> = {
     "everyone",
   "reembed.ts: SELECT user_id, model, updated_at FROM reembeds WHERE finished_at IS NULL AND COALESCE(upd #93addfdd":
     "everyone",
+  // When an entry is due, asked of a row the statement around it reads for its member.
+  'retention.ts: ${without("acquisitions", "entry_id")} AND EXISTS (SELECT 1 FROM sources s WHERE s.id = t. #e569c8a2':
+    "part",
+  // Which posts some library holds, whoever's: the kept copies are everyone's.
+  "retention.ts: SELECT DISTINCT url FROM items WHERE url LIKE '%/status/%' #176226c5": "held",
   'search.ts: SELECT i.title, i.url FROM items i WHERE ${conditions.join(" AND ")} #cd348152':
     "built",
 };

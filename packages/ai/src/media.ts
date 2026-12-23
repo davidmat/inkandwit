@@ -203,3 +203,11 @@ export async function visualPass(
  */
 export const DESCRIBE_INSTRUCTIONS =
   "You describe an image the owner of a personal library captured from something they read or watched, so they can find it again by searching. Say in two to four plain sentences what it shows: the subject, any text, numbers or labels that matter, and what a chart, diagram or code shows. Write in English. Do not guess beyond what is visible and given; do not start with 'This image'.";
+
+/**
+ * What the same workload is asked about a figure in a body (decision 1064): nobody captured it, so
+ * the answer must not say so. The rest is the capture's wording, so the bench's scores still tell
+ * what to expect of it.
+ */
+export const DESCRIBE_FIGURE_INSTRUCTIONS =
+  "You describe a figure in something the owner of a personal library saved to read, so they can find it again by searching. Say in two to four plain sentences what it shows: the subject, any text, numbers or labels that matter, and what a chart, diagram or code shows. Write in English. Do not guess beyond what is visible and given; do not start with 'This image'.";

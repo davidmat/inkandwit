@@ -29,6 +29,23 @@ describe("corpus", () => {
       expect(typeof meta.category).toBe("string");
     });
 
+    it("lists its media, if it has any, as the Media measure reads them (decision 1045)", () => {
+      const path = join(dir, "media.json");
+      if (!existsSync(path)) return;
+      const media = JSON.parse(readFileSync(path, "utf8")) as { type: string; src: string }[];
+      expect(media.length).toBeGreaterThan(0);
+      for (const item of media) {
+        // A kept drawing has no address of its own: only that it was kept is listed (decision 1062).
+        if (item.type === "diagram") {
+          expect(Object.keys(item)).toEqual(["type"]);
+          continue;
+        }
+        expect(Object.keys(item).sort()).toEqual(["src", "type"]);
+        expect(["video", "audio", "embed"]).toContain(item.type);
+        expect(new URL(item.src).protocol).toMatch(/^https?:$/);
+      }
+    });
+
     it("holds no signed-in session data", () => {
       // Pages captured in a signed-in browser must be scrubbed before they are committed.
       const html = readFileSync(join(dir, "source.html"), "utf8");

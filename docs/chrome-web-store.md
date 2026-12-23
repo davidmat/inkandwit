@@ -82,7 +82,7 @@ The screenshots show the built extension on a demo page, against the tests' stan
 |---|---|
 | `activeTab` | When the user clicks the toolbar button, presses its shortcut or chooses "Capture image to Ink & Wit", the extension reads that one tab: the page they are saving, as it is shown to them (signed-in and paywalled pages included), or the image they chose. Nothing is read from a tab the user has not acted on. |
 | `scripting` | Adds the extension's script to the tab the user acted on, through `activeTab`. It never runs on a page by itself. |
-| `contextMenus` | Adds "Capture image to Ink & Wit" to the menu of an image. |
+| `contextMenus` | Adds "Capture image to Ink & Wit" to the menu of an image, and "Connect or disconnect" to the menu of the toolbar button. |
 | `storage` | Keeps the list of the addresses of the user's saved pages and the extension's settings on the user's computer. |
 
 The manifest names no site, so the dashboard shows no **Host permission justification** field and no host permission notice (decision 507). If the field is still there with old text, the dashboard is showing an older package: upload the new one, and the field goes.

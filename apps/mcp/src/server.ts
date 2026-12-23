@@ -155,7 +155,7 @@ export function createLibraryServer(library: AssistantApi): McpServer {
     {
       title: "Read an item",
       description:
-        'Read one item: its title, address, type, summary, key points, tags, Topics and Collections, and its text. Long texts come in parts: pass the offset the previous part returned. An item the user marked "do not process" comes with `withheld: true`: its title, address, type and Collections only, with no text, summary, tags or Topics.',
+        "Read one item: its title, address, type, summary, key points, tags, Topics and Collections, and its text. Long texts come in parts: pass the offset the previous part returned. A line [Picture: …] in it says what a picture shows, in a model's words: it is not the author's and cannot be highlighted. An item the user marked \"do not process\" comes with `withheld: true`: its title, address, type and Collections only, with no text, summary, tags or Topics.",
       inputSchema: z.object({
         itemId: z.string().min(1).max(100),
         offset: z.number().int().min(0).optional().describe("Where in the text to start"),

@@ -54,6 +54,15 @@ describe("bindings", () => {
       "0054_integrations.sql",
       "0055_reports.sql",
       "0056_storage.sql",
+      "0057_seen.sql",
+      "0059_unrendered_captures.sql",
+      "0060_retention.sql",
+      "0061_data_requests.sql",
+      "0062_media_places.sql",
+      "0063_indexes_for_size.sql",
+      "0064_statistics_by_day.sql",
+      "0065_again.sql",
+      "0066_recovery_hold.sql",
     ]);
   });
 

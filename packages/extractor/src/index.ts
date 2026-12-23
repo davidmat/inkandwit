@@ -3,6 +3,7 @@ import { Readability } from "@mozilla/readability";
 import Defuddle from "defuddle";
 import { codeLanguage, codeText, htmlToBlocks } from "./blocks";
 import { parseDocument, parseFragment, prepareForExtraction } from "./dom";
+import { withRoomForDrawings } from "./drawing";
 import { markdownToBlocks } from "./markdown";
 import { assessQuality, pageWords } from "./quality";
 import { siteExtractors } from "./sites";
@@ -10,6 +11,8 @@ import { siteExtractors } from "./sites";
 export { botWall } from "./blocked";
 export { codeLanguage, codeText, htmlToBlocks } from "./blocks";
 export { flattenShadowRoots, parseDocument, parseFragment } from "./dom";
+export { withRoomForDrawings } from "./drawing";
+export { EMBED_HOSTS } from "./embedded";
 export { feedBlocks } from "./feed";
 export { blocksToMarkdown, markdownToBlocks } from "./markdown";
 export { assessQuality, blockWords } from "./quality";
@@ -21,6 +24,7 @@ export {
   type XMedia,
   type XPostData,
   type XRun,
+  xVideoHtml,
 } from "./sites/x";
 
 /** Installed versions, recorded with every extraction. A test keeps them in step with package.json. */
@@ -81,7 +85,7 @@ export async function extract(input: ExtractInput): Promise<Extraction> {
 
   const finish = (candidate: Candidate): Extraction => ({
     blocks: ensureTitle(
-      candidate.blocks,
+      withRoomForDrawings(candidate.blocks),
       // A page without any <h1> shows its title only in <title>; site extractors decide their own.
       meta.heading ??
         (meta.hasH1 || candidate.extractor.name.startsWith("site-") ? null : meta.title),
@@ -151,7 +155,7 @@ export async function extract(input: ExtractInput): Promise<Extraction> {
     const info = { name: "readability", version: READABILITY_VERSION };
     try {
       const page = parseDocument(input.html);
-      prepareForExtraction(page);
+      prepareForExtraction(page, input.url);
       const article = new Readability<Node>(page, {
         serializer: (node) => node,
       }).parse();
@@ -203,7 +207,7 @@ const RESTORED = new Set([
 
 function runDefuddle(html: string, url: string, contentPatterns: boolean) {
   const page = parseDocument(html);
-  prepareForExtraction(page);
+  prepareForExtraction(page, url);
   return new Defuddle(page, {
     url,
     useAsync: false,

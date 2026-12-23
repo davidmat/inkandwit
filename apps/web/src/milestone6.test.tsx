@@ -31,6 +31,7 @@ const item = (over: Partial<Item>): Item => ({
   touchedAt: 1,
   resurfaced: false,
   mediaPosition: null,
+  mediaPlaces: [],
   page: null,
   triageScore: 0.5,
   notForPublication: false,
@@ -209,8 +210,9 @@ const TRANSCRIPT: Block[] = [
 const MEDIA: ItemMedia = {
   itemId: "item1",
   player: { kind: "youtube", videoId: "q1Talk" },
-  transcript: { status: "done", source: "watch", error: null },
-  visual: { status: "none", scenes: [], error: null },
+  transcript: { status: "done", source: "watch", partial: false, error: null },
+  visual: { status: "none", scenes: [], partial: false, error: null },
+  body: [],
 };
 
 describe("video item page", () => {
@@ -350,6 +352,7 @@ describe("video item page", () => {
         visual: {
           status: "done",
           scenes: [{ start: 30, end: 75, text: "A slide titled Backpressure." }],
+          partial: false,
           error: null,
         },
       };
@@ -370,6 +373,61 @@ describe("video item page", () => {
     playerAnswers();
     fireEvent.click(screen.getByRole("button", { name: "Play from 0:30" }));
     expect(sent).toContainEqual({ event: "command", func: "seekTo", args: [30, true] });
+  });
+
+  it("says a visual pass is partial, why running it again failed, and offers to run it again (#519)", async () => {
+    const requestVisualPass = vi.fn(async () => {});
+    render(
+      <ItemPage
+        api={videoApi({
+          media: vi.fn(async () => ({
+            ...MEDIA,
+            visual: {
+              status: "done" as const,
+              scenes: [{ start: 30, end: 75, text: "A slide titled Backpressure." }],
+              partial: true,
+              error: "The video could not be read.",
+            },
+          })),
+          requestVisualPass,
+        })}
+        itemId="item1"
+      />,
+    );
+    const note = (await screen.findByTestId("visual-partial")).textContent ?? "";
+    expect(note).toContain(
+      "scenes may be missing. Running it again failed: The video could not be read.",
+    );
+    expect(note).not.toContain("..");
+    // What was seen is still shown, with no second offer of the first run.
+    expect(screen.getByText("A slide titled Backpressure.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Run visual pass" })).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Run it again" }));
+    });
+    expect(requestVisualPass).toHaveBeenCalledWith("item1");
+  });
+
+  it("keeps a partial pass's scenes in view while it runs again (#519)", async () => {
+    render(
+      <ItemPage
+        api={videoApi({
+          media: vi.fn(async () => ({
+            ...MEDIA,
+            visual: {
+              status: "pending" as const,
+              scenes: [{ start: 30, end: 75, text: "A slide titled Backpressure." }],
+              partial: true,
+              error: null,
+            },
+          })),
+        })}
+        itemId="item1"
+      />,
+    );
+    expect(await screen.findByText("Watching the video…")).toBeTruthy();
+    expect(screen.getByText("A slide titled Backpressure.")).toBeTruthy();
+    expect(screen.queryByTestId("visual-partial")).toBeNull();
   });
 
   it("plays an audio file from a passage", async () => {
@@ -433,7 +491,12 @@ describe("video item page", () => {
         api={videoApi({
           media: vi.fn(async () => ({
             ...MEDIA,
-            transcript: { status: "failed" as const, source: null, error: "no captions" },
+            transcript: {
+              status: "failed" as const,
+              source: null,
+              partial: false,
+              error: "no captions",
+            },
           })),
           requestTranscript,
         })}
@@ -447,6 +510,59 @@ describe("video item page", () => {
     expect(requestTranscript).toHaveBeenCalledWith("item1");
   });
 
+  it("says a transcript is partial and offers to make it again (#215)", async () => {
+    const requestTranscript = vi.fn(async () => {});
+    render(
+      <ItemPage
+        api={videoApi({
+          media: vi.fn(async () => ({
+            ...MEDIA,
+            transcript: {
+              status: "done" as const,
+              source: "watch" as const,
+              partial: true,
+              error: null,
+            },
+          })),
+          requestTranscript,
+        })}
+        itemId="item1"
+      />,
+    );
+    expect((await screen.findByTestId("transcript-status")).textContent).toContain(
+      "Part of this transcript could not be read",
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Make it again" }));
+    });
+    expect(requestTranscript).toHaveBeenCalledWith("item1");
+  });
+
+  it("says why making a partial transcript again failed, and still offers it (#215)", async () => {
+    render(
+      <ItemPage
+        api={videoApi({
+          media: vi.fn(async () => ({
+            ...MEDIA,
+            transcript: {
+              status: "done" as const,
+              source: "watch" as const,
+              partial: true,
+              error: "The video could not be read.",
+            },
+          })),
+        })}
+        itemId="item1"
+      />,
+    );
+    const status = (await screen.findByTestId("transcript-status")).textContent ?? "";
+    expect(status).toContain(
+      "lines may be missing. Making it again failed: The video could not be read.",
+    );
+    expect(status).not.toContain("..");
+    expect(screen.getByRole("button", { name: "Make it again" })).toBeTruthy();
+  });
+
   it("says why a recording found no room, as the one sentence the API answers with", async () => {
     const line =
       "The library has no room for more files. Deleting some permanently makes room, and links still save as always.";
@@ -455,7 +571,7 @@ describe("video item page", () => {
         api={videoApi({
           media: vi.fn(async () => ({
             ...MEDIA,
-            transcript: { status: "failed" as const, source: null, error: line },
+            transcript: { status: "failed" as const, source: null, partial: false, error: line },
           })),
         })}
         itemId="item1"

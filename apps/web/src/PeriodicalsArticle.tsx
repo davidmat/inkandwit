@@ -1,5 +1,5 @@
-import { ReaderView } from "@library/reader";
-import type { ContentOrigin, Enclosure, Entry, EntryContent, Source } from "@library/schema";
+import { hearPlayer, ReaderView } from "@library/reader";
+import type { Block, ContentOrigin, Enclosure, Entry, EntryContent, Source } from "@library/schema";
 import { youtubeVideoId } from "@library/schema/urls";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Api, ApiError } from "./api";
@@ -44,6 +44,31 @@ function enclosureKind(enclosure: Enclosure): "audio" | "video" | "file" {
   if (/\.(mp3|m4a|ogg|opus|aac|wav)(\?|$)/i.test(enclosure.url)) return "audio";
   if (/\.(mp4|m4v|webm|mov)(\?|$)/i.test(enclosure.url)) return "video";
   return "file";
+}
+
+/** The enclosures that get a player above the text: three at most. */
+function playable(enclosures: Enclosure[]): Enclosure[] {
+  return enclosures.filter((e) => enclosureKind(e) !== "file").slice(0, 3);
+}
+
+/**
+ * The entry's text without the players that stand above it: a podcast's feed often carries its
+ * episode twice, as an enclosure and as a player in the text, and a video's entry its own video.
+ */
+export function withoutShown(
+  blocks: Block[],
+  enclosures: Enclosure[],
+  entryUrl: string | null,
+): Block[] {
+  // Without the query, which sites add to count plays.
+  const file = (url: string) => url.replace(/[?#].*$/, "");
+  const shown = new Set(playable(enclosures).map((e) => file(e.url)));
+  const video = entryUrl ? youtubeId(entryUrl) : null;
+  return blocks.filter(
+    (block) =>
+      !(block.type === "audio" || block.type === "video") ||
+      !(shown.has(file(block.src)) || (video !== null && youtubeId(block.src) === video)),
+  );
 }
 
 function fileName(url: string): string {
@@ -220,14 +245,17 @@ export function PeriodicalsArticle({
   useEffect(() => {
     const element = root.current;
     if (!element || !content) return;
-    const view = new ReaderView(element, content.blocks);
+    const view = new ReaderView(
+      element,
+      withoutShown(content.blocks, content.enclosures, entry?.url ?? null),
+    );
     hideRepeatedTitle(element, entry?.title ?? null);
     for (const link of Array.from(element.querySelectorAll<HTMLAnchorElement>("a[href]"))) {
       link.target = "_blank";
       link.rel = "noopener noreferrer";
     }
     return () => view.destroy();
-  }, [content, entry?.title]);
+  }, [content, entry?.title, entry?.url]);
 
   // A new entry starts at the top of the pane (or of the page, where it is the only pane).
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the entry changes.
@@ -547,6 +575,10 @@ export function PeriodicalsArticle({
 
 function VideoFrame({ videoId }: { videoId: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  // Its player says when it plays, so what plays in the text is paused.
+  useEffect(() => {
+    if (frame.current) return hearPlayer(frame.current);
+  }, []);
   return <YouTubePlayer videoId={videoId} frameRef={frame} startAt={null} />;
 }
 
@@ -596,7 +628,7 @@ function Enclosures({
   enclosures: Enclosure[];
   about: { title: string; artist: string };
 }) {
-  const players = enclosures.filter((e) => enclosureKind(e) !== "file").slice(0, 3);
+  const players = playable(enclosures);
   const files = enclosures.filter((e) => enclosureKind(e) === "file");
   return (
     <div className="feed-media">

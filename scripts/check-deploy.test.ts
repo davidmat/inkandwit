@@ -98,6 +98,51 @@ describe("check with the model test bench", () => {
   });
 });
 
+describe("check with the feeds Worker", () => {
+  const others = site("abc", "abc");
+  const withFeeds = (commit: string) =>
+    (async (input: RequestInfo | URL) =>
+      String(input) === "https://feeds.test/health"
+        ? Response.json({ ok: true, commit })
+        : others(input)) as typeof fetch;
+  const run = (commit: string) =>
+    check(
+      "https://api.test",
+      "https://web.test",
+      "abc",
+      withFeeds(commit),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      "https://feeds.test",
+    );
+
+  it("passes when it carries the commit, and fails when it runs another", async () => {
+    await expect(run("abc")).resolves.toBeUndefined();
+    await expect(run("old")).rejects.toThrow(/Feeds Worker reports commit old/);
+  });
+});
+
+it("fails when the keeper runs another commit", async () => {
+  const others = site("abc", "abc");
+  const none = [undefined, undefined, undefined, undefined, undefined] as const;
+  const run = (commit: string) =>
+    check(
+      "https://api.test",
+      "https://web.test",
+      "abc",
+      (async (input: RequestInfo | URL) =>
+        String(input) === "https://keeper.test/health"
+          ? Response.json({ commit })
+          : others(input)) as typeof fetch,
+      ...none,
+      "https://keeper.test",
+    );
+  await expect(run("abc")).resolves.toBeUndefined();
+  await expect(run("old")).rejects.toThrow(/Keeper reports commit old/);
+});
+
 describe("check with the landing page", () => {
   const urls = ["https://api.test", "https://web.test", "abc"] as const;
   const rest = ["https://mcp.test", "https://bench.test", "https://landing.test"] as const;

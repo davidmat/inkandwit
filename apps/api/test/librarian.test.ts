@@ -18,10 +18,11 @@ import {
 } from "@library/schema";
 import { registerConnector } from "@library/sources";
 import { counterConnector } from "@library/sources/testing";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import pkg from "../package.json";
 import { Activities } from "../src/activity";
 import { encyclopediaTools } from "../src/agent/encyclopedia";
+import { agentHost } from "../src/agent/host";
 import type { Librarian } from "../src/agent/pi";
 import { memoryRunNotes } from "../src/agent/run-notes";
 import { agentRuntime } from "../src/agent/runtime";
@@ -62,6 +63,24 @@ async function settleAll(userId: string) {
   const results = [];
   for (const run of await stub.runs()) results.push(await stub.settle(run.id));
   return results;
+}
+
+/** Evicts the user's Librarian, as a deploy or a crash would. */
+async function evict(userId: string) {
+  await runInDurableObject(librarian(userId), (_instance, state) => {
+    try {
+      state.abort("evicted");
+    } catch {}
+  }).catch(() => {});
+}
+
+/** Its alarm brings it back, and Pi picks the run up where it stopped. */
+async function untilIdle(userId: string) {
+  for (let i = 0; i < 40; i++) {
+    await runDurableObjectAlarm(librarian(userId)).catch(() => false);
+    if ((await librarian(userId).runs()).every((r) => !r.busy)) return;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
 }
 
 /** An item saved directly in the database, queued, with an optional age. */
@@ -265,6 +284,70 @@ describe("the agent runtime", () => {
     await settleAll(userId);
   });
 
+  it("does nothing twice when it is interrupted in the middle of a change", async () => {
+    const { id: userId } = await createUser();
+    await addItem(userId, "Queue papers, collected");
+    await addEntries(userId, [{ title: "Durable execution", url: "https://b.example/twice" }]);
+    const suggested = async () =>
+      (
+        await env.DB.prepare("SELECT COUNT(*) AS n FROM acquisitions WHERE user_id = ?")
+          .bind(userId)
+          .first<{ n: number }>()
+      )?.n;
+    // The change is made, and the object is gone before the tool hears of it.
+    let hung = false;
+    agentHost.env = Object.defineProperty(
+      Object.create(null, Object.getOwnPropertyDescriptors(agentHost.env)),
+      "DB",
+      {
+        enumerable: true,
+        configurable: true,
+        value: new Proxy(env.DB, {
+          get(db, name) {
+            if (name !== "batch") {
+              const value = Reflect.get(db, name);
+              return typeof value === "function" ? value.bind(db) : value;
+            }
+            return async (statements: D1PreparedStatement[]) => {
+              const done = await db.batch(statements);
+              if (!hung && (await suggested())) {
+                hung = true;
+                await new Promise(() => {});
+              }
+              return done;
+            };
+          },
+        }),
+      },
+    );
+    onTestFinished(() => {
+      delete agentHost.env?.DB;
+    });
+    const propose = {
+      name: "propose_acquisition",
+      arguments: {
+        entryId: "@entry(Durable execution)",
+        because: [{ type: "item", id: "@item(Queue papers)" }],
+        reason: "Matches the queue papers.",
+      },
+    };
+    // Told that the tool was interrupted, the model tries it again, as a real one may.
+    const requests = await recorded([
+      { tools: [propose] },
+      { tools: [propose] },
+      { text: "Suggested one entry." },
+    ]);
+    await runtime.run(userId, { kind: "periodicals" }, "interrupted-change");
+    // Looked at, not awaited: a promise the object resolves would go on inside the object.
+    for (let i = 0; i < 100 && !hung; i++) await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(hung).toBe(true);
+    await evict(userId);
+    await untilIdle(userId);
+    expect(await settleAll(userId)).toEqual([{ status: "done", text: "Suggested one entry." }]);
+    expect(requests).toHaveLength(3);
+    expect(await suggested()).toBe(1);
+  });
+
   it("resumes unfinished work after an interruption", async () => {
     const { id: userId } = await createUser();
     await addItem(userId, "Queue papers, collected");
@@ -306,20 +389,9 @@ describe("the agent runtime", () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect((await librarian(userId).runs())[0]?.busy).toBe(true);
 
-    // Evict the object mid-run, as a deploy or a crash would.
-    await runInDurableObject(librarian(userId), (_instance, state) => {
-      try {
-        state.abort("evicted");
-      } catch {}
-    }).catch(() => {});
+    await evict(userId);
     release();
-    // Its alarm brings it back, and Pi picks the run up where it stopped.
-    for (let i = 0; i < 40; i++) {
-      await runDurableObjectAlarm(librarian(userId)).catch(() => false);
-      const runs = await librarian(userId).runs();
-      if (runs.every((r) => !r.busy)) break;
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
+    await untilIdle(userId);
     expect(await settleAll(userId)).toEqual([{ status: "done", text: "Suggested one entry." }]);
     const acquisition = await env.DB.prepare(
       "SELECT entry_id, reason FROM acquisitions WHERE user_id = ?",
@@ -585,6 +657,15 @@ describe("the activity log and undo", () => {
   });
 });
 
+/**
+ * Today's review is done for every other account. A tick takes a hundred accounts at most, and the
+ * members other test files left in the shared database would come first, and use up the recording.
+ */
+const onlyDue = (userId: string) =>
+  env.DB.prepare("UPDATE users SET librarian_review_at = ? WHERE id <> ?")
+    .bind(Date.now() + DAY, userId)
+    .run();
+
 describe("the daily review", () => {
   it("ages Reading items untouched for 30 days into the Stacks and reports it once", async () => {
     const { id: userId, cookie } = await createUser();
@@ -599,6 +680,7 @@ describe("the daily review", () => {
       .bind(Date.now() - 7 * DAY, old)
       .run();
 
+    await onlyDue(userId);
     // The cron trigger starts it; no model is needed, and the insights run after it is optional.
     await recorded([{ text: "Nothing to add." }]);
     const scheduled = await librarianSchedule(testEnv, runtime);
@@ -636,10 +718,8 @@ describe("Acquisitions", () => {
       { title: "Celebrity gossip roundup", url: "https://e.example/gossip" },
       { title: "Exactly-once is a lie", url: "https://e.example/once" },
     ]);
-    // Today's queue review is done, so the schedule starts only the Periodicals run.
-    await env.DB.prepare("UPDATE users SET librarian_review_at = ? WHERE id = ?")
-      .bind(Date.now() + DAY, userId)
-      .run();
+    // Today's review is done for this member too, so the schedule starts only the Periodicals run.
+    await onlyDue("");
     const requests = await recorded([
       {
         tools: [

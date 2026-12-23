@@ -1,3 +1,5 @@
+import "./no-eval";
+
 export * from "./account";
 export * from "./admin";
 export * from "./api";
@@ -6,12 +8,15 @@ export * from "./bench";
 export * from "./bounded";
 export * from "./content";
 export * from "./encyclopedia";
+export * from "./feeds";
 export * from "./health";
 export * from "./jobs";
+export * from "./keeper";
 export * from "./knowledge";
 export * from "./librarian";
 export * from "./library";
 export * from "./periodicals";
+export { LONG_MEDIA_SECONDS, MAX_MEDIA_PLACES, withPlace } from "./places";
 export * from "./portal";
 export * from "./publicist";
 export * from "./push";

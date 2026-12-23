@@ -10,7 +10,7 @@
  * whether the message was taken and decides what that means (an admin's invite is then shown as a
  * link to pass on). An address is never written to the log.
  */
-import { RECOVERY_MINUTES, REMOVAL_GRACE_DAYS } from "@library/schema";
+import { RECOVERY_HOLD_DAYS, RECOVERY_MINUTES, REMOVAL_GRACE_DAYS } from "@library/schema";
 
 export interface Mail {
   to: string;
@@ -223,12 +223,25 @@ const WAYS = {
   "passkey added": "A passkey was added to your Ink & Wit account.",
   "passkey added by link":
     "A passkey was added to your Ink & Wit account, with a link that was sent to this address or made by the person who looks after it.",
+  "passkey added by recovery": `A passkey was added to your Ink & Wit account, with a link that was sent to this address because someone said its passkey was lost. Every device was signed out. For ${RECOVERY_HOLD_DAYS} days the new passkey can remove no other way to sign in and cannot change this address, so a passkey you still have stays yours.`,
   "passkey removed": "A passkey was removed from your Ink & Wit account.",
   "google added":
     "A Google account was added as a way to sign in to your Ink & Wit account. Whoever signs in to that Google account can now open your library.",
   "google removed":
     "The Google account that signed in to your Ink & Wit account was removed. It opens nothing any more.",
 } as const;
+/** To a member whose data request was answered. The answer is in the app only. */
+export function dataAnswerMail(to: string): Mail {
+  return {
+    to,
+    subject: "Your request about your data was answered",
+    lines: [
+      "The person who looks after Ink & Wit answered what you asked about the data kept about you.",
+      "The answer is in the app, under Your data in Membership.",
+    ],
+  };
+}
+
 export type WayChange = keyof typeof WAYS;
 
 /** To an account's address, whenever one of its ways to sign in is added or removed. */

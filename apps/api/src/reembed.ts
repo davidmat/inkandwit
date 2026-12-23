@@ -7,8 +7,9 @@
  */
 import type { Models } from "@library/ai";
 import { itemEmbeddingText } from "@library/ai";
-import { contentText } from "@library/reader/text";
+import { describedText } from "@library/reader/text";
 import type { ReembedProgress } from "@library/schema";
+import { effectiveConfig } from "./ai";
 import { Library } from "./library";
 import { deleteVectors, pageEmbeddingText, upsertVector, type VectorKind } from "./vectors";
 
@@ -143,7 +144,7 @@ async function batchOf(
       out.push({
         id: row.id,
         text: itemEmbeddingText(
-          { title: row.title, text: content ? contentText(content.blocks) : "" },
+          { title: row.title, text: content ? describedText(content.blocks) : "" },
           typeof summary === "string" ? summary : null,
         ),
         metadata: { type: row.type },
@@ -272,15 +273,34 @@ export async function reembedBatch(
 }
 
 /**
+ * A library put back from a backup (docs/backups.md) has no vectors, since none are in a backup:
+ * the keeper leaves a run without a model, which gets the one in use here.
+ */
+async function nameRestored(env: Pick<Env, "DB" | "WORKLOADS">): Promise<void> {
+  const { results } = await env.DB.prepare(
+    "SELECT user_id FROM reembeds WHERE model = '' AND finished_at IS NULL LIMIT 100",
+  ).all<{ user_id: string }>();
+  if (!results.length) return;
+  const { embed } = await effectiveConfig(env, { fresh: true });
+  for (const { user_id } of results)
+    await env.DB.prepare(
+      "UPDATE reembeds SET model = ?, total = ? WHERE user_id = ? AND model = '' AND finished_at IS NULL",
+    )
+      .bind(embed.model, await countFor(env.DB, user_id), user_id)
+      .run();
+}
+
+/**
  * Starts again every run that has not moved for `stalledAfter` (#261): its queue message was
  * dropped after its retries (an embedding outage, say), and nothing else would send another, so
  * the account's search would stay on keywords for good. Part of the stalled-stage sweep.
  */
 export async function recoverStalledReembeds(
-  env: Pick<Env, "DB" | "INGEST">,
+  env: Pick<Env, "DB" | "INGEST" | "WORKLOADS">,
   stalledAfter: number,
   at = Date.now(),
 ): Promise<number> {
+  await nameRestored(env);
   const { results } = await env.DB.prepare(
     `SELECT user_id, model, updated_at FROM reembeds
      WHERE finished_at IS NULL AND COALESCE(updated_at, started_at) < ? LIMIT 100`,

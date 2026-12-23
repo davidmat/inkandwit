@@ -46,6 +46,22 @@ import { planRun, type RunRequest } from "./start";
 
 const app = new Hono<BenchEnv>();
 
+/** What every answer carries (decision 1085): the bench's pages run no script and load only their own. */
+export const SECURITY_HEADERS: Record<string, string> = {
+  "Content-Security-Policy":
+    "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "same-origin",
+  "Strict-Transport-Security": "max-age=31536000",
+  "X-Robots-Tag": "noindex, nofollow",
+};
+app.use("*", async (c, next) => {
+  await next();
+  // The way back from signing in asks for a stricter referrer, which stays.
+  for (const [name, value] of Object.entries(SECURITY_HEADERS))
+    if (!c.res.headers.has(name)) c.res.headers.set(name, value);
+});
+
 app.get("/health", (c) =>
   c.json({ ok: true, service: "bench", environment: c.env.ENVIRONMENT, commit: c.env.COMMIT }),
 );

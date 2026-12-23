@@ -7,7 +7,7 @@
  * The scheduler's two jobs (queueing due checks, expiring entries) run across users, as system
  * jobs, and still write each user's change-log rows.
  */
-import { blockWords, feedBlocks } from "@library/extractor/server";
+import { blockWords, feedBlocks, withRoomForDrawings } from "@library/extractor/server";
 import type {
   Block,
   ContentKind,
@@ -20,6 +20,7 @@ import type {
   MarkAllRead,
   Source,
   SourceContent,
+  SourceDiscovery,
   SourceStatus,
   SourceUpdate,
 } from "@library/schema";
@@ -27,6 +28,7 @@ import {
   type Checked,
   type Connector,
   connectorFor,
+  type Discovered,
   type EntryDraft,
   hashText,
   type ListFile,
@@ -35,6 +37,7 @@ import {
   type SourceIo,
 } from "@library/sources";
 import { changeRow } from "./changes";
+import { discoverSources } from "./link-check";
 import { accountOpenSql } from "./members";
 import { connectorAccount } from "./membership";
 import { newId, now } from "./util";
@@ -127,8 +130,8 @@ const OPEN_STATES = "('unread', 'read')";
 const VISIBLE = `(e.state IN ${OPEN_STATES} OR (e.state != 'expired' AND e.expires_at > ?))`;
 
 /** A source's unread entries still in Periodicals (in a query on `sources`, at `?`). */
-const UNREAD_COUNT = `(SELECT COUNT(*) FROM entries e WHERE e.source_id = sources.id
-  AND e.deleted_at IS NULL AND e.read_at IS NULL AND ${VISIBLE})`;
+const UNREAD_COUNT = `(SELECT COUNT(*) FROM entries e WHERE e.user_id = sources.user_id
+  AND e.source_id = sources.id AND e.deleted_at IS NULL AND e.read_at IS NULL AND ${VISIBLE})`;
 
 function toSource(row: SourceRow): Source {
   return {
@@ -290,7 +293,7 @@ export class Periodicals {
       .prepare(
         "SELECT id, address FROM sources WHERE user_id = ? AND kind = ? AND deleted_at IS NULL",
       )
-      .bind(this.userId, kind)
+      .bind(this.userId, connector.kind)
       .all<{ id: string; address: string }>();
     const existing = new Map(known.map((row) => [row.address, row.id]));
     const report: ImportedSource[] = [];
@@ -390,6 +393,43 @@ export class Periodicals {
       })),
       now(),
     );
+  }
+
+  /**
+   * The sources a form's values lead to (decision 1010), with the subscription of each one already
+   * followed. Reads the web and changes nothing.
+   */
+  async discover(
+    kind: string,
+    values: Record<string, string>,
+  ): Promise<SourceDiscovery | { error: string }> {
+    const connector = connectorFor(kind);
+    if (!connector?.discover) return { error: "this kind of source has nothing to look for" };
+    const fields = readFields(connector, values);
+    if (typeof fields === "string") return { error: fields };
+    const { found, problem } = await discoverSources(connector, fields);
+    return { sources: await this.withSubscriptions(connector, found), problem };
+  }
+
+  /** Found sources, each with the member's own subscription to it when there is one. */
+  async withSubscriptions(
+    connector: Connector,
+    found: Discovered[],
+  ): Promise<SourceDiscovery["sources"]> {
+    const { results: known } = await this.db
+      .prepare(
+        "SELECT id, address FROM sources WHERE user_id = ? AND kind = ? AND deleted_at IS NULL",
+      )
+      .bind(this.userId, connector.kind)
+      .all<{ id: string; address: string }>();
+    const followed = new Map(known.map((row) => [row.address, row.id]));
+    return found.map((source) => {
+      const prepared = prepareSubscription(connector, source.settings);
+      return {
+        ...source,
+        sourceId: "error" in prepared ? null : (followed.get(prepared.address) ?? null),
+      };
+    });
   }
 
   /**
@@ -1059,11 +1099,14 @@ export function textBlocks(text: string | null): Block[] {
     .map((p): Block => ({ type: "paragraph", content: [{ text: p }] }));
 }
 
-/** Blocks up to `MAX_BLOCKS_CHARS` of JSON, whole blocks only. */
+/**
+ * Blocks up to `MAX_BLOCKS_CHARS` of JSON, whole blocks only. Drawings kept in the text take at
+ * most half of it, so a large one does not cost an entry the words after it.
+ */
 export function capBlocks(blocks: Block[]): Block[] {
   let size = 2;
   const kept: Block[] = [];
-  for (const block of blocks) {
+  for (const block of withRoomForDrawings(blocks, MAX_BLOCKS_CHARS / 2)) {
     size += JSON.stringify(block).length + 1;
     if (size > MAX_BLOCKS_CHARS) break;
     kept.push(block);

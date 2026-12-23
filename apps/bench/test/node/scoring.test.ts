@@ -8,6 +8,7 @@ import {
   comparableUrl,
   coverage,
   embedDocuments,
+  recipeParts,
   type ScoreContext,
   scoreCase,
   wordErrorRate,
@@ -49,6 +50,54 @@ describe("candidates", () => {
       "a/m",
       "b/n",
     ]);
+    // Its fallback makes it no other candidate: each is tried without one.
+    const inUse = { ...current, fallback: "c/o" };
+    const again = candidatesFor("summarise", inUse, [picked, other]);
+    expect(again.map((c) => c.key)).toEqual(["a/m", "b/n"]);
+    expect(again[0]?.setting).toEqual(inUse);
+  });
+});
+
+describe("recipe", () => {
+  const known = [
+    { url: "https://notes.example/a", title: "One", published: Date.UTC(2026, 10, 1) },
+    { url: "https://notes.example/b", title: "Two", published: Date.UTC(2026, 10, 2) },
+  ];
+  const entry = (path: string, title: string, published: number | null = null) => ({
+    url: `https://notes.example/${path}`,
+    title,
+    published,
+    summary: null,
+  });
+
+  it("counts the entries found, what else was found among them, and their titles", () => {
+    expect(recipeParts([entry("a", "One", known[0]?.published), entry("b", "Two")], known)).toEqual(
+      { found: 1, clean: 1, titles: 1, dates: 0.5 },
+    );
+    // A menu's links ahead of the entries are not entries; older pieces after the last one may be.
+    expect(
+      recipeParts([entry("about", "About"), entry("a", "Read more"), entry("old", "Old")], known),
+    ).toEqual({ found: 0.5, clean: 0.5, titles: 0, dates: 0 });
+    expect(recipeParts([], known)).toEqual({ found: 0, clean: 0, titles: 0, dates: 0 });
+  });
+
+  it("runs the model's recipe on the saved page, and scores a reply that is none as nothing", async () => {
+    const c = sets.recipe.cases.find((x) => x.id === "nodejs-blog");
+    if (!c) throw new Error("case missing");
+    const score = async (reply: string) => {
+      const runner: Runner = async () => say(reply);
+      const { models } = modelsWith("recipe", chat("@cf/test/cand"), runner);
+      return scoreCase("recipe", c, ctx("recipe", models));
+    };
+    const every = await score(
+      JSON.stringify({ entry: "a", link: null, title: null, date: null, summary: null }),
+    );
+    // Every link of the page holds the entries, and much that is none.
+    expect(every.parts.found).toBeGreaterThan(0);
+    expect(every.parts.clean).toBeLessThan(1);
+    expect(every.score).toBeLessThan(1);
+    const none = await score("I could not find a list.");
+    expect(none).toMatchObject({ status: "failed", score: 0 });
   });
 });
 

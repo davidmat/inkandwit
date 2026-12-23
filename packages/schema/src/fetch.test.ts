@@ -61,6 +61,27 @@ describe("publicFetch (#248)", () => {
       return route ? route() : new Response("missing", { status: 404 });
     };
 
+  it("asks before each hop, and ends with what that throws", async () => {
+    const seen: string[] = [];
+    const refused = new Error("not there");
+    await expect(
+      publicFetch("https://a.example/", {
+        timeoutMs: 1000,
+        before: async (url) => {
+          if (url.hostname === "b.example") throw refused;
+        },
+        fetch: answering(
+          {
+            "https://a.example/": () =>
+              new Response(null, { status: 302, headers: { Location: "https://b.example/" } }),
+          },
+          seen,
+        ),
+      }),
+    ).rejects.toBe(refused);
+    expect(seen).toEqual(["https://a.example/"]);
+  });
+
   it("follows redirects by hand and answers with the last address", async () => {
     const seen: string[] = [];
     const { response, url } = await publicFetch("https://a.example/", {

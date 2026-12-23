@@ -4,7 +4,7 @@
  * 2. the web app's page carries the same commit in its library-commit meta tag;
  * 3. in a real browser, the web app loads and renders the API's commit, which proves the
  *    JavaScript loads and the browser can call the API (CORS included);
- * 4. the MCP Worker's and the model test bench's /health report the expected commit too;
+ * 4. the MCP Worker's, the model test bench's, the feeds Worker's and the keeper's /health report the expected commit too;
  * 5. the landing page carries the commit in its library-commit meta tag, like the web app, and
  *    sends noindex on staging only;
  * 6. the admin portal's /health reports the commit, and its door is shut: a visitor with no
@@ -12,7 +12,7 @@
  *    the answers forbid scripts and framing (decision 762).
  * Retries for up to six minutes while new custom domains and certificates come up: the first
  * production deploy saw TLS fail for about two minutes while its certificate was issued.
- * Usage: node scripts/check-deploy.ts <api-url> <web-url> <commit> [mcp-url] [bench-url] [site-url] [admin-url]
+ * Usage: node scripts/check-deploy.ts <api-url> <web-url> <commit> [mcp-url] [bench-url] [site-url] [admin-url] [feeds-url] [keeper-url]
  */
 import { chromium } from "playwright";
 
@@ -25,12 +25,16 @@ export async function check(
   benchUrl?: string,
   siteUrl?: string,
   adminUrl?: string,
+  feedsUrl?: string,
+  keeperUrl?: string,
 ) {
   for (const [name, url] of [
     ["API", apiUrl],
     ["MCP Worker", mcpUrl],
     ["Model test bench", benchUrl],
     ["Admin portal", adminUrl],
+    ["Feeds Worker", feedsUrl],
+    ["Keeper", keeperUrl],
   ] as const) {
     if (!url) continue;
     const health = (await (await fetchImpl(new URL("/health", url))).json()) as {
@@ -134,17 +138,29 @@ export const ATTEMPTS = 36;
 export const RETRY_DELAY_MS = 10_000;
 
 async function main() {
-  const [apiUrl, webUrl, commit, mcpUrl, benchUrl, siteUrl, adminUrl] = process.argv.slice(2);
+  const [apiUrl, webUrl, commit, mcpUrl, benchUrl, siteUrl, adminUrl, feedsUrl, keeperUrl] =
+    process.argv.slice(2);
   if (!apiUrl || !webUrl || !commit)
     throw new Error(
-      "Usage: check-deploy.ts <api-url> <web-url> <commit> [mcp-url] [bench-url] [site-url] [admin-url]",
+      "Usage: check-deploy.ts <api-url> <web-url> <commit> [mcp-url] [bench-url] [site-url] [admin-url] [feeds-url] [keeper-url]",
     );
   for (let attempt = 1; ; attempt++) {
     try {
-      await check(apiUrl, webUrl, commit, fetch, mcpUrl, benchUrl, siteUrl, adminUrl);
+      await check(
+        apiUrl,
+        webUrl,
+        commit,
+        fetch,
+        mcpUrl,
+        benchUrl,
+        siteUrl,
+        adminUrl,
+        feedsUrl,
+        keeperUrl,
+      );
       await checkInBrowser(webUrl, commit);
       console.log(
-        `API, web app, MCP Worker, bench, admin portal and landing page at ${commit}; the web app reaches the API at that commit; the admin portal's door is shut`,
+        `API, web app, MCP Worker, bench, admin portal, feeds Worker, keeper and landing page at ${commit}; the web app reaches the API at that commit; the admin portal's door is shut`,
       );
       return;
     } catch (error) {

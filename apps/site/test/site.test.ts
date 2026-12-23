@@ -12,7 +12,8 @@ import type { AddressInfo } from "node:net";
 import { extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Browser, chromium } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { controllerOf, withController } from "../controller";
 
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
 /** Where the API sends a browser after the request slip: `REQUEST_PAGES` in the API. */
@@ -32,6 +33,63 @@ const DEPLOYED = (name: "site-url" | "api-url") =>
   [...repo(".github/workflows/deploy.yml").matchAll(new RegExp(`${name}: (https://\\S+)`, "g"))]
     .map((m) => m[1] as string)
     .sort();
+
+describe("who answers for the data (decision 967)", () => {
+  const named = {
+    VITE_CONTROLLER_NAME: "Ada <Lovelace> & Co",
+    VITE_CONTACT_EMAIL: "ada@example.test",
+  };
+
+  it("is named by the deploy, escaped, with an address to write to", () => {
+    for (const page of ["privacy.html", "terms.html"]) {
+      const text = withController(repo(`apps/site/${page}`), controllerOf(named));
+      expect(text, page).toContain('<a href="mailto:ada@example.test">ada@example.test</a>');
+      expect(text, page).not.toContain("<!-- controller");
+      expect(text, page).not.toContain("no public contact address");
+    }
+    expect(withController("<!-- controller: who -->", controllerOf(named))).toContain(
+      "is Ada &lt;Lovelace&gt; &amp; Co, called the owner",
+    );
+  });
+
+  it("is said without a name while the deploy gives none, or only half of it", () => {
+    expect(controllerOf({})).toBeNull();
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(controllerOf({ ...named, VITE_CONTACT_EMAIL: "" })).toBeNull();
+    expect(controllerOf({ ...named, VITE_CONTACT_EMAIL: "no address" })).toBeNull();
+    expect(warned).toHaveBeenCalledTimes(2);
+    warned.mockRestore();
+    // The pages as built here, where nothing is set.
+    for (const page of ["privacy.html", "terms.html"]) {
+      expect(html(page), page).toContain("no public contact address yet");
+      expect(html(page), page).not.toMatch(/<!-- controller|mailto:/);
+    }
+    expect(html("privacy.html")).toContain("the one person who runs inkandwit.app");
+  });
+});
+
+describe("what the law asks the pages to say (milestone 20)", () => {
+  it("has the privacy policy's parts", () => {
+    const text = html("privacy.html");
+    for (const id of [
+      "controller",
+      "why",
+      "recipients",
+      "transfers",
+      "logs",
+      "rights",
+      "decisions",
+      "contact",
+    ])
+      expect(text, id).toContain(`id="${id}"`);
+    expect(text).toMatch(/standard contractual clauses/);
+    expect(text).toMatch(/data protection authority/);
+  });
+
+  it("has the minimum age in the terms", () => {
+    expect(html("terms.html")).toMatch(/must be 18 or older/);
+  });
+});
 
 describe("built pages", () => {
   it.each(PAGES)("%s carries the commit, a title and no script", (page) => {
@@ -157,6 +215,13 @@ const header = (name: string) =>
   readFileSync(join(DIST, "_headers"), "utf8").match(new RegExp(`${name}: (.+)`))?.[1];
 const CSP = header("Content-Security-Policy");
 const REFERRER = header("Referrer-Policy");
+
+it("may be framed by nobody, and is asked for over HTTPS alone (decision 1085)", () => {
+  expect(CSP).toContain("default-src 'none'");
+  expect(CSP).toContain("frame-ancestors 'none'");
+  expect(header("X-Content-Type-Options")).toBe("nosniff");
+  expect(header("Strict-Transport-Security")).toBeTruthy();
+});
 
 /**
  * Serves dist/ as Workers static assets would: /privacy is privacy.html, unknown is 404.html, and

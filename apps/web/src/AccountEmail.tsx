@@ -27,9 +27,15 @@ export function EmailSection({
   const [error, setError] = useState<string | null>(null);
   // The link was refused until Google confirms who is using the session.
   const [confirm, setConfirm] = useState(false);
+  // The one check this account is asked for, so the page names only that (#500).
+  const [check, setCheck] = useState<"passkey" | "google" | null>(null);
   useEffect(() => {
     api.me().then(setMe, () => {});
     api.accountEmail().then(setAccount, (e: Error) => setError(e.message));
+    api.signInWays().then(
+      (ways) => setCheck(ways.check === "google" ? "google" : "passkey"),
+      () => {},
+    );
   }, [api]);
 
   /** Asks for the link; without a passkey check in the last ten minutes, after the passkey. */
@@ -160,8 +166,12 @@ export function EmailSection({
       ) : null}
       {account ? (
         <p className="muted">
-          You may be asked for your passkey, or to continue with Google, first. The link goes to the
-          new address, and your account's address changes when you open it.
+          {check === "google"
+            ? "You may be asked to continue with Google first. "
+            : check === "passkey"
+              ? "You may be asked for your passkey first. "
+              : ""}
+          The link goes to the new address, and your account's address changes when you open it.
         </p>
       ) : null}
       {error ? <p role="alert">{error}</p> : null}

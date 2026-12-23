@@ -16,6 +16,7 @@ import {
   type Runner,
   replyText,
   requestQuestions,
+  THINKING_ROOM,
 } from "../src/models.ts";
 
 const config: WorkloadConfig = {
@@ -31,6 +32,7 @@ const config: WorkloadConfig = {
     agent: { input: 1, output: 1 },
     websearch: { input: 7000, output: 0 },
     describe: { input: 1, output: 1 },
+    recipe: { input: 1, output: 1 },
   },
   decide: { model: "decision-model", caseField: "input" },
   embed: { model: "embedding-model", protocol: "workers-ai", dimensions: 3, minSimilarity: 0.5 },
@@ -358,9 +360,11 @@ describe("models", () => {
       runner,
       g,
     );
-    expect(await models.chat("summarise", [{ role: "user", content: "hi" }], "standard")).toBe(
-      "answer",
-    );
+    expect(
+      await models.chat("summarise", [{ role: "user", content: "hi" }], "standard", {
+        maxTokens: 100,
+      }),
+    ).toBe("answer");
     expect(usage).toEqual([
       { input: 50, output: 0 },
       { input: 10, output: 45 },
@@ -827,9 +831,11 @@ describe("the admin's settings (decision 179)", () => {
       runner,
       g.gate,
     );
-    expect(await models.chat("summarise", [{ role: "user", content: "hi" }], "standard")).toBe(
-      "from the fallback",
-    );
+    expect(
+      await models.chat("summarise", [{ role: "user", content: "hi" }], "standard", {
+        maxTokens: 100,
+      }),
+    ).toBe("from the fallback");
     expect(tried).toEqual(["chat-a", "chat-b"]);
     expect(g.recorded).toHaveLength(1);
   });
@@ -856,7 +862,43 @@ describe("the admin's settings (decision 179)", () => {
         { role: "user", content: "u" },
       ],
       "standard",
+      { maxTokens: 100 },
     );
     expect(bodies[0]).toMatchObject({ system: "s", messages: [{ role: "user", content: "u" }] });
+  });
+
+  it("get room to think on top of the answer, and lose no JSON to the limit unseen (#526)", async () => {
+    const limits: unknown[] = [];
+    const models = new Models(
+      applySettings(config, {
+        relate: {
+          kind: "chat",
+          model: "anthropic/x",
+          fallback: "chat-b",
+          price: { input: 1, output: 1 },
+        },
+      }),
+      async (model, body) => {
+        limits.push((body as { max_tokens: number }).max_tokens);
+        const usage = { input_tokens: 1, output_tokens: 1 };
+        return model === "anthropic/x"
+          ? { content: [{ type: "text", text: '{"a": 1}, {"b' }], stop_reason: "max_tokens", usage }
+          : chatReply('{"a": 2}');
+      },
+      gate().gate,
+    );
+    const ask = [{ role: "user" as const, content: "u" }];
+    expect(await models.chatJson("relate", ask, "standard", { maxTokens: 100 })).toEqual({ a: 2 });
+    // Words that end early are still words.
+    expect(await models.chat("relate", ask, "standard", { maxTokens: 100 })).toContain('{"a": 1}');
+    expect(limits).toEqual(Array(3).fill(100 + THINKING_ROOM));
+  });
+
+  it.each([
+    [{ content: [], stop_reason: "max_tokens" }],
+    [{ choices: [{ message: { content: "" }, finish_reason: "length" }] }],
+    [{ candidates: [{ content: { parts: [] }, finishReason: "MAX_TOKENS" }] }],
+  ])("say that a reply of nothing ended at its limit: %j", (reply) => {
+    expect(() => replyText(reply)).toThrow("the model's reply was cut off at its limit");
   });
 });

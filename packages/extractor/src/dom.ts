@@ -1,5 +1,8 @@
+import { platformVideo, platformVideoPage } from "@library/schema/urls";
 import { parseHTML } from "linkedom";
 import { codeLanguage, codeText } from "./blocks";
+import { EMBEDDED, embeddedBlock, standInForEmbedded } from "./embedded";
+import { codeOfFile, normaliseEmbeds } from "./embeds";
 
 /** Parses an HTML document with linkedom, which runs in Workers, Node and the browser. */
 export function parseDocument(html: string): Document {
@@ -49,11 +52,57 @@ export function parseFragment(html: string): Element {
   return root;
 }
 
+/** Diagram languages' first words, which tell Mermaid's source from other text in its box. */
+const MERMAID =
+  /^\s*(?:---\n[\s\S]*?\n---\s*|%%[^\n]*\s*)*(?:graph|flowchart|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|pie|journey|gitGraph|mindmap|timeline|quadrantChart|requirementDiagram|sankey|xychart|block|packet|kanban|architecture|radar|treemap|C4\w+)\b/;
+
+/**
+ * Mermaid's diagrams (decision 1060). The source is what an item keeps, and the reader draws it:
+ * where a page holds only the source, in the box Mermaid's script looks for, it becomes a code
+ * block; where the page holds the drawing beside its source, the drawing goes. A drawing alone
+ * stays, out of the `<pre>` it was drawn into.
+ */
+export function normaliseMermaid(document: Document): void {
+  for (const box of Array.from(document.querySelectorAll("pre.mermaid, div.mermaid"))) {
+    const drawing = box.querySelector("svg");
+    if (drawing) {
+      if (box.tagName === "PRE") box.replaceWith(drawing);
+      continue;
+    }
+    const text = box.textContent ?? "";
+    if (box.querySelector("div, p, pre") || !MERMAID.test(text)) continue;
+    const pre = document.createElement("pre");
+    pre.textContent = text;
+    pre.setAttribute("data-lang", "mermaid");
+    box.replaceWith(pre);
+  }
+  // GitHub names the language of a diagram's source as no other code block does.
+  for (const pre of Array.from(document.querySelectorAll('pre[lang="mermaid"]')))
+    pre.setAttribute("data-lang", "mermaid");
+  const drawn = "svg.mermaid, svg[aria-roledescription], svg[id^='mermaid']";
+  for (const drawing of Array.from(document.querySelectorAll(drawn))) {
+    let box = drawing.parentElement;
+    for (let up = 0; box && up < 4; up++, box = box.parentElement) {
+      const sources = Array.from(box.querySelectorAll("pre"));
+      if (!sources.length) continue;
+      // The nearest code is its source only where the two are alone together.
+      if (
+        sources.length === 1 &&
+        codeLanguage(sources[0] as Element) === "mermaid" &&
+        box.querySelectorAll(drawn).length === 1
+      )
+        drawing.remove();
+      break;
+    }
+  }
+}
+
 /**
  * Replaces every code block's markup with its plain text and an explicit language class, so that
  * no extractor can drop highlighted tokens or re-guess the language.
  */
 export function normaliseCodeBlocks(document: Document): void {
+  normaliseMermaid(document);
   // CodeMirror editors (interactive examples) hold code as one element per line.
   for (const content of Array.from(document.querySelectorAll(".cm-content"))) {
     const lines = Array.from(content.querySelectorAll(".cm-line")).map(
@@ -84,17 +133,10 @@ export function normaliseCodeBlocks(document: Document): void {
     if (language) pre.setAttribute("data-lang", language);
     editor.replaceWith(pre);
   }
-  // GitHub sets a file (an embedded gist) as a table with a line-number cell and a code cell
+  // GitHub sets a file as a table with a line-number cell and a code cell
   // per line.
   for (const table of Array.from(document.querySelectorAll("table.js-file-line-container"))) {
-    const lines = Array.from(table.querySelectorAll("td.blob-code")).map(
-      (cell) => cell.textContent ?? "",
-    );
-    const pre = document.createElement("pre");
-    pre.textContent = lines.join("\n");
-    const extension = /\.(\w+)$/.exec(table.getAttribute("data-tagsearch-path") ?? "")?.[1];
-    if (extension) pre.setAttribute("data-lang", extension);
-    table.replaceWith(pre);
+    table.replaceWith(codeOfFile(table, table.getAttribute("data-tagsearch-path") ?? ""));
   }
   // Ace editors (Rust by Example's runnable examples) hold one element per line beside a
   // gutter of line numbers.
@@ -330,26 +372,44 @@ export interface LinkedMedia {
   contentUrl: string | null;
 }
 
-/** VideoObject and AudioObject entries of the page's JSON-LD, at the top level or in a graph. */
+/** The JSON-LD types of an episode, whose recording is its `audio` or `associatedMedia`. */
+const EPISODES = ["PodcastEpisode", "RadioEpisode", "Episode"];
+
+/**
+ * VideoObject and AudioObject entries of the page's JSON-LD, at the top level or in a graph, and
+ * the recording an episode names as its `audio` or `associatedMedia`: that one seldom has a name
+ * of its own, so it goes by its episode's (#515).
+ */
 function linkedMedia(document: Document): LinkedMedia[] {
   const found: LinkedMedia[] = [];
+  const typeOf = (entry: Record<string, unknown>) => {
+    const types = ([] as unknown[]).concat(entry["@type"] ?? []);
+    return types.includes("VideoObject") ? "video" : types.includes("AudioObject") ? "audio" : null;
+  };
   const visit = (node: unknown) => {
     if (Array.isArray(node)) return node.forEach(visit);
     if (!node || typeof node !== "object") return;
     const entry = node as Record<string, unknown>;
     if (Array.isArray(entry["@graph"])) visit(entry["@graph"]);
-    const types = ([] as unknown[]).concat(entry["@type"] ?? []);
-    const type = types.includes("VideoObject")
-      ? "video"
-      : types.includes("AudioObject")
-        ? "audio"
-        : null;
+    const type = typeOf(entry);
     if (type && typeof entry.name === "string")
       found.push({
         type,
         name: entry.name,
         contentUrl: typeof entry.contentUrl === "string" ? entry.contentUrl : null,
       });
+    const types = ([] as unknown[]).concat(entry["@type"] ?? []);
+    if (typeof entry.name !== "string" || !EPISODES.some((episode) => types.includes(episode)))
+      return;
+    for (const held of ([] as unknown[]).concat(entry.audio ?? [], entry.associatedMedia ?? [])) {
+      if (!held || typeof held !== "object") continue;
+      const recording = held as Record<string, unknown>;
+      // It goes by its episode's name, which is what tells that the page is that episode's: its
+      // own is often a file's name. One that names no file would make the page an episode with
+      // nothing to play, so it is left out.
+      if (typeOf(recording) !== "audio" || typeof recording.contentUrl !== "string") continue;
+      found.push({ type: "audio", name: entry.name, contentUrl: recording.contentUrl });
+    }
   };
   for (const script of Array.from(
     document.querySelectorAll('script[type="application/ld+json"]'),
@@ -402,7 +462,7 @@ const MAX_PLAYER_TEXT = 120;
  * hold only its player, whose caption repeats the page's description (the player is the item's
  * media, not its text).
  */
-export function removeNewsFurniture(document: Document): void {
+export function removeNewsFurniture(document: Document, url?: string): void {
   for (const el of Array.from(document.querySelectorAll("p, a, span, div"))) {
     if (!el.isConnected || el.children.length > 0) continue;
     if (AD_LABEL.test((el.textContent ?? "").replace(/\s+/g, " ").trim())) el.remove();
@@ -410,7 +470,12 @@ export function removeNewsFurniture(document: Document): void {
   // Players are taken out only on the page of a video or an episode, where the player is the
   // item's media; an article that embeds a clip keeps it and its caption.
   const ogType = document.querySelector('meta[property="og:type"]')?.getAttribute("content") ?? "";
-  if (!/^video/i.test(ogType) && ownMedia(document).length === 0) return;
+  const own = ownMedia(document);
+  if (!/^video/i.test(ogType) && own.length === 0) {
+    removeMainPlayer(document, own, false, url);
+    return;
+  }
+  let gone = false;
   for (const figure of Array.from(document.querySelectorAll("figure"))) {
     if (figure.querySelector("img, picture, svg, table, pre, math, blockquote")) continue;
     // A player's own text is a label or two ("Video", the title, "Listen · 64 min"); a figure
@@ -425,13 +490,81 @@ export function removeNewsFurniture(document: Document): void {
         /-(player|betamax|video|audio)\b/i.test(el.tagName),
       );
     // Its caption goes too: on news pages it repeats the standfirst and credits the video.
-    if (player) figure.remove();
+    if (player) {
+      figure.remove();
+      gone = true;
+    }
   }
+  removeMainPlayer(document, own, gone, url);
 }
 
-/** Every normalisation a generic extractor's input gets. */
-export function prepareForExtraction(document: Document): void {
-  removeNewsFurniture(document);
+/**
+ * On the page of a video or an episode the main player is the item's own, so the body does not
+ * repeat it: every player of a file the page names as its own goes, and else the first one of
+ * the page's kind (unless its figure already went, `gone`). The others are part of the text.
+ */
+function removeMainPlayer(
+  document: Document,
+  own: LinkedMedia[],
+  gone: boolean,
+  url = "https://page.invalid/",
+): void {
+  const metas = (...properties: string[]) =>
+    properties.flatMap((property) => {
+      const content = document
+        .querySelector(`meta[property="${property}"], meta[name="${property}"]`)
+        ?.getAttribute("content");
+      return content ? [content] : [];
+    });
+  const audio = metas("og:audio", "og:audio:url", "og:audio:secure_url");
+  // The same order as `findMedia`, which decides what the item is.
+  const kind = audio.length
+    ? "audio"
+    : metas("og:type").some((type) => /^video/i.test(type)) ||
+        own.some((media) => media.type === "video")
+      ? "video"
+      : own.length
+        ? "audio"
+        : null;
+  if (!kind) return;
+  /** An address as a player would be given it: a platform's player as the page of its video. */
+  const address = (value: string) => {
+    try {
+      const { href } = new URL(value, url);
+      const video = platformVideo(href);
+      return video ? platformVideoPage(video) : href;
+    } catch {
+      return value;
+    }
+  };
+  const named = new Set(
+    [
+      ...audio,
+      ...metas("og:video", "og:video:url", "og:video:secure_url"),
+      ...own.flatMap((media) => media.contentUrl ?? []),
+    ].map(address),
+  );
+  let first: Element | null = null;
+  for (const el of Array.from(document.querySelectorAll(EMBEDDED))) {
+    if (el.closest("noscript, template")) continue;
+    const block = embeddedBlock(el, url);
+    // A video fed by a script comes back as its poster, and is a player all the same.
+    const type = block?.type === "image" ? "video" : block?.type;
+    if (type !== "video" && type !== "audio") continue;
+    if (block && "src" in block && named.has(block.src)) {
+      el.remove();
+      if (type === kind) gone = true;
+    } else if (type === kind) first ??= el;
+  }
+  if (!gone) first?.remove();
+}
+
+/** Every normalisation a generic extractor's input gets; `url` is the page's address. */
+export function prepareForExtraction(document: Document, url?: string): void {
+  removeNewsFurniture(document, url);
+  normaliseMermaid(document);
+  normaliseEmbeds(document);
+  standInForEmbedded(document);
   normaliseFootnoteBacklinks(document);
   normaliseWidgets(document);
   normaliseCodeBlocks(document);

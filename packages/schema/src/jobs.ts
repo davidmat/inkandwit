@@ -19,6 +19,8 @@ export const JOB_NAMES = [
   "storage",
   // Before the removals: the day is counted with a leaving account's rows still there.
   "statistics",
+  // After the statistics, which count a day from rows this step deletes when they are old.
+  "retention",
   "removals",
 ] as const;
 export const JobName = z.enum(JOB_NAMES);

@@ -1,0 +1,2602 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="auto">
+<head>
+
+<link rel="preconnect" href="https://www.googletagmanager.com">
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#00add8">
+<link rel="canonical" href="https://go.dev/blog/all">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Material+Icons">
+<link rel="stylesheet" href="/css/styles.css">
+<link rel="icon" href="/images/favicon-gopher.png">
+<link rel="apple-touch-icon" href="/images/favicon-gopher-plain.png"/>
+<link rel="icon" href="/images/favicon-gopher.svg" type="image/svg+xml">
+<link rel="me" href="https://hachyderm.io/@golang">
+
+<link rel="alternate" title="The Go Blog" type="application/atom+xml" href="/blog/feed.atom">
+
+<meta name="og:url" content="https://go.dev/blog/all">
+<meta name="og:title" content="Blog Index - The Go Programming Language">
+<title>Blog Index - The Go Programming Language</title>
+
+<meta name="og:image" content="https://go.dev/doc/gopher/gopher5logo.jpg">
+<meta name="twitter:image" content="https://go.dev/doc/gopher/runningsquare.jpg">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:site" content="@golang">
+</head>
+<body class="Site">
+
+<header class="Site-header js-siteHeader">
+  <div class="Header Header--dark">
+    <nav class="Header-nav">
+      <a href="/">
+        <img
+          class="js-headerLogo Header-logo"
+          src="/images/go-logo-white.svg"
+          alt="Go">
+      </a>
+      <div class="skip-navigation-wrapper">
+        <a class="skip-to-content-link" aria-label="Skip to main content" href="#main-content"> Skip to Main Content </a>
+      </div>
+      <div class="Header-rightContent">
+        <ul class="Header-menu">
+          <li class="Header-menuItem ">
+            <a href="#"  class="js-desktop-menu-hover" aria-label=Why&#32;Go aria-describedby="dropdown-description">
+              Why Go <i class="material-icons" aria-hidden="true">arrow_drop_down</i>
+            </a>
+            <div class="screen-reader-only" id="dropdown-description" hidden>
+              Press Enter to activate/deactivate dropdown
+            </div>
+              <ul class="Header-submenu js-desktop-submenu-hover" aria-label="submenu">
+                  <li class="Header-submenuItem">
+                    <div>
+                        <a href="/solutions/case-studies">
+                          Case Studies
+
+                        </a>
+                    </div>
+                    <p>Common problems companies solve with Go</p>
+                  </li>
+                  <li class="Header-submenuItem">
+                    <div>
+                        <a href="/solutions/use-cases">
+                          Use Cases
+
+                        </a>
+                    </div>
+                    <p>Stories about how and why companies use Go</p>
+                  </li>
+                  <li class="Header-submenuItem">
+                    <div>
+                        <a href="/security/">
+                          Security
+
+                        </a>
+                    </div>
+                    <p>How Go can help keep you secure by default</p>
+                  </li>
+              </ul>
+          </li>
+          <li class="Header-menuItem ">
+            <a href="/learn/"  aria-label=Learn aria-describedby="dropdown-description">
+              Learn
+            </a>
+            <div class="screen-reader-only" id="dropdown-description" hidden>
+              Press Enter to activate/deactivate dropdown
+            </div>
+          </li>
+          <li class="Header-menuItem ">
+            <a href="#"  class="js-desktop-menu-hover" aria-label=Docs aria-describedby="dropdown-description">
+              Docs <i class="material-icons" aria-hidden="true">arrow_drop_down</i>
+            </a>
+            <div class="screen-reader-only" id="dropdown-description" hidden>
+              Press Enter to activate/deactivate dropdown
+            </div>
+              <ul class="Header-submenu js-desktop-submenu-hover" aria-label="submenu">
+                  <li class="Header-submenuItem">
+                    <div>
+                        <a href="/ref/spec">
+                          Go Spec
+
+                        </a>
+                    </div>
+                    <p>The official Go language specification</p>
+                  </li>
+                  <li class="Header-submenuItem">
+                    <div>
+                        <a href="/doc">
+                          Go User Manual
+
+                        </a>
+                    </div>
+                    <p>A complete introduction to building software with Go</p>
+                  </li>
+                  <li class="Header-submenuItem">
+                    <div>
+                        <a href="https://pkg.go.dev/std">
+                          Standard library
+
+                        </a>
+                    </div>
+                    <p>Reference documentation for Go&#39;s standard library</p>
+                  </li>
+                  <li class="Header-submenuItem">
+                    <div>
+                        <a href="/doc/devel/release">
+                          Release Notes
+
+                        </a>
+                    </div>
+                    <p>Learn what&#39;s new in each Go release</p>
+                  </li>
+                  <li class="Header-submenuItem">
+                    <div>
+                        <a href="/doc/effective_go">
+                          Effective Go
+
+                        </a>
+                    </div>
+                    <p>Tips for writing clear, performant, and idiomatic Go code</p>
+                  </li>
+              </ul>
+          </li>
+          <li class="Header-menuItem ">
+            <a href="https://pkg.go.dev"  aria-label=Packages aria-describedby="dropdown-description">
+              Packages
+            </a>
+            <div class="screen-reader-only" id="dropdown-description" hidden>
+              Press Enter to activate/deactivate dropdown
+            </div>
+          </li>
+          <li class="Header-menuItem ">
+            <a href="#"  class="js-desktop-menu-hover" aria-label=Community aria-describedby="dropdown-description">
+              Community <i class="material-icons" aria-hidden="true">arrow_drop_down</i>
+            </a>
+            <div class="screen-reader-only" id="dropdown-description" hidden>
+              Press Enter to activate/deactivate dropdown
+            </div>
+              <ul class="Header-submenu js-desktop-submenu-hover" aria-label="submenu">
+                  <li class="Header-submenuItem">
+                    <div>
+                        <a href="/talks/">
+                          Recorded Talks
+
+                        </a>
+                    </div>
+                    <p>Videos from prior events</p>
+                  </li>
+                  <li class="Header-submenuItem">
+                    <div>
+                        <a href="https://www.meetup.com/pro/go">
+                          Meetups
+                           <i class="material-icons">open_in_new</i>
+                        </a>
+                    </div>
+                    <p>Meet other local Go developers</p>
+                  </li>
+                  <li class="Header-submenuItem">
+                    <div>
+                        <a href="/wiki/Conferences">
+                          Conferences
+                           <i class="material-icons">open_in_new</i>
+                        </a>
+                    </div>
+                    <p>Learn and network with Go developers from around the world</p>
+                  </li>
+                  <li class="Header-submenuItem">
+                    <div>
+                        <a href="/blog">
+                          Go blog
+
+                        </a>
+                    </div>
+                    <p>The Go project&#39;s official blog.</p>
+                  </li>
+                  <li class="Header-submenuItem">
+                    <div>
+                        <a href="/help">
+                          Go project
+
+                        </a>
+                    </div>
+                    <p>Get help and stay informed from Go</p>
+                  </li>
+                  <li class="Header-submenuItem">
+                    <div>
+                        Get connected
+                    </div>
+                    <p></p>
+                      <div class="Header-socialIcons">
+
+                        <a class="Header-socialIcon" aria-label="Get connected with google-groups (Opens in new window)" href="https://groups.google.com/g/golang-nuts"><img src="/images/logos/social/google-groups.svg" /></a>
+                        <a class="Header-socialIcon" aria-label="Get connected with github (Opens in new window)" href="https://github.com/golang"><img src="/images/logos/social/github.svg" /></a>
+                        <a class="Header-socialIcon" aria-label="Get connected with bluesky (Opens in new window)" href="https://bsky.app/profile/golang.org"><img src="/images/logos/social/bluesky.svg" /></a>
+                        <a class="Header-socialIcon" aria-label="Get connected with mastodon (Opens in new window)" href="https://hachyderm.io/@golang"><img src="/images/logos/social/mastodon.svg" /></a>
+                        <a class="Header-socialIcon" aria-label="Get connected with twitter (Opens in new window)" href="https://twitter.com/golang"><img src="/images/logos/social/twitter.svg" /></a>
+                        <a class="Header-socialIcon" aria-label="Get connected with reddit (Opens in new window)" href="https://www.reddit.com/r/golang/"><img src="/images/logos/social/reddit.svg" /></a>
+                        <a class="Header-socialIcon" aria-label="Get connected with slack (Opens in new window)" href="https://invite.slack.golangbridge.org/"><img src="/images/logos/social/slack.svg" /></a>
+                        <a class="Header-socialIcon" aria-label="Get connected with stack-overflow (Opens in new window)" href="https://stackoverflow.com/tags/go"><img src="/images/logos/social/stack-overflow.svg" /></a>
+                      </div>
+                  </li>
+              </ul>
+          </li>
+        </ul>
+        <button class="Header-navOpen js-headerMenuButton Header-navOpen--white" aria-label="Open navigation.">
+        </button>
+      </div>
+    </nav>
+
+  </div>
+</header>
+<aside class="NavigationDrawer js-header">
+  <nav class="NavigationDrawer-nav">
+    <div class="NavigationDrawer-header">
+      <a href="/">
+        <img class="NavigationDrawer-logo" src="/images/go-logo-blue.svg" alt="Go.">
+      </a>
+    </div>
+    <ul class="NavigationDrawer-list">
+
+          <li class="NavigationDrawer-listItem js-mobile-subnav-trigger  NavigationDrawer-hasSubnav">
+            <a href="#"><span>Why Go</span> <i class="material-icons">navigate_next</i></a>
+
+            <div class="NavigationDrawer NavigationDrawer-submenuItem">
+              <nav class="NavigationDrawer-nav">
+                <div class="NavigationDrawer-header">
+                  <a href="#"><i class="material-icons">navigate_before</i>Why Go</a>
+                </div>
+                <ul class="NavigationDrawer-list">
+                    <li class="NavigationDrawer-listItem">
+                        <a href="/solutions/case-studies">
+                          Case Studies
+
+                        </a>
+
+                    </li>
+                    <li class="NavigationDrawer-listItem">
+                        <a href="/solutions/use-cases">
+                          Use Cases
+
+                        </a>
+
+                    </li>
+                    <li class="NavigationDrawer-listItem">
+                        <a href="/security/">
+                          Security
+
+                        </a>
+
+                    </li>
+                </ul>
+              </div>
+            </div>
+          </li>
+
+          <li class="NavigationDrawer-listItem ">
+            <a href="/learn/">Learn</a>
+          </li>
+
+          <li class="NavigationDrawer-listItem js-mobile-subnav-trigger  NavigationDrawer-hasSubnav">
+            <a href="#"><span>Docs</span> <i class="material-icons">navigate_next</i></a>
+
+            <div class="NavigationDrawer NavigationDrawer-submenuItem">
+              <nav class="NavigationDrawer-nav">
+                <div class="NavigationDrawer-header">
+                  <a href="#"><i class="material-icons">navigate_before</i>Docs</a>
+                </div>
+                <ul class="NavigationDrawer-list">
+                    <li class="NavigationDrawer-listItem">
+                        <a href="/ref/spec">
+                          Go Spec
+
+                        </a>
+
+                    </li>
+                    <li class="NavigationDrawer-listItem">
+                        <a href="/doc">
+                          Go User Manual
+
+                        </a>
+
+                    </li>
+                    <li class="NavigationDrawer-listItem">
+                        <a href="https://pkg.go.dev/std">
+                          Standard library
+
+                        </a>
+
+                    </li>
+                    <li class="NavigationDrawer-listItem">
+                        <a href="/doc/devel/release">
+                          Release Notes
+
+                        </a>
+
+                    </li>
+                    <li class="NavigationDrawer-listItem">
+                        <a href="/doc/effective_go">
+                          Effective Go
+
+                        </a>
+
+                    </li>
+                </ul>
+              </div>
+            </div>
+          </li>
+
+          <li class="NavigationDrawer-listItem ">
+            <a href="https://pkg.go.dev">Packages</a>
+          </li>
+
+          <li class="NavigationDrawer-listItem js-mobile-subnav-trigger  NavigationDrawer-hasSubnav">
+            <a href="#"><span>Community</span> <i class="material-icons">navigate_next</i></a>
+
+            <div class="NavigationDrawer NavigationDrawer-submenuItem">
+              <nav class="NavigationDrawer-nav">
+                <div class="NavigationDrawer-header">
+                  <a href="#"><i class="material-icons">navigate_before</i>Community</a>
+                </div>
+                <ul class="NavigationDrawer-list">
+                    <li class="NavigationDrawer-listItem">
+                        <a href="/talks/">
+                          Recorded Talks
+
+                        </a>
+
+                    </li>
+                    <li class="NavigationDrawer-listItem">
+                        <a href="https://www.meetup.com/pro/go">
+                          Meetups
+                           <i class="material-icons">open_in_new</i>
+                        </a>
+
+                    </li>
+                    <li class="NavigationDrawer-listItem">
+                        <a href="/wiki/Conferences">
+                          Conferences
+                           <i class="material-icons">open_in_new</i>
+                        </a>
+
+                    </li>
+                    <li class="NavigationDrawer-listItem">
+                        <a href="/blog">
+                          Go blog
+
+                        </a>
+
+                    </li>
+                    <li class="NavigationDrawer-listItem">
+                        <a href="/help">
+                          Go project
+
+                        </a>
+
+                    </li>
+                    <li class="NavigationDrawer-listItem">
+                        <div>Get connected</div>
+                        <div class="Header-socialIcons">
+
+                            <a class="Header-socialIcon" href="https://groups.google.com/g/golang-nuts"><img src="/images/logos/social/google-groups.svg" /></a>
+                            <a class="Header-socialIcon" href="https://github.com/golang"><img src="/images/logos/social/github.svg" /></a>
+                            <a class="Header-socialIcon" href="https://bsky.app/profile/golang.org"><img src="/images/logos/social/bluesky.svg" /></a>
+                            <a class="Header-socialIcon" href="https://hachyderm.io/@golang"><img src="/images/logos/social/mastodon.svg" /></a>
+                            <a class="Header-socialIcon" href="https://twitter.com/golang"><img src="/images/logos/social/twitter.svg" /></a>
+                            <a class="Header-socialIcon" href="https://www.reddit.com/r/golang/"><img src="/images/logos/social/reddit.svg" /></a>
+                            <a class="Header-socialIcon" href="https://invite.slack.golangbridge.org/"><img src="/images/logos/social/slack.svg" /></a>
+                            <a class="Header-socialIcon" href="https://stackoverflow.com/tags/go"><img src="/images/logos/social/stack-overflow.svg" /></a>
+                        </div>
+                    </li>
+                </ul>
+              </div>
+            </div>
+          </li>
+
+    </ul>
+  </nav>
+</aside>
+<div class="NavigationDrawer-scrim js-scrim" role="presentation"></div>
+<main class="SiteContent SiteContent--default" id="main-content">
+
+<div id="blog"><div id="content">
+  <div id="content">
+
+    <div class="Article" data-slug="/blog/all">
+
+    <h1 class="small"><a href="/blog/">The Go Blog</a></h1>
+
+    <h1>Blog Index</h1>
+
+      <div class='markdown'>
+<div id="blogindex">
+<p class="blogtitle">
+  <a href="/blog/go-256ecc-pqc">Go, 256-bit ECC, and Post-Quantum Cryptography</a>, <span class="date">17 December 2026</span><br>
+  <span class="author">Filippo Valsorda (Geomys) and Neal Patel (Google)<br></span>
+</p>
+<p class="blogsummary">
+  How the latest Go release incorporates the NSA’s guidance towards post-quantum cryptography.
+</p>
+<p class="blogtitle">
+  <a href="/blog/llm-era">Go Contributions in the LLM Era</a>, <span class="date">14 December 2026</span><br>
+  <span class="author">The Go team<br></span>
+</p>
+<p class="blogsummary">
+  Expectations of and policy for LLM-generated contributions to Go.
+</p>
+<p class="blogtitle">
+  <a href="/blog/17years">Go Turns 17</a>, <span class="date">10 November 2026</span><br>
+  <span class="author">Austin Clements, for the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Happy Birthday, Go!
+</p>
+<p class="blogtitle">
+  <a href="/blog/jsonv2">A new Go API for JSON</a>, <span class="date">4 November 2026</span><br>
+  <span class="author">Michael Pratt, Joe Tsai, Daniel Martí, Johan Brandhorst-Satzkorn, Roger Peppe, Chris Hines,  and Damien Neil<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.27 introduces new encoding/json/v2 and encoding/json/jsontext packages.
+</p>
+<p class="blogtitle">
+  <a href="/blog/emudhra-incident">Our Response To The eMudhra Key Disclosure Incident</a>, <span class="date">26 October 2026</span><br>
+  <span class="author">Roland Shoemaker, on behalf of the Go Security team<br></span>
+</p>
+<p class="blogsummary">
+  How the Go team responded to the eMudhra certificate compromise with our first-ever URGENT track security release.
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2026-announce">Help set Go&#39;s priorities for next year</a>, <span class="date">21 October 2026</span><br>
+  <span class="author">Cameron Balahan, on behalf of the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Share your experience with Go in the 2026 Go Developer Survey, open through November 3.
+</p>
+<p class="blogtitle">
+  <a href="/blog/interactive-refactoring">Interactive refactoring in gopls</a>, <span class="date">16 October 2026</span><br>
+  <span class="author">Hongxiang Jiang<br></span>
+</p>
+<p class="blogsummary">
+  Introducing interactive refactoring in gopls and the LSP: a new capability that brings dynamic, multi-step refactorings into your favorite editor.
+</p>
+<p class="blogtitle">
+  <a href="/blog/http-connection-reuse">Better HTTP/1 connection reuse</a>, <span class="date">14 October 2026</span><br>
+  <span class="author">Nicholas Husin and Damien Neil<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.27 includes a change to the HTTP client that can make programs sending many sequential HTTP/1 requests significantly faster.
+</p>
+<p class="blogtitle">
+  <a href="/blog/archsimd">Arch-specific SIMD in Go</a>, <span class="date">2 October 2026</span><br>
+  <span class="author">Junyang Shao and David Chase<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.27 introduces experimental arch-specific SIMD vector APIs
+</p>
+<p class="blogtitle">
+  <a href="/blog/simd-experiment">Platform-independent SIMD in Go</a>, <span class="date">24 September 2026</span><br>
+  <span class="author">David Chase and Junyang Shao<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.27 adds an experimental platform-agnostic SIMD API
+</p>
+<p class="blogtitle">
+  <a href="/blog/size-specialized-allocations">Size-Specialized Memory Allocation</a>, <span class="date">16 September 2026</span><br>
+  <span class="author">Michael Matloob<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.27 improves performance of small allocations using size-specialized allocation functions.
+</p>
+<p class="blogtitle">
+  <a href="/blog/goroutine-leak-profiles">Goroutine Leak Profiles</a>, <span class="date">2 September 2026</span><br>
+  <span class="author">Vlad Saioc<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.27 includes new goroutine leak profiles.
+</p>
+<p class="blogtitle">
+  <a href="/blog/generic-methods">Generic Methods</a>, <span class="date">26 August 2026</span><br>
+  <span class="author">Mark Freeman<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.27 adds generic methods—a highly desired language feature.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.27">Go 1.27 is released</a>, <span class="date">19 August 2026</span><br>
+  <span class="author">Nicholas Husin, on behalf of the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.27 adds generic methods, encoding/json/v2 package, uuid package, faster memory allocation, goroutine leak profiles, and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/pkgsite-api">Introducing the pkg.go.dev API</a>, <span class="date">21 May 2026</span><br>
+  <span class="author">Ethan Lee, Hana Kim,  and Jonathan Amsterdam<br></span>
+</p>
+<p class="blogsummary">
+  Introducing the new programmatic API for pkg.go.dev, allowing developers to fetch package and module data directly.
+</p>
+<p class="blogtitle">
+  <a href="/blog/type-construction-and-cycle-detection">Type Construction and Cycle Detection</a>, <span class="date">24 March 2026</span><br>
+  <span class="author">Mark Freeman<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.26 simplifies type construction and enhances cycle detection for certain kinds of recursive types.
+</p>
+<p class="blogtitle">
+  <a href="/blog/inliner">//go:fix inline and the source-level inliner</a>, <span class="date">10 March 2026</span><br>
+  <span class="author">Alan Donovan<br></span>
+</p>
+<p class="blogsummary">
+  How Go 1.26&#39;s source-level inliner works, and how it can help you with self-service API migrations.
+</p>
+<p class="blogtitle">
+  <a href="/blog/allocation-optimizations">Allocating on the Stack</a>, <span class="date">27 February 2026</span><br>
+  <span class="author">Keith Randall<br></span>
+</p>
+<p class="blogsummary">
+  A description of some of the recent changes to do allocations on the stack instead of the heap.
+</p>
+<p class="blogtitle">
+  <a href="/blog/gofix">Using go fix to modernize Go code</a>, <span class="date">17 February 2026</span><br>
+  <span class="author">Alan Donovan<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.26 includes a new implementation of go fix that can help you use more modern features of Go.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.26">Go 1.26 is released</a>, <span class="date">10 February 2026</span><br>
+  <span class="author">Carlos Amedee, on behalf of the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.26 adds a new garbage collector, cgo overhead reduction, experimental simd/archsimd package, experimental runtime/secret package, and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2025">Results from the 2025 Go Developer Survey</a>, <span class="date">21 January 2026</span><br>
+  <span class="author">Todd Kulesza, on behalf of the Go team<br></span>
+</p>
+<p class="blogsummary">
+  The 2025 Go Developer Survey results, focused on developer sentiment towards Go, use cases, challenges, and developer environments.
+</p>
+<p class="blogtitle">
+  <a href="/blog/16years">Go’s Sweet 16</a>, <span class="date">14 November 2025</span><br>
+  <span class="author">Austin Clements, for the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Happy Birthday, Go!
+</p>
+<p class="blogtitle">
+  <a href="/blog/greenteagc">The Green Tea Garbage Collector</a>, <span class="date">29 October 2025</span><br>
+  <span class="author">Michael Knyszek and Austin Clements<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.25 includes a new experimental garbage collector, Green Tea.
+</p>
+<p class="blogtitle">
+  <a href="/blog/flight-recorder">Flight Recorder in Go 1.25</a>, <span class="date">26 September 2025</span><br>
+  <span class="author">Carlos Amedee and Michael Knyszek<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.25 introduces a new tool in the diagnostic toolbox, flight recording.
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2025-announce">It&#39;s survey time! How has Go has been working out for you?</a>, <span class="date">16 September 2025</span><br>
+  <span class="author">Todd Kulesza, on behalf of the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Help shape the future of Go
+</p>
+<p class="blogtitle">
+  <a href="/blog/jsonv2-exp">A new experimental Go API for JSON</a>, <span class="date">9 September 2025</span><br>
+  <span class="author">Joe Tsai, Daniel Martí, Johan Brandhorst-Satzkorn, Roger Peppe, Chris Hines,  and Damien Neil<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.25 introduces experimental support for encoding/json/jsontext and encoding/json/v2 packages.
+</p>
+<p class="blogtitle">
+  <a href="/blog/testing-time">Testing Time (and other asynchronicities)</a>, <span class="date">26 August 2025</span><br>
+  <span class="author">Damien Neil<br></span>
+</p>
+<p class="blogsummary">
+  A discussion of testing asynchronous code and an exploration of the `testing/synctest` package. Based on the GopherCon Europe 2025 talk with the same title.
+</p>
+<p class="blogtitle">
+  <a href="/blog/container-aware-gomaxprocs">Container-aware GOMAXPROCS</a>, <span class="date">20 August 2025</span><br>
+  <span class="author">Michael Pratt and Carlos Amedee<br></span>
+</p>
+<p class="blogsummary">
+  New GOMAXPROCS defaults in Go 1.25 improve behavior in containers.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.25">Go 1.25 is released</a>, <span class="date">12 August 2025</span><br>
+  <span class="author">Dmitri Shuralyov, on behalf of the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.25 adds container-aware GOMAXPROCS, testing/synctest package, experimental GC, experimental encoding/json/v2, and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/fips140">The FIPS 140-3 Go Cryptographic Module</a>, <span class="date">15 July 2025</span><br>
+  <span class="author">Filippo Valsorda (Geomys), Daniel McCarney (Geomys),  and Roland Shoemaker (Google)<br></span>
+</p>
+<p class="blogsummary">
+  Go now has a built-in, native FIPS 140-3 compliant mode.
+</p>
+<p class="blogtitle">
+  <a href="/blog/generic-interfaces">Generic interfaces</a>, <span class="date">7 July 2025</span><br>
+  <span class="author">Axel Wagner<br></span>
+</p>
+<p class="blogsummary">
+  Adding type parameters to interface types is surprisingly powerful
+</p>
+<p class="blogtitle">
+  <a href="/blog/error-syntax">[ On | No ] syntactic support for error handling</a>, <span class="date">3 June 2025</span><br>
+  <span class="author">Robert Griesemer<br></span>
+</p>
+<p class="blogsummary">
+  Go team plans around error handling support
+</p>
+<p class="blogtitle">
+  <a href="/blog/tob-crypto-audit">Go Cryptography Security Audit</a>, <span class="date">19 May 2025</span><br>
+  <span class="author">Roland Shoemaker and Filippo Valsorda<br></span>
+</p>
+<p class="blogsummary">
+  Go&#39;s cryptography libraries underwent an audit by Trail of Bits.
+</p>
+<p class="blogtitle">
+  <a href="/blog/testing-b-loop">More predictable benchmarking with testing.B.Loop</a>, <span class="date">2 April 2025</span><br>
+  <span class="author">Junyang Shao<br></span>
+</p>
+<p class="blogsummary">
+  Better benchmark looping in Go 1.24.
+</p>
+<p class="blogtitle">
+  <a href="/blog/coretypes">Goodbye core types - Hello Go as we know and love it!</a>, <span class="date">26 March 2025</span><br>
+  <span class="author">Robert Griesemer<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.25 simplifies the language spec by removing the notion of core types
+</p>
+<p class="blogtitle">
+  <a href="/blog/osroot">Traversal-resistant file APIs</a>, <span class="date">12 March 2025</span><br>
+  <span class="author">Damien Neil<br></span>
+</p>
+<p class="blogsummary">
+  New file access APIs in Go 1.24.
+</p>
+<p class="blogtitle">
+  <a href="/blog/cleanups-and-weak">From unique to cleanups and weak: new low-level tools for efficiency</a>, <span class="date">6 March 2025</span><br>
+  <span class="author">Michael Knyszek<br></span>
+</p>
+<p class="blogsummary">
+  Weak pointers and better finalization in Go 1.24.
+</p>
+<p class="blogtitle">
+  <a href="/blog/swisstable">Faster Go maps with Swiss Tables</a>, <span class="date">26 February 2025</span><br>
+  <span class="author">Michael Pratt<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.24 improves map performance with a brand new map implementation
+</p>
+<p class="blogtitle">
+  <a href="/blog/synctest">Testing concurrent code with testing/synctest</a>, <span class="date">19 February 2025</span><br>
+  <span class="author">Damien Neil<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.24 contains an experimental package to aid in testing concurrent code.
+</p>
+<p class="blogtitle">
+  <a href="/blog/wasmexport">Extensible Wasm Applications with Go</a>, <span class="date">13 February 2025</span><br>
+  <span class="author">Cherry Mui<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.24 enhances WebAssembly capabilities with function export and reactor mode
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.24">Go 1.24 is released!</a>, <span class="date">11 February 2025</span><br>
+  <span class="author">Junyang Shao, on behalf of the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.24 brings generic type aliases, map performance improvements, FIPS 140 compliance and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2024-h2-results">Go Developer Survey 2024 H2 Results</a>, <span class="date">20 December 2024</span><br>
+  <span class="author">Alice Merrick<br></span>
+</p>
+<p class="blogsummary">
+  What we learned from our 2024 H2 developer survey
+</p>
+<p class="blogtitle">
+  <a href="/blog/protobuf-opaque">Go Protobuf: The new Opaque API</a>, <span class="date">16 December 2024</span><br>
+  <span class="author">Michael Stapelberg<br></span>
+</p>
+<p class="blogsummary">
+  We are adding a new generated code API to Go Protobuf.
+</p>
+<p class="blogtitle">
+  <a href="/blog/15years">Go Turns 15</a>, <span class="date">11 November 2024</span><br>
+  <span class="author">Austin Clements, for the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Happy 15th birthday, Go!
+</p>
+<p class="blogtitle">
+  <a href="/blog/alias-names">What&#39;s in an (Alias) Name?</a>, <span class="date">17 September 2024</span><br>
+  <span class="author">Robert Griesemer<br></span>
+</p>
+<p class="blogsummary">
+  A description of generic alias types, a planned feature for Go 1.24
+</p>
+<p class="blogtitle">
+  <a href="/blog/llmpowered">Building LLM-powered applications in Go</a>, <span class="date">12 September 2024</span><br>
+  <span class="author">Eli Bendersky<br></span>
+</p>
+<p class="blogsummary">
+  LLM-powered applications in Go using Gemini, langchaingo and Genkit
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2024-h2">Share your feedback about developing with Go</a>, <span class="date">9 September 2024</span><br>
+  <span class="author">Alice Merrick, for the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Help shape the future of Go by sharing your thoughts via the Go Developer Survey
+</p>
+<p class="blogtitle">
+  <a href="/blog/gotelemetry">Telemetry in Go 1.23 and beyond</a>, <span class="date">3 September 2024</span><br>
+  <span class="author">Robert Findley<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.23 includes opt-in telemetry for the Go toolchain.
+</p>
+<p class="blogtitle">
+  <a href="/blog/unique">New unique package</a>, <span class="date">27 August 2024</span><br>
+  <span class="author">Michael Knyszek<br></span>
+</p>
+<p class="blogsummary">
+  New package for interning in Go 1.23.
+</p>
+<p class="blogtitle">
+  <a href="/blog/range-functions">Range Over Function Types</a>, <span class="date">20 August 2024</span><br>
+  <span class="author">Ian Lance Taylor<br></span>
+</p>
+<p class="blogsummary">
+  A description of range over function types, a new feature in Go 1.23.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.23">Go 1.23 is released</a>, <span class="date">13 August 2024</span><br>
+  <span class="author">Dmitri Shuralyov, on behalf of the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.23 adds iterators, continues loop enhancements, improves compatibility, and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/chacha8rand">Secure Randomness in Go 1.22</a>, <span class="date">2 May 2024</span><br>
+  <span class="author">Russ Cox and Filippo Valsorda<br></span>
+</p>
+<p class="blogsummary">
+  ChaCha8Rand is a new cryptographically secure pseudorandom number generator used in Go 1.22.
+</p>
+<p class="blogtitle">
+  <a href="/blog/randv2">Evolving the Go Standard Library with math/rand/v2</a>, <span class="date">1 May 2024</span><br>
+  <span class="author">Russ Cox<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.22 adds math/rand/v2 and charts a course for the evolution of the Go standard library.
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2024-h1-results">Go Developer Survey 2024 H1 Results</a>, <span class="date">9 April 2024</span><br>
+  <span class="author">Alice Merrick and Todd Kulesza<br></span>
+</p>
+<p class="blogsummary">
+  What we learned from our 2024 H1 developer survey
+</p>
+<p class="blogtitle">
+  <a href="/blog/execution-traces-2024">More powerful Go execution traces</a>, <span class="date">14 March 2024</span><br>
+  <span class="author">Michael Knyszek<br></span>
+</p>
+<p class="blogsummary">
+  New features and improvements to execution traces from the last year.
+</p>
+<p class="blogtitle">
+  <a href="/blog/generic-slice-functions">Robust generic functions on slices</a>, <span class="date">22 February 2024</span><br>
+  <span class="author">Valentin Deleplace<br></span>
+</p>
+<p class="blogsummary">
+  Avoiding memory leaks in the slices package.
+</p>
+<p class="blogtitle">
+  <a href="/blog/routing-enhancements">Routing Enhancements for Go 1.22</a>, <span class="date">13 February 2024</span><br>
+  <span class="author">Jonathan Amsterdam, on behalf of the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.22&#39;s additions to patterns for HTTP routes.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.22">Go 1.22 is released!</a>, <span class="date">6 February 2024</span><br>
+  <span class="author">Eli Bendersky, on behalf of the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.22 enhances for loops, brings new standard library functionality and improves performance.
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2024-h1">Share your feedback about developing with Go</a>, <span class="date">23 January 2024</span><br>
+  <span class="author">Alice Merrick, for the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Help shape the future of Go by sharing your thoughts via the Go Developer Survey
+</p>
+<p class="blogtitle">
+  <a href="/blog/deadcode">Finding unreachable functions with deadcode</a>, <span class="date">12 December 2023</span><br>
+  <span class="author">Alan Donovan<br></span>
+</p>
+<p class="blogsummary">
+  deadcode is a new command to help identify functions that cannot be called.
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2023-h2-results">Go Developer Survey 2023 H2 Results</a>, <span class="date">5 December 2023</span><br>
+  <span class="author">Todd Kulesza<br></span>
+</p>
+<p class="blogsummary">
+  What we learned from our 2023 H2 developer survey
+</p>
+<p class="blogtitle">
+  <a href="/blog/14years">Fourteen Years of Go</a>, <span class="date">10 November 2023</span><br>
+  <span class="author">Russ Cox, for the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Happy Birthday, Go!
+</p>
+<p class="blogtitle">
+  <a href="/blog/type-inference">Everything You Always Wanted to Know About Type Inference - And a Little Bit More</a>, <span class="date">9 October 2023</span><br>
+  <span class="author">Robert Griesemer<br></span>
+</p>
+<p class="blogsummary">
+  A description of how type inference for Go works. Based on the GopherCon 2023 talk with the same title.
+</p>
+<p class="blogtitle">
+  <a href="/blog/deconstructing-type-parameters">Deconstructing Type Parameters</a>, <span class="date">26 September 2023</span><br>
+  <span class="author">Ian Lance Taylor<br></span>
+</p>
+<p class="blogsummary">
+  Why the function signatures in the slices packages are so complicated.
+</p>
+<p class="blogtitle">
+  <a href="/blog/loopvar-preview">Fixing For Loops in Go 1.22</a>, <span class="date">19 September 2023</span><br>
+  <span class="author">David Chase and Russ Cox<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.21 shipped a preview of a change in Go 1.22 to make for loops less error-prone.
+</p>
+<p class="blogtitle">
+  <a href="/blog/wasi">WASI support in Go</a>, <span class="date">13 September 2023</span><br>
+  <span class="author">Johan Brandhorst-Satzkorn, Julien Fabre, Damian Gryski, Evan Phoenix, and Achille Roussel<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.21 adds a new port targeting the WASI preview 1 syscall API
+</p>
+<p class="blogtitle">
+  <a href="/blog/gopls-scalability">Scaling gopls for the growing Go ecosystem</a>, <span class="date">8 September 2023</span><br>
+  <span class="author">Robert Findley and Alan Donovan<br></span>
+</p>
+<p class="blogsummary">
+  As the Go ecosystem gets bigger, gopls must get smaller
+</p>
+<p class="blogtitle">
+  <a href="/blog/pgo">Profile-guided optimization in Go 1.21</a>, <span class="date">5 September 2023</span><br>
+  <span class="author">Michael Pratt<br></span>
+</p>
+<p class="blogsummary">
+  Introduction to profile-guided optimization, generally available in Go 1.21.
+</p>
+<p class="blogtitle">
+  <a href="/blog/rebuild">Perfectly Reproducible, Verified Go Toolchains</a>, <span class="date">28 August 2023</span><br>
+  <span class="author">Russ Cox<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.21 is the first perfectly reproducible Go toolchain.
+</p>
+<p class="blogtitle">
+  <a href="/blog/slog">Structured Logging with slog</a>, <span class="date">22 August 2023</span><br>
+  <span class="author">Jonathan Amsterdam<br></span>
+</p>
+<p class="blogsummary">
+  The Go 1.21 standard library includes a new structured logging package, log/slog.
+</p>
+<p class="blogtitle">
+  <a href="/blog/toolchain">Forward Compatibility and Toolchain Management in Go 1.21</a>, <span class="date">14 August 2023</span><br>
+  <span class="author">Russ Cox<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.21 manages Go toolchains like any other dependency; you will never need to manually download and install a Go toolchain again.
+</p>
+<p class="blogtitle">
+  <a href="/blog/compat">Backward Compatibility, Go 1.21, and Go 2</a>, <span class="date">14 August 2023</span><br>
+  <span class="author">Russ Cox<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.21 expands Go&#39;s commitment to backward compatibility, so that every new Go toolchain is the best possible implementation of older toolchain semantics as well.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.21">Go 1.21 is released!</a>, <span class="date">8 August 2023</span><br>
+  <span class="author">Eli Bendersky, on behalf of the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.21 brings language improvements, new standard library packages, PGO GA, backward and forward compatibility in the toolchain and faster builds.
+</p>
+<p class="blogtitle">
+  <a href="/blog/gonew">Experimenting with project templates</a>, <span class="date">31 July 2023</span><br>
+  <span class="author">Cameron Balahan<br></span>
+</p>
+<p class="blogsummary">
+  Announcing golang.org/x/tools/cmd/gonew, an experimental tool for starting new Go projects from predefined templates
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2023-h2">Share your feedback about developing with Go</a>, <span class="date">25 July 2023</span><br>
+  <span class="author">Todd Kulesza, for the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Help shape the future of Go by sharing your thoughts via the Go Developer Survey
+</p>
+<p class="blogtitle">
+  <a href="/blog/govulncheck">Govulncheck v1.0.0 is released!</a>, <span class="date">13 July 2023</span><br>
+  <span class="author">Julie Qiu, for the Go security team<br></span>
+</p>
+<p class="blogsummary">
+  Version v1.0.0 of golang.org/x/vuln has been released, introducing a new API and other improvements.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.21rc">Go 1.21 Release Candidate</a>, <span class="date">21 June 2023</span><br>
+  <span class="author">Eli Bendersky, on behalf of the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.21 RC brings language improvements, new standard library packages, PGO GA, backward and forward compatibility in the toolchain and faster builds.
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2023-q1-results">Go Developer Survey 2023 Q1 Results</a>, <span class="date">11 May 2023</span><br>
+  <span class="author">Alice Merrick<br></span>
+</p>
+<p class="blogsummary">
+  An analysis of the results from the 2023 Q1 Go Developer Survey.
+</p>
+<p class="blogtitle">
+  <a href="/blog/integration-test-coverage">Code coverage for Go integration tests</a>, <span class="date">8 March 2023</span><br>
+  <span class="author">Than McIntosh<br></span>
+</p>
+<p class="blogsummary">
+  Code coverage for integration tests, available in Go 1.20.
+</p>
+<p class="blogtitle">
+  <a href="/blog/comparable">All your comparable types</a>, <span class="date">17 February 2023</span><br>
+  <span class="author">Robert Griesemer<br></span>
+</p>
+<p class="blogsummary">
+  type parameters, type sets, comparable types, constraint satisfaction
+</p>
+<p class="blogtitle">
+  <a href="/blog/pgo-preview">Profile-guided optimization preview</a>, <span class="date">8 February 2023</span><br>
+  <span class="author">Michael Pratt<br></span>
+</p>
+<p class="blogsummary">
+  Introduction to profile-guided optimization, available as a preview in Go 1.20.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.20">Go 1.20 is released!</a>, <span class="date">1 February 2023</span><br>
+  <span class="author">Robert Griesemer, on behalf of the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.20 brings PGO, faster builds, and various tool, language, and library improvements.
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2023-q1">Share your feedback about developing with Go</a>, <span class="date">18 January 2023</span><br>
+  <span class="author">Alice Merrick, for the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Help shape the future of Go by sharing your thoughts via the Go Developer Survey
+</p>
+<p class="blogtitle">
+  <a href="/blog/13years">Thirteen Years of Go</a>, <span class="date">10 November 2022</span><br>
+  <span class="author">Russ Cox, for the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Happy Birthday, Go!
+</p>
+<p class="blogtitle">
+  <a href="/blog/go119runtime">Go runtime: 4 years later</a>, <span class="date">26 September 2022</span><br>
+  <span class="author">Michael Knyszek<br></span>
+</p>
+<p class="blogsummary">
+  A check-in on the status of Go runtime development
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2022-q2-results">Go Developer Survey 2022 Q2 Results</a>, <span class="date">8 September 2022</span><br>
+  <span class="author">Todd Kulesza<br></span>
+</p>
+<p class="blogsummary">
+  An analysis of the results from the 2022 Q2 Go Developer Survey.
+</p>
+<p class="blogtitle">
+  <a href="/blog/vuln">Vulnerability Management for Go</a>, <span class="date">6 September 2022</span><br>
+  <span class="author">Julie Qiu, for the Go security team<br></span>
+</p>
+<p class="blogsummary">
+  Announcing vulnerability management for Go, to help developers learn about known vulnerabilities in their dependencies.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.19">Go 1.19 is released!</a>, <span class="date">2 August 2022</span><br>
+  <span class="author">The Go Team<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.19 adds richer doc comments, performance improvements, and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2022-q2">Share your feedback about developing with Go</a>, <span class="date">1 June 2022</span><br>
+  <span class="author">Todd Kulesza, for the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Help shape the future of Go by sharing your thoughts via the Go Developer Survey
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2021-results">Go Developer Survey 2021 Results</a>, <span class="date">19 April 2022</span><br>
+  <span class="author">Alice Merrick<br></span>
+</p>
+<p class="blogsummary">
+  An analysis of the results from the 2021 Go Developer Survey.
+</p>
+<p class="blogtitle">
+  <a href="/blog/when-generics">When To Use Generics</a>, <span class="date">12 April 2022</span><br>
+  <span class="author">Ian Lance Taylor<br></span>
+</p>
+<p class="blogsummary">
+  When to use generics when writing Go code, and when not to use them.
+</p>
+<p class="blogtitle">
+  <a href="/blog/get-familiar-with-workspaces">Get familiar with workspaces</a>, <span class="date">5 April 2022</span><br>
+  <span class="author">Beth Brown, for the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Learn about Go workspaces and some of the workflows they enable.
+</p>
+<p class="blogtitle">
+  <a href="/blog/supply-chain">How Go Mitigates Supply Chain Attacks</a>, <span class="date">31 March 2022</span><br>
+  <span class="author">Filippo Valsorda<br></span>
+</p>
+<p class="blogsummary">
+  Go tooling and design help mitigate supply chain attacks at various stages.
+</p>
+<p class="blogtitle">
+  <a href="/blog/intro-generics">An Introduction To Generics</a>, <span class="date">22 March 2022</span><br>
+  <span class="author">Robert Griesemer and Ian Lance Taylor<br></span>
+</p>
+<p class="blogsummary">
+  An introduction to generics in Go.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.18">Go 1.18 is released!</a>, <span class="date">15 March 2022</span><br>
+  <span class="author">The Go Team<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.18 adds generics, native fuzzing, workspace mode, performance improvements, and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.18beta2">Announcing Go 1.18 Beta 2</a>, <span class="date">31 January 2022</span><br>
+  <span class="author">Jeremy Faller and Steve Francia, for the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.18 Beta 2 is our second preview of Go 1.18. Please try it and let us know if you find problems.
+</p>
+<p class="blogtitle">
+  <a href="/blog/tutorials-go1.18">Two New Tutorials for 1.18</a>, <span class="date">14 January 2022</span><br>
+  <span class="author">Katie Hockman, for the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Two new tutorials have been published in preparation for the release of Go 1.18.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.18beta1">Go 1.18 Beta 1 is available, with generics</a>, <span class="date">14 December 2021</span><br>
+  <span class="author">Russ Cox, for the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.18 Beta 1 is our first preview of Go 1.18. Please try it and let us know if you find problems.
+</p>
+<p class="blogtitle">
+  <a href="/blog/12years">Twelve Years of Go</a>, <span class="date">10 November 2021</span><br>
+  <span class="author">Russ Cox, for the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Happy Birthday, Go!
+</p>
+<p class="blogtitle">
+  <a href="/blog/pkgsite-search-redesign">A new search experience on pkg.go.dev</a>, <span class="date">9 November 2021</span><br>
+  <span class="author">Julie Qiu<br></span>
+</p>
+<p class="blogsummary">
+  Package search on pkg.go.dev has been updated, and you can now search for symbols!
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2021">Announcing the 2021 Go Developer Survey</a>, <span class="date">26 October 2021</span><br>
+  <span class="author">Alice Merrick<br></span>
+</p>
+<p class="blogsummary">
+  Please take the 2021 Go Developer Survey. We want to hear from you!
+</p>
+<p class="blogtitle">
+  <a href="/blog/conduct-2021">Code of Conduct Updates</a>, <span class="date">16 September 2021</span><br>
+  <span class="author">Carmen Andoh, Russ Cox,  and Steve Francia<br></span>
+</p>
+<p class="blogsummary">
+  A small update to, and an update on enforcement of, the Go Code of Conduct
+</p>
+<p class="blogtitle">
+  <a href="/blog/tls-cipher-suites">Automatic cipher suite ordering in crypto/tls</a>, <span class="date">15 September 2021</span><br>
+  <span class="author">Filippo Valsorda<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.17 is making TLS configuration easier and safer by automating TLS cipher suite preference ordering.
+</p>
+<p class="blogtitle">
+  <a href="/blog/tidy-web">Tidying up the Go web experience</a>, <span class="date">18 August 2021</span><br>
+  <span class="author">Russ Cox<br></span>
+</p>
+<p class="blogsummary">
+  Consolidating our web sites onto go.dev.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.17">Go 1.17 is released</a>, <span class="date">16 August 2021</span><br>
+  <span class="author">Matt Pearring and Alex Rakoczy<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.17 adds performance improvements, module optimizations, arm64 on Windows, and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/stackoverflow">The Go Collective on Stack Overflow</a>, <span class="date">23 June 2021</span><br>
+  <span class="author">Steve Francia<br></span>
+</p>
+<p class="blogsummary">
+  Announcing the Go Collective, a new experience for Go on Stack Overflow.
+</p>
+<p class="blogtitle">
+  <a href="/blog/fuzz-beta">Fuzzing is Beta Ready</a>, <span class="date">3 June 2021</span><br>
+  <span class="author">Katie Hockman and Jay Conrod<br></span>
+</p>
+<p class="blogsummary">
+  Native Go fuzzing is now ready for beta testing on tip.
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2020-results">Go Developer Survey 2020 Results</a>, <span class="date">9 March 2021</span><br>
+  <span class="author">Alice Merrick<br></span>
+</p>
+<p class="blogsummary">
+  An analysis of the results from the 2020 Go Developer Survey.
+</p>
+<p class="blogtitle">
+  <a href="/blog/context-and-structs">Contexts and structs</a>, <span class="date">24 February 2021</span><br>
+  <span class="author">Jean Barkhuysen, Matt T. Proud<br></span>
+</p>
+<p class="blogsummary">
+</p>
+<p class="blogtitle">
+  <a href="/blog/go116-module-changes">New module changes in Go 1.16</a>, <span class="date">18 February 2021</span><br>
+  <span class="author">Jay Conrod<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.16 enables modules by default, provides a new way to install executables, and lets module authors retract published versions.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.16">Go 1.16 is released</a>, <span class="date">16 February 2021</span><br>
+  <span class="author">Matt Pearring and Dmitri Shuralyov<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.16 adds embedded files, Apple Silicon support, and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/gopls-vscode-go">Gopls on by default in the VS Code Go extension</a>, <span class="date">1 February 2021</span><br>
+  <span class="author">Go tools team<br></span>
+</p>
+<p class="blogsummary">
+  Gopls, which provides IDE features for Go to many editors, is now used by default in VS Code Go.
+</p>
+<p class="blogtitle">
+  <a href="/blog/path-security">Command PATH security in Go</a>, <span class="date">19 January 2021</span><br>
+  <span class="author">Russ Cox<br></span>
+</p>
+<p class="blogsummary">
+  How to decide if your programs are vulnerable to PATH problems, and what to do about it.
+</p>
+<p class="blogtitle">
+  <a href="/blog/generics-proposal">A Proposal for Adding Generics to Go</a>, <span class="date">12 January 2021</span><br>
+  <span class="author">Ian Lance Taylor<br></span>
+</p>
+<p class="blogsummary">
+  Generics is entering the language change proposal process
+</p>
+<p class="blogtitle">
+  <a href="/blog/ports">Go on ARM and Beyond</a>, <span class="date">17 December 2020</span><br>
+  <span class="author">Russ Cox<br></span>
+</p>
+<p class="blogsummary">
+  Go&#39;s support for ARM64 and other architectures
+</p>
+<p class="blogtitle">
+  <a href="/blog/godoc.org-redirect">Redirecting godoc.org requests to pkg.go.dev</a>, <span class="date">15 December 2020</span><br>
+  <span class="author">Julie Qiu<br></span>
+</p>
+<p class="blogsummary">
+  The plan for moving from godoc.org to pkg.go.dev.
+</p>
+<p class="blogtitle">
+  <a href="/blog/11years">Eleven Years of Go</a>, <span class="date">10 November 2020</span><br>
+  <span class="author">Russ Cox, for the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Happy Birthday, Go!
+</p>
+<p class="blogtitle">
+  <a href="/blog/pkgsite-redesign">Pkg.go.dev has a new look!</a>, <span class="date">10 November 2020</span><br>
+  <span class="author">Julie Qiu<br></span>
+</p>
+<p class="blogsummary">
+  Announcing a new user experience on pkg.go.dev.
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2020">Announcing the 2020 Go Developer Survey</a>, <span class="date">20 October 2020</span><br>
+  <span class="author">Alice Merrick<br></span>
+</p>
+<p class="blogsummary">
+  Please take the 2020 Go Developer Survey. We want to hear from you!
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.15">Go 1.15 is released</a>, <span class="date">11 August 2020</span><br>
+  <span class="author">Alex Rakoczy<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.15 adds a new linker, X.509 changes, runtime improvements, compiler improvements, GOPROXY improvements, and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/module-compatibility">Keeping Your Modules Compatible</a>, <span class="date">7 July 2020</span><br>
+  <span class="author">Jean Barkhuysen and Jonathan Amsterdam<br></span>
+</p>
+<p class="blogsummary">
+  How to keep your modules compatible with prior minor/patch versions.
+</p>
+<p class="blogtitle">
+  <a href="/blog/generics-next-step">The Next Step for Generics</a>, <span class="date">16 June 2020</span><br>
+  <span class="author">Ian Lance Taylor and Robert Griesemer<br></span>
+</p>
+<p class="blogsummary">
+  An updated generics design draft, and a translation tool for experimentation
+</p>
+<p class="blogtitle">
+  <a href="/blog/pkgsite">Pkg.go.dev is open source!</a>, <span class="date">15 June 2020</span><br>
+  <span class="author">Julie Qiu<br></span>
+</p>
+<p class="blogsummary">
+</p>
+<p class="blogtitle">
+  <a href="/blog/vscode-go">The VS Code Go extension joins the Go project</a>, <span class="date">9 June 2020</span><br>
+  <span class="author">The Go team<br></span>
+</p>
+<p class="blogsummary">
+  Announcement of VS Code Go’s move to the Go project.
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2019-results">Go Developer Survey 2019 Results</a>, <span class="date">20 April 2020</span><br>
+  <span class="author">Todd Kulesza<br></span>
+</p>
+<p class="blogsummary">
+  An analysis of the results from the 2019 Go Developer Survey.
+</p>
+<p class="blogtitle">
+  <a href="/blog/pandemic">Go, the Go Community, and the Pandemic</a>, <span class="date">25 March 2020</span><br>
+  <span class="author">Carmen Andoh, Russ Cox,  and Steve Francia<br></span>
+</p>
+<p class="blogsummary">
+  How the Go team is approaching the pandemic, what you can expect from us, and what you can do.
+</p>
+<p class="blogtitle">
+  <a href="/blog/protobuf-apiv2">A new Go API for Protocol Buffers</a>, <span class="date">2 March 2020</span><br>
+  <span class="author">Joe Tsai, Damien Neil,  and Herbie Ong<br></span>
+</p>
+<p class="blogsummary">
+  Announcing a major revision of the Go API for protocol buffers.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.14">Go 1.14 is released</a>, <span class="date">25 February 2020</span><br>
+  <span class="author">Alex Rakoczy<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.14 adds production-ready module support, faster defers, better goroutine preemption, and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/pkg.go.dev-2020">Next steps for pkg.go.dev</a>, <span class="date">31 January 2020</span><br>
+  <span class="author">Julie Qiu<br></span>
+</p>
+<p class="blogsummary">
+  What the Go team is planning for pkg.go.dev in 2020.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.15-proposals">Proposals for Go 1.15</a>, <span class="date">28 January 2020</span><br>
+  <span class="author">Robert Griesemer, for the Go team<br></span>
+</p>
+<p class="blogsummary">
+  For Go 1.15, we propose three minor language cleanup changes.
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2019">Announcing the 2019 Go Developer Survey</a>, <span class="date">20 November 2019</span><br>
+  <span class="author">Todd Kulesza<br></span>
+</p>
+<p class="blogsummary">
+  Please take the 2019 Go Developer Survey. We want to hear from you!
+</p>
+<p class="blogtitle">
+  <a href="/blog/go.dev">Go.dev: a new hub for Go developers</a>, <span class="date">13 November 2019</span><br>
+  <span class="author">Steve Francia and Julie Qiu<br></span>
+</p>
+<p class="blogsummary">
+  Announcing go.dev, which answers: who else is using Go, what do they use it for, and how can I find useful Go packages?
+</p>
+<p class="blogtitle">
+  <a href="/blog/10years">Go Turns 10</a>, <span class="date">8 November 2019</span><br>
+  <span class="author">Russ Cox, for the Go team<br></span>
+</p>
+<p class="blogsummary">
+  Happy 10th birthday, Go!
+</p>
+<p class="blogtitle">
+  <a href="/blog/v2-go-modules">Go Modules: v2 and Beyond</a>, <span class="date">7 November 2019</span><br>
+  <span class="author">Jean Barkhuysen and Tyler Bui-Palsulich<br></span>
+</p>
+<p class="blogsummary">
+  How to release major version 2 of your module.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.13-errors">Working with Errors in Go 1.13</a>, <span class="date">17 October 2019</span><br>
+  <span class="author">Damien Neil and Jonathan Amsterdam<br></span>
+</p>
+<p class="blogsummary">
+  How to use the new Go 1.13 error interfaces and functions.
+</p>
+<p class="blogtitle">
+  <a href="/blog/publishing-go-modules">Publishing Go Modules</a>, <span class="date">26 September 2019</span><br>
+  <span class="author">Tyler Bui-Palsulich<br></span>
+</p>
+<p class="blogsummary">
+  How to write and publish modules for use as dependencies.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.13">Go 1.13 is released</a>, <span class="date">3 September 2019</span><br>
+  <span class="author">Andrew Bonventre<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.13 adds module authentication, new number literals, error wrapping, TLS 1.3 on by default, and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/module-mirror-launch">Module Mirror and Checksum Database Launched</a>, <span class="date">29 August 2019</span><br>
+  <span class="author">Katie Hockman<br></span>
+</p>
+<p class="blogsummary">
+  The Go module mirror and checksum database provide faster, verified downloads of your Go dependencies.
+</p>
+<p class="blogtitle">
+  <a href="/blog/migrating-to-go-modules">Migrating to Go Modules</a>, <span class="date">21 August 2019</span><br>
+  <span class="author">Jean Barkhuysen<br></span>
+</p>
+<p class="blogsummary">
+  How to use Go modules to manage your program&#39;s dependencies.
+</p>
+<p class="blogtitle">
+  <a href="/blog/contributors-summit-2019">Contributors Summit 2019</a>, <span class="date">15 August 2019</span><br>
+  <span class="author">Carmen Andoh and contributors<br></span>
+</p>
+<p class="blogsummary">
+  Reporting from the Go Contributor Summit at GopherCon 2019.
+</p>
+<p class="blogtitle">
+  <a href="/blog/experiment">Experiment, Simplify, Ship</a>, <span class="date">1 August 2019</span><br>
+  <span class="author">Russ Cox<br></span>
+</p>
+<p class="blogsummary">
+  How we develop Go, a talk from GopherCon 2019.
+</p>
+<p class="blogtitle">
+  <a href="/blog/why-generics">Why Generics?</a>, <span class="date">31 July 2019</span><br>
+  <span class="author">Ian Lance Taylor<br></span>
+</p>
+<p class="blogsummary">
+  Why should we add generics to Go, and what might they look like?
+</p>
+<p class="blogtitle">
+  <a href="/blog/store">Announcing The New Go Store</a>, <span class="date">18 July 2019</span><br>
+  <span class="author">Cassandra Salisbury<br></span>
+</p>
+<p class="blogsummary">
+  Unfortunately, the Go store is offline.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go2-next-steps">Next steps toward Go 2</a>, <span class="date">26 June 2019</span><br>
+  <span class="author">Robert Griesemer, for the Go team<br></span>
+</p>
+<p class="blogsummary">
+  What Go 2 language changes should we include in Go 1.14?
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2018-results">Go 2018 Survey Results</a>, <span class="date">28 March 2019</span><br>
+  <span class="author">Todd Kulesza, Steve Francia<br></span>
+</p>
+<p class="blogsummary">
+  What we learned from the December 2018 Go User Survey.
+</p>
+<p class="blogtitle">
+  <a href="/blog/debug-opt">Debugging what you deploy in Go 1.12</a>, <span class="date">21 March 2019</span><br>
+  <span class="author">David Chase<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.12 improves support for debugging optimized binaries.
+</p>
+<p class="blogtitle">
+  <a href="/blog/using-go-modules">Using Go Modules</a>, <span class="date">19 March 2019</span><br>
+  <span class="author">Tyler Bui-Palsulich and Eno Compton<br></span>
+</p>
+<p class="blogsummary">
+  An introduction to the basic operations needed to get started with Go modules.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go-developer-network">The New Go Developer Network</a>, <span class="date">14 March 2019</span><br>
+  <span class="author">GoBridge Leadership Team<br></span>
+</p>
+<p class="blogsummary">
+  Announcing the Go Developer Network, a collection of Go user groups sharing best practices.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go-cloud2019">What&#39;s new in the Go Cloud Development Kit</a>, <span class="date">4 March 2019</span><br>
+  <span class="author">The Go Cloud Development Kit team at Google<br></span>
+</p>
+<p class="blogsummary">
+  Recent changes to the Go Cloud Development Kit (Go CDK).
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.12">Go 1.12 is released</a>, <span class="date">25 February 2019</span><br>
+  <span class="author">Andrew Bonventre<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.12 adds opt-in TLS 1.3, improved modules, and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/modules2019">Go Modules in 2019</a>, <span class="date">19 December 2018</span><br>
+  <span class="author">Russ Cox<br></span>
+</p>
+<p class="blogsummary">
+  What the Go team is planning for Go modules in 2019.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go2-here-we-come">Go 2, here we come!</a>, <span class="date">29 November 2018</span><br>
+  <span class="author">Robert Griesemer<br></span>
+</p>
+<p class="blogsummary">
+  How Go 2 proposals will be evaluated, selected, and shipped.
+</p>
+<p class="blogtitle">
+  <a href="/blog/9years">Nine years of Go</a>, <span class="date">10 November 2018</span><br>
+  <span class="author">Steve Francia<br></span>
+</p>
+<p class="blogsummary">
+  Happy 9th birthday, Go!
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2018">Participate in the 2018 Go User Survey</a>, <span class="date">8 November 2018</span><br>
+  <span class="author">Ran Tao, Steve Francia<br></span>
+</p>
+<p class="blogsummary">
+  Please take the 2018 Go User Survey. We want to hear from you!
+</p>
+<p class="blogtitle">
+  <a href="/blog/appengine-go111">Announcing App Engine’s New Go 1.11 Runtime</a>, <span class="date">16 October 2018</span><br>
+  <span class="author">Eno Compton and Tyler Bui-Palsulich<br></span>
+</p>
+<p class="blogsummary">
+  Google Cloud is announcing a new Go 1.11 runtime for App Engine, with fewer limits on app structure.
+</p>
+<p class="blogtitle">
+  <a href="/blog/wire">Compile-time Dependency Injection With Go Cloud&#39;s Wire</a>, <span class="date">9 October 2018</span><br>
+  <span class="author">Robert van Gent<br></span>
+</p>
+<p class="blogsummary">
+  How to use Wire, a dependency injection tool for Go.
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2018-company">Participate in the 2018 Go Company Questionnaire</a>, <span class="date">4 October 2018</span><br>
+  <span class="author">Ran Tao, Steve Francia<br></span>
+</p>
+<p class="blogsummary">
+  Please take the 2018 Go Company Questionnaire.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go2draft">Go 2 Draft Designs</a>, <span class="date">28 August 2018</span><br>
+  <span class="author"></span>
+</p>
+<p class="blogsummary">
+  Announcing the draft designs for the major Go 2 changes.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.11">Go 1.11 is released</a>, <span class="date">24 August 2018</span><br>
+  <span class="author">Andrew Bonventre<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.11 adds preliminary support for Go modules, WebAssembly, and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go-cloud">Portable Cloud Programming with Go Cloud</a>, <span class="date">24 July 2018</span><br>
+  <span class="author">Eno Compton and Cassandra Salisbury<br></span>
+</p>
+<p class="blogsummary">
+  Announcing Go Cloud, for portable cloud programming with Go.
+</p>
+<p class="blogtitle">
+  <a href="/blog/ismmkeynote">Getting to Go: The Journey of Go&#39;s Garbage Collector</a>, <span class="date">12 July 2018</span><br>
+  <span class="author">Rick Hudson<br></span>
+</p>
+<p class="blogsummary">
+  A technical talk about the structure and details of the new, low-latency Go garbage collector.
+</p>
+<p class="blogtitle">
+  <a href="/blog/conduct-2018">Updating the Go Code of Conduct</a>, <span class="date">23 May 2018</span><br>
+  <span class="author">Steve Francia<br></span>
+</p>
+<p class="blogsummary">
+  Revising the Go Code of Conduct.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go-brand">Go&#39;s New Brand</a>, <span class="date">26 April 2018</span><br>
+  <span class="author">Steve Francia<br></span>
+</p>
+<p class="blogsummary">
+  Go’s new look and logo (don&#39;t worry, the mascot isn’t changing!).
+</p>
+<p class="blogtitle">
+  <a href="/blog/versioning-proposal">A Proposal for Package Versioning in Go</a>, <span class="date">26 March 2018</span><br>
+  <span class="author">Russ Cox<br></span>
+</p>
+<p class="blogsummary">
+  Proposing official support for package versioning in Go, using Go modules.
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2017-results">Go 2017 Survey Results</a>, <span class="date">26 February 2018</span><br>
+  <span class="author">Steve Francia<br></span>
+</p>
+<p class="blogsummary">
+  What we learned from the December 2017 Go User Survey.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.10">Go 1.10 is released</a>, <span class="date">16 February 2018</span><br>
+  <span class="author">Brad Fitzpatrick<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.10 adds automatic caching of build &amp; test results, and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/hello-china">Hello, 中国!</a>, <span class="date">22 January 2018</span><br>
+  <span class="author">Andrew Bonventre<br></span>
+</p>
+<p class="blogsummary">
+  The Go home page and binary downloads is now available in China, at https://golang.google.cn.
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2017">Participate in the 2017 Go User Survey</a>, <span class="date">16 November 2017</span><br>
+  <span class="author">Steve Francia<br></span>
+</p>
+<p class="blogsummary">
+  Please take the 2017 Go User Survey. We want to hear from you!
+</p>
+<p class="blogtitle">
+  <a href="/blog/8years">Eight years of Go</a>, <span class="date">10 November 2017</span><br>
+  <span class="author">Steve Francia<br></span>
+</p>
+<p class="blogsummary">
+  Happy 8th birthday, Go!
+</p>
+<p class="blogtitle">
+  <a href="/blog/cwg">Community Outreach Working Group</a>, <span class="date">5 September 2017</span><br>
+  <span class="author">Steve Francia &amp; Cassandra Salisbury<br></span>
+</p>
+<p class="blogsummary">
+  Announcing the Go Community Outreach Working Group (CWG).
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.9">Go 1.9 is released</a>, <span class="date">24 August 2017</span><br>
+  <span class="author">Francesc Campoy<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.9 adds type aliases, bit intrinsics, optimizations, and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/contributor-workshop">Contribution Workshop</a>, <span class="date">9 August 2017</span><br>
+  <span class="author">Steve Francia, Cassandra Salisbury, Matt Broberg,  and Dmitri Shuralyov<br></span>
+</p>
+<p class="blogsummary">
+  The Go contributor workshop trained new contributors at GopherCon.
+</p>
+<p class="blogtitle">
+  <a href="/blog/contributors-summit">Contributors Summit</a>, <span class="date">3 August 2017</span><br>
+  <span class="author">Sam Whited<br></span>
+</p>
+<p class="blogsummary">
+  Reporting from the Go Contributor Summit at GopherCon 2017.
+</p>
+<p class="blogtitle">
+  <a href="/blog/toward-go2">Toward Go 2</a>, <span class="date">13 July 2017</span><br>
+  <span class="author">Russ Cox<br></span>
+</p>
+<p class="blogsummary">
+  How we will all work together toward Go 2.
+</p>
+<p class="blogtitle">
+  <a href="/blog/developer-experience">Introducing the Developer Experience Working Group</a>, <span class="date">10 April 2017</span><br>
+  <span class="author">The Developer Experience Working Group<br></span>
+</p>
+<p class="blogsummary">
+  Announcing the Developer eXperience Working Group (DXWG).
+</p>
+<p class="blogtitle">
+  <a href="/blog/h2push">HTTP/2 Server Push</a>, <span class="date">24 March 2017</span><br>
+  <span class="author">Jaana Burcu Dogan and Tom Bergan<br></span>
+</p>
+<p class="blogsummary">
+  How to use HTTP/2 server push to reduce page load times.
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2016-results">Go 2016 Survey Results</a>, <span class="date">6 March 2017</span><br>
+  <span class="author">Steve Francia, for the Go team<br></span>
+</p>
+<p class="blogsummary">
+  What we learned from the December 2017 Go User Survey.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.8">Go 1.8 is released</a>, <span class="date">16 February 2017</span><br>
+  <span class="author">Chris Broadfoot<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.8 adds faster non-x86 compiled code, sub-millisecond garbage collection pauses, HTTP/2 push, and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2016">Participate in the 2016 Go User Survey and Company Questionnaire</a>, <span class="date">13 December 2016</span><br>
+  <span class="author">Steve Francia<br></span>
+</p>
+<p class="blogsummary">
+  Please take the 2016 Go User Survey and Company Questionnaire. We want to hear from you!
+</p>
+<p class="blogtitle">
+  <a href="/blog/go-fonts">Go fonts</a>, <span class="date">16 November 2016</span><br>
+  <span class="author">Nigel Tao, Chuck Bigelow,  and Rob Pike<br></span>
+</p>
+<p class="blogsummary">
+  Announcing the Go font family, by Bigelow &amp; Holmes.
+</p>
+<p class="blogtitle">
+  <a href="/blog/7years">Seven years of Go</a>, <span class="date">10 November 2016</span><br>
+  <span class="author">The Go Team<br></span>
+</p>
+<p class="blogsummary">
+  Happy 7th birthday, Go!
+</p>
+<p class="blogtitle">
+  <a href="/blog/http-tracing">Introducing HTTP Tracing</a>, <span class="date">4 October 2016</span><br>
+  <span class="author">Jaana Burcu Dogan<br></span>
+</p>
+<p class="blogsummary">
+  How to use Go 1.7&#39;s HTTP tracing to understand your client requests.
+</p>
+<p class="blogtitle">
+  <a href="/blog/subtests">Using Subtests and Sub-benchmarks</a>, <span class="date">3 October 2016</span><br>
+  <span class="author">Marcel van Lohuizen<br></span>
+</p>
+<p class="blogsummary">
+  How to use Go 1.7&#39;s new subtests and sub-benchmarks.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.7-binary-size">Smaller Go 1.7 binaries</a>, <span class="date">18 August 2016</span><br>
+  <span class="author">David Crawshaw<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.7 includes some binary size reductions important for small devices.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.7">Go 1.7 is released</a>, <span class="date">15 August 2016</span><br>
+  <span class="author">Chris Broadfoot<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.7 adds faster x86 compiled code, context in the standard library, and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.6">Go 1.6 is released</a>, <span class="date">17 February 2016</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.6 adds HTTP/2, template blocks, and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/matchlang">Language and Locale Matching in Go</a>, <span class="date">9 February 2016</span><br>
+  <span class="author">Marcel van Lohuizen<br></span>
+</p>
+<p class="blogsummary">
+  How to internationalize your web site with Go&#39;s language and locale matching.
+</p>
+<p class="blogtitle">
+  <a href="/blog/6years">Six years of Go</a>, <span class="date">10 November 2015</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Happy 6th birthday, Go!
+</p>
+<p class="blogtitle">
+  <a href="/blog/gouk15">Golang UK 2015</a>, <span class="date">9 October 2015</span><br>
+  <span class="author">Francesc Campoy<br></span>
+</p>
+<p class="blogsummary">
+  Reporting from GolangUK 2015, the first London Go conference.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go15gc">Go GC: Prioritizing low latency and simplicity</a>, <span class="date">31 August 2015</span><br>
+  <span class="author">Richard Hudson<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.5 is the first step toward a new low-latency future for the Go garbage collector.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.5">Go 1.5 is released</a>, <span class="date">19 August 2015</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.5 adds a new, much faster garbage collector, more parallelism by default, go tool trace, and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/gophercon2015">GopherCon 2015 Roundup</a>, <span class="date">28 July 2015</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Reporting from GopherCon 2015.
+</p>
+<p class="blogtitle">
+  <a href="/blog/open-source">Go, Open Source, Community</a>, <span class="date">8 July 2015</span><br>
+  <span class="author">Russ Cox<br></span>
+</p>
+<p class="blogsummary">
+  Why is Go open source, and how can we strengthen our open-source community?
+</p>
+<p class="blogtitle">
+  <a href="/blog/qihoo">Qihoo 360 and Go</a>, <span class="date">6 July 2015</span><br>
+  <span class="author">Yang Zhou<br></span>
+</p>
+<p class="blogsummary">
+  How Qihoo 360 uses Go.
+</p>
+<p class="blogtitle">
+  <a href="/blog/gopherchina">GopherChina Trip Report</a>, <span class="date">1 July 2015</span><br>
+  <span class="author">Robert Griesemer<br></span>
+</p>
+<p class="blogsummary">
+  Reporting from GopherChina 2015, the first Go conference in China.
+</p>
+<p class="blogtitle">
+  <a href="/blog/examples">Testable Examples in Go</a>, <span class="date">7 May 2015</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  How to add examples, which double as tests, to your packages.
+</p>
+<p class="blogtitle">
+  <a href="/blog/package-names">Package names</a>, <span class="date">4 February 2015</span><br>
+  <span class="author">Sameer Ajmani<br></span>
+</p>
+<p class="blogsummary">
+  How to name your packages.
+</p>
+<p class="blogtitle">
+  <a href="/blog/errors-are-values">Errors are values</a>, <span class="date">12 January 2015</span><br>
+  <span class="author">Rob Pike<br></span>
+</p>
+<p class="blogsummary">
+  Idioms and patterns for handling errors in Go.
+</p>
+<p class="blogtitle">
+  <a href="/blog/gothamgo">GothamGo: gophers in the big apple</a>, <span class="date">9 January 2015</span><br>
+  <span class="author">Francesc Campoy<br></span>
+</p>
+<p class="blogsummary">
+  Reporting from GothamGo 2015, the first full-day Go conference in New York City.
+</p>
+<p class="blogtitle">
+  <a href="/blog/gophergala">The Gopher Gala is the first worldwide Go hackathon</a>, <span class="date">7 January 2015</span><br>
+  <span class="author">Francesc Campoy<br></span>
+</p>
+<p class="blogsummary">
+  The Gopher Gala, the first global Go hackathon, will take place January 23-25, 2015.
+</p>
+<p class="blogtitle">
+  <a href="/blog/generate">Generating code</a>, <span class="date">22 December 2014</span><br>
+  <span class="author">Rob Pike<br></span>
+</p>
+<p class="blogsummary">
+  How to use go generate.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.4">Go 1.4 is released</a>, <span class="date">10 December 2014</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.4 adds support for Android, go generate, optimizations, and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/5years">Half a decade with Go</a>, <span class="date">10 November 2014</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Happy 5th birthday, Go!
+</p>
+<p class="blogtitle">
+  <a href="/blog/io2014">Go at Google I/O and Gopher SummerFest</a>, <span class="date">6 October 2014</span><br>
+  <span class="author">Francesc Campoy<br></span>
+</p>
+<p class="blogsummary">
+  Reporting from Google I/O 2014 and the GoSF Go SummerFest.
+</p>
+<p class="blogtitle">
+  <a href="/blog/docker">Deploying Go servers with Docker</a>, <span class="date">26 September 2014</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  How to use Docker&#39;s new official base images for Go.
+</p>
+<p class="blogtitle">
+  <a href="/blog/constants">Constants</a>, <span class="date">25 August 2014</span><br>
+  <span class="author">Rob Pike<br></span>
+</p>
+<p class="blogsummary">
+  An introduction to constants in Go.
+</p>
+<p class="blogtitle">
+  <a href="/blog/osconreport">Go at OSCON</a>, <span class="date">20 August 2014</span><br>
+  <span class="author">Francesc Campoy<br></span>
+</p>
+<p class="blogsummary">
+  Reporting from OSCON 2014.
+</p>
+<p class="blogtitle">
+  <a href="/blog/context">Go Concurrency Patterns: Context</a>, <span class="date">29 July 2014</span><br>
+  <span class="author">Sameer Ajmani<br></span>
+</p>
+<p class="blogsummary">
+  An introduction to the Go context package.
+</p>
+<p class="blogtitle">
+  <a href="/blog/oscon">Go will be at OSCON 2014</a>, <span class="date">15 July 2014</span><br>
+  <span class="author">Francesc Campoy<br></span>
+</p>
+<p class="blogsummary">
+  If you will be at OSCON 2014, July 20-29 in Portland, Oregon, be sure to check out these Go talks.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.3">Go 1.3 is released</a>, <span class="date">18 June 2014</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.3 adds better performance, static analysis in godoc, and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/gophercon">GopherCon 2014 Wrap Up</a>, <span class="date">28 May 2014</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Reporting from GopherCon 2014.
+</p>
+<p class="blogtitle">
+  <a href="/blog/gopher">The Go Gopher</a>, <span class="date">24 March 2014</span><br>
+  <span class="author">Rob Pike and Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  The backstory of the Go gopher.
+</p>
+<p class="blogtitle">
+  <a href="/blog/pipelines">Go Concurrency Patterns: Pipelines and cancellation</a>, <span class="date">13 March 2014</span><br>
+  <span class="author">Sameer Ajmani<br></span>
+</p>
+<p class="blogsummary">
+  How to use Go&#39;s concurrency to build data-processing pipelines.
+</p>
+<p class="blogtitle">
+  <a href="/blog/fosdem14">Go talks at FOSDEM 2014</a>, <span class="date">24 February 2014</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Reporting from the Go Devroom at FOSDEM 2014.
+</p>
+<p class="blogtitle">
+  <a href="/blog/appengine-dec2013">Go on App Engine: tools, tests, and concurrency</a>, <span class="date">13 December 2013</span><br>
+  <span class="author">Andrew Gerrand and Johan Euphrosine<br></span>
+</p>
+<p class="blogsummary">
+  Announcing improvements to Go on App Engine.
+</p>
+<p class="blogtitle">
+  <a href="/blog/playground">Inside the Go Playground</a>, <span class="date">12 December 2013</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  How the Go playground works.
+</p>
+<p class="blogtitle">
+  <a href="/blog/cover">The cover story</a>, <span class="date">2 December 2013</span><br>
+  <span class="author">Rob Pike<br></span>
+</p>
+<p class="blogsummary">
+  Introducing Go 1.12&#39;s code coverage tool.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.2">Go 1.2 is released</a>, <span class="date">1 December 2013</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.2 adds test coverage results, goroutine preemption, and more.
+</p>
+<p class="blogtitle">
+  <a href="/blog/normalization">Text normalization in Go</a>, <span class="date">26 November 2013</span><br>
+  <span class="author">Marcel van Lohuizen<br></span>
+</p>
+<p class="blogsummary">
+  How and why to normalize UTF-8 text in Go.
+</p>
+<p class="blogtitle">
+  <a href="/blog/4years">Four years of Go</a>, <span class="date">10 November 2013</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Happy 4th birthday, Go!
+</p>
+<p class="blogtitle">
+  <a href="/blog/strings">Strings, bytes, runes and characters in Go</a>, <span class="date">23 October 2013</span><br>
+  <span class="author">Rob Pike<br></span>
+</p>
+<p class="blogsummary">
+  How strings work in Go, and how to use them.
+</p>
+<p class="blogtitle">
+  <a href="/blog/slices">Arrays, slices (and strings): The mechanics of &#39;append&#39;</a>, <span class="date">26 September 2013</span><br>
+  <span class="author">Rob Pike<br></span>
+</p>
+<p class="blogsummary">
+  How Go arrays and slices work, and how to use copy and append.
+</p>
+<p class="blogtitle">
+  <a href="/blog/first-go-program">The first Go program</a>, <span class="date">18 July 2013</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Rob Pike dug up the first Go program ever written.
+</p>
+<p class="blogtitle">
+  <a href="/blog/race-detector">Introducing the Go Race Detector</a>, <span class="date">26 June 2013</span><br>
+  <span class="author">Dmitry Vyukov and Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  How and why to use the Go race detector to improve your programs.
+</p>
+<p class="blogtitle">
+  <a href="/blog/io2013-talks-cloud">Go and the Google Cloud Platform</a>, <span class="date">12 June 2013</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Two talks about using Go with the Google Cloud Platform, from Google I/O 2013.
+</p>
+<p class="blogtitle">
+  <a href="/blog/io2013-chat">A conversation with the Go team</a>, <span class="date">6 June 2013</span><br>
+  <span class="author"></span>
+</p>
+<p class="blogsummary">
+  At Google I/O 2013, several members of the Go team hosted a &#34;Fireside chat.&#34;
+</p>
+<p class="blogtitle">
+  <a href="/blog/io2013-talk-concurrency">Advanced Go Concurrency Patterns</a>, <span class="date">23 May 2013</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Watch Sameer Ajmani&#39;s talk, “Advanced Go Concurrency Patterns,” from Google I/O 2013.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1.1">Go 1.1 is released</a>, <span class="date">13 May 2013</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Go 1.1 is faster, less picky about return statements, and adds method expressions.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1-path">The path to Go 1</a>, <span class="date">14 March 2013</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Watch Rob Pike and Andrew Gerrand&#39;s talk, The Path to Go 1.
+</p>
+<p class="blogtitle">
+  <a href="/blog/two-recent-go-articles">Two recent Go articles</a>, <span class="date">6 March 2013</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Two Go articles: “Go at Google: Language Design in the Service of Software Engineering” and “Getting Started with Go, App Engine and Google&#43; API”
+</p>
+<p class="blogtitle">
+  <a href="/blog/meetups">Get thee to a Go meetup</a>, <span class="date">27 February 2013</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  How to find or start a local group of gophers.
+</p>
+<p class="blogtitle">
+  <a href="/blog/maps">Go maps in action</a>, <span class="date">6 February 2013</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  How and when to use Go maps.
+</p>
+<p class="blogtitle">
+  <a href="/blog/gofmt">go fmt your code</a>, <span class="date">23 January 2013</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  How and why to format your Go code using gofmt.
+</p>
+<p class="blogtitle">
+  <a href="/blog/waza-talk">Concurrency is not parallelism</a>, <span class="date">16 January 2013</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Watch Rob Pike&#39;s talk, _Concurrency is not parallelism._
+</p>
+<p class="blogtitle">
+  <a href="/blog/appengine-gopath">The App Engine SDK and workspaces (GOPATH)</a>, <span class="date">9 January 2013</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  App Engine SDK 1.7.4 adds support for GOPATH-style workspaces.
+</p>
+<p class="blogtitle">
+  <a href="/blog/two-recent-go-talks">Two recent Go talks</a>, <span class="date">2 January 2013</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Two Go talks: “Go: A Simple Programming Environment” and “Go: Code That Grows With Grace”.
+</p>
+<p class="blogtitle">
+  <a href="/blog/3years">Go turns three</a>, <span class="date">10 November 2012</span><br>
+  <span class="author">Russ Cox<br></span>
+</p>
+<p class="blogsummary">
+  Happy 3rd birthday, Go!
+</p>
+<p class="blogtitle">
+  <a href="/blog/appengine-171">Go updates in App Engine 1.7.1</a>, <span class="date">22 August 2012</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  App Engine SDK 1.7.1 adds memcache and other functionality for Go.
+</p>
+<p class="blogtitle">
+  <a href="/blog/organizing-go-code">Organizing Go code</a>, <span class="date">16 August 2012</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  How to name and package the parts of your Go program to best serve your users.
+</p>
+<p class="blogtitle">
+  <a href="/blog/gccgo-in-gcc-471">Gccgo in GCC 4.7.1</a>, <span class="date">11 July 2012</span><br>
+  <span class="author">Ian Lance Taylor<br></span>
+</p>
+<p class="blogsummary">
+  GCC 4.7.1 adds support for Go 1.
+</p>
+<p class="blogtitle">
+  <a href="/blog/io2012-videos">Go videos from Google I/O 2012</a>, <span class="date">2 July 2012</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Talks about Go from Google I/O 2012.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1">Go version 1 is released</a>, <span class="date">28 March 2012</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  A major milestone: announcing Go 1, the first stable version of Go.
+</p>
+<p class="blogtitle">
+  <a href="/blog/survey2011">Getting to know the Go community</a>, <span class="date">21 December 2011</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Please take a Gopher Survey. We want to hear from you!
+</p>
+<p class="blogtitle">
+  <a href="/blog/stathat">Building StatHat with Go</a>, <span class="date">19 December 2011</span><br>
+  <span class="author">Patrick Crosby<br></span>
+</p>
+<p class="blogsummary">
+  How StatHat uses Go, and why they chose it.
+</p>
+<p class="blogtitle">
+  <a href="/blog/turkey-doodle">From zero to Go: launching on the Google homepage in 24 hours</a>, <span class="date">13 December 2011</span><br>
+  <span class="author">Reinaldo Aguiar<br></span>
+</p>
+<p class="blogsummary">
+  How Go helped launch the Google Doodle for Thanksgiving 2011.
+</p>
+<p class="blogtitle">
+  <a href="/blog/2years">The Go Programming Language turns two</a>, <span class="date">10 November 2011</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Happy 2nd birthday, Go!
+</p>
+<p class="blogtitle">
+  <a href="/blog/appengine-scalable">Writing scalable App Engine applications</a>, <span class="date">1 November 2011</span><br>
+  <span class="author">David Symonds<br></span>
+</p>
+<p class="blogsummary">
+  How to build scalable web applications using Go with Google App Engine.
+</p>
+<p class="blogtitle">
+  <a href="/blog/debug-gdb">Debugging Go programs with the GNU Debugger</a>, <span class="date">30 October 2011</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Announcing a new article about debugging Go programs with GDB.
+</p>
+<p class="blogtitle">
+  <a href="/blog/appengine-155">Go App Engine SDK 1.5.5 released</a>, <span class="date">11 October 2011</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Go App Engine SDK 1.5.5 includes Go release.r60.2.
+</p>
+<p class="blogtitle">
+  <a href="/blog/go1-preview">A preview of Go version 1</a>, <span class="date">5 October 2011</span><br>
+  <span class="author">Russ Cox<br></span>
+</p>
+<p class="blogsummary">
+  What the Go team is planning for Go version 1.
+</p>
+<p class="blogtitle">
+  <a href="/blog/tour">Learn Go from your browser</a>, <span class="date">4 October 2011</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Announcing the Go tour, https://tour.golang.org/.
+</p>
+<p class="blogtitle">
+  <a href="/blog/image-draw">The Go image/draw package</a>, <span class="date">29 September 2011</span><br>
+  <span class="author">Nigel Tao<br></span>
+</p>
+<p class="blogsummary">
+  An introduction to image compositing in Go using the image/draw package.
+</p>
+<p class="blogtitle">
+  <a href="/blog/image">The Go image package</a>, <span class="date">21 September 2011</span><br>
+  <span class="author">Nigel Tao<br></span>
+</p>
+<p class="blogsummary">
+  An introduction to 2-D image processing with the Go image package.
+</p>
+<p class="blogtitle">
+  <a href="/blog/laws-of-reflection">The Laws of Reflection</a>, <span class="date">6 September 2011</span><br>
+  <span class="author">Rob Pike<br></span>
+</p>
+<p class="blogsummary">
+  How reflections works in Go, how to think about it, and how to use it.
+</p>
+<p class="blogtitle">
+  <a href="/blog/sydney-gtug">Two Go Talks: &#34;Lexical Scanning in Go&#34; and &#34;Cuddle: an App Engine Demo&#34;</a>, <span class="date">1 September 2011</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Two talks about Go from the Sydney GTUG: Rob Pike explains lexical scanning, and Andrew Gerrand builds a simple real-time chat using App Engine.
+</p>
+<p class="blogtitle">
+  <a href="/blog/appengine-ga">Go for App Engine is now generally available</a>, <span class="date">21 July 2011</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  You can use Go on App Engine now!
+</p>
+<p class="blogtitle">
+  <a href="/blog/error-handling-and-go">Error handling and Go</a>, <span class="date">12 July 2011</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  An introduction to Go errors.
+</p>
+<p class="blogtitle">
+  <a href="/blog/functions-codewalk">First Class Functions in Go</a>, <span class="date">30 June 2011</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Announcing a new Go codewalk, exploring first class functions.
+</p>
+<p class="blogtitle">
+  <a href="/blog/pprof">Profiling Go Programs</a>, <span class="date">24 June 2011</span><br>
+  <span class="author">Russ Cox, July 2011; updated by Shenghou Ma, May 2013<br></span>
+</p>
+<p class="blogsummary">
+  How to use Go&#39;s built-in profiler to understand and optimize your programs.
+</p>
+<p class="blogtitle">
+  <a href="/blog/external-libraries">Spotlight on external Go libraries</a>, <span class="date">3 June 2011</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Some popular Go libraries and how to use them.
+</p>
+<p class="blogtitle">
+  <a href="/blog/gif-decoder">A GIF decoder: an exercise in Go interfaces</a>, <span class="date">25 May 2011</span><br>
+  <span class="author">Rob Pike<br></span>
+</p>
+<p class="blogsummary">
+  How Go&#39;s interfaces work nicely in the Go GIF decoder.
+</p>
+<p class="blogtitle">
+  <a href="/blog/io2011">Go at Google I/O 2011: videos</a>, <span class="date">23 May 2011</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Two talks about Go from Google I/O 2011.
+</p>
+<p class="blogtitle">
+  <a href="/blog/appengine">Go and Google App Engine</a>, <span class="date">10 May 2011</span><br>
+  <span class="author">David Symonds, Nigel Tao,  and Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Announcing support for Go in Google App Engine.
+</p>
+<p class="blogtitle">
+  <a href="/blog/heroku">Go at Heroku</a>, <span class="date">21 April 2011</span><br>
+  <span class="author">Keith Rarick and Blake Mizerany<br></span>
+</p>
+<p class="blogsummary">
+  Two Heroku system engineers discuss their experiences using Go.
+</p>
+<p class="blogtitle">
+  <a href="/blog/introducing-gofix">Introducing Gofix</a>, <span class="date">15 April 2011</span><br>
+  <span class="author">Russ Cox<br></span>
+</p>
+<p class="blogsummary">
+  How to use go fix to update your code with each new Go release.
+</p>
+<p class="blogtitle">
+  <a href="/blog/godoc">Godoc: documenting Go code</a>, <span class="date">31 March 2011</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  How and why to document your Go packages.
+</p>
+<p class="blogtitle">
+  <a href="/blog/gob">Gobs of data</a>, <span class="date">24 March 2011</span><br>
+  <span class="author">Rob Pike<br></span>
+</p>
+<p class="blogsummary">
+  Introducing gob, a high-speed Go-to-Go wire encoding format.
+</p>
+<p class="blogtitle">
+  <a href="/blog/cgo">C? Go? Cgo!</a>, <span class="date">17 March 2011</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  How to use cgo to let Go packages call C code.
+</p>
+<p class="blogtitle">
+  <a href="/blog/stable-releases">Go becomes more stable</a>, <span class="date">16 March 2011</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Moving from weekly unstable Go releases toward less frequent, more stable ones.
+</p>
+<p class="blogtitle">
+  <a href="/blog/json">JSON and Go</a>, <span class="date">25 January 2011</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  How to generate and consume JSON-formatted data in Go.
+</p>
+<p class="blogtitle">
+  <a href="/blog/slices-intro">Go Slices: usage and internals</a>, <span class="date">5 January 2011</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  How to use Go slices, and how they work.
+</p>
+<p class="blogtitle">
+  <a href="/blog/1year">Go: one year ago today</a>, <span class="date">10 November 2010</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Happy 1st birthday, Go!
+</p>
+<p class="blogtitle">
+  <a href="/blog/debug-status">Debugging Go code (a status report)</a>, <span class="date">2 November 2010</span><br>
+  <span class="author">Luuk van Dijk<br></span>
+</p>
+<p class="blogsummary">
+  What works and what doesn&#39;t when debugging Go programs with GDB.
+</p>
+<p class="blogtitle">
+  <a href="/blog/smarttwitter">Real Go Projects: SmartTwitter and web.go</a>, <span class="date">19 October 2010</span><br>
+  <span class="author">Michael Hoisie<br></span>
+</p>
+<p class="blogsummary">
+  How Michael Hoisie used Go to build SmartTwitter and web.go.
+</p>
+<p class="blogtitle">
+  <a href="/blog/concurrency-timeouts">Go Concurrency Patterns: Timing out, moving on</a>, <span class="date">23 September 2010</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  How to implement timeouts using Go&#39;s concurrency support.
+</p>
+<p class="blogtitle">
+  <a href="/blog/playground-intro">Introducing the Go Playground</a>, <span class="date">15 September 2010</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Announcing the Go Playground, https://play.golang.org/.
+</p>
+<p class="blogtitle">
+  <a href="/blog/bossie">Go Wins 2010 Bossie Award</a>, <span class="date">6 September 2010</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Go wins a 2010 Bossie Award for “best open source application development software.”
+</p>
+<p class="blogtitle">
+  <a href="/blog/defer-panic-and-recover">Defer, Panic, and Recover</a>, <span class="date">4 August 2010</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  An introduction to the Go&#39;s defer, panic, and recover control flow mechanisms.
+</p>
+<p class="blogtitle">
+  <a href="/blog/codelab-share">Share Memory By Communicating</a>, <span class="date">13 July 2010</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  A preview of the new Go codelab, Share Memory by Communicating.
+</p>
+<p class="blogtitle">
+  <a href="/blog/declaration-syntax">Go&#39;s Declaration Syntax</a>, <span class="date">7 July 2010</span><br>
+  <span class="author">Rob Pike<br></span>
+</p>
+<p class="blogsummary">
+  Why Go&#39;s declaration syntax doesn&#39;t look like, and is much simpler than, C&#39;s.
+</p>
+<p class="blogtitle">
+  <a href="/blog/io2010">Go Programming session video from Google I/O</a>, <span class="date">6 June 2010</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  A talk by Rob Pike and Russ Cox about Go, from Google I/O 2010.
+</p>
+<p class="blogtitle">
+  <a href="/blog/io2010-faq">Go at I/O: Frequently Asked Questions</a>, <span class="date">27 May 2010</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Q&amp;A about Go from Google I/O 2010.
+</p>
+<p class="blogtitle">
+  <a href="/blog/io2010-preview">Upcoming Google I/O Go Events</a>, <span class="date">12 May 2010</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  If you will be at Google I/O 2010, be sure to catch up with the Go team at these events.
+</p>
+<p class="blogtitle">
+  <a href="/blog/new-talk-and-tutorials">New Talk and Tutorials</a>, <span class="date">5 May 2010</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  More materials for learning about Go: one talk, one codelab, and one screencast.
+</p>
+<p class="blogtitle">
+  <a href="/blog/json-rpc">JSON-RPC: a tale of interfaces</a>, <span class="date">27 April 2010</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  How to use the net/rpc package&#39;s interfaces to create a JSON-RPC system.
+</p>
+<p class="blogtitle">
+  <a href="/blog/protobuf">Third-party libraries: goprotobuf and beyond</a>, <span class="date">20 April 2010</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  Announcing Go support for Protocol Buffers, Google&#39;s data interchange format.
+</p>
+<p class="blogtitle">
+  <a href="/blog/hello-world">Go: What&#39;s New in March 2010</a>, <span class="date">18 March 2010</span><br>
+  <span class="author">Andrew Gerrand<br></span>
+</p>
+<p class="blogsummary">
+  First post!
+</p>
+</div>
+</div>
+
+    </div>
+
+  </div>
+</div>
+
+</main>
+<footer class="Site-footer">
+  <div class="Footer">
+    <div class="Container">
+      <div class="Footer-links">
+          <div class="Footer-linkColumn">
+            <a href="/solutions/" class="Footer-link Footer-link--primary" aria-describedby="footer-description">
+              Why Go
+            </a>
+              <a href="/solutions/use-cases" class="Footer-link" aria-describedby="footer-description">
+                Use Cases
+              </a>
+              <a href="/solutions/case-studies" class="Footer-link" aria-describedby="footer-description">
+                Case Studies
+              </a>
+          </div>
+          <div class="Footer-linkColumn">
+            <a href="/learn/" class="Footer-link Footer-link--primary" aria-describedby="footer-description">
+              Get Started
+            </a>
+              <a href="/play" class="Footer-link" aria-describedby="footer-description">
+                Playground
+              </a>
+              <a href="/tour/" class="Footer-link" aria-describedby="footer-description">
+                Tour
+              </a>
+              <a href="https://stackoverflow.com/questions/tagged/go?tab=Newest" class="Footer-link" aria-describedby="footer-description">
+                Stack Overflow
+              </a>
+              <a href="/help/" class="Footer-link" aria-describedby="footer-description">
+                Help
+              </a>
+          </div>
+          <div class="Footer-linkColumn">
+            <a href="https://pkg.go.dev" class="Footer-link Footer-link--primary" aria-describedby="footer-description">
+              Packages
+            </a>
+              <a href="/pkg/" class="Footer-link" aria-describedby="footer-description">
+                Standard Library
+              </a>
+              <a href="https://pkg.go.dev/about" class="Footer-link" aria-describedby="footer-description">
+                About Go Packages
+              </a>
+              <a href="https://pkg.go.dev/api" class="Footer-link" aria-describedby="footer-description">
+                pkg.go.dev API
+              </a>
+          </div>
+          <div class="Footer-linkColumn">
+            <a href="/project" class="Footer-link Footer-link--primary" aria-describedby="footer-description">
+              About
+            </a>
+              <a href="/dl/" class="Footer-link" aria-describedby="footer-description">
+                Download
+              </a>
+              <a href="/blog/" class="Footer-link" aria-describedby="footer-description">
+                Blog
+              </a>
+              <a href="https://github.com/golang/go/issues" class="Footer-link" aria-describedby="footer-description">
+                Issue Tracker
+              </a>
+              <a href="/doc/devel/release" class="Footer-link" aria-describedby="footer-description">
+                Release Notes
+              </a>
+              <a href="/brand" class="Footer-link" aria-describedby="footer-description">
+                Brand Guidelines
+              </a>
+              <a href="/conduct" class="Footer-link" aria-describedby="footer-description">
+                Code of Conduct
+              </a>
+          </div>
+          <div class="Footer-linkColumn">
+            <a href="/wiki/#the-go-community" class="Footer-link Footer-link--primary" aria-describedby="footer-description">
+              Connect
+            </a>
+              <a href="https://bsky.app/profile/golang.org" class="Footer-link" aria-describedby="footer-description">
+                Bluesky
+              </a>
+              <a href="https://hachyderm.io/@golang" class="Footer-link" aria-describedby="footer-description">
+                Mastodon
+              </a>
+              <a href="https://www.twitter.com/golang" class="Footer-link" aria-describedby="footer-description">
+                Twitter
+              </a>
+              <a href="https://github.com/golang" class="Footer-link" aria-describedby="footer-description">
+                GitHub
+              </a>
+              <a href="https://invite.slack.golangbridge.org/" class="Footer-link" aria-describedby="footer-description">
+                Slack
+              </a>
+              <a href="https://reddit.com/r/golang" class="Footer-link" aria-describedby="footer-description">
+                r/golang
+              </a>
+              <a href="https://www.meetup.com/pro/go" class="Footer-link" aria-describedby="footer-description">
+                Meetup
+              </a>
+              <a href="https://golangweekly.com/" class="Footer-link" aria-describedby="footer-description">
+                Golang Weekly
+              </a>
+          </div>
+      </div>
+    </div>
+  </div>
+  <div class="screen-reader-only" id="footer-description" hidden>
+          Opens in new window.
+  </div>
+  <div class="Footer">
+    <div class="Container Container--fullBleed">
+      <div class="Footer-bottom">
+        <img class="Footer-gopher" src="/images/gophers/pilot-bust.svg" alt="The Go Gopher">
+        <ul class="Footer-listRow">
+          <li class="Footer-listItem">
+            <a href="/copyright" aria-describedby="footer-description">Copyright</a>
+          </li>
+          <li class="Footer-listItem">
+            <a href="/tos" aria-describedby="footer-description">Terms of Service</a>
+          </li>
+          <li class="Footer-listItem">
+            <a href="http://www.google.com/intl/en/policies/privacy/" aria-describedby="footer-description"
+              target="_blank"
+              rel="noopener">
+              Privacy Policy
+            </a>
+            </li>
+          <li class="Footer-listItem">
+            <a
+              href="/s/website-issue" aria-describedby="footer-description"
+              target="_blank"
+              rel="noopener"
+              >
+              Report an Issue
+            </a>
+          </li>
+          <li class="Footer-listItem go-Footer-listItem">
+            <button class="go-Button go-Button--text go-Footer-toggleTheme js-toggleTheme" aria-label="Toggle theme">
+              <img
+                data-value="auto"
+                class="go-Icon go-Icon--inverted"
+                height="24"
+                width="24"
+                src="/images/icons/brightness_6_gm_grey_24dp.svg"
+                alt="System theme">
+              <img
+                data-value="dark"
+                class="go-Icon go-Icon--inverted"
+                height="24"
+                width="24"
+                src="/images/icons/brightness_2_gm_grey_24dp.svg"
+                alt="Dark theme">
+              <img
+                data-value="light"
+                class="go-Icon go-Icon--inverted"
+                height="24"
+                width="24"
+                src="/images/icons/light_mode_gm_grey_24dp.svg"
+                alt="Light theme">
+            </button>
+          </li>
+        </ul>
+        <a class="Footer-googleLogo" target="_blank" href="https://google.com" rel="noopener">
+          <img class="Footer-googleLogoImg" src="/images/google-white.png" alt="Google logo">
+        </a>
+      </div>
+    </div>
+  </div>
+
+</footer>
+<section class="Cookie-notice js-cookieNotice">
+  <div>go.dev uses cookies from Google to deliver and enhance the quality of its services and to
+  analyze traffic. <a target=_blank href="https://policies.google.com/technologies/cookies">Learn more.</a></div>
+  <div><button class="go-Button">Okay</button></div>
+</section>
+</body>
+</html>
+

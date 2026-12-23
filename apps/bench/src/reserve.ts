@@ -3,7 +3,16 @@
  * candidate's price, the judge's call when the workload has one, and reading a paragraph aloud.
  * A run reserves this before the case starts, so it cannot spend past its budget or the month's.
  */
-import { estimateTokens, type Usage, type WorkloadConfig, type WorkloadSetting } from "@library/ai";
+import {
+  DESCRIBE_MAX_TOKENS,
+  estimateTokens,
+  RECIPE_MAX_TOKENS,
+  REPAIR_MAX_TOKENS,
+  THINKING_ROOM,
+  type Usage,
+  type WorkloadConfig,
+  type WorkloadSetting,
+} from "@library/ai";
 import { candidateCost } from "./candidate";
 import type { BenchWorkload, CaseOf, SharedOf } from "./cases";
 import type { BenchConfig } from "./config";
@@ -30,22 +39,28 @@ export function highestUsage<W extends BenchWorkload>(
   const text = estimateTokens(JSON.stringify(c));
   switch (workload) {
     case "summarise":
-      return { input: text + OVERHEAD, output: 1_200 };
+      return { input: text + OVERHEAD, output: 1_200 + THINKING_ROOM };
     case "relate":
       // A concept page is one call of up to 1,500 tokens; a pair is two calls, the question (300)
       // and the explanation (550), each sending the pair (#280).
       return (c as CaseOf["relate"]).kind === "concept"
-        ? { input: text + OVERHEAD, output: 1_500 }
-        : { input: 2 * (text + OVERHEAD), output: 850 };
+        ? { input: text + OVERHEAD, output: 1_500 + THINKING_ROOM }
+        : { input: 2 * (text + OVERHEAD), output: 850 + 2 * THINKING_ROOM };
     case "repair":
-      return { input: text + OVERHEAD, output: 4_000 };
+      return { input: text + OVERHEAD, output: REPAIR_MAX_TOKENS + THINKING_ROOM };
+    case "recipe":
+      // The page itself stays here: the model is sent its outline.
+      return {
+        input: estimateTokens((c as CaseOf["recipe"]).outline) + OVERHEAD,
+        output: RECIPE_MAX_TOKENS + THINKING_ROOM,
+      };
     case "describe":
-      return { input: text + OVERHEAD + IMAGE_TOKENS, output: 400 };
+      return { input: text + OVERHEAD + IMAGE_TOKENS, output: DESCRIBE_MAX_TOKENS + THINKING_ROOM };
     case "agent":
       return {
         input:
           text + OVERHEAD + estimateTokens(JSON.stringify((shared as SharedOf["agent"]).shelf)),
-        output: 800,
+        output: 800 + THINKING_ROOM,
       };
     case "decide":
       return { input: text + OVERHEAD, output: 0 };
@@ -54,7 +69,7 @@ export function highestUsage<W extends BenchWorkload>(
     case "websearch":
       return { input: 1, output: 0 };
     case "watch":
-      return { input: WATCH_MAX_SECONDS * VIDEO_TOKENS_PER_SECOND, output: 60_000 };
+      return { input: WATCH_MAX_SECONDS * VIDEO_TOKENS_PER_SECOND, output: 60_000 + THINKING_ROOM };
     case "transcribe": {
       const t = c as CaseOf["transcribe"];
       if ("text" in t) {
@@ -68,7 +83,10 @@ export function highestUsage<W extends BenchWorkload>(
 }
 
 /** The judge's call on one reply: the reference (cut at 24,000 characters) and the reply. */
-export const JUDGE_USAGE: Usage = { input: (24_000 + 8_000) / 4 + 1_000, output: 400 };
+export const JUDGE_USAGE: Usage = {
+  input: (24_000 + 8_000) / 4 + 1_000,
+  output: 400 + THINKING_ROOM,
+};
 
 /** Euros, in micro-euros, of a call priced in dollars per million. */
 export function usdCost(

@@ -69,9 +69,11 @@ export class Comments {
     if (!results.length) return [];
     const { results: messages } = await this.db
       .prepare(
-        `SELECT m.id, m.comment_id, m.author, m.body, m.revision, m.created_at FROM page_comment_messages m
-         JOIN page_comments c ON c.id = m.comment_id
-         WHERE m.user_id = ? AND c.page_id = ? ORDER BY m.created_at, m.id`,
+        // From the page's comments to their messages: written the other way round, the planner
+        // read every member's messages to find this page's (the load rig, decision 993).
+        `SELECT m.id, m.comment_id, m.author, m.body, m.revision, m.created_at FROM page_comments c
+         CROSS JOIN page_comment_messages m ON m.comment_id = c.id
+         WHERE c.user_id = ?1 AND c.page_id = ?2 AND m.user_id = ?1 ORDER BY m.created_at, m.id`,
       )
       .bind(this.userId, pageId)
       .all<{
@@ -110,13 +112,15 @@ export class Comments {
     if (!commentIds.length) return byComment;
     const { results } = await this.db
       .prepare(
-        `SELECT a.id, a.action, a.target_id, a.undone_at, json_extract(a.origin, '$.commentId') AS comment_id,
+        // Found by the comment (`activities_comment`), and put in order below: asked for in order,
+        // the member's whole activity log is read to find them (issue #505).
+        `SELECT a.id, a.action, a.target_id, a.undone_at, a.created_at,
+                json_extract(a.origin, '$.commentId') AS comment_id,
                 i.title, i.url, i.shelf, i.deleted_at
          FROM activities a JOIN items i ON i.id = a.target_id AND i.user_id = a.user_id
          WHERE a.user_id = ? AND a.target_type = 'item' AND json_extract(a.origin, '$.via') = 'comment'
            AND a.action IN ('archive_item', 'mark_done', 'move_to_deleted')
-           AND json_extract(a.origin, '$.commentId') IN (SELECT value FROM json_each(?))
-         ORDER BY a.created_at, a.id`,
+           AND json_extract(a.origin, '$.commentId') IN (SELECT value FROM json_each(?))`,
       )
       .bind(this.userId, JSON.stringify(commentIds))
       .all<{
@@ -124,12 +128,14 @@ export class Comments {
         action: CommentMove["action"];
         target_id: string;
         undone_at: number | null;
+        created_at: number;
         comment_id: string;
         title: string | null;
         url: string;
         shelf: NonNullable<CommentMove["shelf"]>;
         deleted_at: number | null;
       }>();
+    results.sort((a, b) => a.created_at - b.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     for (const r of results) {
       const list = byComment.get(r.comment_id) ?? [];
       list.push({

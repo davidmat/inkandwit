@@ -31,8 +31,19 @@ export function keptAhead(path: string, size: number, essential = false): boolea
   if (/\.(woff|ttf)$/.test(path)) return false;
   if (path.startsWith("/screenshots/")) return false;
   if (path === SW_PATH || path.endsWith(".map") || path === "/wrangler.json") return false;
-  if (path.startsWith("/.")) return false;
+  if (path.startsWith("/.") || path === "/_headers") return false;
   return true;
+}
+
+/**
+ * Whether a chunk holds nothing but Mermaid (decision 1060): the library is dozens of chunks, one
+ * for each kind of diagram, and most libraries hold no diagram. Each is kept at first use.
+ */
+export function onlyForDiagrams(moduleIds: readonly string[]): boolean {
+  return (
+    moduleIds.length > 0 &&
+    moduleIds.every((id) => /\/node_modules\/(?:mermaid|@mermaid-js\/[^/]+)\//.test(id))
+  );
 }
 
 function publicFiles(dir: string): string[] {
@@ -67,6 +78,7 @@ export function serviceWorkerPlugin(): Plugin {
       if (this.environment && this.environment.name !== "client") return;
       const files = new Map<string, Uint8Array | string>();
       for (const file of Object.values(bundle)) {
+        if (file.type === "chunk" && onlyForDiagrams(file.moduleIds)) continue;
         files.set(`/${file.fileName}`, file.type === "chunk" ? file.code : file.source);
       }
       // The entry chunk, the chunks it imports statically and their CSS: what opening the app needs.

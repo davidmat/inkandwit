@@ -377,7 +377,8 @@
                 "transcribe",
                 "watch",
                 "websearch",
-                "describe"
+                "describe",
+                "recipe"
               ]
             },
             "additionalProperties": {
@@ -709,7 +710,8 @@
               "transcribe",
               "watch",
               "websearch",
-              "describe"
+              "describe",
+              "recipe"
             ]
           },
           "kind": {
@@ -767,6 +769,24 @@
         },
         "required": [
           "error"
+        ],
+        "additionalProperties": false
+      },
+      "AskDataRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/DataRequestKind"
+          },
+          "words": {
+            "default": "",
+            "type": "string",
+            "maxLength": 4000
+          }
+        },
+        "required": [
+          "kind",
+          "words"
         ],
         "additionalProperties": false
       },
@@ -952,6 +972,9 @@
                 "items": {
                   "$ref": "#/components/schemas/Inline"
                 }
+              },
+              "description": {
+                "type": "string"
               }
             },
             "required": [
@@ -1025,8 +1048,162 @@
               "latex"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "video"
+              },
+              "src": {
+                "type": "string"
+              },
+              "poster": {
+                "type": "string"
+              },
+              "caption": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Inline"
+                }
+              },
+              "duration": {
+                "type": "number",
+                "minimum": 0
+              },
+              "loop": {
+                "type": "boolean"
+              },
+              "captions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "src": {
+                      "type": "string"
+                    },
+                    "language": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "src"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "transcript": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Block"
+                }
+              }
+            },
+            "required": [
+              "type",
+              "src"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "audio"
+              },
+              "src": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "caption": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Inline"
+                }
+              },
+              "duration": {
+                "type": "number",
+                "minimum": 0
+              },
+              "captions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "src": {
+                      "type": "string"
+                    },
+                    "language": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "src"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "transcript": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Block"
+                }
+              }
+            },
+            "required": [
+              "type",
+              "src"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "embed"
+              },
+              "url": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "url"
+            ],
+            "additionalProperties": false
           }
         ]
+      },
+      "BlockTranscript": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MediaStageStatus"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "src",
+          "status",
+          "error"
+        ],
+        "additionalProperties": false
       },
       "BlockType": {
         "type": "string",
@@ -1038,7 +1215,10 @@
           "quote",
           "image",
           "table",
-          "math"
+          "math",
+          "video",
+          "audio",
+          "embed"
         ]
       },
       "Boldness": {
@@ -2064,6 +2244,12 @@
               "accept"
             ],
             "additionalProperties": false
+          },
+          "finds": {
+            "type": "string"
+          },
+          "makes": {
+            "type": "string"
           }
         },
         "required": [
@@ -2175,6 +2361,11 @@
               "at": {
                 "type": "number",
                 "minimum": 0
+              },
+              "src": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 8192
               },
               "image": {
                 "$ref": "#/components/schemas/CaptureImage"
@@ -2380,6 +2571,83 @@
         ],
         "additionalProperties": false
       },
+      "DataRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/DataRequestKind"
+          },
+          "words": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "dueAt": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "answer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "answeredAt": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "words",
+          "createdAt",
+          "dueAt",
+          "answer",
+          "answeredAt"
+        ],
+        "additionalProperties": false
+      },
+      "DataRequestKind": {
+        "type": "string",
+        "enum": [
+          "access",
+          "correction",
+          "erasure",
+          "restriction",
+          "objection"
+        ]
+      },
+      "DataRequestList": {
+        "type": "object",
+        "properties": {
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataRequest"
+            }
+          }
+        },
+        "required": [
+          "requests"
+        ],
+        "additionalProperties": false
+      },
       "DeleteItemQuery": {
         "type": "object",
         "properties": {
@@ -2401,6 +2669,74 @@
           "skipped",
           "failed"
         ]
+      },
+      "DiscoveredSource": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 2000
+            }
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latest": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "publishedAt": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "title",
+                "publishedAt"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "self": {
+            "type": "boolean"
+          },
+          "sourceId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "settings",
+          "title",
+          "detail",
+          "latest",
+          "self",
+          "sourceId"
+        ],
+        "additionalProperties": false
       },
       "Draft": {
         "type": "object",
@@ -2977,6 +3313,114 @@
           "all",
           "saved"
         ]
+      },
+      "ExportPart": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "data",
+              "items",
+              "files"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "bytes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "count",
+          "bytes"
+        ],
+        "additionalProperties": false
+      },
+      "ExportPlan": {
+        "type": "object",
+        "properties": {
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportPart"
+            }
+          }
+        },
+        "required": [
+          "parts"
+        ],
+        "additionalProperties": false
+      },
+      "ExportQuery": {
+        "type": "object",
+        "properties": {
+          "part": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "part"
+        ],
+        "additionalProperties": false
+      },
+      "ExtensionConnection": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "connectedAt": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "expiresAt": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "connectedAt",
+          "expiresAt"
+        ],
+        "additionalProperties": false
+      },
+      "ExtensionConnections": {
+        "type": "object",
+        "properties": {
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExtensionConnection"
+            }
+          }
+        },
+        "required": [
+          "connections"
+        ],
+        "additionalProperties": false
       },
       "ExtensionSession": {
         "type": "object",
@@ -3687,6 +4131,13 @@
               }
             ]
           },
+          "mediaPlaces": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MediaPlace"
+            }
+          },
           "page": {
             "anyOf": [
               {
@@ -3747,6 +4198,7 @@
           "readingOffset",
           "readingFraction",
           "mediaPosition",
+          "mediaPlaces",
           "page",
           "triageScore",
           "notForPublication",
@@ -3929,6 +4381,9 @@
                   }
                 ]
               },
+              "partial": {
+                "type": "boolean"
+              },
               "error": {
                 "type": [
                   "string",
@@ -3939,6 +4394,7 @@
             "required": [
               "status",
               "source",
+              "partial",
               "error"
             ],
             "additionalProperties": false
@@ -3955,6 +4411,9 @@
                   "$ref": "#/components/schemas/VisualScene"
                 }
               },
+              "partial": {
+                "type": "boolean"
+              },
               "error": {
                 "type": [
                   "string",
@@ -3965,16 +4424,24 @@
             "required": [
               "status",
               "scenes",
+              "partial",
               "error"
             ],
             "additionalProperties": false
+          },
+          "body": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BlockTranscript"
+            }
           }
         },
         "required": [
           "itemId",
           "player",
           "transcript",
-          "visual"
+          "visual",
+          "body"
         ],
         "additionalProperties": false
       },
@@ -4122,6 +4589,7 @@
           "x-compliance",
           "storage",
           "statistics",
+          "retention",
           "removals"
         ]
       },
@@ -4802,6 +5270,25 @@
           "id",
           "name",
           "admin"
+        ],
+        "additionalProperties": false
+      },
+      "MediaPlace": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          },
+          "at": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "src",
+          "at"
         ],
         "additionalProperties": false
       },
@@ -6353,6 +6840,29 @@
           "published"
         ]
       },
+      "PlaceUpdate": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          },
+          "at": {
+            "type": "number",
+            "minimum": 0
+          },
+          "duration": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "src",
+          "at"
+        ],
+        "additionalProperties": false
+      },
       "Position": {
         "type": "object",
         "properties": {
@@ -6750,6 +7260,20 @@
         },
         "required": [
           "note"
+        ],
+        "additionalProperties": false
+      },
+      "RequestBlockTranscript": {
+        "type": "object",
+        "properties": {
+          "src": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          }
+        },
+        "required": [
+          "src"
         ],
         "additionalProperties": false
       },
@@ -7243,6 +7767,28 @@
           "feed",
           "page"
         ]
+      },
+      "SourceDiscovery": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscoveredSource"
+            }
+          },
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "sources",
+          "problem"
+        ],
+        "additionalProperties": false
       },
       "SourceField": {
         "type": "object",
@@ -9514,6 +10060,78 @@
         }
       }
     },
+    "/items/{id}/media/place": {
+      "put": {
+        "operationId": "savePlace",
+        "summary": "Saves where the owner is in a long video or recording of an item's body",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "src": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192
+                  },
+                  "at": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "duration": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "src",
+                  "at"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/items/{id}/opened": {
       "post": {
         "operationId": "opened",
@@ -9742,7 +10360,7 @@
     "/items/{id}/media": {
       "get": {
         "operationId": "getMedia",
-        "summary": "The player, transcript state and visual pass of a video or audio item",
+        "summary": "The player, transcript state and visual pass of a video or audio item, and the transcripts of what plays in any item's body",
         "security": [
           {
             "session": []
@@ -9768,6 +10386,62 @@
                 }
               }
             }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/items/{id}/media/transcript": {
+      "post": {
+        "operationId": "requestBlockTranscript",
+        "summary": "Makes the transcript of one video or recording in an item's body",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "src": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192
+                  }
+                },
+                "required": [
+                  "src"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Done."
           },
           "default": {
             "description": "The request failed; `error` says why.",
@@ -10234,6 +10908,11 @@
                       "at": {
                         "type": "number",
                         "minimum": 0
+                      },
+                      "src": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 8192
                       },
                       "image": {
                         "type": "object",
@@ -11854,6 +12533,136 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Source"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sources/discover": {
+      "post": {
+        "operationId": "discoverSources",
+        "summary": "The sources an address leads to, to choose from before subscribing",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "settings": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 2000
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "settings"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDiscovery"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sources/make": {
+      "post": {
+        "operationId": "makeSource",
+        "summary": "Makes a source of a page that leads to none, to look at before subscribing",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "settings": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 2000
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "settings"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceDiscovery"
                 }
               }
             }
@@ -13777,6 +14586,82 @@
         }
       }
     },
+    "/membership/extensions": {
+      "get": {
+        "operationId": "extensionConnections",
+        "summary": "The Chrome extensions connected to the account, newest first",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionConnections"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/extensions/{id}": {
+      "delete": {
+        "operationId": "disconnectExtension",
+        "summary": "Disconnects one of the account's Chrome extensions: its session ends",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionConnections"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/invites": {
       "get": {
         "operationId": "myInvites",
@@ -13887,6 +14772,179 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MyInvites"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/export": {
+      "get": {
+        "operationId": "exportPlan",
+        "summary": "The archives that hold everything this library keeps, to download one by one",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportPlan"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/export/archive": {
+      "get": {
+        "operationId": "exportArchive",
+        "summary": "One of those archives, written as it is downloaded",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "part",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/membership/data-requests": {
+      "get": {
+        "operationId": "dataRequests",
+        "summary": "What you asked about the data kept about you, newest first, with the answers",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataRequestList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "The request failed; `error` says why.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "askDataRequest",
+        "summary": "Asks the admin something about the data kept about you; answered within a month",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "access",
+                      "correction",
+                      "erasure",
+                      "restriction",
+                      "objection"
+                    ]
+                  },
+                  "words": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 4000
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "OK.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataRequest"
                 }
               }
             }

@@ -19,7 +19,7 @@
  *   failed is turned into a kind inside the statement, because the error's own words can hold
  *   the address of a saved page (decision 763).
  */
-import { WORKLOADS } from "@library/ai";
+import { monthStart, WORKLOADS } from "@library/ai";
 import {
   FAILURE_KINDS,
   type FailureKind,
@@ -31,7 +31,7 @@ import {
   STAT_STAGES,
   STAT_UPKEEP,
 } from "@library/schema";
-import { dayStart, SAVE_WORKLOAD, X_WORKLOAD } from "./fair-use";
+import { CEILING_KEY, ceilingMicroEur, dayStart, SAVE_WORKLOAD, X_WORKLOAD } from "./fair-use";
 import { now } from "./util";
 
 const DAY_MS = 86_400_000;
@@ -54,6 +54,8 @@ const AS_IT_HAPPENS = [
   ...Object.values(STAT_UPKEEP),
   ...INTEGRATIONS.flatMap((id) => Object.values(integrationFigures(id))),
 ];
+/** What is measured and not counted is written by its own step, `capacity.ts` (decision 991). */
+const MEASURED = "capacity.%";
 const ADD_SQL = `INSERT INTO stat_days (day, metric, value) VALUES (?, ?, ?)
   ON CONFLICT (day, metric) DO UPDATE SET value = value + excluded.value`;
 
@@ -96,34 +98,40 @@ const IN_DAY = (column: string) => `${column} >= ?1 AND ${column} < ?2`;
 const AT_END = (alias: string) =>
   `${alias}.created_at < ?2 AND (${alias}.deleted_at IS NULL OR ${alias}.deleted_at >= ?2)`;
 
-/** What happened in the day: one row of counts. */
+/**
+ * What happened in the day: one row of counts. `CROSS JOIN` keeps the order as written, from each
+ * account to its rows of the day by an index on (`user_id`, the date): left to choose, SQLite
+ * reads the whole table and looks each row's account up, for every day it counts (issue #503).
+ */
 const FLOWS_SQL = `SELECT
   (SELECT COUNT(*) FROM users WHERE ${IN_DAY("created_at")}) AS joined,
   (SELECT COUNT(*) FROM users u WHERE EXISTS (SELECT 1 FROM events e
      WHERE e.user_id = u.id AND e.kind IN (${USED.map((kind) => `'${kind}'`).join(", ")})
        AND ${IN_DAY("e.created_at")})) AS active,
-  (SELECT COUNT(*) FROM users u JOIN items i ON i.user_id = u.id
+  (SELECT COUNT(*) FROM users u CROSS JOIN items i ON i.user_id = u.id
      WHERE ${IN_DAY("i.created_at")}) AS saved,
-  (SELECT COUNT(*) FROM users u JOIN highlights h ON h.user_id = u.id
+  (SELECT COUNT(*) FROM users u CROSS JOIN highlights h ON h.user_id = u.id
      WHERE ${IN_DAY("h.created_at")}) AS highlights,
-  (SELECT COUNT(*) FROM users u JOIN notes n ON n.user_id = u.id
+  (SELECT COUNT(*) FROM users u CROSS JOIN notes n ON n.user_id = u.id
      WHERE ${IN_DAY("n.created_at")}) AS notes,
   (SELECT COUNT(*) FROM users u JOIN page_revisions r ON r.user_id = u.id
      WHERE ${IN_DAY("r.created_at")}) AS revisions,
-  (SELECT COUNT(*) FROM users u JOIN cards c ON c.user_id = u.id
+  (SELECT COUNT(*) FROM users u CROSS JOIN cards c ON c.user_id = u.id
      WHERE ${IN_DAY("c.created_at")}) AS cards,
-  (SELECT COUNT(*) FROM users u JOIN chat_messages m ON m.user_id = u.id
+  (SELECT COUNT(*) FROM users u CROSS JOIN chat_messages m ON m.user_id = u.id
      WHERE m.author = 'owner' AND ${IN_DAY("m.created_at")}) AS asked`;
 
 /**
  * What there was at the day's end: one row of counts and a sum. The sum is what every account
  * keeps in files, by the `storage` step's measurement (decision 870). A measurement knows only
  * now, so a day counted late takes what is stored when it is counted, and keeps that once closed.
+ * The two counts read a row for each item and each page there is, from each account to its rows:
+ * the other way round, every row also costs a look at its account.
  */
 const STOCKS_SQL = `SELECT
   (SELECT COUNT(*) FROM users WHERE created_at < ?2) AS members,
-  (SELECT COUNT(*) FROM users u JOIN items i ON i.user_id = u.id WHERE ${AT_END("i")}) AS items,
-  (SELECT COUNT(*) FROM users u JOIN pages p ON p.user_id = u.id WHERE ${AT_END("p")}) AS pages,
+  (SELECT COUNT(*) FROM users u CROSS JOIN items i ON i.user_id = u.id WHERE ${AT_END("i")}) AS items,
+  (SELECT COUNT(*) FROM users u CROSS JOIN pages p ON p.user_id = u.id WHERE ${AT_END("p")}) AS pages,
   (SELECT COALESCE(SUM(MAX(s.measured_bytes + s.delta_bytes, 0)), 0)
      FROM users u JOIN member_storage s ON s.user_id = u.id) AS bytes`;
 
@@ -137,13 +145,13 @@ const TIMED = `j.updated_at - j.created_at < ${DAY_MS}`;
 const STAGES_SQL = `SELECT j.stage AS stage, j.status AS status, COUNT(*) AS n,
     COALESCE(SUM(CASE WHEN ${TIMED} THEN 1 ELSE 0 END), 0) AS timed,
     COALESCE(SUM(CASE WHEN ${TIMED} THEN j.updated_at - j.created_at ELSE 0 END), 0) AS ms
-  FROM users u JOIN jobs j ON j.user_id = u.id
+  FROM users u CROSS JOIN jobs j ON j.user_id = u.id
   WHERE j.status IN ('done', 'failed') AND ${IN_DAY("j.updated_at")}
   GROUP BY j.stage, j.status`;
 
 /** The stages that failed in the day, by the kind of their failure. */
 const FAILURES_SQL = `SELECT ${FAILURE_KIND_SQL} AS kind, COUNT(*) AS n
-  FROM users u JOIN jobs j ON j.user_id = u.id
+  FROM users u CROSS JOIN jobs j ON j.user_id = u.id
   WHERE j.status = 'failed' AND ${IN_DAY("j.updated_at")}
   GROUP BY 1`;
 
@@ -276,9 +284,10 @@ export async function rollUp(
     await db.batch([
       db
         .prepare(
-          `DELETE FROM stat_days WHERE day = ? AND metric NOT IN (${AS_IT_HAPPENS.map(() => "?").join(", ")})`,
+          `DELETE FROM stat_days WHERE day = ? AND metric NOT LIKE ?
+             AND metric NOT IN (${AS_IT_HAPPENS.map(() => "?").join(", ")})`,
         )
-        .bind(day, ...AS_IT_HAPPENS),
+        .bind(day, MEASURED, ...AS_IT_HAPPENS),
       ...[...figures]
         .filter(([, value]) => value !== 0)
         .map(([metric, value]) =>
@@ -334,12 +343,14 @@ export async function statistics(
   const span = Math.min(STAT_DAYS_MAX, Math.max(1, Math.trunc(Number(days)) || 1));
   const today = dayStart(at);
   const first = today - (span - 1) * DAY_MS;
-  const [values, rolls] = await db.batch<{
+  const [values, rolls, month] = await db.batch<{
     day: number;
     metric?: string;
     value?: number;
     closed?: number;
     rolled_at?: number;
+    spent?: number | null;
+    ceiling?: string | null;
   }>([
     db
       .prepare("SELECT day, metric, value FROM stat_days WHERE day >= ? AND day <= ?")
@@ -347,7 +358,14 @@ export async function statistics(
     db
       .prepare("SELECT day, closed, rolled_at FROM stat_rolls WHERE day >= ? AND day <= ?")
       .bind(first, today),
+    db
+      .prepare(
+        `SELECT 0 AS day, (SELECT micro_eur FROM spend_months WHERE month = ?1) AS spent,
+           (SELECT value FROM portal_settings WHERE key = ?2) AS ceiling`,
+      )
+      .bind(monthStart(at), CEILING_KEY),
   ]);
+  const spend = month?.results[0];
   const index = (day: number) => Math.round((day - first) / DAY_MS);
   const closed = new Array<boolean>(span).fill(false);
   let rolledAt: number | null = null;
@@ -366,5 +384,9 @@ export async function statistics(
     closed,
     rolledAt,
     figures,
+    month: {
+      spentMicroEur: Number(spend?.spent) || 0,
+      ceilingMicroEur: ceilingMicroEur(spend?.ceiling ?? null),
+    },
   };
 }

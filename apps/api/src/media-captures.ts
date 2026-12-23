@@ -3,7 +3,8 @@
  * of a PDF page, or a moment in a video. A capture is a highlight whose media is stored in R2; the
  * connect stage writes its description (the `describe` workload, or the `watch` workload for a
  * YouTube moment, which has no picture: decision 421) before it embeds and links it, so it is found
- * by search. An item marked "do not process" sends nothing to a model provider: its captures keep
+ * by search. A moment of a video in an item's body names that video and never has a picture
+ * (decision 1054). An item marked "do not process" sends nothing to a model provider: its captures keep
  * no description (decision 33).
  */
 import { BudgetRefused, DESCRIBE_INSTRUCTIONS, type Models } from "@library/ai";
@@ -21,6 +22,8 @@ import {
   type TimeRange,
 } from "@library/schema";
 import { FetchError, publicFetch, readCapped } from "@library/schema/fetch";
+import { platformVideo } from "@library/schema/urls";
+import { mediaOf } from "./body-media";
 import { pageLayout } from "./documents";
 import { Highlights } from "./highlights";
 import type { Library } from "./library";
@@ -149,6 +152,19 @@ export async function fetchImage(
     await response.body?.cancel().catch(() => {});
     throw new CaptureError("the image could not be fetched", 422);
   }
+  try {
+    return await imageIn(response);
+  } catch (error) {
+    if (error instanceof CaptureError) throw error;
+    throw new CaptureError("the image could not be fetched", 422);
+  }
+}
+
+/**
+ * The image an answer holds, read only up to the capture limit. Throws `CaptureError` for what is
+ * no image or is too large, and the failure as it is when the body breaks off.
+ */
+export async function imageIn(response: Response): Promise<StoredImage> {
   const mediaType = imageType(response.headers.get("content-type"));
   if (!mediaType) {
     await response.body?.cancel().catch(() => {});
@@ -160,7 +176,7 @@ export async function fetchImage(
   } catch (error) {
     if (error instanceof FetchError && error.failure === "size")
       throw new CaptureError("the image is too large", 413);
-    throw new CaptureError("the image could not be fetched", 422);
+    throw error;
   }
   if (!looksLike(bytes, mediaType)) throw new CaptureError("the address is not an image", 422);
   return { bytes, mediaType };
@@ -233,7 +249,7 @@ export function transcriptAround(
 /**
  * Creates a capture on an item. The client's image is stored as it is; an image named only by its
  * address is fetched. A video moment keeps the frame the client drew (a video file); a YouTube
- * moment has none.
+ * moment has none, and neither has a moment of a video in the body, whatever the client sent.
  */
 export async function createCapture(
   env: Pick<Env, "DB" | "SNAPSHOTS" | "INGEST">,
@@ -247,9 +263,11 @@ export async function createCapture(
   const content = await library.getContent(itemId);
   if (!content) throw new CaptureError("the item is still being processed", 409);
   const id = newId();
-  let image: StoredImage | null = request.image
-    ? { bytes: base64Bytes(request.image.data), mediaType: request.image.mediaType }
-    : null;
+  const inBody = request.kind === "video_moment" ? request.src : undefined;
+  let image: StoredImage | null =
+    request.image && inBody === undefined
+      ? { bytes: base64Bytes(request.image.data), mediaType: request.image.mediaType }
+      : null;
   if (image && image.bytes.byteLength > MAX_CAPTURE_BYTES)
     throw new CaptureError("the image is too large", 413);
   if (image && !looksLike(image.bytes, image.mediaType))
@@ -271,9 +289,17 @@ export async function createCapture(
     quote = regionText(contentText(content.blocks), layout, request.rect);
     rects = [request.rect];
   } else {
-    if (item.type !== "video") throw new CaptureError("only a video has moments", 409);
+    let said = content.blocks;
+    if (inBody !== undefined) {
+      const video = mediaOf(content.blocks).find(
+        (block) => block.type === "video" && block.src === inBody,
+      );
+      if (!video) throw new CaptureError("not found", 404);
+      source = inBody;
+      said = video.transcript ?? [];
+    } else if (item.type !== "video") throw new CaptureError("only a video has moments", 409);
     at = Math.round(request.at * 10) / 10;
-    const around = transcriptAround(content.blocks, at);
+    const around = transcriptAround(said, at);
     quote = around.text;
     time = around.time;
   }
@@ -321,8 +347,15 @@ const WATCH_PROMPT =
   "Describe in two to four plain English sentences what is on screen in this part of the video: the scene, any slide, code, diagram or text and what it says. Do not describe the speech.";
 
 /** The image types vision models take as images. */
-const VISION_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
+const VISION_TYPES: readonly string[] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 const SVG_MARKUP_CHARS = 12_000;
+
+/** Whether vision models take an image of this type as an image. */
+export const isVisionType = (mediaType: string) => VISION_TYPES.includes(mediaType);
+
+/** What the `describe` workload is told of a drawing, which goes to it as markup. */
+export const drawingContext = (markup: string) =>
+  `The image is an SVG drawing. Its markup:\n${markup.slice(0, SVG_MARKUP_CHARS)}`;
 
 /**
  * The connect stage's first step for a capture: its description. A YouTube moment has no picture,
@@ -356,15 +389,14 @@ export async function describeCapture(
   // Vision models read only raster PNG, JPEG, GIF and WebP. An SVG is described from its markup,
   // and any other image (AVIF) from the text that goes with it.
   let markup: string | null = null;
-  if (image && !(VISION_TYPES as readonly string[]).includes(image.mediaType)) {
-    if (image.mediaType === "image/svg+xml")
-      markup = new TextDecoder().decode(image.bytes).slice(0, SVG_MARKUP_CHARS);
+  if (image && !isVisionType(image.mediaType)) {
+    if (image.mediaType === "image/svg+xml") markup = new TextDecoder().decode(image.bytes);
     image = null;
   }
 
   const context = [
     `Captured from: ${item.title ?? item.url}`,
-    markup ? `The image is an SVG drawing. Its markup:\n${markup}` : null,
+    markup ? drawingContext(markup) : null,
     highlight.kind === "pdf_region" && highlight.rects?.[0]
       ? `A region of page ${highlight.rects[0].page + 1} of the PDF.`
       : null,
@@ -376,6 +408,15 @@ export async function describeCapture(
     .filter(Boolean)
     .join("\n");
 
+  // The video a moment is of: one in the body by its address, otherwise the item's own.
+  const moment = highlight.kind === "video_moment" && capture.at !== null ? capture.at : null;
+  const inBody = moment !== null ? capture.source : null;
+  const watched = inBody
+    ? platformVideo(inBody)?.platform === "youtube"
+      ? inBody
+      : null
+    : youtubeUrl(item);
+
   let description: string | null = null;
   let status: Capture["descriptionStatus"] = "done";
   try {
@@ -386,17 +427,20 @@ export async function describeCapture(
         context,
         "standard",
       );
-    } else if (highlight.kind === "video_moment" && capture.at !== null && youtubeUrl(item)) {
+    } else if (moment !== null && watched) {
       description = (
-        await models.watch(youtubeUrl(item) as string, WATCH_PROMPT, "standard", {
+        await models.watch(watched, WATCH_PROMPT, "standard", {
           maxTokens: 400,
           low: true,
           clip: {
-            start: Math.max(0, capture.at - MOMENT_CLIP_SECONDS),
-            end: capture.at + MOMENT_CLIP_SECONDS,
+            start: Math.max(0, moment - MOMENT_CLIP_SECONDS),
+            end: moment + MOMENT_CLIP_SECONDS,
           },
         })
       ).trim();
+    } else if (inBody) {
+      // Nothing here can see it: the moment is known by what is said around it (decision 1054).
+      status = "skipped";
     } else if (highlight.quote || markup) {
       description = await models.describe(null, DESCRIBE_INSTRUCTIONS, context, "standard");
     } else status = "failed";

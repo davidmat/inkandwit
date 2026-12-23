@@ -1,14 +1,27 @@
-import type { Block } from "@library/schema";
+import type { Block, BlockTranscript } from "@library/schema";
+import { drawDiagrams } from "./diagrams";
 import {
   HIGHLIGHT_CLASS,
+  leafLength,
+  leaves,
   offsetAtTop,
   paint,
   rangeToPosition,
   scrollToOffset,
+  unfold,
   unpaint,
 } from "./dom";
+import {
+  type LongRecording,
+  type MediaTime,
+  offerMoment,
+  watchRecordings,
+  watchTimes,
+} from "./played";
+import { onePlaysAtATime, playFrom, stopHearing } from "./players";
 import { type RenderOptions, renderBlocks } from "./render";
 import { contentText, describe, type Position, type Selector } from "./text";
+import { drawTranscriptState, TRANSCRIPT_STATE } from "./transcripts";
 
 export interface ShownHighlight {
   id: string;
@@ -20,9 +33,38 @@ export interface ShownHighlight {
 export interface ReaderOptions extends RenderOptions {
   /** Called when the reader clicks or taps a highlight. */
   onHighlightClick?: (id: string, mark: HTMLElement) => void;
-  /** Called with a transcript passage's start, in seconds, when the reader clicks the passage. */
+  /**
+   * Called with a passage's start, in seconds, when the reader clicks a passage of the item's own
+   * transcript. A passage under a player in the text plays that player, without a call.
+   */
   onTimeClick?: (seconds: number) => void;
+  /** Called with a player's address when the reader asks for its transcript. */
+  onGetTranscript?: (src: string) => void;
+  /**
+   * Captures the moment a video in the text is at. With it, a video that has been played or moved
+   * offers "Capture moment" (decision 1054).
+   */
+  onCaptureMoment?: (src: string, at: number) => void | Promise<void>;
+  /** The second the player at an address starts at, where a place is kept (decision 1055). */
+  placeOf?: (src: string) => number | undefined;
+  /** Called with where a player in the text is: while it plays, when it stops, when it is moved. */
+  onMediaTime?: (time: MediaTime) => void;
+  /**
+   * Called with the long recordings in the text whenever they change: the app puts its moves in
+   * the room under each player (decision 1056).
+   */
+  onRecordings?: (recordings: LongRecording[]) => void;
 }
+
+const TRANSCRIPT = ".reader-transcript";
+
+/** The figures of the videos and recordings in the text, in order. */
+const players = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll<HTMLElement>("figure[data-media]"));
+
+/** The figure whose transcript an element is in. */
+const playerOf = (element: HTMLElement) =>
+  element.closest(TRANSCRIPT)?.closest<HTMLElement>("figure[data-media]") ?? null;
 
 /**
  * The reading view: renders content into `root`, turns selections into highlight selectors and
@@ -30,8 +72,9 @@ export interface ReaderOptions extends RenderOptions {
  */
 export class ReaderView {
   /** The text model of the content (text.ts). */
-  readonly text: string;
+  text: string;
   private readonly shown = new Map<string, ShownHighlight>();
+  private readonly stops: (() => void)[];
   private readonly onClick = (event: Event) => {
     const mark = (event.target as Element | null)?.closest?.<HTMLElement>(
       `mark.${HIGHLIGHT_CLASS}`,
@@ -50,8 +93,11 @@ export class ReaderView {
     }
     // A click (not the end of a selection) on a transcript passage plays it.
     const timed = (event.target as Element | null)?.closest?.<HTMLElement>("p[data-start]");
-    if (timed && this.root.contains(timed) && !selecting)
-      this.options.onTimeClick?.(Number(timed.dataset.start));
+    if (!timed || !this.root.contains(timed) || selecting) return;
+    const seconds = Number(timed.dataset.start);
+    const figure = playerOf(timed);
+    if (figure) playFrom(figure, seconds);
+    else this.options.onTimeClick?.(seconds);
   };
 
   constructor(
@@ -63,6 +109,21 @@ export class ReaderView {
     root.classList.add("reader");
     root.replaceChildren(renderBlocks(root.ownerDocument, blocks, options).fragment);
     root.addEventListener("click", this.onClick);
+    const { onCaptureMoment, onMediaTime, onRecordings, placeOf } = options;
+    for (const figure of players(root)) {
+      const place = placeOf?.(figure.dataset.media ?? "");
+      if (place) figure.dataset.place = String(place);
+    }
+    this.stops = [onePlaysAtATime(root.ownerDocument), drawDiagrams(root)];
+    if (onCaptureMoment || onMediaTime)
+      this.stops.push(
+        watchTimes(root, (figure, time) => {
+          if (onCaptureMoment && figure.classList.contains("reader-video"))
+            offerMoment(figure, onCaptureMoment);
+          onMediaTime?.(time);
+        }),
+      );
+    if (onRecordings) this.stops.push(watchRecordings(root, onRecordings));
   }
 
   /** The selector for a DOM range in the content, or null if it covers no content text. */
@@ -108,6 +169,103 @@ export class ReaderView {
     return null;
   }
 
+  /**
+   * The first mark of a highlight, out of the transcript it may be folded away in or the diagram
+   * drawn in its place.
+   */
+  reveal(id: string): HTMLElement | null {
+    const mark = this.markOf(id);
+    if (mark) unfold(mark);
+    return mark;
+  }
+
+  /**
+   * Plays the player in the text whose transcript holds this highlight, from a second in it.
+   * False when the highlight is in no such transcript: its time is the item's own player's.
+   */
+  playFrom(id: string, seconds: number): boolean {
+    const mark = this.markOf(id);
+    const figure = mark && playerOf(mark);
+    return figure ? playFrom(figure, seconds) : false;
+  }
+
+  /**
+   * Scrolls to the player at this address and plays it from a second in it: a moment captured
+   * from it was opened. False when the text holds none there.
+   */
+  playAt(src: string, seconds: number): boolean {
+    const figure = players(this.root).find((player) => player.dataset.media === src);
+    if (!figure) return false;
+    figure.scrollIntoView({ block: "center" });
+    playFrom(figure, seconds);
+    return true;
+  }
+
+  /** Whether the text holds a video or a recording. */
+  hasPlayers(): boolean {
+    return players(this.root).length > 0;
+  }
+
+  /** Whether the transcript of the player at this address is in the text. */
+  hasTranscript(src: string): boolean {
+    return players(this.root).some(
+      (figure) => figure.dataset.media === src && figure.querySelector(TRANSCRIPT) !== null,
+    );
+  }
+
+  /**
+   * Says under each player how its transcript stands: a button to ask for it, that it is being
+   * made, or why there is none. A player that is not named, or whose transcript is in the text,
+   * says nothing.
+   */
+  setTranscripts(states: BlockTranscript[]): void {
+    const ask = this.options.onGetTranscript;
+    for (const figure of players(this.root))
+      drawTranscriptState(
+        figure,
+        states.find((state) => state.src === figure.dataset.media),
+        ask,
+      );
+  }
+
+  /**
+   * Takes the same content with transcripts that arrived, without drawing it again: what plays
+   * goes on, and the page stays where it is. False, with nothing changed, when anything else
+   * changed too. The caller shows the highlights again at their new positions.
+   */
+  addTranscripts(blocks: Block[]): boolean {
+    const drawn = this.root.ownerDocument.createElement("div");
+    drawn.append(renderBlocks(this.root.ownerDocument, blocks, this.options).fragment);
+    const before = players(this.root);
+    const after = players(drawn);
+    if (before.length !== after.length) return false;
+    const arrived = after.flatMap((figure, i) => {
+      const transcript = figure.querySelector(TRANSCRIPT);
+      const place = before[i] as HTMLElement;
+      return transcript && !place.querySelector(TRANSCRIPT) ? [{ place, transcript }] : [];
+    });
+    for (const { transcript } of arrived) transcript.remove();
+    const old = leaves(this.root);
+    const moved = leaves(drawn);
+    const same =
+      old.length === moved.length &&
+      before.every((figure, i) => figure.dataset.media === after[i]?.dataset.media) &&
+      old.every((leaf, i) => leafLength(leaf) === leafLength(moved[i] as HTMLElement));
+    if (!same) return false;
+    for (const [i, leaf] of old.entries()) leaf.dataset.o = moved[i]?.dataset.o ?? "";
+    for (const { place, transcript } of arrived) {
+      const focused = place
+        .querySelector(TRANSCRIPT_STATE)
+        ?.contains(place.ownerDocument.activeElement);
+      drawTranscriptState(place, undefined);
+      place.append(transcript);
+      // Who asked for it and stayed is at it now.
+      if (focused) transcript.querySelector("summary")?.focus({ preventScroll: true });
+    }
+    this.text = contentText(blocks);
+    return true;
+  }
+
   /** Text-model offset of the content at the top of the viewport (below `top` pixels). */
   offsetAtTop(top = 0): number {
     return offsetAtTop(this.root, top);
@@ -119,6 +277,8 @@ export class ReaderView {
 
   destroy(): void {
     this.root.removeEventListener("click", this.onClick);
+    for (const stop of this.stops) stop();
+    stopHearing(this.root);
     this.root.replaceChildren();
     this.shown.clear();
   }

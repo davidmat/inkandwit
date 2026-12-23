@@ -1,7 +1,8 @@
 /** Helpers for the milestone 5 tests: saved, enriched items and highlights through the API. */
 import { contentText, describe as describeSpan } from "@library/reader/text";
 import { type Highlight, ItemContent, type Note, SaveResponse } from "@library/schema";
-import { call, drainQueue, queued } from "./helpers";
+import type { StageDeps } from "../src/pipeline";
+import { call, drainQueue, noFetch, queued } from "./helpers";
 
 export function article(title: string, paragraphs: string[]): string {
   return `<!doctype html><html lang="en"><head><title>${title}</title></head><body>
@@ -10,15 +11,26 @@ ${paragraphs.map((p) => `<p>${p}</p>`).join("\n")}
 </article></body></html>`;
 }
 
+/** For a page with figures whose pictures its site no longer gives. */
+export const withoutPictures: StageDeps = {
+  ...noFetch,
+  fetchFile: async () => new Response("gone", { status: 404 }),
+};
+
 /** Saves a page with client content and runs the pipeline to the end. */
-export async function saveAndProcess(cookie: string, url: string, html: string): Promise<string> {
+export async function saveAndProcess(
+  cookie: string,
+  url: string,
+  html: string,
+  deps: StageDeps = noFetch,
+): Promise<string> {
   const response = await call("/items", {
     method: "POST",
     cookie,
     body: JSON.stringify({ url, html }),
   });
   const { id } = SaveResponse.parse(await response.json());
-  await drainQueue();
+  await drainQueue(deps);
   return id;
 }
 

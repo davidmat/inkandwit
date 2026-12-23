@@ -8,6 +8,8 @@ declare namespace Cloudflare {
     STYLE_MIGRATION_DB: D1Database;
     FAIR_USE_MIGRATION_DB: D1Database;
     REPORTS_MIGRATION_DB: D1Database;
+    LOAD_DB: D1Database;
+    LOAD: string;
   }
 }
 

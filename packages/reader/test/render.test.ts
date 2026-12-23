@@ -4,6 +4,7 @@ import { markdownToBlocks } from "@library/extractor";
 import type { Block } from "@library/schema";
 import { describe, expect, it, vi } from "vitest";
 import { contentText } from "../src/index";
+import { describedText } from "../src/text";
 import { ALL_BLOCKS, CODE } from "./fixtures";
 import { leafModelText, leaves, mount } from "./helpers";
 
@@ -52,6 +53,36 @@ describe("reading view", () => {
     expect([...root.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["Name", "Value"]);
     expect([...root.querySelectorAll("td")].map((td) => td.textContent)).toEqual(["x", "42"]);
     expect(root.querySelectorAll("pre")).toHaveLength(2);
+  });
+
+  it("gives a picture's description to a screen reader where its alt text is empty, and shows it nowhere", () => {
+    const picture = (alt: string, description?: string): Block => ({
+      type: "image",
+      src: "https://example.com/chart.png",
+      alt,
+      caption: [{ text: "Figure 3" }],
+      ...(description ? { description } : {}),
+    });
+    const { root } = expectLeavesMatchModel([
+      picture("", "A falling line."),
+      picture(" ", "A falling line."),
+      picture("A chart", "A falling line."),
+      picture(""),
+    ]);
+    const alts = [...root.querySelectorAll("img")].map((img) => img.alt);
+    expect(alts).toEqual(["A falling line.", "A falling line.", "A chart", ""]);
+    expect(root.textContent).not.toContain("falling");
+  });
+
+  it("writes a picture's description after its caption in the text that is read, not in the text model", () => {
+    const image: Block = { type: "image", src: "https://a/1.png", alt: "", description: "Birds." };
+    const blocks: Block[] = [
+      { type: "quote", blocks: [{ ...image, caption: [{ text: "Figure 1" }] }] },
+      { type: "list", ordered: false, items: [[image]] },
+      { type: "paragraph", content: [{ text: "After." }] },
+    ];
+    expect(describedText(blocks)).toBe("Figure 1\n[Picture: Birds.]\n[Picture: Birds.]\nAfter.");
+    expect(contentText(blocks)).toBe("Figure 1\n\nAfter.");
   });
 
   it("syntax-highlights code and keeps its text exactly", () => {

@@ -6,9 +6,11 @@
  * elements with `data-l` (rendered math, line breaks) that stand for that many characters of the
  * model and whose inside is not model text. Separators between blocks are in the model only.
  */
-import type { Block, Inline, Mark } from "@library/schema";
+import type { AudioBlock, Block, Inline, Mark, VideoBlock } from "@library/schema";
 import hljs from "highlight.js/lib/common";
 import katex from "katex";
+import { audioPlayer, embedCard, safeMediaSrc, videoPlayer } from "./players";
+import { contentText, inlinesText } from "./text";
 
 const MARK_TAGS: Record<Mark, string> = {
   bold: "strong",
@@ -63,7 +65,7 @@ class Renderer {
     });
   }
 
-  block(block: Block): HTMLElement {
+  block(block: Block): Node {
     switch (block.type) {
       case "paragraph": {
         const p = this.el("p");
@@ -92,19 +94,38 @@ class Renderer {
       }
       case "image": {
         const figure = this.el("figure", "reader-image");
+        // A drawing kept from the page (decision 1059): shown on paper, whatever the theme.
+        if (/^data:image\/svg\+xml/i.test(block.src)) figure.classList.add("reader-drawing");
         const img = this.el("img");
         const src = safeImageSrc(block.src);
         if (src) img.src = src;
-        img.alt = block.alt;
+        // A picture its page says nothing about is heard by its description (decision 1065).
+        img.alt = block.alt.trim() ? block.alt : (block.description ?? "");
         img.loading = "lazy";
         figure.appendChild(img);
-        if (block.caption) {
-          const caption = this.el("figcaption");
-          this.inlines(block.caption, caption);
-          figure.appendChild(caption);
-        }
+        this.caption(block.caption, figure);
         return figure;
       }
+      case "video": {
+        const figure = this.el("figure", "reader-video");
+        this.names(figure, block);
+        const name = inlinesText(block.caption ?? []).trim();
+        figure.append(videoPlayer(this.doc, block, safeImageSrc(block.poster), name));
+        this.caption(block.caption, figure);
+        this.transcript(block, figure);
+        return figure;
+      }
+      case "audio": {
+        const figure = this.el("figure", "reader-audio");
+        this.names(figure, block);
+        const name = inlinesText(block.caption ?? []).trim();
+        figure.append(...audioPlayer(this.doc, block, name));
+        this.caption(block.caption, figure);
+        this.transcript(block, figure);
+        return figure;
+      }
+      case "embed":
+        return embedCard(this.doc, block);
       case "list": {
         const list = this.el(block.ordered ? "ol" : "ul");
         if (block.ordered && block.start !== undefined && block.start !== 1)
@@ -142,7 +163,41 @@ class Renderer {
         wrapper.appendChild(table);
         return wrapper;
       }
+      default:
+        // A kind of block this version does not know (an app older than the content it was sent)
+        // draws nothing, and adds nothing to the text model either.
+        return this.doc.createDocumentFragment();
     }
+  }
+
+  caption(content: Inline[] | undefined, figure: HTMLElement): void {
+    if (!content) return;
+    const caption = this.el("figcaption");
+    this.inlines(content, caption);
+    figure.appendChild(caption);
+  }
+
+  /** Names a figure's media, so its state and its transcript's passages find the player. */
+  names(figure: HTMLElement, block: VideoBlock | AudioBlock): void {
+    const src = safeMediaSrc(block.src);
+    if (src) figure.dataset.media = src;
+    if (block.duration) figure.dataset.duration = String(block.duration);
+  }
+
+  /**
+   * What is said in a player, folded under it. In the text model a separator stands between the
+   * caption and the transcript only where there is a caption (`blockText`).
+   */
+  transcript(block: VideoBlock | AudioBlock, figure: HTMLElement): void {
+    if (!block.transcript || !contentText(block.transcript)) return;
+    if (block.caption && inlinesText(block.caption)) this.pos += 1;
+    const details = this.el("details", "reader-transcript");
+    const summary = this.el("summary");
+    summary.textContent = "Transcript";
+    const body = this.el("div");
+    this.blocks(block.transcript, body);
+    details.append(summary, body);
+    figure.appendChild(details);
   }
 
   code(text: string, language: string | null): HTMLElement {
@@ -189,6 +244,8 @@ class Renderer {
     else code.innerHTML = html;
     pre.appendChild(this.leaf(code, text.length));
     figure.append(bar, pre);
+    // Its diagram is drawn once the text is on the page (diagrams.ts).
+    if (language === "mermaid") figure.dataset.diagram = "source";
     return figure;
   }
 

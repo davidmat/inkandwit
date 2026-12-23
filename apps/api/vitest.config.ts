@@ -10,7 +10,14 @@ export default defineConfig(async () => {
         remoteBindings: false,
         wrangler: { configPath: "./wrangler.jsonc" },
         miniflare: {
-          bindings: { TEST_MIGRATIONS: migrations },
+          // `LOAD=<members>x<items>` turns the load rig's test into its report (test/load, issue #438).
+          bindings: { TEST_MIGRATIONS: migrations, LOAD: process.env.LOAD ?? "" },
+          // Tests put a stand-in in its place (`useFeeds`).
+          serviceBindings: {
+            FEEDS: () => new Response("no feeds Worker", { status: 503 }),
+            // Likewise (`useKeeper`).
+            KEEPER: () => new Response("no keeper", { status: 503 }),
+          },
           // Empty databases the data-migration tests build up one migration at a time.
           d1Databases: {
             MIGRATION_DB: "migration-test",
@@ -20,12 +27,19 @@ export default defineConfig(async () => {
             STYLE_MIGRATION_DB: "style-migration-test",
             FAIR_USE_MIGRATION_DB: "fair-use-migration-test",
             REPORTS_MIGRATION_DB: "reports-migration-test",
+            // The load rig's own database, where it runs the schedule's steps (test/load).
+            LOAD_DB: "load-test",
           },
         },
       }),
     ],
     test: {
-      setupFiles: ["./test/apply-migrations.ts", "./test/agent.ts", "./test/mail.ts"],
+      setupFiles: [
+        "./test/apply-migrations.ts",
+        "./test/agent.ts",
+        "./test/mail.ts",
+        "./test/feeds.ts",
+      ],
       isolate: false,
       // The files share one Workers runtime, and a busy CI runner pushes the slow ones (re-embedding,
       // PDF captures) just past the 5-second default.

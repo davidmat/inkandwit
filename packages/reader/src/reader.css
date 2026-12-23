@@ -66,6 +66,107 @@
   text-align: center;
 }
 
+/* Videos, recordings and embeds in the text (decision 1041). */
+
+.reader .reader-video video {
+  aspect-ratio: auto 16 / 9;
+  background: #000;
+  display: block;
+  height: auto;
+  max-height: 80vh;
+  width: 100%;
+}
+
+.reader .reader-audio audio {
+  display: block;
+  width: 100%;
+}
+
+.reader .reader-media-title {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  margin: 0 0 0.4rem;
+  user-select: none;
+}
+
+/* A video on YouTube or Vimeo: its poster under one button, then the platform's player. */
+.reader .reader-platform {
+  aspect-ratio: 16 / 9;
+  background: var(--reader-code-bg);
+  border: 1px solid var(--reader-rule);
+  overflow: hidden;
+  position: relative;
+}
+
+.reader .reader-platform > * {
+  border: 0;
+  height: 100%;
+  inset: 0;
+  margin: 0;
+  position: absolute;
+  width: 100%;
+}
+
+.reader .reader-platform img {
+  object-fit: cover;
+}
+
+.reader .reader-play {
+  align-items: center;
+  background: none;
+  cursor: pointer;
+  display: flex;
+  justify-content: center;
+  padding: 0;
+}
+
+.reader .reader-play span {
+  align-items: center;
+  background: var(--reader-text);
+  border-radius: 999px;
+  color: var(--reader-code-bg);
+  display: inline-flex;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 0.875rem;
+  font-weight: 600;
+  gap: 0.5rem;
+  line-height: 1;
+  padding: 0.9rem 1.2rem;
+}
+
+.reader .reader-play span::before {
+  border-bottom: 0.4rem solid transparent;
+  border-left: 0.65rem solid currentColor;
+  border-top: 0.4rem solid transparent;
+  content: "";
+}
+
+/* What did not play, and what the app cannot show itself: said in words, with the way there. */
+.reader .reader-not-played p,
+.reader .reader-embed {
+  border: 1px solid var(--reader-rule);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  user-select: none;
+}
+
+.reader .reader-embed {
+  border-radius: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  justify-content: space-between;
+  margin: 0 0 1.1rem;
+}
+
+.reader .reader-embed span {
+  color: var(--reader-muted);
+}
+
 .reader code {
   background: var(--reader-code-bg);
   border-radius: 4px;
@@ -112,9 +213,13 @@
   display: flex;
   font-family: system-ui, sans-serif;
   font-size: 0.75rem;
-  justify-content: space-between;
+  gap: 0.5rem;
   padding: 0.25rem 0.5rem 0.25rem 0.75rem;
   user-select: none;
+}
+
+.reader .reader-code-language {
+  margin-right: auto;
 }
 
 .reader .reader-copy {
@@ -142,6 +247,22 @@
   line-height: 1.5;
   padding: 0;
   width: max-content;
+}
+
+/* A drawing kept from the page, and a diagram drawn from its source (decisions 1059 and 1060): made
+   for a light page, so it stands on paper in both themes. */
+.reader .reader-drawing img,
+.reader .reader-diagram img {
+  background: #fff;
+  box-sizing: border-box;
+  color-scheme: light;
+  cursor: default;
+  padding: 0.75rem;
+}
+
+.reader .reader-diagram {
+  background: #fff;
+  border-radius: 0 0 5px 5px;
 }
 
 /* Highlights. One style; a highlight with a note is a shade darker. */
@@ -299,6 +420,43 @@
   width: 3rem;
 }
 
+/* What is said in a video or a recording in the text, folded under its player (decision 1049),
+   and how it stands while there is none. The times of its passages stay inside it. */
+.reader .reader-transcript,
+.reader .reader-transcript-state {
+  margin: 0.5rem 0 0;
+}
+
+.reader .reader-transcript summary,
+.reader .reader-transcript-state {
+  color: var(--reader-muted);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  user-select: none;
+}
+
+.reader .reader-transcript summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+/* The button under a video that was played: what it shows now, as a highlight (decision 1054). */
+.reader .reader-moment {
+  margin: 0.5rem 0 0;
+  user-select: none;
+}
+
+.reader .reader-transcript > div {
+  border-left: 2px solid var(--reader-rule);
+  margin-top: 0.5rem;
+  padding-left: 4.25rem;
+}
+
+.reader .reader-transcript > div > :last-child {
+  margin-bottom: 0;
+}
+
 /* PDF pages: the rendered page, an invisible text layer to select, and highlight boxes. */
 .pdf-page {
   margin: 0 auto 1rem;
@@ -360,8 +518,8 @@
   position: absolute;
 }
 
-/* An image in the content that the owner captured. */
-.reader .reader-image img {
+/* An image in the content that the owner captured. A drawing is not captured. */
+.reader .reader-image:not(.reader-drawing) img {
   cursor: pointer;
 }
 

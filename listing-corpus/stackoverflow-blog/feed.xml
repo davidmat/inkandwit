@@ -1,0 +1,411 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+     xmlns:content="http://purl.org/rss/1.0/modules/content/"
+     xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+     xmlns:dc="http://purl.org/dc/elements/1.1/"
+     xmlns:atom="http://www.w3.org/2005/Atom"
+     xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+     xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+     xmlns:georss="http://www.georss.org/georss"
+     xmlns:geo="http://www.w3.org/2003/01/geo/wgs84_pos#"
+>
+<channel>
+   <title>Stack Overflow Blog</title>
+   <description>Essays, opinions, and advice on the act of computer programming from Stack Overflow.</description>
+   <atom:link href="https://stackoverflow.blog/feed/" rel="self" type="application/rss+xml" />
+   <link>https://stackoverflow.blog/</link>
+   <lastBuildDate>Tue, 22 Dec 2026 15:16:11 GMT</lastBuildDate>
+   <language>en-US</language>
+   <sy:updatePeriod>hourly</sy:updatePeriod>
+   <sy:updateFrequency>1</sy:updateFrequency>
+   <item>
+       <guid isPermaLink="false">98b82a2d-0dce-488e-9693-6926338d6bf0</guid>
+       <title>Coding agents are giving everyone decision fatigue</title>
+       <link>https://stackoverflow.blog/2026/12/22/coding-agents-are-giving-everyone-decision-fatigue/</link>
+       <pubDate>Tue, 22 Dec 2026 15:14:37 GMT</pubDate>
+       <description><![CDATA[With much of a software engineer’s time moving from writing code to structuring prompts and reviewing code, the workday is getting denser and more intense. Can AI solve the problems it&#x27;s causing?]]></description>
+       <dc:creator><![CDATA[Ryan Donovan]]></dc:creator>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+       <category><![CDATA[ai]]></category>
+       <category><![CDATA[productivity]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">ba330a23-206f-4b81-a389-1f46dd98d53c</guid>
+       <title>Can physics fix your LLM&#x27;s hallucinations?</title>
+       <link>https://stackoverflow.blog/2026/12/22/can-physics-fix-your-llm-s-hallucinations/</link>
+       <pubDate>Tue, 22 Dec 2026 05:40:00 GMT</pubDate>
+       <description><![CDATA[Ryan chats with Kristopher Fuhr, Chief Operating Officer at HeyDonto, and Dr. Reza Nehzati, founder/Chief Science Officer/CTO of HeyDonto, about applying Data Field Theory (DFT) to create a physics-based learning state for AI models.]]></description>
+       <dc:creator><![CDATA[Ryan Donovan]]></dc:creator>
+       <category><![CDATA[podcast]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+       <category><![CDATA[ai]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">0b29a35f-382d-4119-8dfd-1c4ad9da3337</guid>
+       <title>So Your Agent Is Testing Its Own Assumptions</title>
+       <link>https://stackoverflow.blog/2026/12/21/so-your-agent-is-testing-its-own-assumptions/</link>
+       <pubDate>Mon, 21 Dec 2026 17:17:53 GMT</pubDate>
+       <description><![CDATA[]]></description>
+       <dc:creator><![CDATA[ Saqib Jan]]></dc:creator>
+       <category><![CDATA[cc-by-sa]]></category>
+       <category><![CDATA[contributed]]></category>
+       <category><![CDATA[ai]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">ffd0f62d-2597-4506-a15a-f073dbaae590</guid>
+       <title>Getting ready for 2026 results: A look back on Developer Survey findings</title>
+       <link>https://stackoverflow.blog/2026/12/21/getting-ready-for-2026-results-a-look-back-on-developer-survey-findings/</link>
+       <pubDate>Mon, 21 Dec 2026 16:07:31 GMT</pubDate>
+       <description><![CDATA[Before the new results drop, let&#x27;s see what  previous years looked like.]]></description>
+       <dc:creator><![CDATA[Erin Yepis]]></dc:creator>
+       <category><![CDATA[developer-survey]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">62b9499c-ced4-4a79-835c-41baffd0f0bd</guid>
+       <title>Prompts aren&#x27;t guardrails: securing AI agents at the API layer</title>
+       <link>https://stackoverflow.blog/2026/12/18/prompts-aren-t-guardrails-securing-ai-agents-at-the-api-layer/</link>
+       <pubDate>Fri, 18 Dec 2026 16:25:42 GMT</pubDate>
+       <description><![CDATA[]]></description>
+       <dc:creator><![CDATA[ Shoumik Chakravarty]]></dc:creator>
+       <category><![CDATA[contributed]]></category>
+       <category><![CDATA[cc-by-sa]]></category>
+       <category><![CDATA[ai]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">688fd603-7027-4677-a266-4bdd65c53ff5</guid>
+       <title>Understanding evals, Part 1: Machine learning evaluation</title>
+       <link>https://stackoverflow.blog/2026/12/18/understanding-evals-part-1-machine-learning-evaluation/</link>
+       <pubDate>Fri, 18 Dec 2026 15:02:28 GMT</pubDate>
+       <description><![CDATA[]]></description>
+       <dc:creator><![CDATA[Nandana Dileep]]></dc:creator>
+       <category><![CDATA[contributed]]></category>
+       <category><![CDATA[cc-by-sa]]></category>
+       <category><![CDATA[ai]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">c9e12642-c3ad-48dd-b3b7-077031282da3</guid>
+       <title>Harnessing the cache to make your favorite AI faster</title>
+       <link>https://stackoverflow.blog/2026/12/18/harnessing-the-cache/</link>
+       <pubDate>Fri, 18 Dec 2026 08:40:00 GMT</pubDate>
+       <description><![CDATA[In this two part episode, Ryan chats with Joe Gershenson, head of agentic systems at OpenAI, and Matthew Ferrari and Philippe Tillet, members of the technical staff on the OpenAI inference team, about preserving prompt cache immutability and code mode in agent harnesses, balancing multi-layer KV caching and load balancing across the inference stack, and having models help optimize their own kernels and bottlenecks.]]></description>
+       <dc:creator><![CDATA[Phoebe Sajor]]></dc:creator>
+       <category><![CDATA[podcast]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+       <category><![CDATA[ai]]></category>
+       <category><![CDATA[agentic-ai]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">3fceda98-105b-406b-9ee8-1d2ae0964a41</guid>
+       <title>Data is a civil liberties issue</title>
+       <link>https://stackoverflow.blog/2026/12/15/data-is-a-civil-liberties-issue/</link>
+       <pubDate>Tue, 15 Dec 2026 08:40:00 GMT</pubDate>
+       <description><![CDATA[Ryan is joined by Michael Kranz, director of engineering at the ACLU, for a deep dive on how we can protect our privacy and civil rights in the modern digital age, where the line is between system observability and individual surveillance, and why protecting civil liberties in technology requires friction and human oversight.]]></description>
+       <dc:creator><![CDATA[Phoebe Sajor]]></dc:creator>
+       <category><![CDATA[podcast]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+       <category><![CDATA[governance]]></category>
+       <category><![CDATA[privacy]]></category>
+       <category><![CDATA[data]]></category>
+       <category><![CDATA[ai]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">e6c4366f-0210-4cd1-a95d-3e83075505d4</guid>
+       <title>The hunt for Black October: Q&amp;A on security vulnerabilities with Elyse Gunn of Nasuni</title>
+       <link>https://stackoverflow.blog/2026/12/14/the-hunt-for-black-october-q-and-a-on-security-vulnerabilities-with-elyse-gunn-of-nasuni/</link>
+       <pubDate>Mon, 14 Dec 2026 16:04:08 GMT</pubDate>
+       <description><![CDATA[With AI on offense, every org out there has to shore up their defense. ]]></description>
+       <dc:creator><![CDATA[Ryan Donovan]]></dc:creator>
+       <category><![CDATA[qa]]></category>
+       <category><![CDATA[security]]></category>
+       <category><![CDATA[running-software]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">16b9286c-6687-439a-af3b-9965ce0cf569</guid>
+       <title>Dispatches from O&#x27;Reilly: The interfaces are arriving</title>
+       <link>https://stackoverflow.blog/2026/12/11/dispatches-from-o-reilly-the-interfaces-are-arriving/</link>
+       <pubDate>Fri, 11 Dec 2026 16:26:38 GMT</pubDate>
+       <description><![CDATA[What agent interoperability standards change.]]></description>
+       <dc:creator><![CDATA[Tommy Tran]]></dc:creator>
+       <category><![CDATA[oreilly]]></category>
+       <category><![CDATA[ai]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">108e60f6-2663-4f5a-af3a-fce7b5cc6693</guid>
+       <title>Turning watts into tokens without melting the rack</title>
+       <link>https://stackoverflow.blog/2026/12/11/turning-watts-into-tokens-without-melting-the-rack/</link>
+       <pubDate>Fri, 11 Dec 2026 08:40:00 GMT</pubDate>
+       <description><![CDATA[Ryan chats with Mike Freedman, co-founder and CTO at Tiger Data, about why rising rack densities are pushing data centers from air to liquid cooling, how energy bottlenecks and reindustrialization are shaping AI infrastructure, and why real-time industrial telemetry requires operational databases built for speed.]]></description>
+       <dc:creator><![CDATA[Phoebe Sajor]]></dc:creator>
+       <category><![CDATA[podcast]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+       <category><![CDATA[ai]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">a6b2d580-a741-48ff-9fd6-0b031879d57e</guid>
+       <title>No Dumb Questions: What is local AI? Isn&#x27;t ChatGPT already on my laptop?</title>
+       <link>https://stackoverflow.blog/2026/12/10/no-dumb-questions-local-ai/</link>
+       <pubDate>Thu, 10 Dec 2026 18:00:00 GMT</pubDate>
+       <description><![CDATA[Welcome back to No Dumb Questions, a column where our least technical writer asks technical experts the simple, basic tech questions people are afraid to ask. In this installment, Parth Sareen, a member of technical staff at Ollama, teaches Phoebe the basics of local AI and why running models offline matters.]]></description>
+       <dc:creator><![CDATA[Phoebe Sajor]]></dc:creator>
+       <category><![CDATA[no-dumb-questions]]></category>
+       <category><![CDATA[ai]]></category>
+       <category><![CDATA[hardware]]></category>
+       <category><![CDATA[agentic-ai]]></category>
+       <category><![CDATA[privacy]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">acef05cf-dbca-43b4-bd6d-aedcd8f063e2</guid>
+       <title>The real economics of AI inference</title>
+       <link>https://stackoverflow.blog/2026/12/08/the-real-economics-of-ai-inference/</link>
+       <pubDate>Tue, 08 Dec 2026 08:40:00 GMT</pubDate>
+       <description><![CDATA[Ryan chats with Dan Fu, Senior Vice President of Research at Together AI, about why running AI day-to-day costs so much more than building it in the first place, how servers divide up the work of reading prompts and writing answers, and how smart shortcuts—like shrinking data, guessing upcoming words, and having AI tune its own code—help bring those costs down. ]]></description>
+       <dc:creator><![CDATA[Phoebe Sajor]]></dc:creator>
+       <category><![CDATA[podcast]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+       <category><![CDATA[ai]]></category>
+       <category><![CDATA[agentic-ai]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">ae58957c-b5d4-4614-bfad-20d88662833f</guid>
+       <title>Why git blame is not enough to trace a production bug</title>
+       <link>https://stackoverflow.blog/2026/12/07/why-git-blame-is-not-enough-to-trace-a-production-bug/</link>
+       <pubDate>Mon, 07 Dec 2026 21:39:08 GMT</pubDate>
+       <description><![CDATA[]]></description>
+       <dc:creator><![CDATA[Oren Keinan]]></dc:creator>
+       <category><![CDATA[cc-by-sa]]></category>
+       <category><![CDATA[contributed]]></category>
+       <category><![CDATA[building-software]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">07d4e201-1f96-4b57-a3a5-fdcf9c723ece</guid>
+       <title>AI won&#x27;t replace project managers, but it is reshaping how work gets done</title>
+       <link>https://stackoverflow.blog/2026/12/07/ai-won-t-replace-project-managers-but-it-is-reshaping-how-work-gets-done/</link>
+       <pubDate>Mon, 07 Dec 2026 17:57:41 GMT</pubDate>
+       <description><![CDATA[Your friendly neighborhood TPM is evolving from a Gantt chart warrior to an AI-augmented systems architect. ]]></description>
+       <dc:creator><![CDATA[Emim Vigin Lumina]]></dc:creator>
+       <category><![CDATA[ai]]></category>
+       <category><![CDATA[cc-by-sa]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">c5bd8ba5-df10-41c1-87c9-8fc499ca52d1</guid>
+       <title>Why Most Tabletop Exercises Fail, and What an AI Version Has to Get Right</title>
+       <link>https://stackoverflow.blog/2026/12/07/why-most-tabletop-exercises-fail-and-what-an-ai-version-has-to-get-right/</link>
+       <pubDate>Mon, 07 Dec 2026 17:47:39 GMT</pubDate>
+       <description><![CDATA[]]></description>
+       <dc:creator><![CDATA[Muhammad Rizwan]]></dc:creator>
+       <category><![CDATA[cc-by-sa]]></category>
+       <category><![CDATA[contributed]]></category>
+       <category><![CDATA[ai]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">de1f0e50-f5fb-47c8-82b5-e905528e885e</guid>
+       <title>Escaping the &quot;large language molasses&quot; of the agentic web</title>
+       <link>https://stackoverflow.blog/2026/12/04/large-language-molasses-of-the-agentic-web/</link>
+       <pubDate>Fri, 04 Dec 2026 08:40:00 GMT</pubDate>
+       <description><![CDATA[Ryan chats with Dr. Robert “Bobby” Blumofe, CTO at Akamai, about preventing the agentic web from slowing down into large language molasses; why distributing inference across the core, edge, and device requires more than just GPUs; and why we need to design agentic experiences that don&#x27;t trap humans in babysitting loops.]]></description>
+       <dc:creator><![CDATA[Phoebe Sajor]]></dc:creator>
+       <category><![CDATA[podcast]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+       <category><![CDATA[agentic-ai]]></category>
+       <category><![CDATA[ai]]></category>
+       <category><![CDATA[semantic-web]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">530f837a-ecae-42d0-bc17-595940b02546</guid>
+       <title>Making an AI agent cite a source for every claim</title>
+       <link>https://stackoverflow.blog/2026/12/03/making-an-ai-agent-cite-a-source-for-every-claim/</link>
+       <pubDate>Thu, 03 Dec 2026 23:07:14 GMT</pubDate>
+       <description><![CDATA[]]></description>
+       <dc:creator><![CDATA[Paolo Montemurro]]></dc:creator>
+       <category><![CDATA[cc-by-sa]]></category>
+       <category><![CDATA[contributed]]></category>
+       <category><![CDATA[ai]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">ef31c69e-9a87-440b-b1d0-e1b7d815be77</guid>
+       <title>Closing the knowledge loop</title>
+       <link>https://stackoverflow.blog/2026/12/02/closing-the-knowledge-loop/</link>
+       <pubDate>Wed, 02 Dec 2026 18:19:00 GMT</pubDate>
+       <description><![CDATA[Check out the new features and capabilities now available in Stack Internal and Stack Internal Community. Try Stack Internal for free by visiting stackinternal.com. ]]></description>
+       <dc:creator><![CDATA[Caroline Thomas]]></dc:creator>
+       <category><![CDATA[release]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">06007c3d-661a-475e-aa66-db0d983e4bb0</guid>
+       <title>Moving up the value chain: How Docusign’s CTO measures AI impact and builds for deprecation</title>
+       <link>https://stackoverflow.blog/2026/12/02/how-docusign-s-cto-measures-ai-impact/</link>
+       <pubDate>Wed, 02 Dec 2026 05:40:00 GMT</pubDate>
+       <description><![CDATA[Stack Overflow Director of Platform Engineering Peter O’Connor sits down with Sagnik Nandy, CTO at Docusign. They dive into how engineering leaders can cut through AI hype with a relentless &quot;so what?&quot; mindset, why PR counts are a flawed metric in the age of AI-assisted coding, and why the best platforms are designed for eventual deprecation rather than permanence.]]></description>
+       <dc:creator><![CDATA[Eira May]]></dc:creator>
+       <category><![CDATA[leaders-of-code]]></category>
+       <category><![CDATA[podcast]]></category>
+       <category><![CDATA[business]]></category>
+       <category><![CDATA[ai]]></category>
+       <category><![CDATA[engineering-leadership]]></category>
+       <category><![CDATA[software-engineering]]></category>
+       <category><![CDATA[platform-engineering]]></category>
+       <category><![CDATA[metrics]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">4ce7b3ed-47fe-4471-b3fa-1a1039c05ec2</guid>
+       <title>How can you trust your code when you didn’t write it?</title>
+       <link>https://stackoverflow.blog/2026/12/01/trust-your-code-when-you-didn-t-write-it/</link>
+       <pubDate>Tue, 01 Dec 2026 08:40:00 GMT</pubDate>
+       <description><![CDATA[Recorded at WeAreDevelopers, Ryan chats with Momentic’s Jeff An, Qodo’s Itamar Friedman, and Zerops’ Francesco Ciulla about building custom software factories to verify code you didn’t write, why fighting AI-generated bugs and code decay actually requires more AI, and whether models can ever develop true intuition and taste.]]></description>
+       <dc:creator><![CDATA[Phoebe Sajor]]></dc:creator>
+       <category><![CDATA[podcast]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+       <category><![CDATA[ai]]></category>
+       <category><![CDATA[agentic-ai]]></category>
+       <category><![CDATA[code-quality]]></category>
+       <category><![CDATA[code-review]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">5a0f4b9d-2ec5-4f70-884c-d01cac213bb0</guid>
+       <title>Sandboxes, secure inference, and keeping agents from going rogue</title>
+       <link>https://stackoverflow.blog/2026/11/27/sandboxes-secure-inference-and-rogue-agents/</link>
+       <pubDate>Fri, 27 Nov 2026 08:40:00 GMT</pubDate>
+       <description><![CDATA[At We Are Developers, Ryan talks with Daytona CEO and cofounder Ivan Burazin about agent sandboxes and Blackbox AI CTO and cofounder Richard Risk about encrypted inference. ]]></description>
+       <dc:creator><![CDATA[Eira May]]></dc:creator>
+       <category><![CDATA[podcast]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+       <category><![CDATA[ai]]></category>
+       <category><![CDATA[agentic-ai]]></category>
+       <category><![CDATA[security]]></category>
+       <category><![CDATA[performance]]></category>
+       <category><![CDATA[encryption]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">819496d5-695a-4d26-a90a-0d63495d1ebc</guid>
+       <title>When AI Writes the Code, What Counts as Evidence?</title>
+       <link>https://stackoverflow.blog/2026/11/25/when-ai-writes-the-code-what-counts-as-evidence/</link>
+       <pubDate>Wed, 25 Nov 2026 15:59:41 GMT</pubDate>
+       <description><![CDATA[]]></description>
+       <dc:creator><![CDATA[Elliot Gardiner]]></dc:creator>
+       <category><![CDATA[cc-by-sa]]></category>
+       <category><![CDATA[contributed]]></category>
+       <category><![CDATA[running-software]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">843c137c-4e3d-41b5-8364-b1fda875d00e</guid>
+       <title>Idempotency when you don&#x27;t control the other end</title>
+       <link>https://stackoverflow.blog/2026/11/24/idempotency-when-you-don-t-control-the-other-end/</link>
+       <pubDate>Tue, 24 Nov 2026 17:01:51 GMT</pubDate>
+       <description><![CDATA[]]></description>
+       <dc:creator><![CDATA[Lennart Svensson]]></dc:creator>
+       <category><![CDATA[cc-by-sa]]></category>
+       <category><![CDATA[contributed]]></category>
+       <category><![CDATA[api]]></category>
+       <category><![CDATA[building-software]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">98567dcf-95b4-4062-bd40-1affc0660c32</guid>
+       <title>Prompt Injection Fixes Need Regression Tests</title>
+       <link>https://stackoverflow.blog/2026/11/24/prompt-injection-fixes-need-regression-tests/</link>
+       <pubDate>Tue, 24 Nov 2026 16:24:41 GMT</pubDate>
+       <description><![CDATA[]]></description>
+       <dc:creator><![CDATA[ Saqib Jan]]></dc:creator>
+       <category><![CDATA[cc-by-sa]]></category>
+       <category><![CDATA[contributed]]></category>
+       <category><![CDATA[ai]]></category>
+       <category><![CDATA[security]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">ee58a65d-ea11-42d8-b360-b51d9839ca29</guid>
+       <title>A Reboot Is Still a Deployment</title>
+       <link>https://stackoverflow.blog/2026/11/24/a-reboot-is-still-a-deployment/</link>
+       <pubDate>Tue, 24 Nov 2026 15:52:06 GMT</pubDate>
+       <description><![CDATA[]]></description>
+       <dc:creator><![CDATA[Alex Williams]]></dc:creator>
+       <category><![CDATA[contributed]]></category>
+       <category><![CDATA[cc-by-sa]]></category>
+       <category><![CDATA[running-software]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">ae4b9eaf-3d04-4d92-9cda-63119ee69cb7</guid>
+       <title>Agent swarms need more than a message board</title>
+       <link>https://stackoverflow.blog/2026/11/24/agent-swarms-need-more-than-a-message-board/</link>
+       <pubDate>Tue, 24 Nov 2026 08:40:00 GMT</pubDate>
+       <description><![CDATA[Agent swarms are really distributed systems problems in disguise.]]></description>
+       <dc:creator><![CDATA[Eira May]]></dc:creator>
+       <category><![CDATA[podcast]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+       <category><![CDATA[ai]]></category>
+       <category><![CDATA[agentic-ai]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">a6ff6a3e-5185-475e-b87f-d6095b49844e</guid>
+       <title>Dispatches from O&#x27;Reilly: Inside a software factory</title>
+       <link>https://stackoverflow.blog/2026/11/20/dispatches-from-o-reilly-inside-a-software-factory/</link>
+       <pubDate>Fri, 20 Nov 2026 17:18:38 GMT</pubDate>
+       <description><![CDATA[Go from vibe coding to generating clean, maintainable code.]]></description>
+       <dc:creator><![CDATA[Paul Iusztin]]></dc:creator>
+       <category><![CDATA[oreilly]]></category>
+       <category><![CDATA[building-software]]></category>
+       <category><![CDATA[ai]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">37059ad0-64e8-4c05-bdc5-4641eec2720a</guid>
+       <title>Trying to get our Arms around AI efficiency</title>
+       <link>https://stackoverflow.blog/2026/11/20/trying-to-get-our-arms-around-ai-efficiency/</link>
+       <pubDate>Fri, 20 Nov 2026 08:40:00 GMT</pubDate>
+       <description><![CDATA[Ryan sits down with Alex Spinelli, Senior Vice President of AI and Developer Platforms at Arm, for a conversation about bringing ML capabilities to edge devices, adapting software tools to meet the unique demands of autonomous agents, and the critical importance of prioritizing functional safety as artificial intelligence transitions into the physical world of robotics.]]></description>
+       <category><![CDATA[podcast]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+       <category><![CDATA[hardware]]></category>
+       <category><![CDATA[ai]]></category>
+       <category><![CDATA[agentic-ai]]></category>
+       <category><![CDATA[chip]]></category>
+       <category><![CDATA[se-tech]]></category>
+       <category><![CDATA[se-stackoverflow]]></category>
+   </item>
+   <item>
+       <guid isPermaLink="false">e1333c10-b8f9-4ba6-a9fe-508d9f2575d7</guid>
+       <title>Chaos, then control: the maturity model most AI rollouts skip over</title>
+       <link>https://stackoverflow.blog/2026/11/19/chaos-then-control/</link>
+       <pubDate>Thu, 19 Nov 2026 08:40:00 GMT</pubDate>
+       <description><![CDATA[Every engineering org has rolled out AI coding tools by now, but far fewer have actually seen the outcomes they were hoping for.]]></description>
+       <dc:creator><![CDATA[Eira May]]></dc:creator>
+       <category><![CDATA[leaders-of-code]]></category>
+       <category><![CDATA[podcast]]></category>
+       <category><![CDATA[business]]></category>
+       <category><![CDATA[ai]]></category>
+       <category><![CDATA[engineering-leadership]]></category>
+   </item>
+</channel>
+</rss>

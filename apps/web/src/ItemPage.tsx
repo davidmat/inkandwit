@@ -1,15 +1,27 @@
-import { contentText, formatTime, ReaderView, type Selector } from "@library/reader";
+import {
+  contentText,
+  formatTime,
+  isLong,
+  type LongRecording,
+  type MediaTime,
+  ReaderView,
+  type Selector,
+} from "@library/reader";
 import { OUTBOX_SENT } from "./outbox";
 import { shareOut } from "./share";
 import "@library/reader/reader.css";
 import {
+  type Block,
+  type BlockTranscript,
   type CreateCapture,
   type Highlight,
   type Item,
   type ItemContent,
   type ItemReport,
+  type MediaPlace,
   type Note,
   REPORT_DAYS,
+  withPlace,
 } from "@library/schema";
 import { youtubeVideoId } from "@library/schema/urls";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -20,7 +32,7 @@ import { Icon } from "./Icon";
 import { ItemDetails } from "./ItemDetails";
 import { Failure, Loading, Menu } from "./Layout";
 import { libraryPlace, movedNotice, movesFor, SHELF_LABEL } from "./Library";
-import { type MediaHandle, MediaPanel } from "./Media";
+import { MEDIA_POLL_MS, type MediaHandle, MediaPanel, RecordingMoves } from "./Media";
 import { NoteEditor } from "./NoteEditor";
 import { notify } from "./notify";
 import { type PageRenderer, PdfView, pdfRenderer } from "./PdfView";
@@ -70,12 +82,34 @@ const CAPTURE_LABEL: Record<Highlight["kind"], string> = {
   video_moment: "Video moment",
 };
 
+/** The address of the video in the text a moment is of; null for anything else (decision 1054). */
+const videoInText = (h: Highlight | undefined): string | null =>
+  h?.kind === "video_moment" ? (h.capture?.source ?? null) : null;
+
 /** Whether an image element in the reader shows the image a capture was taken from. */
 function showsSource(img: HTMLImageElement, source: string): boolean {
   const src = img.getAttribute("src") ?? "";
   return (
     src === source || img.src === source || (source.startsWith("/") && img.src.endsWith(source))
   );
+}
+
+/** The text without what is folded under its players, wherever they stand in it. */
+const withoutTranscripts = (blocks: Block[]): Block[] =>
+  JSON.parse(
+    JSON.stringify(blocks, (key, value) => (key === "transcript" ? undefined : value)),
+  ) as Block[];
+
+/** The share of a video or a recording from which it counts as played to its end, as the API has it. */
+const PLAYED_OUT = 0.97;
+
+/**
+ * Where the player of an item that is a video or a recording starts: where it was left, or its
+ * beginning when it was never played or was played to its end.
+ */
+export function leftAt(item: Pick<Item, "mediaPosition" | "readingFraction">): number | null {
+  const at = item.mediaPosition ?? 0;
+  return at > 0 && item.readingFraction < PLAYED_OUT ? at : null;
 }
 
 /** How often the playback position of video and audio is saved while it plays. */
@@ -91,12 +125,15 @@ export function ItemPage({
   itemId,
   renderPdf = pdfRenderer,
   startAt = null,
+  startHighlight = null,
 }: {
   api: Api;
   itemId: string;
   renderPdf?: (data: ArrayBuffer) => Promise<PageRenderer>;
   /** Opens a video or audio item's player at this second (`?t=`, a video moment's link). */
   startAt?: number | null;
+  /** The highlight the link names (`#highlight-<id>`): a moment of a video in the text is played. */
+  startHighlight?: string | null;
 }) {
   const [item, setItem] = useState<Item | null>(null);
   usePageTitle(item ? (item.title ?? item.site ?? hostOf(item.url)) : null);
@@ -115,6 +152,8 @@ export function ItemPage({
     };
   }, [itemId]);
   const [content, setContent] = useState<ItemContent | null>(null);
+  /** The content as it was last drawn: a transcript that arrives joins it without a new draw. */
+  const [drawn, setDrawn] = useState<ItemContent | null>(null);
   const [highlights, setHighlights] = useState<Highlight[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -203,6 +242,32 @@ export function ItemPage({
   // The latest highlights, for click handlers set up once per render of the content.
   const highlightsRef = useRef<Highlight[]>([]);
   highlightsRef.current = highlights;
+  /** Plays what a highlight was said or seen in: a player in the text, or the item's own. */
+  const playFrom = useCallback(
+    (id: string, seconds: number) => {
+      const view = viewRef.current;
+      const video = videoInText(highlightsRef.current.find((h) => h.id === id));
+      if (video) {
+        // Where the details are a sheet over the text, what plays would be behind them.
+        if (detailsAsSheet()) showDetails(false);
+        if (!(view instanceof ReaderView && view.playAt(video, seconds)))
+          notify({ name: "reader-failed", text: "That video is no longer in the text." });
+        return;
+      }
+      if (view instanceof ReaderView && view.playFrom(id, seconds)) return;
+      mediaRef.current?.seek(seconds);
+    },
+    [showDetails],
+  );
+  // A link to a moment of a video in the text is that video's time, not the item's own player's.
+  // Known from the first draw, and still when the moment is deleted while the page is open.
+  const inText = useRef(new Set<string>());
+  for (const h of highlights) if (videoInText(h)) inText.current.add(h.id);
+  // Where the item's own player was left, as the item said when the page opened (#533): read
+  // once, since every save of the place while it plays comes back as a new item.
+  const left = useRef<number | null | undefined>(undefined);
+  const ownStart =
+    startHighlight && inText.current.has(startHighlight) ? null : (startAt ?? left.current ?? null);
 
   /** The item, or its text, could not be loaded: said where the text would be, with Try again. */
   const failLoad = useCallback((e: unknown) => setError((e as Error).message), []);
@@ -222,6 +287,7 @@ export function ItemPage({
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    left.current = undefined;
     // An item opened while it is still being processed is checked again until it is ready or
     // has failed, then its content is loaded.
     // The content is asked for at once, beside the item: most items opened are ready, and
@@ -229,10 +295,15 @@ export function ItemPage({
     const early = api.getContent(itemId).catch(() => null);
     const showWhenReady = async (loaded: Item, first = false) => {
       if (cancelled) return;
+      if (left.current === undefined) left.current = leftAt(loaded);
       setItem(loaded);
+      places.current = loaded.mediaPlaces;
       if (loaded.status === "ready") {
         const body = (first ? await early : null) ?? (await api.getContent(itemId));
-        if (!cancelled) setContent(body);
+        if (!cancelled) {
+          setContent(body);
+          setDrawn(body);
+        }
       } else if (loaded.status !== "failed") {
         timer = setTimeout(
           () => void api.getItem(itemId).then(showWhenReady).catch(failLoad),
@@ -260,6 +331,30 @@ export function ItemPage({
     };
   }, [api, itemId, failLoad, attempt]);
 
+  /** The long recordings in the text, which have the app's moves (decision 1056). */
+  const [recordings, setRecordings] = useState<LongRecording[]>([]);
+  // Where the long players in the text start (decision 1055): as the item had it when it was
+  // opened, then as it is saved from here.
+  const places = useRef<MediaPlace[]>([]);
+  const placeSaved = useRef(new Map<string, number>());
+  const onMediaTime = useCallback(
+    ({ src, at, duration, state }: MediaTime) => {
+      if (state === "moved" || duration === null || !isLong(duration)) return;
+      // Played to its end it starts over; in its first second there is nothing to keep yet.
+      const place = at >= duration - 1 ? 0 : at;
+      if (place !== 0 && place < 1) return;
+      const now = Date.now();
+      // At the pace of the item's own player, and at once where it is stopped.
+      if (state === "playing" && now - (placeSaved.current.get(src) ?? 0) < POSITION_SAVE_MS)
+        return;
+      placeSaved.current.set(src, now);
+      places.current = withPlace(places.current, { src, at: place });
+      api.savePlace(itemId, { src, at: place, duration }).catch(() => {});
+    },
+    [api, itemId],
+  );
+  const captureMomentRef = useRef<(src: string, at: number) => Promise<void>>(async () => {});
+
   // Render the content once, then restore the reading position.
   const restoreOffset = item?.readingOffset ?? null;
   const title = item?.title ?? null;
@@ -268,16 +363,18 @@ export function ItemPage({
   // biome-ignore lint/correctness/useExhaustiveDependencies: restore only when the content first renders
   useEffect(() => {
     const root = articleRef.current;
-    if (!root || !content) return;
+    if (!root || !drawn) return;
     // Clicking a highlight opens it; on a transcript it also plays the media from there.
     const onHighlightClick = (id: string) => {
       setActive(id);
       const time = highlightsRef.current.find((h) => h.id === id)?.time;
-      if (time) mediaRef.current?.seek(time.start);
+      if (time) playFrom(id, time.start);
     };
     const onImageClick = (event: Event) => {
       const target = event.target as HTMLElement;
       if (!(target instanceof HTMLImageElement) || !target.closest(".reader-image")) return;
+      // A drawing is held in the text itself, and has no address a capture could name.
+      if (target.closest(".reader-drawing")) return;
       setImageTarget({
         src: target.getAttribute("src") ?? target.src,
         alt: target.alt,
@@ -322,7 +419,7 @@ export function ItemPage({
             return;
           }
           renderer = render;
-          view = new PdfView(root, layout, contentText(content.blocks), render, {
+          view = new PdfView(root, layout, contentText(drawn.blocks), render, {
             onHighlightClick,
           });
           viewRef.current = view;
@@ -331,9 +428,14 @@ export function ItemPage({
         })
         .catch(failLoad);
     } else {
-      view = new ReaderView(root, content.blocks, {
+      view = new ReaderView(root, drawn.blocks, {
         onHighlightClick,
         onTimeClick: (seconds) => mediaRef.current?.seek(seconds),
+        onGetTranscript: (src) => getTranscriptRef.current(src),
+        onCaptureMoment: (src, at) => captureMomentRef.current(src, at),
+        placeOf: (src) => places.current.find((place) => place.src === src)?.at,
+        onMediaTime,
+        onRecordings: setRecordings,
       });
       hideRepeatedTitle(root, title);
       // Clicking an image in the content offers to capture it (decision 217).
@@ -350,8 +452,22 @@ export function ItemPage({
       view?.destroy();
       renderer?.destroy?.();
       viewRef.current = null;
+      setRecordings([]);
     };
-  }, [content, isPdf]);
+  }, [drawn, isPdf]);
+
+  // Opened by a link to a moment of a video in the text: that video, from its second. Once: a
+  // text that is drawn again does not play it again.
+  const opened = useRef<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: viewReady is when the view exists
+  useEffect(() => {
+    if (!viewRef.current || !startHighlight || opened.current === startHighlight) return;
+    const moment = highlightsRef.current.find((h) => h.id === startHighlight);
+    const at = moment?.capture?.at ?? null;
+    if (!videoInText(moment) || at === null) return;
+    opened.current = startHighlight;
+    playFrom(startHighlight, at);
+  }, [startHighlight, viewReady, playFrom]);
 
   // A saved YouTube page's poster is hidden: the player above the content already shows the video.
   const itemType = item?.type ?? null;
@@ -463,8 +579,12 @@ export function ItemPage({
   const loaded = item !== null;
   const isMedia = item?.type === "video" || item?.type === "audio";
   const lineWhenAway = useRef<HTMLSpanElement>(null);
-  // How long the text is, for "12 min left" in the bar; counted once for a text.
-  const words = useMemo(() => (content ? countWords(contentText(content.blocks)) : 0), [content]);
+  // How long the text is, for "12 min left" in the bar; counted once for a text. A transcript
+  // folded under a player is not on the way to the end.
+  const words = useMemo(
+    () => (content ? countWords(contentText(withoutTranscripts(content.blocks))) : 0),
+    [content],
+  );
   useEffect(() => {
     if (!content || !loaded || isMedia) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -699,6 +819,7 @@ export function ItemPage({
     const image = await player.frame();
     await capture({ kind: "video_moment", at, ...(image ? { image } : {}) });
   }
+  captureMomentRef.current = (src, at) => capture({ kind: "video_moment", src, at });
 
   const noteFor = useCallback(
     (highlightId: string) =>
@@ -877,16 +998,89 @@ export function ItemPage({
 
   const activeHighlight = highlights.find((h) => h.id === active) ?? null;
 
-  /** A transcript arrived: show it, with the item's new title and enrichment state. */
-  const reloadContent = useCallback(() => {
-    Promise.all([api.getItem(itemId), api.getContent(itemId), api.listHighlights(itemId)])
-      .then(([loaded, body, annotations]) => {
-        setItem(loaded);
-        setContent(body);
-        setHighlights(annotations.highlights);
-      })
-      .catch(fail);
-  }, [api, itemId, fail]);
+  /**
+   * A transcript arrived: show it, with the item's new title and enrichment state. One that
+   * belongs to a player in the text joins the page as it is, so what plays goes on.
+   */
+  const reloadContent = useCallback(
+    () =>
+      Promise.all([api.getItem(itemId), api.getContent(itemId), api.listHighlights(itemId)])
+        .then(([loaded, body, annotations]) => {
+          if (showing.current !== itemId) return;
+          const view = viewRef.current;
+          const inPlace =
+            view instanceof ReaderView &&
+            view.root === articleRef.current &&
+            view.addTranscripts(body.blocks);
+          setItem(loaded);
+          setContent(body);
+          setHighlights(annotations.highlights);
+          if (!inPlace) setDrawn(body);
+          // What is selected is at another place in the text now.
+          else setSelection(view.currentSelection());
+        })
+        .catch(fail),
+    [api, itemId, fail],
+  );
+
+  // How the transcripts of the players in the text stand (docs/mixed-media.md, step 2): said
+  // under each player, and looked at again while one is being made. Read offline nothing is said.
+  const getTranscriptRef = useRef<(src: string) => void>(() => {});
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new draw has no states yet
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!(view instanceof ReaderView) || !view.hasPlayers()) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let states: BlockTranscript[] = [];
+    // Each arrival is fetched once, so an answer that never agrees with the text asks for no more.
+    const fetched = new Set<string>();
+    const show = (now: BlockTranscript[]) => {
+      states = now;
+      view.setTranscripts(now);
+    };
+    const look = async () => {
+      clearTimeout(timer);
+      try {
+        const { body } = await api.media(itemId);
+        if (cancelled) return;
+        const arrived = body.filter(
+          ({ src, status }) => status === "done" && !fetched.has(src) && !view.hasTranscript(src),
+        );
+        for (const { src } of arrived) fetched.add(src);
+        if (arrived.length) await reloadContent();
+        if (cancelled) return;
+        show(body);
+      } catch {
+        if (cancelled) return;
+      }
+      clearTimeout(timer);
+      if (states.some(({ status }) => status === "pending"))
+        timer = setTimeout(() => void look(), MEDIA_POLL_MS);
+    };
+    getTranscriptRef.current = (src) => {
+      const before = states;
+      show(states.map((s) => (s.src === src ? { src, status: "pending", error: null } : s)));
+      clearTimeout(timer);
+      api.requestBlockTranscript(itemId, src).then(
+        () => {
+          if (!cancelled) void look();
+        },
+        (e) => {
+          fail(e);
+          if (cancelled) return;
+          show(before);
+          void look();
+        },
+      );
+    };
+    void look();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      getTranscriptRef.current = () => {};
+    };
+  }, [api, itemId, drawn, isPdf, reloadContent, fail]);
 
   const playButton = (h: Highlight) => {
     const at = h.capture?.at ?? h.time?.start;
@@ -896,7 +1090,7 @@ export function ItemPage({
         <button
           type="button"
           aria-label={`Play from ${formatTime(at)}`}
-          onClick={() => mediaRef.current?.seek(at)}
+          onClick={() => playFrom(h.id, at)}
         >
           ▶ {formatTime(at)}
         </button>
@@ -924,7 +1118,9 @@ export function ItemPage({
             (c.descriptionStatus === "pending"
               ? "Describing…"
               : c.descriptionStatus === "skipped"
-                ? "Not described: this item is never sent to a model."
+                ? item?.doNotProcess || !videoInText(h)
+                  ? "Not described: this item is never sent to a model."
+                  : "Not described: the app cannot see this video."
                 : "No description could be made.")}
         </p>
         {h.quote ? (
@@ -940,7 +1136,9 @@ export function ItemPage({
    */
   const showMark = (id: string) => {
     if (detailsAsSheet()) showDetails(false);
-    viewRef.current?.markOf(id)?.scrollIntoView({ block: "center" });
+    const view = viewRef.current;
+    const mark = view instanceof ReaderView ? view.reveal(id) : view?.markOf(id);
+    mark?.scrollIntoView({ block: "center" });
   };
 
   // A row of the details is what the owner marked or wrote, and one quiet menu (decision 835):
@@ -1318,7 +1516,7 @@ export function ItemPage({
                 item={item}
                 onTranscript={reloadContent}
                 onPosition={onPosition}
-                startAt={startAt}
+                startAt={ownStart}
                 {...(item.type === "video" ? { onCaptureMoment: () => captureMoment() } : {})}
               />
             )}
@@ -1380,6 +1578,10 @@ export function ItemPage({
               <Loading rows={8} label="Loading the text…" />
             ) : null}
             <div ref={articleRef} data-testid="reader" />
+            <RecordingMoves
+              recordings={recordings}
+              about={{ title: heading, artist: item.author ?? item.site ?? "" }}
+            />
             {item.progress === "finished" && item.shelf !== "done" && item.shelf !== "reference" ? (
               <p className="undo-notice end-of-item" role="status">
                 <span>You reached the end. Finished with it?</span>

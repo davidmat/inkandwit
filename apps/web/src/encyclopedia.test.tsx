@@ -69,6 +69,7 @@ const ITEM: Item = {
   touchedAt: 1,
   resurfaced: false,
   mediaPosition: null,
+  mediaPlaces: [],
   page: null,
   triageScore: 0.75,
   notForPublication: false,

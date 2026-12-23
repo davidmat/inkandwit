@@ -293,6 +293,65 @@ export const SCREENS: Screen[] = [
     },
   },
   { name: "reader-video", path: "/items/v1", states: ["ready"] },
+  // An article that holds a video file, a YouTube video, a silent clip, two recordings (the long
+  // one with the app's moves) and an embed.
+  // One of them has a transcript, one is having it made, and one offers to get it.
+  { name: "reader-mixed", path: "/items/mm1", states: ["ready"] },
+  {
+    // The transcript folded under a player, opened.
+    name: "reader-mixed-transcript",
+    path: "/items/mm1",
+    states: ["ready"],
+    act: async (page) => {
+      await page.locator(".reader-transcript summary").click();
+      await page.locator(".reader-timed").first().waitFor();
+    },
+  },
+  {
+    // A video in the text that was played offers to capture its moment (decision 1054).
+    name: "reader-mixed-played",
+    path: "/items/mm1",
+    states: ["ready"],
+    act: async (page) => {
+      // No file loads here, so the player says what one that plays would say.
+      await page
+        .locator(".reader-video video")
+        .first()
+        .evaluate((video) => {
+          Object.defineProperty(video, "readyState", { value: 4 });
+          video.dispatchEvent(new Event("timeupdate"));
+        });
+      await page.getByRole("button", { name: /^Capture moment/ }).scrollIntoViewIfNeeded();
+    },
+  },
+  {
+    // An article that holds a drawing of the page, a diagram drawn from its source, one that
+    // cannot be drawn, a quoted post and a gist's code (docs/mixed-media.md, step 4).
+    name: "reader-drawn",
+    path: "/items/mm2",
+    states: ["ready"],
+    act: async (page) => {
+      await page.locator(".reader-diagram img").waitFor();
+    },
+  },
+  {
+    // The diagram's source, in its place.
+    name: "reader-drawn-source",
+    path: "/items/mm2",
+    states: ["ready"],
+    act: async (page) => {
+      await page.locator(".reader-diagram img").waitFor();
+      // Brought to the middle of the screen before it is pressed, as a finger finds it. Under a
+      // phone's tab bar the press would scroll to it by itself, which reads as the reader
+      // scrolling down and puts the phone's bars away (decision 789).
+      const source = page.getByRole("button", { name: "Source" });
+      await source.evaluate((button) => button.scrollIntoView({ block: "center" }));
+      await page.evaluate(
+        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+      );
+      await source.click();
+    },
+  },
   { name: "reader-failed", path: "/items/f1", states: ["ready"] },
   {
     // Report a problem (decision 847): what is shared is said before anything is.
@@ -484,6 +543,42 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    name: "periodicals-found",
+    path: "/periodicals",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Subscribe…" }).click();
+      await page.getByLabel("Feed or site address").fill("fieldnotes.example.org");
+      await page.getByRole("button", { name: "Find feeds" }).click();
+      await page.getByRole("group", { name: /^Found at/ }).waitFor();
+    },
+  },
+  {
+    // A site with no feed: the offer to make one of the page.
+    name: "periodicals-no-feed",
+    path: "/periodicals",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Subscribe…" }).click();
+      await page.getByLabel("Feed or site address").fill("no-feed.example.org/notes");
+      await page.getByRole("button", { name: "Find feeds" }).click();
+      await page.getByRole("button", { name: "Make a feed from this page" }).waitFor();
+    },
+  },
+  {
+    // The feed that was made, with its entries, before it is subscribed to.
+    name: "periodicals-made",
+    path: "/periodicals",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Subscribe…" }).click();
+      await page.getByLabel("Feed or site address").fill("no-feed.example.org/notes");
+      await page.getByRole("button", { name: "Find feeds" }).click();
+      await page.getByRole("button", { name: "Make a feed from this page" }).click();
+      await page.getByRole("group", { name: /^Made from/ }).waitFor();
+    },
+  },
+  {
     name: "periodicals-import",
     path: "/periodicals",
     states: ["ready"],
@@ -531,6 +626,16 @@ export const SCREENS: Screen[] = [
     name: "membership-connections",
     path: "/membership?section=connections",
     states: ["ready"],
+  },
+  {
+    // The archives of a library, shown once they are asked for.
+    name: "membership-data",
+    path: "/membership?section=data",
+    states: ["ready"],
+    act: async (page) => {
+      await page.getByRole("button", { name: "Show my archives" }).click();
+      await page.getByRole("list", { name: "Your archives" }).waitFor();
+    },
   },
   {
     // A confirmed address (`ready`), one waiting for its link (`member`), none yet (`empty`).

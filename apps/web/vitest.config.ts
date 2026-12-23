@@ -7,7 +7,9 @@ import { BaseSequencer, type TestSpecification } from "vitest/node";
 // activate the waiting one, though nothing is left in flight (the decision 601 tests), and the
 // push and outbox tests time out the same way.
 const BROWSER = [
+  "test/diagrams.test.ts",
   "test/drop.test.ts",
+  "test/headers.test.ts",
   "test/offline.test.ts",
   "test/outbox.test.ts",
   "test/push.test.ts",

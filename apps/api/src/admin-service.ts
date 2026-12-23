@@ -19,21 +19,28 @@ import type {
   Answer,
   AuditPage,
   CreatedInvite,
+  DeadLetters,
   Failed,
   FairUse,
+  FeedPreview,
+  FeedRecipe,
   Invite,
   InviteList,
   InviteRequests,
   JobRun,
   JobState,
+  KeeperHealth,
+  ManagedFeed,
+  ManagedFeedDetail,
   MemberChange,
   MemberLimits,
   OutsideReason,
   OutsideStore,
   PortalAdmin,
+  PortalDataRequest,
   PortalFairUse,
   PortalIntegration,
-  PortalMember,
+  PortalMembers,
   PortalOverview,
   PortalReport,
   PortalReportDetail,
@@ -44,7 +51,7 @@ import type {
   ReportCopy,
   WebSearchTrial,
 } from "@library/schema";
-import { MEMBER_CHANGES } from "@library/schema";
+import { DATA_WORDS_MAX, MEMBER_CHANGES, MEMBERS_PAGE } from "@library/schema";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import {
@@ -61,8 +68,19 @@ import {
   tryWebSearch,
 } from "./admin";
 import { type Actor, auditPage, auditRecord, recordOutsideRead } from "./admin-audit";
+import {
+  changeFeed,
+  NO_FEED,
+  previewFeed,
+  removeFeed,
+  repairFeed,
+  runFeed,
+  setFeedPaused,
+} from "./admin-feeds";
 import { portalJobs, runJobNow } from "./admin-jobs";
+import { deadLetters, dropDeadLetters, resendDeadLetters } from "./again";
 import { type AppEnv, forgetSessions, SESSION_COOKIE } from "./auth";
+import { answerDataRequest, listDataRequests, waitingDataRequests } from "./data-requests";
 import { fairUseFigures, setAllowance, setFairUse } from "./fair-use";
 import { portalIntegrations, setIntegration } from "./integrations";
 import {
@@ -73,7 +91,9 @@ import {
   waitingRequests,
 } from "./invite-requests";
 import { setInvitesLeft } from "./invites";
+import { keeperHealth } from "./keeper";
 import { memberLimits, OPEN_INVITE, setMemberLimits } from "./limits";
+import { feedsApi } from "./made-feeds";
 import { changeMember, type MemberChanged, stateOf, tellClosed } from "./members";
 import { reembedProgress } from "./reembed";
 import { listReports, openReports, readReport, readReportCopy } from "./reports";
@@ -241,15 +261,20 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
       memberCeiling: (await memberLimits(this.env.DB)).memberCeiling,
       waitingRequests: await waitingRequests(this.env.DB),
       openReports: await openReports(this.env.DB, at),
+      dataRequests: await waitingDataRequests(this.env.DB, at),
       failedJobs: jobs.filter((job) => job.last?.status === "failed").length,
       reembedding: reembed?.running ?? false,
       latest: (await auditPage(this.env.DB, undefined, 8)).entries,
     };
   }
 
-  async members(token: string): Promise<Answer<PortalMember[]>> {
+  async members(token: string, from = 0): Promise<Answer<PortalMembers>> {
     if (!(await this.#actor(token))) return REFUSED;
     const at = now();
+    const skip = Number.isSafeInteger(Number(from)) && Number(from) > 0 ? Number(from) : 0;
+    const total = await this.env.DB.prepare("SELECT COUNT(*) AS n FROM users").first<{
+      n: number;
+    }>();
     // The account only: nothing here reads a library.
     const { results } = await this.env.DB.prepare(
       `SELECT u.id, u.name, u.admin, u.created_at, u.paused_at, u.paused_by, u.removal_at,
@@ -260,9 +285,9 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
          (SELECT COUNT(*) FROM credentials c WHERE c.user_id = u.id) AS passkeys,
          (SELECT COUNT(*) FROM identities g WHERE g.user_id = u.id AND g.provider = 'google') AS google,
          (SELECT MAX(s.created_at) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?1) AS last_sign_in
-       FROM users u ORDER BY u.created_at, u.id LIMIT 500`,
+       FROM users u ORDER BY u.created_at, u.id LIMIT ?2 OFFSET ?3`,
     )
-      .bind(at)
+      .bind(at, MEMBERS_PAGE, skip)
       .all<{
         id: string;
         name: string;
@@ -279,7 +304,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
         google: number;
         last_sign_in: number | null;
       }>();
-    return results.map((row) => ({
+    const members = results.map((row) => ({
       id: row.id,
       name: row.name,
       admin: row.admin === 1,
@@ -294,6 +319,7 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
       emailVerified: row.email_verified_at !== null,
       invitesLeft: Math.max(0, row.invites_granted - row.invites_held),
     }));
+    return { total: total?.n ?? 0, from: skip, members };
   }
 
   async changeMember(
@@ -380,6 +406,90 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
     return isProblem(set) ? failed(set) : set;
   }
 
+  async health(token: string): Promise<Answer<KeeperHealth | Failed>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return keeperHealth(this.env);
+  }
+
+  async letters(token: string): Promise<Answer<DeadLetters[]>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return deadLetters(this.env.DB);
+  }
+
+  async resendLetters(token: string, kind: string): Promise<Answer<{ count: number } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const sent = await resendDeadLetters(this.env, actor, String(kind));
+    return "error" in sent ? failed(sent) : sent;
+  }
+
+  async dropLetters(token: string, kind: string): Promise<Answer<{ count: number } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const gone = await dropDeadLetters(this.env.DB, actor, String(kind));
+    return "error" in gone ? failed(gone) : gone;
+  }
+
+  async feeds(token: string): Promise<Answer<ManagedFeed[]>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return feedsApi(this.env).list();
+  }
+
+  async feed(token: string, id: string): Promise<Answer<ManagedFeedDetail | Failed>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return (await feedsApi(this.env).feed(String(id))) ?? NO_FEED;
+  }
+
+  async previewFeed(
+    token: string,
+    id: string,
+    recipe: unknown,
+  ): Promise<Answer<FeedPreview | Failed>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return previewFeed(this.env, String(id), recipe);
+  }
+
+  async changeFeed(
+    token: string,
+    id: string,
+    input: unknown,
+  ): Promise<Answer<ManagedFeedDetail | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return changeFeed(this.env, actor, String(id), input);
+  }
+
+  async repairFeed(
+    token: string,
+    id: string,
+  ): Promise<Answer<{ recipe: FeedRecipe; preview: FeedPreview } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return repairFeed(this.env, actor, String(id));
+  }
+
+  async setFeedPaused(
+    token: string,
+    id: string,
+    paused: boolean,
+  ): Promise<Answer<ManagedFeed | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return setFeedPaused(this.env, actor, String(id), paused === true);
+  }
+
+  async runFeed(token: string, id: string): Promise<Answer<ManagedFeed | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return runFeed(this.env, actor, String(id));
+  }
+
+  async removeFeed(token: string, id: string): Promise<Answer<{ ok: true } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    return removeFeed(this.env, actor, String(id));
+  }
+
   async models(token: string): Promise<Answer<AiSettings>> {
     if (!(await this.#actor(token))) return REFUSED;
     return aiSettings(this.env);
@@ -464,6 +574,25 @@ export class AdminService extends WorkerEntrypoint<Env> implements AdminApi {
   async reports(token: string): Promise<Answer<PortalReport[]>> {
     if (!(await this.#actor(token))) return REFUSED;
     return listReports(this.env.DB);
+  }
+
+  async dataRequests(token: string): Promise<Answer<PortalDataRequest[]>> {
+    if (!(await this.#actor(token))) return REFUSED;
+    return listDataRequests(this.env.DB);
+  }
+
+  async answerDataRequest(
+    token: string,
+    id: string,
+    answer: string,
+  ): Promise<Answer<{ ok: true } | Failed>> {
+    const actor = await this.#actor(token);
+    if (!actor) return REFUSED;
+    const words = typeof answer === "string" ? answer.trim() : "";
+    if (!words || words.length > DATA_WORDS_MAX)
+      return { error: `Write an answer of at most ${DATA_WORDS_MAX} characters.` };
+    const done = await answerDataRequest(this.env, actor, String(id), words);
+    return isProblem(done) ? failed(done) : done;
   }
 
   async report(token: string, id: string): Promise<Answer<PortalReportDetail | Failed>> {
