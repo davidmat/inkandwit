@@ -38,7 +38,7 @@
     "EXTENSION_STORE_ID": "",
     "AI_GATEWAY_ID": "library",
     // Workload aliases: the default model behind every alias and its price in US dollars per
-    // million tokens for the usage ledger. An admin can change both on the admin page, which
+    // million tokens for the usage ledger. An admin can change both in the admin portal, which
     // stores them in D1 over these defaults (decision 179).
     "WORKLOADS": {
       "eurPerUsd": 0.86,
@@ -168,7 +168,7 @@
         "EXTENSION_STORE_ID": "",
         "AI_GATEWAY_ID": "library",
         // Workload aliases: the default model behind every alias and its price in US dollars per
-        // million tokens for the usage ledger. An admin can change both on the admin page, which
+        // million tokens for the usage ledger. An admin can change both in the admin portal, which
         // stores them in D1 over these defaults (decision 179).
         "WORKLOADS": {
           "eurPerUsd": 0.86,
@@ -305,7 +305,7 @@
         "EXTENSION_STORE_ID": "lpjionhfoicobghbabhlecpkcnmhidpb",
         "AI_GATEWAY_ID": "library",
         // Workload aliases: the default model behind every alias and its price in US dollars per
-        // million tokens for the usage ledger. An admin can change both on the admin page, which
+        // million tokens for the usage ledger. An admin can change both in the admin portal, which
         // stores them in D1 over these defaults (decision 179).
         "WORKLOADS": {
           "eurPerUsd": 0.86,

@@ -103,7 +103,7 @@ describe("BenchService", () => {
     expect(view.catalogue.length).toBeGreaterThan(0);
   });
 
-  it("makes a model the default, as the admin page does, and logs the change with the run", async () => {
+  it("makes a model the default, as the admin portal does, and logs the change with the run", async () => {
     const admin = await createAdmin();
     const before = workloadConfig(env).summarise?.model ?? "x";
     const setting = { kind: "chat", model: before, price: { input: 1, output: 2 } };
